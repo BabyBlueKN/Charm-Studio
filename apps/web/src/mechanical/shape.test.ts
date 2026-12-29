@@ -1,6 +1,6 @@
 /** The hole as it is shown before it is cut, which hole a click is on, and what is offered instead when there is too little plastic. */
 import { expect, it } from 'vitest';
-import { chosen, firstChoice, HOLE_SIZES, HOLE_TYPES, type HardwareHole, type HoleChoice } from '@charm-studio/document';
+import { mouthMm, chosen, firstChoice, HOLE_SIZES, HOLE_TYPES, type HardwareHole, type HoleChoice } from '@charm-studio/document';
 import { holeShape, inHole, instead } from './shape';
 
 const box = { min: [-20, -20, 0] as [number, number, number], max: [20, 20, 20] as [number, number, number] };
@@ -21,7 +21,7 @@ it('a click in a hole is on it, one beside it is not', () => {
     const h = hole({ type }), r = h.holeMm / 2, low = h.depthMm === null ? 1 : 20 - h.depthMm + 0.5;
     expect(inHole(h, [r - 0.01, 0, low]), type).toBe(true);
     expect(inHole(h, [r + 6, 0, 20]), type).toBe(false);
-    expect(inHole(h, [0, 0, 30]), type).toBe(false);
+    expect(inHole(h, [0, 0, 21 + mouthMm(h)]), type).toBe(false);
   }
   const side = hole({ type: 'nut', nutFrom: 'side' });
   expect(inHole(side, [15, 0, 20 - side.atMm])).toBe(true); // the roof of the slot

@@ -1,7 +1,7 @@
 /** Small pictures of mechanical parts: seen from the side, a nut and a washer from above. */
 import type { BoltHead, MechanicalPart } from '@charm-studio/document';
 
-export type MechKind = 'bolt' | 'rod' | 'nut' | 'washer' | 'gear' | 'ring' | 'rack';
+export type MechKind = 'bolt' | 'rod' | 'nut' | 'washer' | 'gear' | 'ring' | 'rack' | 'post' | 'knob' | 'hinge';
 export const mechKind = (p: MechanicalPart): MechKind => (p.type === 'gear' ? (p.form === 'wheel' ? 'gear' : p.form) : p.type === 'bolt' && p.head === 'none' ? 'rod' : p.type);
 
 const THREAD = 'M9 10v9.5l1 1.5h4l1-1.5V10M9 12.5l6 1M9 15l6 1M9 17.5l6 1';
@@ -25,6 +25,9 @@ const KIND: Record<MechKind, string> = {
   gear: `${cogs(8, 7.2, 9.6)}M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0`,
   ring: `${cogs(10, 7.2, 5)}M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0`,
   rack: 'M2.5 19v-7h2.2l1.3-4h2l1.3 4h2.4l1.3-4h2l1.3 4h2.4l1.3-4h1.5v11z',
+  post: 'M8.5 3.5h7V20h-7zM8.5 9L4 18v2h4.5M15.5 9l4.5 9v2h-4.5M10.7 3.5v7h2.6v-7',
+  knob: `${cogs(6, 7, 9.6)}M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0`,
+  hinge: 'M10 3h4v18h-4zM10 9h4M10 15h4M10 5H3v14h7M14 5h7v14h-7M6 8.5v.01M6 15.5v.01M18 8.5v.01M18 15.5v.01',
   washer: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 };
 

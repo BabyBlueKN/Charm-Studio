@@ -121,4 +121,5 @@ export const HARDWARE_SOURCES = {
   nut: 'ISO 4032 and DIN 562',
   tapped: 'ISO 724',
   threaded: 'ISO 262 and ISO 68-1',
+  bearing: 'igus and NSK',
 } as const;

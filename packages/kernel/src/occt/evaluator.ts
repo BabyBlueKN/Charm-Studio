@@ -292,7 +292,7 @@ function holdsImported(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
 function hasThread(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
   const n = nodes[id];
   if (!n) return false;
-  return (n.kind === 'mechanical' && (n.part.type === 'gear' ? n.part.slant !== 'straight' : n.part.type !== 'washer')) || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed) || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
+  return (n.kind === 'mechanical' && (n.part.type === 'gear' ? n.part.slant !== 'straight' : n.part.type === 'bolt' || n.part.type === 'nut')) || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed) || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
 }
 const coarser = (a: { tolerance: number; angularTolerance: number }, b: typeof a): typeof a => ({ tolerance: Math.max(a.tolerance, b.tolerance), angularTolerance: Math.max(a.angularTolerance, b.angularTolerance) });
 

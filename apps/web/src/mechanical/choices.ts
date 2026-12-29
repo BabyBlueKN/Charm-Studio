@@ -1,10 +1,10 @@
 /** What a mechanical part starts as, what another choice makes of it, and the part that goes with it (W-86). */
 import { eulerDegFromMat4, quatFromEulerDeg, quatMultiply, quatRotate, type Vec3 } from '@charm-studio/core';
 import { boltDefaults as D } from '@charm-studio/defaults';
-import { boltOf, gearOf, nutFor, nutOf, pairPlace, validateMechanical, washerOf, type BoltPart, type GearPart, type HardwarePart, type MechanicalPart, type NutPart, type Transform } from '@charm-studio/document';
+import { boltOf, gearOf, hingeOf, knobOf, nutFor, postOf, nutOf, pairPlace, validateMechanical, washerOf, type BoltPart, type GearPart, type HardwarePart, type MechanicalPart, type NutPart, type Transform } from '@charm-studio/document';
 import type { MechKind } from './MechIcon';
 
-export const firstPart = (kind: MechKind): MechanicalPart => (kind === 'bolt' ? boltOf(D.size, 'hex') : kind === 'rod' ? boltOf(D.size, 'none') : kind === 'nut' ? nutOf(D.size, 'hex') : kind === 'washer' ? washerOf(D.size) : gearOf(kind === 'gear' ? 'wheel' : kind));
+export const firstPart = (kind: MechKind): MechanicalPart => (kind === 'bolt' ? boltOf(D.size, 'hex') : kind === 'rod' ? boltOf(D.size, 'none') : kind === 'nut' ? nutOf(D.size, 'hex') : kind === 'washer' ? washerOf(D.size) : kind === 'post' ? postOf() : kind === 'knob' ? knobOf() : kind === 'hinge' ? hingeOf() : gearOf(kind === 'gear' ? 'wheel' : kind));
 
 /** Where a second gear runs with the first, teeth in teeth; or in words why it does not. */
 export function besidePlace(a: GearPart, t: Transform, b: GearPart): Transform | string {

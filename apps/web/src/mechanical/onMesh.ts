@@ -20,9 +20,9 @@ export function holePart(engine: Engine, plain: Plain, list: readonly MeshHole[]
 export function wallAsk(h: HardwareHole, cut: boolean): WallAsk {
   const { x, y, n } = holeFrame(h), mouth = threadMouth(h), r = mouth?.step ?? h.holeMm / 2, t = h.topMm / 2, deep = h.depthMm ?? 0, rings: WallAsk['rings'] = [];
   // A flat head is widest at the face only; half way down says enough of its slope.
-  const head = h.type === 'countersunk' ? sinkDeep(h) : h.type === 'counterbored' ? h.topDeepMm : 0;
+  const head = h.type === 'countersunk' ? sinkDeep(h) : h.type === 'counterbored' || h.type === 'bearing' ? h.topDeepMm : 0;
   if (h.type === 'countersunk') rings.push({ r: (t + r) / 2, from: head * 0.49, to: head * 0.51 });
-  if (h.type === 'counterbored') rings.push({ r: t, from: 0, to: head });
+  if (h.type === 'counterbored' || h.type === 'bearing') rings.push({ r: t, from: h.leadMm, to: head });
   // A nut from the side is open on that side, and it is held between plastic over and under it; beside it only the screw counts.
   if (h.type === 'nut' && h.nutFrom === 'face') rings.push({ r: mouthMm(h), from: 0, to: h.topDeepMm });
   const from = Math.max(head, h.leadMm, mouth?.stepDeep ?? 0, h.type === 'nut' ? h.topDeepMm + h.atMm : 0);

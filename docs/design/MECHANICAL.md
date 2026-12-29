@@ -1,4 +1,4 @@
-# Mechanical: holes for hardware, bolts, nuts, threads and gears (3D Editor, W-86)
+# Mechanical: holes for hardware, bolts, nuts, threads, gears and others (3D Editor, W-86)
 
 General hardware only. Cookie parts, their handles and locks keep their own standard: the tools refuse parts of a cookie set.
 
@@ -48,6 +48,18 @@ A hole keeps the numbers it was made with; the size and the fit only say what th
 - `tools/gear-fit.test.ts` rolls pairs through a whole tooth where the app puts them.
 - A design is written as schema 34 only when it has a gear.
 
+## Others
+
+Four that are used most, in `packages/document/src/fittings.ts` and `packages/kernel/src/occt/fittings.ts`, sizes in `packages/defaults/src/fittings.ts`.
+
+- **Ball bearing**, a hole: its number (623 to 626, 608, 688, 6000 to 6002), pressed in or by hand. A seat as deep as the bearing, a mouth that opens a little, and a ledge. The ledge takes an eighth of the ring between shaft and outside, so it touches only the outer ring; that lies within what NSK and JIS allow for the 6000 series. For the small ones no maker's number was found.
+- **Screw post**, a part of its own: for a metal insert, for a screw that cuts its thread, or open from end to end as a **spacer**. The wall round an insert makes the post twice as wide as the insert, round a screw it is as thick as the screw, and a spacer is as wide as the washer. Ribs of 0.6 of the wall, never under 1.2 mm.
+- **Knob**: a star or a round one with grip, for an insert, a nut or a shaft. The rim is arcs that run into each other. It prints on its face, so the hole looks up and needs no support. The neck grows with the hole.
+- **Hinge**: two halves on a screw or a piece of 1.75 mm filament, with flat screw heads in the leaves. The knuckles lie on the plate, so nothing hangs. It turns from flat to closed; a leaf thicker than half a knuckle is refused, because it would not close.
+- **Room**, not proven by a print yet: seat 0.1 or 0.25 mm wider than the bearing, 0.3 mm between knuckles, 0.25 mm round filament.
+- The holes of these parts are the holes of `mechanical.ts`, so a screw post and a hole in a part take the same insert.
+- A design is written as schema 35 only when it has one of them.
+
 ## Next
 
-The most useful of the others.
+Not built, in the order they would help: pulley for a round belt, snap hook, dovetail, keyhole to hang a part on a screw, hinge that prints in one piece. For the last three no published sizes for this way of printing were found yet; they need test prints first. Mechanical parts through the assistant's commands are open too.

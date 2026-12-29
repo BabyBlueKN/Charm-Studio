@@ -1,6 +1,7 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
 import { holesOf, soundHoles } from './meshHoles';
+import { isFitting } from './fittings';
 import { validateMechanical } from './mechParts';
 import type { HardwareHole } from './mechanical';
 import { validateMeshTexts } from './modelText';
@@ -31,7 +32,7 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 34 only added gears, 33 mechanical parts and threaded holes, 32 holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
+ * Schema 35 only added screw posts, knobs, hinges and seats for bearings, 34 gears, 33 mechanical parts and threaded holes, 32 holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
  * without them is written as the version it also is, so an app from before can still open it.
  */
 /** Whether it has a hole that schema 32 did not know: with a thread, or for more than M6. */
@@ -39,8 +40,13 @@ function threaded(n: SceneNode): boolean {
   const late = (h: HardwareHole): boolean => h.type === 'threaded' || !(INSERT_SIZES as readonly string[]).includes(h.size);
   return !!n.features?.some((f) => f.kind === 'hardware' && late(f)) || (n.kind === 'mesh' && (holesOf(n).some(late) || !!n.texts?.plain.was?.some(threaded)));
 }
+/** Whether it has a seat for a bearing, which schema 34 did not know. */
+function seats(n: SceneNode): boolean {
+  return !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'bearing') || (n.kind === 'mesh' && (holesOf(n).some((h) => h.type === 'bearing') || !!n.texts?.plain.was?.some(seats)));
+}
 function leastVersion(p: Project, memories: boolean): number {
   const nodes = Object.values(p.nodes), bored = (n: SceneNode): boolean => !!n.features?.some((f) => f.kind === 'hardware') || (n.kind === 'mesh' && (!!n.holes || !!n.texts?.plain.was?.some(bored)));
+  if (nodes.some((n) => (n.kind === 'mechanical' && isFitting(n.part)) || seats(n))) return 35;
   if (nodes.some((n) => n.kind === 'mechanical' && n.part.type === 'gear')) return 34;
   if (nodes.some((n) => n.kind === 'mechanical' || threaded(n))) return 33;
   if (nodes.some(bored)) return 32;
@@ -245,6 +251,8 @@ export const migrations: Record<number, Migration> = {
   32: (raw) => ({ ...raw, schemaVersion: 33 }),
   // Schema 34 added gears.
   33: (raw) => ({ ...raw, schemaVersion: 34 }),
+  // Schema 35 added screw posts, knobs, hinges and seats for bearings.
+  34: (raw) => ({ ...raw, schemaVersion: 35 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

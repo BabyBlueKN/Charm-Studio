@@ -4,11 +4,11 @@
  * the same profile. A hole keeps the numbers it was made with; the names (M3, close) are what they were chosen by.
  */
 import { vec3, type Vec3 } from '@charm-studio/core';
-import { boltDefaults, HARDWARE_SIZES, INSERT_SIZES, mechanicalDefaults as D, THREAD_SIZES, type HardwareSize, type InsertSize } from '@charm-studio/defaults';
+import { BEARING_SIZES, boltDefaults, fittingDefaults as F, HARDWARE_SIZES, INSERT_SIZES, mechanicalDefaults as D, THREAD_SIZES, type BearingSize, type HardwareSize, type InsertSize } from '@charm-studio/defaults';
 import { faceAxes } from './faceFrame';
 import { threadHolds, threadShape, type ThreadShape } from './thread';
 
-export const HOLE_TYPES = ['insert', 'through', 'countersunk', 'counterbored', 'nut', 'tapped', 'threaded'] as const;
+export const HOLE_TYPES = ['insert', 'through', 'countersunk', 'counterbored', 'nut', 'tapped', 'threaded', 'bearing'] as const;
 export type HoleType = (typeof HOLE_TYPES)[number];
 export const HOLE_LABELS: Record<HoleType, string> = {
   insert: 'Metal insert',
@@ -18,18 +18,22 @@ export const HOLE_LABELS: Record<HoleType, string> = {
   nut: 'Nut pocket',
   tapped: 'Screw cuts in',
   threaded: 'Threaded hole',
+  bearing: 'Ball bearing',
 };
 
+/** A screw, or a ball bearing by its number. */
+export type HoleSize = HardwareSize | BearingSize;
+const isBearing = (size: HoleSize): size is BearingSize => (BEARING_SIZES as readonly string[]).includes(size);
 /** The sizes each kind comes in. */
-export const HOLE_SIZES: Record<HoleType, readonly HardwareSize[]> = { insert: INSERT_SIZES, through: HARDWARE_SIZES, countersunk: HARDWARE_SIZES, counterbored: HARDWARE_SIZES, nut: HARDWARE_SIZES, tapped: INSERT_SIZES, threaded: THREAD_SIZES };
+export const HOLE_SIZES: Record<HoleType, readonly HoleSize[]> = { insert: INSERT_SIZES, through: HARDWARE_SIZES, countersunk: HARDWARE_SIZES, counterbored: HARDWARE_SIZES, nut: HARDWARE_SIZES, tapped: INSERT_SIZES, threaded: THREAD_SIZES, bearing: BEARING_SIZES };
 /** The insert of a size; the largest there is for a size without one, so that another kind of hole can still remember a length. */
-export const insertOf = (size: HardwareSize): (typeof D.inserts)[InsertSize] => D.inserts[(INSERT_SIZES as readonly HardwareSize[]).includes(size) ? (size as InsertSize) : 'M6'];
+export const insertOf = (size: HoleSize): (typeof D.inserts)[InsertSize] => D.inserts[(INSERT_SIZES as readonly HoleSize[]).includes(size) ? (size as InsertSize) : 'M6'];
 
 /** What a hole is chosen by. */
 export interface HoleChoice {
   type: HoleType;
-  size: HardwareSize;
-  /** How much room the screw has where it goes through. */
+  size: HoleSize;
+  /** How much room the screw has where it goes through; a bearing: whether it is pressed in. */
   fit: 'close' | 'normal';
   /** Length of the insert, mm: one of the size's list. Others leave it as it is. */
   insertMm: number;
@@ -43,7 +47,7 @@ export interface HoleNumbers {
   holeMm: number;
   /** From the clicked face. Null: through everything. */
   depthMm: number | null;
-  /** Width of the head, or of the nut across its flats; 0 without one. */
+  /** Width of the head, of the nut across its flats, or of the bearing; 0 without one. */
   topMm: number;
   /** Depth of the head, or thickness of the nut; a flat head's follows from its slope. */
   topDeepMm: number;
@@ -72,45 +76,51 @@ const wideOf = (size: HardwareSize): number => Number(size.slice(1));
 
 /** The numbers a choice stands for. */
 export function holeNumbers(c: HoleChoice): HoleNumbers {
-  const { print: p } = D, plain: HoleNumbers = { holeMm: D.through[c.size][c.fit], depthMm: null, topMm: 0, topDeepMm: 0, leadMm: 0, taperDeg: 0, atMm: 0 };
+  if (isBearing(c.size)) {
+    // The ledge under it touches only its outer ring, and the shaft goes through beyond.
+    const { inner, outer, high } = F.bearings[c.size];
+    return { holeMm: round(outer - 2 * F.print.shoulder * (outer - inner)), depthMm: null, topMm: round(outer + F.print.seatRoomMm[c.fit]), topDeepMm: high, leadMm: F.print.seatLeadMm, taperDeg: 0, atMm: 0 };
+  }
+  const size: HardwareSize = c.size, { print: p } = D, plain: HoleNumbers = { holeMm: D.through[size][c.fit], depthMm: null, topMm: 0, topDeepMm: 0, leadMm: 0, taperDeg: 0, atMm: 0 };
   switch (c.type) {
     case 'insert':
-      return { ...plain, holeMm: insertOf(c.size).hole, depthMm: round(c.insertMm + p.insertPitches * D.pitch[c.size]), leadMm: p.leadMm };
+      return { ...plain, holeMm: insertOf(size).hole, depthMm: round(c.insertMm + p.insertPitches * D.pitch[size]), leadMm: p.leadMm };
+    case 'bearing':
     case 'through':
       return plain;
     case 'countersunk':
-      return { ...plain, topMm: D.heads[c.size].flat.wide };
+      return { ...plain, topMm: D.heads[size].flat.wide };
     case 'counterbored': {
-      const { wide, high } = D.heads[c.size].socket;
+      const { wide, high } = D.heads[size].socket;
       return { ...plain, topMm: round(wide + p.headRoomMm), topDeepMm: round(high + p.headDeepMm) };
     }
     case 'nut': {
-      const { flats, high } = D.nuts[c.size][c.nut] ?? D.nuts[c.size].hex;
+      const { flats, high } = D.nuts[size][c.nut] ?? D.nuts[size].hex;
       return { ...plain, topMm: round(flats + p.nutRoomMm), topDeepMm: round(high + p.nutDeepMm), atMm: c.nutFrom === 'side' ? p.slotAtMm : 0 };
     }
     case 'threaded':
-      return { ...plain, holeMm: wideOf(c.size), pitchMm: D.pitch[c.size], roomMm: boltDefaults.print.nutRoomMm };
+      return { ...plain, holeMm: wideOf(size), pitchMm: D.pitch[size], roomMm: boltDefaults.print.nutRoomMm };
     case 'tapped': {
-      const wide = wideOf(c.size);
-      return { ...plain, holeMm: Math.round((wide - 1.0825 * D.pitch[c.size] + p.tapRoomMm) * 100) / 100, depthMm: round(p.tapDeep * wide), leadMm: p.leadMm };
+      const wide = wideOf(size);
+      return { ...plain, holeMm: Math.round((wide - 1.0825 * D.pitch[size] + p.tapRoomMm) * 100) / 100, depthMm: round(p.tapDeep * wide), leadMm: p.leadMm };
     }
   }
 }
 
-export const firstChoice = (type: HoleType, size: HardwareSize = HOLE_SIZES[type].includes(D.size) ? D.size : boltDefaults.size): HoleChoice => ({ type, size, fit: 'normal', insertMm: insertOf(size).lengths[0]!, nut: 'hex', nutFrom: 'face' });
+export const firstChoice = (type: HoleType, size: HoleSize = type === 'bearing' ? F.bearing : HOLE_SIZES[type].includes(D.size) ? D.size : boltDefaults.size): HoleChoice => ({ type, size, fit: 'normal', insertMm: insertOf(size).lengths[0]!, nut: 'hex', nutFrom: 'face' });
 
 /** Another choice, with an insert length that size has. Its own numbers follow unless they were typed and only the way of the nut or such changed. */
 export function chosen(from: HoleChoice, patch: Partial<HoleChoice>): HoleChoice & HoleNumbers {
   const { type, size, fit, insertMm, nut, nutFrom } = { ...from, ...patch }, list = insertOf(size).lengths;
   // The long one stays the long one, the short one the short one.
-  const next: HoleChoice = { type, size, fit, insertMm: list.includes(insertMm) ? insertMm : list[Math.max(0, insertOf(from.size).lengths.indexOf(insertMm))] ?? list[0]!, nut: D.nuts[size][nut] ? nut : 'hex', nutFrom };
+  const next: HoleChoice = { type, size, fit, insertMm: list.includes(insertMm) ? insertMm : list[Math.max(0, insertOf(from.size).lengths.indexOf(insertMm))] ?? list[0]!, nut: !isBearing(size) && D.nuts[size][nut] ? nut : 'hex', nutFrom };
   return { ...next, ...holeNumbers(next) };
 }
 
 /** Least wall this hole wants beside it, mm: what the makers of inserts ask for, or what prints well. */
 export const wallWanted = (h: HoleChoice): number => (h.type === 'insert' ? insertOf(h.size).wall : D.print.wallMm);
 /** The next smaller size, if there is one. */
-export const smaller = (size: HardwareSize, type: HoleType = 'through'): HardwareSize | null => HOLE_SIZES[type][HOLE_SIZES[type].indexOf(size) - 1] ?? null;
+export const smaller = (size: HoleSize, type: HoleType = 'through'): HoleSize | null => HOLE_SIZES[type][HOLE_SIZES[type].indexOf(size) - 1] ?? null;
 
 /** `x`: the way a nut slides out; `n`: out of the part. */
 export function holeFrame(h: Pick<HardwareHole, 'normal' | 'turnDeg'>): { x: Vec3; y: Vec3; n: Vec3 } {
@@ -133,6 +143,7 @@ export function holeProfile(h: HoleChoice & HoleNumbers, up: number, reach: numb
     return [[0, up], [wide, up], [wide, 0], [step, -stepDeep], [core, -stepDeep], [core, -deep], [0, -deep]];
   }
   if (h.type === 'countersunk' && t > r) out.push([t, up], [t, 0], [r, -sinkDeep(h)]);
+  else if (h.type === 'bearing' && t > r) out.push([t + h.leadMm, up], [t + h.leadMm, 0], [t, -h.leadMm], [t, -h.topDeepMm], [r, -h.topDeepMm]);
   else if (h.type === 'counterbored' && t > r) out.push([t, up], [t, -h.topDeepMm], [r, -h.topDeepMm]);
   else if (h.leadMm > 0) out.push([r + h.leadMm, up], [r + h.leadMm, 0], [r, -h.leadMm]);
   else out.push([r, up]);
@@ -160,7 +171,7 @@ export function nutShape(h: HoleChoice & HoleNumbers, up: number, slotMm: number
 }
 
 /** Widest radius at the face, and anywhere. */
-export const mouthMm = (h: HoleChoice & HoleNumbers): number => (h.type === 'nut' ? (h.nutFrom === 'face' ? h.topMm / 2 / Math.cos(h.nut === 'hex' ? Math.PI / 6 : Math.PI / 4) : h.holeMm / 2) : Math.max(h.topMm, h.holeMm + 2 * h.leadMm + (h.type === 'threaded' ? 0.2 : 0)) / 2);
+export const mouthMm = (h: HoleChoice & HoleNumbers): number => (h.type === 'nut' ? (h.nutFrom === 'face' ? h.topMm / 2 / Math.cos(h.nut === 'hex' ? Math.PI / 6 : Math.PI / 4) : h.holeMm / 2) : Math.max(h.topMm + (h.type === 'bearing' ? 2 * h.leadMm : 0), h.holeMm + 2 * h.leadMm + (h.type === 'threaded' ? 0.2 : 0)) / 2);
 
 const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const vec = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => num(x, -1e6, 1e6));
@@ -180,9 +191,11 @@ export function validateHole(raw: unknown): string | null {
     if (h.depthMm !== null && h.depthMm < 2 * p!) return 'The hole must be deeper than two turns of the thread.';
   }
   if (!num(h.leadMm, 0, 5) || !num(h.taperDeg, taperDeg[0], taperDeg[1]) || !num(h.atMm, 0, depthMm[1])) return 'A hole is invalid.';
-  if (['countersunk', 'counterbored', 'nut'].includes(h.type)) {
-    if (!num(h.topMm, topMm[0], topMm[1]) || h.topMm <= h.holeMm) return `The ${h.type === 'nut' ? 'nut' : 'head'} must be wider than the hole, and at most ${topMm[1]} mm.`;
-    if (h.type !== 'countersunk' && !num(h.topDeepMm, 0.1, depthMm[1])) return `The ${h.type === 'nut' ? 'nut' : 'head'} needs a depth.`;
+  const what = h.type === 'nut' ? 'nut' : h.type === 'bearing' ? 'bearing' : 'head';
+  if (['countersunk', 'counterbored', 'nut', 'bearing'].includes(h.type)) {
+    if (!num(h.topMm, topMm[0], topMm[1]) || h.topMm <= h.holeMm) return `The ${what} must be wider than the hole, and at most ${topMm[1]} mm.`;
+    if (h.type !== 'countersunk' && !num(h.topDeepMm, 0.1, depthMm[1])) return `The ${what} needs a depth.`;
+    if (h.type === 'bearing' && h.leadMm >= h.topDeepMm) return 'A hole is invalid.';
     if (h.type === 'nut' && h.nutFrom === 'side' && h.atMm <= 0) return 'The slot for the nut must begin under the face.';
   } else if (!num(h.topMm, 0, topMm[1]) || !num(h.topDeepMm, 0, depthMm[1])) return 'A hole is invalid.';
   if (h.depthMm !== null) {

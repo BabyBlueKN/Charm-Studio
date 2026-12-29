@@ -1,6 +1,6 @@
 /** Holes for hardware in opened models: every size closed, right in size, the colours and the rest of the model as they were, and back out again. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { mechanicalDefaults as D } from '@charm-studio/defaults';
+import { mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
 import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
 import { checkMesh, loadEngine, volume, wallsRound, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { holePart, NOT_CLOSED, ontoSurface, wallAsk } from './onMesh';
@@ -26,7 +26,7 @@ describe('holes for hardware in an opened model', () => {
     const m = box();
     for (const type of HOLE_TYPES) for (const size of HOLE_SIZES[type]) for (const nut of ['hex', 'square'] as const) for (const nutFrom of ['face', 'side'] as const) {
       if (type !== 'nut' && (nut === 'square' || nutFrom === 'side')) continue;
-      if (nut === 'square' && !D.nuts[size].square) continue;
+      if (nut === 'square' && !D.nuts[size as HardwareSize].square) continue;
       const got = meshOf(cut(m, [hole({ type, size, nut, nutFrom })]));
       sound(got);
       if (type === 'insert') { const { holeMm: w, depthMm: d, leadMm: l } = chosen(firstChoice(type), { size }), r = w / 2, want = Math.PI * r * r * (d! - l) + (Math.PI * l * ((r + l) ** 2 + (r + l) * r + r * r)) / 3, took = volume(m) - volume(got); expect(took / want, size).toBeGreaterThan(0.998); expect(took / want, size).toBeLessThan(1.0001); }

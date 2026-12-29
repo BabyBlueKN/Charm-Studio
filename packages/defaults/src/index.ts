@@ -20,6 +20,7 @@ export * from './generate.ts';
 export * from './mechanical.ts';
 export * from './bolts.ts';
 export * from './gears.ts';
+export * from './fittings.ts';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at

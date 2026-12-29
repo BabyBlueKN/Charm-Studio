@@ -15,6 +15,7 @@ export const HOLE_WORDS: Record<HoleType, string> = {
   nut: 'a hole with a pocket that holds a nut, from the surface or slid in from the side',
   tapped: 'a narrow hole; the screw cuts its own thread into the plastic',
   threaded: 'a hole with a printed thread for a bolt',
+  bearing: 'a round seat for a ball bearing, with room for the shaft behind it',
 };
 
 const PARTS: [MechKind, string, string][] = [
@@ -22,6 +23,9 @@ const PARTS: [MechKind, string, string][] = [
   ['nut', 'Nut', 'a nut to print, with a thread that fits the bolts'],
   ['washer', 'Washer', 'a flat ring to go under a head or a nut'],
   ['rod', 'Threaded rod', 'a rod with a thread from end to end'],
+  ['post', 'Screw post', 'a round post with a hole for a screw, or a spacer between two parts'],
+  ['knob', 'Knob', 'a knob to turn by hand, for a screw or on a shaft'],
+  ['hinge', 'Hinge', 'two halves that turn on a screw or a piece of filament'],
   ['gear', 'Gear', 'a wheel with teeth; a second one that fits comes with one press'],
 ];
 

@@ -1,7 +1,7 @@
 /** Holes for hardware in exact parts (W-86): every size, on flat, slanted and round faces, measured on the solid that comes out. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Shape3D } from 'replicad';
-import { INSERT_SIZES, mechanicalDefaults as D, THREAD_SIZES } from '@charm-studio/defaults';
+import { INSERT_SIZES, mechanicalDefaults as D, THREAD_SIZES, type HardwareSize } from '@charm-studio/defaults';
 import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holeNumbers, holeThread, matrixToTransform, sinkDeep, threadArea, threadMouth, type HardwareHole, type HoleChoice } from '@charm-studio/document';
 import { exactBounds } from '../src/occt/bounds';
 import { Evaluator } from '../src/occt/evaluator';
@@ -19,6 +19,7 @@ const cylinder = (r: number, h: number): number => Math.PI * r * r * h, cone = (
 function takes(h: HardwareHole, thick: number): number {
   const r = h.holeMm / 2, deep = h.depthMm ?? thick, t = h.topMm / 2;
   if (h.type === 'countersunk') return cone(t, r, sinkDeep(h)) + cylinder(r, deep - sinkDeep(h));
+  if (h.type === 'bearing') return cone(t + h.leadMm, t, h.leadMm) + cylinder(t, h.topDeepMm - h.leadMm) + cylinder(r, deep - h.topDeepMm);
   if (h.type === 'counterbored') return cylinder(t, h.topDeepMm) + cylinder(r, deep - h.topDeepMm);
   if (h.type === 'nut') return (h.nut === 'hex' ? 2 * Math.sqrt(3) * t * t : 4 * t * t) * h.topDeepMm + cylinder(r, deep - h.topDeepMm);
   return h.leadMm ? cone(r + h.leadMm, r, h.leadMm) + cylinder(r, deep - h.leadMm) : cylinder(r, deep);
@@ -30,7 +31,7 @@ const rounds = (s: Shape3D): string[] => s.faces.map((f) => { const g = f.geomTy
 describe('holes for hardware', () => {
   it('every kind in every size takes out exactly its own shape and leaves one sound solid', () => {
     for (const type of HOLE_TYPES) if (type !== 'threaded') for (const size of HOLE_SIZES[type]) for (const fit of ['close', 'normal'] as const) for (const nut of type === 'nut' ? (['hex', 'square'] as const) : (['hex'] as const)) {
-      if ((fit === 'close' && (type === 'insert' || type === 'tapped')) || (nut === 'square' && !D.nuts[size].square)) continue;
+      if ((fit === 'close' && (type === 'insert' || type === 'tapped')) || (nut === 'square' && !D.nuts[size as HardwareSize].square)) continue;
       const part = box(40, 40, 20), h = hole({ type, size, fit, nut }), out = cutHardware(part, h), name = `${type} ${size} ${fit} ${nut}`;
       expect(volumeOf(part) - volumeOf(out), name).toBeCloseTo(takes(h, 20), 3);
       expect(isSound(out), name).toBe(true);

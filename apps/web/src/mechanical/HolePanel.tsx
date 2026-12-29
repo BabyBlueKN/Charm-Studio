@@ -1,7 +1,7 @@
 /** The properties of a hole for hardware (docs/design/MECHANICAL.md), and the holes of a chosen model to open one without the mouse. */
 import { useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Crosshair, Trash2 } from 'lucide-react';
-import { boltDefaults, HARDWARE_SOURCES, mechanicalDefaults as D } from '@charm-studio/defaults';
+import { boltDefaults, fittingDefaults as F, HARDWARE_SOURCES, mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
 import { chosen, HOLE_LABELS, HOLE_SIZES, insertOf, wallWanted, type HardwareHole, type HoleType } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import { useAppTab } from '../state/uiMode';
@@ -21,6 +21,7 @@ const HELP: Record<HoleType, string> = {
   counterbored: 'For a screw with a round head and a hexagon in it. The head goes in to its full height.',
   nut: 'The pocket holds the nut so that it cannot turn. It goes in from the face you clicked, or slides in from the side.',
   tapped: 'The hole is narrower than the screw, which cuts its own thread. For screws that go in once and stay. Around it there should be plastic at least as thick as half the screw.',
+  bearing: `The number stands on the bearing. The seat is ${F.print.seatRoomMm.close} mm wider than it when it is pressed in, and ${F.print.seatRoomMm.normal} mm when it goes in by hand. These are first values, not proven in a print yet. The ledge under it touches only the outer ring, so that the inside turns freely.`,
   threaded: 'A printed thread that a bolt goes into, a printed one or one of metal. It holds less than a metal insert. Best when the hole stands upright on the plate.',
 };
 
@@ -30,15 +31,15 @@ export function HolePanel() {
   // The place is measured from the middle of the part, whose size comes with its results.
   useApp((s) => s.results);
   const place = placeNow(), h = draft, set = (patch: Partial<HardwareHole>, key: string) => change({ ...patch, own: true }, { key }), other = walls && instead(h, walls);
-  const nut = h.type === 'nut', top = nut || h.type === 'counterbored' || h.type === 'countersunk', ends = h.type === 'insert' || h.type === 'tapped';
+  const nut = h.type === 'nut', bearing = h.type === 'bearing', top = nut || bearing || h.type === 'counterbored' || h.type === 'countersunk', ends = h.type === 'insert' || h.type === 'tapped';
   return (
     <section className="panel inspector simple" aria-label="Properties" data-testid="hole-panel" aria-busy={busy}>
       <button type="button" className="btn btn-small simple-back" data-testid="hole-done" onClick={finish}><ChevronLeft aria-hidden /> {name}</button>
       <h2 className="simple-title">{HOLE_LABELS[h.type]} <HelpMark name={`What is this hole for? ${HOLE_LABELS[h.type]}`}>{HELP[h.type]} Sizes: {HARDWARE_SOURCES[h.type]}. Drag the hole to move it, and click it later to change it.</HelpMark></h2>
-      <Choice label="Size of the screw" of={HOLE_SIZES[h.type]} now={h.size} words={(s) => s} onPick={(size) => choose({ size })} id="hole-size" />
+      <Choice label={bearing ? 'Number of the bearing' : 'Size of the screw'} of={HOLE_SIZES[h.type]} now={h.size} words={(s) => s} onPick={(size) => choose({ size })} id="hole-size" />
       {h.type === 'insert' && <Choice label="Length of the insert" of={insertOf(h.size).lengths} now={h.insertMm} words={(l) => `${l} mm long`} onPick={(insertMm) => choose({ insertMm })} id="hole-length" />}
-      {!ends && h.type !== 'threaded' && <Choice label="Room for the screw" of={['close', 'normal'] as const} now={h.fit} words={(f) => (f === 'close' ? 'Close' : 'Normal')} onPick={(fit) => choose({ fit })} id="hole-fit" />}
-      {nut && <Choice label="Shape of the nut" of={D.nuts[h.size].square ? (['hex', 'square'] as const) : (['hex'] as const)} now={h.nut} words={(k) => (k === 'hex' ? 'Six sides' : 'Square')} onPick={(k) => choose({ nut: k })} id="hole-nut" />}
+      {!ends && h.type !== 'threaded' && <Choice label={bearing ? 'How it goes in' : 'Room for the screw'} of={['close', 'normal'] as const} now={h.fit} words={(f) => (bearing ? (f === 'close' ? 'Pressed in' : 'By hand') : f === 'close' ? 'Close' : 'Normal')} onPick={(fit) => choose({ fit })} id="hole-fit" />}
+      {nut && <Choice label="Shape of the nut" of={D.nuts[h.size as HardwareSize].square ? (['hex', 'square'] as const) : (['hex'] as const)} now={h.nut} words={(k) => (k === 'hex' ? 'Six sides' : 'Square')} onPick={(k) => choose({ nut: k })} id="hole-nut" />}
       {nut && <Choice label="Where the nut goes in" of={['face', 'side'] as const} now={h.nutFrom} words={(k) => (k === 'face' ? 'From this face' : 'From the side')} onPick={(nutFrom) => choose({ nutFrom })} id="hole-nut-from" />}
       {nut && h.nutFrom === 'side' && <NumberField label="Way out" unit="deg" description="To which side the nut slides out" value={h.turnDeg} min={-360} max={360} step={90} testId="hole-turn" onCommit={(turnDeg) => change({ turnDeg }, { key: 'turn' })} />}
       {!ends && (
@@ -75,8 +76,8 @@ export function HolePanel() {
           {ends && <NumberField label="Slope" description="A hole that gets narrower inside, for inserts that are narrower at one end. The whole angle: 8 for most of those." unit="deg" value={h.taperDeg} min={D.limits.taperDeg[0]} max={D.limits.taperDeg[1]} step={1} testId="hole-taper" onCommit={(taperDeg) => set({ taperDeg }, 'taper')} />}
           {h.type === 'threaded' && <NumberField label="Pitch" description="How far the bolt goes in with one turn" value={h.pitchMm!} min={boltDefaults.limits.pitchMm[0]} max={boltDefaults.limits.pitchMm[1]} step={0.05} testId="hole-pitch" onCommit={(pitchMm) => set({ pitchMm }, 'pitch')} />}
           {h.type === 'threaded' && <NumberField label="Room" description="How far the thread stands back on each side. More when the bolt is hard to turn in." value={h.roomMm!} min={0} max={boltDefaults.limits.roomMm[1]} step={0.05} testId="hole-room" onCommit={(roomMm) => set({ roomMm }, 'room')} />}
-          {top && <NumberField label={nut ? 'Nut width' : 'Head width'} description={nut ? 'From flat side to flat side' : undefined} value={h.topMm} min={D.limits.topMm[0]} max={D.limits.topMm[1]} step={0.1} testId="hole-top" onCommit={(topMm) => set({ topMm }, 'top')} />}
-          {top && h.type !== 'countersunk' && <NumberField label={nut ? 'Nut height' : 'Head height'} value={h.topDeepMm} min={0.1} max={D.limits.depthMm[1]} step={0.1} testId="hole-top-deep" onCommit={(topDeepMm) => set({ topDeepMm }, 'topDeep')} />}
+          {top && <NumberField label={nut ? 'Nut width' : bearing ? 'Seat width' : 'Head width'} description={nut ? 'From flat side to flat side' : undefined} value={h.topMm} min={D.limits.topMm[0]} max={D.limits.topMm[1]} step={0.1} testId="hole-top" onCommit={(topMm) => set({ topMm }, 'top')} />}
+          {top && h.type !== 'countersunk' && <NumberField label={nut ? 'Nut height' : bearing ? 'Seat depth' : 'Head height'} value={h.topDeepMm} min={0.1} max={D.limits.depthMm[1]} step={0.1} testId="hole-top-deep" onCommit={(topDeepMm) => set({ topDeepMm }, 'topDeep')} />}
           {nut && h.nutFrom === 'side' && <NumberField label="Under the face" description="How much plastic is between this face and the nut" value={h.atMm} min={0.4} max={D.limits.depthMm[1]} step={0.5} testId="hole-at" onCommit={(atMm) => set({ atMm }, 'at')} />}
           {h.own && <button type="button" className="btn btn-small" data-testid="hole-usual" onClick={() => change({ ...chosen(h, {}), own: false }, { key: 'usual' })}>The usual numbers for {h.size}</button>}
         </>

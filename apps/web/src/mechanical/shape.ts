@@ -1,7 +1,7 @@
 /** How a hole looks before it is cut, which hole of a part a place belongs to, and a smaller one that fits. */
 import type { Aabb, Vec3 } from '@charm-studio/core';
-import { chosen, holeFrame, holeProfile, holeThread, insertOf, mouthMm, nutShape, smaller, wallWanted, type HardwareHole } from '@charm-studio/document';
-import { mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
+import { chosen, holeFrame, holeProfile, holeThread, insertOf, mouthMm, nutShape, smaller, wallWanted, type HardwareHole, type HoleSize } from '@charm-studio/document';
+import { mechanicalDefaults as D } from '@charm-studio/defaults';
 import type { HoleWalls } from '@charm-studio/mesh';
 
 const SIDES = 40;
@@ -49,8 +49,8 @@ export function inHole(h: HardwareHole, p: Vec3): boolean {
 }
 
 /** What to offer when there is too little plastic round a hole: the shorter insert, or the largest smaller size that fits. Null when nothing would help. */
-export function instead(h: HardwareHole, walls: HoleWalls): { words: string; patch: { size?: HardwareSize; insertMm?: number } } | null {
-  const widest = (q: HardwareHole): number => (q.type === 'counterbored' ? q.topMm : q.holeMm) / 2;
+export function instead(h: HardwareHole, walls: HoleWalls): { words: string; patch: { size?: HoleSize; insertMm?: number } } | null {
+  const widest = (q: HardwareHole): number => (q.type === 'counterbored' || q.type === 'bearing' ? q.topMm : q.holeMm) / 2;
   const fits = (q: HardwareHole): boolean => (walls.besideMm === null || walls.besideMm + widest(h) - widest(q) >= wallWanted(q) - 1e-3) && (walls.underMm === null || walls.underMm + h.depthMm! - (q.depthMm ?? 0) >= D.print.floorMm - 1e-3);
   if (h.own) return null;
   if (h.type === 'insert' && walls.besideMm === null) for (const l of insertOf(h.size).lengths) if (l < h.insertMm && fits({ ...h, ...chosen(h, { insertMm: l }) })) return { words: `Use the ${l} mm insert`, patch: { insertMm: l } };

@@ -16,7 +16,8 @@ describe('the numbers of a hole', () => {
         const profile = holeProfile(c, 1, 50);
         for (let i = 1; i < profile.length; i++) expect(profile[i]![1]).toBeLessThanOrEqual(profile[i - 1]![1]);
         if (fit === 'close') continue;
-        expect(c.holeMm).toBeGreaterThanOrEqual(was); was = c.holeMm;
+        if (type !== 'bearing') expect(c.holeMm).toBeGreaterThanOrEqual(was);
+        was = c.holeMm;
       }
     }
   });

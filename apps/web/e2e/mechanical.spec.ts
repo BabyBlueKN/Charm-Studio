@@ -201,3 +201,46 @@ test('a gear gets other teeth and a hole for its shaft, and a second one stands 
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await gears()).length).toBe(1);
 });
+
+test('a screw post, a knob and a hinge are changed in their panels, and the hinge gets its other half', async ({ page }) => {
+  test.setTimeout(150_000);
+  const parts = () => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).map((n) => ({ name: n.name, part: (n as unknown as { part: unknown }).part })));
+  await ribbonTool(page, 'mechanical', 'rb-mech-post');
+  await expect(id(page, 'fitting-fields')).toBeVisible();
+  await expect.poll(parts).toMatchObject([{ name: 'Screw post M3 × 10', part: { ribs: 4, wideMm: 9.2 } }]);
+  await sound(page, 'post panel');
+  await id(page, 'post-size-M4').click();
+  await expect.poll(parts).toMatchObject([{ name: 'Screw post M4 × 11', part: { wideMm: 12.6 } }]);
+  await id(page, 'post-hold-through').click();
+  await expect.poll(parts).toMatchObject([{ name: 'Spacer M4 × 11', part: { ribs: 0 } }]);
+
+  await ribbonTool(page, 'mechanical', 'rb-mech-knob');
+  await expect(id(page, 'knob-wide')).toBeVisible();
+  await id(page, 'knob-hold-shaft').click();
+  await id(page, 'knob-shape-round').click();
+  await expect.poll(async () => (await parts())[1]).toMatchObject({ name: 'Knob', part: { shape: 'round', hole: null, shaft: { holeMm: 6.2 } } });
+  await sound(page, 'knob panel');
+
+  await ribbonTool(page, 'mechanical', 'rb-mech-hinge');
+  await expect(id(page, 'hinge-long')).toBeVisible();
+  await id(page, 'hinge-pin-1.75').click();
+  await sound(page, 'hinge panel');
+  await id(page, 'hinge-other').click();
+  await expect.poll(async () => (await parts()).slice(2)).toMatchObject([{ name: 'Hinge', part: { half: 'outer', pinMm: 2 } }, { part: { half: 'inner', pinMm: 2 } }]);
+  await page.screenshot({ path: test.info().outputPath('8-others.png') });
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await parts()).length).toBe(3);
+});
+
+test('a seat for a ball bearing goes into a block', async ({ page }) => {
+  await block(page);
+  await ribbonTool(page, 'mechanical', 'rb-hole-bearing');
+  await page.mouse.click(...await seen(page, [0, 0, 20]));
+  await expect.poll(() => holes(page)).toMatchObject([{ type: 'bearing', size: '608', holeMm: 18.5, depthMm: null }]);
+  await expect(id(page, 'hole-error')).toHaveCount(0);
+  // 22.25 mm wide and 7 deep, then 18.5 mm through the other 13.
+  await expect.poll(async () => { const v = await volume(page); return v > 25_600 && v < 25_900; }).toBe(true);
+  await id(page, 'hole-fit-close').click();
+  await expect.poll(async () => (await holes(page))[0]).toMatchObject({ topMm: 22.1 });
+  await sound(page, 'bearing panel');
+});
