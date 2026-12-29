@@ -56,7 +56,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
           <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.name && (sides ? at.name : at.name.toLowerCase()), at.held && 'held'].filter(Boolean).join(', ')}</span>
         </div>
         {here && !done && (
-          <div className="sheet-more">
+          <div className="sheet-more" data-testid="sheet-more">
             <NumberField label="Copies" value={copies} most={sheetDefaults.mostCopies} testId="sheet-copies" onSet={(v) => choose(p.id, { copies: v })} />
             {sides && <label className="sheet-number"><span>Printer</span><select value={sides.findIndex((s) => at.name?.startsWith(`${s},`))} disabled={at.held} data-testid="sheet-printer" onChange={(e) => onSend(p.id, Number(e.target.value) as 0 | 1)}>{at.name === null && <option value={-1}>Both</option>}{sides.map((s, k) => <option key={s} value={k}>{s}</option>)}</select></label>}
             {hand && <label className="sheet-number"><span>Plate</span><select value={at.plate ?? ''} data-testid="sheet-plate" onChange={(e) => onPlate(p.id, Number(e.target.value))}>{at.plate === null && <option value="">…</option>}{Array.from({ length: plates }, (_, k) => <option key={k} value={k}>{k + 1}</option>)}<option value={plates}>New plate</option></select></label>}

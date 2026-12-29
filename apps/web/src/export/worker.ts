@@ -55,9 +55,9 @@ export interface SheetItem { id: string; /** Its number, when there are several 
 /** `filamentOf`: the filament of each colour, from 1. */
 export type SheetJob = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'arrange'> & { items: readonly SheetItem[]; filamentOf: Readonly<Record<string, number>>; /** No support from the slicer. */ bare?: boolean } & Pick<RunsAsk, 'arrange' | 'other' | 'fine' | 'sent'>;
 /** One file: which items are in it, for which printer and nozzle, and how they lie. */
-export interface SheetRun { printerId: string; nozzleMm?: number; items: number[]; look: FigureLook; cost: PrintCost; clashes: Clash[] }
+export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; items: number[]; look: FigureLook; cost: PrintCost; clashes: Clash[] }
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
-const whereOf = (r: RunPlan, printerId: string): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'items'> => ({ printerId: r.at?.printerId ?? printerId, items: r.items, ...(r.at?.nozzleMm && { nozzleMm: r.at.nozzleMm }) });
+const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
 export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: boolean; /** It has settings or pictures that are not taken over. */ ignored: boolean }
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null });
@@ -241,12 +241,12 @@ const api = {
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {
     const { runs, cost, way, parts } = await sheetRuns(job, brief ? 'cost' : 'look');
-    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job.printerId), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
+    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
     return Comlink.transfer({ runs: looks, cost, way }, looks.flatMap((l) => buffersOf(l.look)));
   },
   /** A file for each printer and nozzle. */
   async sheetFile(job: SheetJob): Promise<(Pick<SheetRun, 'printerId' | 'nozzleMm'> & { result: FigureResult })[]> {
-    const { runs } = await sheetRuns(job, 'file'), files = runs.map((r) => ({ ...whereOf(r, job.printerId), result: r.result.ok && r.result.clashes ? { ok: false as const, issues: [{ severity: 'error' as const, message: 'Two parts are too close to each other.' }] } : r.result }));
+    const { runs } = await sheetRuns(job, 'file'), files = runs.map((r) => ({ ...whereOf(r, job), result: r.result.ok && r.result.clashes ? { ok: false as const, issues: [{ severity: 'error' as const, message: 'Two parts are too close to each other.' }] } : r.result }));
     return Comlink.transfer(files, files.flatMap((f) => (f.result.ok ? [f.result.bytes.buffer as ArrayBuffer] : [])));
   },
   /** The parts of a figure take much memory. */

@@ -30,10 +30,26 @@ function secondsOf(r: FigureResult, parts: readonly Part[]): number[] {
 }
 const coloursOf = (p: Part): number[] => (p.paint ? [...new Set(Array.from(p.paint, (f) => f || p.filament))] : [p.filament]);
 
-/** Which of the two printers prints each part: both done at about the same time. What is held stays on the first. */
+/** How long one printer takes for each of these parts, s: Infinity for one that does not fit there, and in `why` the reason. */
+function timesOn(at: SheetPlace | null, parts: readonly Part[], items: number[], build: Build): { seconds: number[]; why: Map<number, string> } {
+  const seconds = parts.map(() => Infinity), why = new Map<number, string>(), lay = (list: number[]): FigureResult => build({ at, items: list, arrange: 'colour' });
+  if (!items.length) return { seconds, why };
+  let here = items, all = lay(items);
+  if (!all.ok) {
+    // One that is too large for this printer does not keep the others off it.
+    here = items.filter((i) => { const one = lay([i]); if (one.ok) return true; why.set(i, one.issues.find((q) => q.severity === 'error')?.message ?? `${parts[i]!.name} does not fit.`); return false; });
+    if (!here.length) return { seconds, why };
+    if (here.length < items.length) all = lay(here);
+  }
+  secondsOf(all, here.map((i) => parts[i]!)).forEach((s, k) => { seconds[here[k]!] = s; });
+  return { seconds, why };
+}
+/** Which of the two printers prints each part: both done at about the same time. What is held stays on the first; what fits only one of them goes there. */
 export function shareItems(parts: readonly Part[], ask: Pick<RunsAsk, 'other' | 'sent'>, build: Build): (0 | 1)[] {
-  const items = parts.map((_, i) => i), both = [null, ask.other!].map((at) => secondsOf(build({ at, items, arrange: 'colour' }), parts)), slots = splitterDefaults.project.amsSlots;
-  const at = shareParts(parts.map((p, i) => { const to = p.stay ? 0 : ask.sent?.[i]; return { seconds: [to === 1 ? Infinity : both[0]![i]!, to === 0 ? Infinity : both[1]![i]!] as const, colours: coloursOf(p) }; }), [slots, slots], shareDefaults);
+  const items = parts.map((_, i) => i), to = parts.map((p, i) => (p.stay ? 0 : ask.sent?.[i])), slots = splitterDefaults.project.amsSlots;
+  const both = [null, ask.other!].map((at, k) => timesOn(at, parts, items.filter((i) => to[i] === undefined || to[i] === k), build));
+  for (const i of items) if (both.every((b) => !Number.isFinite(b.seconds[i]!))) throw new Error(both.map((b) => b.why.get(i)).find(Boolean) ?? `${parts[i]!.name} does not fit.`);
+  const at = shareParts(parts.map((p, i) => ({ seconds: [both[0]!.seconds[i]!, both[1]!.seconds[i]!] as const, colours: coloursOf(p) })), [slots, slots], shareDefaults);
   return (at ?? items.map(() => 0)) as (0 | 1)[];
 }
 
@@ -41,6 +57,8 @@ export function shareItems(parts: readonly Part[], ask: Pick<RunsAsk, 'other' | 
 export function runsFor(parts: readonly Part[], { other, fine }: Pick<RunsAsk, 'other' | 'fine'>, arrange: Arrange, shared: readonly (0 | 1)[] | null): RunPlan[] {
   const items = parts.map((_, i) => i), small = arrange === 'small' ? parts.map((p) => !p.stay && longest(p) <= arrangeDefaults.smallMm + 1e-6) : null, to = small ? fine ?? other : other;
   const second = small ? items.filter((i) => small[i]) : items.filter((i) => shared?.[i] === 1);
+  // All of them small: the finer nozzle prints them all, and there is one file.
+  if (small && fine && second.length === items.length) return [{ at: fine, items, arrange: 'plates' }];
   if (!to || (small && (!second.length || second.length === items.length))) return [{ at: null, items, arrange }];
   const by: Arrange = small ? 'plates' : arrange;
   return [{ at: null, items: items.filter((i) => !second.includes(i)), arrange: by }, { at: to, items: second, arrange: by }].filter((r) => r.items.length > 0);

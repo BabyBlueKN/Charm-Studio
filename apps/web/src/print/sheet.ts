@@ -110,8 +110,13 @@ export const stay = (list: Readonly<Record<string, Stay | null>>): void => set((
 /** Another way to arrange them. `held`: what stays where it is; all else that was put by hand is arranged too. */
 export const rearrange = (change: Partial<Pick<Sheet, 'arrange' | 'other' | 'sent'>>, held: ReadonlySet<string>): void => set((s) => ({ ...change, ...(change.other !== undefined && change.other !== s.other && { sent: {} }), stays: staysOf(s.stays, (id, copy) => held.has(itemKey({ id, copy }))), before: { arrange: s.arrange, other: s.other, sent: s.sent, stays: s.stays } }));
 export const undoArrange = (): void => set((s) => (s.before ? { ...s.before, before: null } : {}));
-/** The ways that give something of their own. */
-export function waysFor({ files, choices }: Pick<Sheet, 'files' | 'choices'>): ArrangeBy[] {
+/** The ways that give something of their own. `finer`: there is a finer nozzle for small parts, so that they are worth it without others too. */
+export function waysFor({ files, choices }: Pick<Sheet, 'files' | 'choices'>, finer = false): ArrangeBy[] {
   const parts = files.flatMap((f) => f.parts.flatMap((p) => (choiceOf(choices, p.id).done ? [] : [{ file: f.id, small: Math.max(...p.sizeMm) <= arrangeDefaults.smallMm }])));
-  return ['plates', 'colour', ...(new Set(parts.map((p) => p.small)).size > 1 ? ['small' as const] : []), 'height', ...(new Set(parts.map((p) => p.file)).size > 1 ? ['figure' as const] : []), 'fast'];
+  return ['plates', 'colour', ...(parts.some((p) => p.small) && (finer || parts.some((p) => !p.small)) ? ['small' as const] : []), 'height', ...(new Set(parts.map((p) => p.file)).size > 1 ? ['figure' as const] : []), 'fast'];
+}
+/** What each file is called after: its printer where there are two or where it is not the one that is chosen, its nozzle where the files differ or where it is not the chosen one. Empty: the one file for what is chosen. */
+export function runNames(runs: readonly { printerId: string; nozzleMm?: number }[], chosen: { printerId: string; nozzleMm?: number | undefined }, shortName: (printerId: string) => string, two: boolean): string[] {
+  const nozzle = (r: { nozzleMm?: number | undefined }): number | undefined => r.nozzleMm ?? chosen.nozzleMm, printers = two || runs.some((r) => r.printerId !== chosen.printerId), nozzles = runs.some((r) => nozzle(r) !== chosen.nozzleMm);
+  return runs.map((r) => [printers && shortName(r.printerId), nozzles && `${nozzle(r)} mm nozzle`].filter(Boolean).join(', '));
 }

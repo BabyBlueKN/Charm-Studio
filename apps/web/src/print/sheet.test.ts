@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, NO_SHEET, rearrange, setHeight, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
+const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, NO_SHEET, rearrange, runNames, setHeight, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -50,6 +50,27 @@ describe('the list of parts from several files', () => {
     expect(sheetScaleInWorker).toHaveBeenCalledWith(f.parts.map((p) => p.id), 2);
     expect(now().files[0]).toMatchObject({ heightMm: 40, guess: false, parts: [{ sizeMm: [20, 20, 20] }, {}] });
     expect(now().stays).toEqual({});
+  });
+  it('offers small parts by themselves when there are others, or a finer nozzle', async () => {
+    await addFiles([file('one.stl')]);
+    expect(waysFor(now(), true)).toContain('small');
+    expect(waysFor(now(), false)).not.toContain('small');
+    vi.mocked(sheetScaleInWorker).mockResolvedValueOnce([{ ...now().files[0]!.parts[0]!, sizeMm: [40, 40, 40] }]);
+    await setHeight(now().files[0]!.id, 80);
+    expect(waysFor(now(), false)).toContain('small');
+    // Only large ones: there is nothing to set apart.
+    choose(now().files[0]!.parts[1]!.id, { done: true });
+    expect(waysFor(now(), true)).not.toContain('small');
+  });
+  it('names each file by the printer and nozzle it is for, where that is not plain', () => {
+    const chosen = { printerId: 'N6', nozzleMm: 0.4 }, short = (p: string): string => ({ N6: 'X2D', N2S: 'A1' })[p] ?? p, of = (printerId: string, nozzleMm = 0.4) => ({ printerId, nozzleMm });
+    expect(runNames([of('N6')], chosen, short, false)).toEqual(['']);
+    expect(runNames([of('N6'), of('N6', 0.2)], chosen, short, false)).toEqual(['0.4 mm nozzle', '0.2 mm nozzle']);
+    expect(runNames([of('N6'), of('N2S')], chosen, short, true)).toEqual(['X2D', 'A1']);
+    expect(runNames([of('N6'), of('N2S', 0.2)], chosen, short, true)).toEqual(['X2D, 0.4 mm nozzle', 'A1, 0.2 mm nozzle']);
+    // One file, and not for what is chosen above.
+    expect(runNames([of('N2S')], chosen, short, true)).toEqual(['A1']);
+    expect(runNames([of('N6', 0.2)], chosen, short, false)).toEqual(['0.2 mm nozzle']);
   });
   it('takes the parts of the open model with their filaments', async () => {
     vi.mocked(sheetHeldInWorker).mockResolvedValueOnce({ parts: [part('x 0')], heightMm: 0, guess: false, ignored: false });

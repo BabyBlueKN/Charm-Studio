@@ -21,10 +21,12 @@ describe('the parts of a list over files and printers', () => {
     expect(items(runsFor(PARTS, {}, 'colour', null))).toEqual([[null, [0, 1, 2, 3]]]);
     expect(items(runsFor(PARTS, {}, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
   });
-  it('gives small parts a file of their own for a finer nozzle, but not one that is held or when all are small', () => {
+  it('gives small parts a file of their own for a finer nozzle, also when all are small, but not one that is held', () => {
     expect(items(runsFor(PARTS, { fine: FINE }, 'small', null))).toEqual([[null, [0, 2, 3]], ['N6 0.2', [1]]]);
     expect(items(runsFor(PARTS, { fine: FINE }, 'colour', null))).toEqual([[null, [0, 1, 2, 3]]]);
-    expect(items(runsFor([PARTS[1]!, PARTS[1]!], { fine: FINE }, 'small', null))).toEqual([[null, [0, 1]]]);
+    expect(items(runsFor([PARTS[1]!, PARTS[1]!], { fine: FINE }, 'small', null))).toEqual([['N6 0.2', [0, 1]]]);
+    // All small, and no finer nozzle: nothing to set apart.
+    expect(items(runsFor([PARTS[1]!, PARTS[1]!], { other: OTHER }, 'small', null))).toEqual([[null, [0, 1]]]);
     expect(items(runsFor(PARTS.map((p) => ({ ...p, stay: { plate: 0 } })), { fine: FINE }, 'small', null))).toEqual([[null, [0, 1, 2, 3]]]);
     expect(items(runsFor(PARTS, { other: OTHER }, 'small', null))).toEqual([[null, [0, 2, 3]], ['N2S', [1]]]);
   });
@@ -42,6 +44,21 @@ describe('the parts of a list over files and printers', () => {
     expect(at(PARTS)).toEqual([1, 1, 1, 1]);
     expect(at(PARTS.map((p, i) => (i === 3 ? { ...p, stay: { plate: 0 } } : p)))).toEqual([1, 1, 1, 0]);
     expect(at(PARTS, { 0: 0 })).toEqual([0, 1, 1, 1]);
+  });
+  it('shares also when a part fits only one of the two printers, and says so when it fits neither', () => {
+    const fits = (no: Record<string, readonly string[]>) => { const make = maker(); return vi.fn((r: RunPlan): FigureResult => { const out = r.items.map((i) => PARTS[i]!.name).find((n) => no[r.at?.printerId ?? 'N6']?.includes(n)); return out ? { ok: false, issues: [{ severity: 'error', message: `${out} is larger than the plate.` }] } : make(r); }); };
+    const at = (no: Record<string, readonly string[]>, sent?: RunsAsk['sent']): number[] => shareItems(PARTS, { other: OTHER, ...(sent && { sent }) }, fits(no));
+    expect(at({ N2S: ['b1'] })[2]).toBe(0);
+    expect(at({ N6: ['b1'] })[2]).toBe(1);
+    // Where somebody sent it there, the first printer is not even asked.
+    expect(at({ N6: ['b1'] }, { 2: 1 })[2]).toBe(1);
+    expect(at({ N6: ['a1'], N2S: ['b1'] }).slice(0, 3)).toEqual([1, expect.any(Number), 0]);
+    expect(new Set(at({ N2S: ['b1'] }))).toEqual(new Set([0, 1]));
+    expect(() => at({ N6: ['b1'], N2S: ['b1'] })).toThrow('b1 is larger than the plate.');
+    expect(() => at({ N6: ['b1'] }, { 2: 0 })).toThrow('b1 is larger than the plate.');
+    const r = layRuns(PARTS, { arrange: 'plates', other: OTHER }, 'N6', fits({ N6: ['b1'] }));
+    expect(r.runs.find((q) => q.items.includes(2))!.at).toEqual(OTHER);
+    expect('problem' in r.cost).toBe(false);
   });
   it('takes the way with the least hours for "fastest", and does not lay out a way twice', () => {
     const build = maker({}, { plates: 500, colour: 300, height: 100, figure: 400 }), keep = new Map<string, unknown>();

@@ -19,7 +19,7 @@ import { Cards, ColourRow, Fact, Group, Pick } from './parts';
 import { PrintPage } from './PrintTab';
 import { PAIR } from './TwoPrinters';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
-import { giveSpool, itemKey, openSheet, rearrange, setSupport, stay, undoArrange, useSheet } from './sheet';
+import { giveSpool, itemKey, openSheet, rearrange, runNames, setSupport, stay, undoArrange, useSheet } from './sheet';
 import { clashWords, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
 import { shortSpool } from './words';
 
@@ -31,7 +31,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const [open, setOpen] = useState<string | null>(null), [colour, setColour] = useState<string | null>(null), [saving, setSaving] = useState(false), [saved, setSaved] = useState<{ of: readonly unknown[]; text: string } | null>(null), [over, drop] = useFileDrop();
   /** The parts that stay when the rest is arranged again. The others that were only not moved are in `sheet.stays` too. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
-  const p = useSheetPlates(catalog, held), { items, seenItems, seen, ready, shown, plateAt } = p, several = (seen?.runs.length ?? 0) > 1;
+  const p = useSheetPlates(catalog, held), { items, seenItems, seen, ready, shown, plateAt } = p, second = sheet.other && sheet.other !== printer ? sheet.other : null, several = !!second || (seen?.runs.length ?? 0) > 1 || !!seen?.runs[0]?.elsewhere;
   /** Those whose whole plate is held: nothing else comes onto it by itself. */
   const [full, setFull] = useState<ReadonlySet<string>>(new Set());
   useOwnedData();
@@ -63,17 +63,19 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const picked = open === null ? null : seenItems.findIndex((i) => i.id === open), pick = picked === null || picked < 0 ? null : String(picked);
   useEffect(() => { if (open !== null && !parts.has(open)) setOpen(null); }, [parts, open]);
   const common = COMMON_PRINTERS.flatMap((id) => catalog?.printers.find((q) => q.id === id) ?? []), printers = [...common, ...(catalog?.printers.filter((q) => !COMMON_PRINTERS.includes(q.id)) ?? [])].map(({ id, name }) => ({ id, name })), name = catalog && printer ? printerById(catalog, printer)?.name : undefined;
-  const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), second = sheet.other && sheet.other !== printer ? sheet.other : null, small = p.job?.arrange === 'small';
+  const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), small = p.job?.arrange === 'small';
+  /** What the plates are for: the printers that have something to do, and the nozzle where it is not the chosen one. */
+  const of = ready ? seen!.runs : [], printersOf = [...new Set(of.map((r) => r.printerId))], on = printersOf.length ? `${printersOf.map((id) => printerById(catalog!, id)?.name ?? id).join(' and ')}${of.length === 1 && of[0]!.nozzleMm && of[0]!.nozzleMm !== p.job?.nozzleMm ? `, ${of[0]!.nozzleMm} mm nozzle` : ''}` : name ?? null;
   const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each colour.' : !ready ? 'Laying out the plates…' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;
   const make = async (): Promise<Made | null> => {
     const { job, of } = p;
     if (!job) return null;
-    const files = await sheetFileInWorker(job), all: Made['files'] = [], names: string[] = [];
+    const files = await sheetFileInWorker(job), tags = runNames(files, job, (id) => shortPrinter(job.catalog, id), !!job.other), all: Made['files'] = [], names: string[] = [];
     let n = 0;
-    for (const { result: f, printerId, nozzleMm } of files) {
+    for (const [k, { result: f, printerId }] of files.entries()) {
       if (!f.ok) { toast(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.', 'error'); return null; }
       // Each printer and nozzle has a file of its own, with a name that says so.
-      const tag = files.length === 1 ? '' : printerId !== files[0]!.printerId || !nozzleMm && files.some((q) => q.printerId !== printerId) ? `, ${shortPrinter(job.catalog, printerId)}` : nozzleMm ? `, ${nozzleMm} mm nozzle` : '', file = FILE.replace('.3mf', `${tag}.3mf`);
+      const file = FILE.replace('.3mf', `${tags[k] ? `, ${tags[k]}` : ''}.3mf`);
       n += f.plates.length;
       names.push(file);
       all.push({ file, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: SUBJECT, printer: { id: printerId, name: printerById(job.catalog, printerId)?.name ?? printerId }, name: 'Several files', about: true, uses: f.needs } }) });
@@ -94,17 +96,17 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   );
   return (
     <div className="sheet-page" data-testid="sheet-page" data-over={over} {...drop}>
-      <PrintPage subject={SUBJECT} needs={needs} name="Several files" on={name ?? null} shown={shown} back={{ label: back, go: () => openSheet(false) }}
+      <PrintPage subject={SUBJECT} needs={needs} name="Several files" on={on} shown={shown} back={{ label: back, go: () => openSheet(false) }}
         stage={sheet.reading ? `Reading ${sheet.reading}…` : p.job && !ready && !p.problem ? 'Laying out the plates…' : null}
         hand={{ pick, apart: several, movable: (id) => { const item = seenItems[Number(id)]; return !!item && !!now[itemKey(item)]; }, disabled: !ready || saving || several, move, drop: (id, plate) => toPlate(id, plate), held: (plate) => { const keys = plateKeys(plate); return keys.length > 0 && keys.every((k) => held.has(k)); }, hold: (plate, on) => hold(plateKeys(plate), on, true) }}
-        sliced={{ subject: SUBJECT, of: p.of, make, printer: name ?? null, names }}
+        sliced={{ subject: SUBJECT, of: p.of, make, printer: on, names }}
         saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: saved?.of === p.of ? `Saved. ${saved.text}` : null }}>
         {(p.problem || clashes.length > 0) && <div className="print-problems" data-testid="print-problems">{p.problem && <Problem severity="error" message={p.problem} />}{clashes.map((c) => <Problem key={`${c.why} ${c.parts.join()}`} severity={c.why === 'room' ? 'warning' : 'error'} message={clashWords(c, nameAt)} />)}{wrong.length > 0 && <button type="button" className="btn" data-testid="sheet-fix" onClick={arrange}>Arrange again</button>}</div>}
         {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-        <SheetList sheet={sheet} plates={last} placeOf={placeOf} open={open} onOpen={setOpen} onPlate={toPlate} onHold={(id, on) => hold(keysOf(id), on)} onArrange={arrange} placed={placed} sides={second && !small && p.sides.length > 1 ? p.sides.map((s) => s.name) : null} hand={!several} onSend={(id, k) => take({ sent: { ...sheet.sent, [id]: k } })} />
+        <SheetList sheet={sheet} plates={last} placeOf={placeOf} open={open} onOpen={setOpen} onPlate={toPlate} onHold={(id, on) => hold(keysOf(id), on)} onArrange={arrange} placed={placed} sides={second && !small ? [printer!, second].map((id) => shortPrinter(catalog, id)) : null} hand={!several} onSend={(id, k) => take({ sent: { ...sheet.sent, [id]: k } })} />
         {items.length > 1 && p.job ? (
           <ArrangeWays ways={p.ways} value={p.job.arrange} took={ready && p.job.arrange === 'fast' ? seen!.way : null} costs={p.costs} hand={byHand ? (ready ? seen!.cost : null) : undefined} undo={!!sheet.before} disabled={saving} onChoose={(arrange) => take({ arrange })} onUndo={undoArrange}>
-            <ShareWith on={!!second} other={second ?? PAIR.find((id) => id !== printer)!} printers={printers.filter((q) => q.id !== printer)} sides={p.sides.length > 1 && ready ? p.sides : []} small={small} disabled={saving} onChoose={(other) => take({ other })} />
+            <ShareWith on={!!second} other={second ?? PAIR.find((id) => id !== printer)!} printers={printers.filter((q) => q.id !== printer)} sides={second && ready ? p.sides : []} small={small} disabled={saving} onChoose={(other) => take({ other })} />
           </ArrangeWays>
         ) : cost && <Fact label="It takes" testId="sheet-cost">{aboutTime(cost.seconds)}, {costGrams(cost)}</Fact>}
         <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id))} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} /></Group>
