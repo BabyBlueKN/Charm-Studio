@@ -33,7 +33,7 @@ describe('the print order of the parts of a design', () => {
     const input = job('balanced'), name = input.plan.machinePreset.name;
     const machine = { ...presets.machine, [name]: { ...presets.machine[name], extruder_clearance_height_to_rod: '' } };
     const r = buildOrderedProject({ ...input, presets: { ...presets, machine } }, { inTurn: true });
-    expect(r.issues[0]?.message).toMatch(/rod height.*unknown/i);
+    expect(r.issues[0]?.message).toBe('Bambu Studio does not say how much room the head of the Bambu Lab A1 needs. Print layer by layer instead.');
   });
   it('prints painted parts one after another with a purge piece, and the others by colour', () => {
     const r = save({ inTurn: true });

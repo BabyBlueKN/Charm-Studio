@@ -56,10 +56,29 @@ describe('a figure whose print order was chosen', () => {
     if (!r.ok) throw new Error(r.issues[0]!.message);
     expect(r.objects![0]!.high).toBeCloseTo(10.2);
   });
-  it.each(['rod', 'lid'])('reports unknown %s height by color', (key) => {
+  it.each(['rod', 'lid'])('says for which printer the room at the %s is not known', (key) => {
     const presets = limits({ [`extruder_clearance_height_to_${key}`]: '' });
     const r = make([block('High', 1, 18), block('Low', 2, 6)], { presets });
-    expect(r.issues[0]?.message).toMatch(new RegExp(key + '.*unknown', 'i'));
+    expect(r.issues[0]?.message).toBe('Bambu Studio does not say how much room the head of the Bambu Lab A1 needs. Print layer by layer instead.');
+  });
+
+  // Three colors on the A1 (25 mm under the rod): planned by the height of the model, two of them shared a row although their last layer ends above 25 mm, and no file was made.
+  const wide = (name: string, filament: number, high: number): FigurePart => { const b = block(name, filament, high); return { ...b, positions: Array.from(b.positions, (v, i) => (i % 3 < 2 ? 2 * v : v)) }; };
+  it.each(['0.12', '0.16', '0.2', '0.28'].flatMap((layer) => [[25, 25], [25, 36], [24.95, 36], [24.98, 25]].map(([low, high]) => [layer, low!, high!] as const)))('has a file with layers of %s mm for blocks %s, 25 and %s mm high', (layer, low, high) => {
+    const parts = [wide('a', 1, low), wide('b', 2, 25), wide('c', 3, high)], own = { layer_height: layer }, look = make(parts, { own, layoutOnly: true });
+    if (!look.ok) throw new Error(look.issues[0]!.message);
+    for (const k of look.plates!.keys()) expect(turnClashes(look.objects!.filter((o) => o.plate === k), look.room!)).toEqual([]);
+    expect(make(parts, { own }).issues).toEqual([]);
+  });
+  it('has a file where one color of several parts follows its shape', () => {
+    const parts = [wide('a', 1, 24.95), wide('a2', 1, 12), wide('b', 2, 25), wide('c', 3, 25)];
+    for (const fine of ['0', '50', '100']) for (const layer of ['0.12', '0.16', '0.28']) {
+      const r = make(parts.map((p, i) => (i ? p : { ...p, own: { follow_layers: '1', follow_fine: fine } })), { own: { layer_height: layer } });
+      expect(r.issues, `${fine} ${layer}`).toEqual([]);
+    }
+  });
+  it('is not told off for a last layer that ends at the very height', () => {
+    expect(turnClashes([at(0, 0, 25.000000000000018), at(90, 0, 26)], room)).toEqual([]);
   });
 
   it('is in the file in that order, and without one in the order of height', () => {

@@ -165,9 +165,7 @@ export function headRoom(presets: PresetData, machinePreset: string): HeadRoom {
   const head = resolvePreset(presets, 'machine', machinePreset), mm = (key: string): number => Number.parseFloat(String(head[key]));
   return { aroundMm: Math.max(mm('extruder_clearance_max_radius'), mm('extruder_clearance_dist_to_rod') || 0) + 1, underRodMm: mm('extruder_clearance_height_to_rod'), underLidMm: mm('extruder_clearance_height_to_lid') };
 }
-export function unknownClearance(names: readonly string[]): string {
-  return `The printer's ${names.join(' and ')} ${names.length === 1 ? 'is' : 'are'} unknown. Print layer by layer instead.`;
-}
+export const unknownClearance = (printer: string): string => `Bambu Studio does not say how much room the head of the ${printer} needs. Print layer by layer instead.`;
 /** Plates called after their colour. `plates`: the filaments of each, counted from 1. */
 export const platesNamed = (plates: readonly number[][], slots: readonly Pick<FilamentSlot, 'colourName'>[]): { id: string; name: string }[] =>
   plates.map((list, k) => ({ id: `plate-${k + 1}`, name: list.length === 1 ? slots[list[0]! - 1]!.colourName : `${list.length} colours` }));
@@ -456,7 +454,7 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
   const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room, rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn, ...(noPiece && { noPiece }) });
   if (!laid.ok) {
     const { names } = laid, one = names.length === 1, which = `${names.map((n) => `"${n}"`).join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${name}`;
-    if (laid.why === 'head') return fail(unknownClearance(names));
+    if (laid.why === 'head') return fail(unknownClearance(name));
     if (laid.why === 'plates') return fail(`The parts need more than ${printingDefaults.maxPlates} plates in this print order. Choose another one.`);
     return fail(laid.why === 'piece' ? `${which} together with the purge piece. Choose another print order, or make ${one ? 'it' : 'them'} smaller.` : `${which}. Make ${one ? 'it' : 'them'} smaller first.`);
   }

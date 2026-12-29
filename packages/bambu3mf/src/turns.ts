@@ -19,12 +19,14 @@ export function byTurns<T>(usual: readonly T[], turnOf: (one: T) => number | nul
   return out.map((o) => o.one);
 }
 
+/** A height adds up from many layers: what is higher by less than this is not higher, mm. */
+const E = 1e-6;
 /** What the printer would run into in this order: for each object that is in the way, the first one that it is in the way of. */
 export function turnClashes(order: readonly Stood[], { aroundMm, underRodMm, underLidMm }: HeadRoom): TurnClash[] {
   return order.flatMap((a, first): TurnClash[] => {
-    const later = order.map((_, i) => i).slice(first + 1), inRow = (b: Stood): boolean => !(a.y1 + aroundMm <= b.y0 + 1e-6 || b.y1 + aroundMm <= a.y0 + 1e-6);
-    const rod = a.high > underRodMm ? later.find((i) => inRow(order[i]!)) : undefined;
+    const later = order.map((_, i) => i).slice(first + 1), inRow = (b: Stood): boolean => !(a.y1 + aroundMm <= b.y0 + E || b.y1 + aroundMm <= a.y0 + E);
+    const rod = a.high > underRodMm + E ? later.find((i) => inRow(order[i]!)) : undefined;
     if (rod !== undefined) return [{ first, then: rod, why: 'rod' }];
-    return a.high > underLidMm && later.length ? [{ first, then: later[0]!, why: 'lid' }] : [];
+    return a.high > underLidMm + E && later.length ? [{ first, then: later[0]!, why: 'lid' }] : [];
   });
 }

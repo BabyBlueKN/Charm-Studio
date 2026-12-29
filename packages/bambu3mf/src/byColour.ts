@@ -72,8 +72,10 @@ function best(list: Outline[], keep: number): Outline[] {
   return out.length <= keep ? out : Array.from({ length: keep }, (_, k) => out[Math.round((k * (out.length - 1)) / (keep - 1))]!);
 }
 
+/** How tall these parts are as one object, at the top of its last layer: what the print head has to pass over. */
+export type HighOf = (list: readonly number[]) => number;
 /** `loads`: whether the filaments of these parts can all be loaded at once. Null with `large`: these parts fit on no plate. */
-export function colourPlates(parts: readonly ColourPart[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules): { plates: ColourPlate[] } | { plates: null; large: number[] } {
+export function colourPlates(parts: readonly ColourPart[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): { plates: ColourPlate[] } | { plates: null; large: number[] } {
   const { wideMm: W, deepMm: D } = area, E = 1e-6;
   /** Each part turned in steps: how wide and deep it then is. */
   const sizes = parts.map(({ outline }) => {
@@ -122,14 +124,14 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
     known.set(key, kept);
     return kept;
   };
-  const colourOf = (object: string, list: number[]): Colour => ({ object, parts: list, high: Math.max(...list.map((i) => parts[i]!.heightMm)) });
+  const colourOf = (object: string, list: number[]): Colour => ({ object, parts: list, high: highOf(list) });
   const gap = room.aroundMm;
   /** The outlines of several colours on one plate. Empty: they cannot share one. */
   const together = (list: readonly Colour[]): Outline[] => {
     if (new Set(list.map((c) => c.object)).size < list.length || !loads(list.flatMap((c) => c.parts))) return [];
     // The lowest is printed first, so only what is printed last may reach the lid.
-    if (list.filter((c) => c.high > room.underLidMm).length > 1) return [];
-    const n = list.length, of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm).length;
+    if (list.filter((c) => c.high > room.underLidMm + E).length > 1) return [];
+    const n = list.length, of = new Map<number, Outline[]>(), tall = (m: number): number => list.filter((c, k) => m & (1 << k) && c.high > room.underRodMm + E).length;
     for (let m = 1; m < 1 << n; m++) {
       const k = Math.log2(m);
       if (Number.isInteger(k)) { of.set(m, outlinesOf(list[k]!)); continue; }

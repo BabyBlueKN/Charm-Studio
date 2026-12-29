@@ -264,7 +264,7 @@ export function inTurns(parts: readonly TurnPart[], wideMm: number, deepMm: numb
   const plates: { used: number; lid: boolean; rows: { deep: number; used: number; tall: boolean; parts: { p: TurnPart; x: number }[] }[] }[] = [], gap = room.aroundMm;
   if (parts.some((p) => p.w > wideMm || p.d > deepMm)) return null;
   for (const p of [...parts].sort((a, b) => b.d - a.d || b.h - a.h || (a.id < b.id ? -1 : 1))) {
-    const tall = p.h > room.underRodMm, lid = p.h > room.underLidMm;
+    const tall = p.h > room.underRodMm + 1e-6, lid = p.h > room.underLidMm + 1e-6;
     let done = false;
     for (const plate of plates) {
       if (lid && plate.lid) continue;
