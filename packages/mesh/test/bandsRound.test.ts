@@ -64,3 +64,14 @@ it('leaves something loose alone that touches neither the hair nor its band', ()
   expect(all[kind.indexOf('band')]).toBe(1);
   expect(all[t]).toBe(0);
 });
+it('leaves an ear that shows through the hair on the head, with a band and without', () => {
+  const { mesh, kind, on, paint } = head(), { positions: p, indices: x } = mesh;
+  for (const radius of [3, 4, 6]) for (const band of [true, false]) {
+    const ear = kind.map((_, t) => { const [a, b, c] = [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as [number, number, number]; return Math.abs(a) > 10 && Math.hypot(b - 9, c) < radius; });
+    const chosen = on.map((yes, t) => Number((yes || (!band && kind[t] === 'band')) && !ear[t])), own = paint.map((v, t) => (ear[t] ? 1 : !band && kind[t] === 'band' ? 0 : v));
+    expect(ear.some(Boolean)).toBe(true);
+    const all = withBands(mesh, chosen, own, SIZES);
+    if (band) ear.forEach((yes, t) => { if (yes || kind[t] === 'band') expect(all![t]).toBe(Number(!yes)); });
+    else expect(all).toBeNull();
+  }
+});
