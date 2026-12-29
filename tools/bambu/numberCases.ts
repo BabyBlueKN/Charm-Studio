@@ -1,0 +1,55 @@
+/**
+ * Print files made from made-up shapes, for comparing the numbers of the Print page with those of Bambu Studio (`numbers-check.ts` slices them, `numbers.test.ts`
+ * keeps the estimate near them): one part and many, together, one after another, by color, two to four colors, two printers, two nozzles.
+ */
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets as presets } from '@charm-studio/catalog/presets';
+import { buildFigureProject, type FigureInput, type FigurePart, type FigureResult } from '@charm-studio/bambu3mf';
+import { lathe, plainShapes } from './figures';
+
+type Ring = [number, number];
+const none = (): number => 0;
+const ball = (r: number): Ring[] => Array.from({ length: 31 }, (_, i): Ring => { const a = -0.9 + (i * 2.4) / 30; return [Math.max(0.5, r * Math.cos(a)), r * (Math.sin(a) + Math.sin(0.9))]; });
+/** Open at the top, with a wall as thick as `wall`. */
+const cup = (r: number, h: number, wall: number): Ring[] => [[r * 0.8, 0], [r, h], [r - wall, h], [r * 0.8 - wall, wall]];
+const cone = (r: number, h: number): Ring[] => [[r, 0], [r * 0.6, h * 0.5], [r * 0.25, h]];
+const pillar = (r: number, h: number): Ring[] => [[r, 0], [r, h]];
+/** Wide on top of a thin stem: it hangs over and needs support. */
+const mushroom = (r: number, h: number): Ring[] => [[r * 0.5, 0], [r * 0.4, h * 0.6], [r, h * 0.62], [r * 0.7, h * 0.9], [r * 0.2, h]];
+const of = (name: string, rings: Ring[], filament = 1, ink: (z: number, turn: number) => number = none): FigurePart => ({ ...lathe(name, rings, ink), filament });
+
+const basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = ['Orange', 'Black', 'White', 'Blue'].map((c, i) => slotFor(basic, basic.colours.find((q) => q.name.includes(c)) ?? basic.colours[i]!));
+const many = (count: number, size: number): FigurePart[] => Array.from({ length: count }, (_, i) => { const r = size * (0.7 + 0.1 * (i % 5)); return of(`part ${i + 1}`, [ball(r), pillar(r * 0.6, r * 2.2), cone(r, r * 1.8), cup(r, r * 1.6, 1.6)][i % 4]!); });
+const inColors = (parts: FigurePart[], count: number): FigurePart[] => parts.map((p, i) => ({ ...p, filament: 1 + (i % count) }));
+/** Colors side by side on every layer, or one above another. */
+const halves = (parts: FigurePart[], count: number): FigurePart[] => parts.map((p) => { const { paint: _, ...rest } = p, n = p.indices.length / 3; return { ...rest, paint: Array.from({ length: n }, (_, t) => { const [x, y] = [0, 1].map((k) => (p.positions[3 * p.indices[3 * t]! + k]! + p.positions[3 * p.indices[3 * t + 1]! + k]! + p.positions[3 * p.indices[3 * t + 2]! + k]!) / 3) as [number, number]; return 1 + Math.min(count - 1, Math.floor((count * (Math.atan2(y, x) + Math.PI)) / (2 * Math.PI))); }) }; });
+
+export interface NumberCase { id: string; what: string; way: Omit<FigureInput, 'title' | 'catalog' | 'presets' | 'filaments'> }
+export const NUMBER_CASES: readonly NumberCase[] = [
+  { id: 'a1-one', what: 'A1, one part', way: { printerId: 'N2S', parts: [of('ball', ball(22))] } },
+  { id: 'a1-many', what: 'A1, 12 parts together', way: { printerId: 'N2S', parts: many(12, 14) } },
+  { id: 'a1-tiny', what: 'A1, 16 small parts together', way: { printerId: 'N2S', parts: many(16, 5) } },
+  { id: 'a1-by-color', what: 'A1, 12 parts by color, 4 colors', way: { printerId: 'N2S', parts: inColors(many(12, 14), 4), byColour: true } },
+  { id: 'a1-two', what: 'A1, 2 colors together', way: { printerId: 'N2S', parts: halves(many(3, 14), 2) } },
+  { id: 'a1-mixed', what: 'A1, 6 parts of 3 colors together', way: { printerId: 'N2S', parts: inColors(many(6, 14), 3) } },
+  { id: 'a1-turns', what: 'A1, 3 colors, one part after another', way: { printerId: 'N2S', parts: plainShapes().parts, inTurn: true } },
+  { id: 'a1-support', what: 'A1, 3 parts with support', way: { printerId: 'N2S', parts: [of('m1', mushroom(20, 36)), of('m2', mushroom(14, 28)), of('m3', mushroom(10, 24))] } },
+  { id: 'a1-fine-one', what: 'A1, 0.2 mm nozzle, one part', way: { printerId: 'N2S', nozzleMm: 0.2, parts: [of('ball', ball(12))] } },
+  { id: 'a1-fine-many', what: 'A1, 0.2 mm nozzle, 10 parts together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: many(10, 7) } },
+  { id: 'a1-fine-two', what: 'A1, 0.2 mm nozzle, 2 colors together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: halves(many(2, 8), 2) } },
+  { id: 'x2d-one', what: 'X2D, one part', way: { printerId: 'N6', parts: [of('ball', ball(22))] } },
+  { id: 'x2d-many', what: 'X2D, 12 parts together', way: { printerId: 'N6', parts: many(12, 14) } },
+  { id: 'x2d-by-color', what: 'X2D, 12 parts by color, 4 colors', way: { printerId: 'N6', parts: inColors(many(12, 14), 4), byColour: true } },
+  { id: 'x2d-two', what: 'X2D, 2 colors together', way: { printerId: 'N6', parts: halves(many(3, 14), 2) } },
+  { id: 'x2d-four', what: 'X2D, 4 colors together', way: { printerId: 'N6', parts: halves(many(2, 14), 4) } },
+  { id: 'x2d-turns', what: 'X2D, 3 colors, one part after another', way: { printerId: 'N6', parts: plainShapes().parts, inTurn: true } },
+  { id: 'x2d-fine-many', what: 'X2D, 0.2 mm nozzle, 10 parts together', way: { printerId: 'N6', nozzleMm: 0.2, parts: many(10, 7) } },
+  { id: 'x2d-fine-three', what: 'X2D, 0.2 mm nozzle, 3 colors together', way: { printerId: 'N6', nozzleMm: 0.2, parts: halves(many(2, 8), 3) } },
+];
+/** With `layoutOnly` nothing is written: only the numbers. */
+export function madeCase(c: NumberCase, layoutOnly = false): Extract<FigureResult, { ok: true }> {
+  const r = buildFigureProject({ title: c.id, catalog, presets, filaments: slots, ...c.way, estimate: true, layoutOnly });
+  if (!r.ok) throw new Error(`${c.id}: ${r.issues.map((i) => i.message).join(' ')}`);
+  return r;
+}
