@@ -42,7 +42,7 @@ export function TestGap({ of, kind, value, usual, disabled, onChoose }: { of?: s
     <div className="test-gap" data-testid="test-gap">
       {gap !== undefined && <Two usual={` ${L.num(usual, 2)}`} test={`: ${L.len(gap, 2)}`} yours={is(gap) ? true : is(usual) ? false : null} disabled={disabled} onChoose={(yours) => onChoose(yours ? gap : null)} />}
       <Which fit={fit} other={other} />
-      {lying && kind === 'pin' && gap !== undefined && <p className="hint" data-testid="gap-pin-side">Tested standing up. On its side a round pin can come out tighter.</p>}
+      {lying && gap !== undefined && (kind === 'pin' || (kind === 'peg' && fit?.gaps.lying?.peg === undefined)) && <p className="hint" data-testid="gap-pin-side">Tested standing up. On its side a {kind === 'pin' ? 'round pin' : 'peg'} can come out tighter.</p>}
     </div>
   );
 }
