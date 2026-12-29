@@ -13,6 +13,7 @@
 
 - `packages/bambu3mf/test/paintCut.test.ts` (10), `apps/web/src/export/partMarks.test.ts` (5), `apps/web/src/printing/splitMarks.test.ts` (4). Browser: `apps/web/e2e/split-paint.spec.ts` (1).
 - Sliced with `tools/bambu/paint-check.ts` (Bambu Studio, A1 profile), meters of line in the 4 mm below the left and the right wing of a small made-up shape: nothing painted 7.7 and 7.9; left wing red 0 and 7.8; support off with a green spot on the right wing 0 and 3.1, all at the spot; our own ribs with the left wing red 0 and 1.8.
-- The estimate beside the brush says too much for the grams: red on one wing saves 5.2 g by the estimate and 2.1 g in the sliced file. The time is close: 9 minutes against 11.
+- Six more, left and right: a round red spot of 16 mm on the right wing 7.8 and 5.7, none at the spot; wings that rise by 36 degrees 0 and 0, with the right one green 0 and 14.1; our ribs with nothing painted 1.8 and 1.8 of ours; with the red spot 1.8 and 1.6, none at the spot, and Bambu Studio adds one thin support of 0.1 g beside it where a rib no longer reaches; with a green right wing that shows 1.8 of ours and 8.5 from Bambu Studio.
+- The estimate has too much support in grams, by up to 2.7 times (10.3 against 3.8 g with nothing painted), so the brush shows the time only until that is put right. The time is close: 42 against 46 minutes, 34 against 35.
 - Nothing of this was printed.
 - Not tested in print.
