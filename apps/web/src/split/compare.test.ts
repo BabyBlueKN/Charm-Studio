@@ -111,12 +111,15 @@ it('takes one piece alone, and the design opens again as it was', async () => {
   await open(recipe);
   expect(await files()).toEqual(mix);
   // The others are only steps now. Made again they are what they were, and the one in view is untouched.
-  const now = s().now;
+  await saved();
+  const now = s().now, design = JSON.stringify(run.kept);
   expect(liveOf(s().splits[0])).toBeUndefined();
   expect(await wakeSplit(s().splits[0]!.id)).toBe(true);
   expect(s()).toMatchObject({ busy: null, problem: null });
   expect(s().now).toBe(now);
   expect(await files()).toEqual(mix);
+  await saved();
+  expect(JSON.stringify(run.kept)).toBe(design);
   expect(await takeSplit(s().splits[0]!.id)).toBe(true);
   expect(await files()).toEqual(low);
   expect(high).not.toEqual(mix);

@@ -2930,6 +2930,8 @@ function showSplit(to: Aside, from: Waiting): void {
 }
 /** The split in view is kept as well before another one takes its place, unless it is already: Undo is gone once the design is closed. */
 const keptToo = (live: Waiting & { look: SplitLook }): KeptSplit[] => { const { splits } = get(); return splits.some(isNow) || splits.length >= splitterDefaults.splits.most ? splits : [...splits, { id: newId(), name: freeSplitName(splits.map((k) => k.name)), recipe: stepsAlone(), live }]; };
+/** Said when there was no room to keep it: then only Undo leads back. */
+const undoOnly = (): string => (get().splits.length >= splitterDefaults.splits.most && !get().splits.some(isNow) ? ` The split from before is not kept, as there are ${splitterDefaults.splits.most} already.` : '');
 /** Takes a kept split in the place of the one in view: one step to undo. */
 export async function takeSplit(id: string): Promise<boolean> {
   const k = get().splits.find((q) => q.id === id), to = liveOf(k), me = session;
@@ -2940,9 +2942,10 @@ export async function takeSplit(id: string): Promise<boolean> {
     const from = await putNow();
     await ask((a) => a.takeUp(to.by));
     if (me !== session) return false;
+    const alas = undoOnly();
     set({ splits: keptToo(from) });
     showSplit(to.state, from);
-    toast(`“${k.name}” is the split now. Undo goes back.`, 'success');
+    toast(`“${k.name}” is the split now. Undo goes back.${alas}`, alas ? 'info' : 'success');
     return true;
   } catch (e) {
     if (me === session) fail(e);
@@ -2975,10 +2978,11 @@ export async function takeSwap(id: string, { node, gives, takes }: Swap): Promis
     // The steps are in another order now: the numbers go along with them (`withLooks`), so that the parts are called the same when it is opened again.
     const seats = [...(mine.now.seats ?? []).filter((q) => !under(q.of, node)), ...(t.now.seats ?? []).filter((q) => under(q.of, node))], { joints: _, ...pegs } = mine.pegs, joints = mixedJoints(mine.pegs.joints, t.pegs.joints, node, keys);
     const mine_ = mine.lay, laid = { ...mine_, stay: [...mine_.stay.filter((q) => !under(q, node)), ...t.lay.stay.filter((q) => under(q, node))], ...((mine_.tilt || t.lay.tilt) && { tilt: mixed(mine_.tilt, t.lay.tilt, node) }), ...((mine_.hand || t.lay.hand) && { hand: mixed(mine_.hand, t.lay.hand, node) }) };
+    const alas = undoOnly();
     set({ splits: keptToo(from) });
     showSplit({ ...asideNow(), now: withLooks({ parts, cuts: mixedCuts(mine.now.cuts, t.now.cuts, node), ...(seats.length && { seats }), then: waysOf([...mine.past, mine.now, ...t.past, t.now]), ...(mine.now.health && { health: mine.now.health }) }, []), past: [], future: [],
       names: mixed(mine.names, t.names, node), hollow: mixed(mine.hollow, t.hollow, node), hidden: mine.hidden.filter((q) => !under(q, node)), lay: laid, pegs: { ...pegs, ...(Object.keys(joints).length > 0 && { joints }) }, paint: { ...mine.paint, hand: mixed(mine.paint.hand, t.paint.hand, node) }, selected: fresh[0]?.key ?? null }, from);
-    toast('These parts are as in the other split now. Undo goes back.', 'success');
+    toast(`These parts are as in the other split now. Undo goes back.${alas}`, alas ? 'info' : 'success');
     return true;
   } catch (e) {
     if (me === session) fail(e);
