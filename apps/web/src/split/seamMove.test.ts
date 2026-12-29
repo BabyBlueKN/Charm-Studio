@@ -79,6 +79,22 @@ it('does not go past the dragged point and back up to it where the edge runs sla
   const flip = (l: readonly Vec3[]): Vec3[] => l.map((p) => [p[0], p[1], -p[2]]), high = flip(lowPoints), other = followedLine(flip(low), high, yes, (from) => { const w = way(from === high[1] ? lowPoints[1]! : lowPoints[2]!); return { ...w, points: flip(w.points) }; }, (p) => p, up, FOLLOW);
   expect(other.map((p) => p[2])).toEqual(out.map((p) => -p[2] || 0).map((z, i) => (Object.is(other[i]![2], -0) ? -0 : z)));
 });
+it('does not let the even line go past the dragged point either, with or without edges', () => {
+  // The smooth line dips 0.8 mm below the point beside it, as it does where the next points lie at very different distances.
+  const dip = low.map((p, d): Vec3 => [p[0], p[1], p[2] - (d > 120 && d < 150 ? 0.8 * Math.sin(((d - 120) * Math.PI) / 30) ** 2 : 0)]), none = (a: Vec3, b: Vec3): { points: Vec3[]; on: boolean[] } => ({ points: [a, b], on: [false, false] });
+  expect(lowest(dip)).toBeLessThan(-2.5);
+  for (const how of ['yes', 'free'] as const) {
+    const out = followedLine(dip, lowPoints, yes.map((m) => (m === 'yes' ? how : m)), none, (p) => p, up, FOLLOW, dots);
+    expect(lowest(out), how).toBeGreaterThan(-2.061);
+    for (const p of lowPoints) expect(off(p, out)).toBeLessThan(1e-9);
+    // The rest of the line is the same, and what is held goes over into it evenly.
+    for (let d = 185; d < 415; d += 5) expect(off(dip[d % 360]!, out)).toBeLessThan(1e-9);
+    out.forEach((p, i) => expect(Math.abs(p[2] - out[(i + 1) % out.length]![2]), `${i}`).toBeLessThan(0.25));
+  }
+  // Where the point beside it lies further still, the line has to go on past this one.
+  const down = lowPoints.map((p, i) => (i === 3 ? at(180, 20, -5) : p)), slope = dip.map((p, d): Vec3 => (d > 120 && d < 240 ? [p[0], p[1], d <= 180 ? -2 - (d - 120) / 20 : -5 + (d - 180) / 12] : p));
+  expect(followedLine(slope, down, yes, none, (p) => p, up, FOLLOW, dots)).toEqual(slope);
+});
 it('leaves no thin tongue where an edge leads there and back', () => {
   const beside = (l: readonly Vec3[]): Vec3[] => l.filter((p) => { const d = (Math.atan2(p[1], p[0]) * 180) / Math.PI; return d > 61 && d < 179; });
   // From both sides the edge comes down along one strand to the point; and on one side only, a strand is gone round.
