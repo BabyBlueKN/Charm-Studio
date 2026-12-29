@@ -18,6 +18,8 @@ beforeAll(async () => {
   browserHere();
   vi.stubGlobal('setTimeout', Object.assign((f: () => void, ms = 0, ...more: unknown[]) => (wait as (...a: unknown[]) => unknown)(f, Math.min(ms, 1), ...more), wait));
   w = await openWindow();
+  // Which parts can be joined takes three quarters of the time, and changes no step.
+  w.inside.instead = { links: [] };
   // Asked whether the changed shape counts: always yes. With no, the two sides have steps of their own.
   w.shared.useShared.subscribe((s) => s.ask?.answer(true));
 });
@@ -49,7 +51,7 @@ const shapesOf = (p: Project): string => p.rootIds.map((id) => {
 const partsNow = (): string => `${model().tallMm.toFixed(1)}/${model().turns}: ${model().now.parts.map((p) => p.max.map((v, k) => (v - p.min[k]!).toFixed(1)).join('x')).sort().join(' | ')}`;
 
 /** What one works on: the model with its design, or a design of its own. */
-interface Work { name: string; at: number; states: { split?: string; edit?: string }[] }
+interface Work { name: string; at: number; states: { split?: string; edit?: string; /** Made in Edit. */ inEdit?: boolean }[] }
 
 async function walk(seed: number): Promise<void> {
   const r = lot(seed * 7919), way: string[] = [], toyWork: Work = { name: 'Toy', at: 0, states: [{}] }, others = new Map<string, Work>();
@@ -72,13 +74,19 @@ async function walk(seed: number): Promise<void> {
   const look = (): void => {
     const { work, side } = seen(), now = side === 'split' ? partsNow() : shapesOf(design()), was = (work.states[work.at]![side] ??= now);
     if (now !== was) throw new Error(`Way ${seed}: ${way.join(', ')}.\n${work.name}, state ${work.at} of ${work.states.length - 1} in ${side}:\n  was ${was}\n  is  ${now}`);
+    // Both sides of the model have the same parts; only what was changed in Edit is one new part in the other tiles.
+    const { split, edit } = work.states[work.at]!, of = (t: string): string[] => t.replace(/^.*: /, '').split(' | ');
+    if (work === toyWork && split && edit && !edit.includes('primitive')) {
+      const a = of(split), b = of(edit), other = a.length !== b.length || a.join('x').split('x').map(Number).sort((p, q) => p - q).some((v, i) => Math.abs(v - b.join('x').split('x').map(Number).sort((p, q) => p - q)[i]!) > 0.15);
+      if (other && !(work.states[work.at]!.inEdit && a.length === 1 && b.length > 1)) throw new Error(`Way ${seed}: ${way.join(', ')}.\nState ${work.at} of Toy:\n  in Split ${split}\n  in Edit  ${edit}`);
+    }
     // What is not on view is as it was left.
     for (const [id, o] of others) if (o !== work) {
       const p = w.tabs.openProjects().find((q) => q.id === id), left = o.states[o.at]!.edit;
       if (p && left !== undefined && shapesOf(p) !== left) throw new Error(`Way ${seed}: ${way.join(', ')}.\n${o.name} changed while it was not on view.`);
     }
   };
-  const step = (what: string): void => { const { work } = seen(); way.push(`${what} (${work.name})`); work.states.splice(++work.at, work.states.length, {}); };
+  const step = (what: string): void => { const { work, side } = seen(); way.push(`${what} (${work.name})`); work.states.splice(++work.at, work.states.length, { inEdit: side === 'edit' }); };
   const undo = async (on = false): Promise<void> => {
     const { work } = seen();
     way.push(on ? 'Redo' : 'Undo');
@@ -121,7 +129,8 @@ async function walk(seed: number): Promise<void> {
         await w.model.resizeModel(turn ? tallMm * 0.7 : tallMm * (r() < 0.5 ? 1.25 : 0.8), turn ? (turns + 1) % 4 : turns);
         await rest();
         step(turn ? 'turn' : 'height');
-      } else {
+        // One that has faults in its surface is not cut: the page offers to put it right first.
+      } else if (model().health?.ready) {
         w.model.selectPart(now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key);
         w.model.aim([0, 0, 1], 0.3 + r() * 0.4);
         await rest();

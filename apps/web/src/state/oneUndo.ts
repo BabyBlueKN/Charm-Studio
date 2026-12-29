@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import type { ParkedDocument } from '@charm-studio/document';
 import { useCutTool } from '../split/cutTool';
-import { inStep, modelInView, openingNow, redoModel, stepOver, undoModel, useModel, viewOfModel, type ModelState } from '../split/model';
+import { inStep, modelInView, openingNow, redoModel, stepOver, stood, undoModel, useModel, viewOfModel, type ModelState } from '../split/model';
 import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
@@ -107,23 +107,35 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
     return;
   }
   if (inEdit) {
-    const project = docStore.project.id, link = linkedNow(project), opening = openingNow(), { past, now } = useModel.getState();
+    const project = docStore.project.id, link = linkedNow(project), { past, now } = useModel.getState();
     closePages();
-    if (way === 'undo') { if (link) before = [...before.slice(-19), { opening, steps: past.length, now, doc: docStore.park(), link }]; for (let i = 0; i < to.many; i++) await stepOver('past'); return toEditor(viewportRef.current?.cameraView() ?? null); }
+    if (way === 'undo') { if (link) before = [...before.slice(-19), { opening: openingNow(), steps: past.length, now, doc: docStore.park(), link }]; for (let i = 0; i < to.many; i++) await stepOver('past'); return toEditor(viewportRef.current?.cameraView() ?? null); }
     await stepOver('future');
-    const was = before.at(-1), s = useModel.getState();
-    if (was?.opening === opening && was.doc.project.id === project && was.steps === s.past.length && was.now === s.now) {
-      before.pop();
-      docStore.restore(was.doc);
-      useApp.setState({ selection: [] });
-      return was.link();
-    }
+    const back = designOfThen(({ project: p }) => p.id === project);
+    if (back) return back();
     return toEditor(viewportRef.current?.cameraView() ?? null);
   }
   const seen = viewOfModel.view?.cameraView() ?? null;
   await showTab(to.tab);
   if (useTabs.getState().active !== to.tab) return;
   for (let i = 0; i < to.many; i++) docStore[way]();
+  return toSplitter(seen, true);
+}
+
+/** After Redo of the last step that was taken back in Edit: the design is as it was before that, with what could be done again there. Null when there was nothing. */
+function designOfThen(only: (doc: ParkedDocument) => boolean): (() => void) | null {
+  const s = useModel.getState(), opening = openingNow(), project = designOfModel()?.project;
+  const i = before.map((b) => b.opening === opening && b.steps === s.past.length && b.now === s.now && b.doc.project.id === project).lastIndexOf(true), was = before[i];
+  if (!was) return null;
+  before = before.slice(0, i);
+  return only(was.doc) ? () => { docStore.restore(was.doc); useApp.setState({ selection: [] }); was.link(); } : null;
+}
+/** Taken back in Edit and done again in another tile: what comes after it is a step of the design, which is there again too. */
+async function restOfIt(tab: number, back: () => void): Promise<void> {
+  const seen = viewOfModel.view?.cameraView() ?? null;
+  await showTab(tab);
+  if (useTabs.getState().active !== tab) return;
+  back();
   return toSplitter(seen, true);
 }
 
@@ -139,7 +151,14 @@ function go(way: Way): void {
   // Only what is on view: a model can wait behind the Cookie Cutter.
   if (!to) return workspaceOf(useUiMode.getState().tab) === 'splitter' && modelInView() ? alone(way) : A[way]();
   if (to.side === 'design' && inEdit && to.tab === useTabs.getState().active) { for (let i = 0; i < to.many; i++) A[way](); return; }
-  if (to.side === 'model' && !inEdit) return alone(way);
+  if (to.side === 'model' && !inEdit) {
+    alone(way);
+    if (way === 'redo') void stood().then(() => {
+      const back = working ? null : designOfThen((doc) => inDesign(doc, 'redo').at >= lastNew());
+      if (back) { working = true; void restOfIt(to.tab, back).finally(() => { working = false; }); }
+    });
+    return;
+  }
   if (useModel.getState().busy) return;
   working = true;
   void across(way, to).finally(() => { working = false; });

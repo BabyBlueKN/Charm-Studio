@@ -19,16 +19,15 @@ export function stepsAhead(): Line | null {
   let many = 0;
   for (;;) {
     const { future } = useModel.getState(), next = future.at(-1);
-    // A split at another size is a model of its own, which is not made here.
-    if (!next || next.sized || next.gone !== undefined || (next.shelf && !next.shelf.stand)) break;
+    if (!next || next.sized || next.shelf || next.gone !== undefined) break;
     stepModel('future');
     if (useModel.getState().future.length >= future.length) break;
     many++;
   }
   const { steps: here, waiting } = stepsNow(), sizes = sizesNow(), { future } = useModel.getState();
   let steps = here, stood: Sized | null = sizeNow();
-  // Another size takes a moment to make, so those that wait are only read.
-  if (future.at(-1)?.sized) for (const q of future.slice().reverse()) {
+  // Another size takes a moment to make, so those that wait are only read. A split made at another size is a model of its own.
+  for (const q of future.slice().reverse()) {
     const to = q.sized ?? (q.shelf?.stand ? q.shelf.state : null);
     if (to) sizes.push({ ...stood, at: stepTime.at(q), ...((q.sized ?? q.shelf)!.brought && { brought: true }) });
     if (q.sized) { steps = stands(steps, q.sized); stood = q.sized; }
@@ -38,6 +37,7 @@ export function stepsAhead(): Line | null {
       steps = end ? { ...all, cuts: end.cuts } : all;
       break;
     } else if (q.paint) steps = { ...steps, paint: q.paint };
+    else break;
   }
   for (let i = 0; i < many; i++) stepModel('past');
   return (many || steps !== here) && !waiting ? { steps, sizes } : null;

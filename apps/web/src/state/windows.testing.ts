@@ -8,7 +8,7 @@ import { vi } from 'vitest';
 import type { Project } from '@charm-studio/document';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
-interface Inside { jobs: Record<'model' | 'pegs' | 'shared', Jobs>; /** Runs before the answer of a job in a worker comes back. */ late: ((job: string) => void | Promise<void>) | null }
+interface Inside { jobs: Record<'model' | 'pegs' | 'shared', Jobs>; /** Runs before the answer of a job in a worker comes back. */ late: ((job: string) => void | Promise<void>) | null; /** Jobs that a test does not need, with what comes back at once. */ instead?: Record<string, unknown> }
 /** What stands between the page and its workers, for one window: each has workers of its own. */
 function comlinkOf(own: Inside): object {
   const kindOf = (jobs: Jobs): 'model' | 'pegs' | 'shared' => (jobs['make'] ? 'pegs' : jobs['nodes'] ? 'shared' : 'model');
@@ -33,6 +33,7 @@ function comlinkOf(own: Inside): object {
     wrap: (worker: { of: 'model' | 'pegs' | 'shared'; ended?: boolean }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => {
       // Nothing comes back from a worker that was ended.
       if (worker.ended) return new Promise(() => undefined);
+      if (own.instead && job in own.instead) return structuredClone(own.instead[job]);
       // Copied, as between a page and a worker.
       const out = structuredClone(await (await jobsOf(worker))[job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))));
       await own.late?.(job);
