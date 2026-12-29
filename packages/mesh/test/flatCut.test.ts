@@ -98,6 +98,13 @@ describe('the flat cut of a limb', () => {
     expect(printablePlane(part, limb, plain)).not.toBeNull();
   });
 
+  it('tells the support from the angle of the slicer, and is chosen as before', () => {
+    const { part, limb } = hanging(), strict = { ...plain, overhangDeg: 15 }, cut = printablePlane(part, limb, strict)!, told = printablePlane(part, limb, { ...strict, countDeg: 59 })!;
+    expect([told.plane, told.turnDeg]).toEqual([cut.plane, cut.turnDeg]);
+    expect(cut.supportMm3).toBeGreaterThan(100);
+    expect(told.supportMm3).toBeLessThan(0.5 * cut.supportMm3);
+  });
+
   it('is turned at the joint until the limb stands on its cut face without support, where the model has no line there', () => {
     const { part, limb } = hanging(), cut = printablePlane(part, limb, plain);
     expect(cut).not.toBeNull();

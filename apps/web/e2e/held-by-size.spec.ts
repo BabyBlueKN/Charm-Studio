@@ -109,7 +109,7 @@ test('the height is asked for, and decides between flat and a connector', async 
   await expect(page.getByTestId('other-height')).toContainText('With a connector then:');
   await shot(page, 'other-height');
   await fits(page);
-  await page.getByTestId('other-height-make').click();
+  await page.getByTestId('size-go').click();
   await expect(busy).toHaveCount(0, { timeout: 120_000 });
   await expect(problem).toHaveCount(0);
   await expect(parts).toHaveCount(2);

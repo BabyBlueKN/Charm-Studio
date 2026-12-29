@@ -47,7 +47,7 @@ it('gives a new flower a flat back in a shallow seat, on which it prints with ne
 }, 120_000);
 
 it('cuts a flower kept with cleanup 18 as it was', async () => {
-  expect((await split(18)).told).toBe('plug/ 12b0a7dab971075e');
+  expect((await split(18)).told).toBe('plug/ 50f47860f4418488');
 }, 120_000);
 
 it('gives a flower with a colour of its own a flat back too, though its edge is found like that of an eye', async () => {

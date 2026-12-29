@@ -115,5 +115,6 @@ export type { RebuildSizes } from './rebuild';
 export { smallGaps, type SmallGapSizes, type GapAttachment, type SmallGapResult } from './smallGaps';
 export { makeTexts, showText, textAt, textSurface, TEXT_STOPS, turnFor, withTexts, type TextOn, type TextOnMade, type TextOnSizes, type TextPlace, type TextProblem, type TextShown, type TextSurface } from './textOn';
 export { textFrame } from './textOnMap';
+export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoWay } from './letGoPiece';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';

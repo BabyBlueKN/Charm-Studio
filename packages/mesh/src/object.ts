@@ -143,7 +143,10 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, fits?: (cut: PullCut) => boolean): PullCut {
+export function cutPull(...given: Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never): PullCut {
+  return withSolids((keep) => cutPullWith(keep, ...given));
+}
+function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, fits?: (cut: PullCut) => boolean): PullCut {
   const { wide } = plain, sizes: PullSizes = wide ? { ...plain, ...wide } : plain, model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
@@ -154,6 +157,8 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain
   const seenNow = (): Uint8Array => (shown ??= seenFrom(model, sizes.sight));
   const plans = planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
   if (!plans.length) throw new MeshError('held', 'What you chose cannot be pulled straight off.');
+  // Retain only the two unmodified cutters per way. Loose pieces, catching and clearance checks are per attempt.
+  const pairs: { plan: PullPlan; sizes: PullSizes; body: number; pair: ReturnType<typeof pulled> }[] = [];
   let last: MeshError | undefined, apart = false;
   const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut | null }[] = [], unfit = (): MeshError => new MeshError('cut-failed', 'Cut so, too much of the skin would be missing.');
   for (const takes of along ? (failed ? [true] : [false, true]) : [false]) for (const [i, plan] of plans.entries()) {
@@ -164,24 +169,38 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain
       apart = true;
       continue;
     }
+    let finishing = false;
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
       const made = (last: boolean, sizes: PullSizes): PullCut | number | 'narrow' | null => withSolids((own) => {
-        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow });
+        const cutters: Pull['cutters'] = (body, make) => {
+          const saved = pairs.find((p) => p.plan === pull && p.sizes === sizes && p.body === body);
+          if (saved) return saved.pair;
+          // Bound the live solids even on a model with many bodies or a second set of peg sizes.
+          if (pairs.length >= plans.length) return make(own);
+          const pair = make(keep);
+          pairs.push({ plan: pull, sizes, body, pair });
+          return pair;
+        };
+        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, cutters, seen: seenNow });
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
         const r = cut(false), way = pull.frame[2], lump = last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
-        if (!last && lump > (sizes.lumpMm2 ?? Infinity)) return lump;
+        if (!last && lump > (sizes.lumpMm2 ?? Infinity)) {
+          // If this would be the very next fallback, finish the checked cut now. Earlier ties still go first.
+          if ((!takes && along) || i + 1 < plans.length || lumps.some((q) => q.mm2 <= lump)) return lump;
+          finishing = true;
+        }
         // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
         if (sizes !== plain && !isWide(r.parts, pegBoxes({ way, pegs: pull.pegs }, sizes.pegGapMm, sizes.endGapMm), wide!.leastAcrossMm)) return 'narrow';
         const rest = cut(true).parts.filter((p) => !p.chosen);
         const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, wrongMm2: pull.wrongMm2, pegs: pull.pegs };
         return !fits || fits(both) ? both : null;
       });
-      const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last, plain) as PullCut | number | null) : cut; }, cut = sized(false);
+      const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last || finishing, plain) as PullCut | number | null) : cut; }, cut = sized(false);
       if (cut === null) {
         // Not good enough for who asked: the next way may be.
         last = unfit();
-        tried.add(i);
+        if (!finishing) tried.add(i);
         break;
       }
       if (typeof cut !== 'number') return cut;
@@ -190,6 +209,11 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
       last = e;
+      // Like a deferred fallback below, this gets no further catch retries and leaves the shared set alone.
+      if (finishing) {
+        if (e.code === 'falls-apart') apart = true;
+        break;
+      }
       // What comes loose does so with or without what would catch.
       if (e.code === 'falls-apart') {
         apart = true;
@@ -253,7 +277,7 @@ const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: nu
   const [on, off] = [true, false].map((yes) => parts.filter((p) => p.chosen === yes).map((p) => p.mesh as SourcedMesh)) as [SourcedMesh[], SourcedMesh[]];
   return on.reduce((s, a) => s + off.reduce((n, b) => n + (jointFace(a, b, { keep })?.areaMm2 ?? 0), 0), 0) >= (Math.PI / 4) * leastMm ** 2;
 };
-type Pull = PullPlan & { sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
+type Pull = PullPlan & { cutters: (body: number, make: (keep: Own) => ReturnType<typeof pulled>) => ReturnType<typeof pulled>; sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
 /** Without the hollows that filling closed off, under the round of a petal: shells that look inward. Those of the model are kept apart from it. */
 function withoutVoids(mesh: Local): Local {
   const { shell, shells } = edges(mesh.indices), { positions: p, indices: x } = mesh, sum = new Float64Array(shells);
@@ -612,7 +636,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
           const bit = read(m, originalId), seen = pull.seen(), sum = (yes: (t: number) => boolean): number => bit.source.reduce((s, from, t) => s + (from >= 0 && seen[from] && yes(from) ? triangleArea(bit.positions, bit.indices, t) : 0), 0);
           return { seenMm2: sum(() => true), otherMm2: sum((from) => !mine[from]), from: [...bit.source].filter((from) => from >= 0) };
         };
-        const alone = pulled(engine, own, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, pull), loose = pull.takes ? looseOf(own, whole, alone, pull.sizes, (m) => looks(m).seenMm2) : [], blocks = loose.flatMap((q) => blocksRound(own, q));
+        const alone = pull.cutters(body, (keep) => pulled(engine, own, keep, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, pull)), loose = pull.takes ? looseOf(own, whole, alone, pull.sizes, (m) => looks(m).seenMm2) : [], blocks = loose.flatMap((q) => blocksRound(own, q));
         const made = blocks.length ? { cutter: own(engine.Manifold.union([alone.cutter, ...blocks])), rest: own(engine.Manifold.union([alone.rest, ...blocks])) } : alone, { off, gives, drops, scrapes } = pull.free ? caught(engine, own, whole, made, pull.frame[2], { ...pull.sizes, catchMm: pull.sizes.catchMm.map((mm) => mm * pull.free) }, looks, (m) => holds(skin, mine, read(m, originalId), true)) : { off: null, gives: [], drops: [], scrapes: [] };
         const left = off ? own(made.rest.subtract(off)) : made.rest;
         shapes.set(body, shape = { cutter: off || scrapes.length ? own(made.cutter.subtract(own(engine.Manifold.union([...(off ? [off] : []), ...scrapes.map((s) => s.path)])))) : made.cutter, rest: gives.length ? own(engine.Manifold.union([left, ...gives.map((g) => g.path)])) : left, ...(gives.length && { gives: own(engine.Manifold.union(gives.map((g) => g.path))), gave: gives.flatMap((g) => g.from) }), ...(drops.length + scrapes.length && { drops: own(engine.Manifold.union([...drops, ...scrapes.map((s) => s.path)])), scraped: scrapes.flatMap((s) => s.from) }), shafts: [], stepped, ...(pull.sizes.givesMm3 && { partMm3: own(whole.intersect(alone.cutter)).volume() }), along: loose.flatMap((q) => [...read(q, originalId).source].filter((s) => s >= 0)) });
@@ -947,7 +971,7 @@ const areaOf = ({ positions, indices }: TriMesh): number => {
 /** A solid that holds the inside of the object and nothing else of the model. */
 /** `kept`: hears, of a smooth seam, the triangles of `part` around which it keeps its steps: null for all of them. */
 /** What cuts a body so that the part comes straight off, along the third way of the frame: for the part, with the holes for its pegs, and for the rest, with room and the pegs left standing. */
-function pulled(engine: Engine, own: Own, part: TriMesh, on: Uint8Array, shift: number, pull: Pull): { cutter: Manifold; rest: Manifold } {
+function pulled(engine: Engine, own: Own, keep: Own, part: TriMesh, on: Uint8Array, shift: number, pull: Pull): { cutter: Manifold; rest: Manifold } {
   const { frame: [u, v, w], sizes, pegs } = pull, p = part.positions, turned = new Float32Array(p.length), lies: number[] = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1];
   for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) turned[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
   const [tight, wide] = [0, sizes.gapMm].map((roomMm) => own(cutterFor(engine, { positions: turned, indices: part.indices }, on, shift, false, undefined, { ...pull, roomMm }))) as [Manifold, Manifold];
@@ -958,7 +982,7 @@ function pulled(engine: Engine, own: Own, part: TriMesh, on: Uint8Array, shift: 
     const h = q.widthMm / 2, square = (r: number, z: number): Vec3[] => [[-r, -r, z], [r, -r, z], [r, r, z], [-r, r, z]];
     return own(own(own(engine.Manifold.hull([...square(h, q.from), ...square(h, q.to - b), ...square(h - b, q.to)])).rotate([0, 0, q.deg])).translate([q.at[0], q.at[1], 0]));
   };
-  const joined = (list: Manifold[]): Manifold => (list.length > 1 ? own(engine.Manifold.union(list)) : list[0]!), back = (m: Manifold): Manifold => own(m.transform(lies as Parameters<Manifold['transform']>[0]));
+  const joined = (list: Manifold[]): Manifold => (list.length > 1 ? own(engine.Manifold.union(list)) : list[0]!), back = (m: Manifold): Manifold => keep(m.transform(lies as Parameters<Manifold['transform']>[0]));
   if (!pegs.length) return { cutter: back(tight), rest: back(wide) };
   return {
     cutter: back(own(tight.subtract(joined(pegs.map((q) => block(q, sizes.pegGapMm, q.from, q.to + sizes.endGapMm)))))),
@@ -971,7 +995,7 @@ function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above:
   const cells = new Map<number, number[]>(), place = (i: number, j: number): number => (i + 32768) * 65536 + j + 32768;
   for (let t = 0; t < on.length; t++) {
     if (on[t]) continue;
-    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as Vec3;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
     for (let i = Math.floor(Math.min(p[a]!, p[b]!, p[c]!)); i <= Math.max(p[a]!, p[b]!, p[c]!); i++) for (let j = Math.floor(Math.min(p[a + 1]!, p[b + 1]!, p[c + 1]!)); j <= Math.max(p[a + 1]!, p[b + 1]!, p[c + 1]!); j++) {
       const at = place(i, j), list = cells.get(at);
       if (list) list.push(t);
@@ -979,7 +1003,7 @@ function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above:
     }
   }
   return ([u, v, w]) => (cells.get(place(Math.floor(u), Math.floor(v))) ?? []).some((t) => {
-    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as Vec3, bx = p[b]! - p[a]!, by = p[b + 1]! - p[a + 1]!, cx = p[c]! - p[a]!, cy = p[c + 1]! - p[a + 1]!, d = bx * cy - by * cx;
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, bx = p[b]! - p[a]!, by = p[b + 1]! - p[a + 1]!, cx = p[c]! - p[a]!, cy = p[c + 1]! - p[a + 1]!, d = bx * cy - by * cx;
     if (!d) return false;
     const g = ((u - p[a]!) * cy - (v - p[a + 1]!) * cx) / d, h = (bx * (v - p[a + 1]!) - by * (u - p[a]!)) / d;
     return g >= 0 && h >= 0 && g + h <= 1 && p[a + 2]! + g * (p[b + 2]! - p[a + 2]!) + h * (p[c + 2]! - p[a + 2]!) >= w + above;
@@ -988,22 +1012,28 @@ function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above:
 
 /** How far a place is from the seam, as a share of `reach`, mm: 1 for all that is further. */
 function seamNear(part: TriMesh, on: Uint8Array, reach: number): (v: Vec3) => number {
-  const { positions: p } = part, seam = seamOf(part, on), cells = new Map<string, number[]>(), name = (v: readonly number[]): string => v.map((a) => Math.floor(a / reach)).join();
+  const { positions: p } = part, seam = seamOf(part, on), cells = new Map<string, number[]>(), cell = (v: readonly number[]): Vec3 => [Math.floor(v[0]! / reach), Math.floor(v[1]! / reach), Math.floor(v[2]! / reach)];
   for (let e = 0; e < seam.length; e += 2) {
     const a = 3 * seam[e]!, b = 3 * seam[e + 1]!, long = Math.hypot(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!), parts = Math.max(1, Math.ceil((4 * long) / reach));
     for (let s = 0; s < parts; s++) {
-      const q = [0, 1, 2].map((k) => p[a + k]! + (s / parts) * (p[b + k]! - p[a + k]!)), at = name(q), list = cells.get(at);
+      const q = [0, 1, 2].map((k) => p[a + k]! + (s / parts) * (p[b + k]! - p[a + k]!)), at = cell(q).join(), list = cells.get(at);
       if (list) list.push(...q);
       else cells.set(at, q);
     }
   }
-  return (v) => {
-    const [i, j, k] = v.map((a) => Math.floor(a / reach)) as Vec3;
-    let near = reach * reach;
+  // Index the same 27 neighbouring cells once per occupied cell, not once per surface sample.
+  const nearby = new Map<string, number[][]>();
+  for (const points of cells.values()) {
+    const [i, j, k] = cell(points);
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (let c = k - 1; c <= k + 1; c++) {
-      const list = cells.get(`${a},${b},${c}`);
-      if (list) for (let o = 0; o < list.length; o += 3) near = Math.min(near, (list[o]! - v[0]) ** 2 + (list[o + 1]! - v[1]) ** 2 + (list[o + 2]! - v[2]) ** 2);
+      const at = [a, b, c].join(), lists = nearby.get(at);
+      if (lists) lists.push(points);
+      else nearby.set(at, [points]);
     }
+  }
+  return (v) => {
+    let near = reach * reach;
+    for (const list of nearby.get(cell(v).join()) ?? []) for (let o = 0; o < list.length; o += 3) near = Math.min(near, (list[o]! - v[0]) ** 2 + (list[o + 1]! - v[1]) ** 2 + (list[o + 2]! - v[2]) ** 2);
     return Math.sqrt(near) / reach;
   };
 }
