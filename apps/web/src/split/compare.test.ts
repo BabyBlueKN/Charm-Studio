@@ -18,7 +18,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { cutWith, factOf, isNow, keepSplit, liveOf, lockPart, lookOfNow, modelLibrary, openKeptModel, quiet, redoModel, renamePart, saveParts, stepsNow, swapsWith, takeSplit, takeSwap, undoModel, useModel, wakeSplit } = await import('./model');
+const { cutWith, factOf, isNow, keepSplit, liveOf, lockPart, lookOfNow, modelLibrary, openKeptModel, quiet, redoModel, renamePart, reshape, resizeModel, saveParts, splitAway, stepsNow, swapsWith, takeSplit, takeSwap, undoModel, useModel, wakeSplit } = await import('./model');
 
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key);
 let data: ArrayBuffer;
@@ -90,6 +90,55 @@ it('keeps a split, shows both, and takes the other one with one step of Undo', a
   expect(await files()).toEqual(low);
 }, 180_000);
 
+it('takes kept splits along to a new height, also when the design is opened again', async () => {
+  await open();
+  await cut(body, 20);
+  await keepSplit();
+  undoModel();
+  undoModel();
+  await quiet();
+  expect(s().now.cuts).toHaveLength(0);
+  await resizeModel(100, 0);
+  await quiet();
+  const [k] = s().splits, id = k!.id;
+  expect([k!.live, k!.recipe.tallMm, splitAway(k!), s().problem]).toEqual([undefined, 100, null, null]);
+  await saved();
+  await vi.waitFor(() => expect(run.kept).toMatchObject({ tallMm: 100, splits: [{ recipe: { tallMm: 100 } }] }));
+  const kept = run.kept as object;
+  expect(await wakeSplit(id)).toBe(true);
+  expect(await takeSplit(id)).toBe(true);
+  // The cuts are where they were on the figure: at 20 and 60 of 87 mm.
+  const cuts = (): number[] => [...new Set(s().now.parts.flatMap((p) => [p.min[2], p.max[2]]).map((z) => Math.round(z)))].sort((a, b) => a - b);
+  expect(cuts()).toEqual([0, 23, 69, 100]);
+  await open(kept);
+  expect(await wakeSplit(id)).toBe(true);
+  expect(await takeSplit(id)).toBe(true);
+  expect(cuts()).toEqual([0, 23, 69, 100]);
+}, 120_000);
+it('keeps a split as it is when the model is turned, says so, and can use it once the model stands like that again', async () => {
+  await open();
+  await cut(body, 20);
+  await keepSplit();
+  undoModel();
+  undoModel();
+  await quiet();
+  await resizeModel(87, 1);
+  await quiet();
+  const [k] = s().splits;
+  expect(k!.recipe).toMatchObject({ tallMm: 87, turns: 0 });
+  expect(splitAway(k!)).toContain('turned or stretched another way');
+  expect(run.said.join()).toContain('“Split 1” was cut from the model as it was before. It stays kept');
+  expect(await wakeSplit(k!.id)).toBe(false);
+  expect(s().problem).toContain('Put the model back like that');
+  await resizeModel(100, 0);
+  expect(splitAway(s().splits[0]!)).toContain('Set the height to 87 mm in Prepare');
+  await resizeModel(87, 0);
+  await quiet();
+  expect(await wakeSplit(k!.id)).toBe(true);
+  // Stretched in the 3D Editor is another model too.
+  expect(await reshape([1.2, 0, 0, 0, 1, 0, 0, 0, 1])).toBe(true);
+  expect(splitAway(s().splits[0]!)).toContain('turned or stretched');
+}, 120_000);
 it('takes one piece alone, and the design opens again as it was', async () => {
   const { low, high } = await two(), [one] = s().splits;
   // The head is cut in this one only: it stays when the body is taken from the other.
