@@ -3,6 +3,7 @@
  *
  *     npm run clips                    all of them
  *     CLIPS=click,draw npm run clips   only these
+ *     THEMES=dark npm run clips        only in dark
  *     SHEETS=<folder> npm run clips    with a row of pictures of each, taken from the finished file, to look them over
  *
  * Run it again when the screen has changed. A clip is found by the name of its tool (src/clips/catalogue.ts).
@@ -16,7 +17,7 @@ import { bear, type Fault } from './figure';
 import { Film, SIZE } from './film';
 import { SCENES } from './scenes';
 
-const files = join(dirname(fileURLToPath(import.meta.url)), '../src/clips/files'), only = undefined as string[] | undefined; /* TRIAL */
+const files = join(dirname(fileURLToPath(import.meta.url)), '../src/clips/files'), only = process.env.CLIPS?.split(','), themes = (process.env.THEMES?.split(',') ?? ['light', 'dark']) as ('light' | 'dark')[];
 // Small, so that the figure is large in the picture.
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 980, height: 500 }, deviceScaleFactor: 2 });
 
@@ -38,7 +39,7 @@ async function open(page: Page, theme: 'light' | 'dark', fault: Fault | undefine
   await page.addStyleTag({ content: BARE });
 }
 
-for (const [name, scene] of Object.entries(SCENES)) for (const theme of ['light'] as ('light' | 'dark')[]) { /* TRIAL */
+for (const [name, scene] of Object.entries(SCENES)) for (const theme of themes) {
   if (only && !only.includes(name)) continue;
   test(`${name}, ${theme}`, async ({ page }) => {
     await open(page, theme, scene.fault);

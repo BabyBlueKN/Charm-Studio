@@ -39,10 +39,10 @@ export const SCENES: Record<string, Scene> = {
     before: tool('click'),
     film: async (film, page) => {
       await film.hold(300);
-      await film.to([0.68, 0.42]);
+      await film.to([0.68, 0.446]);
       await film.until(() => page.evaluate(() => !!(window as unknown as { __charmStudio: { cutTool: { getState(): { hover: unknown } } } }).__charmStudio.cutTool.getState().hover));
       await film.hold(300);
-      await film.click([0.68, 0.42], 60);
+      await film.click([0.68, 0.446], 60);
       await film.hold(400);
       await film.pressButton('tool-go');
       await toTheEnd(film);
@@ -52,12 +52,12 @@ export const SCENES: Record<string, Scene> = {
     before: tool('draw'),
     film: async (film, page) => {
       await film.hold(300);
-      for (const y of [0.442, 0.49]) await film.click([0.618, y], 450);
+      for (const y of [0.453, 0.501]) await film.click([0.618, y], 450);
       await film.leave();
       // Round the back the line goes on.
       await page.getByTestId('view-back').dispatchEvent('click');
       await film.run(700);
-      for (const y of [0.485, 0.447]) await film.click([0.382, y], 450);
+      for (const y of [0.496, 0.458]) await film.click([0.382, y], 450);
       await film.until(async () => /4 dots/.test(await page.getByTestId('tool-dots').innerText()));
       await film.pressButton('tool-go');
       await toTheEnd(film);
@@ -82,7 +82,7 @@ export const SCENES: Record<string, Scene> = {
       await film.run(300);
       await film.hold(1100);
       await film.pressButton('plan-cut');
-      await film.until(async () => (await page.getByTestId('model-part').count()) > 1 && !(await page.getByTestId('model-busy').count()), 250_000);
+      await film.until(async () => (await page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { held(): { parts: number } | null } } }).__charmStudio.splitter.held()?.parts ?? 0)) > 1 && !(await page.getByTestId('model-busy').count()) && !(await page.getByTestId('plan-cut').count()), 150_000);
       await film.run(700);
       await film.hold(1300);
       film.still();
@@ -117,8 +117,7 @@ export const SCENES: Record<string, Scene> = {
       await film.until(async () => (await page.getByTestId('hand-chip').count()) > 2);
       // The red of the shoes for the shirt.
       await film.pressButton(page.getByTestId('hand-chip').nth(2));
-      await film.click([0.5, 0.57]);
-      await film.until(async () => !/Painting/.test(await page.getByTestId('hand-says').innerText()));
+      await film.click([0.5, 0.57], 600, async () => !/Painting/.test(await page.getByTestId('hand-says').innerText()));
       await film.leave();
       await film.hold(1300);
       film.still();
@@ -145,10 +144,10 @@ export const SCENES: Record<string, Scene> = {
   spot: {
     near: HEAD.near, middle: HEAD.middle,
     fault: 'lump',
-    before: async (page) => { await page.getByTestId('ready-more').dispatchEvent('click'); await start('spot-start')(page); await off(page, 'spot-stops'); await write(page, 'spot-size', '6.5'); },
+    before: async (page) => { await page.getByTestId('ready-more').dispatchEvent('click'); await start('spot-start')(page); await off(page, 'spot-stops'); await write(page, 'spot-size', '8'); },
     film: async (film, page) => {
       await film.hold(500);
-      await film.click(HEAD.at(0, 58));
+      await film.click(HEAD.at(0, 62));
       await film.until(async () => /1 spot/.test(await page.getByTestId('spot-count').innerText()));
       await film.hold(600);
       film.still();

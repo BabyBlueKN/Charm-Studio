@@ -60,9 +60,16 @@ export class Film {
     for (this.ring = 0.15; this.ring < 1; this.ring += 0.2) await this.shoot();
     this.ring = null;
   }
-  async click(spot: Spot, ms?: number): Promise<void> {
+  /** `done`: what comes of it is waited for, and is seen at once. */
+  async click(spot: Spot, ms?: number, done?: () => Promise<boolean>): Promise<void> {
     await this.to(spot, ms);
-    await this.press(() => this.page.mouse.click(...this.on(spot)));
+    await this.press(async () => {
+      await this.page.mouse.click(...this.on(spot));
+      if (!done) return;
+      await this.page.waitForTimeout(300);
+      await this.until(done);
+      await this.page.clock.runFor(400);
+    });
   }
   async drag(spots: readonly Spot[], ms = 700): Promise<void> {
     await this.to(spots[0]!);
