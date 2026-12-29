@@ -158,20 +158,20 @@ test('all plates beside each other: what each takes, and a part goes to another 
   expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   await shot(page, 'all-plates');
 
-  // The arrow keys do the same, and stay with the part.
-  const first = (await on('Red table').getByTestId('all-plate-open').innerText()) === 'Plate 1', there = first ? 'ArrowRight' : 'ArrowLeft', back = first ? 'ArrowLeft' : 'ArrowRight';
-  await part('Red table').focus();
+  // The arrow keys do the same, and stay with the part: back to where it was before, and here again.
+  const first = (await on('Red table').getByTestId('all-plate-open').innerText()) === 'Plate 1', there = first ? 'ArrowLeft' : 'ArrowRight', back = first ? 'ArrowRight' : 'ArrowLeft';
+  await part('Plain block').focus();
   await page.keyboard.press(there);
-  await expect(on('Blue box').locator('.plate-part')).toHaveCount(3, { timeout: 60_000 });
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(1, { timeout: 60_000 });
   await ready(page);
-  await expect(part('Red table')).toBeFocused();
+  await expect(part('Plain block')).toBeFocused();
   await page.keyboard.press(back);
   await expect(on('Blue box').locator('.plate-part')).toHaveCount(2, { timeout: 60_000 });
   await ready(page);
   // Enter chooses it in the list; its plate's name shows that plate alone.
   await page.keyboard.press('Enter');
-  await expect(row(page, 'Red table').getByTestId('sheet-more')).toBeVisible();
-  await expect(part('Red table')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row(page, 'Plain block').getByTestId('sheet-more')).toBeVisible();
+  await expect(part('Plain block')).toHaveAttribute('aria-pressed', 'true');
   await on('Blue box').getByTestId('all-plate-open').click();
   await expect(id(page, 'all-plates')).toHaveCount(0);
   await expect(plates(page)).toHaveCount(2);
