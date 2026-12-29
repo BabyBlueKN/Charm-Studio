@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { HARDWARE_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';
 import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
 import { checkMesh, loadEngine, volume, wallsRound, type Engine, type TriMesh } from '@charm-studio/mesh';
-import { holePart, NOT_CLOSED, wallAsk } from './onMesh';
+import { holePart, NOT_CLOSED, ontoSurface, wallAsk } from './onMesh';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -87,6 +87,15 @@ describe('holes for hardware in an opened model', () => {
     const opened = parseProject(JSON.stringify(broken)).nodes[id] as MeshNode;
     expect(opened.holes).toBeUndefined();
     expect(opened.positions).toBe(n.positions);
+  });
+  it('a place that was typed comes to lie on the face the hole opens to, never on the one behind it', () => {
+    const m = plainOf(box()), ball = plainOf(shape((e) => e.Manifold.sphere(20, 200)));
+    for (const z of [20, 23, 17, 4]) expect(ontoSurface(m, hole({ type: 'insert' }, { point: [3, 1, z] })).point).toEqual([3, 1, 20]);
+    expect(ontoSurface(m, hole({ type: 'insert' }, { point: [3, 1, 2], normal: [0, 0, -1] })).point).toEqual([3, 1, 0]);
+    const [x, , z] = ontoSurface(ball, hole({ type: 'insert' }, { point: [12, 0, 20] })).point;
+    expect([x, Math.hypot(x, z)]).toEqual([12, expect.closeTo(20, 1)]);
+    const beside = hole({ type: 'insert' }, { point: [30, 0, 20] });
+    expect(ontoSurface(m, beside)).toBe(beside);
   });
   it('says so when the model is open or the hole is beside it', () => {
     const m = box(), open = { positions: m.positions, indices: m.indices.slice(3) };

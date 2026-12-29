@@ -35,8 +35,8 @@ export function ontoSurface<H extends HardwareHole>({ positions: p, indices: x }
   for (let i = 0; i < x.length; i += 3) {
     const a = 3 * x[i]!, b = 3 * x[i + 1]!, c = 3 * x[i + 2]!, ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[c]! - ax, vy = p[c + 1]! - ay, vz = p[c + 2]! - az;
     const hx = wy * vz - wz * vy, hy = wz * vx - wx * vz, hz = wx * vy - wy * vx, det = ux * hx + uy * hy + uz * hz;
-    // Only faces that look the way the hole opens.
-    if (det < 1e-14) continue;
+    // Only faces that look the way the hole opens; for those it is below 0.
+    if (det > -1e-14) continue;
     const sx = ox - ax, sy = oy - ay, sz = oz - az, s = (sx * hx + sy * hy + sz * hz) / det;
     if (s < -1e-9 || s > 1 + 1e-9) continue;
     const gx = sy * uz - sz * uy, gy = sz * ux - sx * uz, gz = sx * uy - sy * ux, t = (wx * gx + wy * gy + wz * gz) / det;
