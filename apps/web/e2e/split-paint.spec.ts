@@ -66,7 +66,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await page.keyboard.press('Control+z');
   await settle(page);
   await shot(page, 'split-paint-begin');
-  const stroke = async () => { const box = (await id(page, 'support-view').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x - 12, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 4 }); await page.mouse.move(x + 12, y, { steps: 4 }); await page.mouse.up(); };
+  const stroke = async () => { const box = (await id(page, 'support-view').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2 - 72; await page.mouse.move(x - 12, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 4 }); await page.mouse.move(x + 12, y, { steps: 4 }); await page.mouse.up(); };
   // Green between the legs, which shows: said at once.
   await id(page, 'support-brush').getByRole('radio', { name: 'Support here', exact: true }).click();
   await stroke();
@@ -112,6 +112,9 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
   await id(page, 'tab-print').click();
+  await laid(page);
+  // Which support is wanted begins anew at none; what was painted does not.
+  await id(page, 'print-support').selectOption('studio');
   await laid(page);
   await expect(kept).toHaveAttribute('data-fit', 'turned', { timeout: 90_000 });
   expect(await marks(page)).toBeGreaterThan(0);
