@@ -1037,8 +1037,6 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
     }
   }
 
-  /** A flat face with a taper from cleanup 28 on. */
-  const evenly = !!pull?.flat && !!pull.sizes.flat?.smooth;
   const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null;
   const plain = (v: Vec3): number => {
     const a = (v[0] - from[0]) / step, b = (v[1] - from[1]) / step, c = (v[2] - from[2]) / step, h = Math.floor(a), j = Math.floor(b), k = Math.floor(c);
@@ -1053,12 +1051,6 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       split ||= torn[o] === 1;
     }
     if (!some) return -1;
-    // The grid carries a steep taper on in waves of a tenth of a millimetre. So from one and a half to two and a half steps of the sheet away from
-    // the skin on, the sheet itself counts more and more; nearer it has steps of its own, from the seam, and the grid evens those.
-    if (evenly && !split && Math.abs(sum) < 1.5 * step) {
-      const reach = 2.5 * pull!.sheetMm, off = Math.min(reach, own.nearest(v[0], v[1], v[2], reach), other.nearest(v[0], v[1], v[2], reach)), t = Math.max(0, off / pull!.sheetMm - 1.5);
-      if (t) sum += t * (Math.max(-cap, Math.min(cap, pull!.above(v[0], v[1], v[2]))) - sum);
-    }
     if (all) return sum + (pull?.roomMm ?? 0);
     if (split) {
       // Skin runs between the points around this one: only those on the same side of it count.

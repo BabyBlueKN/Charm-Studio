@@ -77,14 +77,6 @@ describe('a part that comes straight off', () => {
     expect([film.pegs.length > 0, cut.pegs]).toEqual([true, []]);
     expect(inTheWay(cut)).toBeLessThan(0.5);
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
-    // Away from the seam the taper is that of the sheet, not in waves about it, as the grid of the cutter has it.
-    const plan = planPulls(m, hair, { ...sizes, flat: splitterDefaults.pullFlat }).map((make) => make(false)).find((p) => p && Math.hypot(...p.frame[2].map((v, k) => v - cut.way[k]!)) < 1e-6)!, { mesh } = cut.parts.find((p) => p.chosen)!, off: number[] = [];
-    for (const v of new Set([...mesh.indices].filter((_, i) => mesh.source[Math.floor(i / 3)]! < 0))) {
-      const at = [0, 1, 2].map((k) => mesh.positions[3 * v + k]!), [a, b, c] = plan.frame.map((w) => w[0] * at[0]! + w[1] * at[1]! + w[2] * at[2]!) as Vec3, lean = Math.hypot(plan.above(a + 0.02, b, c) - plan.above(a - 0.02, b, c), plan.above(a, b + 0.02, c) - plan.above(a, b - 0.02, c)) / 0.04;
-      if (Math.hypot(...at) < 14.3 && lean > 0.9) off.push(plan.above(a, b, c));
-    }
-    expect(off.length).toBeGreaterThan(100);
-    expect(Math.sqrt(off.reduce((q, v) => q + v * v, 0) / off.length)).toBeLessThan(0.02);
   });
   it('stays on the seam where a flat face would leave a long lock as a shell, and a peg is built as before where nothing became flat', () => {
     // Hair on a head of 40 mm, with a wide lock far down one side.

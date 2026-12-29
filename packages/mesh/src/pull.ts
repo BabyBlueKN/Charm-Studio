@@ -407,7 +407,7 @@ function flatten({ n, step, solid: asRead, rim: seam }: Columns, sheet: Float32A
 }
 
 /** What makes a taper even. The seam is averaged so far along itself to both sides: `mm`, and `cells` of the grid at least. `past`: how far the taper is led on past the plane meanwhile, in steps along the grid; `rounds`: how often it is gone over. */
-const EVEN = { mm: 3, cells: 4, past: 4, rounds: 4 };
+const EVEN = { mm: 1.2, cells: 3, past: 4, rounds: 4 };
 /** An even line through the places of the seam (`rim`), one for each: the places themselves go up and down in the steps of the grid and with every tooth of the skin, and each of those would run on inward as a ridge. */
 function evenSeam(rim: readonly number[], X: number, sheet: Float32Array, reach: number): Vec3[] {
   const on = new Set(rim);
