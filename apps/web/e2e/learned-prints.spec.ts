@@ -88,6 +88,7 @@ test('Undo takes the answer away too, the photo goes with the last entry, and a 
   const photos = () => page.evaluate(async () => { const at = '/src/state/printPhotos.ts'; return ((await import(at)) as { photosKept: () => Promise<string[]> }).photosKept(); });
   await stock(page);
   await page.getByRole('button', { name: 'Printed: Test cookie 2' }).click();
+  await id(page, 'print-ask-moved').click();
   await id(page, 'print-ask-loose').click();
   const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d')!.fillRect(0, 0, 40, 30); return c.toDataURL('image/png').split(',')[1]!; }), 'base64');
   const add = async () => { await id(page, 'print-ask-file').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png }); await expect(id(page, 'print-ask')).toContainText('The photo is kept with it.'); };
@@ -98,6 +99,7 @@ test('Undo takes the answer away too, the photo goes with the last entry, and a 
   expect(await kept(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Printed: Test cookie 2' }).click();
+  await id(page, 'print-ask-moved').click();
   await id(page, 'print-ask-loose').click();
   await add();
   await openLearned(page);
@@ -113,6 +115,38 @@ test('Undo takes the answer away too, the photo goes with the last entry, and a 
   await id(page, 'learned-forget-sure').click();
   await expect(id(page, 'learned-each')).toHaveCount(0);
   expect(await kept(page)).toEqual([]);
+});
+
+test('the answer can say which part it was and what it really took, and three models correct the time', async ({ page }) => {
+  await stock(page);
+  const part = (name: string, lever: number) => ({ name, lever, heightMm: 20, brim: false, foot: false, material: 'PLA Matte', support: 'studio', way: 'simple' });
+  const estimate = await page.evaluate(async () => { const at = '/src/split/fileFacts.ts'; return ((await import(at)) as { estimateFacts: (l: object[]) => { estimate: number } }).estimateFacts([{ seconds: 6000, grams: 50, each: [50] }]); });
+  await page.evaluate((f) => localStorage.setItem('charm-studio:print-facts', JSON.stringify({ version: 2, prints: [['made-up-1', f]] })), { printer: 'Test One', nozzle: 0.4, layerMm: 0.2, lever: 2, heightMm: 20, brim: false, support: true, estimate, parts: [part('Left ear', 2), part('Right ear', 1)] });
+  await page.getByRole('button', { name: 'Printed: Test cookie 1' }).click();
+  await id(page, 'print-ask-support').click();
+  await expect(id(page, 'print-ask-parts')).toContainText('Which part was it?');
+  await page.getByRole('button', { name: 'Right ear' }).click();
+  await expect(page.getByRole('button', { name: 'Right ear' })).toHaveAttribute('aria-pressed', 'true');
+  await id(page, 'print-ask-took').click();
+  await expect(id(page, 'print-took-hours')).toBeFocused();
+  await id(page, 'print-took-hours').fill('90');
+  await id(page, 'print-took-keep').click();
+  await expect(id(page, 'print-ask')).toContainText('far from what was worked out');
+  await id(page, 'print-took-hours').fill('2');
+  await id(page, 'print-took-minutes').fill('5');
+  await shot(page, 'ask-took');
+  await settle(page);
+  expect((await reach(page)).filter((f) => /print-(ask|took)/.test(f.what)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  expect((await axe(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'print-took-minutes').press('Enter');
+  await expect(id(page, 'print-ask-took-kept')).toBeVisible();
+  const now = await kept(page);
+  expect(now.map((d) => [d.about, d.kept]).sort()).toEqual([['held-on-plate', 'held'], ['print-minutes', 125], ['support-removal', 'hard']]);
+  expect(now.find((d) => d.about === 'support-removal')!.situation).toMatchObject({ support: 'studio', way: 'simple', layerMm: 0.2 });
+  expect(JSON.stringify(now)).not.toContain('ear');
+  await id(page, 'print-ask-close').click();
+  await id(page, 'stock-undo').click();
+  await expect.poll(() => kept(page)).toEqual([]);
 });
 
 test('a file of results is read, what was not measured is left out and said, and off means off', async ({ page }) => {

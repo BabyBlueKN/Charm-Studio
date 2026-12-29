@@ -4,6 +4,8 @@ export * from './estimate';
 export * from './evidence';
 export * from './ratio';
 export * from './hold';
+export * from './gap';
+export * from './before';
 export * from './parts';
 export * from './colour';
 export * from './letGo';
