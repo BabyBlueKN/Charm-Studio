@@ -268,9 +268,11 @@ export interface TouchStep { part: string; touch: { marks: HealMark[]; sizes: To
 export interface SculptStep { part: string; sculpt: { strokes: BrushStroke[]; folds: FoldSizes; sizes: BrushSizes; fineMm?: number; protect?: Spared } }
 /** `fill`: of a click that fills an area between grooves (CX-67). */
 export type TouchSizes = HealSizes & { fill: FillSizes };
+/** Only for laying lines even: what `colourLines` does before that is not a touch-up. */
+const lineSizes = (): TouchSizes['lines'] => { const { grooves: _g, softMm: _s, hueOff: _h, ...lines } = splitterDefaults.colourLines; return lines; };
 export const touchSizes = (): TouchSizes => {
   const { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos } = splitterDefaults.heal, { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes } = splitterDefaults.fill;
-  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos, lines: { ...splitterDefaults.colourLines }, picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
+  return { reachMm, mostReachMm, mostMm2, smudgeMm, rimMm, roundMm, differs, mostDiffers, leastShare, holeMm2, light, alike, strokeTimes, crumbMm2, foldCos, lines: lineSizes(), picture: { ...splitterDefaults.alongPicture }, mostColours: splitterDefaults.filaments.most, fill: { grooveMm, aroundMm, neck, middle, through, edgeMm, lowMm, islandShare, betweenMm, evenMm, mostMm, stripes: { ...stripes } } };
 };
 /** The sizes something is freed with; kept with the step, so that it is made again the same. What the printer needs is in mm; how far colours ran follows the size of the model. */
 export type FreeSizes = SmallGapSizes & CleanSizes;
@@ -483,15 +485,15 @@ export function readRecipe(raw: unknown): Recipe | null {
       && (d.frozen === undefined || (typeof d.frozen === 'string' && d.frozen.length <= 4e6 && d.frozen.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(d.frozen)))
       && whole(d.before, 4, 1e9) && whole(d.after, 4, d.before) && num(d.movedMm, 0, l.moveMm);
   };
-  // The sizes for a surface that passes through itself, and those for colours along a picture, came later: a step without that job may lack them, as those from before do.
-  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, even: _limit, ...rest } = readySizes(), { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && (sizes.even === undefined || limit(sizes.even)) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
+  // The sizes for a surface that passes through itself, and those for colours along a picture and in grooves, came later: a step without that job may lack them, as those from before do.
+  const readyAlike = ({ jobs, sizes }: ReadyStep['ready']): boolean => { const { through, picture, even: _limit, colourLines: { grooves, softMm, hueOff, ...lines }, ...others } = readySizes(), had = sizes.colourLines, rest = { ...others, colourLines: { ...lines, ...(had?.grooves !== undefined && { grooves: grooves! }), ...(had?.softMm !== undefined && { softMm: softMm! }), ...(had?.hueOff !== undefined && { hueOff: hueOff! }) } }, { edged: _, ...before } = picture!, later = (j: 'through' | 'picture', now: object): boolean => (sizes[j] === undefined && !jobs.includes(j)) || alike(sizes[j], now); return alike(sizes, rest) && (sizes.even === undefined || limit(sizes.even)) && later('through', through!) && later('picture', sizes.picture?.edged === undefined ? before : picture!); };
   const ready = (c: ReadyStep): boolean => {
     const y = c.ready, d = y?.done, n = (v: unknown): boolean => whole(v, 0, 1e9);
     if (!y || typeof y !== 'object' || !Array.isArray(y.jobs) || !y.jobs.length || new Set(y.jobs).size !== y.jobs.length || !y.jobs.every((j) => READY_JOBS.includes(j)) || !readyAlike(y) || !spared(y.protect)) return false;
     if ((y.all !== undefined && y.all !== true) || (y.from !== undefined && !n(y.from)) || !d || typeof d !== 'object') return false;
     const { repair: p, through: u, loose: l, smooth: s, picture: g, colours: k, simplify: z } = d;
     return READY_JOBS.every((j) => d[j] === undefined || (typeof d[j] === 'object' && d[j] !== null && y.jobs.includes(j)))
-      && (!p || [p.holes, p.doubled, p.turned, p.joined].every(n)) && (!u || [u.places, u.joined, u.left].every(n)) && (!l || [l.crumbs, l.hollows].every(n)) && (!s || (n(s.places) && whole(s.levels, 0, ENHANCE_MOST.levels) && (s.stayed === undefined || n(s.stayed)))) && (!g || (!!k && n(g.triangles))) && (!k || (n(k.lines) && n(k.specks) && num(k.mm2, 0, 1e9)))
+      && (!p || [p.holes, p.doubled, p.turned, p.joined].every(n)) && (!u || [u.places, u.joined, u.left].every(n)) && (!l || [l.crumbs, l.hollows].every(n)) && (!s || (n(s.places) && whole(s.levels, 0, ENHANCE_MOST.levels) && (s.stayed === undefined || n(s.stayed)))) && (!g || (!!k && n(g.triangles))) && (!k || (n(k.lines) && n(k.specks) && num(k.mm2, 0, 1e9) && (k.grooves === undefined || n(k.grooves))))
       && (!z || lighten({ part: c.part, lighten: { ...y.sizes.simplify, done: z } })) && (d.left === undefined || (Array.isArray(d.left) && d.left.every((j) => READY_JOBS.includes(j))));
   };
   const sculpt = (c: SculptStep): boolean => {

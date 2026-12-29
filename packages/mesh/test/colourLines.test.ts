@@ -136,3 +136,45 @@ describe('lines where two colours meet inside a part', () => {
     expect(made.lines).toBe(1);
   });
 });
+
+/** A sheet 24 by 24 mm and 6 mm thick with a groove across its top at x = 12, painted as `colour` says. */
+function sheet(colour: (c: Vec3) => Rgb, deep: (x: number) => number): { mesh: Local; rgb: Uint8Array } {
+  const N = 80, S = 24, at = new Map<string, number>(), pos: number[] = [], idx: number[] = [], id = (q: number[]): number => { const k = q.join(); if (!at.has(k)) { at.set(k, pos.length / 3); const x = (q[0]! * S) / N, up = q[2] === N; pos.push(x, (q[1]! * S) / N, up ? 6 - deep(x) : (q[2]! * 4) / N); } return at.get(k)!; };
+  for (const axis of [0, 1, 2]) for (const side of [0, N]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const on = (a: number, b: number): number => { const q = [0, 0, 0]; q[axis] = side; q[(axis + 1) % 3] = a; q[(axis + 2) % 3] = b; return id(q); }, [a, b, c, d] = [on(i, j), on(i + 1, j), on(i + 1, j + 1), on(i, j + 1)];
+    idx.push(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+  }
+  const mesh = connect({ positions: Float32Array.from(pos), indices: Uint32Array.from(idx) });
+  return { mesh, rgb: painted(mesh, colour) };
+}
+describe('lines brought into the groove beside them (CX-80)', () => {
+  const groove = (x: number): number => 0.5 * Math.exp(-(((x - 12) / 0.45) ** 2)), PINK: Rgb = [250, 193, 206], PURPLE: Rgb = [189, 120, 195];
+  /** Two colours on the top, and one on all other faces. */
+  const wavy = (c: Vec3): Rgb => (c[2] < 5 ? ORANGE : c[0] < 11.1 + 0.2 * Math.sin(2 * c[1]) ? PINK : PURPLE);
+  /** How far the line on the top lies from the bottom of the groove, away from the two ends of it. */
+  const offs = (mesh: Local, rgb: Uint8Array, colour: Rgb): number[] => patch(mesh, rgb, colour).edge.filter((q) => q[2] > 5 && q[1] > 3 && q[1] < 21 && Math.abs(q[0] - 12) < 3).map((q) => Math.abs(q[0] - 12));
+  it('a colour that stops short of its groove goes up to it, straight', () => {
+    const { mesh, rgb } = sheet(wavy, groove), made = lines(mesh, rgb)!;
+    expect(Math.max(...offs(mesh, rgb, PINK))).toBeGreaterThan(0.9);
+    expect(Math.max(...offs(made.mesh, rgb, PINK))).toBeLessThan(0.3);
+    expect(made.toGrooves).toBeGreaterThan(0);
+    expect(checkMesh(engine, made.mesh).ready).toBe(true);
+  });
+  it('stays on flat skin, beside an eye, and in a step from before', () => {
+    const flat = sheet(wavy, () => 0), eye = sheet((c) => (c[0] < 11.1 ? PINK : c[0] > 13 ? BLACK : PURPLE), groove), old = sheet(wavy, groove), { grooves: _g, softMm: _s, hueOff: _h, ...before } = D;
+    expect(lines(flat.mesh, flat.rgb)!.toGrooves).toBe(0);
+    expect(lines(eye.mesh, eye.rgb)?.toGrooves ?? 0).toBe(0);
+    expect(colourLines(old.mesh, old.rgb, null, splitterDefaults.filaments.most, before)!.toGrooves).toBe(0);
+  });
+  it('a stripe that lies over a groove stays, and so does a rim beside a third colour', () => {
+    const over = sheet((c) => (Math.abs(c[0] - 12) < 1.1 ? PURPLE : PINK), groove), rim = sheet((c) => (c[0] < 12 ? ORANGE : c[0] < 12.9 ? BLUE : PINK), groove);
+    for (const [s, colour] of [[over, PURPLE], [rim, BLUE]] as const) expect(patch(lines(s.mesh, s.rgb)?.mesh ?? s.mesh, s.rgb, colour).mm2 / patch(s.mesh, s.rgb, colour).mm2).toBeGreaterThan(0.85);
+  });
+  it('green between black and white is no blend of the two', () => {
+    // A ring of single triangles in several shades each, as an iris along its picture.
+    const GREEN: Rgb = [96, 106, 80], rgb = painted(ball, (c) => { const d = R * turnOf(c); return d < 6 ? BLACK : d < 6.8 ? GREEN : WHITE; }), mixed = Uint8Array.from({ length: ball.source.length }, (_, t) => Number(Math.abs(R * turnOf(middle(ball, t)) - 6.4) < 0.4)), { hueOff: _h, ...before } = D;
+    const share = (sizes: typeof before): number => patch(colourLines(ball, rgb, mixed, splitterDefaults.filaments.most, sizes)!.mesh, rgb, GREEN).mm2 / patch(ball, rgb, GREEN).mm2;
+    expect(share(before)).toBeLessThan(0.1);
+    expect(share(D)).toBeGreaterThan(0.6);
+  });
+});

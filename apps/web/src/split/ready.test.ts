@@ -98,6 +98,14 @@ describe('the version of the step', () => {
     const old = step({ repair: { holes: 0, doubled: 0, turned: 0, joined: 1 } }, { sizes: before });
     expect(read(old)!.cuts).toEqual([old]);
   });
+  it('colours fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
+    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
+    expect(read(old)!.cuts).toEqual([old]);
+    expect(read(now)!.cuts).toEqual([now]);
+    expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colours brought into the groove beside them in 4 places');
+    expect(read(step({ colours: { ...colours, grooves: -1 } }, { jobs: ['colours'] }))).toBeNull();
+    expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, softMm: -1 } } }))).toBeNull();
+  });
   it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {
     const { picture: _p, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), jobs = ['picture', 'colours'], now = step({ picture: { triangles: 70 }, colours }, { jobs });
     expect(read(old)!.cuts).toEqual([old]);

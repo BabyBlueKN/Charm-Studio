@@ -80,7 +80,7 @@ export interface ReadyDone {
   smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number; stayed?: number };
   /** So many triangles more, divided along the picture. */
   picture?: { triangles: number };
-  colours?: { lines: number; specks: number; mm2: number };
+  colours?: { lines: number; specks: number; mm2: number; /** Lines brought into the groove beside them. */ grooves?: number };
   /** With what is needed to make the very same again. */
   simplify?: { before: number; after: number; movedMm: number; toleranceMm: number; print: string; frozen: string };
   /** Could not be done without harm: the model stayed as it was there. */
@@ -330,7 +330,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       }
       if (c && laid) {
         if (sizes.picture?.edged) edged = c.edged;
-        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
+        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2, ...(c.toGrooves && { grooves: c.toGrooves }) };
         if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
       }
     }
