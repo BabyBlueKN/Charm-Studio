@@ -287,7 +287,7 @@ export const splitterDefaults = {
    */
   layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
   /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down, never upside down (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
-  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, hollowDown: 0.4, over: 0.1, lowMm: 32, lowTimes: 1.6 },
+  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, hollowDown: 0.4, over: 0.1, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */

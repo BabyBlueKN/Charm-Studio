@@ -209,6 +209,29 @@ export interface FlatSizes {
   /** A big hollow part lies no higher than this where that costs at most `lowTimes` as much: the head of a printer passes over it, so more fits on a plate. */
   lowMm: number;
   lowTimes: number;
+  /** A band, such as a hair band, is at most so narrow against how long and deep its curve is, and fills at most so much of its box. */
+  bandShare: number;
+  bandFill: number;
+}
+/** The side of a thin curved band that faces the back of a figure (+y), as a direction. Null: it is no such band, or its narrow sides look elsewhere, as those of a collar do. */
+export function bandBack({ positions: p, indices: x }: Pick<TriMesh, 'positions' | 'indices'>, { bandShare, bandFill }: Pick<FlatSizes, 'bandShare' | 'bandFill'>): Vec3 | null {
+  const wide = (d: Vec3): number => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < p.length; i += 3) { const h = p[i]! * d[0] + p[i + 1]! * d[1] + p[i + 2]! * d[2]; if (h < lo) lo = h; if (h > hi) hi = h; } return hi - lo; };
+  let n: Vec3 = [0, 1, 0], narrow = wide(n);
+  // Within 60 degrees of straight back, closer and closer around the narrowest.
+  for (const step of [0.35, 0.17, 0.08, 0.04, 0.02]) for (let more = true; more;) {
+    more = false;
+    const [u, v] = across(n), at = n;
+    for (let k = 0; k < 8; k++) {
+      const c = step * Math.cos((k * Math.PI) / 4), s = step * Math.sin((k * Math.PI) / 4), d = at.map((q, i) => q + c * u[i]! + s * v[i]!) as Vec3, l = Math.hypot(...d), to = d.map((q) => q / l) as Vec3, w = to[1] >= 0.5 ? wide(to) : Infinity;
+      if (w < narrow - 1e-3) { n = to; narrow = w; more = true; }
+    }
+  }
+  const [u, v] = across(n);
+  let area = Infinity, short = 0;
+  for (let k = 0; k < 18; k++) { const c = Math.cos((k * Math.PI) / 36), s = Math.sin((k * Math.PI) / 36), a = wide(u.map((q, i) => c * q + s * v[i]!) as Vec3), b = wide(u.map((q, i) => c * v[i]! - s * q) as Vec3); if (a * b < area) { area = a * b; short = Math.min(a, b); } }
+  let volume = 0;
+  for (let t = 0; t < x.length; t += 3) { const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!; volume += (p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) + p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!)) / 6; }
+  return narrow <= bandShare * short && Math.abs(volume) <= bandFill * area * narrow ? n : null;
 }
 /** Where the hollow of a part opens, such as hair over a head: the mean normal of its hidden faces. Null: it has none, or it is small. */
 export function hollowSide(mesh: TriMesh, hidden: Uint8Array | null, { bigMm, hiddenShare }: Pick<FlatSizes, 'bigMm' | 'hiddenShare'>): Vec3 | null {
@@ -228,14 +251,11 @@ export function hollowSide(mesh: TriMesh, hidden: Uint8Array | null, { bigMm, hi
   return covered >= hiddenShare * all && l ? sum.map((v) => v / l) as Vec3 : null;
 }
 /**
- * How a part lies for printing without help: on a flat side when it has one, the best of those; otherwise a hollow part with its hollow side
+ * How a part lies for printing without help: a thin curved band on the side that faces the back; another part on a flat side when it has one, the best of those; otherwise a hollow part with its hollow side
  * down and never upside down; any other part the way that costs least. Of ways that are alike the one that costs least by `sizes`.
  */
 export function flatWayUp(mesh: TriMesh, sizes: WaySizes, flat: FlatSizes, hidden: Uint8Array | null = null): WayUp {
   const ready = readyFor(mesh, 1, hidden), found = around(ready, [{ ...sizes, closer: Math.max(2, sizes.closer ?? 1) }], 1)[0]!, least = (list: readonly Seen[]): Seen => list.reduce((a, b) => (cost(b, sizes) < cost(a, sizes) ? b : a));
-  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2);
-  if (even.length) return plain(least(even), sizes);
-  const side = hollowSide(mesh, hidden, flat), fits = ({ down }: Seen): boolean => !side || (down.reduce((s, v, k) => s + v * side[k]!, 0) >= flat.hollowDown && down[2] <= flat.over);
   /** The best of these, with a closer look a little to every side of it. */
   const near = (of: (w: Seen) => boolean): Seen | null => {
     const some = found.seen.filter(of);
@@ -244,6 +264,14 @@ export function flatWayUp(mesh: TriMesh, sizes: WaySizes, flat: FlatSizes, hidde
     closest(ready, at, 1);
     return least(at.seen.filter(of));
   };
+  const back = bandBack(mesh, flat);
+  if (back) {
+    found.seen.push(look(ready, back, sizes.overhangDeg, sizes.roomMm));
+    return plain(near(({ down }) => down.reduce((s, v, k) => s + v * back[k]!, 0) >= 0.95)!, sizes);
+  }
+  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2);
+  if (even.length) return plain(least(even), sizes);
+  const side = hollowSide(mesh, hidden, flat), fits = ({ down }: Seen): boolean => !side || (down.reduce((s, v, k) => s + v * side[k]!, 0) >= flat.hollowDown && down[2] <= flat.over);
   const best = near(fits) ?? found.best, low = side && best.heightMm > flat.lowMm ? near((w) => fits(w) && w.heightMm <= flat.lowMm) : null;
   return plain(low && cost(low, sizes) <= flat.lowTimes * cost(best, sizes) ? low : best, sizes);
 }
