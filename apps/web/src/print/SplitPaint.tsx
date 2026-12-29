@@ -11,6 +11,7 @@ import type { InkPlan } from '../printing/spools';
 import { setMarks, useMarksOf } from '../printing/splitMarks';
 import { splitJob } from '../split/inkChoice';
 import { toast } from '../state/app';
+import { isTextEntry } from '../ui/shortcuts';
 import { Pick } from './parts';
 import { markWords, seenWords } from './splitPaintWords';
 import { SupportStage } from './SupportStage';
@@ -27,7 +28,7 @@ export function useSplitPaint({ catalog, plan, subject, parts, plates, disabled 
   // Undo from the keyboard would take back a cut behind the painter. A key that the stage takes for itself does not come this far.
   useEffect(() => {
     if (!there) return;
-    const stop = (e: KeyboardEvent): void => { if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key)) { e.stopPropagation(); e.preventDefault(); } };
+    const stop = (e: KeyboardEvent): void => { if ((e.ctrlKey || e.metaKey) && /^[zy]$/i.test(e.key) && !isTextEntry(e.target)) { e.stopPropagation(); e.preventDefault(); } };
     document.addEventListener('keydown', stop);
     return () => document.removeEventListener('keydown', stop);
   }, [there]);
