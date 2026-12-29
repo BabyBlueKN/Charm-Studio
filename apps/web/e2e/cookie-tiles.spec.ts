@@ -1,0 +1,159 @@
+/** Cookie cutters and 3D models in one tab (W-82), behind its switch in Settings: the tiles follow the design, one row, and the same files as before. */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
+test.setTimeout(300_000);
+
+const id = (page: Page, name: string) => page.getByTestId(name);
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+const joined = (page: Page, on: boolean, more: object = {}) => page.evaluate(async ([on, more]) => {
+  const at = '/src/state/workspace.ts';
+  ((await import(at)) as { setPrefs(p: object): void }).setPrefs({ joined: on, ...(more as object) });
+}, [on, more] as const);
+const ready = async (page: Page) => { await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 90_000 }); };
+const idle = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio: { kernel: { whenIdle(): Promise<boolean> } } }).__charmStudio.kernel.whenIdle());
+const heart = async (page: Page) => {
+  await page.getByTestId('welcome-shape').click();
+  await id(page, 'studio-shape-heart').click();
+  await id(page, 'studio-create').click({ timeout: 60_000 });
+  await expect(id(page, 'studio-create')).toHaveCount(0);
+  await idle(page);
+};
+
+test('the switch brings one tab, the tiles of a cookie, one row of designs and one start page', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await expect(id(page, 'tab-cookie')).toBeVisible();
+  await expect(id(page, 'kind-cookie')).toHaveCount(0);
+  await id(page, 'open-settings').click();
+  await id(page, 'set-joined').click();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'tab-cookie')).toHaveCount(0);
+  await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'kind-cookie')).toHaveAttribute('aria-checked', 'true');
+  await shot(page, 'start-cookie-light');
+  await id(page, 'kind-editor').click();
+  await expect(id(page, 'tile-edit')).toHaveAttribute('aria-selected', 'true');
+  await shot(page, 'start-3d-light');
+  await id(page, 'kind-cookie').click();
+  await expect(id(page, 'tiles')).toHaveCount(0);
+  await heart(page);
+  const steps = page.getByRole('navigation', { name: 'Cookie cutter steps' }).getByRole('button');
+  await expect(steps).toHaveCount(5);
+  await shot(page, 'cookie-light');
+  await id(page, 'flow-cutter').click();
+  await expect(id(page, 'flow-cutter')).toHaveAttribute('aria-current', 'step');
+  await shot(page, 'cutter-light');
+  await joined(page, true, { theme: 'dark' });
+  await id(page, 'flow-check').click();
+  await expect(id(page, 'flow-check-list')).toBeInViewport({ ratio: 1 });
+  await shot(page, 'check-dark');
+  await id(page, 'flow-artwork').click();
+  await shot(page, 'picture-dark');
+  await id(page, 'flow-print').click();
+  await expect(id(page, 'print-view')).toBeVisible({ timeout: 90_000 });
+  await expect(id(page, 'flow-print')).toHaveAttribute('aria-current', 'step');
+  await shot(page, 'print-dark');
+  await joined(page, true, { theme: 'light', view: '3d' });
+
+  // A 3D design beside it: a click in the row changes the tiles with the design.
+  await id(page, 'flow-cutter').click();
+  await id(page, 'doc-new').click();
+  await id(page, 'kind-editor').click();
+  await id(page, 'start-box').click();
+  await expect(id(page, 'doc-tab')).toHaveCount(2);
+  await expect(id(page, 'tile-edit')).toBeVisible();
+  await expect(id(page, 'flowbar')).toHaveCount(0);
+  await shot(page, 'box-light');
+  await id(page, 'doc-name').first().click();
+  await expect(id(page, 'flow-cutter')).toBeVisible();
+  await expect(id(page, 'tiles')).toHaveCount(0);
+  // Over the inventory and a reload it is the same design with the same tiles.
+  await id(page, 'tab-inventory').click();
+  await id(page, 'tab-editor').click();
+  await expect(id(page, 'flow-cutter')).toBeVisible();
+  await page.reload();
+  await expect(id(page, 'flow-cutter')).toBeEnabled({ timeout: 90_000 });
+  await expect(id(page, 'doc-tab')).toHaveCount(2);
+
+  // All tools on a cookie: still its own tiles, and one press leads back.
+  await id(page, 'doc-name').first().click({ button: 'right' });
+  await id(page, 'doc-menu-editor').click();
+  await expect(id(page, 'flow-more')).toContainText('All tools');
+  await shot(page, 'all-tools-light');
+  await id(page, 'flow-cutter').click();
+  await expect(id(page, 'flow-more')).toHaveCount(0);
+
+  // Closing the cookie shows the box, with its own tiles.
+  await id(page, 'doc-close').first().click();
+  await expect(id(page, 'doc-tab')).toHaveCount(1);
+  await expect(id(page, 'tile-edit')).toBeVisible();
+  // Off again: two tabs, and the box is in the one for 3D.
+  await joined(page, false);
+  await expect(id(page, 'tab-cookie')).toBeVisible();
+  await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
+});
+
+type Hook = { __charmStudio: { actions: Record<'exportStl' | 'exportStep', (some: boolean) => Promise<void>> } };
+const file = (at: string) => fileURLToPath(new URL(`../../../fixtures/${at}`, import.meta.url));
+
+/** Every file a design can be saved as, from a browser of its own with a clock that stands still: files carry the time they were made. */
+async function filesOf(browser: Browser, on: boolean, design: { name: string; mimeType: string; buffer: Buffer }): Promise<Record<string, string>> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), page = await context.newPage();
+  await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+  await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'));
+  await page.goto('/');
+  await ready(page);
+  await joined(page, on);
+  await expect(id(page, 'tab-cookie')).toHaveCount(on ? 0 : 1);
+  await id(page, 'welcome-open-input').setInputFiles(design);
+  await expect(id(page, 'flow-check')).toBeEnabled({ timeout: 90_000 });
+  await idle(page);
+  const out: Record<string, string> = {}, keep = async (name: string, run: () => Promise<unknown>) => {
+    const wait = page.waitForEvent('download', { timeout: 120_000 });
+    await run();
+    const bytes = readFileSync(await (await wait).path());
+    expect(bytes.length, name).toBeGreaterThan(1000);
+    out[name] = createHash('sha256').update(bytes).digest('hex');
+  };
+  await keep('project', () => id(page, 'save').click());
+  await keep('stl', () => page.evaluate(() => (window as unknown as Hook).__charmStudio.actions.exportStl(false)));
+  await keep('step', () => page.evaluate(() => (window as unknown as Hook).__charmStudio.actions.exportStep(false)));
+  await keep('3mf', async () => {
+    await id(page, 'export-menu').click();
+    await id(page, 'export-3mf').click({ timeout: 120_000 });
+  });
+  await context.close();
+  return out;
+}
+
+test('the same design gives the same files, byte for byte, with the switch on and off', async ({ browser, page }) => {
+  test.setTimeout(900_000);
+  await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+  const saved = async (name: string) => {
+    await idle(page);
+    const wait = page.waitForEvent('download');
+    await id(page, 'save').click();
+    return { name: `${name}.wcad`, mimeType: 'application/json', buffer: readFileSync(await (await wait).path()) };
+  };
+  await page.goto('/');
+  await ready(page);
+  await heart(page);
+  const shape = await saved('heart');
+  await id(page, 'new-project').click();
+  await id(page, 'welcome-picture').click();
+  await id(page, 'import-file').setInputFiles(file('artwork/cow-face.svg'));
+  await id(page, 'import-add').click({ timeout: 120_000 });
+  await id(page, 'import-add').waitFor({ state: 'hidden' });
+  const picture = await saved('picture');
+  // One that was saved by an older version.
+  const old = { name: 'old.wcad', mimeType: 'application/json', buffer: readFileSync(file('designs/schema-28.wcad')) };
+  for (const design of [shape, picture, old]) {
+    const before = await filesOf(browser, false, design);
+    expect(Object.keys(before)).toHaveLength(4);
+    expect(await filesOf(browser, true, design), design.name).toEqual(before);
+  }
+});

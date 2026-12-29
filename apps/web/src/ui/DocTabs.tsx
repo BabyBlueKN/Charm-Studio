@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, X } from 'lucide-react';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
-import { leaveDrawing } from '../state/drawings';
+import { hasDrawing, leaveDrawing } from '../state/drawings';
+import { isCookieTab, useJoined } from '../state/joined';
 import { closePages } from '../state/pages';
 import { isModel, tabOfModel, useShared } from '../state/sharedModel';
 import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
@@ -16,7 +17,7 @@ import { PrintHalves } from './PrintPlace';
 import { modelToPrint } from './TileRail';
 
 export function DocTabs() {
-  const space = useWorkspaceId(), place = useAppTab(), simple = useSimple();
+  const space = useWorkspaceId(), place = useAppTab(), simple = useSimple(), joined = useJoined();
   const all = useTabs((s) => s.tabs), active = useTabs((s) => s.active);
   const name = useApp((s) => s.project.name), dirty = useApp((s) => s.dirty);
   const [renaming, setRenaming] = useState(false);
@@ -24,9 +25,9 @@ export function DocTabs() {
   const opened = useModel((s) => s.phase !== 'none'), modelName = useModel((s) => s.name), inView = useModel((s) => s.inView);
   useShared((s) => s.links);
   const pair = opened ? tabOfModel() : null, modelOn = opened && inView && space === 'splitter', paired = space === 'editor' && pair !== null && pair === active;
-  const model = opened && inEditor(space) && !paired;
+  const model = opened && (joined || inEditor(space)) && !paired;
   // Under a model lies an empty design, which is nothing to go to.
-  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)));
+  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)) && !(joined && t.empty && t.key !== active && !hasDrawing(t.key)));
   const host = useRef<HTMLUListElement>(null);
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 
@@ -62,7 +63,8 @@ export function DocTabs() {
     showMenu(e.clientX, e.clientY, labelOf(t), [
       { label: 'Change the name', icon: Pencil, testId: 'doc-menu-rename', run: () => rename(t.key) },
       'separator',
-      ...APP_TABS.filter((w) => !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? `Split it in ${w.label}` : w.id === 'cookie' ? `Open in the ${w.label}` : `Open in ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
+      ...(joined && isCookieTab(t) ? ([['editor', 'Show all tools'], ['splitter', 'Cut it into pieces']] as const).map(([to, label]) => ({ label, testId: `doc-menu-${to}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(to); }); } })) : []),
+      ...APP_TABS.filter((w) => !joined && !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? `Split it in ${w.label}` : w.id === 'cookie' ? `Open in the ${w.label}` : `Open in ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
       'separator',
       { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeDesign(t.key) },
       others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
@@ -108,7 +110,7 @@ export function DocTabs() {
         })}
         {model && (
           <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModelToo(); } }}>
-            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { if (!printing) void showOpenModel(); else if (!modelOn) modelToPrint(); }}>{modelName}</button>
+            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { if (space === 'cookie') goToTab('splitter'); if (!printing) void showOpenModel(); else if (!modelOn) modelToPrint(); }}>{modelName}</button>
             <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModelToo}><X aria-hidden /></button>
           </li>
         )}

@@ -7,6 +7,7 @@
  * row of open designs (`tabs.ts`). See docs/design/FRIENDLY_UI.md.
  */
 import { create } from 'zustand';
+import { useWorkspace } from './workspace';
 
 /** What the tab for all 3D work is called (owner, 2026-12-28, for now). Every text takes it from here. */
 export const EDITOR_NAME = '3D Imagine';
@@ -19,6 +20,8 @@ export const APP_TABS = [
 export type WorkspaceId = (typeof APP_TABS)[number]['id'];
 /** The two places of the 3D Editor are one to the person: one tab, one row of open designs. */
 export const inEditor = (space: string): space is 'editor' | 'splitter' => space === 'editor' || space === 'splitter';
+/** One tab for cookie cutters and 3D models (W-82), when the person switched that on in Settings. */
+export const isJoined = (): boolean => useWorkspace.getState().joined;
 export const sameTab = (a: string, b: string): boolean => a === b || (inEditor(a) && inEditor(b));
 /** What someone has at home (W-71). */
 export const INVENTORY_TAB = { id: 'inventory', label: 'Inventory', hint: 'What you have at home' } as const;

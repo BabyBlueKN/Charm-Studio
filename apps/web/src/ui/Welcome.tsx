@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { FolderOpen } from 'lucide-react';
+import { Box, Cookie, FolderOpen } from 'lucide-react';
 import type { PrimitiveKind } from '@charm-studio/document';
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import type { XY } from '../state/artworkFrame';
@@ -15,6 +15,7 @@ import { EDITOR_ACCEPT } from '../state/fileKinds';
 import { GO_ON, useWaiting } from '../state/drawings';
 import { openImport, openPage, usePage } from '../state/pages';
 import { openCookieDrawing } from '../sketch/SketchDialog';
+import { startAs, useJoined, type Kind } from '../state/joined';
 import { inEditor, useAppTab } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
@@ -193,6 +194,18 @@ const MINE = 2;
 export const leaveWelcome = () => useWelcomeState.setState({ leftFor: useApp.getState().project.id });
 export const useBooted = (): boolean => useWelcomeState((s) => s.booted);
 
+/** One start page for both (W-82): which of the two it will be. */
+export function WhichKind({ now }: { now: Kind }) {
+  if (!useJoined()) return null;
+  return (
+    <div className="segmented which-kind" role="radiogroup" aria-label="What to make">
+      {([['cookie', 'A cookie cutter', Cookie], ['editor', 'A 3D model', Box]] as const).map(([kind, name, Icon]) => (
+        <button key={kind} type="button" role="radio" aria-checked={now === kind} tabIndex={now === kind ? 0 : -1} className={now === kind ? 'on' : ''} data-testid={`kind-${kind}`} onClick={() => { if (now !== kind) startAs(kind); }}><Icon aria-hidden /> {name}</button>
+      ))}
+    </div>
+  );
+}
+
 export function Welcome() {
   const booted = useWelcomeState((s) => s.booted);
   const [over, setOver] = useState(false);
@@ -222,6 +235,7 @@ export function Welcome() {
       {booted && (
         <div className="welcome-in">
           <header>
+            <WhichKind now="cookie" />
             <h1 id="welcome-title">What cookie would you like to make?</h1>
             <p>Choose how to start. You get a cookie cutter and a matching stamp to print on your 3D printer. <LearnButton /></p>
           </header>
