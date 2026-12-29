@@ -28,6 +28,19 @@ export const colourDistance = (a: string, b: string): number => labDistance(labO
 /** How much colour there is in it: 0 for black, grey and white, above 8 it is no longer called grey. */
 export const chromaOf = (hex: string): number => { const [, a, b] = labOf(hex); return Math.hypot(a, b); };
 
+/** How far another colour lies from one on the circle of hues, in degrees of Oklab, whose hues are truer than those of CIELAB: there a blue is as near to violet as to blue. 0 for one that is grey or pale itself, such as skin; a grey beside a strong colour counts as a quarter of the circle. */
+export function hueTurn(a: string, b: string): number {
+  const hue = (hex: string): number => {
+    const [r, g, v] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * v), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * v), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * v);
+    return (Math.atan2(0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s) * 180) / Math.PI;
+  };
+  if (chromaOf(a) < 30) return 0;
+  if (chromaOf(b) < 8) return 90;
+  const d = Math.abs(hue(a) - hue(b));
+  return Math.min(d, 360 - d);
+}
+
 const spoolOf = (p: FilamentProduct, c: FilamentProduct['colours'][number]): Spool => ({ productId: p.id, vendor: p.vendor, product: p.name, type: p.type, finish: p.finish, colour: c.name, code: c.code, hex: c.hex[0]!.slice(0, 7) });
 /** All colours of these filaments that are one plain colour. Support material and see-through spools are left out. */
 export const plainSpools = (products: readonly FilamentProduct[]): Spool[] =>
