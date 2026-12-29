@@ -15,7 +15,7 @@ import { keptResults, type Finished } from './keptResults';
 import { sumOf } from '@charm-studio/persistence/results';
 import { resting } from './restEngine';
 import { readyDesk } from './readyDesk';
-import { loopTried, toolDesk } from './toolDesk';
+import { loadTried, loopTried, toolDesk, triedOn } from './toolDesk';
 import { freeDesk } from './freeDesk';
 import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
@@ -1062,7 +1062,33 @@ function bareInlay<T extends InlayCut>(cut: T, cleanup: number | undefined): T {
 const besideCut = (mesh: Mesh, near: Int32Array, r: { triangles: number[] }): boolean => r.triangles.some((t) => mesh.source[t] === -1 || [0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && mesh.source[o] === -1; }));
 /** What `even` made last, for the step that follows it. */
 let lastEven: { mesh: Mesh; triangles: number[]; made: RepairResult } | null = null;
+/** What a cut by hand needs in a worker of its own: the part, the skin it came from with its colours, and the parts before it that were brushed. */
+async function handInput(key: string) {
+  dropCutter(); // its memory is needed there
+  const mesh = part(key), rgb = await (triangleColours ??= coloursByTriangle()), brushes: { key: string; mesh: Mesh; was: Float32Array }[] = [];
+  for (let k = key; k; k = k.slice(0, Math.max(0, k.lastIndexOf('.')))) {
+    const parent = parts.get(k), brush = parent && brushed.get(parent);
+    if (parent && brush) brushes.unshift({ key: k, mesh: parent, was: brush.was });
+  }
+  return { key, mesh, tried: triedOn(mesh), placed: placed!, look, rgb, mixed: mixedTriangles, stray: strayColours, brushes };
+}
 const api = {
+  handInput,
+  loadHand(input: Awaited<ReturnType<typeof handInput>>): void {
+    ({ placed, look, mixed: mixedTriangles, stray: strayColours } = input);
+    triangleColours = Promise.resolve(input.rgb);
+    for (const b of input.brushes) { parts.set(b.key, b.mesh); setBrushed(b.key, b.mesh, b.was); }
+    parts.set(input.key, input.mesh);
+    loadTried(input.tried);
+  },
+  handParts(keys: string[]): [string, Mesh][] {
+    return keys.map((key) => [key, part(key)]);
+  },
+  keepHand(made: [string, Mesh][]): void {
+    loadTried(null);
+    dropCutter();
+    for (const [key, mesh] of made) parts.set(key, mesh);
+  },
   async open(name: string, data: ArrayBuffer): Promise<Opened> {
     const m = readModel(name, new Uint8Array(data));
     missing = false;

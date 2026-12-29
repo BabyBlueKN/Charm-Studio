@@ -436,3 +436,40 @@ for (const [theme, width, height, letters] of [['light', 1024, 768, 1], ['dark',
     await expect(id(page, 'tool-chosen')).toContainText('Nothing');
   });
 }
+
+test('stop a hand cut by button and Escape, then cut again', async ({ page }) => {
+  // Hold the first two worker replies so even a fast cut stays in flight until Stop.
+  await page.addInitScript(() => {
+    let left = 2;
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name === 'hand-cut' && left-- > 0) this.addEventListener('message', (e) => {
+          if (e.data?.value?.parts) e.stopImmediatePropagation();
+        });
+      }
+    };
+  });
+  await openToy(page);
+  await id(page, 'tool-straight').click();
+  await id(page, 'tool-places').getByRole('checkbox').nth(1).uncheck();
+  await id(page, 'tool-go').click();
+  await checked(page);
+  for (const escape of [false, true]) {
+    await id(page, 'tool-go').click();
+    await expect(id(page, 'hand-cut-working')).toContainText('Cutting through the part');
+    if (escape) await page.keyboard.press('Escape');
+    else await id(page, 'hand-cut-stop').click();
+    await expect(id(page, 'tool-go')).toBeEnabled({ timeout: 2000 });
+    await expect(id(page, 'hand-cut-stop')).toHaveCount(0);
+    await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
+    expect(await parts(page)).toBe(1);
+  }
+  await id(page, 'tool-join-pin').click();
+  await checked(page);
+  const start = Date.now();
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  console.info('Browser cut after Stop in seconds', (Date.now() - start) / 1000);
+  expect(await parts(page)).toBe(2);
+});
