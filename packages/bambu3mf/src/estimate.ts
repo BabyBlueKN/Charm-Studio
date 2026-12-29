@@ -14,6 +14,8 @@ export interface PlateEstimate {
   /** All filament, and what of it ends in the bin: flushed, tower, purge pieces, support, brim. */
   grams: number;
   binGrams: number;
+  /** It has support from the slicer. */
+  support: boolean;
   /** What each filament gives, g, with what is thrown away: in the order of the filaments. */
   each: number[];
   /** Changes of filament. */
@@ -621,6 +623,6 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         seconds += layer(cool, { ...l, s: l.s + more, held: l.held + photo });
       });
     }
-    return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, each };
+    return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, each, support: here.reduce((n, { part }) => n + part.supportMm3, 0) >= E.leastSupportMm3 };
   });
 }

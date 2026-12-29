@@ -2,10 +2,13 @@
  * What each way to print something takes, before one chooses: filament changes, time and weight (W-65, slices 5 and 7). Worked out one after another in the
  * worker of the file, from what the file would hold; as soon as the slicer has worked out the layers of a way, its own figures take their place.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { create } from 'zustand';
 import { printEstimateDefaults } from '@charm-studio/defaults';
 import type { PrintCost } from '../export/shownPart';
+import { useLearning } from '../state/learning';
+import { wordCode } from '../state/learnedUse';
+import { byPrints, printsSay, useByPrints, type PrintsSay } from './byPrints';
 import { gramWords, sameOf, timeWords, useLayers } from './layers';
 
 interface Costs { /** Everything the figures depend on, but the way itself. */ basis: readonly unknown[]; of: Readonly<Record<string, PrintCost>> }
@@ -16,9 +19,9 @@ const NONE: Readonly<Record<string, PrintCost>> = {};
 
 /**
  * `ways`: which to work out, the first ones first. `now`: the one that is chosen, and `of` what its layers would be of. `cost`: null when it
- * cannot be told now. `ready`: whether there is anything to work with.
+ * cannot be told now. `ready`: whether there is anything to work with. `printer`: its full name, for what prints on it said, where the person has that counted in.
  */
-export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonly unknown[]; ways: readonly string[]; now: string; of: readonly unknown[] | null; cost: (way: string) => Promise<PrintCost | null>; ready: boolean }): Readonly<Record<string, PrintCost>> {
+export function useCosts({ basis, ways, now, of, cost, ready, printer }: { printer?: string | undefined; basis: readonly unknown[]; ways: readonly string[]; now: string; of: readonly unknown[] | null; cost: (way: string) => Promise<PrintCost | null>; ready: boolean }): Readonly<Record<string, PrintCost>> {
   const store = useStore(), kept = useLayers((l) => l.kept), known = sameOf(basis, store.basis) ? store.of : NONE, list = ways.join(), held = useRef(of);
   // Everything in it as before: then it is the same, whatever list it came in.
   if (!of || !sameOf(of, held.current ?? undefined)) held.current = of;
@@ -46,7 +49,12 @@ export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonl
     const plates = [...kept.plates.values()], sum = (f: (p: (typeof plates)[number]) => number): number => plates.reduce((n, p) => n + f(p), 0);
     put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false, uses: kept.made.files.flatMap((f) => f.job?.uses ?? []) });
   }, [kept, now, stays]); // eslint-disable-line react-hooks/exhaustive-deps
-  return known;
+  const counted = useByPrints((s) => !!printer && s.printers.includes(wordCode(printer))), rev = useLearning((s) => `${s.on} ${s.rev}`);
+  return useMemo(() => {
+    if (!counted || !printer) return known;
+    const said = new Map<string, PrintsSay>();
+    return Object.fromEntries(Object.entries(known).map(([id, c]) => [id, byPrints(c, (n) => { const s = said.get(n) ?? printsSay(printer, n); said.set(n, s); return s; })]));
+  }, [known, counted, printer, rev]); // eslint-disable-line react-hooks/exhaustive-deps -- rev: what was learned has changed
 }
 
 /** Rounded as far as an estimate goes: to 5 minutes, from an hour on to 10, from ten hours on to whole ones. */
