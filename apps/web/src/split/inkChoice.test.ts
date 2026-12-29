@@ -8,10 +8,12 @@ import { spoolsToPrint } from '../printing/spools';
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
 vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
-const { joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
+const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
 const { filamentsOn } = await import('./paintWork');
-const { useSplitPrinter } = await import('./plates');
+const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
+const { leaveOut } = await import('../printing/printedAlready');
+const { useFigureSet } = await import('../print/figureSet');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
   const first = { '#111111': { productId: 'a', colour: 'Red' } };
@@ -114,6 +116,13 @@ it('takes a roll of another material for the contact of the support, and none th
   expect(splitJob(bambuCatalog, plan, { order: 'bare' })!.contact).toBeUndefined();
   setInks({ contact: roll(pla) });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })).toMatchObject({ filaments: [{ type: 'PLA' }, { type: 'PLA' }] });
+  // The second nozzle prints no part unless that was chosen for this printer, and never one of the tiny parts.
+  const only = (other: Parameters<typeof splitJob>[2] = {}) => splitJob(bambuCatalog, plan, { printerId: 'N6', ...other })!.contactOnly;
+  expect(only()).toBe(true);
+  chooseSecondNozzle('N6', true);
+  expect([only(), only({ nozzleMm: 0.2, contactOnly: true }), only({ printerId: 'N2S' })]).toEqual([undefined, true, true]);
+  chooseSecondNozzle('N6', false);
+  expect(only()).toBe(true);
   setInks({ contact: null, painted: null });
 });
 it('is not stopped by colours that were left out and are not on the model any more', () => {
@@ -164,4 +173,38 @@ it('counts a colour that was left out for the filament it takes, in the check, t
   // It never had one: 49 blue are more than 41 green.
   expect(all({ ...dark, open: true }, [30, 10, 19, 41])).toEqual({ missing: [], main: '#0000e0', picture: '#0000e0', file: '#0000e0' });
   useInks.setState({ left: [], found: null, painted: null });
+});
+it('prints an alike shade in the other filament, and gives each its own back, whatever was chosen since', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((colour) => ({ productId: 'p', colour })) as [{ productId: string; colour: string }, { productId: string; colour: string }, { productId: string; colour: string }];
+  setInks({ chosen: { '#111111': a }, alike: [] });
+  printAlike({ hexes: ['#111111'], into: b, from: 'A', to: 'B' });
+  printAlike({ hexes: ['#222222'], into: c, from: 'D', to: 'C' });
+  expect(useInks.getState().chosen).toEqual({ '#111111': b, '#222222': c });
+  setInks({ chosen: { ...useInks.getState().chosen, '#333333': a } });
+  const [first, second] = alikeNow(useInks.getState());
+  undoAlike(first!);
+  expect(useInks.getState().chosen).toEqual({ '#111111': a, '#222222': c, '#333333': a });
+  undoAlike(second!);
+  expect(useInks.getState().chosen).toEqual({ '#111111': a, '#333333': a });
+  // Another filament chosen by hand for it since: there is nothing to undo any more.
+  printAlike({ hexes: ['#222222'], into: b, from: 'D', to: 'B' });
+  setInks({ chosen: { ...useInks.getState().chosen, '#222222': a } });
+  expect(alikeNow(useInks.getState())).toEqual([]);
+  setInks({ chosen: {}, alike: [] });
+});
+it('prints one colour after another when each part has one, with other figures if there are any, and never when it is painted', () => {
+  const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  const plan: InkPlan[] = ['#ffffff', '#ff0000'].map((hex, i) => ({ hex, own: null, has: false, buy: [{ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Basic', colour: pla.colours[i]!.name, code: '', hex } }] }));
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: [], painted: false, contact: null });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: [], pegs: true } });
+  expect(splitJob(bambuCatalog, plan)!.contact).toBeUndefined();
+  leaveOut('model m', { done: ['a'], pegs: true }, 'model null');
+  useFigureSet.setState({ list: [{ subject: 'model other', name: 'Other', parts: 2 }] });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: ['a'], pegs: false }, set: { not: 'model m', which: 'all' } });
+  expect(splitJob(bambuCatalog, plan, { set: null })).not.toHaveProperty('set');
+  const painted = splitJob(bambuCatalog, plan, { painted: true })!;
+  expect([painted.byColour, painted.set]).toEqual([undefined, undefined]);
+  leaveOut('model m', { done: [], pegs: false }, 'model null');
+  useFigureSet.setState({ list: [] });
 });

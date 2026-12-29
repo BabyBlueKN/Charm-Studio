@@ -120,6 +120,8 @@ A cut only cuts: snug, with nothing taken off for room. The room is made last, o
 
 What this step then makes of a rim with gap 0: a flat joint goes on touching over the band (`bandMm`); a bent one touches at the seam itself (`ledgeMm`) and has `rimMm` behind it, also right through to the skin where the face runs along the way in, as there it would rub all the way. So `splitterDefaults.jointRoom.rimMm` decides the rim where the wall there is thick enough. Beside a seam that ends in a pointed edge the wall of `wallMm` leaves nothing to take within the first 1 to 1.3 mm, and the rim stays as the cut made it: 0.15 mm for a part pulled straight off (`cutPull` takes `rimMm` for a joint of 6 mm across or more, and `pull.gapMm`, 0.10, for a smaller one), and none at all after a cut with gap 0.
 
+From cleanup 23 on the first layer of a part that is printed on a hidden flat face of its joint is set back (`firstLayerBack` in packages/mesh, `jointRoom.firstLayer`). That layer comes out a little wider than drawn and can jam deep in a hole that fits. So the part itself loses 0.3 mm all round up to 0.2 mm above the plate, and is back at its full size at 0.6 mm. Only where the face and the one beside it are both hidden: what is seen, and 0.05 mm beside it, stays. Holes in that face stay too. A face that would keep less than three quarters of itself is left alone, as it has to hold the part on the plate. A part on a support of our own has no such first layer. More room in the other part was tried first and is not made: most of the jam lies within 1 mm of the seam that is seen, where the other part can give nothing without opening it. What it cannot help: where the edge on the plate is the visible seam itself, the wider layer still rubs there. NOT TESTED in print.
+
 A part is made hollow before it gets this room, so its wall is made thicker behind every hidden face by the most that may be taken (`behindOf` in rooms.ts, `behindMm` of `hollowPart`): the wall that was asked for is what stays.
 
 `rimMm` (0.15) and `bowlMm` (0.25, the room hidden in a large bowl) were chosen by the owner after one test print on an A1, one joint, three values (0.15, 0.25 and 0.38 mm inside), on 2026-12-27. That does not prove them for every joint, printer or filament. Walls that touch all round over the first 0.3 mm may bind.
@@ -171,6 +173,19 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 - A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
 - After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
 - The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
+
+## Another size after the split (2026-12-27)
+
+Height, Width and Depth stay where they are after a split. Typing one asks first and says roughly how long it takes; then every step of the split is made again on the model at that size, corrections included, in a worker of its own (`resizeSplit` in `model.ts`, `newSize.ts`).
+
+- With the figure go: lines, planes, places, areas, how far into the figure a cut goes. In mm stay: gaps, pegs, pins, tapers, seats, plugs, walls, the band of a smooth seam and the limits of smoothing.
+- What was done to the whole model before the first cut stays done at the size it was done at, and a step to another size follows it, as the cuts are kept by the triangles that came of it.
+- A connector that no longer fits is chosen again by the app, or left out, and the message names the part.
+- All or nothing: the old model waits with its worker until the last cut is made and every part is where it belongs. Only the old split is stored until then. One step of Undo puts it back whole. Cancel also restores the previous Redo history. A pending resize may temporarily hold a third worker to preserve that history. After success only the current and previous sizes stay in memory.
+- The 3D Editor and Splitter keep the same model and library revision across a size change. Replay retains grouped plan steps, deleted parts, colour cleanup and filament assignments. The workers match brush strokes against the scaled skin of the original part. If a filament can no longer be placed, the resize stops.
+- Each cut reports fresh joint faces. The print checks and export use these faces and the current print orientation to make the room behind each seam in millimetres, as described below.
+- "Up to a point": the clicked place gets the typed height and the figure changes evenly.
+- One part alone cannot be made larger: it would not fit the others.
 
 ## Paint with filaments (2026-12-27)
 

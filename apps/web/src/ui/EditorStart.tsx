@@ -8,6 +8,7 @@ import * as A from '../state/actions';
 import { useCarry } from '../state/carry';
 import { openPage } from '../state/pages';
 import { KeptModels, useClosedEarly } from '../split/OpenModel';
+import { MakeFromPictures } from '../generate/MakeFromPictures';
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
 import { PrimitiveIcon } from './icons';
@@ -24,7 +25,10 @@ function Start({ full }: { full: boolean }) {
   const build = (run: () => void) => () => { if (full) A.newProject(); run(); };
   return <>
     <h1 id="editor-start">What would you like to make?</h1>
-    <button type="button" className="btn btn-primary welcome-file" data-testid={full ? 'model-open' : 'welcome-open'} onClick={open}><FolderOpen aria-hidden /> Open a 3D file</button>
+    <div className="welcome-files">
+      <button type="button" className="btn btn-primary welcome-file" data-testid={full ? 'model-open' : 'welcome-open'} onClick={open}><FolderOpen aria-hidden /> Open a 3D file</button>
+      <MakeFromPictures short />
+    </div>
     <p>STL, OBJ, GLB, 3MF, STEP or a saved project. You can also drop it here. It stays on this computer.</p>
     {input}
     <h2>Or start with a shape</h2>

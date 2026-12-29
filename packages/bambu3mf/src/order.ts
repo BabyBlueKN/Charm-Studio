@@ -15,6 +15,7 @@ import { lastTop } from './finalJob';
 import { boundsOf, type Hold, type JoinedFoot } from './hold';
 import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
+import type { ColourPlate } from './byColour';
 import type { PartInput } from './writer';
 
 export interface OrderPart extends PartMesh {
@@ -70,12 +71,14 @@ export interface Ordered {
   posts?: PostBlock[];
   /** The joined feet round parts, like the posts. Only with `layoutOnly`. */
   feet?: PostBlock[];
-  /** How each part holds on the plate, in the order they were given. Only with `layoutOnly`. */
+  /** How each part holds on the plate, in the order they were given. */
   holds?: Hold[];
   /** Support of our own for each part, in the same order. */
   cradles?: CradleSaid[];
   /** The colours of each part that are mostly tiny loops, with the filaments as they were given. */
   tiny?: TinyColour[][];
+  /** Painted parts are on more plates than they fill, as their colours cannot be loaded at once. */
+  parted?: true;
   /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
   even?: number[];
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */
@@ -105,7 +108,7 @@ export interface PieceBlock {
   paint: Uint8Array;
 }
 /** `by`: how far a part is moved from where it was given, with the middle of its own plate at 0, 0. */
-export interface PartPlace { plate: number; by: [number, number, number] }
+export interface PartPlace { plate: number; by: [number, number, number]; /** Turned first by so many degrees about the vertical through 0, 0. */ spin?: number }
 
 type Area = { x0: number; y0: number; x1: number; y1: number };
 /** The largest straight area beside the places the printer keeps clear, with a margin. */
@@ -117,7 +120,11 @@ function clearOf(area: Area, excluded: readonly Area[], margin: number): Area {
   }
   return { x0: a.x0 + margin, y0: a.y0 + margin, x1: a.x1 - margin, y1: a.y1 - margin };
 }
-/** The filaments a part is printed with, counted from 1. */
+/** What can be used of a plate, for these nozzles. */
+export function clearArea(geometry: PlateGeometry, extruders: readonly number[]): { area: Area; heightMm: number } {
+  const u = usableArea(geometry, extruders);
+  return { area: clearOf(u.area, geometry.excluded, printingDefaults.arrangeEdgeMarginMm), heightMm: u.heightMm };
+}
 /** The part with the support that is printed with it, as one mesh. */
 export function wholeOf(p: Pick<OrderPart, 'positions' | 'indices' | 'paint' | 'filament' | 'with'>): PartMesh {
   if (!p.with?.length) return p;
@@ -125,6 +132,7 @@ export function wholeOf(p: Pick<OrderPart, 'positions' | 'indices' | 'paint' | '
   if (p.paint) for (let t = 0; t < n; t++) if (p.paint[t]) all.paint[t] = p.paint[t]!;
   return { ...all, positions: Float64Array.from([p, ...p.with.map((w) => w.mesh)].flatMap((m) => Array.from(m.positions))) };
 }
+/** The filaments a part is printed with, counted from 1. */
 export function filamentsIn(p: OrderPart): number[] {
   const used = new Set<number>(), n = p.indices.length / 3;
   for (let t = 0; t < n; t++) used.add(p.paint?.[t] || p.filament);
@@ -166,10 +174,28 @@ export interface LayOutInput {
   /** Parts whose plate gets a prime tower although they are of one filament: their support has another. */
   towered?: readonly boolean[];
   noPiece?: boolean;
+  /** Parts of one filament each, on plates that were planned for them (`colourPlates`): one colour after another. The parts are turned already. The rest is laid as usual, on further plates. */
+  coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
+  /** Whether the filaments of these parts can all be loaded at once. Parts of several colours that cannot go to another plate. */
+  loads?: (list: readonly number[]) => boolean;
 }
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
-  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[]; blocks: PieceBlock[]; posts: PostBlock[]; feet: PostBlock[] };
+  | { ok: true; plateOf: Map<string, number>; meshes: Map<string, PartMesh>; extra: Map<string, PartInput[]>; plates: number[][]; turns: Set<number>; order: string[]; info: Ordered['turns']; pieces: PieceArea[]; blocks: PieceBlock[]; posts: PostBlock[]; feet: PostBlock[]; /** Painted parts were put on more plates, as their colours cannot be loaded at once. */ parted?: true; /** With `coloured`: the parts of each object, in the order the objects are printed. */ joined?: string[][] };
+
+/**
+ * Painted parts in as few groups as can be loaded at once: the one with the most colours first, then each to the group that needs the fewest more for it. One that has too many by
+ * itself is alone: another plate does not help it.
+ */
+export function byLoad(list: readonly number[], usedBy: readonly (readonly number[])[], loads: (list: readonly number[]) => boolean): number[][] {
+  if (loads(list)) return [[...list]];
+  const groups: { of: number[]; has: Set<number> }[] = [];
+  for (const i of [...list].sort((a, b) => usedBy[b]!.length - usedBy[a]!.length || a - b)) {
+    const more = (g: { has: Set<number> }): number => usedBy[i]!.filter((f) => !g.has.has(f)).length, to = groups.filter((g) => loads([...g.of, i])).sort((a, b) => more(a) - more(b))[0];
+    if (to) { to.of.push(i); for (const f of usedBy[i]!) to.has.add(f); } else groups.push({ of: [i], has: new Set(usedBy[i]) });
+  }
+  return groups.map((g) => g.of.sort((a, b) => a - b));
+}
 
 /** Where the parts were laid, told from the points that go into the file. */
 export function placesOf(parts: readonly OrderPart[], boxes: readonly PartFootprint[], laid: Extract<LaidOut, { ok: true }>, geometry: PlateGeometry): PartPlace[] {
@@ -210,7 +236,7 @@ export function layOut(inp: LayOutInput): LaidOut {
   return best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
@@ -225,15 +251,18 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     if (piece) pieces.set(i, piece);
     if (piece && p.pieceAt) usual.set(i, make()!);
   });
-  const groups = new Map<string, number[]>();
+  const groups = new Map<string, number[]>(), planned = new Set(coloured?.plates.flatMap((p) => p.flatMap((o) => o.map((m) => m.part))));
   parts.forEach((_, i) => {
+    if (planned.has(i)) return;
     const one = usedBy[i]!.length === 1, key = alone && (!one || towered?.[i]) ? `part ${i}` : one ? String(usedBy[i]![0]) : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
+  const many = groups.get('several'), apart = many && loads && !inTurn ? byLoad(many, usedBy, loads) : [];
+  if (apart.length > 1) { groups.delete('several'); apart.forEach((list, k) => groups.set(`several ${k}`, list)); }
   const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], feet: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
   const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
   /** The part where it was laid, and its post with it. */
-  const lay = (i: number, plate: number, by: readonly [number, number]): void => {
+  const lay = (i: number, plate: number, by: readonly [number, number, number?]): void => {
     const p = parts[i]!, { id } = boxes[i]!, to = (v: number, k: number): number => v + (by[k] ?? 0);
     meshes.set(id, { indices: p.indices, positions: Float64Array.from(p.positions, (v, j) => to(v, j % 3)), ...painted(p), ...(p.marks && { marks: p.marks }) });
     const besides = (all: readonly PartInput[]): PartInput[] => all.map((e) => ({ ...e, filament: numberOf(e.filament), mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, j) => to(v, j % 3)) } }));
@@ -248,7 +277,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     stand.push({ plate, x0: a, y0: b, x1: c, y1: d });
     posts.push({ part: i, plate, wideMm, heightMm, ...joinedMesh(p.post.parts, (v, k) => to(v, k) - (k ? 0 : plate * geometry.pitchMm)) });
   };
-  const areaOf = (i: number): Area => clearOf(usableArea(geometry, boxes[i]!.extruders).area, geometry.excluded, printingDefaults.arrangeEdgeMarginMm), tower = TOWER_RESERVE_MM + 2 * TOWER_CLEARANCE_MM + 8;
+  const areaOf = (i: number): Area => clearArea(geometry, boxes[i]!.extruders).area, tower = TOWER_RESERVE_MM + 2 * TOWER_CLEARANCE_MM + 8;
   const besideTower = (i: number, a: Area): boolean => { const { min, max } = boxes[i]!, w = max[0] - min[0], d = max[1] - min[1]; return (d + tower <= a.y1 - a.y0 && w <= a.x1 - a.x0) || (w + tower <= a.x1 - a.x0 && d <= a.y1 - a.y0); };
   let purged = 0;
   /** In the corner of a plate of its own, which leaves the most room for a prime tower. */
@@ -260,6 +289,21 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     lay(i, k, [x - min[0], y - min[1]]);
     pieces.delete(i);
   };
+  const together: string[][] = [];
+  coloured?.plates.forEach((objects, k) => {
+    if (objects.length > 1) turns.add(k);
+    for (const list of objects) {
+      together.push(list.map((m) => boxes[m.part]!.id));
+      for (const m of list) {
+        const { id, min } = boxes[m.part]!, a = areaOf(m.part), [wx, wy] = toWorld(geometry, k, a.x0 + m.x, a.y0 + m.y), brim = coloured.brimOf(m.part);
+        plateOf.set(id, k);
+        plates[k] = [...new Set([...(plates[k] ?? []), ...usedBy[m.part]!])].sort((x, y) => x - y);
+        // As one object they all have to stand on the plate as they are given.
+        lay(m.part, k, [wx - min[0] - brim, wy - min[1] - brim, -min[2]]);
+        order.push(id);
+      }
+    }
+  });
   for (const [key, list] of groups) {
     if (inTurn && key === 'several') {
       const area = areaOf(list[0]!), first = plates.length;
@@ -323,7 +367,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + inPiece(q), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts, feet };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts, feet, ...(apart.length > 1 && { parted: true as const }), ...(together.length && { joined: together }) };
 }
 /** Several volumes as one, with the filament of each triangle. */
 function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) => number): { positions: Float32Array; indices: Uint32Array; paint: Uint8Array } {

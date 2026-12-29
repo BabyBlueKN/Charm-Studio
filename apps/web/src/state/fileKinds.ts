@@ -4,3 +4,4 @@ export const COMPANION_FILE = /\.(mtl|png|jpe?g|webp)$/i;
 /** 3D models: one shape, that can be repaired and split. */
 export const isModelFile = (name: string): boolean => /\.(glb|obj|stl)$/i.test(name);
 export const EDITOR_ACCEPT = '.wcad,application/json,.stl,.obj,.glb,.mtl,.png,.jpg,.jpeg,.webp,.3mf,.step,.stp';
+export const MODEL_ACCEPT = '.glb,.obj,.stl';

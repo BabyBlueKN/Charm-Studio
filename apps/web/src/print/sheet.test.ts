@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
+const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
+const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, NO_SHEET, setHeight, sortFiles, stay, useSheet } = await import('./sheet');
+const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
+const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
+vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
+afterEach(() => useSheet.setState(NO_SHEET, true));
+
+describe('the list of parts from several files', () => {
+  it('sorts what is dropped: shapes, what belongs to an OBJ, and the rest', () => {
+    const names = (list: readonly { name: string }[]): string[] => list.map((f) => f.name), all = ['a.STL', 'b.obj', 'b.mtl', 'b.png', 'c.txt'].map(file), r = sortFiles(all);
+    expect([names(r.models), names(r.beside), r.no]).toEqual([['a.STL', 'b.obj'], ['b.mtl', 'b.png'], ['c.txt']]);
+    expect(sortFiles([file('a.stl'), file('x.png')]).no).toEqual(['x.png']);
+  });
+  it('reads several files one after another, and one that is broken does not keep the others out', async () => {
+    await addFiles([file('one.stl'), file('bad.stl'), file('two.3mf'), file('note.txt')]);
+    expect(now().files.map((f) => f.name)).toEqual(['one.stl', 'two.3mf']);
+    expect(now().problems).toEqual(['note.txt: only 3MF, STL, OBJ and GLB files have parts to print.', 'bad.stl: This file is damaged or not complete.']);
+    expect(now().on).toBe(true);
+    expect(now().reading).toBeNull();
+    expect(itemsOf(now())).toHaveLength(4);
+    expect(hexesOf(now())).toEqual(['#FF0000', '#00FF00']);
+  });
+  it('prints copies, leaves out what is printed already, and forgets the places of what is gone', async () => {
+    await addFiles([file('one.stl')]);
+    const [a, b] = now().files[0]!.parts.map((p) => p.id) as [string, string];
+    choose(a, { copies: 3 });
+    stay({ [`${a} 1`]: { plate: 0, at: { x: 1, y: 2, spin: 0 } }, [`${a} 3`]: { plate: 1 }, [`${b} 1`]: { plate: 1 } });
+    expect(itemsOf(now()).map((i) => [i.id, i.copy, i.stay?.plate])).toEqual([[a, 1, 0], [a, 2, undefined], [a, 3, 1], [b, 1, 1]]);
+    choose(a, { copies: 2 });
+    expect(Object.keys(now().stays)).toEqual([`${a} 1`, `${b} 1`]);
+    choose(b, { done: true });
+    expect(Object.keys(now().stays)).toEqual([`${a} 1`]);
+    expect(itemsOf(now())).toHaveLength(2);
+    expect(hexesOf(now())).toEqual(['#FF0000']);
+    choose(a, { copies: 9999 });
+    expect(itemsOf(now())).toHaveLength(50);
+    loseFile(now().files[0]!.id);
+    expect(now()).toMatchObject({ files: [], choices: {}, stays: {} });
+    expect(sheetDropInWorker).toHaveBeenLastCalledWith([a, b]);
+  });
+  it('gives a file another height, and its parts then find a new place', async () => {
+    await addFiles([file('one.stl')]);
+    const f = now().files[0]!;
+    vi.mocked(sheetScaleInWorker).mockResolvedValueOnce(f.parts.map((p) => ({ ...p, sizeMm: [20, 20, 20] })));
+    stay({ [`${f.parts[0]!.id} 1`]: { plate: 0 } });
+    await setHeight(f.id, 40);
+    expect(sheetScaleInWorker).toHaveBeenCalledWith(f.parts.map((p) => p.id), 2);
+    expect(now().files[0]).toMatchObject({ heightMm: 40, guess: false, parts: [{ sizeMm: [20, 20, 20] }, {}] });
+    expect(now().stays).toEqual({});
+  });
+  it('takes the parts of the open model with their filaments', async () => {
+    vi.mocked(sheetHeldInWorker).mockResolvedValueOnce({ parts: [part('x 0')], heightMm: 0, guess: false, ignored: false });
+    expect(await addHeld({ key: '1', plain: true, hexes: ['#FF0000'] }, 'Toy', [{ productId: 'p', colour: 'Red' }])).toBe(true);
+    expect(now()).toMatchObject({ on: true, files: [{ name: 'Toy' }], chosen: { '#FF0000': { productId: 'p', colour: 'Red' } } });
+    vi.mocked(sheetHeldInWorker).mockResolvedValueOnce(null);
+    expect(await addHeld({ key: '0', plain: true, hexes: [] }, 'Gone', [])).toBe(false);
+  });
+});

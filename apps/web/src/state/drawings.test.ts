@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addRectangle, emptySketch } from '@charm-studio/sketch';
+import { keepPicture } from '../sketch/trace';
 import { NOTHING_PENDING, record } from '../sketch/drawingHistory';
 
 vi.stubGlobal('Worker', class { postMessage(): void { /* nothing runs */ } addEventListener(): void { /* nothing runs */ } terminate(): void { /* nothing runs */ } });
@@ -80,5 +81,34 @@ describe('unfinished drawings', () => {
     D.dropDrawing('cookie');
     expect(D.hasDrawing(1)).toBe(false);
     expect(kept.size).toBe(0);
+  });
+
+  it('a picture to trace is kept with its drawing, by itself too, and comes back with it; undo takes it away', () => {
+    const src = 'data:image/jpeg;base64,AAAA', trace = { pic: keepPicture(src), ratio: 1, wide: 65, x: 0, y: 0, strength: 0.5 };
+    const at = (tab: number) => D.useDrawings.getState().of[tab]!.cookie!.history.now.data.trace;
+    D.beginDrawing('cookie');
+    D.changeDrawing('cookie', (h) => record(h, { ...h.now.data, trace }, NOTHING_PENDING));
+    expect(D.hasDrawing(1)).toBe(true);
+    const name = D.storedAs(1)!;
+    D.readDrawings(2, name, false);
+    expect(at(2)).toEqual(trace);
+    // Without its picture, or with one from elsewhere, the lines still come back.
+    draw('cookie');
+    const all = JSON.parse(kept.get(`charm-studio:drawing:${name}`)!) as { pictures: Record<string, string> };
+    kept.set('charm-studio:drawing:odd', JSON.stringify({ ...all, pictures: { [trace.pic]: 'https://elsewhere/x.png' } }));
+    D.readDrawings(3, 'odd', false);
+    expect([now(3, 'cookie'), at(3)]).toEqual([box, undefined]);
+    // No room for the picture: the lines are kept, and the page can say so.
+    expect(D.useDrawings.getState().noRoom[1]).toBeFalsy();
+    const set = kept.set.bind(kept), full = vi.spyOn(kept, 'set').mockImplementation((k, v) => { if (v.includes(src)) throw new Error('full'); return set(k, v); });
+    D.changeDrawing('cookie', (h) => record(h, { ...h.now.data, trace: { ...trace, x: 3 } }, NOTHING_PENDING));
+    expect([D.useDrawings.getState().noRoom[1], kept.get(`charm-studio:drawing:${name}`)!.includes('"entities":[{')]).toEqual([true, true]);
+    full.mockRestore();
+    D.undoDrawing();
+    expect(D.useDrawings.getState().noRoom[1]).toBe(false);
+    D.useDrawings.setState((s) => ({ open: { ...s.open, 1: { slot: 'cookie', space: 'cookie' as never } } }));
+    D.undoDrawing();
+    D.undoDrawing();
+    expect(D.hasDrawing(1)).toBe(false);
   });
 });

@@ -192,6 +192,9 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
     await id(page, 'filament-groups').getByRole('button', { name: 'Bambu PLA Matte Dark Blue' }).first().click();
     if (await id(page, 'choice-search').count()) await rows.nth(k).click();
   }
+  // On a flat side the pin lies, and holds; as the part stood it stands up.
+  await expect(note).toHaveText([/^PLA Matte: weak across the layers(?!, its pegs)/], { timeout: 60_000 });
+  await id(page, 'print-flat').uncheck();
   await expect(note).toHaveText([/^PLA Matte: weak across the layers, its pegs that stand up can snap/], { timeout: 60_000 });
   await id(page, 'print-fit').scrollIntoViewIfNeeded();
   await shot(page, 'print');

@@ -5,30 +5,47 @@ import { joinShared, LearningRecord, noShared, type Decision, type Shared } from
 const kept = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const { decisionsKept, forget, learnedAnswer, LINE_SMOOTH, photoKey, setLearning, startValue, takeLearned } = await import('./learning');
-const { answerPrint, askAbout, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
+const { answerPrint, askAbout, backToUsual, bringIn, cutHabits, estimateFactor, filamentFor, holdLimitFor, noteColour, noteCut, notePrintFacts, partCode, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
 const { entryWords, fromWords, usedLines } = await import('./learnedLines');
 
-beforeEach(() => { setLearning(true); forget(); kept.clear(); stopAsking(); });
-const print = (id: string, grip: number, answer: Parameters<typeof answerPrint>[0], now: number) => { notePrintFacts(id, { printer: 'Test One', grip, heightMm: 20, brim: false }); askAbout({ id, name: 'Secret Name', materials: ['PLA Basic', 'PLA Basic'], at: now }); return answerPrint(answer); };
+beforeEach(() => { setLearning(true); forget(); kept.clear(); stopAsking(); localStorage.removeItem('charm-studio:hold-usual'); });
+const print = (id: string, lever: number, answer: Parameters<typeof answerPrint>[0], now: number) => { notePrintFacts(id, { printer: 'Test One', lever, heightMm: 20, brim: false }); askAbout({ id, name: 'Secret Name', materials: ['PLA Basic', 'PLA Basic'], at: now }); return answerPrint(answer); };
 const HERE = { printer: 'test-one', material: 'pla-basic', brim: 'no' } as const;
 
 describe('how a print came out', () => {
-  it('a print that came loose without a warning raises the limit at once, one the app warned of does not', () => {
-    print('a', 4, 'came-loose', 1);
-    expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 10, learned: false, loose: 1 });
-    print('b', 12, 'came-loose', 2);
-    expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 15, learned: true, loose: 2 });
-    expect(holdLimitFor({ ...HERE, printer: 'test-two' }, 10).limit).toBe(10);
+  it('two prints that came loose without a warning make it stricter on that printer, one does not', () => {
+    print('a', 2.3, 'came-loose', 1);
+    expect(holdLimitFor(HERE, 2.5)).toMatchObject({ limit: 2.5, learned: false, loose: 1 });
+    expect(usedLines(decisionsKept())[0]!.text).toBe('1 print came loose, 0 held. Not enough to change the warning.');
+    print('b', 2.1, 'came-loose', 2);
+    expect(holdLimitFor(HERE, 2.5)).toMatchObject({ limit: 2.3, learned: true, loose: 2 });
+    expect(holdLimitFor({ ...HERE, printer: 'test-two' }, 2.5).limit).toBe(2.5);
+    expect(usedLines(decisionsKept())[0]!.text).toBe('2 prints came loose, 0 held. The warning comes earlier now: TEST ONE without a brim.');
+    setLearning(false);
+    expect(holdLimitFor(HERE, 2.5).learned).toBe(false);
   });
-  it('good prints never bring it below the fixed limit', () => {
-    for (let i = 0; i < 12; i++) print(`g${i}`, 7, 'well', i);
-    expect(holdLimitFor(HERE, 10)).toMatchObject({ limit: 10, learned: false, held: 12 });
+  it('goes back to the usual warning only after a yes, and that can be taken back', () => {
+    print('a', 2, 'came-loose', 1);
+    print('b', 2, 'came-loose', 2);
+    for (let i = 0; i < 4; i++) print(`g${i}`, 2.2, 'well', 10 + i);
+    expect(holdLimitFor(HERE, 2.5)).toMatchObject({ limit: 2, looser: 2.5 });
+    const undo = backToUsual(HERE, Date.now() + 1000);
+    expect(holdLimitFor(HERE, 2.5)).toMatchObject({ limit: 2.5, learned: false });
+    undo();
+    expect(holdLimitFor(HERE, 2.5).limit).toBe(2);
+  });
+  it('the filament of the contact layers alone is not the material of the parts', () => {
+    notePrintFacts('c', { printer: 'Test One', lever: 2, brim: false, contact: 'Bambu PETG HF' });
+    const material = (id: string, materials: string[]) => { askAbout({ id, name: '', materials, at: 1 }); return usePrintAsk.getState().ask!.situation.material; };
+    expect(material('c', ['Bambu PLA Basic', 'Bambu PETG HF'])).toBe('bambu-pla-basic');
+    // Two materials of parts, and no contact known: it is left out as before.
+    expect(material('other', ['Bambu PLA Basic', 'Bambu PETG HF'])).toBeUndefined();
   });
   it('without what the Print tab knows the answer is kept and moves nothing', () => {
     askAbout({ id: 'x', name: 'Secret Name', materials: [], at: 1 });
     expect(answerPrint({ rough: 'over-support' })).toMatch(/^print-surface\|p-/);
     expect(decisionsKept().map((d) => [d.about, d.kept, d.from])).toEqual(expect.arrayContaining([['held-on-plate', 'held', 'print'], ['print-surface', 'over-support', 'print']]));
-    expect(holdLimitFor(HERE, 10).learned).toBe(false);
+    expect(holdLimitFor(HERE, 2.5).learned).toBe(false);
     expect([...kept.values()].join()).not.toContain('Secret');
   });
   it('one print has one answer: another one, also from the other device, takes its place as a whole, and Undo takes it away', () => {
@@ -109,9 +126,9 @@ describe('how a print came out', () => {
     expect([now(), usePrintAsk.getState().ask?.of]).toEqual([['test-two held', 'test-two smooth'], two]);
   });
   it('a side of a design finds the facts of the design; nothing is asked while learning is off', () => {
-    notePrintFacts('d1', { grip: 3 });
+    notePrintFacts('d1', { lever: 3 });
     askAbout({ id: 'd1 stamps', name: '', materials: [], at: 1 });
-    expect(usePrintAsk.getState().ask?.situation.grip).toBe(3);
+    expect(usePrintAsk.getState().ask?.situation.lever).toBe(3);
     stopAsking();
     setLearning(false);
     askAbout({ id: 'd1', name: '', materials: [], at: 1 });

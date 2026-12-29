@@ -14,6 +14,11 @@ it('takes the places of the purge pieces along, in the order of the parts', () =
   const job = { catalog: {}, printerId: 'N2S', filaments: [], painted: true, purgeMm3: 90, pieceAt: { b: [3, 4] } } as unknown as PrintJob;
   expect(wayOf(job, '7', ['a', 'b'])).toMatchObject({ key: '7', plain: false, spots: [undefined, [3, 4]], inTurn: true, purgeMm3: 90 });
 });
+it('leaves out what is printed already, and the loose pegs unless they are asked for, by their place among the parts', () => {
+  const job = (leave: PrintJob['leave']) => ({ catalog: {}, printerId: 'N2S', filaments: [], byColour: true, leave }) as unknown as PrintJob;
+  expect(wayOf(job({ keys: ['b', 'gone'], pegs: true }), '7', ['a', 'b', 'c'])).toMatchObject({ byColour: true, plain: true, skip: [1, 3] });
+  expect(wayOf(job({ keys: [], pegs: false }), '7', ['a', 'b', 'c'])).not.toHaveProperty('skip');
+});
 it('names the parts of a share by their place among all parts', () => {
   const shape = { positions: new Float32Array([0, 0, 2]), normals: new Float32Array(3), indices: new Uint32Array(0), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } };
   const look = { ok: true, issues: [], plates: [[1]], parts: [{ name: 'B', plate: 0, by: [1, 2, 0], shape, tint: '#ffffff' }], blocks: [], posts: [], feet: [], holds: [], cradles: [], tiny: [], given: [1] } as unknown as FigureLook & { ok: true };
