@@ -332,9 +332,17 @@ function feature(lines: ArrayLike<number>, pos: ArrayLike<number>, tri: ArrayLik
   return new Float32Array(out);
 }
 
-function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, joined = false): MeshData {
+/** Lines round the flat faces only: along every turn of a thread they would paint it black. */
+function flatLines(shape: Shape3D, how: { tolerance: number; angularTolerance: number }): { lines: number[] } {
+  const lines: number[] = [];
+  for (const f of shape.faces) { if (f.geomType === 'PLANE') for (const v of f.meshEdges(how).lines) lines.push(v); f.delete(); }
+  return { lines };
+}
+
+/** `lines`: all, those of a joined or cut part, or those of one with surfaces that turn on their way up. */
+function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number, lines: 'all' | 'joined' | 'turned' = 'all'): MeshData {
   const m = meshInParts(shape, { tolerance, angularTolerance });
-  const e = shape.meshEdges({ tolerance, angularTolerance });
+  const e = lines === 'turned' ? flatLines(shape, { tolerance, angularTolerance }) : shape.meshEdges({ tolerance, angularTolerance });
   const faceGroups = new Uint32Array(m.faceGroups.length * 3);
   m.faceGroups.forEach((g: { start: number; count: number; faceId: number }, i: number) => {
     faceGroups[i * 3] = g.start;
@@ -346,7 +354,7 @@ function toMeshData(shape: Shape3D, tolerance: number, angularTolerance: number,
     normals: new Float32Array(m.normals),
     indices: new Uint32Array(m.triangles),
     faceGroups,
-    edges: joined ? feature(e.lines, m.vertices, m.triangles) : new Float32Array(e.lines),
+    edges: lines === 'joined' ? feature(e.lines, m.vertices, m.triangles) : new Float32Array(e.lines),
   };
 }
 
@@ -793,8 +801,8 @@ export class Evaluator {
       if (isRoot && hasShape(entry) && result.meshKey && !known.has(result.meshKey)) {
         let mesh = this.meshes.get(result.meshKey);
         if (!mesh) {
-          const usual = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces), tess = hasThread(req.nodes, id) ? coarser(usual, boltDefaults.mesh.display) : usual;
-          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, n.kind === 'group');
+          const usual = displayTessellationFor(req.quality, entry.localBounds, holdsImported(req.nodes, id) && entry.shape !== null && countFaces(entry.shape.wrapped) > modelingDefaults.displayTessellation.detailed.faces), turned = hasThread(req.nodes, id), tess = turned ? coarser(usual, boltDefaults.mesh.display) : usual;
+          mesh = entry.display ? entry.display(s => toMeshData(s, tess.tolerance, tess.angularTolerance), `${tess.tolerance}:${tess.angularTolerance}`) : entry.faces ? polyMesh(entry.faces) : toMeshData(entry.shape!, tess.tolerance, tess.angularTolerance, turned ? 'turned' : n.kind === 'group' || n.kind === 'mechanical' ? 'joined' : 'all');
           this.meshes.set(result.meshKey, mesh);
           if (this.meshes.size > 400) this.meshes.delete(this.meshes.keys().next().value as string);
         }

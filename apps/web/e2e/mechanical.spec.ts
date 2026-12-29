@@ -140,11 +140,11 @@ test('a bolt lands on the plate, gets another head and size, and the nut that fi
   const built = () => page.evaluate(() => { const s = (window.__charmStudio!.useApp as unknown as { getState: () => { project: unknown; resultsProject: unknown; results: Map<string, { volume: number | null; error?: string }> } }).getState(); return s.resultsProject === s.project ? [...s.results.values()].filter((r) => (r.volume ?? 0) > 0 && !r.error).length : -1; });
   await ribbonTool(page, 'mechanical', 'rb-mech-bolt');
   await expect.poll(built, { timeout: 40_000 }).toBe(1);
-  expect(await parts()).toMatchObject([{ name: 'Bolt M8 x 20', head: 'hex', lying: false }]);
+  expect(await parts()).toMatchObject([{ name: 'Bolt M8 × 20', head: 'hex', lying: false }]);
   await id(page, 'mech-head-button').click();
   await id(page, 'mech-size-M10').click();
   await id(page, 'mech-length').fill('16'); await id(page, 'mech-length').press('Enter');
-  await expect.poll(parts).toMatchObject([{ name: 'Bolt M10 x 16', size: 'M10', head: 'button', lengthMm: 16, lying: true }]);
+  await expect.poll(parts).toMatchObject([{ name: 'Bolt M10 × 16', size: 'M10', head: 'button', lengthMm: 16, lying: true }]);
   await sound(page, 'bolt panel');
   // Numbers that cannot be made are said in words, and the bolt stays as it was.
   await id(page, 'mech-own').click();
@@ -153,7 +153,7 @@ test('a bolt lands on the plate, gets another head and size, and the nut that fi
   expect((await parts())[0]!.size).toBe('M10');
   await sound(page, 'own numbers');
   await id(page, 'mech-partner').click();
-  await expect.poll(async () => (await parts()).map((p) => p.name)).toEqual(['Bolt M10 x 16', 'Nut M10']);
+  await expect.poll(async () => (await parts()).map((p) => p.name)).toEqual(['Bolt M10 × 16', 'Nut M10']);
   await expect.poll(built, { timeout: 40_000 }).toBe(2);
   await page.screenshot({ path: test.info().outputPath('6-bolt-and-nut.png') });
   await page.keyboard.press('Control+z');

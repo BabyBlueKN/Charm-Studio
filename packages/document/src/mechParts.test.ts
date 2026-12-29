@@ -60,11 +60,11 @@ describe('the numbers of bolts, nuts and washers', () => {
 describe('a mechanical part in a design', () => {
   it('is named by what it is, follows its size unless it was named by hand, one step back each', () => {
     const s = new DocumentStore(createProject()), id = commands.addMechanical(s, { part: boltOf('M8', 'hex'), transform: at }), n = (): MechanicalNode => s.project.nodes[id] as MechanicalNode;
-    expect(n().name).toBe('Bolt M8 x 20');
+    expect(n().name).toBe('Bolt M8 × 20');
     commands.updateMechanical(s, id, boltOf('M10', 'hex', { lengthMm: 30 }));
-    expect(n()).toMatchObject({ name: 'Bolt M10 x 30', part: { wideMm: 10, pitchMm: 1.5 } });
+    expect(n()).toMatchObject({ name: 'Bolt M10 × 30', part: { wideMm: 10, pitchMm: 1.5 } });
     s.undo();
-    expect(n().name).toBe('Bolt M8 x 20');
+    expect(n().name).toBe('Bolt M8 × 20');
     commands.rename(s, id, 'For the lid');
     commands.updateMechanical(s, id, boltOf('M6', 'hex'));
     expect(n().name).toBe('For the lid');
