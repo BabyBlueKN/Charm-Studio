@@ -4,7 +4,7 @@ import { useFilamentRoom } from './filamentRoom';
 import { Download, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { cutLine, noFilamentWords, printedOf } from './filamentPins';
-import type { PegShape } from '@charm-studio/mesh';
+import { NEW_PEG_SHAPES, type PegShape } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -24,8 +24,9 @@ const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
 const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on', plain: 'flat, held by glue; click to add holes for loose pegs' } as const;
 /** Why this connector, by what it does to the printing of the two parts. */
 const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'parts lie flat', lifts: 'needs support' } as const;
-/** Shapes a peg had in splits from before; they are kept, and not offered any more. */
-const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
+/** Some shapes come from splits made before; they are kept, and not offered any more. */
+const SHAPES: Record<PegShape, string> = { square: 'square peg', half: 'half round peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
+const SHAPE_NAMES: Record<PegShape, string> = { square: 'Square', half: 'Half round', round: 'Round', hex: 'Six-sided', d: 'D-shaped' };
 
 const hasFilament = (j: Joint): boolean => j.loose.some((p) => p.filament);
 /** The connector a joint has now; what was chosen when it has none for want of room. Null: magnets. */
@@ -92,6 +93,7 @@ export function JointsSection() {
           <details className="more-options">
             <summary data-testid="joins-more">Room, test piece and magnets</summary>
             <NumberField label="Room around a peg" description="Around a peg or a pin, on each side." value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
+            <PegShapes now={pegs.shape ?? 'square'} disabled={!!busy} testId="pegs-shape" onChoose={(shape) => setPegs({ shape: shape === 'square' ? undefined : shape })} />
             <button type="button" className="btn" data-testid="pegs-test" onClick={openFitTest}><Ruler aria-hidden /> Test how tight it fits</button>
             <MagnetsForAll mine={mine} chosen={magnets.length > 0} />
           </details>
@@ -128,9 +130,20 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
   );
 }
 
+/** The shape of loose pegs: one of two, and one from a split made before only where it is there already. */
+function PegShapes({ now, disabled, testId, onChoose }: { now: PegShape; disabled: boolean; testId: string; onChoose: (shape: PegShape) => void }) {
+  const list: readonly PegShape[] = NEW_PEG_SHAPES;
+  return (
+    <div className="field peg-choice"><span className="field-label">Peg shape <HelpMark what="the shape of a peg">Both lie flat to print, need no support and cannot turn in their holes. Square holds a little more. Half round goes in only one way round.</HelpMark></span>
+      <div className="segmented" role="group" aria-label="Shape of the loose peg">
+        {[...list, ...(list.includes(now) ? [] : [now])].map((k) => <button key={k} type="button" className={k === now ? 'on' : ''} aria-pressed={k === now} disabled={disabled} data-testid={`${testId}-${k}`} onClick={() => { if (k !== now) onChoose(k); }}>{SHAPE_NAMES[k]}</button>)}
+      </div>
+    </div>
+  );
+}
 /** A peg of its own, or part of one of the two. */
 function PegWay({ jointKey: key, loose, disabled }: { jointKey: string; loose: boolean; disabled: boolean }) {
-  const pick = (to: boolean): void => { if (to !== loose) setPegJoint(key, { mode: 'on', loose: to, on: undefined }); };
+  const pick = (to: boolean): void => { if (to !== loose) setPegJoint(key, { mode: 'on', loose: to, on: undefined, ...(!to && { shape: 'square' as const }) }); };
   return (
     <div className="peg-way">
       <div className="segmented" role="radiogroup" aria-label="How the peg is made">
@@ -144,7 +157,7 @@ function PegWay({ jointKey: key, loose, disabled }: { jointKey: string; loose: b
 /** How many holes for loose pegs a flat face has: they line the parts up and keep them from turning, and nothing stands on the face (owner, 2026-12-28). */
 function PegHoles({ now, disabled, onChoose }: { now: number; disabled: boolean; onChoose: (n: 0 | 1 | 2 | 3) => void }) {
   return (
-    <div className="field"><span className="field-label">Holes for loose pegs</span>
+    <div className="field peg-choice"><span className="field-label">Holes for loose pegs</span>
       <div className="segmented" role="group" aria-label="Holes for loose pegs">
         {([0, 1, 2, 3] as const).map((n) => <button key={n} type="button" className={n === now ? 'on' : ''} aria-pressed={n === now} disabled={disabled} data-testid={`peg-holes-${n}`} onClick={() => onChoose(n)}>{n || 'None'}</button>)}
       </div>
@@ -173,6 +186,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
           {!own && kind === 'peg' && !isMagnet(chosen) && (pegs.layout ?? 1) >= PEG_LAYOUT && !flatBetween(s.now.parts, j.between) && <PegWay jointKey={key} loose={!ready && hand?.loose !== undefined ? hand.loose : !j.built} disabled={blocked} />}
+          {!own && kind === 'peg' && !j.built && !filament && (pegs.layout ?? 1) >= PEG_LAYOUT && <PegShapes now={hand?.shape ?? j.peg?.shape ?? pegs.shape ?? 'square'} disabled={blocked} testId="peg-shape" onChoose={(shape) => setPegJoint(key, { mode: 'on', shape })} />}
           {own ? <p className="hint" data-testid="joint-own">{flatWords(j, s.now.parts) ?? 'Its own taper was made with the cut, and it needs no other connector'}.</p>
             : sliders ? <JoinSliders key={sliders} of={key} kind={sliders} made={made} hand={hand ?? {}} smaller={ready ? j.smaller : undefined} disabled={blocked} testId={`joint-${sliders}`} /> : null}
           {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && (pegs.layout ?? 1) < PEG_LAYOUT && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}

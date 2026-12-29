@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, checkMesh, connect, cutAtPlane, holeMeshes, joinFace, joinShow, joinStart, loadEngine, pegParts, pegTestPiece, type Engine, type JoinAsk, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
+import { acrossOf, checkMesh, connect, cutAtPlane, holeMeshes, joinFace, joinMade, joinShow, joinStart, loadEngine, pegMesh, pegParts, pegTestPiece, type Engine, type JoinAsk, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 /** The numbers of the connector sliders (CX-57): gap, turn, one or two, distance apart and place, and the quick picture of them. */
@@ -139,6 +139,17 @@ describe('the quick picture of a connector', () => {
     expect(off.got.at[0]).toBeLessThan(16);
     const wide = joinShow(engine, f, peg({ widthMm: 40 }), sizes, 0).got;
     expect(wide.kind === 'peg' && wide.widthMm).toBeLessThan(28);
+  });
+  it('shows a half round peg and its hole just as they are made, on faces that look any way', () => {
+    for (const normal of [[0, 0, 1], [1, 0, 0], [0, -1, 0]] as Vec3[]) {
+      const cube = meshOf(engine.Manifold.cube([40, 40, 40], true)), raw = cutAtPlane(engine, cube, { normal, point: [0, 0, 0] }).parts.map((p) => p.mesh as Local);
+      const { joints: [j] } = pegParts(engine, raw, sizes, [], { joints: () => ({ mode: 'on', shape: 'half', widthMm: 6 }) }), m = joinMade(j!, sizes), f = joinFace(engine, raw[m.on]!, raw[m.into]!, 0.5, { way: m.way!, middle: j!.centre }).face!, s = joinShow(engine, f, m.ask, sizes, m.apartMm);
+      expect(m.ask).toMatchObject({ kind: 'peg', half: true, loose: true, widthMm: 6 });
+      expect([s.fits, s.stopped]).toEqual([true, false]);
+      const same = (a: TriMesh, b: Manifold): number => { const x = solidOf(a); return x.subtract(b).volume() + b.subtract(x).volume(); };
+      expect(same(s.plug!, solidOf(pegMesh(engine, j!.pegs[0]!, sizes)))).toBeLessThan(0.05);
+      expect(same(s.hole!, raw.map((q, i) => solidOf(q).subtract(solidOf(pegParts(engine, raw, sizes, [], { joints: () => ({ mode: 'on', shape: 'half', widthMm: 6 }) }).parts[i]!))).reduce((a, b) => a.add(b)))).toBeLessThan(0.5);
+    }
   });
   it('starts a cut through a ring with a pin in each leg, soon', () => {
     const ring = meshOf(engine.CrossSection.circle(12, 48).translate([38, 0]).revolve(96)), [a, b] = cutAtPlane(engine, ring, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local), f = joinFace(engine, a!, b!, 0.5).face!, from = Date.now(), pins = joinStart(engine, f, 'pin', sizes);

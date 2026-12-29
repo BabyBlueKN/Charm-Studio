@@ -17,6 +17,8 @@ export interface JointRoom {
   beside: (r: number, wallMm: number) => Flat[];
   /** Two places on one line through the middle, as far apart as `mostMm`, where both have that room; null where there are none `leastMm` apart. */
   pair: (r: number, wallMm: number, leastMm: number, mostMm: number) => [Flat, Flat] | null;
+  /** Two or three places with that much room, as far from each other as they can be, none nearer than `leastMm`; null where there are none. */
+  spread: (r: number, wallMm: number, count: number, leastMm: number) => Flat[] | null;
   /** The face within `r` of a point: the middle of its height along the way, and how far it rises, with the room between the two parts; `openMm`: that room along the way; null off the joint. */
   face: (at: Flat, r: number) => { at: Vec3; riseMm: number; openMm: number } | null;
 }
@@ -28,7 +30,10 @@ const STEP_MM = 0.1, MOST = 110;
 const STEEP = 4;
 /** Places beside the middle are tried this far from each other, mm, and no more of them than this. */
 const BESIDE_MM = 1.2, MOST_BESIDE = 40;
+/** Those that are to lie far apart are looked for among so many points along the edge of where they may stand. */
+const MOST_SPREAD = 120;
 
+const apart = (p: Flat, q: Flat): number => Math.hypot(p[0] - q[0], p[1] - q[1]);
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 /**
@@ -104,6 +109,17 @@ export function jointRooms(tree: TriTree, box: Iterable<Vec3>, way: Vec3, { righ
           const q: Flat = [2 * middle[0] - p[0], 2 * middle[1] - p[1]], d = 2 * off(p);
           if (d > far + 1e-9 && d <= mostMm && clearAt(q) >= r + wallMm - step / 2) { best = [p, q]; far = d; }
         }
+        return best;
+      },
+      spread: (r, wallMm, count, leastMm) => {
+        const may = new Set(cells.filter((c) => clear.get(c)! >= r + wallMm - step / 2)), rim = [...may].filter((c) => [1, -1, nx, -nx].some((d) => !may.has(c + d))).map(at);
+        const points = rim.filter((_, i) => Math.floor((i * MOST_SPREAD) / Math.max(MOST_SPREAD, rim.length)) !== Math.floor(((i - 1) * MOST_SPREAD) / Math.max(MOST_SPREAD, rim.length)));
+        let best: Flat[] | null = null, far = leastMm;
+        const more = (had: Flat[], from: number, near: number): void => {
+          if (had.length === count) { best = had; far = near; return; }
+          for (let i = from; i < points.length; i++) { const p = points[i]!, d = had.reduce((m, q) => Math.min(m, apart(p, q)), near); if (d > far + 1e-9) more([...had, p], i + 1, d); }
+        };
+        more([], 0, Infinity);
         return best;
       },
       face: (p, r) => {

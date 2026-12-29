@@ -208,8 +208,12 @@ export const splitterDefaults = {
      * The long thin one is for a joint that slopes, where the short one would not go deep enough into both.
      * They are printed lying down, with one spare of each size. Where the joint is too thin for them, about 5.7 mm for the small one, as the arms of
      * a figure of 100 mm (4.4 mm there): two round holes for a cut piece of 1.75 mm filament. NOT TESTED in print.
+     * `fit`: how tight they sit, both numbers on each side. `roomMm`: the room in the hole as drawn, in place of the usual gap `instead`; a gap that a
+     * person chose comes before it. `smallerMm`: so much smaller than drawn a peg comes out of the printer; it is made that much larger, its hole
+     * stays. The first pegs were loose in print (owner, 2026-12-28); both stay as they were until the test prints say which fits.
      */
     loose: {
+      fit: { roomMm: 0.15, smallerMm: 0, instead: 0.15 },
       leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[5, 10], [3, 6], [3, 9]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 1.2, skinMm: 0.25, leastFaceMm2: 8, clearMm3: 0.5,
       filament: { widthMm: 1.75, holeMm: 2, deepMm: [4, 3, 2] as readonly number[], shorterMm: 0.5, leastApartMm: 4, mostApartMm: 10 },
     },

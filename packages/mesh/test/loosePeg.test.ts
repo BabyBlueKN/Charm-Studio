@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, cutPull, loadEngine, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type PegPlace, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutAtPlane, cutPull, loadEngine, NEW_PEG_SHAPES, PEG_SHAPES, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type PegPlace, type PegSizes, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { sphere } from './shapes';
 
@@ -297,4 +297,102 @@ describe('loose pegs to print', () => {
     const old = [peg(5, 10, false), peg(5, 10, false)];
     expect(withSpares(old)).toEqual(old);
   });
+});
+
+describe('a half round peg (owner, 2026-12-28: "all pegs type should be either half round or square")', () => {
+  const half = (over: object = {}): PegOptions => ({ ...lying, joints: () => ({ mode: 'on' as const, shape: 'half' as const, ...over }) });
+  it('goes as deep into both parts as a square one, with the same room all round, and cannot turn', () => {
+    const given = block(), { joint, parts } = jointOf(given, half()), [p] = joint.pegs;
+    expect(p).toMatchObject({ shape: 'half', widthMm: 5, lengthMm: 10, sized: true });
+    fits(p!, given, parts);
+    const bare = solidOf(pegMesh(engine, p!, sizes));
+    // Turned by a quarter about its own axis it runs into the walls of its holes.
+    const turned = bare.translate([-p!.at[0], -p!.at[1], 0]).rotate([0, 0, 90]).translate([p!.at[0], p!.at[1], 0]);
+    expect(parts.reduce((v, m) => v + turned.intersect(solidOf(m)).volume(), 0)).toBeGreaterThan(5);
+  });
+  it('lies on its flat side to print, and nothing on it leans out', () => {
+    const { joint } = jointOf(block(), half()), m = pegsToPrint(engine, joint.pegs, sizes), box = solidOf(m).boundingBox(), p = m.positions;
+    expect(box.min[2]).toBeCloseTo(0, 4);
+    expect(box.max[2]).toBeCloseTo(2.5, 1);
+    let flat = 0, under = 0;
+    for (let i = 0; i < m.indices.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => { const v = 3 * m.indices[i + k]!; return [p[v]!, p[v + 1]!, p[v + 2]!]; }) as [number[], number[], number[]], u = b.map((v, k) => v - a[k]!), w = c.map((v, k) => v - a[k]!);
+      const n = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!], l = Math.hypot(...n);
+      if (l < 1e-9) continue;
+      if (Math.max(a[2]!, b[2]!, c[2]!) < 1e-3) flat += l / 2;
+      // Steeper than 45 degrees everywhere else, the small bevels beside the flat among them.
+      else if (n[2]! / l < -Math.SQRT1_2 - 0.02) under += l / 2;
+    }
+    expect(flat).toBeGreaterThan(25);
+    expect(under).toBeLessThan(1e-3);
+  });
+  it('is loose also where a square one would be built in, and is taken for all joints when that is chosen', () => {
+    expect(jointOf(block(), { ...standing, shape: 'half' }).joint).toMatchObject({ prints: 'loose', pegs: [{ shape: 'half' }] });
+    expect(jointOf(block(), { ...standing, shape: 'half' }).joint.posts).toBeUndefined();
+    // Too thin for it: filament, as for a square one.
+    expect(jointOf(bar(5.4, 5.4), { ...standing, shape: 'half' }).joint.pegs[0]).toMatchObject({ widthMm: 1.75, shape: 'round' });
+  });
+  it('is the only shape to choose besides the square one; the others are still read', () => {
+    expect(NEW_PEG_SHAPES).toEqual(['square', 'half']);
+    expect(PEG_SHAPES).toEqual(['square', 'round', 'hex', 'd', 'half']);
+  });
+});
+
+describe('how tight a loose peg sits', () => {
+  const fit = (roomMm: number, smallerMm: number): PegSizes => ({ ...sizes, loose: { ...L, fit: { ...L.fit, roomMm, smallerMm } } });
+  const made = (s: PegSizes, o: PegOptions = lying) => { const r = pegParts(engine, block(), s, [], o); return { ...r, peg: r.joints[0]!.pegs[0]! }; };
+  const wide = (m: TriMesh): number => { const b = solidOf(m).boundingBox(); return b.max[2] - b.min[2]; };
+  it('has one number for the room, now that of all other pegs, and one for how much smaller a peg comes out, now none', () => {
+    expect(L.fit).toEqual({ roomMm: sizes.gapMm, smallerMm: 0, instead: sizes.gapMm });
+  });
+  it.each(['square', 'half'] as const)('makes the hole of a %s one by the first, and the peg to print by the second', (shape) => {
+    const o: PegOptions = { ...lying, shape };
+    for (const [roomMm, smallerMm] of [[0.15, 0], [0.05, 0], [0.1, 0.1], [0.05, 0.05]] as const) {
+      const s = fit(roomMm, smallerMm), { peg, parts } = made(s, o);
+      // As it comes out of the printer, that much smaller than it is drawn, it has the room.
+      for (const p of parts) expect(solidOf(pegMesh(engine, { ...peg, growMm: undefined } as unknown as Peg, s)).minGap(solidOf(p), 2)).toBeCloseTo(roomMm, 2);
+      expect(wide(pegsToPrint(engine, [peg], s)) - wide(pegsToPrint(engine, made(fit(roomMm, 0), o).joints[0]!.pegs, s))).toBeCloseTo(2 * smallerMm, 3);
+      expect(solidOf(pegsToPrint(engine, [peg], s)).boundingBox().min[2]).toBeCloseTo(0, 4);
+    }
+  });
+  it('leaves a gap that a person chose, for one joint or for all, a built-in peg and a piece of filament', () => {
+    const s = fit(0.05, 0), gap = (parts: Local[], peg: Peg, of: PegSizes): number => solidOf(pegMesh(engine, peg, of)).minGap(solidOf(parts[0]!), 2);
+    const one = made(s, { ...lying, joints: () => ({ mode: 'on' as const, gapMm: 0.3 }) }), all = made({ ...s, gapMm: 0.2 });
+    expect(gap(one.parts, one.peg, s)).toBeCloseTo(0.3, 2);
+    expect(gap(all.parts, all.peg, s)).toBeCloseTo(0.2, 2);
+    expect(made(s, standing).parts.map((p) => solidOf(p).volume())).toEqual(jointOf(block(), standing).parts.map((p) => solidOf(p).volume()));
+    const [was, now] = [sizes, s].map((q) => pegParts(engine, bar(5.4, 5.4), q, [], standing).parts.map((p) => solidOf(p).volume()));
+    expect(now).toEqual(was);
+  });
+  it('touches nothing in a split kept with layout 10', () => {
+    const [was, now] = [sizes, fit(0.05, 0.1)].map((s) => pegParts(engine, block(), s, [], { ...lying, layout: 10 }).parts.map((p) => solidOf(p).volume()));
+    expect(now).toEqual(was);
+  });
+});
+
+describe('two or three loose pegs in one joint', () => {
+  const many = (parts: Local[], count: 1 | 2 | 3, more: object = {}) => jointOf(parts, { ...lying, joints: () => ({ mode: 'on' as const, count, ...more }) });
+  const apart = (pegs: readonly Peg[]): number => Math.min(...pegs.flatMap((p, i) => pegs.slice(i + 1).map((q) => Math.hypot(...p.at.map((v, k) => v - q.at[k]!)))));
+  it('are of the few sizes, all alike, far apart, and each with its room and its wall', () => {
+    for (const count of [2, 3] as const) for (const shape of ['square', 'half'] as const) {
+      const given = block(), { joint, parts } = many(given, count, { shape });
+      expect(joint.pegs, `${count} ${shape}`).toHaveLength(count);
+      expect(joint.smaller).toBeUndefined();
+      for (const p of joint.pegs) {
+        expect(p).toMatchObject({ widthMm: 5, lengthMm: 10, sized: true, ...(shape === 'half' && { shape }) });
+        expect(Math.min(20 - Math.abs(p.at[0]), 15 - Math.abs(p.at[1]))).toBeGreaterThan(2.5 + sizes.gapMm + L.wallMm - 0.2);
+        fits(p, given, parts);
+      }
+      expect(apart(joint.pegs)).toBeGreaterThan(20);
+      expect(pegKinds(joint.pegs)).toMatchObject([{ needed: count, print: count + 1 }]);
+    }
+  });
+  it('are thinner, or fewer, where there is no room for all, and that is said', () => {
+    expect(many(bar(30, 7), 2).joint.pegs.map((p) => p.widthMm)).toEqual([3, 3]);
+    const { joint } = many(bar(13, 13), 3);
+    expect(joint.pegs.length).toBeLessThan(3);
+    expect(joint.pegs.length).toBeGreaterThan(0);
+    expect(joint.smaller).toMatchObject({ count: 3 });
+  });
+  it('is one when one was asked for', () => { expect(many(block(), 1).joint.pegs).toHaveLength(1); });
 });

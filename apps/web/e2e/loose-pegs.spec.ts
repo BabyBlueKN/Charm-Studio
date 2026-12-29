@@ -1,6 +1,6 @@
 /**
- * Pegs that are printed by themselves (owner, 2026-12-27: small ones that are part of a part get messed up): a cap split off a ball gets a hole in
- * both and a loose peg by itself, and one that is part of it when that is chosen. SHOTS=<folder> saves pictures.
+ * Pegs that are printed by themselves (owner, 2026-12-27: small ones that are part of a part get messed up): a ball cut straight through gets a hole in
+ * both halves and a loose peg by itself, and one that is part of it when that is chosen. A cap that came off with a flat face has holes only. SHOTS=<folder> saves pictures.
  */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
@@ -72,14 +72,12 @@ for (const theme of ['light', 'dark'] as const) test(`a part that lies flat gets
   await page.getByTestId('model-input').setInputFiles({ name: 'capped.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(capped()) });
   const parts = page.getByTestId('model-part'), busy = page.getByTestId('model-busy'), found = page.getByTestId('pegs-found'), joint = page.getByTestId('peg-joint'), loose = page.getByTestId('peg-way-loose'), built = page.getByTestId('peg-way-built');
   await expect(busy).toHaveCount(0);
-  await side(page, 'cut', 'model-object');
-  await page.getByTestId('model-choose').click();
-  await clickOn(page, red);
-  await page.getByTestId('clean-connector-peg').click();
-  await page.getByTestId('split-off').click();
+  await side(page, 'cut', 'model-cut');
+  await page.getByTestId('model-cut-side').click();
+  await page.getByTestId('model-cut-go').click();
   await expect(parts).toHaveCount(2, { timeout: 120_000 });
-  // By itself, without a click under Connectors.
   await side(page, 'join', 'model-pegs');
+  await page.getByTestId('join-all-peg').click();
   await expect(found).toHaveText(/^\d loose pegs?, saved with the parts as one file, with a spare of each size\. \?$/, { timeout: 60_000 });
   await expect(joint).toHaveText(/loose square pegs?, (5|3)(\.0)? mm wide, parts lie flat/);
   await joint.click();
@@ -95,4 +93,45 @@ for (const theme of ['light', 'dark'] as const) test(`a part that lies flat gets
   await shot(page, `built-${theme}`);
   await loose.click();
   await expect(found).toHaveText(/loose peg.*spare/, { timeout: 60_000 });
+  // Two shapes to choose from, and no other: half round by keyboard, and Undo takes it back.
+  const shapes = page.getByRole('group', { name: 'Shape of the loose peg' }), panel = page.getByTestId('peg-panel'), half = page.getByTestId('peg-shape-half');
+  await expect(panel.locator(shapes).getByRole('button')).toHaveText(['Square', 'Half round']);
+  await expect(page.getByTestId('peg-shape-square')).toHaveAttribute('aria-pressed', 'true');
+  await half.focus();
+  await page.keyboard.press('Enter');
+  await expect(joint).toHaveText(/loose half round pegs?, (5|3)(\.0)? mm wide/, { timeout: 60_000 });
+  await expect(half).toHaveAttribute('aria-pressed', 'true');
+  await half.scrollIntoViewIfNeeded();
+  // No word is cut off.
+  for (const b of await panel.locator('.peg-choice button').all()) expect(await b.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, `half-${theme}`);
+  await fits(page);
+  await page.getByTestId('undo').click();
+  await expect(joint).toHaveText(/loose square pegs?/, { timeout: 60_000 });
+});
+
+test('a cap that came off flat has one, two or three holes for loose pegs of either shape, and nothing built in', async ({ page }) => {
+  await start(page);
+  await page.getByTestId('model-input').setInputFiles({ name: 'capped.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(capped()) });
+  const joint = page.getByTestId('peg-joint');
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
+  await side(page, 'cut', 'model-object');
+  await page.getByTestId('model-choose').click();
+  await clickOn(page, red);
+  await page.getByTestId('clean-connector-peg').click();
+  await page.getByTestId('split-off').click();
+  await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 120_000 });
+  await side(page, 'join', 'model-pegs');
+  await expect(joint).toHaveText(/One loose square peg, (5|3)(\.0)? mm wide, parts lie flat/, { timeout: 60_000 });
+  await joint.click();
+  await expect(page.getByTestId('peg-holes-1')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('peg-way-loose')).toHaveCount(0);
+  await page.getByTestId('peg-holes-2').click();
+  await expect(joint).toHaveText(/2 loose square pegs/, { timeout: 60_000 });
+  await page.getByTestId('peg-shape-half').click();
+  await expect(joint).toHaveText(/2 loose half round pegs/, { timeout: 60_000 });
+  await expect(page.getByTestId('peg-holes-2')).toHaveAttribute('aria-pressed', 'true');
+  for (const b of await page.locator('.peg-choice button').all()) expect(await b.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, 'cap');
+  await fits(page);
 });

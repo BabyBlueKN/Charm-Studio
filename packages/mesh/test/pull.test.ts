@@ -130,6 +130,12 @@ describe('a part that comes straight off', () => {
       expect([made.why, made.pegs.length]).toEqual([null, 2]);
       for (const p of made.pegs) expect(Math.abs(p.way.reduce((q, v, k) => q + v * way[k]!, 0))).toBeGreaterThan(0.999);
     }
+    // One peg, a half round one and pieces of filament go that way too.
+    for (const o of [{ mode: 'on', count: 1 }, { mode: 'on', count: 2, shape: 'half' }, { mode: 'filament' }] as const) {
+      const { pegs } = pegParts(engine, meshes, splitterDefaults.pegs, [], { loose: () => way, joints: () => o }).joints[0]!;
+      expect(pegs.length, JSON.stringify(o)).toBeGreaterThanOrEqual('count' in o ? (o.count ?? 1) : 1);
+      for (const p of pegs) { expect(Math.abs(p.way.reduce((q, v, k) => q + v * way[k]!, 0))).toBeGreaterThan(0.999); expect(!!p.filament).toBe(o.mode === 'filament'); }
+    }
   });
   it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
     // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.

@@ -51,7 +51,11 @@ export interface PegSizes {
    * more than `uprightDeg` from straight up as that part lies on a flat face. Loose: the first of `sizes` (width and whole length, mm) that fits with
    * `wallMm` round its hole, at least `leastDeepMm` into each part, in the middle of the joint. `skinMm`: so near to the faces of a cut its hole is not looked at, they need not be flat.
    */
-  loose?: { leastMm: number; uprightDeg: number; sizes: readonly (readonly [number, number])[]; leastDeepMm: number; wallMm: number; skinMm: number; /** Two parts that share no more than this on their way apart still come apart, mm³: a rim that gives. */ clearMm3: number; /** Pieces of a joint smaller than this get no peg of their own. */ leastFaceMm2: number; /** Where none of `sizes` fits: a cut piece of filament so thick in two round holes, the deepest that fits first; it is shorter than both together. Two of them so far apart where one alone would let the part turn. */ filament: { widthMm: number; holeMm: number; deepMm: readonly number[]; shorterMm: number; leastApartMm: number; mostApartMm: number } };
+  /**
+   * `fit`: the room round a loose peg in its holes, on each side, in place of the usual gap `instead`; a gap chosen by hand comes before it. `smallerMm`: so
+   * much smaller than drawn a peg comes out of the printer, on each side: it is made larger by it, its holes stay.
+   */
+  loose?: { fit?: { roomMm: number; smallerMm: number; instead: number }; leastMm: number; uprightDeg: number; sizes: readonly (readonly [number, number])[]; leastDeepMm: number; wallMm: number; skinMm: number; /** Two parts that share no more than this on their way apart still come apart, mm³: a rim that gives. */ clearMm3: number; /** Pieces of a joint smaller than this get no peg of their own. */ leastFaceMm2: number; /** Where none of `sizes` fits: a cut piece of filament so thick in two round holes, the deepest that fits first; it is shorter than both together. Two of them so far apart where one alone would let the part turn. */ filament: { widthMm: number; holeMm: number; deepMm: readonly number[]; shorterMm: number; leastApartMm: number; mostApartMm: number } };
   /** What counts as a small part (layout 10). Missing: none does. */
   glued?: HoldSizes;
   /** Connectors that are part of one of the two parts (layout 5). */
@@ -81,6 +85,10 @@ export interface Peg {
   apartMm?: number;
   /** How far the two parts lie apart along the peg there, where the face also rises under it (layout 11). */
   openMm?: number;
+  /** The room round it in its holes on each side, where that is its own (`PegSizes.loose.fit`). */
+  roomMm?: number;
+  /** It is printed this much larger than drawn on each side, as it comes out smaller. */
+  growMm?: number;
   /** One of the few sizes of loose pegs (layout 11): printed with one spare of each. */
   sized?: true;
   /** A piece of filament to cut to this length, not printed: how wide its holes are. */
@@ -93,9 +101,13 @@ export interface Peg {
  * round side then leans at no more than 30 degrees from upright, so it needs no support (a cross would have arms that stick out
  * sideways when it lies, and those would need support). A round peg gets a small flat too where it lies on the plate, at 0.7 of
  * its radius, so its lowest side leans at 45 degrees; it is smaller there than its hole, and still turns in it.
+ * 'half' (2026-12-29): the upper half of a round one. It lies on its flat side, nothing on it leans out, and it cannot turn.
  */
-export type PegShape = 'square' | 'round' | 'hex' | 'd';
-export const PEG_SHAPES: readonly PegShape[] = ['square', 'round', 'hex', 'd'];
+export type PegShape = 'square' | 'round' | 'hex' | 'd' | 'half';
+/** All that a kept split may have. */
+export const PEG_SHAPES: readonly PegShape[] = ['square', 'round', 'hex', 'd', 'half'];
+/** Those to choose from (owner, 2026-12-28: "all pegs type should be either half round or square"). */
+export const NEW_PEG_SHAPES = ['square', 'half'] as const satisfies readonly PegShape[];
 /**
  * What the user chose for one joint, by hand. `mode`: 'off' for no peg here, 'on' for a peg also where none is needed (the parts are held
  * by others already, or one sits in a tapered seat). `widthMm` and `depthMm` (into each part) are kept when they fit; else the largest that
@@ -211,6 +223,8 @@ const LEAN_WALLS_MM = [1, 0.84];
 const NEAR_PINS_MM = 25;
 /** How often another place is tried when the exact check refuses one. */
 const TRIES = 6;
+/** Several loose pegs that do not fit where they are furthest apart are tried this much further from the edge each time, mm. */
+const INWARD_MM = 0.75;
 /** A face that lies across from another part with room between, and looks along the joint by less than this, is a wall the piece only passes. */
 const BESIDE = 0.3;
 /**
@@ -519,11 +533,14 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         for (const { k, p } of beside) { const made = tried(room, k, p); if (made) return made; }
         return null;
       };
-      const base = (at: Vec3, riseMm: number, widthMm: number, lengthMm: number): Peg => ({ at, way, side, widthMm, lengthMm, ...(riseMm && { apartMm: riseMm }) }), radius = (w: number): number => w / 2 + sizes.gapMm;
+      const asked = options.joints?.(a, b)?.gapMm, usual = asked === undefined && sizes.gapMm === L.fit?.instead, roomMm = usual ? L.fit!.roomMm : sizes.gapMm, growMm = L.fit?.smallerMm ?? 0, half = want.shape === 'half';
+      const base = (at: Vec3, riseMm: number, widthMm: number, lengthMm: number): Peg => ({ at, way, side, widthMm, lengthMm, ...(riseMm && { apartMm: riseMm }) }), radius = (w: number): number => w / 2 + Math.max(sizes.gapMm, roomMm);
+      /** A peg by itself: with the room and the shape of one. */
+      const single = (p: Peg): Peg => ({ ...p, ...(L.fit && { roomMm }), ...(growMm && { growMm }), ...(half && { shape: 'half' as const, roofMm: HALF_TIP * p.widthMm }) });
       const deeps = (w: number): number[] => (want.depthMm !== undefined ? down(want.depthMm, Math.min(LEAST_DEEP_MM, want.depthMm)) : [w, 0.75 * w, 0.5 * w].filter((d) => d >= L.leastDeepMm - 1e-6));
-      const free = (widths: readonly number[]) => widths.flatMap((w) => deeps(w).map((d) => ({ r: radius(w), make: (at: Vec3, rise: number): Peg => base(at, rise, w, 2 * d + rise) })));
+      const free = (widths: readonly number[], of: (p: Peg) => Peg = single) => widths.flatMap((w) => deeps(w).map((d) => ({ r: radius(w), make: (at: Vec3, rise: number): Peg => of(base(at, rise, w, 2 * d + rise)) })));
       const thick = (room: JointRoom, least: number): number[] => { const most = want.widthMm ?? Math.floor((2 * room.circleMm) / 3) / 2; return most >= least ? down(Math.min(most, want.widthMm ?? sizes.plain!.mostMm * k), least) : []; };
-      const standard = [...(k > 1 ? L.sizes.map(([w, l]): [number, number] => [w * k, l * k]) : []), ...L.sizes].map(([w, l]) => ({ r: radius(w), make: (at: Vec3, rise: number): Peg | null => ((l - rise) / 2 < L.leastDeepMm - 1e-6 ? null : { ...base(at, rise, w, l), roofMm: bevelOf(w), sized: true }) }));
+      const standard = [...(k > 1 ? L.sizes.map(([w, l]): [number, number] => [w * k, l * k]) : []), ...L.sizes].map(([w, l]) => ({ r: radius(w), make: (at: Vec3, rise: number): Peg | null => ((l - rise) / 2 < L.leastDeepMm - 1e-6 ? null : { ...(half ? {} : { roofMm: bevelOf(w) }), ...single(base(at, rise, w, l)), sized: true }) }));
       const thin = F.deepMm.map((d) => ({ r: F.holeMm / 2, make: (at: Vec3, rise: number): Peg => ({ ...base(at, rise, F.widthMm, Math.floor(2 * (2 * d + rise - F.shorterMm)) / 2), shape: 'round', filament: { holeMm: F.holeMm } }) }));
       // The thinner ones only where none of the others fits anywhere.
       const each = (...kinds: ((room: JointRoom) => Kinds)[]): Peg[] => rooms.flatMap((room, i) => {
@@ -532,12 +549,24 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       });
       const drop = (list: readonly Peg[]): void => { for (const i of [a, b]) holes[i] = holes[i]!.filter((h) => !list.includes(h.peg)); };
       if (on !== null) {
-        const pegs = each((room) => free(thick(room, byHand ? Math.min(want.widthMm ?? Infinity, L.sizes.at(-1)![0]) : L.leastMm)));
+        const pegs = each((room) => free(thick(room, byHand ? Math.min(want.widthMm ?? Infinity, L.sizes.at(-1)![0]) : L.leastMm), (p) => p));
         if (pegs.length && (byHand || pegs.length === rooms.length)) return { pegs, built: true, turns: false, middle };
         drop(pegs);
         if (byHand) return { pegs: [], built: true, turns: false, middle };
       }
-      if (hand) return { pegs: each(() => free(want.widthMm !== undefined ? down(want.widthMm, Math.min(want.widthMm, LEAST_DEEP_MM)) : L.sizes.map(([w]) => w))), built: false, turns: false, middle };
+      const loose: Kinds = hand ? free(want.widthMm !== undefined ? down(want.widthMm, Math.min(want.widthMm, LEAST_DEEP_MM)) : L.sizes.map(([w]) => w)) : standard;
+      // Two or three, as far from each other as they fit, all of one size: fewer where there is no room for all.
+      if (!thinOnly && rooms[0]) for (let many = want.count ?? 1; many > 1; many--) for (const kind of loose) for (let inMm = 0; ; inMm += INWARD_MM) {
+        // Near the edge a rounded part may be too thin behind the joint: then all of them further in.
+        const spots = rooms[0].spread(kind.r, L.wallMm + inMm, many, APART * 2 * kind.r);
+        if (!spots) break;
+        const made = spots.map((p) => tried(rooms[0]!, kind, p));
+        if (made.every((p) => p !== null)) return { pegs: made, built: false, turns: false, middle };
+        drop(made.flatMap((p) => p ?? []));
+      }
+      // One that was asked for is one, also where the parts meet in several places.
+      if (want.count) rooms.splice(1);
+      if (hand) return { pegs: each(() => loose), built: false, turns: false, middle };
       const pegs = each(...(thinOnly ? [] : [() => standard]), () => thin), only = pegs.length === 1 ? pegs[0]! : null;
       // One round piece on a level face lets the part turn: two, where there is room for them.
       if (!only?.filament || (only.apartMm ?? 0) > LEVEL_MM) return { pegs, built: false, turns: false, middle };
@@ -616,7 +645,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!found.length && (Math.hypot(...main.way) < 0.5 || (main.way !== cutWay && against(faces, main.way)))) return { ...joint, why: 'around' };
       // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds.
       // What a person chooses, for this joint, for all or with the cut, is made all the same (owner, 2026-12-27); the app says that it often prints badly.
-      if (layout >= SIZED_FROM && !over && (options.kind ?? 'peg') === 'peg' && !options.shape && size?.flat && !(layout >= LOOSE_FROM && found.some((q) => q.asked))) {
+      if (layout >= SIZED_FROM && !over && (options.kind ?? 'peg') === 'peg' && (!options.shape || options.shape === 'half') && size?.flat && !(layout >= LOOSE_FROM && found.some((q) => q.asked))) {
         unite(tied, a, b);
         return { ...joint, why: 'small', ...(main.flat > SNUG_FLAT && { prints: 'flat' as const }) };
       }
@@ -654,13 +683,13 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       // The connectors of a large part grow with it.
       const k = size && sizes.glued ? growth(size.acrossMm, sizes.glued) : 1, big = sizes.big && k > 1 ? { ...sizes.big, mostMm: sizes.big.mostMm * k, stepMm: sizes.big.stepMm * k, mostDeepMm: sizes.big.mostDeepMm * k } : sizes.big;
       const plain = layout < 5 ? undefined : sizes.plain && k > 1 ? { ...sizes.plain, mostMm: sizes.plain.mostMm * k, mostDeepMm: sizes.plain.mostDeepMm * k } : sizes.plain, grown = k > 1 ? { ...sizes, big, widthsMm: sizes.widthsMm.map((w) => w * k) } : sizes;
-      const placedHere = layout >= LOOSE_FROM && !!sizes.loose && want.shape === 'square' && !(want.count && want.count > 1), magnets = (options.held ?? []).some((h) => h.includes(a) && h.includes(b)), large = volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b;
+      const placedHere = layout >= LOOSE_FROM && !!sizes.loose && (want.shape === 'square' || want.shape === 'half'), magnets = (options.held ?? []).some((h) => h.includes(a) && h.includes(b)), large = volumeOf(parts[a]!) >= volumeOf(parts[b]!) ? a : b;
       let carries: number | null = null;
       if (placedHere) {
         // Two parts that meet in several places go together one way: that between their faces, where none is in the way of it.
         const all = unit(faces.reduce((s, f) => along(s, f.way, f.area), [0, 0, 0] as Vec3));
         if (!found.length && main.way !== cutWay && faces.length > 1 && !(main.way === top.floor) && !against(faces, all) && (!cutWay || clears(a, b, all))) main = { ...main, way: all };
-        const byHand = over?.loose === false || (over?.loose === undefined && over?.on !== undefined), onto = magnets || thin || lies || over?.loose ? null : byHand ? over?.on ?? carrier(a, b, main.way) ?? large : stands(a, b, main.way);
+        const byHand = over?.loose === false || (over?.loose === undefined && over?.on !== undefined), onto = magnets || thin || lies || want.shape === 'half' || (want.count ?? 1) > 1 || over?.loose ? null : byHand ? over?.on ?? carrier(a, b, main.way) ?? large : stands(a, b, main.way);
         // A joint with room for a printed peg says so, where filament was chosen: that one holds more.
         if (thin && !size?.flat) {
           const printed = inMiddle(contact, main.way, found, want, null, false, k, sizes).pegs;
@@ -829,7 +858,8 @@ function swung(p: Peg, tilt: Tilt): Peg {
 }
 /** The room round a peg: round a piece of filament that of its own holes. */
 function roomOf(p: Peg, { gapMm, endGapMm, mouthMm }: Pick<PegSizes, 'gapMm' | 'endGapMm' | 'mouthMm'>): Pick<PegSizes, 'gapMm' | 'endGapMm' | 'mouthMm'> {
-  return p.filament ? { gapMm: (p.filament.holeMm - p.widthMm) / 2, endGapMm: 0.25, mouthMm: 0 } : { gapMm, endGapMm, mouthMm };
+  if (p.filament) return { gapMm: (p.filament.holeMm - p.widthMm) / 2, endGapMm: 0.25, mouthMm: 0 };
+  return p.roomMm === undefined ? { gapMm, endGapMm, mouthMm } : { gapMm: p.roomMm, endGapMm: Math.max(endGapMm, p.roomMm), mouthMm };
 }
 /** So far from its middle a loose peg that leans, with its wall, is not in one part alone. */
 const rimOf = (p: Peg, gapMm: number, wall: number, edge: number, tilt: Tilt | undefined): number => (p.apartMm ?? 0) / 2 + SKIN_MM + (cornerOf(p.widthMm, gapMm + wall, edge) + wall) * Math.tan(((tilt?.deg ?? 0) * Math.PI) / 180);
@@ -934,7 +964,8 @@ function comesApart(parts: readonly number[], placed: readonly Placed[], contact
 
 /** A peg as a solid, where it sits in the parts. */
 export function pegMesh(engine: Engine, peg: Peg, sizes: PegSizes): TriMesh {
-  return withSolids((own) => meshOf(own(prism(engine, peg, 0, 0, 0, sizes.edge))));
+  const { growMm = 0, pointed: _, ...plain } = peg;
+  return withSolids((own) => meshOf(own(growMm ? prism(engine, { ...plain, roofMm: peg.roofMm ?? 0.1 * peg.widthMm }, growMm, 0, 0, sizes.edge) : prism(engine, peg, 0, 0, 0, sizes.edge))));
 }
 /** The holes of the pegs, pins or taper of a joint, each from the face of the part it is in, to be drawn through that part. */
 export function holeMeshes(engine: Engine, { parts, pegs, posts = [], pins = [], taper, gapMm, tilt }: PegJoint, given: PegSizes): { into: number; shape: TriMesh }[] {
@@ -960,7 +991,7 @@ export function builtMeshes(engine: Engine, { posts = [], pins = [], taper, tilt
   ]);
 }
 /** The roof of its hole prints without support where that goes on to a point; where there is no room for that, it is flat. */
-const pointedFirst = ({ pointed: _, ...p }: Peg): Peg[] => (p.filament ? [p] : [{ ...p, pointed: true }, p]);
+const pointedFirst = ({ pointed: _, ...p }: Peg): Peg[] => (p.filament || p.shape === 'half' ? [p] : [{ ...p, pointed: true }, p]);
 /** How far the ends of a loose peg are slanted, so that it finds its hole: a fifth of its width, mm. */
 const bevelOf = (widthMm: number): number => 0.2 * widthMm;
 /** The pegs of one size together, but the pieces of filament, the largest first, and how many of each to print: of the few sizes one more than needed. */
@@ -987,8 +1018,8 @@ export function pegsToPrint(engine: Engine, pegs: readonly Peg[], sizes: PegSize
       high = 0;
     }
     // On its flat side, which is the lowest: see `outline`. Across, it reaches as far as its corners.
-    const { across, low, top } = shapeBox(p.shape ?? 'square', p.widthMm);
-    const flat: Peg = { at: [x + p.lengthMm / 2, y + across / 2, -low], way: [1, 0, 0], side: [0, 1, 0], widthMm: p.widthMm, lengthMm: p.lengthMm, ...(p.roofMm !== undefined && { roofMm: p.roofMm }), ...(p.shape && { shape: p.shape }) }, m = pegMesh(engine, flat, sizes);
+    const box = shapeBox(p.shape ?? 'square', p.widthMm), grow = p.growMm ?? 0, across = box.across + 2 * grow, low = box.low - grow, top = box.top + grow;
+    const flat: Peg = { at: [x + p.lengthMm / 2, y + across / 2, -low], way: [1, 0, 0], side: [0, 1, 0], widthMm: p.widthMm, lengthMm: p.lengthMm, ...(p.roofMm !== undefined && { roofMm: p.roofMm }), ...(p.shape && { shape: p.shape }), ...(grow && { growMm: grow }) }, m = pegMesh(engine, flat, sizes);
     x += p.lengthMm + space;
     high = Math.max(high, across, top - low);
     return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) };
@@ -1023,6 +1054,13 @@ function meshOf(s: Manifold): TriMesh {
   return { positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) };
 }
 
+/** A half round peg as it is shown before it is made, and its hole in both parts. `at`: its middle. */
+export const halfSolids = (engine: Engine, own: <T extends Manifold>(m: T) => T, p: Pick<Peg, 'at' | 'way' | 'side' | 'widthMm' | 'lengthMm' | 'apartMm'>, { gapMm, endGapMm, mouthMm, edge }: PegSizes): { add: Manifold; hole: Manifold } => {
+  const peg: Peg = { ...p, shape: 'half', roofMm: HALF_TIP * p.widthMm };
+  return { add: own(prism(engine, peg, 0, 0, 0, edge)), hole: own(prism(engine, peg, gapMm, endGapMm, mouthMm, edge)) };
+};
+/** A half round one seen from its end, its flat side down. */
+export const halfOutline = (widthMm: number): [number, number][] => outline('half', widthMm, 0, false);
 /** A square peg with its foot in its own part. */
 export const postSolid = (engine: Engine, { at, way, side, widthMm, lengthMm, apartMm }: Post, rootMm: number, edge: number): Manifold =>
   prism(engine, { at: along(at, way, (apartMm + lengthMm - rootMm) / 2), way, side, widthMm, lengthMm: apartMm + lengthMm + rootMm }, 0, 0, 0, edge);
@@ -1055,6 +1093,8 @@ function prism(engine: Engine, peg: Peg, wider: number, longer: number, mouth: n
 const ROUND_SIDES = 32;
 /** Where the flat of a D lies from its middle, and the flat a round peg lies on to print, times its radius. */
 const D_FLAT = 0.5, ROUND_FLAT = 0.7;
+/** The corners beside the flat of a half round one, and how far its ends are slanted, times its width. */
+const HALF_EDGE = 0.15, HALF_TIP = 0.1;
 
 /**
  * The section of a peg that is not square, `off` wider on every side (less than 0: narrower), as points around it. Its sides lie at
@@ -1065,6 +1105,14 @@ const D_FLAT = 0.5, ROUND_FLAT = 0.7;
 function outline(shape: PegShape, widthMm: number, off: number, bare: boolean): [number, number][] {
   const r0 = widthMm / 2, r = r0 + off, n = shape === 'hex' ? 6 : ROUND_SIDES, step = (2 * Math.PI) / n;
   if (r <= 1e-6) return [[0, 0]];
+  if (shape === 'half') {
+    // Its flat lies a quarter of its width under its middle, so that it reaches as far up as down.
+    const low = -widthMm / 4, far = r / Math.cos(step / 2), corner = r0 - HALF_EDGE * widthMm - low + off * Math.SQRT2;
+    const round = clipBelow(Array.from({ length: n }, (_, i): [number, number] => [far * Math.cos((i + 0.5) * step), low + far * Math.sin((i + 0.5) * step)]), low - off);
+    // The two corners, each turned down to where it can be cut level.
+    const cut = [1, -1].reduce((list, s) => clipBelow(list.map(([u, v]): [number, number] => [v + s * u, v - s * u]), -corner).map(([p, q]): [number, number] => [(s * (p - q)) / 2, (p + q) / 2]), round);
+    return cut.length ? cut : [[0, low]];
+  }
   // A flat side facing straight down: its middle at 270 degrees.
   const from = (1.5 * Math.PI) % step, far = r / Math.cos(step / 2);
   let points = Array.from({ length: n }, (_, i): [number, number] => [far * Math.cos(from + (i + 0.5) * step), far * Math.sin(from + (i + 0.5) * step)]);
@@ -1096,10 +1144,10 @@ function shapeBox(shape: PegShape, widthMm: number): { across: number; low: numb
  * the flat it lies on, are a round one cut flat along its length: so the slant stays 45 degrees next to the flat too.
  */
 function shaped(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm, shape = 'square', apartMm = 0 }: Peg, wider: number, longer: number, mouth: number, wall: number): Manifold {
-  const third = cross(way, side), h = lengthMm / 2 + longer, bare = !wider && !longer, flat = shape === 'd' ? D_FLAT : shape === 'round' && bare ? ROUND_FLAT : null;
+  const third = cross(way, side), h = lengthMm / 2 + longer, bare = !wider && !longer, half = shape === 'half', flat = shape === 'd' ? D_FLAT : shape === 'round' && bare ? ROUND_FLAT : null;
   // The same slant for the peg and its holes, so they stay apart by the same gap there too: never past the middle of the bare peg.
-  const tip = Math.max(0, Math.min(roofMm ?? (bare ? 0.1 * widthMm : 0), widthMm / 2 - 0.02));
-  const ring = (off: number, z: number, cut = true): Vec3[] => outline(cut ? shape : shape === 'hex' ? 'hex' : 'round', widthMm, off, cut && bare).map(([u, v]) => along(along(along(at, way, z), side, u), third, v));
+  const tip = Math.max(0, Math.min(roofMm ?? (bare ? 0.1 * widthMm : 0), half ? HALF_TIP * widthMm : widthMm / 2 - 0.02));
+  const ring = (off: number, z: number, cut = true): Vec3[] => outline(cut || half ? shape : shape === 'hex' ? 'hex' : 'round', widthMm, off, cut && bare).map(([u, v]) => along(along(along(at, way, z), side, u), third, v));
   const hull = (points: Vec3[]): Manifold => engine.Manifold.hull(points);
   // Where the peg comes to a point, its holes do too: the same slant goes on a little further, so their roof has no flat top.
   const end = wider > 0 && tip >= widthMm / 2 - 0.021 ? widthMm / 2 + wider - 0.01 : tip, far = h - tip + end;

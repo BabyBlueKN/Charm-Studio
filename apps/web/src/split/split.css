@@ -142,6 +142,10 @@
 .peg-panel { display: grid; gap: 6px; padding: 4px 10px 10px; }
 .peg-panel .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .peg-panel .btn svg { width: 16px; height: 16px; }
+/* A few words to choose from: as wide as they are, beside a label that is no wider than it is. */
+.field.peg-choice { grid-template-columns: auto minmax(0, 1fr); }
+.peg-choice .segmented { flex-wrap: wrap; }
+.peg-choice .segmented button { flex: 1 0 auto; }
 .peg-way { display: flex; align-items: center; gap: 6px; }
 .peg-way .segmented { flex: 1; }
 /* Magnets (CX-47): what holds a joint, the sizes with whether they fit, the warning, and joints that glue holds all the same. */

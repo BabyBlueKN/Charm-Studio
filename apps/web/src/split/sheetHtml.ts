@@ -53,7 +53,7 @@ export interface SheetContent {
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 /** Text as it is, whatever is in it: what a person typed never becomes a part of the page. */
 export const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
-const SHAPES: Record<PegShape, string> = { square: 'square', round: 'round', hex: 'six-sided', d: 'D-shaped' };
+const SHAPES: Record<PegShape, string> = { square: 'square', round: 'round', hex: 'six-sided', d: 'D-shaped', half: 'half round' };
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const many = (n: number): string => COUNTS[n] ?? String(n);
 const mm = (v: number): string => (v >= 20 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, ''));

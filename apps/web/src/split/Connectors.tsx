@@ -72,7 +72,7 @@ function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
     own('widthMm', { label: 'Width', about: 'How thick the peg is.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: D.hand.widthMm }),
     own('depthMm', { label: 'Length', about: 'How far it goes into the other part.', value: ask.lengthMm, unit: 'mm', step: 0.5, ends: D.hand.depthMm }),
     gap(ask.gapMm),
-    ...(ask.round ? [] : [own('turnDeg', { label: 'Turn', about: 'Turned round its own axis.', value: ask.turnDeg, unit: 'deg', step: 1, ends: D.hand.turnDeg })]),
+    ...(ask.round || ask.half ? [] : [own('turnDeg', { label: 'Turn', about: 'Turned round its own axis.', value: ask.turnDeg, unit: 'deg', step: 1, ends: D.hand.turnDeg })]),
   ];
   if (ask.kind === 'pin') return [
     own('widthMm', { label: 'Thickness', about: 'How thick each pin is.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: D.hand.pinWidthMm }),
