@@ -634,7 +634,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     }
     if (!shape) {
       const outer = part.source.filter((t) => !hollow[t]), stepped: number[] = [];
-      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); })));
+      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); }))(0));
       shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
     }
     // Their skin is on another part than its colour says, which is what was asked for.
@@ -942,7 +942,7 @@ const areaOf = ({ positions, indices }: TriMesh): number => {
 function pulled(engine: Engine, own: Own, keep: Own, part: TriMesh, on: Uint8Array, shift: number, pull: Pull): { cutter: Manifold; rest: Manifold } {
   const { frame: [u, v, w], sizes, pegs } = pull, p = part.positions, turned = new Float32Array(p.length), lies: number[] = [...u, 0, ...v, 0, ...w, 0, 0, 0, 0, 1];
   for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) turned[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
-  const [tight, wide] = [0, sizes.gapMm].map((roomMm) => own(cutterFor(engine, { positions: turned, indices: part.indices }, on, shift, false, undefined, { ...pull, roomMm }))) as [Manifold, Manifold];
+  const cutter = cutterFor(engine, { positions: turned, indices: part.indices }, on, shift, false, undefined, pull), [tight, wide] = [0, sizes.gapMm].map((roomMm) => own(cutter(roomMm))) as [Manifold, Manifold];
   const block = ({ at, deg, widthMm }: PullPeg, more: number, from: number, to: number): Manifold => own(own(own(engine.Manifold.cube([widthMm + 2 * more, widthMm + 2 * more, to - from], true)).rotate([0, 0, deg])).translate([at[0], at[1], (from + to) / 2]));
   const bevel = sizes.pegBevelMm ?? 0, tipped = (q: PullPeg): Manifold => {
     const b = Math.min(bevel, q.widthMm / 4, q.deepMm / 3);
@@ -1006,8 +1006,11 @@ function seamNear(part: TriMesh, on: Uint8Array, reach: number): (v: Vec3) => nu
   };
 }
 
-/** `pull`: the way out is the third axis, and the inside is cut along one sheet across it (`sheetOf`), `roomMm` lower away from the seam. */
-function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void, pull?: Pull & { roomMm: number }): Manifold {
+/**
+ * `pull`: the way out is the third axis, and the inside is cut along one sheet across it (`sheetOf`), `roomMm` lower away from the seam.
+ * Gives what makes the cutter with so much room: what it is made from is the same for all of them, and worked out once.
+ */
+function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void, pull?: Pull): (roomMm: number) => Manifold {
   const { positions: p, indices: x } = part, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   on.forEach((yes, t) => {
     if (yes) for (let i = 0; i < 9; i++) {
@@ -1076,7 +1079,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   }
 
   const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null;
-  const plain = (v: Vec3): number => {
+  const plain = (v: Vec3, roomMm: number): number => {
     const a = (v[0] - from[0]) / step, b = (v[1] - from[1]) / step, c = (v[2] - from[2]) / step, h = Math.floor(a), j = Math.floor(b), k = Math.floor(c);
     if (h < 0 || j < 0 || k < 0 || h + 1 >= X || j + 1 >= n[1] || k + 1 >= n[2]) return -1;
     const i = k * Y + j * X + h, u = a - h, w = b - j, s = c - k;
@@ -1089,7 +1092,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       split ||= torn[o] === 1;
     }
     if (!some) return -1;
-    if (all) return sum + (pull?.roomMm ?? 0);
+    if (all) return sum + roomMm;
     if (split) {
       // Skin runs between the points around this one: only those on the same side of it count.
       let total = 0;
@@ -1103,16 +1106,16 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       }
       if (total) sum /= total;
     }
-    if (Math.abs(sum) > 2.5 * step && !split) return sum + (pull?.roomMm ?? 0);
+    if (Math.abs(sum) > 2.5 * step && !split) return sum + roomMm;
     // Close to the skin the exact value counts, and it goes over into the film smoothly. Behind a crease a whole wedge of points is as near to
     // the one side as to the other: there the film decides.
     if (pull) {
       // The sheet is held by the seam: the skin decides only beside the seam, and there not where it hangs over what has to come out past it.
       const off = beside!(v);
-      if (off >= 1) return sum + pull.roomMm;
-      const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
-      const close = (b - a) * (1 - t) + sum * t + (pull.roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
-      return close * (1 - w) + (sum + pull.roomMm) * w;
+      if (off >= 1) return sum + roomMm;
+      const reach = Math.max(0.1 + step, roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
+      const close = (b - a) * (1 - t) + sum * t + (roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
+      return close * (1 - w) + (sum + roomMm) * w;
     }
     const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
     return value * (1 - blend) + sum * blend;
@@ -1121,13 +1124,13 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   const hung = pull ? hangsOver(part, on, Math.max(...pull.sizes.slideMm)) : null;
   // Of the rest there is as much less beside such a place as there is room between the two.
   const over = (v: Vec3, room: number): boolean => hung!(v) && (!room || [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => hung!([v[0] + a!, v[1] + b!, v[2]])));
-  const at = pull ? (v: Vec3): number => {
-    let value = plain(v);
+  const at = pull ? (v: Vec3, roomMm: number): number => {
+    let value = plain(v, roomMm);
     if (value <= 0 || value > cap / 2) return value;
-    if (over(v, pull.roomMm)) return -0.5 * step;
+    if (over(v, roomMm)) return -0.5 * step;
     for (const s of pull.sizes.slideMm) {
       if (!pull.inside(v[0], v[1], v[2] + s)) continue;
-      value = Math.min(value, plain([v[0], v[1], v[2] + s]));
+      value = Math.min(value, plain([v[0], v[1], v[2] + s], roomMm));
       if (value <= 0) break;
     }
     return value;
@@ -1137,23 +1140,25 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   const low = lo.map((v) => v - around), high = hi.map((v) => v + around), long = high.map((v, k) => v - low[k]!), X1 = long.indexOf(Math.max(...long)), Y1 = (X1 + 1) % 3, Z1 = (X1 + 2) % 3, u: Vec3 = [0, 0, 0];
   const back = new Array<number>(16).fill(0);
   back[X1] = back[4 + Y1] = back[8 + Z1] = back[15] = 1;
-  const turned = (v: Vec3): number => {
-    u[X1] = v[0];
-    u[Y1] = v[1];
-    u[Z1] = v[2];
-    return at(u);
+  return (roomMm) => {
+    const turned = (v: Vec3): number => {
+      u[X1] = v[0];
+      u[Y1] = v[1];
+      u[Z1] = v[2];
+      return at(u, roomMm);
+    };
+    let made: Manifold;
+    try {
+      made = engine.Manifold.levelSet(turned, { min: [low[X1]!, low[Y1]!, low[Z1]!], max: [high[X1]!, high[Y1]!, high[Z1]!] }, edge, 0, 0.1 * edge);
+    } catch (e) {
+      if (isFatal(e)) throw e; // the library itself broke: said as it is, never taken as this choice being too large
+      if (e instanceof Error && /out of bounds/i.test(e.message)) throw new MeshError('cut-failed', 'This cut could not be worked out. Choose a little more or less and try again.');
+      throw e;
+    }
+    const out = made.transform(back as Parameters<Manifold['transform']>[0]);
+    made.delete();
+    return out;
   };
-  let made: Manifold;
-  try {
-    made = engine.Manifold.levelSet(turned, { min: [low[X1]!, low[Y1]!, low[Z1]!], max: [high[X1]!, high[Y1]!, high[Z1]!] }, edge, 0, 0.1 * edge);
-  } catch (e) {
-    if (isFatal(e)) throw e; // the library itself broke: said as it is, never taken as this choice being too large
-    if (e instanceof Error && /out of bounds/i.test(e.message)) throw new MeshError('cut-failed', 'This cut could not be worked out. Choose a little more or less and try again.');
-    throw e;
-  }
-  const out = made.transform(back as Parameters<Manifold['transform']>[0]);
-  made.delete();
-  return out;
 }
 
 /**
