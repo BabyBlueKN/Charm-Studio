@@ -1,6 +1,7 @@
 /** How a part is best laid on the plate: how much support it needs each way, and which way needs least. Nothing is changed; numbers are estimates on a grid. */
 import { MeshError, type TriMesh, type Vec3 } from './types';
 import { edges, triangleArea, volumes } from './topology';
+import { standing, type StandSizes } from './stand';
 
 export interface WaySizes {
   /** A surface leaning over more than this, from upright, needs support. */
@@ -204,8 +205,13 @@ export interface FlatSizes {
   hiddenShare: number;
   /** The least cosine between the hollow side and the plate. */
   hollowDown: number;
-  /** The most that a hollow part may be turned over, as the cosine between what was its top and the plate. */
+  /** The most that a hollow part may be turned over, as the cosine between what was its top and the plate, unless it needs no support that way. */
   over: number;
+  /** So little support, mm3, and so little surface over it, mm2, counts as none: a cell or two at an edge. */
+  noneMm3: number;
+  noneMm2: number;
+  /** For whether it stands firmly turned over (`standing`). Missing: it is never turned over. */
+  stand?: StandSizes;
   /** A big hollow part lies no higher than this where that costs at most `lowTimes` as much: the head of a printer passes over it, so more fits on a plate. */
   lowMm: number;
   lowTimes: number;
@@ -228,14 +234,16 @@ export function hollowSide(mesh: TriMesh, hidden: Uint8Array | null, { bigMm, hi
   return covered >= hiddenShare * all && l ? sum.map((v) => v / l) as Vec3 : null;
 }
 /**
- * How a part lies for printing without help: on a flat side when it has one, the best of those; otherwise a hollow part with its hollow side
- * down and never upside down; any other part the way that costs least. Of ways that are alike the one that costs least by `sizes`.
+ * How a part lies for printing without help: on a flat side when it has one, the best of those; any other part the way that costs least. A hollow
+ * part, such as hair, lies with its hollow side down. It lies another way, also upside down on a top that was cut flat, only on a flat side on which
+ * it needs no support at all and stands firmly (owner, 2026-12-28). Of ways that are alike the one that costs least by `sizes`.
  */
 export function flatWayUp(mesh: TriMesh, sizes: WaySizes, flat: FlatSizes, hidden: Uint8Array | null = null): WayUp {
   const ready = readyFor(mesh, 1, hidden), found = around(ready, [{ ...sizes, closer: Math.max(2, sizes.closer ?? 1) }], 1)[0]!, least = (list: readonly Seen[]): Seen => list.reduce((a, b) => (cost(b, sizes) < cost(a, sizes) ? b : a));
-  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2);
-  if (even.length) return plain(least(even), sizes);
   const side = hollowSide(mesh, hidden, flat), fits = ({ down }: Seen): boolean => !side || (down.reduce((s, v, k) => s + v * side[k]!, 0) >= flat.hollowDown && down[2] <= flat.over);
+  const bare = (w: Seen): boolean => w.supportMm3 <= flat.noneMm3 && w.touchedMm2 <= flat.noneMm2 && w.shutInMm3 <= flat.noneMm3, firm = ({ down }: Seen): boolean => !!flat.stand && standing({ ...mesh, positions: laid(mesh.positions, layDown(mesh.positions, down)) }, flat.stand).verdict === 'stands';
+  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2 && (fits(w) || bare(w))).sort((a, b) => cost(a, sizes) - cost(b, sizes)), lies = even.find((w) => fits(w) || firm(w));
+  if (lies) return plain(lies, sizes);
   /** The best of these, with a closer look a little to every side of it. */
   const near = (of: (w: Seen) => boolean): Seen | null => {
     const some = found.seen.filter(of);
