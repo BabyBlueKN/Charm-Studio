@@ -261,10 +261,10 @@ export interface TurnPart { id: string; w: number; d: number; h: number }
  * of a plate may be higher than `underLidMm`. Null for a part that does not fit at all.
  */
 export function inTurns(parts: readonly TurnPart[], wideMm: number, deepMm: number, room: HeadRoom): { id: string; plate: number; x: number; y: number }[] | null {
-  const plates: { used: number; lid: boolean; rows: { deep: number; used: number; tall: boolean; lid: boolean; parts: { p: TurnPart; x: number }[] }[] }[] = [], gap = room.aroundMm;
+  const plates: { used: number; lid: boolean; rows: { deep: number; used: number; tall: boolean; parts: { p: TurnPart; x: number }[] }[] }[] = [], gap = room.aroundMm;
   if (parts.some((p) => p.w > wideMm || p.d > deepMm)) return null;
   for (const p of [...parts].sort((a, b) => b.d - a.d || b.h - a.h || (a.id < b.id ? -1 : 1))) {
-    const tall = p.h > room.underRodMm, lid = p.h > room.underLidMm;
+    const tall = p.h > room.underRodMm + 1e-6, lid = p.h > room.underLidMm + 1e-6;
     let done = false;
     for (const plate of plates) {
       if (lid && plate.lid) continue;
@@ -273,24 +273,22 @@ export function inTurns(parts: readonly TurnPart[], wideMm: number, deepMm: numb
         row.parts.push({ p, x: row.used + gap });
         row.used += gap + p.w;
         row.tall ||= tall;
-        row.lid ||= lid;
       } else if (plate.used + gap + p.d <= deepMm) {
-        plate.rows.push({ deep: p.d, used: p.w, tall, lid, parts: [{ p, x: 0 }] });
+        plate.rows.push({ deep: p.d, used: p.w, tall, parts: [{ p, x: 0 }] });
         plate.used += gap + p.d;
       } else continue;
       plate.lid ||= lid;
       done = true;
       break;
     }
-    if (!done) plates.push({ used: p.d, lid, rows: [{ deep: p.d, used: p.w, tall, lid, parts: [{ p, x: 0 }] }] });
+    if (!done) plates.push({ used: p.d, lid, rows: [{ deep: p.d, used: p.w, tall, parts: [{ p, x: 0 }] }] });
   }
   return plates.flatMap((plate, k) => {
     let y = (deepMm - plate.used) / 2;
-    return [...plate.rows].map((r) => {
+    return plate.rows.flatMap((r) => {
       const at = y;
       y += r.deep + gap;
-      return { r, at };
-    }).sort((a, b) => Number(a.r.lid) - Number(b.r.lid)).flatMap(({ r, at }) => [...r.parts].sort((a, b) => Number(a.p.h > room.underRodMm) - Number(b.p.h > room.underRodMm) || a.x - b.x)
-      .map(({ p, x }) => ({ id: p.id, plate: k, x: (wideMm - r.used) / 2 + x, y: at })));
+      return r.parts.map(({ p, x }) => ({ p, x: (wideMm - r.used) / 2 + x, y: at }));
+    }).sort((a, b) => a.p.h - b.p.h).map(({ p, x, y }) => ({ id: p.id, plate: k, x, y }));
   });
 }
