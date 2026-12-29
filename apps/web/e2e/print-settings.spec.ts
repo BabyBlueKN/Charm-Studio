@@ -200,6 +200,7 @@ for (const theme of ['light', 'dark'] as const) test(`every setting can be read 
   await value(page, 'brim_type').selectOption('outer_only');
   await value(page, 'speed').getByRole('radio', { name: 'Faster' }).click();
   await id(page, 'my-settings-name').click();
+  await expect(id(page, 'my-settings-text')).toBeFocused();
   await page.keyboard.type('Sturdy');
   await page.keyboard.press('Enter');
   await type(page, 'brim_width', '7');

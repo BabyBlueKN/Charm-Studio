@@ -1,5 +1,6 @@
 import { split } from './balls';
 import { expect, test, type Page } from '@playwright/test';
+import { toPrint } from './places';
 import { openToy } from './toy';
 import { setTheme } from './theme';
 
@@ -132,7 +133,7 @@ test('Edit and Print keep the plate picture', async ({ page }) => {
   const panel = page.locator('.inside-panel');
   await expect(panel.locator('output')).toHaveText('10.00 mm');
   await page.keyboard.press('Escape');
-  await page.getByTestId('tab-print').click();
+  await toPrint(page);
   await expect(page.getByTestId('print-stage-note')).toBeHidden({ timeout: 90_000 });
   const picture = () => page.locator('.plate-picture').first().evaluate((canvas: HTMLCanvasElement) => canvas.width === 112 ? canvas.toDataURL() : '');
   await expect.poll(picture).toMatch(/^data:image/);
