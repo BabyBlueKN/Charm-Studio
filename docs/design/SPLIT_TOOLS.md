@@ -96,6 +96,18 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
   - **Open.** The ring is a saddle, not flat: it needs support wherever it lies. Nothing was printed: whether the ring goes on, stays, and whether the seam closes is not known.
 - **Not yet.** Dots cannot be set by keyboard. One click takes one claw, not all of a foot at once.
 
+## Split it for me: parts by shape and colour
+
+Owner, 2026-12-27. For a figure of several large colours that fits the plate. Nothing here was printed.
+
+- **Pieces and joins.** `shapeFigure` (`apps/web/src/split/shapePlan.ts`) makes the smallest pieces once, and a list of joins from the weakest to the strongest line. A plan of any number of parts is the first joins of that list, so more or fewer parts need no new planning.
+- **Colour first.** Hair with its braid, stripes, flowers and eyes with their lashes come from the colours (`figureParts`, `faceParts.ts`). **Shape then** places seams in grooves and tells apart what has one colour: arm and bodice, two hands, collar and dress (`shapeParts.ts`). It works on a light copy: folds and local thickness (shape diameter, Shapira and others 2008), a smallest cut along concave edges (Golovinskiy and Funkhouser 2008), and the line is settled again on the full model.
+- **By hand stays.** A part that was renamed, unticked, given a connector or split off by hand is left as it is at every number of parts (`byHand` in `model.ts`).
+- **Split a part further** takes the next best line in that one part or in the body, and says so when there is none.
+- **Before.** `splitterDefaults.shapeParts.on: false` gives the plan there was. Figures of one body colour and figures too large for the plate always get it. Kept splits store the parts themselves and do not plan again.
+- **Every colour its own part** (`everyColour.ts`, owner, 2026-12-27) is the same plan with each connected area of one colour as a piece, the eyes excepted. What is too thin, too small, hidden, on bare skin or a shade has next to no worth, so it joins its neighbour first; `mixedIn` works out from the list as it stands which part has a second colour and why, and `planTake` takes that off all the same. Sizes: `splitterDefaults.shapeParts.every`, NOT TESTED in print.
+- **Click a part, then put it right** (`pickArea.ts` in packages/mesh, `pickJob.ts`, `cutTool.ts`; owner, 2026-12-27). A click gives one of the areas round it, from small to large: the things that were found on the model and the regions of its tree; the slider goes through them. Each stroke of the brush is kept by itself, as the skin it put on and took off after its edge settled, and is laid over whatever area the clicks give, so that it stays. What is clicked to stay behind is told from the rest by the border search that Leave out always had. With a plan open the same tool works on the skin of the one part that was clicked, and its result goes into the plan as a part of its own.
+
 ## Done means
 
 - The two real figures: every limb, eye and claw that the owner takes off by hand comes off with **Click a part** in at most three clicks, and the same ones with **Draw around it**. Pictures with the parts fully apart, from the front and from behind.
@@ -274,3 +286,7 @@ A plan takes minutes. When it is stopped, or something breaks, what is finished 
 - A split that would take a locked part away or change it is refused, with Unlock.
 - A new height takes the kept splits along (`recipeAt`); their parts are made again when they are wanted. Turned or stretched, or where the whole model was changed before the first cut, a kept split stays as it is, and Compare says how the model has to stand to use it (`splitAway`).
 - Kept with the design as `splits`: the steps of each, at most 6. One that cannot be read is left out. A version from before ignores them. After the design is opened again **Make it again** works the steps out anew, from the last step both have in common; the split in view stays as it is, also when that is stopped.
+
+## Moving a seam after the cut (2026-12-29)
+
+**Move a seam** in Split shows the points on the seam of a finished joint. One is dragged on the model, and only that joint is cut again. How it works, and what it does not do: [DRAG_A_SEAM.md](DRAG_A_SEAM.md).

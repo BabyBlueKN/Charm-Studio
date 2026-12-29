@@ -5,7 +5,7 @@
  * ci-plan.test.ts checks that every name in the table is a browser test, that every row still has files, and that every source of the app leads
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
-const SPLIT = ['cut-tools', 'split-walk', 'clean-split', 'quick-preview', 'join-sliders', 'many-colours', 'model-split'];
+const SPLIT = ['cut-tools', 'group-parts', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
 const COOKIE = ['cookie', 'simple-start', 'flow', 'first-set'];
 
 export const AREAS = {
@@ -28,6 +28,7 @@ export const AREAS = {
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitLocks: { files: [/split\/(LockUi|lockParts)/], specs: ['lock-parts'] },
   splitCompared: { files: [/split\/(CompareSplits|compareSplits|splitsKept)|plainSeams/], specs: ['compare-splits'] },
+  splitSeamMoved: { files: [/split\/([sS]eam(Drag|Move|Plan|Panel)|recut)/], specs: ['drag-seam'] },
   splitKeptCut: { files: [/split\/([kK]eepCut|recut)/], specs: ['keep-cut'] },
   splitTools: { files: [/split\/(Free|free|Shift|shift|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'free', 'shift', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room)/i], specs: ['join-sliders', 'magnets', 'fit-test'] },

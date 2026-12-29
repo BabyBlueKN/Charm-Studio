@@ -97,7 +97,7 @@ export function shiftSpot(from: Vec3, way: Vec3): boolean {
   void look(async (now) => {
     const hit = await askModel((a) => a.pickTouch(keyNow(), from, way));
     if (!hit || !now()) return;
-    const { text } = await askModel((a) => a.pickParts(keyNow(), [{ triangle: hit.triangle, out: false }]));
+    const { text } = await askModel((a) => a.pickParts(keyNow(), { points: [{ triangle: hit.triangle, out: false }], strokes: [] }));
     if (!now()) return;
     if (!text) return set({ problem: 'Nothing stands out there. Choose “Brush” and go over what should move.' });
     const area = await askModel((a) => a.shiftAdd(keyNow(), get().area.text, text));

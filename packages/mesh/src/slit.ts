@@ -200,12 +200,13 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
     return { mm, low: share * (on * (clearMm + giveMm) - giveMm), high: wide * share * Math.min(1, Math.max(0, left)), more: Math.min(joint - bluntShare * joinMm, left - bluntShare) };
   };
 
+  // A figure of a million triangles takes much of the memory of the library: each solid is freed as soon as it is used up.
   const cut = withSolids((own) => {
     const id = engine.Manifold.reserveIDs(1 + skins.length), solid = (m: TriMesh, as: number) => own(new engine.Manifold(new engine.Mesh64({
       numProp: 3, vertProperties: Float64Array.from(m.positions), triVerts: m.indices, runIndex: new Uint32Array([0, m.indices.length]), runOriginalID: new Uint32Array([as]), faceID: Uint32Array.from({ length: m.indices.length / 3 }, (_, t) => t),
     })));
     try {
-      const whole = solid(mesh, id), attempt = (turn: number) => {
+      const whole = solid(mesh, id), attempt = (turn: number) => withSolids((own) => {
         const tools = skins.map((skin) => {
           const low = skin.low.map((v) => v - wide - (2 + turn / TRIES) * stepMm) as Vec3, size = skin.high.map((v, k) => v + wide + 2 * stepMm - low[k]!) as Vec3, step = Math.max(Math.min(stepMm, wide / 1.6), Math.cbrt((size[0] * size[1] * size[2]) / mostCells));
           // Most of the space is far from the skin: that is found out once for a block of it.
@@ -224,7 +225,11 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
         });
         tick();
         if (whole.status() !== 'NoError' || tools.some((t) => t.status() !== 'NoError' || t.isEmpty())) throw noRoom();
-        const left = tools.reduce((m, t) => own(m.subtract(t)), whole), pieces = left.decompose().map(own).sort((a, b) => b.volume() - a.volume());
+        const pieces = withSolids((own) => {
+          const left = own(whole.subtract(own(engine.Manifold.union(tools))));
+          left.status();
+          return left.decompose();
+        }).map(own).sort((a, b) => b.volume() - a.volume());
         if (!pieces.length) throw noRoom();
         // What the slit leaves behind as dust goes; a piece of any size means that the thing came off.
         if (pieces.slice(1).some((q) => q.volume() > crumbMm3)) throw loose();
@@ -232,7 +237,7 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
         for (let r = 0; r < m.runOriginalID.length; r++) if (m.runOriginalID[r] === id) for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) from[t] = m.faceID[t]!;
         // Rounding lets thin new triangles at the crease run through each other by less than a thousandth. And where it touches itself along an edge the points are moved a hair apart, or a file would join them.
         return unpinched(untangled(largest(connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source: from })), marginMm / 2));
-      };
+      });
       // How the grid of the room falls can tie off threads of a hundredth of a millimetre, which tangle. Then it is laid a little to the side.
       let best = attempt(0), bad = tangles(best);
       for (let turn = 1; bad && turn < TRIES; turn++) { const next = attempt(turn), n = tangles(next); if (n < bad) { best = next; bad = n; } }
