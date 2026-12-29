@@ -7,6 +7,7 @@
 .with-clips .model-view > .tool-rail-3d .tool-about { display: none; }
 .tool-card .tool-clip { max-height: 190px; object-fit: contain; }
 .clips-ask { justify-self: center; display: grid; place-items: center; width: 32px; height: 32px; margin: 2px auto; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--panel); color: var(--text-2); font: inherit; font-weight: 700; cursor: pointer; }
+.side-top > .clips-ask { flex: none; margin: 0 6px 0 auto; }
 .clips-ask:hover { border-color: var(--accent); color: var(--text); }
 .clips-ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .modal.clips-window { display: grid; gap: 10px; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: var(--sp-3); }
