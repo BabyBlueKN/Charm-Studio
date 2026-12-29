@@ -1590,9 +1590,13 @@ export const printOptDefaults = {
 } as const;
 
 /**
- * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
- * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
- * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
+ * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to 20
+ * sliced files of made-up shapes with tools/bambu/numbers-check.ts (2026-12-29: time 9 % off at most, weight 4 %, changes 2); on 42 sliced plates of figures
+ * that were not fitted, nine of ten were within 20 % of the time and 13 % of the weight. Every figure made with it is shown as an estimate. NOT TESTED in print.
+ * `layerSeconds`, `partSeconds`, `moveSecondsPerMm`: for a layer, a part on it and the moves by its outline; of the moves `movesInLeast` counts for the least time
+ * of a layer. `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet.
+ * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
+ * `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
  * `readySeconds`: before the first layer, on a printer with one nozzle and with two (some 90 sliced plates).
  * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
  * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
@@ -1612,9 +1616,9 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 330 }, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3, partSeconds: 0.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
-  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, flow: 2.9 }, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  readySeconds: { one: 422, two: 326 }, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, curveMm: 40, airShare: 0.6, layerSeconds: { one: 1.26, two: 0.44 }, partSeconds: 0.55, moveSecondsPerMm: 0.0131, movesInLeast: 0.9, overlap: { layers: 24, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, flow: 2.45 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },

@@ -57,6 +57,26 @@ describe('what each filament gives', () => {
     expect((1000 * flush(back)) / changes).toBeCloseTo(620 - 43.3, 0);
     expect((1000 * flush({ ...back, filament_long_retractions_when_cut: ['0', '0'] })) / changes).toBeCloseTo(620, 0);
   });
+  it('weighs shells that reach into each other as one solid, as the slicer does', () => {
+    const of = (...boxes: ReturnType<typeof box>[]): number => {
+      const positions: number[] = [], indices: number[] = [];
+      for (const b of boxes) { const n = positions.length / 3; positions.push(...Array.from(b.positions)); indices.push(...Array.from(b.indices, (i) => i + n)); }
+      const r = buildFigureProject({ title: 'Shells', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: filaments.slice(0, 1), parts: [{ name: 'Shells', positions, indices, filament: 1 }], layoutOnly: true, estimate: true });
+      if (!r.ok) throw new Error(r.issues[0]!.message);
+      return r.estimate![0]!.grams;
+    };
+    const whole = of(box(0, 0, 0, 30, 20, 20)), two = of(box(0, 0, 0, 20, 20, 20), box(10, 0, 0, 30, 20, 20));
+    expect(two / whole).toBeGreaterThan(0.93);
+    expect(two / whole).toBeLessThan(1.07);
+  });
+  it('prints slower with the second nozzle of an X2D, as its own speeds say', () => {
+    const at = (nozzle: number): number => {
+      const b = box(0, 0, 0, 40, 40, 20), mesh = { positions: b.positions, indices: b.indices };
+      const settings = { nozzle_diameter: ['0.4', '0.4'], print_extruder_id: ['1', '2'], outer_wall_speed: ['200', '50'], inner_wall_speed: ['300', '200'], default_acceleration: ['10000', '1000'], enable_prime_tower: '0', filament_diameter: ['1.75'] };
+      return estimatePlates({ objects: [{ mesh, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament], settings })[0]!.seconds;
+    };
+    expect(at(2)).toBeGreaterThan(at(1) + 100);
+  });
   it('counts a purge piece once, for the filaments it is made of', () => {
     for (const printerId of ['N2S', 'N6']) {
       const of = (noPiece: boolean) => {
