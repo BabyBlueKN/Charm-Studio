@@ -1960,7 +1960,7 @@ export const fanDefaults = {
  */
 export const letGoDefaults = {
   layerMm: 0.12, highMm: 4.04, digit: { wideMm: 3, tallMm: 4.6, lineMm: 0.9, deepMm: 0.36, apartMm: 1 },
-  strands: { count: 3, radiusMm: 1.75, overlapMm: 0.57, longMm: 23, legMm: 5, thickMm: 2.6 }, flat: { spanMm: 20, wideMm: 9, legMm: 3, thickMm: 1.2, everyMm: 5, tieMm: 1.6, lidAwayMm: 0.4 },
+  strands: { count: 3, radiusMm: 1.75, overlapMm: 0.57, longMm: 23, legMm: 5, thickMm: 2.6 }, flat: { spanMm: 20, wideMm: 8, legMm: 3, thickMm: 1.2, everyMm: 5, tieMm: 1.6, lidAwayMm: 0.4 },
   wall: { thickMm: 0.48, gapMm: 0.16, footMm: 2.2, footHighMm: 0.2, awayMm: 2.6, waves: 2, stepsPerWave: 48, footSteps: 6, teeth: 4, toothLongMm: 0.8, toothThickMm: 0.6 },
   slow: { bridge_flow: '1.5', bridge_speed: '10' }, lid: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' },
 } as const;
