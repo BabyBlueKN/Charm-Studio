@@ -13,8 +13,8 @@ import type { PaintedShape, SupportBrush } from '../export/supportPaint';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { useShownTheme } from '../ui/theme';
-import { costGrams, costTime } from './costs';
-import { lessWords } from './paintWords';
+import { costTime } from './costs';
+import { timeWords } from './paintWords';
 import { Segments } from './parts';
 
 const nothing = (): void => {}, ID = 'part', BELOW: Vec3 = [0.35, -1, -0.8], ABOVE: Vec3 = [0.35, -1, 0.8];
@@ -32,17 +32,20 @@ export interface SupportStageProps {
   begin: () => Promise<PaintOpened | null>;
   /** What the part takes. Asked again after each stroke and when this is another function, so keep it the same while nothing changes. Null: not known yet. */
   costs: (() => Promise<PaintCosts | null>) | null;
-  /** It is over. `keep`: what was painted is to be kept. Take this away then. */
+  /** It is over, once. `keep`: what was painted is to be kept. Take this away then. Also asked, with `keep`, when the page goes away while there are strokes. */
   onEnd: (keep: boolean) => void;
 }
 /** For another part, give it another `key`. */
 export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportStageProps) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false), [open, setOpen] = useState(false);
-  const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<PaintCosts | null>(null), [closing, setClosing] = useState(false);
+  const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<PaintCosts | null>(null), [closing, setClosing] = useState(false), [asking, setAsking] = useState(false);
   /** One thing after another, so that a stroke never comes before the one it goes over. */
   const work = useRef<Promise<unknown>>(Promise.resolve()), brush = useRef({ how, wide });
   brush.current = { how, wide };
-  const next = (does: () => Promise<PaintedShape | null>, step: number): void => { work.current = work.current.then(does).then((s) => { if (!view.current) return; if (s) { setShape(s); setSteps((n) => Math.max(0, Math.min(D.undo, n + step))); } view.current.endBrush(); }, nothing); };
+  /** How many steps there are to lose, also past what Undo goes back; and how to end it when the page goes away. */
+  const made = useRef(0), over = useRef(false), last = useRef(onEnd);
+  last.current = onEnd;
+  const next = (does: () => Promise<PaintedShape | null>, step: number): void => { work.current = work.current.then(does).then((s) => { if (s) made.current += step; if (!view.current) return; if (s) { setShape(s); setSteps((n) => Math.max(0, Math.min(D.undo, n + step))); } view.current.endBrush(); }, nothing); };
   useLayoutEffect(() => {
     let v: PartsView;
     try {
@@ -54,6 +57,8 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
     view.current = v;
     return () => { view.current = null; v.dispose(); };
   }, []);
+  // The page goes away in the middle of it, for another tab or another list: no stroke is lost.
+  useEffect(() => () => { if (!over.current) void work.current.then(() => { if (made.current > 0) last.current(true); }); }, []);
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => {
     let gone = false;
@@ -76,10 +81,10 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
     const soon = setTimeout(() => { costs().then((c) => { if (!gone) setCost(c); }, nothing); }, 250);
     return () => { gone = true; clearTimeout(soon); };
   }, [open, costs, shape]);
-  const end = (keep: boolean): void => { setClosing(true); void work.current.then(() => onEnd(keep)); };
+  const end = (keep: boolean): void => { over.current = true; setClosing(true); void work.current.then(() => onEnd(keep)); };
   const look = (down: boolean): void => { setBelow(down); view.current?.lookFrom(down ? BELOW : ABOVE, true); }, now = cost && !('problem' in cost.now) ? cost.now : null, busy = !open || closing;
   return (
-    <div className="support-stage" data-testid="support-stage" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) end(false); }}>
+    <div className="support-stage" data-testid="support-stage" onKeyDown={(e) => { if (e.key !== 'Escape' || e.defaultPrevented) return; if (asking) setAsking(false); else void work.current.then(() => { if (made.current > 0) setAsking(true); else end(false); }); }}>
       <div className="print-view" ref={host} role="img" aria-label={`${name} from ${below ? 'below' : 'above'}, with its painted support`} data-testid="support-view" data-painted={shape?.indices.length ?? 0}>{lost && <p className="print-note">This browser shows no 3D here, so support cannot be painted.</p>}</div>
       <div className="support-card" role="group" aria-label={`Support of ${name}`}>
         <div className="support-head"><strong title={name}>{name}</strong><HelpMark name="How do I paint support?" testId="support-help">{helpLines(
@@ -95,8 +100,10 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
           <button type="button" className="btn" disabled={busy || !shape?.indices.length} data-testid="support-clear" onClick={() => next(() => paintStepInWorker('clear'), 1)}><Eraser aria-hidden /> Clear all</button>
           {hides && <button type="button" className="btn" disabled={busy} data-testid="support-hidden" onClick={() => next(() => paintStepInWorker('hidden'), 1)}>Only on hidden faces</button>}
         </div>
-        <p className="support-cost" role="status" data-testid="support-cost">{now ? <>This part alone: {costTime(now)}, {costGrams(now)}.{!!shape?.indices.length && <strong> {lessWords(now, cost!.plain)}</strong>}</> : 'Working out what it takes…'}</p>
-        <div className="support-end"><button type="button" className="btn" disabled={closing} data-testid="support-cancel" onClick={() => end(false)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} data-testid="support-done" onClick={() => end(true)}>Done</button></div>
+        <p className="support-cost" role="status" data-testid="support-cost">{now ? <>This part alone: {costTime(now)}.{!!shape?.indices.length && <strong> {timeWords(now, cost!.plain)}</strong>}</> : 'Working out what it takes…'}</p>
+        {asking ? (
+          <div className="support-end" role="alertdialog" aria-label="Leave without what you painted?" data-testid="support-ask"><span>Leave without what you painted?</span><button type="button" className="btn" data-testid="support-leave" onClick={() => end(false)}>Leave</button><button type="button" className="btn btn-primary" autoFocus data-testid="support-go-on" onClick={() => setAsking(false)}>Go on painting</button></div>
+        ) : <div className="support-end"><button type="button" className="btn" disabled={closing} data-testid="support-cancel" onClick={() => end(false)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} data-testid="support-done" onClick={() => end(true)}>Done</button></div>}
       </div>
     </div>
   );

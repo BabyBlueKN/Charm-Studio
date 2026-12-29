@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, NO_SHEET, painted, rearrange, runNames, setHeight, setHow, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
+const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, holdParts, NO_SHEET, painted, rearrange, runNames, setHeight, setHow, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -100,6 +100,22 @@ describe('the list of parts from several files', () => {
     expect(now().sent).toEqual({ [a]: 1 });
     rearrange({ other: 'N1' }, new Set());
     expect(now().sent).toEqual({});
+  });
+  it('gives back what was held with the same Undo', async () => {
+    await addFiles([file('one.stl')]);
+    const [a, b] = now().files[0]!.parts.map((p) => `${p.id} 1`) as [string, string];
+    rearrange({ other: 'N2S' }, new Set());
+    stay({ [a]: { plate: 0, file: 1 }, [b]: { plate: 0 } });
+    holdParts([a], true, true);
+    holdParts([b], true);
+    // Another second printer: nothing stays on the one before.
+    rearrange({ other: 'N1' }, new Set([b]));
+    expect([[...now().held], [...now().full], Object.keys(now().stays)]).toEqual([[b], [], [b]]);
+    undoArrange();
+    expect([[...now().held], [...now().full], now().other]).toEqual([[a, b], [a], 'N2S']);
+    expect(now().stays[a]).toEqual({ plate: 0, file: 1 });
+    holdParts([a], false);
+    expect([[...now().held], [...now().full]]).toEqual([[b], []]);
   });
   it('keeps how single parts print, and what was painted on them, when the plates are arranged again', async () => {
     await addFiles([file('one.stl')]);

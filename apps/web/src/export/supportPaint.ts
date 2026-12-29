@@ -31,7 +31,7 @@ export function lookingDown({ positions: p, indices: x }: Mesh): { down: Float32
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!) as P, v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!) as P;
     const w = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as P, long = Math.hypot(...w);
     areas[t] = long / 2;
-    down[t] = !long || Math.min(p[a + 2]!, p[b + 2]!, p[c + 2]!) < low + 0.05 ? -1 : -w[2] / long;
+    down[t] = !long || Math.min(p[a + 2]!, p[b + 2]!, p[c + 2]!) < low + supportPaintDefaults.onPlateMm ? -1 : -w[2] / long;
   }
   return { down, areas };
 }
