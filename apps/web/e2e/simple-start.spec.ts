@@ -329,6 +329,19 @@ for (const [name, field, button, typed] of [['text', 'text-cap', 'text-apply', '
     else expect(Math.max(box.max[0]! - box.min[0]!, box.max[1]! - box.min[1]!)).toBeCloseTo(80, 1);
   });
 
+test('without a photo helper the page says what to install, and a drawing can still be chosen', async ({ page }) => {
+  await page.route('**/__charm_status', r => r.fulfill({ json: { redraw: false, redrawProviders: [] } }));
+  await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'pretend-pairing-code-for-this-test-only'));
+  await start(page, 'simple', 'picture');
+  await page.getByTestId('redraw-disclosure').locator('summary').first().click();
+  const none = page.getByTestId('redraw-unavailable');
+  await expect(none).toContainText('No photo helper found.');
+  await none.getByLabel('How to set up photo redraw').click();
+  await expect(none.getByText('Install Codex or Claude Code on this computer and sign in.')).toBeVisible();
+  await expect(page.getByTestId('redraw-provider')).toHaveCount(0);
+  await expect(page.getByTestId('import-choose')).toBeEnabled();
+});
+
 test('photo helpers remember the choice, disclose the recipient and use the only helper', async ({ page }) => {
   let providers = ['ChatGPT', 'Claude'];
   let result = { pass: false, hard: ['Two lines are too close.'], soft: [] as string[] };

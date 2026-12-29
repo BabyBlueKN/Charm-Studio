@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
 import { deflateSync } from 'node:zlib';
 import { checkPrompt, checkSpec, itemsPrompt, measuredProblems, parseAngle, parseCheck, parseItems, redrawPrompt, styleRules } from './redrawPrompt';
-import { redrawBridge } from '../../redrawServer';
+import { redrawBridge, redrawProviders } from '../../redrawServer';
 
 const style = readFileSync(new URL('../../../../docs/ARTWORK_STYLE.md', import.meta.url), 'utf8');
 const spec = { request: 'the brown bear on the bottom left, smaller tie', longestMm: 75, minLineMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm };
@@ -357,6 +357,37 @@ describe('installed redraw programs', () => {
     expect(codexCommand({ APPDATA: latest }, 'win32', () => true, lookup)?.args[0]).toMatch(/codex\.js$/);
     expect(scripts).toHaveLength(1);
     expect(scripts[0]).toMatch(/Get-AppxPackage -Name OpenAI.Codex.*version.*-Descending.*InstallLocation/);
+  });
+
+  it('runs a script that may only be read, but no program that may not be run', async () => {
+    const { codexCommand, installed } = await import('../../codexCommand');
+    // Mac and Linux: a file may be read, but not run by itself. Node reads a script, so that is enough for one.
+    const readOnly = (_path: string, script?: boolean) => !!script;
+    const node = process.execPath, js = join(tmpdir(), 'codex.js');
+    expect(codexCommand({ CHARM_CODEX: js }, 'linux', readOnly)).toEqual({ command: node, args: [js] });
+    expect(installed({ command: node, args: [js] }, {}, 'linux', readOnly)).toEqual({ command: node, args: [js] });
+    expect(codexCommand({ APPDATA: tmpdir() }, 'win32', readOnly, () => [])?.args[0]).toMatch(/codex\.js$/);
+    expect(codexCommand({ CHARM_CODEX: join(tmpdir(), 'codex') }, 'linux', readOnly)).toBeNull();
+    expect(codexCommand({ PATH: tmpdir() }, 'linux', readOnly)).toBeNull();
+  });
+
+  it('offers no helper and starts nothing where neither program is installed', async () => {
+    const names = ['CHARM_CODEX', 'CHARM_CLAUDE'] as const, before = names.map((n) => process.env[n]);
+    for (const n of names) process.env[n] = join(tmpdir(), 'not-installed', n + '.js');
+    try {
+      expect(redrawProviders()).toEqual([]);
+      const host = '127.0.0.1:4173', code = 'c'.repeat(40), handle = redrawBridge(code, host, join(tmpdir(), 'not-installed'));
+      for (const provider of ['ChatGPT', 'Claude']) {
+        const req = Object.assign(Readable.from([JSON.stringify({ action: 'start', provider })]), { method: 'POST', socket: { remoteAddress: '127.0.0.1' },
+          headers: { host, origin: 'http://' + host, authorization: 'Bearer ' + code, 'content-type': 'application/json' } });
+        let answer = '';
+        const res = { statusCode: 200, setHeader() {}, end(text: string) { answer = text; } };
+        await handle(req as never, res as never, () => {});
+        expect([res.statusCode, JSON.parse(answer)]).toEqual([503, { reason: 'The selected helper is not installed.' }]);
+      }
+    } finally {
+      names.forEach((n, i) => { if (before[i] === undefined) delete process.env[n]; else process.env[n] = before[i]; });
+    }
   });
 
   it('caches failed queries and requires a real program on PATH', async () => {

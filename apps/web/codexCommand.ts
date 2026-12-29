@@ -5,16 +5,17 @@ import { photoDefaults } from '@charm-studio/defaults';
 
 export type Program = { command: string; args: string[] };
 
-function executable(path: string) {
+/** A script is only read (by Node); a program must be allowed to run. Windows knows no such difference, Mac and Linux do. */
+function usable(path: string, script = false) {
   try {
-    accessSync(path, constants.X_OK);
+    accessSync(path, script ? constants.R_OK : constants.X_OK);
     return statSync(path).isFile();
   } catch { return false; }
 }
 
-export function installed(base: Program, env = process.env, platform = process.platform, exists = executable): Program | null {
+export function installed(base: Program, env = process.env, platform = process.platform, exists = usable): Program | null {
   const script = base.args[0];
-  if (script) return exists(resolve(script)) ? { command: process.execPath, args: [resolve(script)] } : null;
+  if (script) return exists(resolve(script), true) ? { command: process.execPath, args: [resolve(script)] } : null;
   const file = base.command;
   if (isAbsolute(file) || /[/\\]/.test(file)) return exists(resolve(file)) ? { command: resolve(file), args: [] } : null;
   const name = platform === 'win32' && !file.toLowerCase().endsWith('.exe') ? file + '.exe' : file;
@@ -43,12 +44,12 @@ export function storeLookup(run = (script: string) => execFileSync('powershell.e
 }
 const store = storeLookup();
 
-export function codexCommand(env = process.env, platform = process.platform, exists = executable, lookup = store): Program | null {
+export function codexCommand(env = process.env, platform = process.platform, exists = usable, lookup = store): Program | null {
   const given = env.CHARM_CODEX;
   if (given) return installed(given.endsWith('.js') ? { command: process.execPath, args: [given] } : { command: given, args: [] }, env, platform, exists);
   if (platform === 'win32') {
     const js = join(env.APPDATA ?? '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
-    if (env.APPDATA && exists(js)) return { command: process.execPath, args: [js] };
+    if (env.APPDATA && exists(js, true)) return { command: process.execPath, args: [js] };
     for (const dir of lookup()) {
       const command = join(dir, 'app', 'resources', 'codex.exe');
       if (exists(command)) return { command, args: [] };

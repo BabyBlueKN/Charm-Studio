@@ -95,7 +95,7 @@ export function RedrawPhoto() {
       <div className="redraw" data-testid="redraw-unavailable">
         <p>No photo helper found.</p>
         <details><summary aria-label="How to set up photo redraw">?</summary>
-          Sign in to Codex or Claude Code. Run <code>npm run mcp</code> in the Charm Studio folder, then reload.
+          Install Codex or Claude Code on this computer and sign in. Then run <code>npm run mcp</code> in the Charm Studio folder and reload.
         </details>
       </div>
     );
