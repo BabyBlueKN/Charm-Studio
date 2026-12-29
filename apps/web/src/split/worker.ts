@@ -1560,10 +1560,10 @@ const api = {
         for (let g = waits.shift(); g; g = waits.shift()) {
           const { joined, ...bare } = owns[g.from]!, { held, lay, support } = list[g.from]!, { key } = bare, others = [bare.plain, ...g.to.map((t) => owns[t.part]!.plain)];
           const roomy = async (own: RoomPart, held: Held | undefined): Promise<Roomy> => {
-            const base = own.held?.mesh ?? own.mesh, was = roomyOf(key, held, base), asked = JSON.stringify([held, own.held?.lay, own.down, gapMm, g.to.map(({ part: i, ...t }) => ({ ...t, part: keys[i] }))]);
+            const base = own.held?.mesh ?? own.mesh, was = roomyOf(key, held, base), asked = JSON.stringify([held, own.held?.lay, own.down, gapMm, g.foot, g.to.map(({ part: i, ...t }) => ({ ...t, part: keys[i] }))]);
             if (was && was.asked === asked && was.others.length === others.length && others.every((m, i) => m === was.others[i])) return was;
             const before = Object.fromEntries([...new Set(g.to.map((t) => t.before))].flatMap((k): [string, Mesh][] => { const m = parts.get(k); return m ? [[k, m]] : []; }));
-            const r = await worker.room(own, g.to, Object.fromEntries(g.to.map((t) => [t.part, owns[t.part]!.plain])), before, joints.filter((j) => j.parts.some((i) => at[i] === key)), at.indexOf(key), gapMm);
+            const r = await worker.room(own, g.to, Object.fromEntries(g.to.map((t) => [t.part, owns[t.part]!.plain])), before, joints.filter((j) => j.parts.some((i) => at[i] === key)), at.indexOf(key), gapMm, g.foot);
             return { held, plain: bare.plain, base, mesh: r.mesh, rooms: r.rooms, asked, others };
           };
           const one = await roomy(bare, joined ? undefined : held), all = [one];

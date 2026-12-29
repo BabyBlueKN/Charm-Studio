@@ -579,6 +579,13 @@ export const splitterDefaults = {
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,
+    /**
+     * The first layer of a part that is printed on a hidden flat face of its joint is set back by `backMm`, all of it up to `fullMm` above the
+     * plate and less and less up to `goneMm` (cleanup 23; 2026-12-28), but only where the face keeps `leastShare` of itself, and
+     * nothing within `clearMm` of what is seen. A printed head stood 0.5 to 1 mm out of its hair though the model had 0.24 mm of hidden
+     * room: a first layer 0.3 mm wider is enough to jam it in the model. That this was the cause is likely, not proven. NOT TESTED in print.
+     */
+    firstLayer: { backMm: 0.3, fullMm: 0.2, goneMm: 0.6, clearMm: 0.05, leastShare: 0.75 },
   },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
