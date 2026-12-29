@@ -1,4 +1,4 @@
-/** The switch "Hide the other parts while cutting" (W-76): for the cuts on the side too, and kept for the next visit. SHOTS=<folder> saves pictures. */
+/** The switch "Hide other parts" (W-76): for the cuts on the side too, and kept for the next visit. SHOTS=<folder> saves pictures. */
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { look, openToy, spot } from './toy';

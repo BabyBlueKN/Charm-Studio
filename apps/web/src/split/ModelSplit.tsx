@@ -98,7 +98,7 @@ export function ModelSplit() {
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready"><ReadySection /><SizeSection /></Step>
-              <Step of="cut"><CleanColoursBox /><HideOthers /><AutoSection most={most} setMost={setMost} /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="cut"><CleanColoursBox /><AutoSection most={most} setMost={setMost} /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="join"><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
               </div>
@@ -555,6 +555,7 @@ function ObjectSection({ most }: { most: number }) {
   const blocked = !!busy || !health, on = choice && s.now.parts.length > 1 ? s.now.parts.find((p) => p.key === choice.part) : undefined;
   return (
     <Section kind="shape" icon={MousePointerClick} title="Split off an object" id="model-object" one="cut" defaultOpen={false} force={choosing} help={helpLines('Choose an object: take off an arm, an eye or something held in the hands, along its own edge.', 'At joints and By colour look for narrow places or patches of one colour on the chosen part. These are estimates: look at the list before you cut.', `Each makes up to ${most} parts, as set under “Parts, at most”.`)}>
+      <HideOthers />
       {!choosing ? (
         <>
           <button type="button" className="btn btn-main" disabled={blocked} data-testid="model-choose" onClick={startChoosing}><MousePointerClick aria-hidden /> Choose an object</button>
@@ -622,6 +623,7 @@ function CutSection() {
       {!part ? <p className="hint">Click the part you want to cut.</p> : (
         <>
           {s.now.parts.length > 1 && <p className="hint">Cutting <strong>{partNamed(s, part)}</strong></p>}
+          <HideOthers />
           <div className="split-ways" role="group" aria-label="Which way to cut">
             {WAY_LIST.map((w) => <button key={w.way} type="button" aria-pressed={way === w} className={way === w ? 'on' : ''} disabled={blocked} data-testid={`model-cut-${w.way}`} onClick={() => aim(WAYS[w.way])}>{w.label}</button>)}
             <button type="button" aria-pressed={drawing || (!!plane && !way)} className={drawing || (plane && !way) ? 'on' : ''} disabled={blocked} data-testid="model-cut-draw" onClick={drawCut}><PenLine aria-hidden /> Draw a line</button>

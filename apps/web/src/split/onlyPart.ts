@@ -7,7 +7,7 @@ const KEY = 'charm-studio:splitter-hide-others';
 function usualOthers(): boolean {
   try { return localStorage.getItem(KEY) === 'off'; } catch { return false; }
 }
-/** The switch "Hide the other parts while cutting", beside a tool and in the step Cut. `others`: they stay on the screen. */
+/** The switch "Hide other parts", in every tool that cuts by hand. `others`: they stay on the screen. */
 export const useOnlyPart = create<{ others: boolean }>(() => ({ others: usualOthers() }));
 export function showOthers(others: boolean): void {
   useOnlyPart.setState({ others });
