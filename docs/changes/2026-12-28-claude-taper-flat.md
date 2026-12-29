@@ -1,0 +1,12 @@
+## Changelog
+
+### A taper from the edge, then one flat face
+Hair and other parts that come straight off now have a clean joint behind the seam: it tapers in from the very edge and then goes flat, instead of a curved face that followed every bend. Both parts lie flat against each other there, and the room between them is on the taper, 0.2 mm, with 0.1 mm at the flat face. Splits saved earlier are made again as they were. No joint of this kind has been printed yet.
+
+## Test results
+
+### Taper and flat face
+* A ball with a wavy cap: more than 40 % of the hidden face lies in one plane (under 20 % before), both parts are closed, the cap comes off freely and the face takes from the cap only. `packages/mesh/test/pull.test.ts`.
+* The room: 0.2 mm on the taper, 0.1 mm on the flat face, 0.15 mm at the seam. `packages/mesh/test/jointRoom.test.ts`.
+* A tongue of the joint 0.9 mm wide stays on the seam; without that rule it stood up 1.4 mm as a thin blade. `packages/mesh/test/pull.test.ts`.
+* Real figures: see the pull request. Nothing printed.

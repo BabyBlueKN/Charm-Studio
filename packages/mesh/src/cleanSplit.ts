@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 23;
+export const CLEANUP = 24;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -81,6 +81,11 @@ export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
  */
 export const PLATE_CLEANUP = 23;
 export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= PLATE_CLEANUP;
+/**
+ * Cleanup 24 (2026-12-28): behind the seam of a part that comes straight off a taper goes in from the very edge, and then the face is flat, in
+ * place of a film that follows the seam (`flat` in `pull.ts`). Nothing in this file changes with it; the app asks for it.
+ */
+export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 24;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split

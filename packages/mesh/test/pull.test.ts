@@ -6,7 +6,7 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleArea, type Engine, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { planPulls, pullWays } from '../src/pull';
+import { planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
 import { looseWithRoom, lumpOf } from '../src/object';
@@ -49,6 +49,48 @@ describe('a part that comes straight off', () => {
     expect(cut.pegs[0]!.widthMm).toBeGreaterThanOrEqual(6);
     expect(inTheWay(cut)).toBeLessThan(0.5);
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
+  });
+
+  it('with a taper and a flat face: most of what is hidden lies in one plane, from the edge on the taper goes into the hair only, and all is as sound as before', () => {
+    // A ball with a cap, the edge of which goes up and down three times.
+    const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x)));
+    // How much of what was cut open lies in the plane that has the most of it, pegs left out of it.
+    const flatOf = (cut: PullCut): number => {
+      const { mesh } = cut.parts.find((p) => !p.chosen)!, faces: { n: Vec3; d: number; mm2: number }[] = [];
+      mesh.source.forEach((s, t) => {
+        if (s >= 0) return;
+        const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((e) => mesh.positions[3 * mesh.indices[3 * t + k]! + e]!)) as [Vec3, Vec3, Vec3], u = b.map((v, k) => v - a[k]!), v = c.map((w, k) => w - a[k]!);
+        const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n);
+        if (l > 1e-9) faces.push({ n: n.map((q) => q / l) as Vec3, d: (n[0]! * a[0] + n[1]! * a[1] + n[2]! * a[2]) / l, mm2: l / 2 });
+      });
+      const all = faces.reduce((q, g) => q + g.mm2, 0), large = [...faces].sort((p, q) => q.mm2 - p.mm2).slice(0, 40);
+      return Math.max(...large.map((h) => faces.reduce((q, g) => q + (g.n[0] * h.n[0] + g.n[1] * h.n[1] + g.n[2] * h.n[2] > 0.999 && Math.abs(g.d - h.d) < 0.2 ? g.mm2 : 0), 0))) / all;
+    };
+    const film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume();
+    sound(cut);
+    expect([film.flat, cut.flat]).toEqual([undefined, true]);
+    expect(flatOf(film)).toBeLessThan(0.2);
+    expect(flatOf(cut)).toBeGreaterThan(0.4);
+    // The face behind the seam only ever takes from the hair.
+    expect(volume(cut)).toBeLessThan(volume(film) + 1);
+    expect(cut.pegs[0]!.widthMm).toBeGreaterThanOrEqual(6);
+    expect(inTheWay(cut)).toBeLessThan(0.5);
+    expect(astray(m, hair, cut)).toBeLessThan(0.05);
+  });
+  it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
+    // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.
+    const n: Vec3 = [70, 41, 60], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 20, j - 20) < 16 || (h >= 20 && h < 64 && Math.abs(j - 20) <= 1), solid = new Uint8Array(many * n[2]), rim = new Float32Array(many).fill(NaN);
+    for (let j = 1; j < 40; j++) for (let h = 1; h < 69; h++) {
+      if (!on(h, j)) continue;
+      const c = j * n[0] + h;
+      for (let k = 0; k < 55; k++) solid[k * many + c] = 1;
+      if (!on(h - 1, j) || !on(h + 1, j) || !on(h, j - 1) || !on(h, j + 1)) rim[c] = 25 + 5 * Math.sin(3 * Math.atan2(j - 20, h - 20));
+    }
+    const grid = { n, step, solid, skin: new Uint8Array(many * n[2]), rim }, film = sheetOf(grid, sizes), told: { flat?: boolean } = {}, flat = sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat }, false, told);
+    const most = (yes: (h: number) => boolean): number => flat.reduce((q, z, c) => (yes(c % n[0]) && on(c % n[0], Math.floor(c / n[0])) ? Math.max(q, z - film[c]!) : q), 0);
+    expect(told.flat).toBe(true);
+    expect(most((h) => h < 34)).toBeGreaterThan(3);
+    expect(most((h) => h > 42)).toBeLessThan(0.01);
   });
 
   it('past a thin shelf: nothing catches on it at any distance, also not on what was left standing for it', () => {
