@@ -39,6 +39,7 @@ import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
+import { SeamSection } from './SeamPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { outOfTheWay, useOnlyPart } from './onlyPart';
@@ -103,7 +104,7 @@ export function ModelSplit() {
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready"><ReadySection /><SizeSection /></Step>
-              <Step of="cut">{splitting && !tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="cut">{splitting && !tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="paint"><PaintWait /></Step>
               <Step of="join"><JoinWait /><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>

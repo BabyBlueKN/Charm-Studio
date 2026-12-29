@@ -1,0 +1,134 @@
+/** The seam of a finished joint is dragged: only that joint is cut again. The app's own code and the model worker's, run here. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Vec3 } from '@charm-studio/core';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { ballObj } from './testBall';
+
+const made = vi.hoisted(() => ({ api: null as unknown, said: [] as string[] }));
+vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } }));
+vi.mock('comlink', () => ({ expose: (a: unknown) => { made.api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
+vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+await import('./worker');
+Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
+const { cutModel, cutPlan, cutPlanOf, dotsDone, dragDot, planParts, resizeModel, setPlanItem, undoModel, useModel, workerForTest } = await import('./model');
+const { allSeamJoints, cutSeam, leaveSeam, openSeam, seamJoints, useSeamDrag } = await import('./seamDrag');
+
+type Asked = Record<string, (...a: unknown[]) => unknown>;
+beforeEach(() => { vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined }); });
+afterEach(() => { vi.unstubAllGlobals(); });
+const corners = (key: string): string => { const { positions, indices } = s().now.parts.find((p) => p.key === key)!.shape; return Array.from(indices, (i) => positions.subarray(3 * i, 3 * i + 3).join()).join(' '); };
+const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key), named = (name: string): string => keys().find((q) => s().names[q] === name)!;
+async function cutBall(rows = 60, plan = true): Promise<string[]> {
+  const real = made.api as Asked, bytes = ballObj(1, rows);
+  const desk = Object.fromEntries(Object.keys(real).filter((name) => name !== 'handInput').map((name) => [name, async (...a: unknown[]) => real[name]!(...a)]));
+  const info = (await real.open!('ball.obj', bytes)) as { size: number[] };
+  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 60, turns: 0, info: info as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, locks: {} });
+  workerForTest(desk as never);
+  await resizeModel(info.size[2]!, 0);
+  await vi.waitFor(() => expect(s().rough).not.toBeNull(), { timeout: 20_000 });
+  if (!plan) return [];
+  await planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
+  const { parts } = (await real.planLook!(s().plan!.part, s().plan!.items.map((i) => (i.kind === 'plane' ? '' : i.object)))) as { parts: ({ at: number[] } | null)[] }, taken: number[] = [];
+  parts.forEach((p, k) => { if (p && taken.length < 3 && taken.every((o) => Math.hypot(...parts[o]!.at.map((v, d) => v - p.at[d]!)) > 25)) taken.push(k); });
+  s().plan!.items.forEach((_, k) => setPlanItem(k, { name: `Knob ${k + 1}`, on: taken.includes(k) }));
+  await cutPlan();
+  expect(s()).toMatchObject({ busy: null, problem: null });
+  return taken.map((k) => `Knob ${k + 1}`);
+}
+/** Drags a point of the seam by so many mm straight away from the middle of the part, onto the skin there. */
+async function drag(i: number, mm: number): Promise<void> {
+  const d = s().dots!, p = d.points[i]!, mid = d.points.reduce((a, q) => a.map((v, k) => v + q[k]! / d.points.length) as Vec3, [0, 0, 0] as Vec3), out = p.map((v, k) => v - mid[k]!) as Vec3, long = Math.hypot(...out), to = p.map((v, k) => v + (mm * out[k]!) / long) as Vec3, r = Math.hypot(...to);
+  dragDot(i, d.part!, to.map((v) => (v * 200) / r) as Vec3, to.map((v) => -v / r) as Vec3, true);
+  await dotsDone();
+}
+const offOf = (p: Vec3, l: ArrayLike<number>): number => Math.min(...Array.from({ length: l.length / 3 }, (_, i) => Math.hypot(...p.map((v, k) => v - l[3 * i + k]!))));
+
+it('drags one point: the line follows at once, only that joint is cut again, and one Undo has both parts as they were', async () => {
+  const names = await cutBall(), [one, ...others] = names as [string, ...string[]], was = Object.fromEntries([...names, 'Body'].map((n) => [n, corners(named(n))])), before = keys(), past = s().past.length;
+  expect(seamJoints(s()).map((j) => j.name).sort()).toEqual([...names].sort());
+  const joint = seamJoints(s()).find((j) => j.name === one)!;
+
+  // Looked at and left: nothing is cut.
+  await openSeam(joint);
+  expect(s()).toMatchObject({ problem: null, plan: null });
+  expect(s().dots!.points.length).toBeGreaterThan(5);
+  leaveSeam();
+  expect([keys(), s().dots, s().plan, useSeamDrag.getState().name, s().past.length]).toEqual([before, null, null, null, past]);
+  expect(cutPlanOf(s())).not.toBeNull();
+
+  await openSeam(joint);
+  await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
+  const drawn = s().dots!.seam!.line;
+  const at = s().dots!.points[2]!;
+  // Held, not let go: the line goes through the point at once, and nothing is cut.
+  await drag(2, 4);
+  const line = s().dots!.seam!.line, to = s().dots!.points[2]!;
+  expect(Math.hypot(...to.map((v, k) => v - at[k]!))).toBeGreaterThan(0.5);
+  expect(offOf(to, drawn)).toBeGreaterThan(0.4);
+  expect(offOf(to, line)).toBeLessThan(0.2);
+  expect([keys().length, useSeamDrag.getState().soon]).toEqual([1, true]);
+  await cutSeam();
+  expect(s()).toMatchObject({ problem: null, busy: null, dots: null, plan: null });
+  expect(made.said.at(-1)).toBe(`The seam of “${one}” is moved. Undo brings both parts back.`);
+  expect(keys()).toHaveLength(before.length);
+  for (const n of others) expect(corners(named(n)), n).toBe(was[n]);
+  expect(corners(named(one))).not.toBe(was[one]);
+  expect(corners(named('Body'))).not.toBe(was['Body']);
+  expect(s().past.length).toBe(past + 1);
+  undoModel();
+  await vi.waitFor(() => expect(keys()).toEqual(before));
+  for (const n of [...names, 'Body']) expect(corners(named(n)), n).toBe(was[n]);
+  expect(cutPlanOf(s())).not.toBeNull();
+}, 300_000);
+
+it('leaves all as it is where the joint cannot be cut again by itself, and keeps the new line for “Go over the parts”', async () => {
+  const [one] = await cutBall(24), before = keys(), joint = seamJoints(s()).find((j) => j.name === one)!;
+  await openSeam(joint);
+  await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
+  await drag(2, 4);
+  await cutSeam();
+  expect(s()).toMatchObject({ busy: null, dots: null, plan: null, problem: 'This joint cannot be cut again without all the others. The parts are as they were before. The new line waits under “Go over the parts”.' });
+  expect(keys()).toEqual(before);
+  expect(cutPlanOf(s())!.draft).toBeDefined();
+  expect(seamJoints(s()).every((j) => /Corrections wait/.test(j.not!))).toBe(true);
+}, 300_000);
+
+it('drags the seam of a cut made by hand: a straight cut becomes a line, a part cut off later stays, and names and Undo hold', async () => {
+  await cutBall(60, false);
+  // Across the middle, then a slice off the top: that one stays.
+  const cutAt = async (part: string, z: number): Promise<void> => { const plane = { normal: [0, 0, 1] as Vec3, point: [0, 0, z] as Vec3 }; useModel.setState({ selected: part, plane, places: (await (made.api as Asked).places!(part, plane)) as never, kept: [] }); await cutModel(); expect(s()).toMatchObject({ problem: null, busy: null }); };
+  await cutAt(keys()[0]!, 32);
+  const top = s().now.parts.reduce((a, b) => (a.max[2] >= b.max[2] ? a : b)).key;
+  await cutAt(top, 52);
+  const [low, mid, cap] = [...s().now.parts].sort((a, b) => a.min[2] - b.min[2]).map((p) => p.key) as [string, string, string];
+  useModel.setState({ names: { [low]: 'Low', [mid]: 'Middle', [cap]: 'Cap' } });
+  const before = keys(), was = Object.fromEntries([low, mid, cap].map((k) => [k, corners(k)])), look = Object.fromEntries(s().now.parts.map((p) => [s().names[p.key], p.number])), past = s().past.length;
+  expect(seamJoints(s())).toEqual([]);
+  const joints = await allSeamJoints(), joint = joints.find((j) => j.hand!.two.includes(low))!;
+  expect(joints).toHaveLength(2);
+  expect(joint.not).toBeUndefined();
+  await openSeam(joint);
+  expect(s().problem).toBeNull();
+  await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
+  const d = s().dots!, [x, y] = d.points[1]!, r = Math.hypot(x, y), way = [-x / r, -y / r, 0] as Vec3;
+  expect(d.points.every((p) => Math.abs(p[2] - 32) < 0.01)).toBe(true);
+  dragDot(1, d.part!, [-200 * way[0], -200 * way[1], 37], way, true);
+  await dotsDone();
+  // On the skin, at the height of the pointer or on the edge beside it.
+  const high = s().dots!.points[1]![2];
+  expect(high).toBeGreaterThan(33);
+  await cutSeam();
+  expect(s()).toMatchObject({ problem: null, busy: null, dots: null, plan: null });
+  expect(keys()).toHaveLength(3);
+  expect(corners(named('Cap'))).toBe(was[cap]);
+  expect(Object.fromEntries(s().now.parts.map((q) => [s().names[q.key], q.number]))).toEqual(look);
+  // The low half reaches up to the point that was dragged.
+  expect(s().now.parts.find((q) => q.key === named('Low'))!.max[2]).toBeGreaterThan(high - 0.2);
+  expect(s().past.length).toBe(past + 1);
+  // No plan comes of it, and each seam can be dragged once more.
+  expect(cutPlanOf(s())).toBeNull();
+  expect((await allSeamJoints()).filter((j) => !j.not)).toHaveLength(2);
+  undoModel();
+  await vi.waitFor(() => expect(keys()).toEqual(before));
+  for (const k of [low, mid, cap]) expect(corners(k)).toBe(was[k]);
+}, 300_000);

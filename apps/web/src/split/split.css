@@ -456,3 +456,11 @@
   /* Saving is in the step Print too. */
   .app.tab-splitter .toolbar :is([data-testid='help'], .tb-main) { display: none; }
 }
+/* Move a seam: the parts to choose from, and the points of the one that was chosen. */
+.seam-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.seam-list li:has(small) { flex-basis: 100%; }
+.seam-list .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.seam-list .btn.on { border-color: var(--sec); font-weight: 600; }
+.seam-list small { display: block; color: var(--text-2); }
+.seam-points > .hint:empty { min-height: 1.4em; }
+.seam-points > .hint:focus { outline: none; }

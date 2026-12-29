@@ -1986,6 +1986,11 @@ const api = {
     return Object.fromEntries(keys.map((k) => { const { positions, indices } = pegged?.parts.get(k) ?? part(k); return [k, sumOf([positions, indices])]; }));
   },
 
+  /** A part from before a cut, to be looked at: it is still held for Undo. */
+  again(key: string): PartData {
+    const d = dataOf(key);
+    return Comlink.transfer(d, buffersOf(d));
+  },
   forget(keys: string[]): void {
     for (const k of keys) parts.delete(k);
   },
