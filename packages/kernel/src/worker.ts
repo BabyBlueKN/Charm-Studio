@@ -10,7 +10,7 @@ import { isWasmFault } from './occt/fault';
 import { readStep } from './occt/step';
 import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
 import type { Region } from '@charm-studio/contours';
-import type { StampNode } from '@charm-studio/document';
+import type { CutterSettings, StampNode } from '@charm-studio/document';
 import type { CutQuery, EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();
@@ -79,12 +79,12 @@ const api = {
     return Comlink.transfer(bytes, [bytes.buffer]);
   },
   /** Display-only cookie outlines for a stamp (2D; never part of an export). */
-  cookiePreview(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
-    return cookiePreviewRegions(stamp, clearanceMm);
+  cookiePreview(stamp: StampNode, settings: CutterSettings, withCutter?: boolean): CookiePreviewRegions {
+    return cookiePreviewRegions(stamp, settings, withCutter);
   },
   /** The shape the cookie should follow so that the dough holds together (2D). */
-  widenCookie(stamp: StampNode, clearanceMm: number): Region[] {
-    return widenedCookieShape(stamp, clearanceMm);
+  widenCookie(stamp: StampNode, settings: CutterSettings): Region[] {
+    return widenedCookieShape(stamp, settings);
   },
   /** A STEP file as parts for the document (in a worker of its own, see stepReader.ts). */
   readStep(bytes: ArrayBuffer, fileName: string) {

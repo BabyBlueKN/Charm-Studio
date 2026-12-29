@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Shape } from '../state/read3mf';
-import { partsOfShapes, sizeOf, turnedTo } from './sheetParts';
+import { howOf, partsOfShapes, sizeOf, turnedTo } from './sheetParts';
 
 const box = (name: string, [x, y, z]: [number, number, number], [w, d, h]: [number, number, number], rgb?: (t: number) => [number, number, number], from?: Partial<NonNullable<Shape['from']>>): Shape => ({
   name, positions: Float32Array.from([0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h].map((v, i) => v + [x, y, z][i % 3]!)),
@@ -32,5 +32,19 @@ describe('the parts of a file', () => {
     const [p] = partsOfShapes([box('board', [0, 0, 0], [4, 30, 40])], 2, false);
     expect(sizeOf(p!.part.positions)[2]).toBeCloseTo(8, 3);
     expect(sizeOf(turnedTo(p!.stood!, p!.part.indices as Uint32Array, false)).map(Math.round)).toEqual([8, 60, 80]);
+  });
+  it('prints one part another way than the rest', () => {
+    const part = { ...partsOfShapes([box('part', [0, 0, 0], [9, 9, 9])], 1, true)[0]!.part, hidden: Uint8Array.from({ length: 12 }, (_, t) => (t < 2 ? 1 : 0)), own: { wall_loops: '3', sparse_infill_density: '20' } }, here = new Map([[0, '4']]), none = new Map([[1, '8']]);
+    expect(howOf(part, undefined, undefined, false)).toEqual(part);
+    expect(howOf(part, { walls: 5, smooth: true }, undefined, false).own).toEqual({ wall_loops: '5', sparse_infill_density: '20', ironing_type: 'top' });
+    expect([...howOf(part, { seam: true }, undefined, false).marks!]).toEqual([['paint_seam', new Map([[0, '4'], [1, '4']])]]);
+    // No support for all, or for this part: only where it was painted.
+    expect(howOf(part, undefined, undefined, true).support).toBe(false);
+    expect(howOf(part, { support: 'none' }, none, false)).toMatchObject({ support: false });
+    expect(howOf(part, { support: 'none' }, none, false).marks).toBeUndefined();
+    const some = howOf(part, { support: 'none' }, here, true);
+    expect(some.support).toBeUndefined();
+    expect([...some.marks!.get('paint_supports')!.values()]).toEqual(['4', ...Array.from({ length: 11 }, () => '8')]);
+    expect(howOf(part, undefined, none, false).marks!.get('paint_supports')).toEqual(none);
   });
 });

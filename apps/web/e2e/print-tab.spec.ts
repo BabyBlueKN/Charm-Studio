@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
+import { toEdit, toSplit } from './places';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { support?: string }>; printing: Record<string, { strategy?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 test.use({ actionTimeout: 30_000 });
@@ -106,7 +107,7 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   const now = await page.evaluate(() => { const p = (window as unknown as W).__charmStudio.docStore.project; return { support: p.rootIds.map((i) => p.nodes[i]!.support), strategy: p.printing.optimisation!.strategy }; });
   expect(now).toEqual({ support: ['normal', 'normal'], strategy: 'max-speed' });
   const tab = await file(page, 'print-save');
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await id(page, 'export-menu').click();
   await id(page, 'export-bambu').click();
   const old = await file(page, 'export-3mf');
@@ -149,7 +150,7 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   const bare = await file(page, 'print-save');
   expect(timeless(bare.bytes).equals(timeless(turns.bytes))).toBe(false);
 
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await side(page, 'save', 'model-filaments');
   await expect(id(page, 'project-colours')).toHaveValue('painted');
   await expect(id(page, 'project-purge')).toHaveValue('normal');

@@ -32,6 +32,7 @@ import { designSubject } from '../printing/ownPrint';
 import { PrintOrder } from './PrintOrder';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
+import { EDITOR_NAME } from '../state/uiMode';
 
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
 
@@ -244,8 +245,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                   <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStep(false)} data-testid="simple-step">Save STEP</button>
                 </div>
                 <div className="more-row">
-                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the 3D Editor tab. Your design stays the same.</span></span>
-                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Open 3D Editor</button>
+                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the tab {EDITOR_NAME}. Your design stays the same.</span></span>
+                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Open {EDITOR_NAME}</button>
                 </div>
               </details>
             )}
@@ -268,7 +269,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               {chosen.length > 0 && (
                 <p className="hint" data-testid="export-hidden-values">
                   {shapesOnly ? `Not in this file: your ${list(chosen)}.` : `Also in this file: ${list(chosen)}.`}{' '}
-                  <button type="button" className="link-btn" onClick={allTools}>Open 3D Editor</button>
+                  <button type="button" className="link-btn" onClick={allTools}>Open {EDITOR_NAME}</button>
                 </p>
               )}
             </section>

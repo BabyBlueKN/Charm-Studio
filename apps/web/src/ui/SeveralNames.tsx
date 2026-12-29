@@ -103,7 +103,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
         const arts = round.wanted.map((w) => ({ detail: drawn.current.get(w.key)!.regions, silhouette: drawn.current.get(w.key)!.regions }));
         const size = round.settings.backing.shape === 'auto' ? null : await kernel.sharedShapeSize(arts, round.settings);
         const s = size ? { ...round.settings, backing: { ...round.settings.backing, sizing: 'manual' as const, ...size } } : round.settings;
-        const outlines = await Promise.all(arts.map((a) => kernel.cookiePreview({ kind: 'stamp', artwork: { ...a, source: null, text: null }, settings: s } as unknown as StampNode, defaultCutterSettings().clearanceMm).then((r) => r.outline)));
+        const outlines = await Promise.all(arts.map((a) => kernel.cookiePreview({ kind: 'stamp', artwork: { ...a, source: null, text: null }, settings: s } as unknown as StampNode, defaultCutterSettings()).then((r) => r.outline)));
         if (live) setReady({ of: round, size, outlines });
       } catch (e) {
         if (live) setSizeError({ of: round, why: errorText(e) });

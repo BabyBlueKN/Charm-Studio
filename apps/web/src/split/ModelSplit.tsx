@@ -3,7 +3,7 @@ import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { ArrowLeft, Bandage, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, ScanEye, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { Bandage, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, ScanEye, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { PartsView, type LaidOut, type PartItem, type PlannedCut } from '@charm-studio/render';
@@ -11,11 +11,12 @@ import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
-import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
+import { firstStep, goToStep, useSide, type SideStep } from './side';
+import { JoinWait, PaintWait, TileHead } from './TilePanel';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, leaveModel, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
 } from './model';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
@@ -47,7 +48,7 @@ import { useSculptView } from './SculptPanel';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
 import { useTouchView } from './TouchPanel';
 import { useAsPrinted } from './asPrinted';
-import { closePaint, paintHover, paintSpot, paintStroke, showOriginal, useByHand } from './byHand';
+import { paintHover, paintSpot, paintStroke, showOriginal, useByHand } from './byHand';
 import { useHoldAsk, useInks } from './inkChoice';
 import { PaintPanel, usePaintView } from './PaintPanel';
 import { freeHover, freeSpot, useFree } from './free';
@@ -75,8 +76,9 @@ export function ModelSplit() {
   const corner = useWorkspace((s) => s.cubeCorner);
   const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
   const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse')), painting = useInks((i) => i.panel);
-  // Another model starts at the first step.
-  useEffect(() => { if (opening) goToStep('ready'); }, [opening]);
+  useEffect(() => { if (opening) firstStep(); }, [opening]);
+  // In the tile Split its tools are in the panel, with a line on each; in the others they stand beside the model.
+  const splitting = useSide((s) => s.step === 'cut') && !painting;
   // A splitting tool belongs to the step Cut: the panel is there when it comes back.
   useEffect(() => { if (tool) goToStep('cut'); }, [tool]);
   return (
@@ -87,31 +89,28 @@ export function ModelSplit() {
         <Busy />
         {!opening && <div className="model-foot">{!tool && <ViewBar />}<ModelSixViews /></div>}
         {!opening && <ModelCube />}
-        {tool ? <ToolOver /> : !opening && <SplitToolRail most={most} />}
+        {tool ? <ToolOver /> : !opening && !splitting && <SplitToolRail most={most} />}
       </div>
-      <aside className="model-side inspector" aria-label="Cut and parts" hidden={!!tool}>
-        <div className="side-top">
-          <button type="button" className="icon-btn place-back" onClick={leaveModel} title="Back to the start" aria-label="Back" data-testid="model-back"><ArrowLeft aria-hidden /></button>
-          {!opening && <Steps />}
-        </div>
+      <aside className="model-side inspector" aria-label="Tools" hidden={!!tool}>
+        <TileHead />
         {!opening && (
           <>
-            <PartsList />
-            <CheckSummary />
             <div className="side-scroll">
               <Problem />
               <StillOurs disabled={false} />
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready"><ReadySection /><SizeSection /></Step>
-              <Step of="cut"><CleanColoursBox /><AutoSection most={most} setMost={setMost} /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
-              <Step of="join"><JointsSection /></Step>
+              <Step of="cut">{splitting && !tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="paint"><PaintWait /></Step>
+              <Step of="join"><JoinWait /><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
               </div>
             </div>
           </>
         )}
       </aside>
+      {!opening && <aside className="model-side parts-side" aria-label="Parts" hidden={!!tool}><PartsList /><CheckSummary /></aside>}
       {tool && <ToolPanel />}
     </section>
   );
@@ -122,31 +121,6 @@ function Step({ of, children }: { of: SideStep; children: ReactNode }) {
   const on = useSide((s) => s.step === of), box = useRef<HTMLDivElement>(null);
   useEffect(() => { if (on) box.current?.parentElement?.scrollTo?.(0, 0); }, [on]);
   return <div className="side-step" id={`side-${of}`} role="tabpanel" aria-labelledby={`side-tab-${of}`} hidden={!on} ref={box}>{children}</div>;
-}
-
-function Steps() {
-  const step = useSide((s) => s.step), row = useRef<HTMLDivElement>(null);
-  const cutting = useModel((s) => !!(s.plane || s.dots || s.dividing || s.choosing || s.mend || s.plan || s.drawing)), readying = useModel((s) => !!(s.base || s.spots)), joint = useModel((s) => s.pegPick), badJoin = useModel((s) => !!s.pegProblem), badWay = useModel((s) => !!s.wayProblem), wrong = { join: badJoin, save: badWay };
-  // What is started or clicked in the view brings its own step.
-  useEffect(() => { if (cutting) goToStep('cut'); }, [cutting]);
-  useEffect(() => { if (readying) goToStep('ready'); }, [readying]);
-  useEffect(() => { if (joint) goToStep('join'); }, [joint]);
-  return (
-    <div className="side-steps" role="tablist" aria-label="Steps" ref={row} onKeyDown={(e) => {
-      const at = SIDE_STEPS.findIndex((s) => s.id === step), n = SIDE_STEPS.length, to = { ArrowRight: (at + 1) % n, ArrowLeft: (at + n - 1) % n, Home: 0, End: n - 1 }[e.key];
-      if (to === undefined) return;
-      e.preventDefault();
-      closePaint();
-      goToStep(SIDE_STEPS[to]!.id);
-      row.current?.querySelectorAll('button')[to]?.focus();
-    }}>
-      {SIDE_STEPS.map((s) => (
-        <button key={s.id} type="button" role="tab" id={`side-tab-${s.id}`} aria-selected={step === s.id} aria-controls={`side-${s.id}`} tabIndex={step === s.id ? 0 : -1} data-testid={`side-${s.id}`} onClick={() => { closePaint(); goToStep(s.id); }}>
-          {s.name}{(s.id === 'join' || s.id === 'save') && wrong[s.id] && <TriangleAlert aria-label="Something to look at" />}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ the 3D view */
@@ -412,7 +386,7 @@ function Problem() {
         <div className="model-warning" role="alert" data-testid="model-faults">
           <TriangleAlert aria-hidden />
           <div>
-            <strong>This model can’t be cut yet.</strong> {health.issues.map((i) => FAULTS[i.kind]).join(' ')} {look && !look.mendable ? 'It could not be repaired here either: repair it in another program and open it again.' : look ? '“Do it all for me” below repairs it.' : 'Looking whether it can be repaired here…'} Your file was not changed.
+            <strong>This model can’t be cut yet.</strong> {health.issues.map((i) => FAULTS[i.kind]).join(' ')} {look && !look.mendable ? 'It could not be repaired here either: repair it in another program and open it again.' : look ? '“Do it all for me” in Prepare repairs it.' : 'Looking whether it can be repaired here…'} Your file was not changed.
           </div>
         </div>
       )}

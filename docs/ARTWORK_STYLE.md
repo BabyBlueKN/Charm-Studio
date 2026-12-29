@@ -1,6 +1,6 @@
 # Charm artwork house style (redraws)
 
-Every "Redraw with ChatGPT" request follows these rules. The server reads this file on each redraw, so an edit applies to the next redraw with no rebuild. Write one rule per bullet under **Rules**; only that list is sent to the image model.
+Every redraw of a photo, by ChatGPT or by Claude, follows these rules. The server reads this file on each redraw, so an edit applies to the next redraw with no rebuild. Write one rule per bullet under **Rules**; only that list is sent to the helper that draws.
 
 The printable minimums are not written here. They come from `@charm-studio/defaults` (`contourDefaults.minFeatureWidthMm`, `contourDefaults.minGapMm`) and the chosen size, so they always match the cutter and stamp standard. After every redraw, the picture import measures the result against the same minimums before anything is built.
 
