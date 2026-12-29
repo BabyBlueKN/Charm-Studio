@@ -47,3 +47,7 @@ The light theme stays as it is.
 4. Print as the last tile of the 3D Editor and of the Cookie Cutter, with parts of other open designs on a plate.
 5. The Cookie Cutter in the same screen: its steps move as they are, its manufacturing defaults and its tests do not change. Last, because most of what works well today is there. Then the tabs go.
 6. A short clip of our own for each tool (W-77).
+
+## Generate (owner, 2026-12-28)
+
+The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same workspace, beside opening a file and starting a cookie cutter. It asks for pictures, size and wishes; the finished model opens in the same 3D view with Prepare, Edit, Split, Paint, Join and Print. This replaces the tab of its own that `MODEL_GENERATOR.md` planned. It is built after the tabs are joined and after the accuracy work on splitting.
