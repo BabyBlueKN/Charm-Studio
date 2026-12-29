@@ -16,7 +16,7 @@ const stl = { name: 'Corner.stl', mimeType: 'model/stl', buffer: Buffer.from(STL
 test('there is one tab, and what was stored as "splitter" opens in it at a tile for models', async ({ page }) => {
   await stored(page, { 'charm-studio:mode': 'splitter' });
   await page.goto('/');
-  await expect(page.locator('.app-tab')).toHaveText(['Cookie Cutter', EDITOR_NAME, 'Print', 'Inventory']);
+  await expect(page.locator('.app-tab')).toHaveText(['Cookie Cutter', EDITOR_NAME, 'Inventory']);
   await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
   await expect(id(page, 'split-start')).toBeVisible();
   await expect(id(page, 'tile-edit')).toHaveAttribute('aria-selected', 'false');
@@ -26,7 +26,8 @@ test('Print that was opened from the 3D Splitter leads back to a tile for models
   await stored(page, { 'charm-studio:mode': 'print', 'charm-studio:print-from': 'splitter' });
   await page.goto('/');
   await expect(id(page, 'print-nothing')).toBeVisible();
-  await id(page, 'tab-editor').click();
+  await open(page, 'print');
+  await tile(page, 'split');
   await expect(id(page, 'split-start')).toBeVisible();
 });
 

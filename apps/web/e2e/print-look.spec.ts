@@ -7,6 +7,7 @@ import { sampleCode } from '../src/printing/layersSample';
 import { madeCode, type Body } from '../src/printing/madeCode';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
+import { toPrint } from './places';
 
 type W = { __charmStudio: { layers?: { ringAt(): { x: number; y: number; far: number } | null }; docStore: { project: { rootIds: string[]; nodes: Record<string, { brim?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 test.use({ actionTimeout: 30_000, storageState: { cookies: [], origins: [] } });
@@ -35,7 +36,7 @@ async function column(page: Page) {
     commands.addPrimitive!(docStore, 'box', { params: { width: 8, depth: 8, height: 80 } });
     await kernel.whenIdle();
   });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
 }
 async function layers(page: Page) {
@@ -139,7 +140,7 @@ test('a split figure: support that was switched off, and each part on a plate of
   h.code = madeCode({ layers: 120, flush: 200, at: (z) => [rect(60, 60, 80, 80, { id: 1001, tool: 0 }), rect(100, 60, 120, 80, { id: 11, tool: 1 }), ...(z > 5 && z < 8 ? [rect(180, 180, 190, 190, { id: 1001, tool: 1 })] : [])] });
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
   await id(page, 'print-support').selectOption('none');
@@ -227,7 +228,7 @@ test('Save for two printers looks at the plates of both, and holds both files', 
   page.on('download', (d) => got.push(d.suggestedFilename()));
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'two-on')).toBeEnabled({ timeout: 90_000 });
   await id(page, 'two-on').check();

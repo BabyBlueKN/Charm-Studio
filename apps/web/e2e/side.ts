@@ -11,6 +11,13 @@ export async function side(page: Page, step: 'ready' | 'cut' | 'join' | 'save', 
   const tab = page.getByTestId(`tile-${{ ready: 'prepare', cut: 'split', join: 'join', save: 'print' }[step]}`), top = card ? page.getByTestId(`section-${card}`) : null;
   await tab.waitFor({ timeout: 60_000 });
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
+  // Print has two halves: the page with the plates, and the parts, whose cards are meant here.
+  const parts = page.getByTestId('print-half-parts');
+  if (step === 'save') {
+    await parts.waitFor({ timeout: 30_000 });
+    if ((await parts.getAttribute('aria-checked')) !== 'true') await parts.click();
+    await model.waitFor({ timeout: 30_000 });
+  }
   // On a slow computer the step shows seconds after the click, its cards with it; some cards a moment later.
   await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 30_000 });
   if (top) await top.waitFor({ timeout: 2000 }).catch(() => undefined);

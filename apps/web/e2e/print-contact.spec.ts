@@ -6,7 +6,7 @@ import { sampleCode } from '../src/printing/layersSample';
 import { slicerSample } from '../src/printing/slicerSample';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
-import { toEdit, toSplit } from './places';
+import { toEdit, toSplit, toPrint } from './places';
 
 test.use({ actionTimeout: 30_000, viewport: { width: 1280, height: 800 } });
 const errors: string[] = [], SHOTS = process.env.PRINT_SHOTS, id = (page: Page, name: string) => page.getByTestId(name);
@@ -45,7 +45,7 @@ async function open(page: Page, rolls: readonly string[]) {
   await id(page, 'model-height').fill('20');
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
 }
@@ -124,7 +124,7 @@ test('sliced figures go when the contact is switched on or off, layers that foll
   await gone.getByTestId('stock-open').click();
   await gone.getByTestId('stock-remove').click();
   await expect(id(page, 'stock-row')).toHaveCount(1);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(pick).toHaveCount(0);
   const { all } = await saved(page);
   expect(all['filament_type']).toEqual(['PLA']);
@@ -151,7 +151,7 @@ for (const apart of [false, true]) test(`an opened file that rinses a mix of mat
   await id(page, 'open-with-settings').check();
   await id(page, 'open-shapes').click();
   await expect(id(page, 'open-with-settings')).toHaveCount(0, { timeout: 60_000 });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   const rinse = id(page, 'set-flush_into_infill-value'), note = id(page, 'set-flush_into_infill-note'), kept = id(page, 'rinse-kept');
   await expect(kept).toBeVisible({ timeout: 60_000 });
   const asOpened = async () => { if (apart) { await expect(note).toHaveText('Different for each part'); expect(await rinse.evaluate((e: HTMLInputElement) => e.indeterminate)).toBe(true); } else await expect(rinse).toBeChecked(); };

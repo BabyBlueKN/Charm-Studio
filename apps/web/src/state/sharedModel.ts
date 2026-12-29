@@ -24,7 +24,7 @@ import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
 import { stepsAhead, backTo } from './stepsAhead';
 import { onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, tabOfProject, useTabs } from './tabs';
-import { useUiMode } from './uiMode';
+import { placeNow, useUiMode } from './uiMode';
 import { withDetails } from './wording';
 
 /** What is shared, said while it takes a moment; and the question when a split would be lost. `cut`: the model has steps; else only its size was changed. */
@@ -180,7 +180,7 @@ async function inWorker<T>(job: (api: Comlink.Remote<SharedApi>) => Promise<T>):
     worker.terminate();
   }
 }
-const inTab = (tab: 'editor' | 'splitter'): boolean => useUiMode.getState().tab === tab;
+const inTab = (tab: 'editor' | 'splitter'): boolean => placeNow() === tab;
 const notBusy = (tab: 'editor' | 'splitter'): Promise<boolean> => new Promise((done) => {
   const look = (): boolean => {
     const s = useModel.getState(), gone = s.phase === 'none' || !inTab(tab);

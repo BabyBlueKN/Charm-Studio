@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
-import { toEdit, toSplit } from './places';
+import { toEdit, toSplit, toPrint } from './places';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { support?: string }>; printing: Record<string, { strategy?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 test.use({ actionTimeout: 30_000 });
@@ -63,12 +63,12 @@ test.describe('for someone new', () => {
     test.setTimeout(300_000);
     await mine(page);
     await page.goto('/');
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     await expect(id(page, 'print-nothing')).toContainText('Make something in Cookie Cutter first');
     await id(page, 'print-nothing').getByRole('button').click();
     await expect(id(page, 'tab-cookie')).toHaveAttribute('aria-selected', 'true');
     await run(page, 'cross');
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     // The printer that new designs get, over the plate; to change it is the last of the settings, by scrolling.
     await expect(page.locator('.print-from')).toContainText(/Bambu Lab A1, /);
     await expect(id(page, 'print-printer')).toHaveValue('N2S');
@@ -94,7 +94,7 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   await page.goto('/');
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await run(page, 'boxes');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-nozzle').selectOption('0.4');
   await expect(page.locator('.print-from')).toContainText('Bambu Lab A1, 0.4 mm');
   await id(page, 'print-quality-max-speed').click();
@@ -123,7 +123,7 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   await mine(page);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   // Without a printer that comes first.
   await expect(id(page, 'print-said')).toHaveText('Choose your printer first.');
   await expect(id(page, 'print-save')).toBeDisabled();
@@ -172,7 +172,7 @@ for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in smal
   await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
   await id(page, 'print-order-layers').click();
@@ -198,10 +198,11 @@ test('the choices can be made with the keyboard alone, and a phone has no Print 
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await run(page, 'boxes');
   await id(page, 'tab-editor').focus();
-  // The last one is the Inventory, and Print is before it.
   await page.keyboard.press('End');
   await expect(id(page, 'inventory')).toBeVisible();
   await page.keyboard.press('ArrowLeft');
+  await id(page, 'tile-edit').focus();
+  await page.keyboard.press('End');
   await expect(id(page, 'print-tab')).toBeVisible();
   await id(page, 'print-quality').locator('[aria-checked=true]').focus();
   // The last one is chosen; the next is the first.
@@ -213,6 +214,6 @@ test('the choices can be made with the keyboard alone, and a phone has no Print 
   await expect(id(page, 'print-quality-max-speed')).toHaveAttribute('aria-checked', 'false');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(id(page, 'tab-print')).toHaveCount(0);
+  await expect(id(page, 'print-tab')).toHaveCount(0);
   await expect(id(page, 'print-tab')).toHaveCount(0);
 });

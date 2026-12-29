@@ -4,7 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
-import { toSplit } from './places';
+import { toSplit, toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const SHOTS = process.env.PRINT_SHOTS;
@@ -85,7 +85,7 @@ const COST = / g support(, .*)?, \d+ mm high$/;
 const known = (page: Page) => expect(id(page, 'print-ways-note')).toHaveText(COST, { timeout: 200_000 });
 /** The explanations, behind the question mark. */
 const help = async (page: Page): Promise<string> => { await id(page, 'print-ways-help').click(); const text = await id(page, 'help-text').innerText(); await page.keyboard.press('Escape'); await expect(id(page, 'help-text')).toHaveCount(0); return text; };
-const toPrint = async (page: Page) => { await id(page, 'tab-print').click(); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
+const toPrint = async (page: Page) => { await toPrint(page); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
 
 test('nothing changes before a choice; then all parts, one by hand, undo, keep and reopen', async ({ page }) => {
   test.setTimeout(600_000);
@@ -155,7 +155,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
   // The printer is remembered.
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await laid(page);
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
   await expect(id(page, 'print-by-hand')).toContainText('Part 1 lies as chosen under “For one part only”.');
@@ -251,7 +251,7 @@ test('a cookie set is not asked how its parts lie: the standard says it', async 
     commands.addCookieSet!(docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await kernel.whenIdle();
   });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-tab')).toBeVisible();
   await expect(id(page, 'print-quality')).toBeVisible();
   await expect(id(page, 'print-ways')).toHaveCount(0);

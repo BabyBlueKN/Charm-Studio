@@ -4,13 +4,13 @@ import * as A from '../state/actions';
 import { docStore } from '../state/app';
 import { closePages } from '../state/pages';
 import { enterWorkspace, goToPlace, ownTab } from '../state/tabs';
-import { useUiMode } from '../state/uiMode';
+import { placeNow } from '../state/uiMode';
 import { useCutTool } from '../split/cutTool';
 import { openModelFile } from '../split/model';
 
 /** A place for a 3D model that is about to be opened: what is on screen stays in its tab, and nothing is handed over. */
 export function roomForModel(): void {
-  if (useUiMode.getState().tab === 'splitter') return;
+  if (placeNow() === 'splitter') return goToPlace('splitter');
   closePages();
   goToPlace('splitter');
   (docStore.project.rootIds.length ? ownTab : enterWorkspace)('splitter');

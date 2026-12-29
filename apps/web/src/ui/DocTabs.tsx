@@ -6,12 +6,14 @@ import { useApp } from '../state/app';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { isModel, tabOfModel, useShared } from '../state/sharedModel';
-import { closeTab, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
+import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { bringModel, goToTab, showOpenModel } from './AppTabs';
 import { EditView } from './EditorBar';
 import { showMenu } from './ContextMenu';
+import { PrintHalves } from './PrintPlace';
+import { modelToPrint } from './TileRail';
 
 export function DocTabs() {
   const space = useWorkspaceId(), place = useAppTab(), simple = useSimple();
@@ -28,14 +30,18 @@ export function DocTabs() {
   const host = useRef<HTMLUListElement>(null);
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 
+  /** On the Print page another design is printed, and it stays the Print page. */
+  const printing = place === 'print';
   const show = (key: number) => {
     if (key === active) leaveDrawing();
     closePages();
     if (space !== 'cookie') leaveModel();
     // A tab is a design, so its place in this workspace makes way for it.
-    goToTab(space);
+    if (!printing) goToTab(space);
+    // The page then is about the design, as it is in the tile Edit.
+    else if (space === 'splitter') { goToPlace('editor'); goToPlace('print'); }
     // A 3D model that was only in Edit so far comes to the tile that is open.
-    void showTab(key).then(() => { if (space === 'splitter' && useTabs.getState().active === key && isModel()) bringModel('splitter', null); });
+    void showTab(key).then(() => { if (space === 'splitter' && !printing && useTabs.getState().active === key && isModel()) void bringModel('splitter', null); });
   };
   /** Both go, or the other one would come up in its place. */
   const closeModelToo = () => {
@@ -89,7 +95,7 @@ export function DocTabs() {
                   }} />
               ) : (
                 <button type="button" className="doc-name" aria-current={on ? 'page' : undefined} title={on ? `${labelOf(t)}: double-click to change the name` : labelOf(t)} data-testid="doc-name"
-                  onClick={() => { if (!on || place !== space) show(t.key); else { leaveDrawing(); closePages(); } }} onDoubleClick={() => rename(t.key)}
+                  onClick={() => { if (!on || (place !== space && !printing)) show(t.key); else { leaveDrawing(); closePages(); } }} onDoubleClick={() => rename(t.key)}
                   onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); e.stopPropagation(); rename(t.key); } }}>
                   {labelOf(t)}
                 </button>
@@ -102,13 +108,14 @@ export function DocTabs() {
         })}
         {model && (
           <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModelToo(); } }}>
-            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={showOpenModel}>{modelName}</button>
+            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { if (!printing) void showOpenModel(); else if (!modelOn) modelToPrint(); }}>{modelName}</button>
             <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModelToo}><X aria-hidden /></button>
           </li>
         )}
       </ul>
-      <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { if (!inEditor(space)) goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
+      <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { if (!inEditor(space) || printing) goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
       {place === 'editor' && <EditView />}
+      <PrintHalves />
     </nav>
   );
 }

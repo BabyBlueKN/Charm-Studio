@@ -142,3 +142,23 @@ it('cuts that were given up do not come back with a later Redo', async () => {
   await redo(w);
   expect(parts(w)).toEqual(other);
 });
+
+it('on the Print page Undo and Redo are those of the tile it was opened from, also when the step was made in the other one', async () => {
+  const w = await start(), whole = parts(w);
+  await go(w, 'editor');
+  const project = w.app.docStore.project.id;
+  box(w, 100);
+  await go(w, 'splitter');
+  const both = parts(w);
+  expect(shapes(w, project)).toBe(2);
+  await cut(w, 0.4);
+  w.bar.goToTab('print');
+  await rest(w);
+  await undo(w);
+  expect(parts(w)).toEqual(both);
+  await undo(w);
+  expect([parts(w), shapes(w, project)]).toEqual([whole, 1]);
+  await redo(w);
+  expect([parts(w), shapes(w, project)]).toEqual([both, 2]);
+  expect(w.ui.useUiMode.getState()).toMatchObject({ tab: 'print', from: 'splitter' });
+});

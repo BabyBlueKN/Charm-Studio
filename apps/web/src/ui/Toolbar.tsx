@@ -9,7 +9,6 @@ import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
 import { openPage, usePage } from '../state/pages';
-import { modelInView, redoModel, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
 import { inEditor, isBeside, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
@@ -56,8 +55,8 @@ export function ThemeSwitch() {
 }
 
 export function Toolbar() {
-  const tab = useAppTab();
-  return isBeside(tab) ? <PrintToolbar /> : inEditor(tab) || tab === 'sketch' ? <EditorBar /> : <SimpleToolbar />;
+  const tab = useAppTab(), space = useWorkspaceId();
+  return tab === 'print' && inEditor(space) ? <EditorBar /> : isBeside(tab) ? <PrintToolbar /> : inEditor(tab) || tab === 'sketch' ? <EditorBar /> : <SimpleToolbar />;
 }
 
 /**
@@ -120,20 +119,19 @@ function SimpleToolbar() {
   );
 }
 
-/** The bar over the Print page and the Inventory: their one main button is on the page. Undo and Redo are of what is being printed. */
+/** The bar over the Print page of the Cookie Cutter and the Inventory: their one main button is on the page. Undo and Redo are of what is being printed. */
 function PrintToolbar() {
   const print = useAppTab() === 'print';
   const { tip } = useKeyLabels();
-  const inView = useModel(modelInView), model = useWorkspaceId() === 'splitter' && inView, idle = useModel((s) => !s.busy);
-  const back = useModel((s) => !!s.plan?.back?.length || s.past.length > 0), forth = useModel((s) => !!s.plan?.forth?.length || s.future.length > 0), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
+  const canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
   const [ref, step] = useFit<HTMLElement>(6, 'print');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
       <AppTabs />
       {print && <div className="tb-group">
-        <Btn title={tip('Undo the last change', 'undo')} onClick={model ? undoModel : A.undo} disabled={model ? !back || !idle : !canUndo} testId="undo"><Undo2 /></Btn>
-        <Btn title={tip('Redo it', 'redo')} onClick={model ? redoModel : A.redo} disabled={model ? !forth || !idle : !canRedo} testId="redo"><Redo2 /></Btn>
+        <Btn title={tip('Undo the last change', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
+        <Btn title={tip('Redo it', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
       </div>}
       <div className="tb-spacer" />
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>

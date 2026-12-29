@@ -1,4 +1,4 @@
-/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
+/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), and the Inventory (W-71). Print is in both of them (`PrintPlace`). */
 import { useLayoutEffect, useRef } from 'react';
 import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
@@ -8,21 +8,21 @@ import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { isModel, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
 import { modelInView, showModel, viewOfModel } from '../split/model';
-import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, sameTab, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
 const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
 
 /** The model as it is on both sides now, with what is chosen and hidden: to the tile Edit, or from the design on screen to the others. */
-export function bringModel(to: 'editor' | 'splitter', seen: CameraView | null): void {
+export function bringModel(to: 'editor' | 'splitter', seen: CameraView | null): Promise<void> {
   const then = to === 'editor' ? chosenToEdit : chosenFromEdit();
-  void (to === 'editor' ? toEditor : toSplitter)(seen).then(() => { if (useUiMode.getState().tab === to) then(); });
+  return (to === 'editor' ? toEditor : toSplitter)(seen).then(() => { if (useUiMode.getState().tab === to) then(); });
 }
 /**
  * The 3D model that is open, from a list or a tile. It and its design of the tile Edit are one thing to the person, so what shows is what was
  * done last in either: in Edit the design, in the other tiles the model, with the question when a split would have to be made again.
  */
-export function showOpenModel(): void {
+export async function showOpenModel(): Promise<void> {
   const { tab } = useUiMode.getState(), pair = tabOfModel();
   if (pair === null || (tab === 'splitter' && modelInView())) {
     closePages();
@@ -32,11 +32,10 @@ export function showOpenModel(): void {
   leaveDrawing();
   closePages();
   if (tab === 'editor') return bringModel('editor', null);
-  void showTab(pair).then(() => {
-    if (useTabs.getState().active !== pair) return;
-    goToPlace('splitter');
-    if (isModel()) bringModel('splitter', null);
-  });
+  await showTab(pair);
+  if (useTabs.getState().active !== pair) return;
+  goToPlace('splitter');
+  if (isModel()) await bringModel('splitter', null);
 }
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {
@@ -56,20 +55,23 @@ export function goToTab(tab: AppTab): void {
   const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
   const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
   goToPlace(tab);
-  if (along) bringModel('editor', seen);
-  else if (bring) bringModel('splitter', seen);
+  if (along) void bringModel('editor', seen);
+  else if (bring) void bringModel('splitter', seen);
   // A design of exact shapes is in all tiles of the 3D Editor alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
   else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
 }
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */
 let keepFocus = false;
-const TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), PRINT_TAB, INVENTORY_TAB];
-/** The tab 3D Editor leads back to the tile that was open. */
-const press = (id: (typeof TABS)[number]['id']): void => goToTab(id === 'editor' ? editorPlace() : id);
+const TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), INVENTORY_TAB];
+/** The tab 3D Editor leads back to the tile that was open, and from the inventory both lead back to their Print when that was open. */
+function press(id: (typeof TABS)[number]['id']): void {
+  const { tab, from, printing } = useUiMode.getState();
+  goToTab(tab === 'inventory' && printing && sameTab(id, from) ? 'print' : id === 'editor' ? editorPlace() : id);
+}
 
 export function AppTabs() {
-  const place = useAppTab(), workspace = useWorkspaceId(), space = isBeside(place) ? place : inEditor(workspace) ? 'editor' : workspace;
+  const place = useAppTab(), workspace = useWorkspaceId(), space = place === 'inventory' ? place : inEditor(workspace) ? 'editor' : workspace;
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (keepFocus) host.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
@@ -88,7 +90,7 @@ export function AppTabs() {
         press(TABS[to]!.id);
       }}>
       {TABS.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; if (!isBeside(place) || t.id !== space) press(t.id); }}>
+        <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; if (t.id !== space || (t.id === 'editor' ? place !== 'print' : t.id === 'cookie')) press(t.id); }}>
           {t.label}
         </button>
       ))}

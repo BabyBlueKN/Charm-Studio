@@ -11,7 +11,7 @@ import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
 import { cutsWait } from '../state/sharedModel';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, dropAt, hollowed, modelInView, saveParts, useModel } from '../split/model';
-import { useAppTab } from '../state/uiMode';
+import { useAppTab, useWorkspaceId } from '../state/uiMode';
 import { useHasStamp } from '../state/shownView';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
@@ -24,8 +24,8 @@ import { useOpenProject } from './Welcome';
 
 /** A 3D model is on screen, not a design. */
 function useModelShown(): boolean {
-  const inView = useModel(modelInView), tab = useAppTab();
-  return inView && tab === 'splitter';
+  const inView = useModel(modelInView), side = useWorkspaceId() === 'splitter';
+  return inView && side;
 }
 
 /** What can be done with the steps, and in which words. */
@@ -45,16 +45,16 @@ function useSteps() {
 
 /** Everything that leaves the app as a file, of the parts of a model or of a design. */
 function useExports(): () => MenuEntries {
-  const model = useModelShown(), has = useApp((s) => s.selection.length > 0), empty = useApp((s) => s.project.rootIds.length === 0);
+  const model = useModelShown(), printing = useAppTab() === 'print', has = useApp((s) => s.selection.length > 0), empty = useApp((s) => s.project.rootIds.length === 0);
   const idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   if (model) return () => [
     { label: several ? 'Save the parts' : 'Save the model', hint: several ? 'One STL file for each part, in a ZIP' : 'One STL file', icon: Download, testId: 'save-parts', why: !idle ? 'Wait until it is ready' : !changed && 'Nothing is changed yet: it is still the file you opened', run: () => void saveParts() },
-    { label: 'Print page', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
+    !printing && { label: 'Print', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
   ];
   const none = empty && 'There is nothing here yet', why = none || (!has && 'Click a part first');
   return () => [
     { heading: 'For printing' },
-    { label: 'Print page', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
+    !printing && { label: 'Print', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
     { label: 'Bambu Studio project…', hint: 'Parts placed on plates, ready to slice there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
     { label: 'Printer, filaments and plates…', hint: 'What it is printed with', icon: Printer, testId: 'open-printing', run: () => openPage('printing') },
     'separator',

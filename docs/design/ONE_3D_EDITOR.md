@@ -58,7 +58,7 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 
 - **The name** is `EDITOR_NAME` in `apps/web/src/state/uiMode.ts`, and nowhere else.
 - **Two places inside, one tab outside.** `editor` (the tile Edit) and `splitter` (the other tiles) stay the two internal places, with the names people have stored (`charm-studio:mode`, `print-from`, the row of open designs). So everything stored opens where it belongs, and `sharedModel.ts` goes on carrying the model between them. `charm-studio:editor-place` remembers which of the two was last.
-- **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, shows what the old step Print had; the tab Print is still there.
+- **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, showed what the old step Print had until step 4 below.
 - **A model opens at Prepare**: its size is asked there and faults are found there, and a cut on a faulty model does not hold. The four cutting tools also stand beside the model in Prepare, Paint, Join and Print, so that none is further away than before.
 - **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Add, "A 3D file" does that with every file, into the open design.
 - **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
@@ -94,3 +94,20 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 **Redo past a change made in Edit.** Undo past such a change opens an earlier model. The steps that were taken back before it are kept with the state it leaves (`later` in `sharedModel.ts`, `stepsAhead.ts`). Redo opens that state with them, so each cut is one Redo again. When something other than cuts was changed after it, such as filaments, all of it comes back with one Redo. A new step on either side ends it. In Edit, where the cuts are not made, the button says that they come back in the tile Split.
 
 **Known limit.** None of this is kept over a reload, as before.
+
+## Step 4: Print is a tile (2026-12-29)
+
+**The tab Print is gone.** The whole Print page is the last tile of 3D Imagine and the last step of the Cookie Cutter. Nothing in it is rewritten: `ui/PrintPlace.tsx` is only its frame, `print/PrintTab.tsx` the page. The tiles or the steps, and the row of open designs, stay on screen around it.
+
+| Before | Now | Clicks |
+|---|---|---|
+| Tab Print, from a 3D model or a design | Tile Print | 1, as before |
+| Tab Print, from the Cookie Cutter | Step Print, after Save for printing | 1, as before |
+| Tile Print: check the parts, turn them, filaments, magnets, assembly sheet | Tile Print, then Parts at the right of the row of open designs | 2, before 1 |
+| From the inventory back to Print | The tab one came from; it opens at Print when that was open | 1, as before |
+| Another design on the Print page: its tab, its design, the tab Print | Its entry in the row of open designs | 1, before 2 |
+
+- **`print` stays a place of its own inside** (`uiMode.ts`), with the names people have stored, and `from` says whose work it shows. So a window that was closed on Print opens there again. `placeNow()` is the place whose work is on screen; one Undo and the hand-over between the tiles go by it, so both work on the Print page as in the tile it was opened from.
+- **A design of exact shapes prints as it is**, without becoming a 3D model first, as in the tab before. The tile is there with nothing open too: files of the computer are printed from it.
+- **Plates and Parts.** For a 3D model the tile has two halves (`PrintHalves`). Plates is the Print page and opens first. Parts is what the tile held before. They are two because both need the whole window: the plates and the model.
+- **Open:** some choices of Parts are on the Print page as well (how the parts lie, the printer, the filaments). To make them one, the inside of the page has to change; that waits for the work that is going on there. Parts of other open designs on one plate (step 4 of the order of work) is not built either; the page takes files for that today.
