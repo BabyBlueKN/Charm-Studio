@@ -5,9 +5,9 @@ import { sphere } from '../../../packages/mesh/test/shapes';
 type Rgb = readonly [number, number, number];
 /** A round black spot, a white one in it, and orange around them. */
 const spots = (off: (turn: number, up: number) => number): ((turn: number, up: number) => Rgb) => (turn, up) => { const d = off(turn, up); return d < 4 ? [245, 245, 245] : d < 9 ? [15, 15, 18] : [220, 110, 40]; };
-/** A ball of 40 mm, of large triangles, whose colours are only in its picture. `paint`: the colour at a place, by its turn round the ball and its height, both as angles. */
-export function pictureBall(paint?: (turn: number, up: number) => Rgb): Buffer {
-  const W = 1024, H = 512, { positions: p, indices: x } = sphere(20, 24), rows = Buffer.alloc((3 * W + 1) * H), n = x.length, pos = new Float32Array(3 * n), uv = new Float32Array(2 * n);
+/** A ball of 40 mm, of large triangles, whose colours are only in its picture. `paint`: the colour at a place, by its turn round the ball and its height, both as angles. `waves`: how far the surface goes out at a height, mm, on triangles of about 1 mm. */
+export function pictureBall(paint?: (turn: number, up: number) => Rgb, waves?: (highMm: number) => number): Buffer {
+  const W = 1024, H = 512, { positions: p, indices: x } = sphere(20, waves ? 70 : 24), rows = Buffer.alloc((3 * W + 1) * H), n = x.length, pos = new Float32Array(3 * n), uv = new Float32Array(2 * n);
   const off = (a: number, b: number): number => 20 * Math.acos(Math.min(1, Math.cos(b) * Math.cos(a - Math.PI)));
   const colour = paint ?? spots(off);
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) rows.set(colour((2 * Math.PI * (c + 0.5)) / W, Math.PI * ((r + 0.5) / H - 0.5)), r * (3 * W + 1) + 1 + 3 * c);
@@ -19,6 +19,8 @@ export function pictureBall(paint?: (turn: number, up: number) => Rgb): Buffer {
       uv.set([near / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, c / 20))) / Math.PI], 2 * (t + k));
     });
   }
+  // After its colours, so that they lie as on the round one.
+  if (waves) for (let v = 0; v < pos.length; v += 3) { const s = 1 + waves(pos[v + 1]!) / 20; for (let k = 0; k < 3; k++) pos[v + k]! *= s; }
   const chunk = (type: string, data: Uint8Array): Buffer => { const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8); out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE(crc32(body), body.length + 4); return out; };
   const head = Buffer.alloc(13);
   head.writeUInt32BE(W, 0);

@@ -85,6 +85,7 @@ export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING,
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
 export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
+export { type GrooveLineSizes } from './grooveLines';
 export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPicture';
 export { mend, type Mended, type MendSizes } from './mend';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
@@ -99,10 +100,13 @@ export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, l
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
-export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
-export { strokeInside, brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
+export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
+export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';
+export { asFixed, faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
+export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
+export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
-export { plateAt, groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { plateAt, groovesOf, platesOf, shapesOf, heldShare, type Grooves, type PlateSizes, type Plates } from './plates';
 export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { settleSeams, shapeSplit, strayBits, twoTones, type ShapeCut, type ShapeSizes, type ShapeSplit } from './shapeParts';
 export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
