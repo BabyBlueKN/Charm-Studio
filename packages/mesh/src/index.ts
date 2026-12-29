@@ -52,7 +52,7 @@ export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbE
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
-export { edgeLeg, edgeMarks, facing, liesOnEdge, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes } from './snapLine';
+export { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes, liesOnEdge, raggedOf, type SnapAsked } from './snapLine';
 export { closedSeam, hitOn, onSkin as placeOnSkin, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
@@ -99,6 +99,7 @@ export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold,
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes, settleStroke } from './planFix';
+export type { LineBy } from './planFix';
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
@@ -127,4 +128,5 @@ export { textFrame } from './textOnMap';
 export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoWay } from './letGoPiece';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
+export { bendAcross, climbsOver, sideBehind, type Over, type OverSizes } from './goesBehind';
 export { plainSeams, type PlainSizes } from './plainSeams';

@@ -32,6 +32,7 @@ Open http://localhost:5173 (set `CHARM_DEV_PORT` to run a second worktree on ano
 | `npm test` | Unit and geometry tests (Vitest, real OCCT kernel) |
 | `npm run test:e2e` | Playwright end-to-end tests (system Microsoft Edge; `PW_CHANNEL` changes it, `PW_BROWSERS=all` adds Chrome, Firefox and WebKit) |
 | `npm run test:e2e:prod` | Builds, serves the build with the production CSP and runs the release smoke test |
+| `npm run clips` | Records the short clips of the tools in the real app ([TOOL_CLIPS](docs/design/TOOL_CLIPS.md)) |
 | `npm run validate` | Exports fixtures and checks them independently (FreeCAD, trimesh, real Bambu Studio slicing) |
 | `npm run typecheck` | TypeScript, strict |
 | `npm run lint` | ESLint, including the module-boundary rules of `docs/ARCHITECTURE.md` §3 |

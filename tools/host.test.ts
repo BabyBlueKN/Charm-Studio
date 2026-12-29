@@ -23,6 +23,7 @@ beforeAll(async () => {
   writeFileSync(join(root, 'secret.txt'), 'secret');
   writeFileSync(join(dist, 'index.html'), page);
   writeFileSync(join(dist, 'assets', 'k-1.wasm'), Buffer.alloc(4000, 1));
+  writeFileSync(join(dist, 'assets', 'c-1.mp4'), Buffer.from('0123456789'));
   writeFileSync(join(dist, 'assets', 'k-1.js.map'), '{}');
   cpSync(new URL('../apps/web/public/icons', import.meta.url), join(dist, 'icons'), { recursive: true });
   copyFileSync(new URL('../apps/web/public/manifest.webmanifest', import.meta.url), join(dist, 'manifest.webmanifest'));
@@ -50,6 +51,17 @@ describe('the server for the owner\'s own devices', () => {
     expect((await ask('/', { 'If-None-Match': p.headers.etag! })).code).toBe(304);
     const head = await ask('/', {}, 'HEAD');
     expect([head.code, head.body.length]).toEqual([200, 0]);
+  });
+
+  it('gives a clip in the pieces a phone asks for', async () => {
+    const piece = async (range?: string) => { const r = await ask('/assets/c-1.mp4', { 'Accept-Encoding': 'gzip', ...(range && { Range: range }) }); return [r.code, r.headers['content-range'], r.body.toString()]; };
+    expect(await piece()).toEqual([200, undefined, '0123456789']);
+    expect(await piece('bytes=0-1')).toEqual([206, 'bytes 0-1/10', '01']);
+    expect(await piece('bytes=4-')).toEqual([206, 'bytes 4-9/10', '456789']);
+    expect(await piece('bytes=8-99')).toEqual([206, 'bytes 8-9/10', '89']);
+    expect(await piece('bytes=-3')).toEqual([206, 'bytes 7-9/10', '789']);
+    expect(await piece('bytes=10-')).toEqual([416, 'bytes */10', '']);
+    expect((await ask('/assets/c-1.mp4')).headers).toMatchObject({ 'content-type': 'video/mp4', 'accept-ranges': 'bytes', 'content-length': '10' });
   });
 
   it('can be put on a Home Screen: a valid manifest, and its icons in the sizes it says', async () => {
