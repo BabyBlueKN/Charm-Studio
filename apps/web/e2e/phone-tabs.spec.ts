@@ -30,6 +30,7 @@ async function good(page: Page, where: string) {
 }
 /** From the phone page, through its menu. */
 async function start(page: Page, theme: 'light' | 'dark' = 'light') {
+  if (process.env.WIDE) await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: '*{letter-spacing:.055em}' }))));
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   await id(page, 'phone-menu').tap();
@@ -49,6 +50,9 @@ for (const [k, size] of PHONES.entries()) {
     await page.setViewportSize(size);
     await start(page, k ? 'dark' : 'light');
     await good(page, 'start 3d');
+    // It says where a file goes, and nothing of a computer that is not there.
+    await expect(page.locator('.center')).toContainText('It stays on this phone.');
+    await expect(page.locator('.center')).not.toContainText(/this computer|drop it/);
     await id(page, 'generate-open').first().tap();
     await expect(id(page, 'generate-start')).toBeVisible();
     await good(page, 'from pictures');
@@ -74,7 +78,7 @@ for (const [k, size] of PHONES.entries()) {
     expect(props.y).toBeGreaterThanOrEqual(view.y + view.height - 1);
     expect(props.width).toBeCloseTo(size.width, 0);
     // The way back covers nothing, and leads to the phone page.
-    await page.getByRole('button', { name: 'Phone layout' }).tap();
+    await page.getByRole('button', { name: 'Cookie in 3 steps' }).tap();
     await expect(id(page, 'phone')).toBeVisible();
   });
 }
@@ -112,6 +116,28 @@ test('a 3D file is opened, an arm is cut off by tapping it, and Print has it, on
   const file = page.waitForEvent('download', { timeout: 120_000 });
   await save.tap();
   expect((await file).suggestedFilename()).toMatch(/\.3mf$/);
+});
+
+test('a cookie of the phone page is in the middle of the view in the tabs', async ({ page }) => {
+  await page.setViewportSize(PHONES[0]!);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Bunny', exact: true }).tap();
+  await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+  for (const back of [false, true]) {
+    if (back) { await page.getByRole('button', { name: 'Cookie in 3 steps' }).tap(); await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 }); }
+    await id(page, 'phone-menu').tap();
+    await page.getByRole('menu').getByText('Computer layout', { exact: true }).tap();
+    await expect(page.locator('.on-phone .viewport canvas').first()).toBeVisible();
+    // Where the corners of all parts are, as shares of the view.
+    const seen = () => page.evaluate(async () => {
+      const { viewportRef, useApp } = await import('/src/state/app.ts' as string), v = viewportRef.current, box = v?.renderer.domElement.getBoundingClientRect(), { project, results } = useApp.getState();
+      const at = project.rootIds.flatMap((n: string) => { const b = results.get(n)?.bounds; return b ? [0, 1, 2, 3, 4, 5, 6, 7].map((i) => v.screenPoint([i & 1 ? b.max[0] : b.min[0], i & 2 ? b.max[1] : b.min[1], i & 4 ? b.max[2] : b.min[2]])) : []; });
+      const x = at.map((p: number[]) => p[0]! / box.width), y = at.map((p: number[]) => p[1]! / box.height);
+      return { left: Math.min(...x), right: Math.max(...x), top: Math.min(...y), bottom: Math.max(...y) };
+    });
+    await expect.poll(async () => { const b = await seen(); return b.left > 0 && b.right < 1 && b.top > 0 && b.bottom < 1 && Math.abs((b.left + b.right) / 2 - 0.5) < 0.12; }, { timeout: 60_000 }).toBe(true);
+    await good(page, `cookie in tabs${back ? ' again' : ''}`);
+  }
 });
 
 test('on its side the model and its tools are beside each other', async ({ page }) => {

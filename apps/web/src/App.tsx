@@ -135,6 +135,9 @@ export function App() {
   }, []);
 
   const layout = usePhone();
+  // The page for a phone and the tabs have a 3D view each: the new one shows the whole design, not what lies in the middle of an empty plate.
+  const wasPhone = useRef(layout.phone);
+  useEffect(() => { if (wasPhone.current && !layout.phone) void A.fitWhenReady(); wasPhone.current = layout.phone; }, [layout.phone]);
   if (layout.phone) return <Phone computer={() => layout.choose('computer')} />;
 
   return (

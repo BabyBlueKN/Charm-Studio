@@ -529,13 +529,13 @@ test('phone breakpoint, the remembered computer layout and the way back', async 
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.setViewportSize({ width: 768, height: 900 });
   await expect(page.getByTestId('welcome')).toBeVisible();
-  await expect(button(page, 'Phone layout')).toHaveCount(0);
+  await expect(button(page, 'Cookie in 3 steps')).toHaveCount(0);
   await page.setViewportSize({ width: 767, height: 900 });
   await menu(page, 'Computer layout');
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('welcome')).toBeVisible();
-  await button(page, 'Phone layout').tap();
+  await button(page, 'Cookie in 3 steps').tap();
   await expect(page.getByTestId('phone')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('phone')).toBeVisible();

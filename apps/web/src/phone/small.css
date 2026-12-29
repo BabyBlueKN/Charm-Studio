@@ -182,7 +182,12 @@
 .app.app.on-phone .toolbar .view-switch button { min-width: 44px; min-height: 44px; }
 .on-phone .toolbar:has(.view-switch) > :is([data-testid='theme-toggle'], [data-testid='help']) { display: none; }
 
+/* The name of a page takes a second line where the letters of a device are wide, and is never cut off. */
+.app.app.on-phone .modal-head { height: auto; min-height: 56px; }
+.app.app.on-phone .modal-head h2 { line-height: 1.2; white-space: normal; }
+
 /* What is small everywhere else is as large as a finger here. */
+.on-phone .print-row { min-height: 44px; }
 .app.app.on-phone :is(.inspector, .model-side, .print-tab, .props-window, .inventory, .modal) { --ctl-h: 44px; --ctl-h-sm: 44px; }
 .app.app.on-phone :is(.btn, .icon-btn, .link-btn, .segmented button, .chip, .plate-chip, summary, .section-toggle, .learn-link, .model-side .ready-jobs .btn, .print-card, .check, .flow-step, .sub-tabs button, .inventory [role='tab'], .print-row select, .field select, .edit-view .tb-btn) { min-height: 44px; }
 .app.app.on-phone :is(.model-side, .tool-panel, .props-window) :is(.field-input, .text-input) { height: 44px; }

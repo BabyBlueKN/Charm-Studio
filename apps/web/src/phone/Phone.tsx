@@ -5,7 +5,7 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
+import { Box, ChevronLeft, CirclePlus, Cookie, Images, ListOrdered, Menu, Monitor, Moon, Package, Pencil, Redo2, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -48,9 +48,9 @@ export function usePhone(): { small: boolean; phone: boolean; choose: (layout: '
   } };
 }
 
-/** The way back from the computer layout, on a small screen only. */
+/** The way back from the computer layout, on a small screen only: to the page that makes a cookie in three steps. */
 export function ToPhone({ onPress }: { onPress: () => void }) {
-  return <button type="button" className="btn to-phone" onClick={onPress}><Smartphone aria-hidden />Phone layout</button>;
+  return <button type="button" className="btn to-phone" onClick={onPress}><ListOrdered aria-hidden />Cookie in 3{"\u00a0"}steps</button>;
 }
 
 const STEPS = [{ id: 'cookie', name: 'Cookie' }, { id: 'make', name: 'Make it yours' }, { id: 'save', name: 'Save' }] as const;

@@ -229,7 +229,7 @@ test('what is not looked at says so, with the way to the Print page; with its la
   await id(page, 'phone-not-looked').getByRole('button').tap();
   await expect(id(page, 'print-save')).toBeVisible({ timeout: 30_000 });
   // Back on the phone the design is still there.
-  await button(page, 'Phone layout').tap();
+  await button(page, 'Cookie in 3 steps').tap();
   await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
   await id(page, 'phone-next').tap();
   await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });

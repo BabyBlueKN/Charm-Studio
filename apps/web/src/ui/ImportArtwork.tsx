@@ -14,6 +14,7 @@ import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app
 import * as A from '../state/actions';
 import { startLines } from '../state/pictureLines';
 import { MainButton } from './MainButton';
+import { useStays } from './MyDesigns';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
 import { RedrawPhoto } from './RedrawPhoto';
@@ -252,6 +253,7 @@ export function ImportArtworkDialog() {
 }
 
 function ImportArtworkBody() {
+  const stays = useStays();
   const L = useLengths();
   // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
   // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
@@ -681,7 +683,7 @@ function ImportArtworkBody() {
               <strong>{replacing ? 'Drop the new picture here' : 'Drop a picture here'}</strong>
               <span className="hint">A drawing, a logo or a colouring page. Dark lines on a plain background work best.</span>
               <button type="button" className="btn btn-primary btn-big" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose a picture…</button>
-              <small>PNG, JPEG or SVG. It stays on this computer.</small>
+              <small>PNG, JPEG or SVG. {stays}</small>
             </div>
             {!replacing && (
               <details className="redraw-disclosure photo-card" data-testid="redraw-disclosure">

@@ -11,6 +11,7 @@ import { closePages } from '../state/pages';
 import { useLengths } from '../state/units';
 import { dialogFocus } from '../ui/dialogFocus';
 import { HelpMark, helpLines } from '../ui/HelpMark';
+import { thisDevice } from '../ui/MyDesigns';
 import { NumberField } from '../ui/NumberField';
 import { MODEL_LIMITS, modelFormat } from '@charm-studio/io';
 import { showMade, splitMade } from './bring';
@@ -158,7 +159,7 @@ function Wanted() {
               <div><dt>Your pictures go to</dt><dd>{sends.join(' and ')} {service.terms && <HelpMark name="What about privacy and licences?">{helpLines('The rented computer keeps your pictures only while it works, and is removed afterwards.', service.terms, 'You need the right to use the pictures.')}</HelpMark>}</dd></div>
             </dl>
           </>}
-          {!pictures && <p className="gen-note">Nothing leaves this computer, and it costs nothing.</p>}
+          {!pictures && <p className="gen-note">Nothing leaves {thisDevice()}, and it costs nothing.</p>}
         </div>
       </div>
       <Earlier />
