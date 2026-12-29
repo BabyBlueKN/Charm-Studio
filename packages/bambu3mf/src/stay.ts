@@ -50,7 +50,8 @@ export function stayFor(part: Mesh, r: FanRules, s: StayRules): Stay | null {
   let i1 = i0, top = 0;
   while (i1 < f.nx && Number.isFinite(face(i1)) && f.room(f.x0 + i1 * c, y) < want) { const h = f.room(f.x0 + i1 * c, y); if (h < top - c) break; top = h; i1++; }
   if (top < s.leastHighMm) return null;
-  const x0 = f.x0 + i0 * c, x1 = f.x0 + i1 * c, n = i1 - i0 + Math.ceil(top / s.steep / c), high: number[] = [];
+  // Flat at the top for the shortest line that is printed, and the wall across under its end.
+  const x0 = f.x0 + i0 * c, x1 = f.x0 + i1 * c + r.leastLongMm, n = Math.round((x1 - x0) / c) + Math.ceil(top / s.steep / c), high: number[] = [];
   for (let k = 0; k <= n; k++) { const h = Math.min(top, f.room(x0 + k * c, y), top - Math.max(0, x0 + k * c - x1) * s.steep); high.push(Math.max(s.footHighMm, h)); }
   const solid = new Solid(), wall = { turned: false, at: y, thick: r.ribMm, from: x0, low: high.map(() => 0), high };
   for (const w of open(wall, r, r.ribMm)) solid.wall(w, c);

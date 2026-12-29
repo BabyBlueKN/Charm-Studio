@@ -15,6 +15,8 @@ export interface FanRules {
   ribMm: number; stemMm: number; everyMm: number;
   /** Windows in the walls: posts so wide, so far apart, below a bar so high. */
   postMm: number; windowMm: number; topMm: number;
+  /** No piece of a line is shorter: the slicer would leave it out. */
+  leastLongMm: number;
   /** Height of the bar that a rib is where it carries nothing, and how far one stem reaches in a direction. */
   barMm: number; reachMm: number;
   /** The stem: half its width at the top, and how much wider it gets to each side for a millimetre down. */
@@ -125,9 +127,10 @@ const volume = (w: Wall, step: number): number => { let s = 0; for (let k = 0; k
 export function open(w: Wall, r: FanRules, topThick: number): Wall[] {
   const c = r.cellMm, n = w.low.length, bar = r.barMm, post = Math.max(1, Math.round(r.postMm / c)), every = Math.round((r.windowMm + r.postMm) / c), out: Wall[] = [];
   const part = (a: number, b: number, low: (k: number) => number, high: (k: number) => number, thick: number, top?: true): void => { if (b > a) out.push({ ...(top && { top }), turned: w.turned, at: w.at, thick, from: w.from + a * c, low: Array.from({ length: b - a + 1 }, (_, i) => low(a + i)), high: Array.from({ length: b - a + 1 }, (_, i) => high(a + i)) }); };
-  const cut = (k: number): number => Math.max(w.low[k]!, w.high[k]! - r.topMm);
+  // Bambu Studio leaves out a single line shorter than about its double width, so an edge that rises steeply is made as high as gives it that length in every layer.
+  const long = Math.ceil(r.leastLongMm / c), cut = (k: number): number => { let z = w.high[k]! - r.topMm; for (let j = Math.max(0, k - long); j <= Math.min(n - 1, k + long); j++) z = Math.min(z, w.high[j]!); return Math.max(w.low[k]!, z); };
   part(0, n - 1, cut, (k) => w.high[k]!, topThick, true);
-  const tall = (k: number): boolean => w.high[k]! - w.low[k]! > bar + r.topMm + 1;
+  const tall = (k: number): boolean => cut(k) - w.low[k]! > bar + 1;
   // Below the high bar: closed where it is low.
   const under = (k: number): number => cut(k) + 0.05;
   for (let a = 0; a < n - 1;) {
