@@ -1812,11 +1812,12 @@ export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, 
  * - `hangDeg`, `hangMm2`: a joined piece of skin so near to flat and so large needs something under it too: about 8 mm to a side, as bridges of 5 to 10 mm are said to need no care. Of 30 parts as they
  *   were printed four had a larger one, the hollow of two hairs and a skirt among them.
  * - `lowTimes`: a part under 8 mm, which `safeDefaults` leaves alone, still stands on a tip when it is this many times as high as its small foot is wide.
+ * - `slimTimes`: any part so many times as high as its foot is wide gets a joined foot. Of 30 parts that were printed those that came out by themselves were at most twice as high.
  * - `cleanMm2`: so little seen skin over nothing is in doubt.
  * - `leastShare`, `leastMm3`: a part that stands as well as before is only turned when the other way costs so much less, so that nothing is turned for next to nothing.
  * - `tries`: so many of the best ways are looked at for real.
  */
-export const positionDefaults = { airMm: 1, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, cleanMm2: 3, leastShare: 0.15, leastMm3: 100, tries: 24 } as const;
+export const positionDefaults = { airMm: 1, hangDeg: 70, hangMm2: 60, lowTimes: 1.5, slimTimes: 5, cleanMm2: 3, leastShare: 0.15, leastMm3: 100, tries: 24 } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
