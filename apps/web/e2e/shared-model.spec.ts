@@ -68,6 +68,7 @@ test('a model opened in the 3D Splitter is in the 3D Editor, and what is changed
   await shot(page, 'half-in-splitter');
 
   // And the other way round.
+  await tile(page, 'prepare');
   await id(page, 'model-height').fill('90');
   await id(page, 'model-height').press('Enter');
   await expect.poll(() => note(page)).toContain('90 mm');
