@@ -124,3 +124,8 @@ export const gramWords = (g: number): string => `${g >= 9.95 || g < 0.05 ? Math.
 const THROWN: readonly [keyof Thrown, string][] = [['flushed', 'flushed at filament changes'], ['tower', 'tower for the changes'], ['piece', 'purge piece or thin post'], ['support', 'support'], ['brim', 'brim']];
 /** What ends in the bin, the most first. What is less than a twentieth of a gram is not worth a line. */
 export const thrownList = (t: Thrown): { grams: number; what: string }[] => THROWN.map(([k, what]) => ({ grams: t[k], what })).filter((l) => l.grams >= 0.05).sort((a, b) => b.grams - a.grams);
+/** What is flushed from one filament to another, all changes together, the most first: "Black to Green, 12 times". `names`: by colour, as on the page. */
+export function flushedPairs({ changing: { flushes }, filaments }: Pick<ShownPlate, 'changing' | 'filaments'>, names: ReadonlyMap<string, string>): { grams: number; what: string }[] {
+  const called = (at: number): string => { const f = filaments.find((q) => q.at === at); return (f && names.get(f.colour.toUpperCase())) ?? `Filament ${at + 1}`; };
+  return flushes.map((f) => ({ grams: f.count * f.grams, what: `${called(f.from)} to ${called(f.to)}, ${f.count === 1 ? 'once' : `${f.count} times`}` })).filter((f) => f.grams >= 0.05).sort((a, b) => b.grams - a.grams);
+}

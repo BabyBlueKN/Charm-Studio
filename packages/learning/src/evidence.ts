@@ -39,7 +39,7 @@ const OFF = 20;
 const measured: Kind = { from: ['print', 'slice'], value: number(0.001, 1_000_000), needs: { printer: word, colours: oneOf('one', 'two', 'more'), estimate: number(1, 1000) }, may: { plate: number(0, 1000), size: word }, whole: ({ usual, kept }) => Number(kept) <= OFF * Number(usual) && Number(usual) <= OFF * Number(kept) };
 const KINDS: Readonly<Record<string, Kind>> = {
   'print-minutes': measured, 'print-grams': measured,
-  'held-on-plate': { from: ['print'], value: oneOf('held', 'came-loose'), needs: {}, may: { ...PRINT, brim: oneOf('yes', 'no'), grip: MM, gripLeast: MM, gripMost: MM, heightMm: MM } },
+  'held-on-plate': { from: ['print'], value: oneOf('held', 'came-loose'), needs: {}, may: { ...PRINT, brim: oneOf('yes', 'no'), lever: number(0, 1000), grip: MM, gripLeast: MM, gripMost: MM, heightMm: MM } },
   'print-surface': { from: ['print'], value: oneOf('smooth', 'over-support', 'on-top', 'on-the-sides', 'underneath'), needs: {}, may: { ...PRINT, side: word, support: word, supportGapMm: MM, heightMm: MM } },
   'connector-fit': { from: ['print'], value: oneOf('fits', 'too-tight', 'too-loose'), needs: {}, may: { ...PRINT, gapMm: MM, sizeMm: MM, connector: word } },
   'parts-together': { from: ['hand-made', 'print'], value: PART, needs: { a: word, b: word }, may: {}, whole: ({ situation: { a, b } }) => a !== b },

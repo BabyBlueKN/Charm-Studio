@@ -305,6 +305,13 @@ export const splitterDefaults = {
    * explained; lengths for a figure of 150 mm). Chosen on two made-up dolls, NOT TESTED on prints.
    */
   /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-68). Beside an eye or a mouth, where small things are seen, only what is no longer than `speckMm`, about two lines of a 0.4 mm nozzle (from cleanup 18, NOT TESTED in print). */
+  /**
+   * Something large split off by hand (packages/mesh/src/bandsRound.ts and cutCrumbs.ts explain each): what goes round it and holds it goes
+   * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). Tried on six real figures. NOT TESTED in print.
+   */
+  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, splinterShare: 0.0005, backShare: 0.5, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
+  straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
   manyColours: {
     // Sleeve openings, NOT TESTED in print. Lengths scale from a 150 mm figure.
@@ -572,6 +579,13 @@ export const splitterDefaults = {
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,
+    /**
+     * The first layer of a part that is printed on a hidden flat face of its joint is set back by `backMm`, all of it up to `fullMm` above the
+     * plate and less and less up to `goneMm` (cleanup 23; 2026-12-28), but only where the face keeps `leastShare` of itself, and
+     * nothing within `clearMm` of what is seen. A printed head stood 0.5 to 1 mm out of its hair though the model had 0.24 mm of hidden
+     * room: a first layer 0.3 mm wider is enough to jam it in the model. That this was the cause is likely, not proven. NOT TESTED in print.
+     */
+    firstLayer: { backMm: 0.3, fullMm: 0.2, goneMm: 0.6, clearMm: 0.05, leastShare: 0.75 },
   },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
@@ -731,7 +745,7 @@ export const splitterDefaults = {
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
-  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, brand: 'Bambu Lab', type: 'PLA',
+  filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, /** Before slicing, two shades no further apart than `close` are offered as one filament, so many offers at most, unless they meet on the figure: surfaces within `reachMm` over at least `leastMm`. NOT TESTED in print. */ alike: { offers: 3, reachMm: 0.5, leastMm: 2 }, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
     products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[],
     /**
@@ -1689,6 +1703,10 @@ export const holdDefaults = {
 
 /** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
+/** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
+export const secondNozzleDefaults = { smallPartMm: 15 } as const;
+/** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
+export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
