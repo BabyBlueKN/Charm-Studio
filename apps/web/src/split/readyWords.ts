@@ -61,6 +61,7 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
     if (colours.grooves) out.push(`Colours brought into the groove beside them in ${count(colours.grooves, 'place')}`);
     if (colours.specks) out.push(`${count(colours.specks, 'speck')} of colour cleaned away`);
     if (!colours.lines && !colours.specks && !colours.grooves) out.push('Blended colours cleaned');
+    if (colours.unlaid) out.push('Colour lines left as they were: moving them would have folded the surface');
   }
   if (simplify) {
     const less = percent(from ?? simplify.before, simplify.after);

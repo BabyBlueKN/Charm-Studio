@@ -34,6 +34,8 @@ import { SplitPrint } from './SplitPrint';
 import { allWords, plateWords } from './words';
 import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
+import { MyPrinters } from '../printers/MyPrinters';
+import { openedSubject } from '../printers/said';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
@@ -49,6 +51,7 @@ export function PrintTab({ inert }: { inert: boolean }) {
               {space === 'splitter' ? `Open a model in ${name} first, then come back here.` : `Make something in ${name} first, then come back here.`}
             </Nothing>
             <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
+            <MyPrinters />
           </div>
         )}
       </section>
@@ -74,6 +77,8 @@ export interface Saving {
   said: string | null;
   /** What to see to before it is saved. It never stops saving. */
   warn?: ReactNode;
+  /** Parts that cannot stand while they print, each in words: the first press on Save only says so. */
+  risky?: readonly string[] | undefined;
   /** `made`: the very file whose layers are shown, when there is one; else it is made now. */
   save: (made: Made | null) => void;
 }
@@ -96,6 +101,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
   const of = sliced.none === undefined ? sliced.of : null, stale = !!run && (!of || !sameOf(of, run.of)), fresh = !!kept && !!of && sameOf(of, kept.of), looking = open && !!kept, layers = looking && plate ? kept.plates.get(plate.key) : undefined;
   // What it works on is no longer what is printed: the answer would be of no use.
   useEffect(() => { if (stale) stopLayers(); }, [stale]);
+  useEffect(() => openedSubject(subject), [subject]);
   // Old layers are kept only while the page is open, and those of another design not at all: a large print takes much memory.
   const wasFresh = useRef(fresh), other = sliced.none === undefined && [run, kept].some((l) => l && l.subject !== sliced.subject);
   useEffect(() => { wasFresh.current = fresh; }, [fresh]);
@@ -113,7 +119,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
     onDrop: (e: React.DragEvent) => { const id = e.dataTransfer.getData(PART_MIME); setOnto(null); if (id) { e.preventDefault(); hand.drop(id, k); } },
   } : {});
   const show = (): void => { if (source) void showLayers(source); };
-  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
+  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, risky: saving.risky, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
   const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
   const before = <HelpMark name="What should I do before I print?" testId="print-before">{helpLines(fresh ? 'This file is the one whose layers you see.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.', 'The layers are worked out, not printed: nothing here says that a print will succeed.')}</HelpMark>;
   const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage;
@@ -136,6 +142,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
               {[false, true].map((l) => <button key={String(l)} type="button" role="radio" aria-checked={looking === l} tabIndex={looking === l ? 0 : -1} className={looking === l ? 'on' : ''} data-testid={l ? 'view-layers' : 'view-choices'} onClick={() => openLayers(l)}>{l ? 'Layers' : 'Parts'}</button>)}
             </div>
           )}
+          <MyPrinters />
         </header>
         <div className="print-stage">
           {work ?? (layers && shown && plate ? (
@@ -159,7 +166,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
               ) : <p className="print-hint">There are no layers for this plate.</p>}
             </div>
           )}
-          <NeedsOf of={needs}>{children}</NeedsOf>
+          <NeedsOf of={needs} subject={subject}>{children}</NeedsOf>
         </div>
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}

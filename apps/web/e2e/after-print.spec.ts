@@ -95,6 +95,8 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   const flat = id(page, 'print-flat');
   await expect(flat).toBeVisible({ timeout: 60_000 });
   if (await flat.isChecked()) await flat.uncheck();
+  // No support comes by itself; what was hard to remove is said beside support of the same kind.
+  await id(page, 'print-support').selectOption('studio');
   const moved = id(page, 'moved-before'), own = /moved|by-prints|hard-support|came-off|hold-/;
   await expect(moved).toContainText('a part like this shifted near the top once before.', { timeout: 90_000 });
   // Whether they hold on the plate is another question: that warning stays, with its button.

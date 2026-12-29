@@ -4,7 +4,7 @@ import { checkMesh, connect, laid, layDown, loadEngine, mirrored, type Vec3 } fr
 import { goalWayDefaults } from '@charm-studio/defaults';
 import { goalParts, leanPart, lyingFlat, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
 import { standsWords, takeOffWords } from './holdWords';
-import { laidAnew, laidFlat, layOpen } from './recipe';
+import { FLAT_NOW, laidAnew, laidFlat, layOpen, readRecipe } from './recipe';
 
 const engine = await loadEngine(), M = engine.Manifold;
 type Solid = InstanceType<typeof M>;
@@ -127,7 +127,16 @@ it('holds parts that are laid anew, unless that was switched off', () => {
   expect(laidAnew({ on: false, stay: ['0.1'], props: false })).toEqual({ on: true, stay: ['0.1'], props: false });
 });
 it('lays the parts of a new split flat and without holders of our own, and leaves one that was laid before as it was', () => {
-  expect(laidFlat({ on: false, stay: [] })).toEqual({ on: true, stay: [], flat: true });
+  expect(laidFlat({ on: false, stay: [] })).toEqual({ on: true, stay: [], flat: FLAT_NOW });
   expect(laidFlat({ on: true, stay: [], props: true })).toEqual({ on: true, stay: [], props: true });
   expect([layOpen({ on: true, stay: [] }), layOpen({ on: false, stay: ['0.1'] }), layOpen({ on: false, stay: [], props: false })]).toEqual([true, false, false]);
+});
+it('keeps by which rule the parts of a saved split lie', () => {
+  const was = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {} }, read = (flat: unknown): unknown => readRecipe({ ...was, lay: { on: true, stay: [], flat } })?.lay;
+  expect(readRecipe(was)).not.toBeNull();
+  // Saved on 2026-12-28 by the first rule, and by the one of today.
+  expect([read(true), read(FLAT_NOW)]).toEqual([{ on: true, stay: [], flat: true }, { on: true, stay: [], flat: 2 }]);
+  // A saved one that is laid again by the page keeps its rule.
+  expect(laidFlat({ on: true, stay: [], flat: true })).toEqual({ on: true, stay: [], flat: true });
+  expect(read(3)).toBeUndefined();
 });

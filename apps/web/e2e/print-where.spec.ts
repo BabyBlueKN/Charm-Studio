@@ -484,5 +484,7 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await id(page, 'print-back').click();
   await id(page, 'tab-print').click();
   await expect(id(page, 'print-first').locator('details')).not.toHaveAttribute('open', /.*/, { timeout: 30_000 });
+  // More about support is there only with support of Bambu Studio, which is not chosen by itself.
+  await id(page, 'print-support').selectOption('studio');
   await expect(id(page, 'support-more')).not.toHaveAttribute('open', /.*/);
 });
