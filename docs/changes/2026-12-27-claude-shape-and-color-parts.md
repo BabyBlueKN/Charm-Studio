@@ -21,6 +21,7 @@
 
 - **After two independent reviews (2026-12-28).** Eyes and other things that lie on a part stay in the list when that part was divided or brushed and the number of parts is changed. A list that is opened again is cut in full, divides its groups as before, gives back the smoothing made for it when it is cancelled, and is no longer lost without a word when it cannot be shown. Taking a colour off a part takes nothing from its neighbours, and nothing off a locked part. Undo and Redo set the limits of More and Fewer parts again. A line is no longer drawn across another part than the one it was meant for. A file whose pegs have a layout this version does not know is refused. When a loose piece that shows came off with a part, the part says so.
 - Splits kept with cleanup 24 or before are made again without the joining of loose pieces and without the search for another way out.
+- When a finished split is made at another size, what its groups were made of goes with it, so that Ungroup still works on lines and planes in the right place.
 
 ## Test results
 

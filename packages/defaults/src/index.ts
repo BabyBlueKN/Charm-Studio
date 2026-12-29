@@ -83,6 +83,12 @@ export const splitterDefaults = {
   /** Pointing at a row of the plan this long lights its part up on the model, ms. */
   lightAfterMs: 120,
   /**
+   * The same split at another size (`newSize.ts`). `slackMm`: how far a side of a part may be from where it would be at the new size, as plugs and gaps keep
+   * their mm (the deepest plug is 4 mm). `farShare`: a place of a part is found again within this much of the part. `usPerTriangle`: how long a cut takes for each triangle, to say
+   * how long all will take (measured on a busy computer; a rough number).
+   */
+  newSize: { slackMm: 6, farShare: 0.02, usPerTriangle: 40 },
+  /**
    * Go over the parts: corrections to a plan before it is cut. `settle`: after a stroke the edge goes to the groove or colour line beside it (`SettleSizes`). The brush and the slider for the edge, mm. A bit is named as one that seems to belong
    * to the part beside it from `leastMm2` on, up to `mostShare` of what it lies on, with `besideShare` of its border against that part. `thinMm`: a part
    * nowhere wider than three lines of a 0.4 mm nozzle is said to be thin (NOT TESTED in print). `line`: a line drawn for an edge (`LineSizes`).

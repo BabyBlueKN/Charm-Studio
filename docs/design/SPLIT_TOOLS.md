@@ -186,6 +186,19 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 - After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
 - The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
 
+## Another size after the split (2026-12-27)
+
+Height, Width and Depth stay where they are after a split. Typing one asks first and says roughly how long it takes; then every step of the split is made again on the model at that size, corrections included, in a worker of its own (`resizeSplit` in `model.ts`, `newSize.ts`).
+
+- With the figure go: lines, planes, places, areas, how far into the figure a cut goes. In mm stay: gaps, pegs, pins, tapers, seats, plugs, walls, the band of a smooth seam and the limits of smoothing.
+- What was done to the whole model before the first cut stays done at the size it was done at, and a step to another size follows it, as the cuts are kept by the triangles that came of it.
+- A connector that no longer fits is chosen again by the app, or left out, and the message names the part.
+- All or nothing: the old model waits with its worker until the last cut is made and every part is where it belongs. Only the old split is stored until then. One step of Undo puts it back whole. Cancel also restores the previous Redo history. A pending resize may temporarily hold a third worker to preserve that history. After success only the current and previous sizes stay in memory.
+- The 3D Editor and Splitter keep the same model and library revision across a size change. Replay retains grouped plan steps, deleted parts, colour cleanup and filament assignments. The workers match brush strokes against the scaled skin of the original part. If a filament can no longer be placed, the resize stops.
+- Each cut reports fresh joint faces. The print checks and export use these faces and the current print orientation to make the room behind each seam in millimetres, as described below.
+- "Up to a point": the clicked place gets the typed height and the figure changes evenly.
+- One part alone cannot be made larger: it would not fit the others.
+
 ## Paint with filaments (2026-12-27)
 
 What the model prints in, chosen and seen in one place (`PaintPanel.tsx`), before and after a split.
