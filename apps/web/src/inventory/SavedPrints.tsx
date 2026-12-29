@@ -45,7 +45,7 @@ function One({ job: { item, at }, here }: { job: Waiting; /** On the page of the
     const r = await printed(item.id, share);
     if (!r) return;
     if (r.why) return toast(r.why, 'warning', 8000);
-    const print = askAbout({ id: item.id, name: item.name, at, materials: item.uses.filter((u) => u.of.productId).map((u) => u.of.name) });
+    const print = askAbout({ id: item.id, name: item.name, at, whole: share === 1, materials: item.uses.filter((u) => u.of.productId).map((u) => u.of.name) });
     const gone = r.missing.map((u) => shortSpool(u.of.name, u.of.colourName)), low = r.left.filter((l) => l.grams < useLow.getState().grams).map((l) => `${shortSpool(l.of.name, l.of.colourName)} (${Math.round(l.grams)} g left)`);
     tell({ text: [r.grams > 0 && `${gramWords(r.grams)} taken off.`, low.length > 0 && `Running low: ${low.join(' and ')}.`, gone.length > 0 && `Not on your list: ${gone.join(' and ')}.`].filter(Boolean).join(' '), undo: async () => { const did = await putBack(r.undo); if (did) takeBack(print); return did; } });
   };

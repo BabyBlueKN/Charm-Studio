@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
-import { toEdit } from './places';
+import { exportAs, toEdit } from './places';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { name: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 /** A figure with two legs and two arms held up, in three colours, as a GLB file. */
@@ -59,7 +59,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
     await kernel.whenIdle();
   });
   // The choice is with the plates, and again where the file is saved.
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   await page.getByTestId('printing-tab-plates').click();
   await page.getByTestId('plate-arrange').click();
   await expect(page.getByTestId('placement-ok')).toBeVisible();

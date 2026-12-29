@@ -107,16 +107,22 @@ test('the parts of a split are in the 3D Editor, and a change there asks before 
   await expect(id(page, 'model-part')).toHaveCount(3);
   await expect(id(page, 'shared-ask')).toHaveCount(0);
   await toEditor(page, 3);
-  // A part taken away: another shape.
+  // A part taken away goes along: it is deleted in the split as well, without a question.
   await page.evaluate(() => { const cs = window.__charmStudio; cs.useApp.setState({ selection: [cs.docStore.project.rootIds[1]!] }); });
   await id(page, 'viewport').press('Delete');
   await expect.poll(async () => (await parts(page)).length).toBe(2);
+  await toSplitter(page);
+  await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 60_000 });
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+  await toEditor(page, 2);
+  // One part mirrored: another shape, which the split cannot follow.
+  await page.evaluate(() => { const cs = window.__charmStudio; cs.docStore.transact('Mirror', (d) => { d.nodes[d.rootIds[1]!]!.transform.mirror = [true, false, false]; }); });
   await toSplit(page);
   await expect(id(page, 'shared-ask')).toBeVisible({ timeout: 60_000 });
   expect((await new AxeBuilder({ page }).include('.shared-ask').analyze()).violations).toEqual([]);
   await shot(page, 'question');
   await id(page, 'shared-keep').click();
-  await expect(id(page, 'model-part')).toHaveCount(3);
+  await expect(id(page, 'model-part')).toHaveCount(2);
   // Not asked again for the same change, and asked for the next one.
   await toEditor(page, 2);
   await toSplitter(page);
