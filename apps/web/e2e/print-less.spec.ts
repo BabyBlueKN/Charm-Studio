@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe } from './reach';
+import { toSplit } from './places';
 import { side } from './side';
 
 test.use({ actionTimeout: 30_000 });
@@ -27,7 +28,7 @@ function bars(): string {
 test('says that another way up saves changes of color, and lays the parts so with one button', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'bars.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(bars()) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
