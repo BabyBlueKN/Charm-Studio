@@ -171,7 +171,7 @@ class Joined {
     }
   }
   /** The lines of a layer one after another, as far as they hang together. */
-  private loops(i: number): Omit<Seen, 'edge' | 'area' | 'pieces' | 'runs'> {
+  private loops(i: number, pieces: number): Omit<Seen, 'edge' | 'area' | 'pieces' | 'runs'> {
     const { xy, lines } = this.corners.get(i) ?? { xy: [], lines: [] }, from = new Map<number, number[]>(), all: Piece[][] = [], loops: Piece[][] = [];
     const outside = { mm: 0, count: 0 };
     let turns = 0, halfTurns = 0, roomy = 0, thin = 0, islands = 0;
@@ -194,7 +194,9 @@ class Joined {
       all.push(line);
       if (room) loops.push(line);
     }
-    return { all, loops, turns, halfTurns, roomy, thin, islands, outside };
+    // Shells that reach into each other have one outline and not each its own: so many of them are left.
+    const apart = Math.min(1, pieces / Math.max(1, outside.count));
+    return { all, loops, turns: turns - (1 - apart) * outside.count, halfTurns: halfTurns * apart, roomy: roomy * apart, thin: thin * apart, islands: islands * apart, outside };
   }
   /** For every layer, from the nearest one that was looked at. */
   shares(): Seen[] {
@@ -215,7 +217,7 @@ class Joined {
         if (deep > 0) { sum.area += deep * wide; sum.once += wide; }
       });
     }
-    const pieces = sums.map((_, i) => this.corners.get(i)?.up.reduce((n, v, k) => n + (v === k ? 1 : 0), 0) ?? 1), found = sums.map((s, i): Seen => ({ edge: s.edge ? s.seen / s.edge : 1, area: s.area ? s.once / s.area : 1, pieces: pieces[i]!, ...this.loops(i), runs: s.runs.sort((a, b) => b - a) }));
+    const pieces = sums.map((_, i) => this.corners.get(i)?.up.reduce((n, v, k) => n + (v === k ? 1 : 0), 0) ?? 1), found = sums.map((s, i): Seen => ({ edge: s.edge ? s.seen / s.edge : 1, area: s.area ? s.once / s.area : 1, pieces: pieces[i]!, ...this.loops(i, pieces[i]!), runs: s.runs.sort((a, b) => b - a) }));
     return Array.from({ length: this.layers }, (_, k) => found[Math.min(sums.length - 1, Math.round(k / this.every))]!);
   }
 }
