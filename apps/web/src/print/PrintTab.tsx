@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Download, Layers, Square } from 'lucide-react';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
-import { APP_TABS, useWorkspaceId } from '../state/uiMode';
+import { placeWords, useJoined } from '../state/joined';
+import { useWorkspaceId } from '../state/uiMode';
 import { modelInView, useModel } from '../split/model';
 import { goToTab } from '../ui/AppTabs';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -44,13 +45,13 @@ export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
-  const name = APP_TABS.find((t) => t.id === space)!.label, sheet = useSheet((s) => s.on);
+  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on);
   return (
       <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
-        {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
+        {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={words.name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <div className="print-start">
-            <Nothing title="There is nothing to print yet" go={name} onGo={() => goToTab(space)}>
-              {space === 'splitter' ? `Open a model in ${name} first, then come back here.` : `Make something in ${name} first, then come back here.`}
+            <Nothing title="There is nothing to print yet" go={words.name} press={words.go} onGo={() => goToTab(space)}>
+              {words.make}
             </Nothing>
             <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
             <MyPrinters />
@@ -60,12 +61,12 @@ export function PrintTab({ inert }: { inert: boolean }) {
   );
 }
 
-export function Nothing({ title, children, go, onGo }: { title: string; children: ReactNode; go: string; onGo: () => void }) {
+export function Nothing({ title, children, go, press, onGo }: { title: string; children: ReactNode; go: string; /** On the button, where “Go to” does not fit. */ press?: string; onGo: () => void }) {
   return (
     <div className="print-nothing" data-testid="print-nothing">
       <h2>{title}</h2>
       <p>{children}</p>
-      <button type="button" className="btn btn-primary" onClick={onGo}>Go to {go}</button>
+      <button type="button" className="btn btn-primary" onClick={onGo}>{press ?? `Go to ${go}`}</button>
     </div>
   );
 }
@@ -92,7 +93,7 @@ const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 
 export interface ByHand { /** The part that is chosen in the list. */ pick: string | null; movable: (part: string) => boolean; disabled: boolean; move: (part: string, by: readonly [number, number]) => void; /** A part of the list was dropped on a plate; one more than there are is a new one. */ drop: (id: string, plate: number) => void; /** One part on a plate goes to another one, or to a new one. */ to: (part: string, plate: number) => void; /** Chooses it in the list, or no longer. */ choose: (part: string) => void; /** Chosen there, with all copies of it. */ picked: (part: string) => boolean; held: (plate: number) => boolean; hold: (plate: number, on: boolean) => void; /** How it works, where that is not as for several files. */ help?: readonly string[] }
 export function PrintPage({ back, hand, how, over: work, name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ /** Where one goes back to; without, the workspace one came from. */ back?: { label: string; go: () => void }; hand?: ByHand; /** How single parts print, shown on them. */ how?: HowShown | undefined; /** Work on one part, in place of the plate. */ over?: ReactNode; subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
-  const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
+  const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), words = placeWords(space, useJoined());
   /** The part that was asked for: on its plate, near and marked. */
   const [seen, setSeen] = useState<{ part: string } | null>(null), [noView, setNoView] = useState(false), [all, setAll] = useState(false);
   const showPart = (part: string | null): void => {
@@ -134,7 +135,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
     <>
       <div className="print-main">
         <header className="print-top">
-          <div className="print-from"><strong title={name}>{name}</strong>{on && <span>{on}</span>}<button type="button" className="link-btn" data-testid="print-back" onClick={back?.go ?? (() => goToTab(from.id))}>{back ? `Back to ${back.label}` : `Change it in ${from.label}`}</button>{!back && <button type="button" className="link-btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print several files</button>}</div>
+          <div className="print-from"><strong title={name}>{name}</strong>{on && <span>{on}</span>}<button type="button" className="link-btn" data-testid="print-back" onClick={back?.go ?? (() => goToTab(space))}>{back ? `Back to ${back.label}` : words.change}</button>{!back && <button type="button" className="link-btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print several files</button>}</div>
           <div role="radiogroup" aria-label="Plate to show" className="plate-list" data-testid="print-plates">
             {shown && !beside && plates.map((p, k) => (
               <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={`${p === plate ? 'on' : ''}${onto === k ? ' onto' : ''}`} {...taking(k)} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => { setKey(p.key); setSeen(null); }}>
