@@ -24,6 +24,7 @@ import { looksOf } from './looks';
 import { SaveHeld, useCheckedSave } from './checkedSave';
 import type { PostFix } from './lookFixes';
 import { PlatePicture, PlateStage } from './PlateStage';
+import type { HowShown } from './HowParts';
 import { ShowPart } from './HoldCheck';
 import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
@@ -87,8 +88,8 @@ export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: u
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
 /** Plates that are arranged by hand. Parts by their ids on the plates, plates from 0. */
-export interface ByHand { /** The part that is chosen in the list. */ pick: string | null; movable: (part: string) => boolean; disabled: boolean; move: (part: string, by: readonly [number, number]) => void; /** A part of the list was dropped on a plate; one more than there are is a new one. */ drop: (id: string, plate: number) => void; held: (plate: number) => boolean; hold: (plate: number, on: boolean) => void; }
-export function PrintPage({ back, hand, over: work, name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ /** Where one goes back to; without, the workspace one came from. */ back?: { label: string; go: () => void }; hand?: ByHand; /** Work on one part, in place of the plate. */ over?: ReactNode; subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
+export interface ByHand { /** The part that is chosen in the list. */ pick: string | null; movable: (part: string) => boolean; disabled: boolean; move: (part: string, by: readonly [number, number]) => void; /** A part of the list was dropped on a plate; one more than there are is a new one. */ drop: (id: string, plate: number) => void; held: (plate: number) => boolean; hold: (plate: number, on: boolean) => void }
+export function PrintPage({ back, hand, how, over: work, name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ /** Where one goes back to; without, the workspace one came from. */ back?: { label: string; go: () => void }; hand?: ByHand; /** How single parts print, shown on them. */ how?: HowShown | undefined; /** Work on one part, in place of the plate. */ over?: ReactNode; subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   /** The part that was asked for: on its plate, near and marked. */
@@ -112,7 +113,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
   useEffect(() => { if (layers) side.current?.scrollTo({ top: 0 }); }, [layers]);
   const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p.parts, p.size ?? shown!) })) } : null;
   // One that is chosen in the list is marked on its plate, which stays as it is seen.
-  const chosen = hand?.pick ?? null;
+  const chosen = (hand ? hand.pick : how?.picked) ?? null;
   useEffect(() => { const on = chosen !== null && plates.find((p) => p.parts.some((q) => q.id === chosen)); if (on) setKey(on.key); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [onto, setOnto] = useState<number | null>(null), taking = (k: number) => (hand && !hand.disabled ? {
     onDragOver: (e: React.DragEvent) => { if ([...e.dataTransfer.types].includes(PART_MIME)) { e.preventDefault(); setOnto(k); } }, onDragLeave: () => setOnto(null),
@@ -122,6 +123,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
   const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, risky: saving.risky, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
   const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
   const before = <HelpMark name="What should I do before I print?" testId="print-before">{helpLines(fresh ? 'This file is the one whose layers you see.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.', 'The layers are worked out, not printed: nothing here says that a print will succeed.')}</HelpMark>;
+  const drawn = plate && !layers && how ? how.plate(plate) : plate;
   const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage;
   return (
     <>
@@ -147,8 +149,9 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
         <div className="print-stage">
           {work ?? (layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={(plate.size ?? shown).widthMm} depthMm={(plate.size ?? shown).depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} {...(hand && { hand })} onLost={() => setNoView(true)} />)}
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={drawn ?? NO_PLATE} purge={purge} seen={seen} how={how} {...(hand && { hand })} onLost={() => setNoView(true)} />)}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over || !!work}>{over}</p>
+          {plate && !layers && !work && how?.legend}
           {run && <Progress />}
           {hand && !work && plate && !layers && plates.length > 1 && <label className="check sheet-keep"><input type="checkbox" checked={hand.held(plates.indexOf(plate))} disabled={hand.disabled} data-testid="sheet-hold-plate" onChange={(e) => hand.hold(plates.indexOf(plate), e.target.checked)} /> Hold this plate</label>}
         </div>
@@ -172,7 +175,7 @@ export function PrintPage({ back, hand, over: work, name, on, shown, stage, savi
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
           {kept && fresh && sliced.none === undefined ? <LayersSum plates={[...kept.plates.values()]} printer={sliced.printer} sides={sliced.sides?.map((s) => ({ name: s.name, plates: s.plates.flatMap((k) => kept.plates.get(k) ?? []) }))} /> : shown && plates.length > 0 && (
             <div className="print-sum" data-testid="print-sum"><strong>{allWords(plates)}</strong>
-              {there === false && <span data-testid="layers-elsewhere">No layers here <HelpMark name="Where can I see the layers?">To see time, filament and layers, open Charm Studio on the computer that has Bambu Studio.</HelpMark></span>}
+              {there === false && <span data-testid="layers-elsewhere">Estimates only <HelpMark name="Where are the exact figures?">Time and filament are worked out here, about right. For the exact figures, and to look through the layers one by one, open Charm Studio on the computer that has Bambu Studio.</HelpMark></span>}
               {there && sliced.none && <span data-testid="layers-none">No layers <HelpMark name="Why are there no layers?">{sliced.none}</HelpMark></span>}
               {!fresh && before}</div>
           )}

@@ -2,7 +2,7 @@
 import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
-import { toEdit } from './places';
+import { toEdit, placed } from './places';
 import { openTools, openView, ribbonTool } from './ribbon';
 
 const id = (page: Page, t: string) => page.getByTestId(t);
@@ -19,17 +19,6 @@ const addSet = (page: Page, name = 'Bar') => page.evaluate((name) => {
   const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
   w.actions.setSelection([w.commands.addCookieSet(w.docStore, { name, artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } }).stampId]);
 }, name);
-/** Wait until the shapes are made and the parts have stopped moving, so that each edit is one undo step. */
-const placed = (page: Page) => page.evaluate(async () => {
-  const w = window.__charmStudio as unknown as { docStore: { project: unknown }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { resultsProject: unknown; project: unknown } } };
-  for (let quiet = 0, last = w.docStore.project; quiet < 5;) {
-    await w.kernel.whenIdle();
-    await new Promise((r) => setTimeout(r, 100));
-    const s = w.useApp.getState();
-    quiet = w.docStore.project === last && s.resultsProject === s.project ? quiet + 1 : 0;
-    last = w.docStore.project;
-  }
-});
 /** A tetrahedron, 30 mm high. */
 const STL = `solid t\n${[[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${[[0, 0, 0], [0, 20, 0], [20, 0, 0], [5, 5, 30]][i]!.join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid t\n`;
 /** Hold a file over the window, or let go of it there. */

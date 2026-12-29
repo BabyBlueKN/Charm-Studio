@@ -35,11 +35,11 @@ export function Segments<T extends string>({ label, value, options, disabled, te
 }
 
 /** A choice from a list, in one row. One that cannot be chosen is told as it is. */
-export function Pick<T extends string>({ label, help, value, options, disabled, testId, onChoose }: { label: string; /** What it is, behind "?". */ help?: ReactNode; value: T; options: readonly { id: T; name: string }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
+export function Pick<T extends string>({ label, note, help, value, options, disabled, testId, onChoose }: { label: string; /** Said beside it, quietly. */ note?: string; /** What it is, behind "?". */ help?: ReactNode; value: T; options: readonly { id: T; name: string }[]; disabled?: boolean; testId: string; onChoose: (id: T) => void }) {
   const id = useId();
   return (
     <div className="print-row">
-      <span><label htmlFor={id}>{label}</label>{help && <HelpMark what={label}>{help}</HelpMark>}</span>
+      <span><label htmlFor={id}>{label}</label>{note && <small className="print-row-note">{note}</small>}{help && <HelpMark what={label}>{help}</HelpMark>}</span>
       <select id={id} value={value} disabled={disabled} data-testid={testId} onChange={(e) => onChoose(e.target.value as T)}>
         {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
       </select>
