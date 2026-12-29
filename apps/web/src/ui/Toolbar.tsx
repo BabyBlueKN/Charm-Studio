@@ -19,6 +19,7 @@ import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../sta
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
+import { InsideMenu } from './LookInside';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { createEntries, solidEntries } from './partMenus';
@@ -116,6 +117,7 @@ function SimpleToolbar() {
       {/* Switching views changes nothing where no design is shown. */}
       {!welcome && !drawing && shows && <ViewSwitch />}
       <div className="tb-spacer" />
+      {splitter && <InsideMenu />}
       {!splitter && <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />}
       {model && changed && (
         <button type="button" className="btn btn-primary tb-main" title={several ? 'One STL file for each part, in a ZIP' : 'One STL file'} data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
@@ -145,6 +147,7 @@ function PrintToolbar() {
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
       <AppTabs />
+      {print && <InsideMenu />}
       {print && <div className="tb-group">
         <Btn title={tip('Undo the last change', 'undo')} onClick={model ? undoModel : A.undo} disabled={model ? !back || !idle : !canUndo} testId="undo"><Undo2 /></Btn>
         <Btn title={tip('Redo it', 'redo')} onClick={model ? redoModel : A.redo} disabled={model ? !forth || !idle : !canRedo} testId="redo"><Redo2 /></Btn>

@@ -1,3 +1,4 @@
+import { InsidePanel } from '../ui/LookInside';
 import { useHandCut } from './handCut';
 import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
@@ -313,6 +314,7 @@ function View() {
 
   return (
     <div className={`parts-view${clicking || heightOn || picking || touching || freeing || painting ? ' choosing' : ''}`} ref={host} data-testid="parts-view" data-shown={now.parts.filter((p) => !hidden.includes(p.key)).length}>
+      {!lost && now.parts.length > 0 && <InsidePanel view={view} />}
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
     </div>
   );
