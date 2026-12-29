@@ -79,8 +79,8 @@ function FitTest() {
           </select></label>
         </div>
         <section>
-          <h3><b>1</b> Print the piece {!lying && <small>about 14 g, 50 min</small>} <HelpMark name="How do I print it?">{helpLines('Use the same filament and the same settings as for your figure. The file has them already.', 'Print it as it lies, without support. Take off any rim at the edges of the holes, as you would on the figure.')}</HelpMark></h3>
-          <label>Test piece <select value={lying ? 'side' : 'standing'} onChange={(e) => setLying(e.target.value === 'side')}>
+          <h3><b>1</b> Print the piece <small>{lying ? 'about 8 g, 32 min' : 'about 14 g, 50 min'}</small> <HelpMark name="How do I print it?">{helpLines('Use the same filament and the same settings as for your figure. The file has them already.', 'Print it as it lies, without support. Take off any rim at the edges of the holes, as you would on the figure.')}</HelpMark></h3>
+          <label>Test piece <select data-testid="fit-lying" value={lying ? 'side' : 'standing'} onChange={(e) => setLying(e.target.value === 'side')}>
             <option value="standing">Standing</option><option value="side">Lying on its side</option>
           </select></label>
           {lying && <p className="hint">Read the gaps on top. Try the square peg and half-round pin flat side down. The separate strip shows hole diameters for {splitterDefaults.fitTest.lying.filamentMm} mm filament.</p>}

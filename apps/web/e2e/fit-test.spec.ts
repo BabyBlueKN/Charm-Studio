@@ -140,6 +140,28 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   await expect.poll(() => id(page, 'joint-taper-gapMm').inputValue().then(Number)).toBe(0.25);
 });
 
+test('the second piece, for joints that lie on their side, is saved and kept beside the first', async ({ page }) => {
+  await two(page);
+  await id(page, 'fit-open').click();
+  await id(page, 'fit-printer').selectOption('N2S');
+  await id(page, 'fit-filament').selectOption({ label: 'Bambu PLA Tough+' });
+  await id(page, 'fit-peg-0.10').click();
+  await id(page, 'fit-lying').selectOption('side');
+  // A taper does not lie on its side, and what the first piece gave is not shown as given by this one.
+  await expect(id(page, 'fit-taper')).toHaveCount(0);
+  await expect(id(page, 'fit-peg-0.10')).toHaveAttribute('aria-pressed', 'false');
+  const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'fit-save').click()]);
+  expect(file.suggestedFilename()).toBe('Fit test lying PLA Tough+ 0.4 mm.3mf');
+  if (process.env.SHOTS) await file.saveAs(`${process.env.SHOTS}/lying.3mf`);
+  await id(page, 'fit-peg-0.20').click();
+  await id(page, 'fit-pin-0.15').click();
+  expect(await kept(page)).toEqual([{ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { peg: 0.1, lying: { peg: 0.2, pin: 0.15 } }, at: expect.any(Number) }]);
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 20_000 });
+  await shot(page, 'lying');
+  await id(page, 'fit-lying').selectOption('standing');
+  await expect(id(page, 'fit-peg-0.10')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('a plan takes the gaps of the test for all its connectors, and gives them back', async ({ page }) => {
   await start(page, { [KEPT]: testOf({ peg: 0.18, pin: 0.2, taper: 0.25 }), 'charm-studio:splitter-printer': 'N2S' });
   await openToy(page);
