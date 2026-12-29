@@ -1,8 +1,8 @@
 /** Trying a change before it is offered: a small cookie has no room for the lock beside the handle, a larger one has. */
 import { beforeAll, expect, it } from 'vitest';
-import { difference, rect } from '@charm-studio/contours';
-import { commands, createProject, defaultCutterSettings, DocumentStore, type StampNode } from '@charm-studio/document';
-import { canMake, cookiePreviewRegions } from '../src/occt/stampNodes';
+import { difference, rect, regionArea } from '@charm-studio/contours';
+import { commands, createProject, defaultCutterSettings, DocumentStore, type CutterNode, type StampNode } from '@charm-studio/document';
+import { buildCutterNode, canMake, cookiePreviewRegions } from '../src/occt/stampNodes';
 import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
@@ -21,17 +21,26 @@ it('says whether a stamp and its cutter can be made', () => {
   expect(canMake(Object.fromEntries(Object.entries(parts(30, 30, false)).filter(([, n]) => n.kind === 'cutter')))).toBe(false);
 });
 
-it('a cookie with an open space behind a narrow neck: a little larger, the space is cut out', () => {
-  // A square cookie of 64 mm with a space of 24 mm that opens to the right through a neck of 6.5 mm.
-  const at = (by: number) => {
-    const r = (x0: number, y0: number, x1: number, y1: number) => rect(by * x0, by * y0, by * x1, by * y1), store = new DocumentStore(createProject());
-    const silhouette = difference([r(-32, -32, 32, 32)], [r(-12, -12, 12, 12), r(0, -3.25, 40, 3.25)]);
-    const { stampId } = commands.addCookieSet(store, { name: 'C', hole: false, artwork: { detail: [r(-26, -20, -18, 20)], silhouette, source: null } });
-    return { space: cookiePreviewRegions(store.project.nodes[stampId] as StampNode, defaultCutterSettings()).behindMm2, made: canMake(store.project.nodes) };
-  };
-  const now = at(1), larger = [1.05, 1.1, 1.2, 1.3].map(at);
+/** A square cookie of 64 mm with a space of 24 mm that opens to the right through a neck, `by` times as large. */
+const withSpace = (neckMm: number, by = 1) => {
+  const r = (x0: number, y0: number, x1: number, y1: number) => rect(by * x0, by * y0, by * x1, by * y1), store = new DocumentStore(createProject());
+  const silhouette = difference([r(-32, -32, 32, 32)], [r(-12, -12, 12, 12), r(0, -neckMm / 2, 40, neckMm / 2)]);
+  const { stampId, cutterId } = commands.addCookieSet(store, { name: 'C', hole: false, artwork: { detail: [r(-26, -20, -18, 20)], silhouette, source: null } });
+  const { nodes } = store.project, preview = cookiePreviewRegions(nodes[stampId] as StampNode, defaultCutterSettings(), true);
+  return { space: preview.behindMm2 ?? 0, made: canMake(nodes), said: buildCutterNode(nodes[cutterId!] as CutterNode, nodes).issues.filter((i) => i.severity === 'warning').map((i) => i.code),
+    /** The solid face at the cutting edge. */ face: difference(preview.cutter!.edge, preview.outline).reduce((a, g) => a + Math.abs(regionArea(g)), 0) };
+};
+
+it('a cookie with an open space behind a narrow neck: larger, the space is cut out, at the cutting edge too', () => {
+  const now = withSpace(6.5), larger = [1.05, 1.1, 1.2, 1.3].map((by) => withSpace(6.5, by));
   expect(now.made).toBe(true);
   expect(now.space).toBeGreaterThan(100);
   expect(larger.map((x) => x.made)).toEqual([true, true, true, true]);
-  expect(larger.map((x) => !x.space)).toEqual([false, true, true, true]);
+  // At 5 and 10% the outline or the cutting edge is still closed there; a thin wall round everything is under 260 mm².
+  expect(larger.map((x) => !x.space)).toEqual(larger.map((x) => x.face < 260 && !x.said.length));
+  expect(larger.map((x) => !x.space)).toEqual([false, false, false, true]);
+}, 60000);
+
+it.each([[4, 'cutter-space-closed'], [5.6, 'cutter-space-closed'], [6.3, 'cutter-space-closed'], [6.9, 'cutter-space-pressed'], [7.3, 'cutter-space-pressed']])('a neck of %f mm in front of a large open space gets one clear warning', (neckMm, code) => {
+  expect(withSpace(neckMm).said).toEqual([code]);
 }, 60000);

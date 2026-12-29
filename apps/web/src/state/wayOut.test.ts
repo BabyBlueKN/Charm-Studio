@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { bounds, rect, regionArea, type Region } from '@charm-studio/contours';
+import { bounds, difference, rect, regionArea, union, type Region } from '@charm-studio/contours';
 import { commands, createProject, defaultTextSpec, type SceneNode, type StampNode } from '@charm-studio/document';
 
 /** The engine of these tests: a cookie can be made when `makes` says so. */
@@ -9,7 +9,7 @@ const tried: StampNode[] = [];
 let closedMm2: (s: StampNode) => number = () => 0;
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class {
   update() {}
-  cookiePreview(s: StampNode) { return Promise.resolve({ outline: [], top: [], thin: [], behindMm2: closedMm2(s) }); }
+  cookiePreview(s: StampNode, _: unknown, withCutter?: boolean) { if (!withCutter) throw new Error('The cutting edge was not looked at.'); return Promise.resolve({ outline: [], top: [], thin: [], behindMm2: closedMm2(s) }); }
   canMake(nodes: Record<string, SceneNode>) { const s = Object.values(nodes).find((n) => n.kind === 'stamp') as StampNode; tried.push(s); return Promise.resolve(makes(s)); }
 } }));
 vi.mock('./artworkSources', async () => {
@@ -26,7 +26,7 @@ const { findWayOut } = await import('./wayOut');
 const longest = (s: StampNode) => { const b = bounds(s.artwork.silhouette)!; return b.max[0] - b.min[0]; };
 const area = (rs: Region[]) => rs.reduce((a, g) => a + Math.abs(regionArea(g)), 0);
 const stamp = () => Object.values(docStore.project.nodes).find((n): n is StampNode => n.kind === 'stamp')!;
-const add = (detail: Region[], text: ReturnType<typeof defaultTextSpec> | null = null) => commands.addCookieSet(docStore, { name: 'Bear', artwork: { detail, silhouette: [rect(-20, -12, 20, 12)], source: null, text } }).stampId;
+const add = (detail: Region[], text: ReturnType<typeof defaultTextSpec> | null = null, silhouette = [rect(-20, -12, 20, 12)]) => commands.addCookieSet(docStore, { name: 'Bear', artwork: { detail, silhouette, source: null, text } }).stampId;
 beforeEach(() => { docStore.load(createProject()); tried.length = 0; });
 
 it('offers the smallest larger cookie that works, tries nothing on the design itself, and is one undo step', async () => {
@@ -49,6 +49,29 @@ it('a smoother edge comes before a larger cookie, and leaves the picture and the
   way.apply();
   expect(longest(stamp())).toBeCloseTo(40, 2);
   expect(area(stamp().artwork.detail)).toBeCloseTo(96, 6);
+});
+
+it.each([
+  ['a tail', () => union([rect(-20, -12, 20, 12)], [rect(19, -0.45, 32, 0.45)])],
+  ['a ring on a thin tail', () => union(union([rect(-20, -12, 20, 12)], [rect(19, -0.45, 32, 0.45)]), [rect(31, -5, 41, 5)])],
+  ['an open space behind a narrow neck', () => difference([rect(-20, -12, 20, 12)], [rect(-6, -6, 6, 6), rect(0, -0.45, 21, 0.45)])],
+  ['a narrow slit', () => difference([rect(-20, -12, 20, 12)], [rect(0, -0.45, 21, 0.45)])],
+])('a smoother edge that would change more than corners is not offered: %s', async (_, shape) => {
+  const id = add([rect(-19, -11, -8, 11)], null, shape()), was = area(shape()), wide = longest(stamp());
+  // An engine that takes any other edge of the same size.
+  makes = (s) => longest(s) > wide + 0.5 || Math.abs(area(s.artwork.silhouette) - was) > 0.1;
+  expect((await findWayOut(id, () => true))!.kind).toBe('larger');
+});
+
+it('a cutter that several names share: no other size for one of them', async () => {
+  const id = add([rect(-8, -3, 8, 3)]), other = add([rect(-8, -3, 8, 3)]);
+  docStore.transact('Share', (d) => {
+    for (const s of [id, other]) (d.nodes[s] as StampNode).settings.backing = { ...(d.nodes[s] as StampNode).settings.backing, shape: 'circle', sizing: 'manual' };
+    for (const c of Object.values(d.nodes)) if (c.kind === 'cutter' && c.stampId === other) delete d.nodes[c.id];
+  });
+  makes = (s) => longest(s) > 41;
+  expect(await findWayOut(id, () => true)).toBeNull();
+  expect(await findWayOut(other, () => true)).toBeNull();
 });
 
 it('thin lines are made thicker first', async () => {

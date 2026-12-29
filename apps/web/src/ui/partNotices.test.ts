@@ -42,6 +42,9 @@ describe('plain notices', () => {
     const n = (severity: 'info' | 'warning') => plainNotice({ severity, code: 'cutter-space-closed', message: 'x' });
     expect(n('warning').text).toContain('The open space behind it is not cut out');
     expect([mayHaveWayOut(n('warning')), mayHaveWayOut(n('info'))]).toEqual(['opens', null]);
+    const solid = plainNotice({ severity: 'warning', code: 'cutter-space-pressed', message: 'x' });
+    expect(solid.text).toContain('presses the dough flat');
+    expect(mayHaveWayOut(solid)).toBe('opens');
   });
 
   it('reports a failed part that has no notes of its own', () => {

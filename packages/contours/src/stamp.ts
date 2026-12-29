@@ -10,7 +10,7 @@
  *
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
-import { bounds, difference, fillPockets, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
+import { bounds, difference, fillPockets, intersection, mapRegions, offset, regionArea, ringArea, regionBounds, simplify, totalArea, union } from './clip';
 import { backingDefaults, stampDefaults } from '@charm-studio/defaults';
 import { bridgePoints, joinTouching } from './seams';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
@@ -301,6 +301,8 @@ export interface StampBackingResult {
   /** Shaped backings: the smallest size of that shape that holds the design. */
   minWidthMm: number | null;
   minHeightMm: number | null;
+  /** Open space of the design that the plate covers, since its edge closes the neck in front of it (mm²). */
+  closedMm2: number;
   issues: Issue[];
 }
 
@@ -361,7 +363,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // What the backing must make room for: the 2D recess, else a mount cut later in 3D.
   const room = p.recess ?? p.mount ?? null;
   let backing: Region[];
-  let minW: number | null = null, minH: number | null = null;
+  let minW: number | null = null, minH: number | null = null, closedMm2 = 0;
   if (!shape || shape.shape === 'auto') {
     // One connected piece: separate words or details are bridged.
     const c = connectBacking(need);
@@ -370,6 +372,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
     // A bay sealed by the backing margin must not leave a hole in the plate.
     // Preserve holes already drawn in the design, including their islands.
     const drawn = design.flatMap((g) => g.holes);
+    for (const h of need.flatMap((g) => g.holes)) if (!drawn.some((r) => pointInRing(h[0]!, r))) closedMm2 += Math.abs(ringArea(h));
     backing = drawn.length ? c.backing.map((g) => ({
       outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))),
     })) : fillPockets(c.backing);
@@ -423,7 +426,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
   backing = simplify(backing, 0.001);
   const b = bounds(backing)!;
-  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, issues };
+  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closedMm2, issues };
 }
 
 /** Index of the smallest ring (among `rings`) containing p, or -1. */

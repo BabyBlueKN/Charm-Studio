@@ -3,9 +3,9 @@
  * smallest first, and only one that works is offered. The same for a cookie whose open space is not cut out:
  * only a larger one can give its neck room for a wall. Nothing of the standard changes, only the picture.
  */
-import { designArtwork, offset, union, type Region } from '@charm-studio/contours';
+import { designArtwork, difference, offset, union, type Region } from '@charm-studio/contours';
 import { closedSpaceAdvice, wayOutTrials } from '@charm-studio/defaults';
-import { commands, designFromOutlines, DocumentStore, isEffectivelyLocked, setPartsOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
+import { commands, designFromOutlines, DocumentStore, isEffectivelyLocked, setPartsOf, sharedCutterOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
 import { fonts } from '../text/fonts';
 import { docStore, kernel, toast } from './app';
 import { designOf } from './artwork';
@@ -22,9 +22,12 @@ type Change = (store: DocumentStore) => void;
 /** What each button says. */
 export const wayOutLabel = (kind: WayOutKind, by: number): string => (kind === 'thicker' ? 'Make the thin lines thicker' : kind === 'smoother' ? 'Smooth the edge of the cookie' : `Make the cookie ${Math.round((by - 1) * 100)}% larger`);
 
-/** The outline without corners and notches tighter than `r`. */
-function smoothed(rs: Region[], r: number): Region[] {
-  return offset(offset(offset(union(rs, []), r), -2 * r), r);
+/** The outline without corners and notches tighter than `r`; null when it would lose or gain more than corners: a tail, a slit, a piece or an opening. */
+function smoothed(rs: Region[], r: number): Region[] | null {
+  const was = union(rs, []), now = offset(offset(offset(was, r), -2 * r), r), openings = (x: Region[]) => x.reduce((n, g) => n + g.holes.length, 0);
+  if (now.length !== was.length || openings(now) !== openings(was)) return null;
+  // Nothing of the old edge lies farther from the new one than `r`, outside or inside of it.
+  return difference(was, offset(now, r)).length || difference(offset(now, -r), was).length ? null : now;
 }
 
 const put = (id: NodeId, design: CookieDesign, label: string): Change => {
@@ -34,6 +37,11 @@ const put = (id: NodeId, design: CookieDesign, label: string): Change => {
     const wrong = commands.setStampDesign(store, id, design, { label, generated: { detail, silhouette, detailHeights } });
     if (wrong.length) throw new Error(wrong[0]!.message);
   };
+};
+
+const sharesCutter = (id: NodeId): boolean => {
+  const p = docStore.project, { cutterIds } = setPartsOf(p, id);
+  return !!sharedCutterOf(p, id) || Object.values(p.nodes).some((s) => { const c = s.kind === 'stamp' && sharedCutterOf(p, s.id); return !!c && cutterIds.includes(c); });
 };
 
 /** The changes worth trying on this stamp, one after the other. */
@@ -48,9 +56,11 @@ async function* changes(n: StampNode, goal: WayOutGoal): AsyncGenerator<{ kind: 
     }
     if (n.settings.backing.shape === 'auto') for (const r of wayOutTrials.smoothMm) {
       const shape = smoothed(n.artwork.silhouette, r), label = wayOutLabel('smoother', 0);
-      if (shape.length) yield { kind: 'smoother', label, change: put(n.id, { ...design, outline: designFromOutlines([], { heightMm: 1, draftDeg: 0, crownMm: 0, silhouette: shape }).outline! }, label) };
+      if (shape?.length) yield { kind: 'smoother', label, change: put(n.id, { ...design, outline: designFromOutlines([], { heightMm: 1, draftDeg: 0, crownMm: 0, silhouette: shape }).outline! }, label) };
     }
   }
+  // A cutter that several names share fits one size only.
+  if (sharesCutter(n.id)) return;
   for (const by of wayOutTrials.largerBy) {
     const label = wayOutLabel('larger', by), settings = scaleSettings(n.settings, by);
     let art: Change;
@@ -75,10 +85,10 @@ export async function findWayOut(stampId: NodeId, live: () => boolean, goal: Way
   if (ids.some((id) => isEffectivelyLocked(p, id)) || n.artwork.design?.entities.some((e) => e.locked)) return null;
   const works = async (store: DocumentStore) => {
     const nodes = store.project.nodes;
-    // The flat outline is quick, and answers first whether the space opens.
+    // The flat outlines are quick, and answer first whether the space opens, at the cutting edge too.
     if (goal === 'opens') for (const id of ids) {
       const c = nodes[id]!;
-      if (c.kind === 'cutter' && ((await kernel.cookiePreview(nodes[stampId] as StampNode, c.settings)).behindMm2 ?? 0) >= closedSpaceAdvice.sayMm2) return false;
+      if (c.kind === 'cutter' && ((await kernel.cookiePreview(nodes[stampId] as StampNode, c.settings, true)).behindMm2 ?? 0) >= closedSpaceAdvice.sayMm2) return false;
     }
     return kernel.canMake(Object.fromEntries(ids.map((id) => [id, nodes[id]!])));
   };
