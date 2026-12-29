@@ -12,7 +12,8 @@ const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice 
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
+export type JoinAll = 'peg' | 'pin' | 'taper';
+export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: JoinAll; /** Parts with a flat face to print on: nothing is built on it. */ loose?: number[] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -31,7 +32,7 @@ const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: spli
 const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
   async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
-    const byHand = chosenIn(hand.joints), options = { down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+    const byHand = chosenIn(hand.joints), options = { down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.loose?.length && { loose: (a: number, b: number): boolean => hand.loose!.includes(a) || hand.loose!.includes(b) }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
     const engine = await loadEngine(wasmUrl);
     // Without magnets just as before there were any.

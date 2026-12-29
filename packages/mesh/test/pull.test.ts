@@ -5,7 +5,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleArea, type Engine, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
@@ -73,9 +73,29 @@ describe('a part that comes straight off', () => {
     expect(flatOf(cut)).toBeGreaterThan(0.4);
     // The face behind the seam only ever takes from the hair.
     expect(volume(cut)).toBeLessThan(volume(film) + 1);
-    expect(cut.pegs[0]!.widthMm).toBeGreaterThanOrEqual(6);
+    // Nothing stands on it: it can lie on that face.
+    expect([film.pegs.length > 0, cut.pegs]).toEqual([true, []]);
     expect(inTheWay(cut)).toBeLessThan(0.5);
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
+  });
+  it('no peg stands on a flat face: a joint gets a loose one, with a hole in both parts', () => {
+    const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), { parts } = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat });
+    const meshes = parts.map((p) => p.mesh as Parameters<typeof pegParts>[1][number]), joint = (options: PegOptions): PegJoint & { less: number[] } => {
+      const made = pegParts(engine, meshes, splitterDefaults.pegs, [], options);
+      return { ...made.joints[0]!, less: made.parts.map((p, k) => solidOf(meshes[k]!).volume() - solidOf(p).volume()) };
+    };
+    // Nothing was asked for: it stays plain. Without the flat face to print on, a peg would be built on one of the two.
+    const flat = { loose: () => true }, bare = joint(flat);
+    expect([bare.why, bare.pegs, bare.posts, joint({}).posts?.length]).toEqual(['plain', [], undefined, 1]);
+    // One to three holes, the same in both parts, and well apart from each other.
+    for (const count of [1, 2, 3] as const) {
+      const made = joint({ ...flat, joints: () => ({ mode: 'on', count }) }), apart = made.pegs.flatMap((p, i) => made.pegs.slice(i + 1).map((q) => Math.hypot(...p.at.map((v, k) => v - q.at[k]!))));
+      expect([made.why, made.pegs.length, made.posts, made.smaller]).toEqual([null, count, undefined, undefined]);
+      for (const mm of apart) expect(mm).toBeGreaterThan(8);
+      for (const mm3 of made.less) expect(mm3).toBeGreaterThan(40 * count);
+    }
+    // Pegs for all joints: this one too, and loose as well.
+    expect([joint({ ...flat, kind: 'peg' })].map((j) => [j.pegs.length, j.posts])).toEqual([[1, undefined]]);
   });
   it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
     // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.
@@ -86,9 +106,9 @@ describe('a part that comes straight off', () => {
       for (let k = 0; k < 55; k++) solid[k * many + c] = 1;
       if (!on(h - 1, j) || !on(h + 1, j) || !on(h, j - 1) || !on(h, j + 1)) rim[c] = 25 + 5 * Math.sin(3 * Math.atan2(j - 20, h - 20));
     }
-    const grid = { n, step, solid, skin: new Uint8Array(many * n[2]), rim }, film = sheetOf(grid, sizes), told: { flat?: boolean } = {}, flat = sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat }, false, told);
+    const grid = { n, step, solid, skin: new Uint8Array(many * n[2]), rim }, film = sheetOf(grid, sizes), told: { flat?: number } = {}, flat = sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat }, false, told);
     const most = (yes: (h: number) => boolean): number => flat.reduce((q, z, c) => (yes(c % n[0]) && on(c % n[0], Math.floor(c / n[0])) ? Math.max(q, z - film[c]!) : q), 0);
-    expect(told.flat).toBe(true);
+    expect(told.flat).toBeGreaterThan(0.4);
     expect(most((h) => h < 34)).toBeGreaterThan(3);
     expect(most((h) => h > 42)).toBeLessThan(0.01);
   });

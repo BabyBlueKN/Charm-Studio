@@ -572,9 +572,10 @@ export const splitterDefaults = {
    * "starting from the edge to make sure no edge is uneven"). `rise`: how steep the taper goes into the part, rise over run; the flat face
    * leans no more than `mostLeanDeg` with the seam and lies up to `beyondMm` past it. Only a joint of `leastMm2` that becomes flat over
    * `leastFlat` of itself gets one. The part stays `wallMm` thick beside it, and nearer to the seam than that allows `wedge` times as thick
-   * as it is far from there. Tried on models, NOT TESTED in print.
+   * as it is far from there. No peg is built on such a cut (owner, 2026-12-28: "flat with no connector or separate peg"), so that it can lie on
+   * its face; of ways about as clean, up to `worth` of the skin of the part, the one with the most flat is taken. Tried on models, NOT TESTED in print.
    */
-  pullFlat: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 1.2, wedge: 0.6 },
+  pullFlat: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 1.2, wedge: 0.6, worth: 0.05 },
   /**
    * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
    * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm

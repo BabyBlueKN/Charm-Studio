@@ -85,7 +85,7 @@ export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CL
  * Cleanup 24 (2026-12-28): behind the seam of a part that comes straight off a taper goes in from the very edge, and then the face is flat, in
  * place of a film that follows the seam (`flat` in `pull.ts`). Nothing in this file changes with it; the app asks for it.
  */
-export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 24;
+export const flatJointIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 24;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -152,7 +152,8 @@ export const cleanIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
  * Why an object has no connector: it is too small, there is no room behind it, it is held from all around or something is in its way,
  * none was asked for, or the connectors did not pass the checks and were left out (`unsafe`).
  */
-export type NoConnector = 'small' | 'no-room' | 'held' | 'off' | 'unsafe';
+/** `apart`: a part that comes straight off has no peg of its own from cleanup 24 on: it is glued, or gets a loose one. */
+export type NoConnector = 'small' | 'no-room' | 'held' | 'off' | 'unsafe' | 'apart';
 export interface Connector {
   kind: Exclude<ConnectorKind, 'auto' | 'none'>;
   /** Its section, and how far it goes into the rest behind the lowest point of the face, mm2 and mm. */
