@@ -7,6 +7,7 @@
 - For a 3D model the tile has two halves at the top right: Plates, which is the Print page, and Parts, to check the parts, turn them, and see what to buy.
 - Undo and Redo on the Print page take back the last step, whichever tile it was made in.
 - From the inventory the way back leads to Print when that was open before.
+- A joint that is chosen, or a split that is begun, no longer takes over from the tile that was pressed on the way back from Edit or Print.
 
 ## Test results
 
