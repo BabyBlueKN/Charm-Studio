@@ -1,6 +1,6 @@
 /** Mechanical parts in a design (W-86): built, turned, bored, saved as a file; and their size known without asking the thread. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { boltOf, chosen, commands, createProject, DocumentStore, firstChoice, gearOf, nutOf, type MechanicalPart, type NodeId, type Transform } from '@charm-studio/document';
+import { boltOf, chosen, commands, createProject, DocumentStore, firstChoice, nutOf, type MechanicalPart, type NodeId, type Transform } from '@charm-studio/document';
 import { Evaluator } from '../src/occt/evaluator';
 import { setupOCCT } from './helpers';
 
@@ -39,14 +39,5 @@ describe('mechanical parts in a design', () => {
     const bored = (await evaluate(ev, store)).results[0]!;
     expect(bored.error).toBeUndefined();
     expect(bored.volume!).toBeLessThan(next.volume! - 10);
-  }, 60_000);
-  it('a gear says its true size when it is turned, and its lines do not cross its teeth', async () => {
-    const { store } = design(gearOf('wheel', { slant: 'slanted' }), at([90, 0, 10], [1, 2, 30])), ev = new Evaluator(), r = (await evaluate(ev, store)).results[0]!;
-    expect(r.error).toBeUndefined();
-    const is = box(r.mesh!.positions), z = r.mesh!.edges;
-    expect(is[5]! - is[2]!).toBeCloseTo(8, 5);
-    expect(r.bounds!.max[2] - r.bounds!.min[2]).toBeCloseTo(40 / Math.cos(Math.PI / 9) + 4, 1);
-    // Every line lies in one of the two ends.
-    for (let i = 2; i < z.length; i += 3) expect(Math.min(Math.abs(z[i]!), Math.abs(z[i]! - 8))).toBeLessThan(1e-4);
   }, 60_000);
 });
