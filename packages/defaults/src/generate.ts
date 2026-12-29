@@ -5,6 +5,7 @@
  * 12 minutes until a new computer is ready and about 5 for the model; the whole test with 22 minutes cost 0.21 dollars. An estimate, never a receipt.
  * `limitUsd`: the most a run may cost. `reserveSeconds`: so long before the limit the computer is removed, as that takes a moment too.
  * `staleMinutes`: a computer that was started longer ago and does not answer is one of before. `silentMinutes`: one that worked and says nothing for so long is given up.
+ * `described`: the most parts and pieces of text that a look at the pictures gives back, and how long each may be.
  * `wishStepMinutes`: the longest one picture may take to be changed. `pictureSide`: larger pictures are made smaller, the worker takes 4096 points.
  */
 export const generateDefaults = {
@@ -16,6 +17,7 @@ export const generateDefaults = {
   silentMinutes: 5,
   pollSeconds: { computer: 10, model: 3, wishes: 2 },
   wishStepMinutes: 6,
+  described: { parts: 12, letters: 60, about: 200, hidden: 3 },
   mostWishes: 8,
   wishLetters: 200,
   pictureBytes: 15_000_000,

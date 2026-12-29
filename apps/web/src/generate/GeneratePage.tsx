@@ -53,8 +53,8 @@ const MEASURES: readonly Measure[] = ['height', 'width', 'depth'], MEASURE_WORDS
 const SIDE_WORDS: Record<Side, string> = { front: 'Front', back: 'Back', left: 'Its left', right: 'Its right' };
 type Picture = Ready & { url: string; name: string };
 /** What was filled in stays while the app is open, also when the page is closed to look something up. */
-let draft: { service: string; pictures: Partial<Record<Side, Picture>>; file: File | null; measure: Measure; sizeMm: number; split: boolean; line: boolean; down: number; wishes: string; change: boolean; limitUsd: number } = {
-  service: SERVICES[0]!.id, pictures: {}, file: null, measure: 'height', sizeMm: generateDefaults.heightMm, split: true, line: false, down: 0, wishes: '', change: true, limitUsd: generateDefaults.limitUsd.start,
+let draft: { service: string; pictures: Partial<Record<Side, Picture>>; file: File | null; measure: Measure; sizeMm: number; split: boolean; line: boolean; down: number; wishes: string; change: boolean; look: boolean; limitUsd: number } = {
+  service: SERVICES[0]!.id, pictures: {}, file: null, measure: 'height', sizeMm: generateDefaults.heightMm, split: true, line: false, down: 0, wishes: '', change: true, look: true, limitUsd: generateDefaults.limitUsd.start,
 };
 export const wishesOf = (text: string): string[] => text.split('\n').map((w) => w.trim().slice(0, generateDefaults.wishLetters)).filter(Boolean).slice(0, generateDefaults.mostWishes);
 
@@ -94,15 +94,15 @@ function Wanted() {
     set({ file });
   };
 
-  const pictures = service.needs === 'pictures', byLine = pictures && d.measure === 'height', upTo = byLine && d.line && front?.figure ? shareAt(d.down) : 1, whole = wholeHeight({ measure: d.measure, sizeMm: d.sizeMm, upTo }), changes = pictures && wishes.length > 0 && canChange && d.change;
-  const sends = [...service.sendsTo, ...(changes ? ['ChatGPT'] : [])], high = splitterDefaults.heightRangeMm[1];
+  const pictures = service.needs === 'pictures', byLine = pictures && d.measure === 'height', upTo = byLine && d.line && front?.figure ? shareAt(d.down) : 1, whole = wholeHeight({ measure: d.measure, sizeMm: d.sizeMm, upTo }), changes = pictures && wishes.length > 0 && canChange && d.change, looks = pictures && canChange && d.look;
+  const sends = [...service.sendsTo, ...(changes || looks ? ['ChatGPT'] : [])], high = splitterDefaults.heightRangeMm[1];
   const missing = why[service.id] ?? (elsewhere ? 'A model is being made in another window of the app.' : busy ? `“${busy.ask.name}” is being made. One goes after the other.` : pictures && !front ? 'Add a picture of the front.' : !pictures && !d.file ? 'Choose the file.' : whole !== null && whole > high ? `With the line there the whole model would be over ${L.len(high)} tall.` : null);
   const start = async (): Promise<void> => {
     setStarting(true);
     try {
       const file = d.file, name = (pictures ? front!.name : file!.name).replace(/\.[^.]+$/, '').slice(0, 120) || 'Model';
       await makeModel({
-        name, service: service.id, measure: d.measure, sizeMm: d.sizeMm, upTo, wishes, changePictures: changes, split: d.split, limitUsd: service.cost ? d.limitUsd : 0, fileName: pictures ? null : file!.name,
+        name, service: service.id, measure: d.measure, sizeMm: d.sizeMm, upTo, wishes, changePictures: changes, describe: looks, split: d.split, limitUsd: service.cost ? d.limitUsd : 0, fileName: pictures ? null : file!.name,
         pictures: pictures ? SIDES.flatMap((side) => (d.pictures[side] ? [{ side, type: d.pictures[side].type }] : [])) : [],
       }, pictures ? Object.fromEntries(SIDES.flatMap((s) => (d.pictures[s] ? [[s, d.pictures[s].data]] : []))) : { model: new Uint8Array(await file!.arrayBuffer()) });
     } catch (e) {
@@ -150,6 +150,7 @@ function Wanted() {
               ? <label className="gen-check"><input type="checkbox" checked={d.change} onChange={(e) => set({ change: e.target.checked })} data-testid="generate-change" /> Let ChatGPT carry them out <HelpMark name="What does ChatGPT do?">{helpLines('Your pictures are drawn again with your wishes, with your own ChatGPT sign-in on this computer. That uses your allowance, not money.', 'The new pictures are compared with yours. When they show another figure, yours are used.', 'At the end it gets pictures of the finished model and says which wishes can be seen on it.', 'Without this your wishes are kept as a list for you.')}</HelpMark></label>
               : <p className="gen-note" data-testid="generate-by-hand">Kept as a list for you: ChatGPT is not signed in here to carry them out.</p>)}
           </div>}
+          {pictures && canChange && <label className="gen-check"><input type="checkbox" checked={d.look} onChange={(e) => set({ look: e.target.checked })} data-testid="generate-look" /> Let ChatGPT check the pictures first <HelpMark name="What is checked?">{helpLines('Before anything is rented: does each picture show the side you gave it, the whole figure, and only one? If not, the run stops there and has cost nothing.', 'It also names the parts of the figure, and at the end says which of them it finds on the finished model.', 'That uses your ChatGPT allowance, not money.')}</HelpMark></label>}
           <label className="gen-check"><input type="checkbox" checked={d.split} onChange={(e) => set({ split: e.target.checked })} data-testid="generate-propose" /> Propose the parts for printing <HelpMark name="What is proposed?">{helpLines('When the model is open, the app proposes how to split it, as “Split it for me” does.', 'Nothing is cut before you have looked at it.')}</HelpMark></label>
           {service.cost && <>
             <div className="gen-limit"><label htmlFor="gen-limit">At most</label><input id="gen-limit" type="range" {...rangeOf} value={d.limitUsd} aria-valuetext={dollars(d.limitUsd)} onChange={(e) => set({ limitUsd: Number(e.target.value) })} data-testid="generate-limit" /><output htmlFor="gen-limit">{dollars(d.limitUsd)}</output></div>
@@ -215,8 +216,8 @@ function Earlier() {
 
 /* ------------------------------------------------------------------ the run */
 
-const STEP_WORDS: Record<StepId, string> = { wishes: 'Carry out the wishes in the pictures', computer: 'Get the graphics computer', model: 'Make the model', end: 'Remove the graphics computer', form: 'Upright, at its size, closed and with clean colors', split: 'Propose the parts for printing', check: 'Look for the wishes on the model' };
-const WITHOUT: Partial<Record<StepId, string>> = { wishes: 'Go on without the wishes', split: 'Go on without the parts', check: 'Go on without the check' };
+const STEP_WORDS: Record<StepId, string> = { figure: 'Check the pictures', wishes: 'Carry out the wishes in the pictures', computer: 'Get the graphics computer', model: 'Make the model', end: 'Remove the graphics computer', form: 'Upright, at its size, closed and with clean colors', split: 'Propose the parts for printing', check: 'Compare the model with the pictures' };
+const WITHOUT: Partial<Record<StepId, string>> = { figure: 'Go on with these pictures', wishes: 'Go on without the wishes', split: 'Go on without the parts', check: 'Go on without the check' };
 /** What became of a wish: on the model when somebody looked there, else in the pictures. */
 const wishState = (r: Run, i: number): [boolean, string] => (r.seen[i] !== null && r.seen[i] !== undefined ? [r.seen[i], r.seen[i] ? 'On the model' : 'Not on the model'] : r.wishes[i] ? [true, 'In the pictures'] : [false, r.wishes[i] === false ? 'Not done' : 'For you']);
 const SIGNS: Record<Step['state'], [ReactNode, string]> = {
@@ -283,6 +284,9 @@ function RunView({ run }: { run: Run }) {
           </section>}
           {!!run.ask.wishes.length && <section><h3>Your wishes</h3>
             <ul className="gen-list gen-checks" data-testid="generate-wish-list">{run.ask.wishes.map((w, i) => { const [yes, words] = wishState(run, i); return <li key={i} className={yes ? 'yes' : ''}>{yes ? <Check aria-hidden /> : <Circle aria-hidden />}<span>{w}</span><small>{words}</small></li>; })}</ul>
+          </section>}
+          {run.figure && <section data-testid="generate-figure"><h3>In the pictures</h3><p className="gen-note">{run.figure.about}</p>
+            <ul className="gen-list gen-checks gen-parts">{run.figure.parts.map((p, i) => { const seen = run.figure!.seen[i] ?? null; return <li key={i} className={seen ? 'yes' : ''}>{seen ? <Check aria-hidden /> : <Circle aria-hidden />}<span>{p.name}</span><small>{seen === null ? p.color : seen ? 'On the model' : 'Not on the model'}</small></li>; })}</ul>
           </section>}
           {!!run.unsure.length && <section><h3>Not sure about</h3><ul className="gen-list">{run.unsure.map((u) => <li key={u}>{u}</li>)}</ul></section>}
           {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>

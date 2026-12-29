@@ -11,7 +11,7 @@ import { AFTER, isRun, MODEL, newRun, reopened, Runner, type Changed, type Kit }
 import { answered } from './ownComputer';
 import { serviceOf } from './services';
 import { Fault, Stopped, type Ask, type Run, type StepId, type Work } from './types';
-import { SIDES, type Side } from './wishes';
+import { SIDES, type Figure, type Side } from './wishes';
 
 export const runLibrary = new RunLibrary(generateDefaults.keptRuns);
 /** `runs`: the last first. `shown`: the one on the page; null: a new one is being put together. `loaded`: the store was read. */
@@ -54,7 +54,7 @@ export const loadRuns = (): Promise<void> => (read ??= readRuns().then(async (ke
   useRuns.setState((s) => ({ loaded: true, runs: [...s.runs, ...runs], shown: s.shown ?? runs.find((r) => r.computerOn || r.earlier || r.state === 'ready')?.id ?? null }));
 }, () => { read = null; useRuns.setState({ loaded: true }); }));
 
-type Drawn = { state: 'working' | 'gone' } | { state: 'failed'; error: string } | { state: 'done'; pictures?: Partial<Record<Side, string>>; wishes: boolean[]; unsure: string[] };
+type Drawn<T> = { state: 'working' | 'gone' } | { state: 'failed'; error: string } | ({ state: 'done' } & T);
 type Sent = Partial<Record<Side, { data: string; type: string }>>;
 async function picturesOf(work: Work): Promise<Sent> {
   const pictures: Sent = {};
@@ -62,14 +62,14 @@ async function picturesOf(work: Work): Promise<Sent> {
   return pictures;
 }
 /** Has Codex do something with the pictures, and waits for it. A stop ends it there too. */
-async function drawn(work: Work, action: 'wishes' | 'look', data: object): Promise<Changed> {
+async function drawn<T>(work: Work, action: 'figure' | 'wishes' | 'look', data: object): Promise<T> {
   // The number is ours, so that a stop reaches it also before the first answer has come.
   const drawing = crypto.randomUUID().replaceAll('-', '');
   try {
-    await answered(work, () => askHelper(action, { ...data, drawing, wishes: work.run.ask.wishes }, work.signal));
+    await answered(work, () => askHelper(action, { ...data, drawing }, work.signal));
     for (;;) {
-      const d = await answered(work, () => askHelper<Drawn>('drawn', { drawing }, work.signal));
-      if (d.state === 'done') return { pictures: Object.fromEntries(Object.entries(d.pictures ?? {}).map(([s, t]) => [s, asBytes(t!)])), wishes: d.wishes, unsure: d.unsure };
+      const d = await answered(work, () => askHelper<Drawn<T>>('drawn', { drawing }, work.signal));
+      if (d.state === 'done') return d;
       if (d.state !== 'working') throw new Fault(d.state === 'failed' ? d.error : 'ChatGPT did not answer.');
       await work.pause(generateDefaults.pollSeconds.wishes);
     }
@@ -80,17 +80,23 @@ async function drawn(work: Work, action: 'wishes' | 'look', data: object): Promi
 }
 async function change(work: Work): Promise<Changed> {
   work.say('ChatGPT is changing the pictures');
-  return drawn(work, 'wishes', { pictures: await picturesOf(work) });
+  const { pictures, wishes, unsure } = await drawn<Omit<Changed, 'pictures'> & { pictures: Partial<Record<Side, string>> }>(work, 'wishes', { pictures: await picturesOf(work), wishes: work.run.ask.wishes });
+  return { pictures: Object.fromEntries(Object.entries(pictures).map(([s, t]) => [s, asBytes(t)])), wishes, unsure };
 }
 const kitOf = (id: string): Kit => ({
   service: serviceOf,
   files: runLibrary,
   save: (run) => runLibrary.put(run.id, run),
   show,
+  describe: async (work) => {
+    work.say('ChatGPT is looking at the pictures');
+    return (await drawn<{ figure: Figure }>(work, 'figure', { pictures: await picturesOf(work) })).figure;
+  },
   change,
   look: async (work, seen) => {
     work.say('ChatGPT is looking at the model');
-    return drawn(work, 'look', { pictures: await picturesOf(work), model: Object.fromEntries(Object.entries(seen).map(([s, data]) => [s, { data: asText(data), type: 'image/jpeg' }])) });
+    const { ask, figure } = work.run;
+    return drawn(work, 'look', { wishes: ask.changePictures ? ask.wishes : [], parts: figure?.parts.map((p) => [p.color, p.name].filter(Boolean).join(' ')) ?? [], pictures: await picturesOf(work), model: Object.fromEntries(Object.entries(seen).map(([s, data]) => [s, { data: asText(data), type: 'image/jpeg' }])) });
   },
   split: (run, signal) => splitMade(run.modelId, run.ask.name, signal),
   open: bringAndOpen,

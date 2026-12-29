@@ -152,6 +152,25 @@ it('has the pictures changed by the wishes and looked at, and uses only those th
   expect(await drawn(other.drawing)).toMatchObject({ state: 'done', pictures: {}, wishes: [false, false] });
 });
 
+it('has the pictures looked at before anything is rented, and draws nothing for it', async () => {
+  const answer = { pictures: [{ from: 'front', figures: 1, whole: true }, { from: 'front', figures: 1, whole: true }], same: true, about: 'A bear.', parts: [{ name: 'body', color: 'brown' }], hidden: [] };
+  process.env.CHARM_FAKE_CHECK = JSON.stringify(answer);
+  const { drawing } = await ask('figure', { drawing: number(), pictures: { front, back: front } });
+  expect(await drawn(drawing)).toMatchObject({ state: 'done', figure: { about: 'A bear.', parts: [{ name: 'body', color: 'brown' }], trouble: 'The picture of the back seems to show it from the front.' } });
+  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ mode: 'read-only', pictures: ['front.png', 'back.png'] }]);
+  process.env.CHARM_FAKE_CHECK = 'a bear';
+  expect(await drawn((await ask('figure', { drawing: number(), pictures: { front } })).drawing)).toMatchObject({ state: 'failed' });
+  expect((await ask('figure', { drawing: number(), pictures: { back: front } })).code).toBe(400);
+});
+
+it('looks for the parts on the finished model, also without wishes', async () => {
+  const seen = { data: png, type: 'image/jpeg' };
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [], parts: [true, false], unsure: [] });
+  const { drawing } = await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts: ['brown body', 'red scarf'] });
+  expect(await drawn(drawing)).toMatchObject({ state: 'done', wishes: [], parts: [true, false] });
+  for (const parts of [Array(13).fill('arm'), ['x'.repeat(200)], [7]]) expect((await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts })).code).toBe(400);
+});
+
 it('has the finished model looked at beside the pictures, and draws nothing for it', async () => {
   const seen = { data: png, type: 'image/jpeg' }, wishes = ['white shoes', 'no hat'];
   process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [true, false], unsure: ['One hand is missing'] });

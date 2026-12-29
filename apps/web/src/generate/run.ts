@@ -1,7 +1,7 @@
 /** The steps of a run (W-74): one after the other, watched, stopped and taken up again. Without the app around it, so that all of it can be tested. */
 import { Fault, LimitReached, StillThere, Stopped, type Ask, type Cost, type Result, type Run, type Service, type Step, type StepId, type StepState, type Work } from './types';
 import { dollars } from './money';
-import { SIDES, type Side } from './wishes';
+import { SIDES, type Figure, type Side } from './wishes';
 
 export interface Changed { pictures: Partial<Record<Side, Uint8Array>>; wishes: boolean[]; unsure: string[] }
 export interface Kit {
@@ -10,14 +10,16 @@ export interface Kit {
   save(run: Run): Promise<void>;
   /** The run as it is now, for the screen. */
   show(run: Run): void;
+  /** Has the pictures looked at before anything is rented. */
+  describe(work: Work): Promise<Figure>;
   /** Has the pictures changed by the wishes. */
   change(work: Work): Promise<Changed>;
   /** Brings the model to one form and opens it. `seen`: pictures of it from its sides. `know` is told its place in the list as soon as it has one: taken up again (`run.modelId`) that one is opened, not a second. */
   open(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }>;
   /** Proposes the parts of the model that is open, and gives back how many. */
   split(run: Run, signal: AbortSignal): Promise<number>;
-  /** Has the finished model looked at for the wishes. */
-  look(work: Work, seen: Partial<Record<Side, Uint8Array>>): Promise<{ wishes: boolean[]; unsure: string[] }>;
+  /** Has the finished model looked at for the wishes, and for the parts that were seen in the pictures. */
+  look(work: Work, seen: Partial<Record<Side, Uint8Array>>): Promise<{ wishes: boolean[]; unsure: string[]; parts?: boolean[] }>;
   /** Whether the model may take the screen now, or waits until it is asked for. */
   mayOpen(): boolean;
   now(): number;
@@ -31,7 +33,10 @@ export const MODEL = 'model';
 export const seenName = (side: Side): string => `seen-${side}`;
 /** What is done to a model that is open already. The run can go on without it. */
 export const AFTER: readonly StepId[] = ['split', 'check'];
-const wanted = (id: StepId, ask: Ask): boolean => (id === 'wishes' || id === 'check' ? ask.changePictures && ask.wishes.length > 0 : id !== 'split' || ask.split);
+const wanted = (id: StepId, ask: Ask): boolean => {
+  const wishes = ask.changePictures && ask.wishes.length > 0;
+  return id === 'figure' ? !!ask.describe : id === 'wishes' ? wishes : id === 'check' ? wishes || !!ask.describe : id !== 'split' || ask.split;
+};
 
 export function newRun(id: string, ask: Ask, service: Service, now: number): Run {
   const steps = service.steps.filter((s) => wanted(s, ask)).map((s): Step => ({ id: s, state: 'waiting', seconds: 0 }));
@@ -106,15 +111,16 @@ export class Runner {
         this.step(id, { state: 'running', beganAt: this.kit.now() });
         await this.keep();
         // Ending what costs money is never broken off.
+        let how: StepState | void;
         try {
           if (signal.aborted && id !== 'end') throw new Stopped();
-          await this.does[id](service, this.work(id, id === 'end' ? new AbortController().signal : signal));
+          how = await this.does[id](service, this.work(id, id === 'end' ? new AbortController().signal : signal));
         } catch (e) {
           await this.broke(id, e, service, signal);
           return this.run;
         }
         // Going on is right although the computer may still be there, but the step was not done.
-        this.finish(id, id === 'end' && this.run.computerOn ? 'failed' : 'done');
+        this.finish(id, how ?? (id === 'end' && this.run.computerOn ? 'failed' : 'done'));
         opened ||= id === 'form';
         await this.keep();
       }
@@ -161,12 +167,26 @@ export class Runner {
     await this.keep();
   }
 
-  private readonly does: Record<StepId, (service: Service, work: Work) => Promise<void>> = {
+  /** What a step gives back is what became of it, when that is not that it is done. */
+  private readonly does: Record<StepId, (service: Service, work: Work) => Promise<StepState | void>> = {
+    figure: async (_, work) => {
+      const began = this.kit.now();
+      let figure: Figure;
+      try { figure = await this.kit.describe(work); } catch (e) {
+        // Without a look the model can be made all the same. Only when the app's own server is silent nothing can.
+        if (!(e instanceof Fault) || e instanceof StillThere) throw e;
+        this.set({ unsure: [`The pictures were not looked at first. ${e.message}`] });
+        return 'skipped';
+      }
+      this.set({ figure: { ...figure, seen: figure.parts.map(() => null) }, unsure: figure.hidden });
+      this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'looked at the pictures' });
+      if (figure.trouble) throw new Fault(`${figure.trouble} Nothing was rented. Press “New” to give other pictures, or go on with these.`);
+    },
     wishes: async (_, work) => {
       const began = this.kit.now();
       const made = await this.kit.change(work);
       for (const [side, data] of Object.entries(made.pictures)) await this.kit.files.write(this.run.id, changedName(side as Side), data);
-      this.set({ wishes: made.wishes, unsure: made.unsure });
+      this.set({ wishes: made.wishes, unsure: [...new Set([...this.run.unsure, ...made.unsure])] });
       this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'changed the pictures' });
     },
     computer: async (service, work) => { await service.computer?.(work); },
@@ -199,8 +219,8 @@ export class Runner {
       const began = this.kit.now(), seen: Partial<Record<Side, Uint8Array>> = {};
       for (const side of SIDES) { const p = await this.kit.files.read(this.run.id, seenName(side)); if (p) seen[side] = p; }
       if (!seen.front) throw new Fault('There are no pictures of the finished model to look at.');
-      const { wishes, unsure } = await this.kit.look(work, seen);
-      this.set({ seen: wishes, unsure: [...new Set([...this.run.unsure, ...unsure])] });
+      const { wishes, unsure, parts } = await this.kit.look(work, seen), { figure } = this.run;
+      this.set({ seen: wishes, unsure: [...new Set([...this.run.unsure, ...unsure])], ...(figure && parts && { figure: { ...figure, seen: figure.parts.map((_, i) => parts[i] ?? null) } }) });
       this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'looked at the model' });
     },
   };

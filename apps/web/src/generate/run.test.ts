@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { changedName, MODEL, newRun, paid, reopened, Runner, seenName, type Kit } from './run';
 import { SERVICES, serviceOf } from './services';
-import { Fault, Unanswered, type Ask, type Run } from './types';
+import { Fault, StillThere, Unanswered, type Ask, type Run } from './types';
+import type { Figure } from './wishes';
 
 const { helper } = vi.hoisted(() => ({ helper: { ask: async (_a: string, _d: Record<string, unknown>): Promise<unknown> => ({}) } }));
 vi.mock('./helper', () => ({
@@ -15,6 +16,7 @@ let now = 0, asked: string[] = [], files: Map<string, Uint8Array>, kept: Run | n
 let box: { startedAt: number; readyAt: number; job: string | null; doneAt: number; silent: boolean; staysOn: boolean; until: number | null; key?: unknown } | null;
 let onAsk: (action: string) => void;
 let opened: { data: number[]; run: Run }[], openFault: Error | null, splitFault: Error | null, lookFault: Error | null, splits = 0;
+let figure: Figure | Error;
 
 const start = (): void => { box = { startedAt: now, readyAt: now + 600_000, job: null, doneAt: 0, silent: false, staysOn: false, until: null }; };
 const facts = () => ({ gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.startedAt).toISOString(), spentUsd: ((now - box!.startedAt) / 3_600_000) * 0.6 });
@@ -34,10 +36,11 @@ const kit: Kit = {
   files: { read: async (r, w) => files.get(`${r}/${w}`) ?? null, write: async (r, w, d) => void files.set(`${r}/${w}`, d), drop: async (r, w) => void files.delete(`${r}/${w}`) },
   save: async (r) => { kept = structuredClone(r); },
   show: () => undefined,
+  describe: async () => { asked.push('describe'); if (figure instanceof Error) throw figure; return figure; },
   change: async () => ({ pictures: { front: Uint8Array.of(9) }, wishes: [true, false], unsure: ['its back'] }),
   open: async (run, data, _f, _s, know) => { if (openFault === stopLater) { await know('m1'); throw openFault; } if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
   split: async () => { if (splitFault) throw splitFault; splits++; return 5; },
-  look: async (_, seen) => { if (lookFault) throw lookFault; return { wishes: [true, seen.back![0] !== 4], unsure: ['its back', 'one hand'] }; },
+  look: async (_, seen) => { if (lookFault) throw lookFault; return { wishes: [true, seen.back![0] !== 4], unsure: ['its back', 'one hand'], parts: [true, false] }; },
   mayOpen: () => mayOpen,
   now: () => now,
   wait: async (ms) => { now += ms; },
@@ -53,8 +56,44 @@ const count = (action: string): number => asked.filter((a) => a === action).leng
 
 beforeEach(() => {
   now = Date.parse('2026-12-28T10:00:00Z');
-  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = splitFault = lookFault = null; splits = 0; mayOpen = true; onAsk = () => undefined;
+  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = splitFault = lookFault = null; splits = 0; mayOpen = true; figure = { about: 'A bear.', parts: [{ name: 'body', color: 'brown' }, { name: 'scarf', color: 'red' }], hidden: ['its back'], trouble: null }; onAsk = () => undefined;
   helper.ask = async (action, data) => { asked.push(action); onAsk(action); return answers[action]!(data); };
+});
+
+describe('a look at the pictures before anything is rented', () => {
+  it('comes first, and its parts are looked for on the finished model', async () => {
+    start();
+    const r = await make({ describe: true }).go();
+    expect(states(r)).toBe('figure done, computer done, model done, end done, form done, check done');
+    expect(asked[0]).toBe('describe');
+    expect(r.figure).toMatchObject({ about: 'A bear.', seen: [true, false] });
+    expect(r.unsure).toEqual(['its back', 'one hand']);
+    expect(r.costs.filter((c) => c.what === 'ChatGPT').map((c) => c.about)).toEqual(['looked at the pictures', 'looked at the model']);
+  });
+  it('stops the run when the pictures are no good, with nothing rented, until the person goes on with them', async () => {
+    (figure as Figure).trouble = 'The picture of the back seems to show it from the front.';
+    const r = await make({ describe: true }).go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: false, needs: null, figure: { about: 'A bear.' } });
+    expect(r.problem).toMatch(/seems to show it from the front\. Nothing was rented/);
+    expect(asked).toEqual(['describe']);
+    start();
+    const on = await runner.skip('figure');
+    expect(states(on)).toBe('figure skipped, computer done, model done, end done, form done, check done');
+    expect(count('describe')).toBe(1);
+  });
+  it('is left out when nobody can look, and says so', async () => {
+    figure = new Fault('The ChatGPT allowance is used up for now.');
+    start();
+    const r = await make({ describe: true }).go();
+    expect(states(r)).toContain('figure skipped, computer done');
+    expect(r.unsure[0]).toBe('The pictures were not looked at first. The ChatGPT allowance is used up for now.');
+    expect(r.figure).toBeUndefined();
+  });
+  it('waits when the app’s own server is silent, and is not in runs of before', async () => {
+    figure = new StillThere('silent');
+    expect(states(await make({ describe: true }).go())).toMatch(/^figure failed, computer waiting/);
+    expect(make().now.steps.map((s) => s.id)).not.toContain('figure');
+  });
 });
 
 describe('a run on the rented computer', () => {

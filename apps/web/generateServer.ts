@@ -10,7 +10,7 @@ import { checkGateway, forgetJob, settingsFile } from '../../tools/image-to-3d.m
 import { readJson } from './mcpBridge.ts';
 import { codexCommand } from './redrawServer.ts';
 import { secondsLeft, spentUsd } from './src/generate/money.ts';
-import { drawWishes, modelCheck, modelSchema, readWishes, SIDES, wishesCheck, wishesSchema, type Side } from './src/generate/wishes.ts';
+import { drawWishes, figureSchema, lookFirst, modelCheck, modelSchema, readFigure, readWishes, SIDES, wishesCheck, wishesSchema, type Side } from './src/generate/wishes.ts';
 
 /**
  * What the Generate page asks of this computer (W-74): the graphics computer that was started for it, and the pictures changed by the user's
@@ -102,18 +102,38 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     }
   }
 
+  /** The pictures are looked at before anything is rented. Nothing is drawn. */
+  async function describe(d: Drawing, given: Given): Promise<void> {
+    const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
+    try {
+      const sides = SIDES.filter((s) => given[s]), names = sides.map((s) => `${s}.${given[s]!.kind}`);
+      for (const [i, s] of sides.entries()) await writeFile(join(dir, names[i]!), given[s]!.data);
+      await writeFile(join(dir, 'schema.json'), JSON.stringify(figureSchema));
+      const { err } = await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...names.flatMap((n) => ['-i', n])], lookFirst(sides));
+      if (d.stopped) return;
+      const figure = readFigure(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), sides);
+      if (!figure) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about them.');
+      d.done = { figure };
+    } catch (e) {
+      d.error = e instanceof Say ? e.message : 'They could not be looked at.';
+    } finally {
+      d.ended = Date.now();
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
   /** The finished model is looked at beside the pictures it was made from. Nothing is drawn. */
-  async function lookAt(d: Drawing, given: Given, model: Given, wishes: string[]): Promise<void> {
+  async function lookAt(d: Drawing, given: Given, model: Given, wishes: string[], parts: string[]): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
     try {
       const names: string[] = [];
       for (const [of, all] of [['', given], ['model-', model]] as const) for (const s of SIDES) if (all[s]) { names.push(`${of}${s}.${all[s].kind}`); await writeFile(join(dir, names.at(-1)!), all[s].data); }
       await writeFile(join(dir, 'schema.json'), JSON.stringify(modelSchema));
-      const { err } = await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...names.flatMap((n) => ['-i', n])], modelCheck(SIDES.filter((s) => given[s]), SIDES.filter((s) => model[s]), wishes));
+      const { err } = await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...names.flatMap((n) => ['-i', n])], modelCheck(SIDES.filter((s) => given[s]), SIDES.filter((s) => model[s]), wishes, parts));
       if (d.stopped) return;
-      const found = readWishes(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), [], wishes.length);
+      const found = readWishes(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), [], wishes.length, parts.length);
       if (!found) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about the model.');
-      d.done = { wishes: found.done, unsure: found.unsure };
+      d.done = { wishes: found.done, unsure: found.unsure, ...(found.parts && { parts: found.parts }) };
     } catch (e) {
       d.error = e instanceof Say ? e.message : 'The model could not be looked at.';
     } finally {
@@ -122,8 +142,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     }
   }
   /** Checks what is asked of Codex and begins it, one at a time. The page gives its number, so that it can stop it before this was answered; asked again with the same one it is begun once. */
-  function begin(given: unknown, wishes: unknown, work: (d: Drawing, wishes: string[]) => Promise<void>): { drawing: string } {
-    if (!Array.isArray(wishes) || !wishes.length || wishes.length > generateDefaults.mostWishes || wishes.some((w) => typeof w !== 'string' || !w.trim() || w.length > generateDefaults.wishLetters)) throw new Say('Check the wishes.');
+  function begin(given: unknown, work: (d: Drawing) => Promise<void>): { drawing: string } {
     const id = String(given);
     if (!JOB.test(id)) throw new Say('Unknown request.');
     if (drawings.has(id)) return { drawing: id };
@@ -132,10 +151,15 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     if (!codexCommand()) throw new Say('Codex is not installed on this computer.', 503);
     const d: Drawing = { child: null, stopped: false, began: Date.now(), ended: 0 };
     drawings.set(id, d);
-    void work(d, wishes as string[]);
+    void work(d);
     return { drawing: id };
   }
 
+  const lines = (v: unknown, most: number, letters: number, what: string): string[] => {
+    if (!Array.isArray(v) || v.length > most || v.some((w) => typeof w !== 'string' || !w.trim() || w.length > letters)) throw new Say(`Check the ${what}.`);
+    return v as string[];
+  };
+  const wishList = (v: unknown): string[] => lines(v, generateDefaults.mostWishes, generateDefaults.wishLetters, 'wishes');
   const picture = (v: unknown): { data: Buffer; kind: string } => {
     const { data, type } = (v ?? {}) as { data?: unknown; type?: unknown }, kind = KINDS[String(type)], bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : null;
     if (!kind || !bytes?.length || bytes.length > generateDefaults.pictureBytes) throw new Say('Check the pictures: PNG or JPEG, at most 15 MB each.');
@@ -209,14 +233,19 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       await rm(settingsFile(), { force: true });
       return { forgotten: true };
     },
-    async wishes({ pictures: given, wishes, drawing }) {
+    async figure({ pictures: given, drawing }) {
       const all = pictures(given);
-      return begin(drawing, wishes, (d, w) => draw(d, all, w));
+      return begin(drawing, (d) => describe(d, all));
     },
-    /** `model`: pictures of the finished model from its sides. */
-    async look({ pictures: given, model, wishes, drawing }) {
-      const all = pictures(given), made = pictures(model);
-      return begin(drawing, wishes, (d, w) => lookAt(d, all, made, w));
+    async wishes({ pictures: given, wishes, drawing }) {
+      const all = pictures(given), wanted = wishList(wishes);
+      if (!wanted.length) throw new Say('Check the wishes.');
+      return begin(drawing, (d) => draw(d, all, wanted));
+    },
+    /** `model`: pictures of the finished model from its sides. `parts`: what was seen in the pictures before. */
+    async look({ pictures: given, model, wishes, parts, drawing }) {
+      const { parts: most, letters } = generateDefaults.described, all = pictures(given), made = pictures(model), wanted = wishList(wishes), named = lines(parts ?? [], most, 2 * letters + 1, 'parts');
+      return begin(drawing, (d) => lookAt(d, all, made, wanted, named));
     },
     async drawn({ drawing, stop }) {
       const d = drawings.get(String(drawing));

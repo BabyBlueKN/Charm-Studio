@@ -80,6 +80,7 @@
 .gen-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: var(--fs-sm); }
 .gen-checks { padding: 0; list-style: none; }
 .gen-checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.gen-parts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); column-gap: 20px; }
 .gen-checks svg { width: 16px; height: 16px; color: var(--text-3); }
 .gen-checks .yes svg { color: var(--ok); }
 .gen-checks span { overflow-wrap: anywhere; }

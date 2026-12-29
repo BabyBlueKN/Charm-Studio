@@ -1,7 +1,7 @@
 /** A run that makes a 3D model (W-74), and the shape of a service that can do it. Another service is one file with a `Service` and a line in `services.ts`. */
-import type { Side } from './wishes';
+import type { Figure, Side } from './wishes';
 
-export type StepId = 'wishes' | 'computer' | 'model' | 'end' | 'form' | 'split' | 'check';
+export type StepId = 'figure' | 'wishes' | 'computer' | 'model' | 'end' | 'form' | 'split' | 'check';
 /** Which size of the model was given. The others follow from its shape. */
 export type Measure = 'height' | 'width' | 'depth';
 export type StepState = 'waiting' | 'running' | 'done' | 'skipped' | 'failed' | 'stopped';
@@ -19,6 +19,8 @@ export interface Ask {
   wishes: string[];
   /** ChatGPT changes the pictures by the wishes first, and looks for them on the finished model. */
   changePictures: boolean;
+  /** ChatGPT looks at the pictures before anything is rented, and beside them at the finished model. Missing in runs of before. */
+  describe?: boolean;
   /** At the end the parts for printing are proposed. Nothing is cut. */
   split: boolean;
   limitUsd: number;
@@ -54,6 +56,8 @@ export interface Run {
   /** Whether each can be seen on the finished model; null: nobody looked. */
   seen: (boolean | null)[];
   unsure: string[];
+  /** What ChatGPT saw in the pictures, and which of its parts can be seen on the finished model; null: nobody looked. Missing in runs of before. */
+  figure?: (Figure & { seen: (boolean | null)[] }) | null;
   costs: Cost[];
   result: Result | null;
   /** The model in Your 3D models. */
