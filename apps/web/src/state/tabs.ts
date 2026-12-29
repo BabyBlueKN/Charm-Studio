@@ -19,7 +19,7 @@ import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, 
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
-import { modeOf, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
+import { modeOf, sameTab, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
 import { withDetails } from './wording';
 import { setPrefs, useWorkspace } from './workspace';
 
@@ -47,6 +47,8 @@ export const useTabs = create<{ tabs: DocTab[]; active: number; last: Partial<Re
 function here(): WorkspaceId { return workspaceOf(useUiMode.getState().tab); }
 const activeTab = () => useTabs.getState().tabs.find((t) => t.key === useTabs.getState().active)!;
 export const tabsIn = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.includes(space));
+/** What the person sees as one row: the 3D Editor has one for all its tiles. */
+export const rowOfTabs = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.some((s) => sameTab(s, space)));
 
 docStore.subscribe((p) => {
   const { tabs, active } = useTabs.getState(), name = designName(p), empty = p.rootIds.length === 0;
@@ -222,7 +224,7 @@ const closing = new Set<number>();
 async function close(key: number): Promise<void> {
   const space = here(), tab = useTabs.getState().tabs.find((t) => t.key === key);
   if (!tab) return;
-  const stays = tab.spaces.length > 1;
+  const stays = tab.spaces.some((s) => !sameTab(s, space));
   if (!stays) {
     if (hasDrawing(key) && !confirm(`Close “${tab.empty ? 'New design' : tab.name}”? A drawing in it is not finished, and it will be lost.`)) return;
     const p = parked.get(key);
@@ -234,7 +236,7 @@ async function close(key: number): Promise<void> {
   if (key === now.active) {
     // An open page is about this design.
     closePages();
-    const row = tabsIn(now.tabs, space), at = row.findIndex((t) => t.key === key), next = row[at + 1] ?? row[at - 1];
+    const row = rowOfTabs(now.tabs, space), at = row.findIndex((t) => t.key === key), next = row[at + 1] ?? row[at - 1];
     if (next) await showTab(next.key);
     else if (stays) {
       park();
@@ -252,7 +254,7 @@ async function close(key: number): Promise<void> {
     // The next one could not be shown.
     if (useTabs.getState().active === key) return;
   }
-  if (stays) useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, spaces: t.spaces.filter((x) => x !== space) } : t)) }));
+  if (stays) useTabs.setState((s) => ({ tabs: s.tabs.map((t) => (t.key === key ? { ...t, spaces: t.spaces.filter((x) => !sameTab(x, space)) } : t)) }));
   else drop(key);
 }
 

@@ -1,6 +1,7 @@
 /** Drawing a shape (W-63): nothing drawn gets lost, undo works, and an open shape says so and can be closed. The page itself is in `draw-page.spec.ts`. */
 import { expect, test, type Page } from '@playwright/test';
 import { openRules, openSketch } from './ribbon';
+import { toEdit } from './places';
 
 const errors: string[] = [];
 test.beforeEach(async ({ page }) => {
@@ -337,7 +338,7 @@ test('from the 3D Editor a drawing becomes a cookie cutter in an open cookie des
   await expect(page.getByTestId('sketch-to-cookie')).toHaveCount(0);
   await page.getByTestId('sketch-clear').click();
   await page.keyboard.press('Escape');
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   await page.evaluate(() => {
     const w = window.__charmStudio as unknown as { docStore: unknown; commands: { addCookieSet: (...a: unknown[]) => unknown } };
     const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });

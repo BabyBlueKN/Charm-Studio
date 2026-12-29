@@ -3,6 +3,7 @@ export * from './model';
 export * from './step';
 export * from './slicerSettings';
 export * from './trianglePaint';
+export * from './brushPaint';
 export * from './glb';
 
 /** A file the app made, before it goes anywhere. */

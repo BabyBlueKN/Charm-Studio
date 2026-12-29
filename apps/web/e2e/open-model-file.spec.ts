@@ -1,5 +1,6 @@
-/** A 3D model opens in the 3D Splitter by each way that offers a file there, not only by the button in the middle (owner, 2026-12-24). */
+/** A 3D model opens at Prepare by each way that offers a file there, not only by the button in the middle (owner, 2026-12-24). */
 import { expect, test } from '@playwright/test';
+import { toSplit } from './places';
 
 const points = [[0, 0, 0], [20, 0, 0], [0, 20, 0], [0, 0, 20]], faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
 /** A small GLB: one tetrahedron. */
@@ -18,15 +19,16 @@ function glb(): Buffer {
 }
 const file = { name: 'Little figure.glb', mimeType: 'model/gltf-binary', buffer: glb() };
 
-for (const way of ['My designs, Open a file', 'Open a saved project'] as const) test(`a GLB opens in the 3D Splitter by “${way}”`, async ({ page }) => {
+for (const way of ['My designs, Open a file', 'Open a 3D file'] as const) test(`a GLB opens at Prepare by “${way}”`, async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   const mine = way.startsWith('My designs');
   if (mine) await page.getByTestId('open').click();
-  const input = page.getByTestId(mine ? 'designs-open-input' : 'split-open-input');
+  const input = page.getByTestId(mine ? 'designs-open-input' : 'model-input');
   await expect(input).toHaveAttribute('accept', /\.glb/);
   await input.setInputFiles(file);
-  await expect(page.getByTestId('side-ready')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('tile-prepare')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'My designs' })).toHaveCount(0);
   await expect(page.getByText('Little figure').first()).toBeVisible();
 });
