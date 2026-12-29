@@ -1,4 +1,6 @@
-# One 3D Editor
+# One 3D workspace: "3D Imagine"
+
+The name of the joined tab is "3D Imagine" for now (owner, 2026-12-28). It may change, so it stands in one place in the code. Below, "3D Editor" is the tab as it was.
 
 Owner, 2026-12-28: "The 3D editor UI probably needs a redesign, to combine splitting and painting, maybe splitting options stay in a separate tile and painting stay in a separate tile, I would leave it up to you to design new UI, just make sure it is intuitive and have some design ideas from AiMia, such as when splitting a part, every else stay hidden. I also like their dark theme color compared to ours". And: Cookie Cutter stays a tab of its own, with its tools. Roadmap: W-82.
 
