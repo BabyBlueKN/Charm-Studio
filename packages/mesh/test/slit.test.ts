@@ -35,6 +35,12 @@ const BRAID = () => {
   return { ...m, pin: pinned(m.mesh, m.chosen, (q) => q[2] > 15) };
 };
 
+/** A flat braid 18 mm wide on a wall: the middle of the contact is further from its crease than the gap follows the skin that is seen. */
+const WIDE = () => {
+  const m = fused(engine.Manifold.cube([24, 6, 28]).translate([-12, 0, -8]), limb([[0, 0, 18, 3], [0, 0, 0, 3]]).scale([3, 1, 1]).translate([0, -1.5, 0]), 1.2);
+  return { ...m, pin: pinned(m.mesh, m.chosen, (q) => q[2] > 13) };
+};
+
 /** The least air between the thing and the rest below `free`, where nothing is to hold it. Where the two hang together it is nothing. */
 function air(mesh: TriMesh, side: Uint8Array, free: number): number {
   const { positions: p, indices: x } = mesh, rest: number[] = [];
@@ -46,7 +52,7 @@ function air(mesh: TriMesh, side: Uint8Array, free: number): number {
 }
 
 describe('a gap by a slit', () => {
-  for (const [name, make, free] of [['an arm with its hand on the hip', ARM, 3], ['a braid sunk into the back', BRAID, 12]] as const) for (const gapMm of [0.3, 0.4, 0.8])
+  for (const [name, make, free, gaps] of [['an arm with its hand on the hip', ARM, 3, [0.3, 0.4, 0.8]], ['a braid sunk into the back', BRAID, 12, [0.3, 0.4, 0.8]], ['a braid wider than the gap follows the skin', WIDE, 10, [0.4]]] as const) for (const gapMm of gaps)
     it(`${name}, ${gapMm} mm: both sides closed and apart, and all that is seen stays`, () => {
       const { mesh, chosen, pin } = make(), was = { positions: mesh.positions.slice(), indices: mesh.indices.slice() }, r = slit(engine, mesh, chosen, smallGapDefaults, { ...slitDefaults, gapMm }, pin), e = edges(r.mesh.indices);
       expect(mesh).toEqual(was);

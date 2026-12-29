@@ -116,6 +116,10 @@ function untangled(m: TriMesh & { source: Int32Array }, most: number): TriMesh &
   return { ...m, positions };
 }
 
+/** How often the grid of the room is laid anew at most, until no new skin goes through itself. */
+const TRIES = 3;
+const tangles = (m: TriMesh & { source: Int32Array }): number => crossings(m.positions, m.indices, (t) => m.source[t]! < 0).length;
+
 /** The skin of the thing round one contact, closed by its sheet, with the crease between the two. */
 class Skin {
   private readonly tree: TriTree;
@@ -192,8 +196,8 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
 
   /** From where to where, outside the skin, the material goes at a place: from a little under the sheet and the brink of the skin beside it, so that no film stays on it, and clear of the rest of the skin. It gets narrower towards where the two stay joined, and where the crease is far, and ends bluntly there (`more`: how far on that is): run out to nothing, the two sides would touch. */
   const room = (skin: Skin, q: Vec3): { mm: number; low: number; high: number; more: number } => {
-    const { mm, creaseMm, sheet } = skin.from(q), joint = joints.nearest(...q, joinMm), share = Math.min(1, joint / joinMm), on = sheet ? 0 : Math.min(1, Math.max(0, creaseMm / rampMm - 1));
-    return { mm, low: share * (on * (clearMm + giveMm) - giveMm), high: wide * share * Math.min(1, Math.max(0, reachMm - creaseMm)), more: Math.min(joint - bluntShare * joinMm, reachMm - bluntShare - creaseMm) };
+    const { mm, creaseMm, sheet } = skin.from(q), left = sheet ? reachMm : reachMm - creaseMm, joint = joints.nearest(...q, joinMm), share = Math.min(1, joint / joinMm), on = sheet ? 0 : Math.min(1, Math.max(0, creaseMm / rampMm - 1));
+    return { mm, low: share * (on * (clearMm + giveMm) - giveMm), high: wide * share * Math.min(1, Math.max(0, left)), more: Math.min(joint - bluntShare * joinMm, left - bluntShare) };
   };
 
   const cut = withSolids((own) => {
@@ -201,32 +205,38 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
       numProp: 3, vertProperties: Float64Array.from(m.positions), triVerts: m.indices, runIndex: new Uint32Array([0, m.indices.length]), runOriginalID: new Uint32Array([as]), faceID: Uint32Array.from({ length: m.indices.length / 3 }, (_, t) => t),
     })));
     try {
-      const whole = solid(mesh, id), tools = skins.map((skin) => {
-        const low = skin.low.map((v) => v - wide - 2 * stepMm) as Vec3, size = skin.high.map((v, k) => v + wide + 2 * stepMm - low[k]!) as Vec3, step = Math.max(Math.min(stepMm, wide / 1.6), Math.cbrt((size[0] * size[1] * size[2]) / mostCells));
-        // Most of the space is far from the skin: that is found out once for a block of it.
-        const block = 4 * step, n = size.map((v) => Math.ceil(v / block) + 1) as Vec3, far = new Uint8Array(n[0] * n[1] * n[2]);
-        let asked = 0;
-        const cell = (v: number, a: 0 | 1 | 2): number => Math.max(0, Math.min(n[a] - 1, Math.floor((v - low[a]) / block))), middleOf = (i: number, a: 0 | 1 | 2): number => low[a] + (i + 0.5) * block;
-        const field = (q: Vec3): number => {
-          if (++asked % 100_000 === 0) tick();
-          const i = cell(q[0], 0), j = cell(q[1], 1), k = cell(q[2], 2), c = (k * n[1] + j) * n[0] + i;
-          if (!far[c]) far[c] = skin.beyond([middleOf(i, 0), middleOf(j, 1), middleOf(k, 2)], wide + 0.9 * block + step) ? 2 : 1;
-          if (far[c] === 2 || skin.beyond(q, wide + 1.5 * step)) return -wide;
-          const r = room(skin, q);
-          return Math.min(r.high - r.mm, r.mm - r.low, r.more);
-        };
-        return own(engine.Manifold.levelSet(field, { min: low, max: plus(low, size) }, step, 0, 0.02 * step));
-      });
-      tick();
-      if (whole.status() !== 'NoError' || tools.some((t) => t.status() !== 'NoError' || t.isEmpty())) throw noRoom();
-      const left = tools.reduce((m, t) => own(m.subtract(t)), whole), pieces = left.decompose().map(own).sort((a, b) => b.volume() - a.volume());
-      if (!pieces.length) throw noRoom();
-      // What the slit leaves behind as dust goes; a piece of any size means that the thing came off.
-      if (pieces.slice(1).some((q) => q.volume() > crumbMm3)) throw loose();
-      const m = pieces[0]!.getMesh64(), from = new Int32Array(m.triVerts.length / 3).fill(-1);
-      for (let r = 0; r < m.runOriginalID.length; r++) if (m.runOriginalID[r] === id) for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) from[t] = m.faceID[t]!;
-      // Rounding lets thin new triangles at the crease run through each other by less than a thousandth. And where it touches itself along an edge the points are moved a hair apart, or a file would join them.
-      return unpinched(untangled(largest(connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source: from })), marginMm / 2));
+      const whole = solid(mesh, id), attempt = (turn: number) => {
+        const tools = skins.map((skin) => {
+          const low = skin.low.map((v) => v - wide - (2 + turn / TRIES) * stepMm) as Vec3, size = skin.high.map((v, k) => v + wide + 2 * stepMm - low[k]!) as Vec3, step = Math.max(Math.min(stepMm, wide / 1.6), Math.cbrt((size[0] * size[1] * size[2]) / mostCells));
+          // Most of the space is far from the skin: that is found out once for a block of it.
+          const block = 4 * step, n = size.map((v) => Math.ceil(v / block) + 1) as Vec3, far = new Uint8Array(n[0] * n[1] * n[2]);
+          let asked = 0;
+          const cell = (v: number, a: 0 | 1 | 2): number => Math.max(0, Math.min(n[a] - 1, Math.floor((v - low[a]) / block))), middleOf = (i: number, a: 0 | 1 | 2): number => low[a] + (i + 0.5) * block;
+          const field = (q: Vec3): number => {
+            if (++asked % 100_000 === 0) tick();
+            const i = cell(q[0], 0), j = cell(q[1], 1), k = cell(q[2], 2), c = (k * n[1] + j) * n[0] + i;
+            if (!far[c]) far[c] = skin.beyond([middleOf(i, 0), middleOf(j, 1), middleOf(k, 2)], wide + 0.9 * block + step) ? 2 : 1;
+            if (far[c] === 2 || skin.beyond(q, wide + 1.5 * step)) return -wide;
+            const r = room(skin, q);
+            return Math.min(r.high - r.mm, r.mm - r.low, r.more);
+          };
+          return own(engine.Manifold.levelSet(field, { min: low, max: plus(low, size) }, step, 0, 0.02 * step));
+        });
+        tick();
+        if (whole.status() !== 'NoError' || tools.some((t) => t.status() !== 'NoError' || t.isEmpty())) throw noRoom();
+        const left = tools.reduce((m, t) => own(m.subtract(t)), whole), pieces = left.decompose().map(own).sort((a, b) => b.volume() - a.volume());
+        if (!pieces.length) throw noRoom();
+        // What the slit leaves behind as dust goes; a piece of any size means that the thing came off.
+        if (pieces.slice(1).some((q) => q.volume() > crumbMm3)) throw loose();
+        const m = pieces[0]!.getMesh64(), from = new Int32Array(m.triVerts.length / 3).fill(-1);
+        for (let r = 0; r < m.runOriginalID.length; r++) if (m.runOriginalID[r] === id) for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) from[t] = m.faceID[t]!;
+        // Rounding lets thin new triangles at the crease run through each other by less than a thousandth. And where it touches itself along an edge the points are moved a hair apart, or a file would join them.
+        return unpinched(untangled(largest(connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source: from })), marginMm / 2));
+      };
+      // How the grid of the room falls can tie off threads of a hundredth of a millimetre, which tangle. Then it is laid a little to the side.
+      let best = attempt(0), bad = tangles(best);
+      for (let turn = 1; bad && turn < TRIES; turn++) { const next = attempt(turn), n = tangles(next); if (n < bad) { best = next; bad = n; } }
+      return best;
     } catch (e) { if (isFatal(e) || e instanceof MeshError) throw e; throw noRoom(); }
   });
   tick();
