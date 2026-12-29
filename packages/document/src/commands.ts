@@ -1443,7 +1443,7 @@ export const commands = {
     const p = store.project, src = p.nodes[id];
     if (!src || src.parentId !== null) throw new Error('Choose a part that is not inside a group');
     assertEditable(p, [id]);
-    if (src.kind === 'mesh') throw new Error('Use the 3D Splitter to cut imported meshes.');
+    if (src.kind === 'mesh') throw new Error('An opened 3D model is cut in the tile Split.');
     if (src.role !== 'solid') throw new Error('A cut-out has nothing to cut. Choose a solid part.');
     if (!(at > box.min[axis] + MIN_PIECE_MM && at < box.max[axis] - MIN_PIECE_MM)) throw new Error('The cut is at the very edge of the part. Move it further in.');
     const copyOf = new Map(subtreeIds(p, id).map((k) => [k, newId()]));

@@ -61,11 +61,11 @@ test('one straight cut in the 3D Splitter, with Tab alone', async ({ page }) => 
   await press(page, 'tab-inventory', 'ArrowLeft');
   await expect(id(page, 'print-nothing')).toBeVisible();
   await press(page, 'tab-print', 'ArrowLeft');
-  await expect(id(page, 'split-start')).toBeVisible();
+  await expect(id(page, 'welcome')).toBeVisible();
   // A block of 20 x 20 x 40 mm.
   const at = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20}`).join('\n');
   const chooser = page.waitForEvent('filechooser');
-  await press(page, 'model-open');
+  await press(page, 'welcome-open');
   await (await chooser).setFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(`${at}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });

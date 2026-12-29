@@ -32,16 +32,36 @@ export function fillFind(mesh: Local, mark: HealMark, plates: Plates, sizes: Fil
   return { ok: true, shape: choiceShape(mesh, near, on), mm2 };
 }
 
-/** The colour of the model that most of an area has, by its triangle. */
-export function mainColour({ positions, indices, source }: Local, paint: HealPaint, on: Uint8Array): number | null {
+/** How much of an area has each colour of the model, the most first: colour and mm2. */
+function coloursOn({ positions, indices, source }: Local, paint: HealPaint, on: Uint8Array): [number, number][] {
   const by = new Map<number, number>();
   on.forEach((v, t) => { const s = v ? model(source[t]!) : -1, k = s < 0 ? 255 : paint.kind(paint.rgb[3 * s]!, paint.rgb[3 * s + 1]!, paint.rgb[3 * s + 2]!); if (k !== 255) by.set(k, (by.get(k) ?? 0) + triangleArea(positions, indices, t)); });
-  const most = [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0];
+  return [...by].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+}
+/** The colour of the model that most of an area has, by its triangle. */
+export function mainColour(mesh: Local, paint: HealPaint, on: Uint8Array): number | null {
+  const most = coloursOn(mesh, paint, on)[0];
   return most ? paint.colours[most[0]]!.triangle : null;
+}
+/**
+ * The colour of a small shape that stands out, and the share of it that has it. Its paint is often shifted against it, so that what it lies on covers
+ * the larger part of it: where most has the colour of the skin right beside it, another that covers at least `leastShare` is its own.
+ */
+export function ownColour(mesh: Local, paint: HealPaint, on: Uint8Array, near: Int32Array, leastShare: number): { triangle: number; share: number } | null {
+  const its = coloursOn(mesh, paint, on), all = its.reduce((s, [, a]) => s + a, 0), ring = new Uint8Array(on.length);
+  if (!its.length) return null;
+  let last: number[] = [];
+  on.forEach((v, t) => { if (v) last.push(t); });
+  for (let i = 0; i < 3; i++) { const next: number[] = []; for (const t of last) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !on[o] && !ring[o]) { ring[o] = 1; next.push(o); } } last = next; }
+  const round = coloursOn(mesh, paint, ring)[0]?.[0], [c, a] = (its[0]![0] === round && its[1] && its[1][1] >= leastShare * all ? its[1] : its[0])!;
+  return { triangle: paint.colours[c]!.triangle, share: a / all };
 }
 
 /** The same areas with all that is looked for so much finer: a ribbon of 1 mm lies in grooves narrower than itself. Two of them come closer to each other than two stripes do, so what is joined between them is less still. */
 export const finer = <S extends FillSizes>(sizes: S, fine = 1): S => (fine === 1 ? sizes : { ...sizes, grooveMm: fine * sizes.grooveMm, aroundMm: fine * sizes.aroundMm, edgeMm: fine * sizes.edgeMm, lowMm: fine * sizes.lowMm, betweenMm: fine ** 3 * sizes.betweenMm, evenMm: fine * sizes.evenMm, mostMm: fine * sizes.mostMm });
+
+/** The sizes a mark is made with. The edge of a shape that stands out is in the bottom of its groove already, so it hardly moves. */
+export const sizesFor = <S extends FillSizes>(sizes: S, { fine, raised }: Pick<HealMark, 'fine' | 'raised'>): S => (raised ? { ...finer(sizes, 0.5), edgeMm: raised.edgeMm, evenMm: raised.evenMm, mostMm: raised.evenMm / 2 } : finer(sizes, fine));
 
 /** The surface divided along the edge of an area, laid even, and which of its triangles are in the area. Their `source` is the triangle of `mesh` they were. */
 export function evenArea(mesh: Local, on: Uint8Array, sizes: FillSizes, lines: ColourLineSizes): { mesh: Local; inside: Uint8Array } {
@@ -58,8 +78,8 @@ export function evenArea(mesh: Local, on: Uint8Array, sizes: FillSizes, lines: C
 export function fill(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes): Healed | HealFailed {
   const at = mark.lines[0]?.[0] ? nearestTo(mesh, mark.lines[0][0]) : -1;
   if (at < 0) return { ok: false, why: 'missed' };
-  const { indices: x, source } = mesh, { on } = plateAt(mesh, plates, at, sizes);
-  const to = mark.to ?? mainColour(mesh, paint, on);
+  const { indices: x, source } = mesh, { on, near } = plateAt(mesh, plates, at, sizes);
+  const to = mark.to ?? (mark.raised ? ownColour(mesh, paint, on, near, mark.raised.ownShare)?.triangle : mainColour(mesh, paint, on)) ?? null;
   if (to === null) return { ok: false, why: 'missed' };
   const seeds = between(mesh, (t) => on[t]!, 1, 0);
   // Filled before: its edge would only be laid once more, a hair further.

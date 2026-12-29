@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { side } from './side';
 import { openToy, toy } from './toy';
+import { tile, toEdit, toSplit } from './places';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 interface Hook {
@@ -23,14 +24,14 @@ const parts = (page: Page) => page.evaluate(() => {
   return cs.docStore.project.rootIds.map((i) => { const b = results.get(i)?.bounds; return { name: cs.docStore.project.nodes[i]!.name, size: b ? b.max.map((v, k) => +(v - b.min[k]!).toFixed(1)) : null }; });
 });
 const size = async (page: Page) => (await parts(page)).map((p) => p.size);
-const note = (page: Page) => id(page, 'model-size-note').innerText();
+const note = async (page: Page) => (await id(page, 'model-size-note').innerText()).replace(/\s+/g, ' ');
 const toEditor = async (page: Page, count = 1) => {
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await expect.poll(async () => (await parts(page)).filter((p) => p.size).length, { timeout: 60_000 }).toBe(count);
   await expect(id(page, 'shared-busy')).toHaveCount(0);
 };
 const toSplitter = async (page: Page) => {
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   await expect(id(page, 'shared-busy')).toHaveCount(0);
@@ -67,6 +68,7 @@ test('a model opened in the 3D Splitter is in the 3D Editor, and what is changed
   await shot(page, 'half-in-splitter');
 
   // And the other way round.
+  await tile(page, 'prepare');
   await id(page, 'model-height').fill('90');
   await id(page, 'model-height').press('Enter');
   await expect.poll(() => note(page)).toContain('90 mm');
@@ -109,7 +111,7 @@ test('the parts of a split are in the 3D Editor, and a change there asks before 
   await page.evaluate(() => { const cs = window.__charmStudio; cs.useApp.setState({ selection: [cs.docStore.project.rootIds[1]!] }); });
   await id(page, 'viewport').press('Delete');
   await expect.poll(async () => (await parts(page)).length).toBe(2);
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await expect(id(page, 'shared-ask')).toBeVisible({ timeout: 60_000 });
   expect((await new AxeBuilder({ page }).include('.shared-ask').analyze()).violations).toEqual([]);
   await shot(page, 'question');
@@ -121,11 +123,12 @@ test('the parts of a split are in the 3D Editor, and a change there asks before 
   await expect(id(page, 'shared-ask')).toHaveCount(0);
   await toEditor(page, 2);
   await page.evaluate(() => { const cs = window.__charmStudio; cs.docStore.transact('Turn', (d) => { d.nodes[d.rootIds[0]!]!.transform.rotation = [0, 0, 90]; }); });
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'shared-use').click();
   // One piece again, so no list of parts; the one with the split is still in Your 3D models.
   await expect(id(page, 'model-parts')).toHaveCount(0, { timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  await tile(page, 'prepare');
   await expect(id(page, 'model-size-note')).toBeVisible();
   await shot(page, 'changed-shape');
   await id(page, 'model-tab').click({ button: 'right' });
@@ -192,7 +195,7 @@ test('after a reload the newest is open: that of My designs when the last snapsh
 test('a full storage is said at once, and the last change is still there after a reload', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/');
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await page.evaluate(() => {
     const { put } = IDBObjectStore.prototype;
     IDBObjectStore.prototype.put = function (...a) { if (['web-cad', 'web-cad-designs'].includes(this.transaction.db.name)) throw new DOMException('no room', 'QuotaExceededError'); return put.apply(this, a); };
@@ -212,7 +215,7 @@ test('a full storage is said at once, and the last change is still there after a
 test('a file opened in the 3D Editor is in the 3D Splitter without opening it again', async ({ page }) => {
   test.setTimeout(240_000);
   await page.goto('/');
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await id(page, 'open-input').setInputFiles({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await toy()) });
   await id(page, 'open-shapes').click();
   await expect.poll(async () => (await size(page))[0], { timeout: 60_000 }).toBeTruthy();
@@ -282,7 +285,7 @@ test('a part that is not wanted is deleted: gone from the list, the 3D Editor an
   // Kept: made again from its steps after a reload, without the part.
   await page.waitForTimeout(1500);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   if (!(await id(page, 'model-part').first().isVisible().catch(() => false))) await id(page, 'kept-model').first().click({ timeout: 10_000 }).catch(() => undefined);
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
   await still();

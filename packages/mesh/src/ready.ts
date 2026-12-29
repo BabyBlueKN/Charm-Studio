@@ -65,7 +65,7 @@ export interface ReadyLook {
   smooth?: { places: number; facets: boolean };
   /** The colours are fixed along the picture of the model. */
   picture?: { stepMm: number };
-  colours?: { lines: number; specks: number };
+  colours?: { lines: number; specks: number; /** Lines that lie beside their groove. */ grooves?: number };
   simplify?: { triangles: number };
   /** Where to look, for each job, and the skin of loose bits. */
   places: Partial<Record<ReadyJob, Vec3[]>>;
@@ -80,7 +80,7 @@ export interface ReadyDone {
   smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number; stayed?: number };
   /** So many triangles more, divided along the picture. */
   picture?: { triangles: number };
-  colours?: { lines: number; specks: number; mm2: number };
+  colours?: { lines: number; specks: number; mm2: number; /** Lines brought into the groove beside them. */ grooves?: number; /** The lines stayed as they were, as each way of laying them folded the skin. */ unlaid?: true };
   /** With what is needed to make the very same again. */
   simplify?: { before: number; after: number; movedMm: number; toleranceMm: number; print: string; frozen: string };
   /** Could not be done without harm: the model stayed as it was there. */
@@ -119,8 +119,8 @@ export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, 
     out.places.smooth = rough.map((r) => r.centre);
   }
   const along = paint && alongOf(paint, sizes, true), uneven = paint && unevenColours(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
-  if (uneven && (uneven.lines || uneven.specks)) {
-    out.colours = { lines: uneven.lines, specks: uneven.specks };
+  if (uneven && (uneven.lines || uneven.specks || uneven.toGrooves)) {
+    out.colours = { lines: uneven.lines, specks: uneven.specks, ...(uneven.toGrooves && { grooves: uneven.toGrooves }) };
     out.places.colours = uneven.places;
     if (along) out.picture = { stepMm: along.sizes.stepMm };
   }
@@ -319,7 +319,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     let edged: Uint8Array | undefined;
     if (wants('colours') && paint) {
       onStage?.('colours');
-      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => { const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by); return c && guard ? { ...c, mesh: guard.coloursBack(c.mesh) } : c; };
+      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => { const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by, guard ? (m) => guard.faces(m) : undefined); return c && guard ? { ...c, mesh: guard.coloursBack(c.mesh) } : c; };
       let along = alongOf(paint, sizes, wants('picture')), c = lay(along), laid = !!c && take('colours', c.mesh);
       if (c && !laid && along) {
         // Not sound along the picture: along the sides of the triangles then, rather than not at all.
@@ -330,7 +330,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       }
       if (c && laid) {
         if (sizes.picture?.edged) edged = c.edged;
-        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2 };
+        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2, ...(c.toGrooves && { grooves: c.toGrooves }), ...(c.unlaid && { unlaid: true as const }) };
         if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
       }
     }

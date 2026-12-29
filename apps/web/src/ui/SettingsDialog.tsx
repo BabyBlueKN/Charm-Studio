@@ -32,6 +32,9 @@ import { dialogFocus, trapTab } from './dialogFocus';
 import { NumberField } from './NumberField';
 import { plateSize } from './printerChoice';
 import { CORNER_NAMES } from './ViewCube';
+import { EDITOR_NAME } from '../state/uiMode';
+import { openPrinters } from '../printers/open';
+import { usePrinters } from '../printers/printers';
 
 export function SettingsDialog() {
   const section = useSettingsUi((s) => s.section);
@@ -40,7 +43,7 @@ export function SettingsDialog() {
 
 const ICONS: Record<SettingsSection, LucideIcon> = { look: Monitor, mouse: Mouse, toolbar: PanelTop, snapping: Magnet, printer: Printer, saving: Save, learned: Lightbulb, assistant: Sparkles };
 const NOTES: Partial<Record<SettingsSection, string>> = {
-  toolbar: 'The groups of tools on the left of the 3D Editor.',
+  toolbar: `The groups of tools in the tile Edit of ${EDITOR_NAME}.`,
   snapping: 'Parts jump to the nearest useful place while you move them.',
   learned: 'A new picture starts between the usual lines and the ones you choose, nearer to yours each time you set them. A picture whose lines have no room starts at less. The app learns when you save a design or go on to printing. Prints, sliced files and figures you cut teach it too, and it only uses what does better than its usual rule. It stays on your own devices. Designs you already have, and the sizes a cutter needs, never change.',
 };
@@ -163,7 +166,7 @@ function useOptions(say: Say): Option[] {
   const renderMode = useApp((s) => s.renderMode);
   const detail = useApp((s) => s.detail);
   const settings = useApp((s) => s.project.settings);
-  const printer = useApp((s) => s.project.printing.printer);
+  const printer = useApp((s) => s.project.printing.printer), watched = usePrinters((s) => s.added);
   const savedAt = useApp((s) => s.autosavedAt);
   const ribbon = useRibbon();
   const help = useKeyLabels().key('help');
@@ -232,7 +235,7 @@ function useOptions(say: Say): Option[] {
     { id: 'choose', section: 'mouse', title: 'Choose parts', text: 'Click a part. Hold Shift and click to choose more than one.', words: 'select' },
     { id: 'keys', section: 'mouse', title: 'All keys', text: `See every key, and change the ones you want.${help ? ` You can also press ${help}.` : ''}`, words: 'shortcuts keyboard help', control: <button type="button" className="btn" onClick={() => { closeSettings(); useApp.setState({ helpOpen: true }); }} data-testid="set-keys">Open the list</button> },
 
-    { id: 'names', section: 'toolbar', title: 'Names beside the tools', text: 'The tools of the 3D Editor are one slim column of pictures. With names they take more room.', words: 'narrow wide words labels icons', control: <Switch id="names" on={ribbon.names} set={(on) => setRibbon({ names: on })} /> },
+    { id: 'names', section: 'toolbar', title: 'Names beside the tools', text: 'The tools of the tile Edit are one slim column of pictures. With names they take more room.', words: 'narrow wide words labels icons', control: <Switch id="names" on={ribbon.names} set={(on) => setRibbon({ names: on })} /> },
     ...ribbon.order.map((id, i): Option => {
       const { label } = RIBBON_GROUPS.find((g) => g.id === id)!;
       return {
@@ -256,6 +259,11 @@ function useOptions(say: Say): Option[] {
     {
       id: 'printer', section: 'printer', title: 'Your printer', says: true, text: printer ? `${printer.modelName} with a ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle. The choice is saved with your design.` : 'You have not chosen a printer yet.', words: 'model bambu',
       control: <button type="button" className="btn" onClick={() => { closeSettings(); openPage('printing'); }} data-testid="set-printer">{printer ? 'Change printer' : 'Choose printer'}</button>,
+    },
+    {
+      id: 'printers', section: 'printer', title: 'Watch your printers', says: true, words: 'monitor status camera ams progress add remote network',
+      text: watched ? 'Their state, their camera and what is in them. Another one is added with npm run printers:add on the computer that runs Charm Studio.' : 'To see here how your printers are, run npm run printers:add on the computer that runs Charm Studio. The file DEPLOYMENT.md says the rest.',
+      ...(watched && { control: <button type="button" className="btn" onClick={() => { closeSettings(); openPrinters(); }} data-testid="set-printers">Open Printers</button> }),
     },
     ...(model ? [{ id: 'plate', section: 'printer', title: 'Plate size', text: 'The biggest space this printer can print in: width, depth and height. It comes with the printer.', words: 'bed area', control: <span data-testid="set-plate">{Object.values(plateSize(model)).join(' × ')} mm</span> } satisfies Option] : []),
 

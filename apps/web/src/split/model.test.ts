@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -532,6 +532,51 @@ describe('check before printing', () => {
     expect(useModel.getState()).toMatchObject({ marking: null, places: null });
     expect(triedNow(useModel.getState())?.faults).toHaveLength(2);
   });
+  it('looks again for pieces of another color when the filaments change, and keeps what was found in the shape', async () => {
+    const { paint } = useModel.getState(), other = { ...paint, painted: true };
+    try {
+      checker(async () => [{ ...fault(0, '0.2'), kind: 'leftover' }]);
+      await tryParts();
+      useModel.setState({ paint: other });
+      expect(triedNow(useModel.getState())).toBeNull();
+      expect(useModel.getState()).toMatchObject({ marking: null, places: null });
+      // Back to the filaments it was looked at with.
+      useModel.setState({ paint });
+      expect(triedNow(useModel.getState())?.faults).toHaveLength(1);
+      checker(async () => [fault(0, '0.2')]);
+      await tryParts();
+      useModel.setState({ paint: other });
+      expect(triedNow(useModel.getState())).toMatchObject({ faults: [{ kind: 'thin' }], colors: false });
+      expect(useModel.getState().marking).toBe('parts');
+    } finally {
+      useModel.setState({ paint });
+    }
+  });
+  it('tells the worker what the parts are printed in, and remembers whether colors were looked at', async () => {
+    const { info, paint, tidyColours } = useModel.getState(), print = { most: 6, to: [1], colours: ['#ff0000'], painted: true, hand: {}, hexes: ['#ff0000'] }, sent: unknown[][] = [];
+    workerForTest({ checkParts: async (...a: unknown[]) => { sent.push(a.slice(6)); return []; } } as never);
+    const run = async (state: object): Promise<[unknown[], boolean | undefined]> => {
+      useModel.setState({ tidyColours: { on: false, one: [] }, ...state });
+      await tryParts();
+      return [sent.at(-1)!, triedNow(useModel.getState())?.colors];
+    };
+    const colored = { info: { coloured: true, pictureMissing: false } as never };
+    try {
+      // A file without colors, or whose picture cannot be read: nothing is said of colors.
+      expect(await run({ info: { coloured: false } })).toEqual([[], false]);
+      expect(await run({ info: { coloured: true, pictureMissing: true } })).toEqual([[], false]);
+      expect(await run(colored)).toEqual([[{ clean: null, print: null }], true]);
+      // Filaments were chosen: one for each part, then on the surface.
+      expect(await run({ paint: { chosen: { '#ff0000': { productId: 'p', colour: 'Red' } } } })).toEqual([[null], false]);
+      inksFrom(async () => print);
+      expect(await run({ paint: { painted: true } })).toEqual([[{ clean: null, print }], true]);
+      inksFrom(async () => { throw new Error('No list.'); });
+      expect(await run({ paint: { painted: true, on: true } })).toEqual([[null], false]);
+    } finally {
+      inksFrom(null);
+      useModel.setState({ info, paint, tidyColours });
+    }
+  });
   it('keeps the answer while the parts are the same, and lets it go when they are not', async () => {
     checker(async () => []);
     await tryParts();
@@ -612,6 +657,15 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
   beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  it('takes the places that were left along to another size before the first cut, and lets them go when the model is turned', async () => {
+    useModel.setState({ leftAlone: [{ at: [1, -2, 5], hex: '#ffcc00' }] });
+    await asks(false, async () => []);
+    expect(useModel.getState().leftAlone).toEqual([{ at: [1, -2, 5], hex: '#ffcc00' }]);
+    await resizeModel(20, 0);
+    expect(useModel.getState().leftAlone).toEqual([{ at: [2, -4, 10], hex: '#ffcc00' }]);
+    await resizeModel(20, 1);
+    expect(useModel.getState().leftAlone).toEqual([]);
+  });
   it('is the same plan as one asked for after: the rough places are made smooth first', async () => {
     const found = async (): Promise<number[][]> => [[7, 8], [3]];
     expect(await asks(false, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);

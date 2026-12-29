@@ -8,7 +8,7 @@ import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
-import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
+import { partIsLocked, aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
 import type { PickName, PickShape, PickShown } from './pickJob';
 import { loopStep, outlineSizes, planTries, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
 import type { AreaBehind, CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
@@ -125,6 +125,7 @@ function look(part: string): void {
 export function openTool(kind: ToolKind, keys = false): void {
   const s = model(), part = partToStart();
   if (s.phase !== 'open' || !s.health?.ready || s.busy || !part || correcting()) return;
+  if (partIsLocked(part)) return;
   rounds = [];
   set({ keys });
   begin(kind, part);
@@ -220,6 +221,8 @@ async function clicked(part: string, out: boolean, touch: () => Promise<{ triang
   if (get().kind !== 'click' || get().step !== 'choose' || model().busy) return;
   // Another part is worked on from its first click.
   if (part !== get().part) {
+    set({ problem: null });
+    if (partIsLocked(part)) return;
     clicks.past.length = clicks.future.length = 0;
     set({ part, points: [], picked: null, hover: null });
     own(() => useModel.setState({ selected: part }));
@@ -327,7 +330,8 @@ async function planBehind(line: Vec3[], dots: Vec3[], legs: number[]): Promise<v
   try {
     const r = await askModel((a) => a.areaBehind(part, dots, legs) as Promise<AreaBehind>);
     if (mine !== asked) return;
-    if (!r.ok && r.why === 'nothing') return void plan(line);
+    // Nothing in the way any more: over the skin all the way, not through the inside as it was shown.
+    if (!r.ok && r.why === 'nothing') return void plan(r.line.map(rounded));
     inFront = r.front;
     if (!r.ok) return set({ working: null, problem: { text: WHY_BEHIND[r.why as keyof typeof WHY_BEHIND], ...(r.front && { fix: 'front' as const }) } });
     set({ working: null, area: { text: r.text, shape: r.shape, front: r.front, hold: !(get().join?.by && get().join?.kind === 'none') } });
@@ -344,7 +348,8 @@ export function takeFront(): void {
   set({ working: null, problem: null, line: null, cut: null, plug: null, area: { ...front, hold: true } });
 }
 /** To a thousandth of a millimetre: as it is kept. */
-const lineOf = ({ line }: SeamData): Vec3[] => Array.from({ length: line.length / 3 }, (_, i) => [0, 1, 2].map((k) => Math.round(1000 * line[3 * i + k]!) / 1000) as Vec3);
+const rounded = (q: Vec3): Vec3 => q.map((v) => Math.round(1000 * v) / 1000) as Vec3;
+const lineOf = ({ line }: SeamData): Vec3[] => Array.from({ length: line.length / 3 }, (_, i) => rounded([line[3 * i]!, line[3 * i + 1]!, line[3 * i + 2]!]));
 /** Whether a flat cut can take the place of the line. */
 const canFlatten = (): boolean => { const seam = model().dots?.seam; return !!seam?.plane && !seam.flat; };
 async function plan(line: Vec3[]): Promise<void> {

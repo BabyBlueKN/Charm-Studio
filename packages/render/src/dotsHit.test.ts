@@ -57,6 +57,10 @@ describe('looking behind what is in the way', () => {
   it('takes things that lie in one another as one', () => {
     expect(behindFirst([{ far: 10, into: 1 }, { far: 12, into: 1 }, { far: 14, into: -1 }, { far: 20, into: -1 }, { far: 40, into: 1 }, { far: 50, into: -1 }])).toBe(30);
   });
+  it('tells two parts that touch apart, in whichever order they are met', () => {
+    const met = [{ far: 10, into: 1 }, { far: 20, into: -1 }, { far: 20, into: 1 }, { far: 30, into: -1 }];
+    for (const list of [met, [...met].reverse(), met.map((m) => (m.far === 20 && m.into > 0 ? { ...m, far: 19.995 } : m))]) expect(behindFirst(list)).toBeCloseTo(20, 1);
+  });
   it('finds nothing where the two are one piece, nor beside the model', () => {
     expect(behindFirst([{ far: 10, into: 1 }, { far: 60, into: -1 }])).toBeNull();
     expect(behindFirst([])).toBeNull();

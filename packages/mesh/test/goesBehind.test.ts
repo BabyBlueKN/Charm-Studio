@@ -37,6 +37,22 @@ describe('a line that goes behind something grown together with the part', () =>
     expect(o.shown[o.to]![0]).toBeLessThan(ARM + 1);
     for (const [a, b] of [[60, 80], [60, 120], [90, 180], [20, 60]] as const) expect(over(a, b), `${a} to ${b}`).toBeNull();
   });
+  it('says next to nothing on bodies with nothing before them: boxes, flat ovals, folds, strands (review of PR 404)', () => {
+    const N = 720, box = (w: number, d: number) => (a: number): [number, number] => { const k = Math.min(w / 2 / Math.abs(Math.cos(a) || 1e-9), d / 2 / Math.abs(Math.sin(a) || 1e-9)); return [k * Math.cos(a), k * Math.sin(a)]; };
+    const round = (r: (a: number) => number) => (a: number): [number, number] => [r(a) * Math.cos(a), r(a) * Math.sin(a)], oval = (w: number, d: number) => (a: number): [number, number] => [(w / 2) * Math.cos(a), (d / 2) * Math.sin(a)];
+    let all = 0, some = 0;
+    for (const r of [box(40, 40), box(40, 24), oval(40, 16), oval(40, 24), round((a) => 22 + 0.75 * Math.cos(12 * a)), round((a) => 22 + 1.25 * Math.cos(8 * a)), round((a) => 22 + 2.5 * Math.cos(8 * a)), round((a) => 20 + Math.abs(Math.sin(10 * a)))]) {
+      const ring = Array.from({ length: N }, (_, i) => r((2 * Math.PI * i) / N)), at = (i: number): Vec3 => [...ring[i % N]!, 0], way = (i: number): Vec3 => { const a = at(i + N - 1), b = at(i + 1); return [b[1] - a[1], a[0] - b[0], 0]; };
+      const tree = new TriTree(Float32Array.from([-5, 5].flatMap((z) => ring.flatMap(([x, y]) => [x, y, z]))), Uint32Array.from(ring.flatMap((_, i) => { const j = (i + 1) % N; return [i, j, j + N, i, j + N, i + N]; })));
+      for (let dots = 4; dots <= 12; dots++) for (let turn = 0; turn < 3; turn++) for (let i = 0; i < dots; i++) {
+        const [a, b] = [i, i + 1].map((k) => Math.round((N * (k + turn / 3 + 0.13)) / dots)) as [number, number];
+        all++;
+        if (climbsOver(tree, at(a), at(b), way(a), way(b), S)) some++;
+      }
+    }
+    expect(all).toBe(1728);
+    expect(some).toBeLessThan(0.01 * all);
+  });
   it('takes the folds of a skirt for skin of the part itself', () => {
     // Folds 3 mm deep, twelve round the post: between two dots in the hollows a fold stands out, but rises slowly.
     const M = engine.Manifold, g = M.extrude([Array.from({ length: 360 }, (_, i): [number, number] => { const a = (i * Math.PI) / 180, r = R - 1.5 * Math.cos(12 * a); return [r * Math.cos(a), r * Math.sin(a)]; })], 100).refineToLength(1.5).getMesh();

@@ -5,6 +5,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { fromList } from './inventoryUse';
 import { strFromU8, unzipSync } from 'fflate';
+import { toEdit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 860 } });
 test.setTimeout(180_000);
@@ -204,7 +205,7 @@ test('the way from Printing to the Inventory; its list is in the Properties pick
   await dialog.getByTestId('mine-open').click();
   await expect(dialog).toHaveCount(0);
   await fromList(page, ORDER);
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   const groups = page.getByTestId('filament-groups');
   await expect(groups.getByRole('button')).toHaveCount(3);
   await expect(groups).toContainText('G-Flex');

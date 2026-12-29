@@ -41,7 +41,7 @@ export function BehindSwitch() {
   return (
     <div className="look-behind">
       <button type="button" className={`btn${on ? ' on' : ''}`} aria-pressed={on} disabled={busy} title={`Look behind what is in the way: hold ${key('modelBehind')} over it, or press here and click it`} data-testid="look-behind" onClick={toggleBehind}><Layers2 aria-hidden /> Look behind</button>
-      <p className="hint" role="status" data-testid="look-behind-says">{look === 'next' ? 'Click what is in the way.' : look === 'on' ? 'It is faded: put your dots on the skin behind it.' : look === 'none' ? 'Nothing lies behind that place: the two are one piece there.' : ''}</p>
+      <p className="hint" role="status" data-testid="look-behind-says">{look === 'next' ? 'Click what is in the way.' : look === 'on' ? 'It is faded: put your dots on the skin behind it.' : look === 'none' ? 'Nothing was found behind that place.' : ''}</p>
     </div>
   );
 }

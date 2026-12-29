@@ -35,6 +35,7 @@ describe('the words', () => {
       'Filled 2 holes', 'Joined 2 pieces that ran into each other', 'Removed 3 loose crumbs', 'Filled 1 hidden hollow inside', '14 rough places made smooth', 'Flat facets made round', '28 colour lines made even', '437 specks of colour cleaned away', 'Half as many triangles, nothing moved more than 0.02 mm',
     ]);
     // Not fewer than at the start, as the jobs before it made some: not called fewer.
+    expect(doneLines({ colours: { lines: 0, specks: 2, mm2: 9, unlaid: true } })).toEqual(['2 specks of colour cleaned away', 'Colour lines left as they were: moving them would have folded the surface']);
     expect(doneLines({ simplify }, 470)[0]).toBe('Kept light: 480 triangles, nothing moved more than 0.02 mm');
     expect(doneLines({ simplify: { ...simplify, after: 700 } })[0]).toContain('30 % fewer triangles');
   });
@@ -65,6 +66,7 @@ describe('the words', () => {
     const l = look({ smooth: { places: 3, facets: false }, colours: { lines: 0, specks: 5 }, simplify: { triangles: 90000 } });
     expect(buttonState('smooth', l, [])).toEqual({ text: '3 rough places', todo: true });
     expect(buttonState('colours', l, [])).toEqual({ text: '5 specks', todo: true });
+    expect(buttonState('colours', look({ colours: { lines: 0, specks: 5, grooves: 2 } }), [])).toEqual({ text: '2 lines beside a groove', todo: true });
     expect(buttonState('loose', l, [])).toEqual({ text: 'Not needed', todo: false });
     expect(buttonState('simplify', l, [step({ simplify })])).toEqual({ text: 'Done', todo: false });
     expect(readyToDo(l, [step({ simplify })])).toEqual(['smooth', 'colours']);
@@ -97,6 +99,18 @@ describe('the version of the step', () => {
   it('one saved before is read just as it was', () => {
     const old = step({ repair: { holes: 0, doubled: 0, turned: 0, joined: 1 } }, { sizes: before });
     expect(read(old)!.cuts).toEqual([old]);
+  });
+  it('colours fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
+    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
+    expect(read(old)!.cuts).toEqual([old]);
+    expect(read(now)!.cuts).toEqual([now]);
+    expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colours brought into the groove beside them in 4 places');
+    expect(read(step({ colours: { ...colours, grooves: -1 } }, { jobs: ['colours'] }))).toBeNull();
+    expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, softMm: -1 } } }))).toBeNull();
+    // From the days before the share of one shade was kept, and one whose lines stayed as they were.
+    const { sameShade: _b, ...grooved } = readySizes().colourLines, between = step({ colours: { ...colours, lines: 0, unlaid: true } }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: grooved } });
+    expect(read(between)!.cuts).toEqual([between]);
+    expect(read(step({ colours: { ...colours, unlaid: 1 as never } }, { jobs: ['colours'] }))).toBeNull();
   });
   it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {
     const { picture: _p, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), jobs = ['picture', 'colours'], now = step({ picture: { triangles: 70 }, colours }, { jobs });

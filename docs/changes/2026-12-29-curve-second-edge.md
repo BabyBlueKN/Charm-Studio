@@ -9,5 +9,7 @@ While dots are put round a part, a thin line shows where the next one would lead
 ### CURVE-SEAM-2, 2026-12-29
 
 - On made-up sheets with two equal edges, 2.5 and 3 mm apart, the second one is found; with one edge, or a clearly weaker second one, none is shown. After it is taken the line stays on it.
+- What was chosen stays: with edges 1.2 to 1.7 mm apart and the chosen one 0.82 to 0.9 times as strong, the open and the closed line lie within 0.3 mm of it. On strips 1.2 to 2.6 mm wide, drawn along one side and back along the other, the second edge belongs to the side it lies beside.
+- Not solved: along a strip 1.5 mm wide whose border goes to and fro like a saw, with dots 12 mm apart, the line can go along the other side of the strip.
 - A border like a saw is told as ragged over its length only; a gentle wave is not.
 - Browser test on a made-up post with a dark band, in both themes: line to the pointer, amber stretch, click on the blue line, undo, the same by the button, axe without findings.

@@ -48,7 +48,7 @@ function away(at: Vec3, line: readonly Vec3[]): number {
 }
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
 /** `why`: nothing stands in the way; what does could not be told from the part; or a side would be in pieces. */
-export type AreaBehind = { ok: true; text: string; shape: PickShape; front: { text: string; shape: PickShape } } | { ok: false; why: 'nothing' | 'front' | 'pieces'; front: { text: string; shape: PickShape } | null };
+export type AreaBehind = { ok: true; text: string; shape: PickShape; front: { text: string; shape: PickShape } } | { ok: false; why: 'nothing'; front: null; /** Over the skin all the way. */ line: Vec3[] } | { ok: false; why: 'front' | 'pieces'; front: { text: string; shape: PickShape } | null };
 export type CutAsked = { outline: OutlineStep['outline'] } | { loop: Vec3[]; way: Vec3 };
 /** `on`: of a cut with a flat floor, that floor as it was cut. */
 export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: string; stretch: { from: number; to: number } | null; /** The piece itself is too thin to print: no other way of cutting helps. */ thin?: true };
@@ -210,7 +210,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
      */
     async areaBehind(key: string, dots: Vec3[], legs: number[]): Promise<AreaBehind> {
       const mesh = part(key), { line, by, tops, covered, beside } = behindLine(key, dots, legs), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), at = (q: Vec3): number => tree.nearestTriangle(...q);
-      if (!tops.length) return { ok: false, why: 'nothing', front: null };
+      if (!tops.length) return { ok: false, why: 'nothing', front: null, line };
       const add = tops.map(at), sides = beside.map(at), out = sides.map((triangle) => ({ triangle, out: true }));
       let front: Uint8Array | null = null, shown: PickShown | null = null;
       // What a click there takes, and once more where the line is covered by something else as well: a hand on an arm.

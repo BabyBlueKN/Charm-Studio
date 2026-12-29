@@ -1,0 +1,110 @@
+/* The tiles of the 3D Editor (W-82): a column at the left of every one of its views, with the tools of the open tile beside it. */
+.app.app.with-tiles {
+  --tiles-w: max(76px, var(--fs-xs) * 6.2); --docs-h: 34px;
+  grid-template-columns: var(--tiles-w) var(--rail-w) 0 minmax(0, 1fr) auto;
+  grid-template-areas: 'top top top top top' 'docs docs docs docs docs' 'flow flow flow flow flow' 'tiles rail left center parts' 'status status status status status';
+}
+.app.app.with-tiles.add-docked { grid-template-columns: var(--tiles-w) var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
+.app.with-tiles .doc-tab { height: 31px; }
+.with-tiles > :is(.model-split:not(.tool-open), .welcome) { grid-column: 2 / -1; }
+.tiles { grid-area: tiles; z-index: 11; min-height: 0; padding: 4px; overflow-y: auto; scrollbar-width: thin; border-right: 1px solid var(--border); background: var(--panel); }
+.tiles [role='tablist'] { display: grid; gap: 4px; }
+.tile { position: relative; display: grid; align-content: center; justify-items: center; gap: 5px; min-height: 62px; padding: 6px 2px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; cursor: pointer; }
+.tile > svg { width: 22px; height: 22px; color: var(--text-2); }
+.tile:hover:not(:disabled, [aria-selected='true']) { background: var(--hover); }
+.tile[aria-selected='true'] { background: var(--accent); color: var(--on-accent); }
+.tile[aria-selected='true'] > svg { color: inherit; }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tile:disabled { color: var(--text-3); cursor: default; }
+.tile:disabled > svg { opacity: 0.45; }
+/* Print is what comes after. */
+.tile[data-testid='tile-print'] { margin-top: 9px; }
+.tile[data-testid='tile-print']::before { content: ''; position: absolute; inset: -8px 4px auto; border-top: 1px solid var(--border); }
+.tile > .tile-warn, .tile[aria-selected='true'] > .tile-warn { position: absolute; top: 6px; right: 12px; width: 15px; height: 15px; border-radius: 3px; background: var(--warn-bg); color: var(--warn-text); }
+
+/* The open tile, the model, and its parts at the right. */
+.with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / clamp(280px, 23em, 330px) minmax(0, 1fr) auto; }
+.with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { order: -1; border-right: 1px solid var(--border); border-left: 0; }
+.model-side.parts-side { width: clamp(288px, 18vw, 300px); }
+/* Two lines: the name with its colours, and under them the size with what can be done to the part. */
+/* The middle of a row is above its buttons, so a click there chooses the part. */
+.parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px 26px; }
+.parts-side .model-parts li > * { grid-row: 2; z-index: 1; }
+.parts-side .model-parts li > :nth-last-child(1) { grid-column: 6; }
+.parts-side .model-parts li > :nth-last-child(2) { grid-column: 5; }
+.parts-side .model-parts li > :nth-last-child(3) { grid-column: 4; }
+.parts-side .model-parts li > :nth-last-child(4) { grid-column: 3; }
+.parts-side .model-parts li > :nth-last-child(6) { grid-area: 1 / 5; align-self: center; }
+/* The lock, and the drop for one color, stand beside the name, so that the size keeps its room. */
+.parts-side .model-parts li > .part-lock { grid-area: 1 / 6; align-self: center; }
+.parts-side .model-parts li:has(> .part-lock) .part-dots { margin-right: 24px; }
+.parts-side .model-parts li:has(> .part-lock) .model-part span:not(.part-dots) { max-width: calc(100% - 44px); }
+.parts-side .model-parts li:has(> .part-lock:nth-child(3)) .part-dots { margin-right: 50px; }
+.parts-side .model-parts li:has(> .part-lock:nth-child(3)) .model-part span:not(.part-dots) { max-width: calc(100% - 70px); }
+.parts-side .model-parts li > :is(.model-part, .text-input) { grid-area: 1 / 1 / 3 / -1; z-index: 0; }
+.parts-side .model-parts .model-part { align-content: start; min-height: 0; padding: 4px 4px; }
+.parts-side .model-parts .icon-btn { width: 26px; height: 26px; }
+.parts-side .model-parts .model-part small { flex-basis: 100%; margin: 7px 0 0; }
+.parts-side .model-parts .model-part small + small { padding: 6px 0 3px; }
+.model-side.parts-side[hidden], .model-side.parts-side:empty { display: none; }
+.model-side.parts-side > .model-parts { flex: 0 1 auto; max-height: none; margin: 0; padding: 4px var(--sp-2); border: 0; }
+.tile-head { min-width: 0; }
+.tile-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; }
+.tile-head p { margin: 1px 0 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.3; }
+
+/* In the tile Split its tools are rows: a sign, the name and one line. */
+.side-step > .tool-rail-3d { position: static; gap: 2px; margin: 0 0 6px; padding: 0; border: 0; background: none; box-shadow: none; }
+.side-step > .tool-rail-3d .tool-choice { display: grid; border-radius: var(--radius-sm); }
+.side-step > .tool-rail-3d .tool-choice > button { grid-area: 1 / 1; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto; align-content: start; justify-items: start; gap: 0 10px; width: auto; min-height: 58px; padding: 8px; text-align: left; }
+.side-step > .tool-rail-3d .tool-choice > button svg { box-sizing: border-box; width: 38px; height: 38px; padding: 8px; border-radius: var(--radius-sm); background: var(--accent-2); }
+.side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) svg { background: none; }
+.side-step > .tool-rail-3d .tool-about { grid-area: 1 / 1; position: static; align-self: end; width: auto; margin: 26px 8px 6px 57px; padding: 0; border: 0; background: none; box-shadow: none; visibility: visible; opacity: 1; }
+.side-step > .tool-rail-3d .tool-about p { margin: 0; color: var(--text-2); line-height: 1.3; }
+.side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) + .tool-about p { color: var(--on-accent); }
+.side-step > .tool-rail-3d .tool-about .tool-picture { display: none; }
+/* Under Split it for me are its settings and its plan. */
+.with-tiles .tool-choice.tool-choice[hidden] { display: none; }
+.side-step > .tool-rail-3d > .section { margin: 2px 0 4px; }
+/* Colours have their own places: Paint, and Prepare for touching them up. */
+.with-tiles .tool-choice:has([data-testid='tool-paint']), .side-step > .tool-rail-3d .tool-choice:has([data-testid='tool-touch']), .model-split:has(#side-ready:not([hidden])) .tool-choice:has([data-testid='tool-touch']) { display: none; }
+/* Beside the model in the other tiles they are as near as ever, but quiet: the open tile is what counts. */
+.model-view > .tool-rail-3d .tool-choice > button { min-height: 52px; font-weight: 500; }
+.model-view > .tool-rail-3d .tool-choice:first-child > button:not(:disabled):not(:hover) { background: none; color: var(--text); }
+.model-view > .tool-rail-3d .tool-choice:first-child > button:not(:disabled):not(:hover) svg { color: var(--accent); }
+
+/* The start page: one card, higher with what one has made before. */
+.welcome-card.editor-start { width: min(640px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; }
+.editor-start > section { width: 100%; }
+.editor-start > section h2 { margin-bottom: 6px; }
+.editor-start .split-cards { grid-template-columns: repeat(auto-fit, minmax(92px, 112px)); gap: var(--sp-2); }
+
+/* Little width: the parts stand over the tools, as wide as those. */
+@media (max-width: 1180px) {
+  .with-tiles > .model-split:not(.tool-open) { grid-template: auto minmax(0, 1fr) / clamp(260px, 22em, 300px) minmax(0, 1fr); }
+  .with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 2 / 3 / 3; }
+  .with-tiles .model-split:not(.tool-open) > .model-side { grid-column: 1; grid-row: 2; }
+  .with-tiles .model-split:not(.tool-open) > .parts-side { grid-row: 1; width: auto; border-right: 1px solid var(--border); border-left: 0; }
+  .model-side.parts-side > .model-parts { max-height: 132px; border-bottom: 1px solid var(--border); }
+}
+@media (max-height: 800px) { .tile { min-height: 54px; } }
+@media (max-width: 640px) {
+  .app.app.with-tiles { --tiles-w: 58px; }
+  .tile { min-height: 48px; font-size: var(--fs-xs); }
+  .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 2fr) auto minmax(0, 3fr) / minmax(0, 1fr); }
+  .with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 1; }
+  .with-tiles .model-split:not(.tool-open) > .parts-side { grid-row: 2; border-right: 0; }
+  .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-row: 3; border-right: 0; }
+  .side-step > .tool-rail-3d .tool-choice > button { min-width: 0; min-height: 58px; font-size: var(--fs-sm); }
+  .side-step > .tool-rail-3d { display: grid; overflow: visible; }
+  .side-step > .tool-rail-3d .tool-about { display: block; }
+}
+/* Nothing to look at yet, and the start card needs the room. */
+.with-tiles:has(.editor-start) .viewport > .six-views { display: none; }
+/* Beside the six views there is no room for the line about printing here: it stands above them. */
+@media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
+/* The word about the quick preview keeps to the room between the tools and the view cube, which the tiles made narrower. */
+@media (max-width: 1000px) {
+  .with-tiles .quick-note { max-width: min(200px, calc(100% - 276px)); }
+  /* In Split the tools are in the panel, so their room is free. */
+  .with-tiles .model-view:not(:has(> .tool-rail-3d)) .quick-note { max-width: min(200px, calc(100% - 158px)); margin-left: 0; }
+}
