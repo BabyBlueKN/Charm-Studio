@@ -2177,6 +2177,63 @@ export const magnetDefaults = {
 } as const;
 
 /**
+ * The eye of a split figure as a ball that is pressed in from the front, and the rounded edge of an eye socket (packages/mesh/src/ballEye.ts;
+ * owner, 2026-12-26: a rounded edge of about 0.5 mm, and round eyes that pop into their sockets and can be turned). Flat eyes stay what
+ * a split makes; these are chosen eye by eye.
+ *
+ * NOT TESTED: nothing has been printed with these numbers. How firmly a ball holds has to be found with the test plate (`eyeTestPiece`).
+ */
+export const eyeDefaults = {
+  /** How round the edge of a socket is (owner, 2026-12-26: "probably around 0.5 mm"). */
+  rimMm: 0.5,
+  /** Under 6 mm a lip that PLA can take without a crack holds by less than 0.05 mm, and the socket has no room for a lip and enough head over it. */
+  ballsMm: [6, 20],
+  /** Of the circle round it. A square eye fills 0.64 of it, an oval of 5 by 4 fills 0.8; a round one, cut along a painted line, fills about 0.85 on a coarse model and more than 0.9 on a fine one. */
+  roundShare: 0.82,
+  /**
+   * How much narrower than the ball its lip is, on each side, in shares of the ball's radius: loose, middle, tight. The lip is a closed ring,
+   * which stretches by about as much, and PLA allows about 2 % (`mostStretch`), so the tightest stays right under that at every size.
+   */
+  gripShares: [0.01, 0.015, 0.0195],
+  mostStretch: 0.02,
+  /** Round the ball behind its lip, as `ballDefaults` has it for PLA; round it in the well in front of the lip; round the back of a fixed one, as round a peg; and under that. */
+  roomMm: 0.05,
+  wellMm: 0.1,
+  postMm: 0.12,
+  endMm: 0.3,
+  /** The lip is two lines of a 0.4 mm nozzle, and one line is free behind it, so that a slicer keeps the two apart. */
+  lipMm: 0.9,
+  freeMm: 0.42,
+  landMm: 0.1,
+  leadMm: 0.4,
+  leadShare: 0.1,
+  lipDeep: 0.3,
+  /** Two lines beside the socket, and four layers or more behind it. */
+  wallMm: 0.84,
+  behindMm: 1,
+  /** Three layers of 0.2 mm, also at the inner end, where the edge above is rounded off. */
+  coverMm: 0.6,
+  outShare: 0.45,
+  /** Less than the round of the edge, so that a small ball still looks out of its socket. */
+  sunkMm: 0.4,
+  backShare: 0.5,
+  backMm: 1.5,
+  flatShare: 0.6,
+  /** Its flat back is met at 45 degrees, so that it prints on it without support. */
+  roundDeg: 135,
+  /** As the hand-made eyes of 2026-12-26 had it: narrower than 1.1 mm is a lash. */
+  lashMm: 0.55,
+  touchMm: 0.25,
+  easyMm: 0.1,
+  insetMm: 0.3,
+  fineMm: 0.12,
+  /** "Same for the other eye": it is at least so much as large as the first one, and no more than that much larger. */
+  alikeShare: 0.6,
+  /** The size of ball the test plate starts from, mm. */
+  testBallMm: 8,
+} as const;
+
+/**
  * Ball joints between two parts of a split figure, so that an arm or a head can be turned and posed (CX-46). A ball on a short neck
  * snaps into a socket in the thicker part: a cup with slots that stands free in a pit, so that its lips can bend out when the ball goes
  * in. NOT TESTED: nothing has been printed with these numbers. Every one of them is a starting value; the room between ball and socket
