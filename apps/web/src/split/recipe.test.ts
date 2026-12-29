@@ -704,3 +704,13 @@ it('keeps places whose colour is right as it is, leaves out those that cannot be
   for (const bad of [null, 5, 'x', {}]) expect(read(bad)).toEqual(readRecipe(r));
   expect(read(Array.from({ length: LEFT_MOST + 9 }, (_, i) => ({ at: [i, 0, 0], hex: '#ffcc00' })))!.left).toHaveLength(LEFT_MOST);
 });
+
+it('keeps which joints are laid out as they were, also beside an old cleanup, and refuses what it cannot read of them', () => {
+  const cut = { part: '0', object: 'AAE=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 3 }, recipe = (older: unknown) => ({ version: 2, tallMm: 100, turns: 0, names: {}, cuts: [cut], pegs: { on: true, gapMm: 0.15, layout: PEG_LAYOUT, ...(older ? { older } : {}) } });
+  expect(recipeProblem(recipe(null))).toMatch(/cleanup 3/);
+  for (const older of [{ layout: 1, cuts: ['0'] }, { cuts: ['0'], but: ['0.1|0.2'] }]) {
+    expect(recipeProblem(recipe(older))).toBeNull();
+    expect(readRecipe(recipe(older))!.pegs!.older).toEqual(older);
+  }
+  for (const older of [{ cuts: [] }, { layout: PEG_LAYOUT, cuts: ['0'] }, { layout: 0, cuts: ['0'] }, { cuts: ['0'], but: [1] }, { cuts: '0' }]) expect(readRecipe(recipe(older)), JSON.stringify(older)).toBeNull();
+});

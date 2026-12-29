@@ -23,7 +23,7 @@ import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
-import { touchSizes, type FlatFirst, HELD, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { touchSizes, type FlatFirst, HELD, isOlder, type OlderJoints, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, cleanOrder, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
@@ -154,7 +154,7 @@ export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[num
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'peg' | 'pin' | 'taper' | 'filament'; /** Cuts that left a flat face with nothing on it, by the part that was cut (`FlatCut`), and the way the piece came off, where that is known. */ loose?: [string, Vec3 | null][]; places?: PegPlace[]; /** The way each piece went as it was cut off, by its key and those it was cut from (`cutWays`). */ ways?: Record<string, Vec3>; /** What locked parts keep, by their names. */ locks?: Record<string, KeptJoints> }
+export interface ChosenJoints { /** `PegChoice.older`. */ older?: OlderJoints; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'peg' | 'pin' | 'taper' | 'filament'; /** Cuts that left a flat face with nothing on it, by the part that was cut (`FlatCut`), and the way the piece came off, where that is known. */ loose?: [string, Vec3 | null][]; places?: PegPlace[]; /** The way each piece went as it was cut off, by its key and those it was cut from (`cutWays`). */ ways?: Record<string, Vec3>; /** What locked parts keep, by their names. */ locks?: Record<string, KeptJoints> }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
@@ -168,7 +168,8 @@ let checking: object | null = null;
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, places, ways, loose, locks }: ChosenJoints): ByHand => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout, older, roomMm, all, places, ways, loose, locks }: ChosenJoints): ByHand => ({
+  ...(older && { older: { ...(older.layout !== undefined && { layout: older.layout }), pairs: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number][] => (isOlder(older, a, b) ? [[i, i + 1 + k]] : []))) } }),
   ...(places && { places }),
   ...(ways && { apart: apartBy(keys, ways), keys }),
   ...(loose?.length && { loose: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): [number, number, Vec3 | null][] => { const cut = loose.find(([at]) => at === partedAt(a, b)); return cut ? [[i, i + 1 + k, cut[1]]] : []; })) }),

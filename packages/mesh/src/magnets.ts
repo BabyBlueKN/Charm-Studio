@@ -256,7 +256,7 @@ function textOf(hold: 'two' | 'peg' | 'one', ask: MagnetAsk, better?: Magnet): s
  * find their place round them. A joint whose magnet does not fit gets what it would have had without. `pegs` null: no pegs at all.
  */
 export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegSizes | null, magnets: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, seated: readonly number[] = [], options: PegOptions = {}, kept: readonly MagnetJoint[] = []): { parts: Local[]; joints: PegJoint[]; magnets: MagnetJoint[] } {
-  const made = magnetParts(engine, parts, magnets, asks, pegs, options.layout, kept, options.closed);
+  const made = magnetParts(engine, parts, magnets, asks, pegs, options.older?.layout ?? options.layout, kept, options.closed);
   if (!pegs) return { parts: made.parts, joints: [], magnets: made.joints };
   const of = <J extends { parts: [number, number] }>(list: readonly J[], a: number, b: number): J | undefined => list.find(({ parts: [x, y] }) => (x === a && y === b) || (x === b && y === a));
   const over = (a: number, b: number): PegOverride | undefined => {

@@ -16,7 +16,7 @@ import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
 import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, slantBack, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
-import { flatBetween, isMagnet, PEG_LAYOUT, slantedCuts, type JoinKind } from './recipe';
+import { flatBetween, isMagnet, layoutOf, PEG_LAYOUT, slantedCuts, type JoinKind } from './recipe';
 import { whyHeld } from './heldWords';
 
 type Joint = Joined['joints'][number];
@@ -168,7 +168,7 @@ function PegHoles({ now, disabled, onChoose }: { now: number; disabled: boolean;
 const holdsItUp = (s: ReturnType<typeof useModel.getState>, key: string): boolean => { const t = s.lay.on ? tiltNow(s, key) : null; return t ? !t.slicerToo && !t.looseSpots : s.lay.on && steadyNow(s, key)?.what === 'own'; };
 function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: Joint; jointKey: string; magnet: JointMagnets | undefined; ready: boolean; name: (key: string) => string }) {
   const L = useLengths();
-  const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
+  const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], layout = layoutOf(pegs, key), hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
   const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated', leans = ready ? mayLean(s, j) : null, filament = hasFilament(j);
   const room = useFilamentRoom(j.between, ready && !filament && !magnet), noFilament = room && noFilamentWords(room, L.len(D.loose.wallMm, 1));
@@ -185,11 +185,11 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
       {!isMagnet(chosen) && !own && !j.built && flatBetween(s.now.parts, j.between) && <PegHoles now={kind === 'peg' ? hand?.count ?? (j.pegs || 1) : 0} disabled={blocked} onChoose={(n) => setPegJoint(key, n ? { mode: 'on', count: n } : { mode: 'off', count: undefined })} />}
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
-          {!own && kind === 'peg' && !isMagnet(chosen) && (pegs.layout ?? 1) >= PEG_LAYOUT && !flatBetween(s.now.parts, j.between) && <PegWay jointKey={key} loose={!ready && hand?.loose !== undefined ? hand.loose : !j.built} disabled={blocked} />}
-          {!own && kind === 'peg' && !j.built && !filament && (pegs.layout ?? 1) >= PEG_LAYOUT && <PegShapes now={hand?.shape ?? j.peg?.shape ?? pegs.shape ?? 'square'} disabled={blocked} testId="peg-shape" onChoose={(shape) => setPegJoint(key, { mode: 'on', shape })} />}
+          {!own && kind === 'peg' && !isMagnet(chosen) && layout >= PEG_LAYOUT && !flatBetween(s.now.parts, j.between) && <PegWay jointKey={key} loose={!ready && hand?.loose !== undefined ? hand.loose : !j.built} disabled={blocked} />}
+          {!own && kind === 'peg' && !j.built && !filament && layout >= PEG_LAYOUT && <PegShapes now={hand?.shape ?? j.peg?.shape ?? pegs.shape ?? 'square'} disabled={blocked} testId="peg-shape" onChoose={(shape) => setPegJoint(key, { mode: 'on', shape })} />}
           {own ? <p className="hint" data-testid="joint-own">{flatWords(j, s.now.parts) ?? 'Its own taper was made with the cut, and it needs no other connector'}.</p>
             : sliders ? <JoinSliders key={sliders} of={key} kind={sliders} made={made} hand={hand ?? {}} smaller={ready ? j.smaller : undefined} disabled={blocked} testId={`joint-${sliders}`} /> : null}
-          {ready && !!j.peg && (pegs.layout ?? 1) >= 5 && (pegs.layout ?? 1) < PEG_LAYOUT && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
+          {ready && !!j.peg && layout >= 5 && layout < PEG_LAYOUT && <p className="hint" role="status" data-testid="peg-loose">This peg is a loose piece to glue in: on both parts it would be on the side that the part is printed on.</p>}
           {leans && (
             <>
               <p className="hint" role="status" data-testid="joint-leans">Its flat back needs a little support. With a slanted back it may need none, and the front gets smoother, but it takes longer to print.</p>

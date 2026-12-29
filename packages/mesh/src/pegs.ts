@@ -150,7 +150,7 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way the second part went off the first in the cut that parted them (layout 13): connectors between them go that way, so all go together again in the order of the cuts, backwards. */ apart?: (a: number, b: number) => Vec3 | undefined; /** All that hung on each of the two in the cut that parted them, itself too: a connector that does not go the way of the cut is tried with these. */ sides?: (a: number, b: number) => readonly [readonly number[], readonly number[]]; /** Where the cuts found room for a peg. */ places?: readonly PegPlace[]; /** Whether a part lies on a flat face as it is printed; missing: not known. */ flat?: (part: number) => boolean; /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper' | 'filament'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[] }
+export interface PegOptions { /** The way the second part went off the first in the cut that parted them (layout 13): connectors between them go that way, so all go together again in the order of the cuts, backwards. */ apart?: (a: number, b: number) => Vec3 | undefined; /** All that hung on each of the two in the cut that parted them, itself too: a connector that does not go the way of the cut is tried with these. */ sides?: (a: number, b: number) => readonly [readonly number[], readonly number[]]; /** Where the cuts found room for a peg. */ places?: readonly PegPlace[]; /** Whether a part lies on a flat face as it is printed; missing: not known. */ flat?: (part: number) => boolean; /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper' | 'filament'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[]; /** Joints from before newer cuts were made beside them (`is`): laid out as they were, by the layout they had, or with nothing where the parts had no pegs. */ older?: { layout?: number; is(a: number, b: number): boolean }; /** Only what the joints get is asked for: the parts come back without holes. */ dry?: true }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21), or one is locked and had none here.
@@ -290,7 +290,15 @@ export const joinsOf = (parts: readonly Local[], touchMm = TOUCH_MM): { parts: [
  * Places the pegs and makes their holes, the largest joint first. Every peg is checked against the exact parts and the holes already there
  * before it counts, so what comes later knows what is taken.
  */
+const holdsBy = (j: PegJoint): boolean => !!(j.pegs.length || j.posts || j.pins || j.taper);
 export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSizes, seated: readonly number[] = [], options: PegOptions = {}): { parts: Local[]; joints: PegJoint[] } {
+  // The joints from before come first, by themselves, with what was cut apart since still held together; the new ones find their place beside them.
+  const { older: beside, ...others } = options, all = asGiven.map((_, i) => i);
+  const were = beside?.layout === undefined ? [] : pegParts(engine, asGiven, given, seated, {
+    ...others, layout: beside.layout, dry: true, joints: (a, b) => (beside.is(a, b) ? options.joints?.(a, b) : { mode: 'off' }),
+    held: [...(options.held ?? []), ...all.flatMap((a) => all.slice(a + 1).flatMap((b): [number, number][] => (beside.is(a, b) ? [] : [[a, b]])))],
+  }).joints.filter((j) => beside.is(...j.parts));
+  const samePair = (p: PegJoint, q: PegJoint): boolean => p.parts.includes(q.parts[0]) && p.parts.includes(q.parts[1]), stays = [...(options.kept ?? []), ...were.filter((j) => holdsBy(j) && !options.kept?.some((k) => samePair(k, j)))];
   // Never less room at the end than at the sides. Pegs laid out before layout 2 are made again as they were.
   const layout = options.layout ?? PEG_LAYOUT, newer = layout >= 2, sliding = layout >= LOOSE_FROM ? 'together' as const : newer, parts = madeIsSkin(layout) ? asGiven : seenBefore(asGiven), { big: _big, heldMm2: _held, ...older } = given;
   const sizes = { ...(newer ? given : older), endGapMm: Math.max(given.endGapMm, given.gapMm) } as PegSizes;
@@ -325,7 +333,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     for (const [a, b] of options.held ?? []) unite(tied, a, b);
     // What locked parts have already goes first, so that all else finds its place round it.
     const shut = new Set(options.closed), fast = new Map<Contact, PegJoint>(), beyond: PegJoint[] = [];
-    for (const joint of options.kept ?? []) {
+    for (const joint of stays) {
       const [a, b] = joint.parts;
       for (const { peg, add, holes: into } of keptSolids(engine, own, joint, given, 0)) {
         if (add && add.on >= 0) holes[add.on]!.push({ peg, solid: add.solid, add: true });
@@ -336,6 +344,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (contact) fast.set(contact, whole); else beyond.push(whole);
       placed.push({ contact: contact ?? { parts: [a, b], faces: [], area: 0 }, way: outOf(joint, contact?.parts[0] ?? a), pegs: [] });
       join(a, b);
+    }
+    if (beside) for (const c of contacts) if (!fast.has(c) && beside.is(...c.parts)) {
+      const was = were.find((j) => c.parts.every((i) => j.parts.includes(i)));
+      fast.set(c, was ?? { parts: c.parts, centre: c.faces[0]!.centre, areaMm2: c.area, pegs: [], why: 'off' });
+      if (walled(c)) join(...c.parts);
+      else if (was?.why === 'small') unite(tied, ...c.parts);
     }
     /** All of a solid lies in a part, clear of what was made in it before. */
     const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6)
@@ -838,14 +852,14 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     if (layout >= 8) for (const pinned of free) if (done.get(pinned)!.pins) for (const beside of free) makeWay(pinned, beside);
     leans.forEach((f) => f());
     const lockedOut = (c: Contact): PegJoint => ({ parts: c.parts, centre: c.faces[0]!.centre, areaMm2: c.area, pegs: [], why: walled(c) ? 'seated' : tied[c.parts[0]] === tied[c.parts[1]] ? 'held' : 'locked' });
-    const holds = (j: PegJoint): boolean => !!(j.pegs.length || j.posts || j.pins || j.taper) || j.why === 'seated';
+    const holds = (j: PegJoint): boolean => holdsBy(j) || j.why === 'seated';
     const joints = [...contacts.map((c): PegJoint => {
-      const { turns, ...j } = fast.get(c) ?? done.get(c) ?? lockedOut(c), prints = layout >= SIZED_FROM ? printsOf(j) : undefined, less = volumeOf(parts[j.parts[0]]!) <= volumeOf(parts[j.parts[1]]!) ? j.parts[0] : j.parts[1];
+      const { turns, ...j } = fast.get(c) ?? done.get(c) ?? lockedOut(c), prints = layout >= SIZED_FROM && !beside?.is(...c.parts) ? printsOf(j) : undefined, less = volumeOf(parts[j.parts[0]]!) <= volumeOf(parts[j.parts[1]]!) ? j.parts[0] : j.parts[1];
       // Another joint of the same part keeps it from turning.
       const free = turns && !contacts.some((q) => q !== c && q.parts.includes(less) && holds(fast.get(q) ?? done.get(q) ?? lockedOut(q)));
       return { ...j, ...(free && { turns }), ...(prints && { prints }) };
     }), ...beyond];
-    const out = asGiven.map((p, i): Local => {
+    const out = options.dry ? [...asGiven] : asGiven.map((p, i): Local => {
       if (!holes[i]!.length) return p;
       const { bodies: list, originalId } = bodies(i), tool = own(engine.Manifold.union(holes[i]!.filter((h) => !h.add).map((h) => h.solid))), adds = holes[i]!.filter((h) => h.add).map((h) => h.solid);
       // Each pin goes onto the body its foot is in.

@@ -32,7 +32,7 @@ import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
 import { deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { FLAT_NOW, type FlatFirst, LEFT_MOST, type LeftPlace, HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
+import { FLAT_NOW, type FlatFirst, LEFT_MOST, type LeftPlace, HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
@@ -864,7 +864,7 @@ async function splitAgain(tallMm: number, slanted: string | null): Promise<void>
   held = null;
   checkedBefore = true;
   try {
-    set({ stoppable: true, joined: null, ways: null, holds: null, tried: null, pegs: { ...(r.pegs ?? s.pegs), ...(anew && { layout: PEG_LAYOUT }) }, links: [] });
+    set({ stoppable: true, joined: null, ways: null, holds: null, tried: null, pegs: anew ? { ...oneLayout(r.pegs ?? s.pegs), layout: PEG_LAYOUT } : r.pegs ?? s.pegs, links: [] });
     const { fileName, data } = file;
     await ask((a) => a.open(fileName, data));
     if (me !== session) return;
@@ -1743,7 +1743,7 @@ export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, b
     const body = 'plane' in cut ? largest : made.find((p) => p.way === old.way) ?? largest, rest = made.filter((p) => p !== body), piece = rest.reduce((a, b) => (size(b) > size(a) ? b : a), rest[0]!);
     done(cut.part);
     if (hold && piece) {
-      if (!get().pegs.on) setPegs({ on: true });
+      if (!get().pegs.on) pegsSince(s.now);
       holdJoints(Object.fromEntries(rest.map((p) => [jointKey(p.key, body.key), hold(p.key, body.key)])));
       keep();
     }
@@ -1803,19 +1803,19 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
     const was = new Set(s.now.parts.map((p) => p.key));
     done(part);
     // The cut only says where a peg fits: the joint gets it.
-    if (!placesUsed() && placesIn(get().now.parts.filter((p) => !was.has(p.key))).length) { set((n) => ({ pegs: { ...n.pegs, on: true, layout: PEG_LAYOUT } })); keep(); }
+    if (placesIn(get().now.parts.filter((p) => !was.has(p.key))).length && pegsSince(s.now)) keep();
     // Round pins and the holes for filament are made between the parts once they are cut.
     if (join === 'pin' || join === 'filament') {
       const fresh = get().now.parts.filter((p) => !was.has(p.key)), rest = fresh.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a), fresh[0]!);
       for (const p of fresh) if (p !== rest) holdWith(p.key, was, choiceFor(join));
-      if (!get().pegs.on) set((n) => ({ pegs: { ...n.pegs, on: true } }));
+      if (!get().pegs.on) pegsSince(s.now);
       keep();
     }
     // A peg that was asked for is a loose one where the part has a flat face.
     const flat = join === 'peg' ? get().now.parts.filter((p) => !was.has(p.key) && liesFlat(p)) : [];
     if (flat.length) {
       for (const p of flat) holdWith(p.key, was, { mode: 'on', count: 1 });
-      if (!get().pegs.on) set((n) => ({ pegs: { ...n.pegs, on: true } }));
+      if (!get().pegs.on) pegsSince(s.now);
       keep();
     }
     // The next click is answered sooner when the objects on the rest are known.
@@ -2074,7 +2074,7 @@ export async function divideAlong(key: string, eye: Vec3, ways: Vec3[]): Promise
     done(key);
     const smaller = get().now.parts.filter((p) => !was.has(p.key)).reduce<ModelPart | null>((a, b) => (!a || b.volumeMm3 < a.volumeMm3 ? b : a), null);
     if (smaller) holdWith(smaller.key, was, choiceFor(kind));
-    if (kind !== 'none' && !get().pegs.on) set((n) => ({ pegs: { ...n.pegs, on: true } }));
+    if (kind !== 'none' && !get().pegs.on) pegsSince(s.now);
     keep();
   } catch (e) {
     if (me === session) fail(e);
@@ -2911,8 +2911,22 @@ function done(part: string, busyStill = false): void {
 /** Any change to the pegs by hand lays them out the newest way (`PEG_LAYOUT`); untouched, a model keeps the pegs it was kept with. */
 export function setPegs(change: Partial<PegChoice>): void {
   if (change.on === false && pegsStay()) return;
-  set((s) => ({ pegs: { ...s.pegs, ...change, layout: PEG_LAYOUT } }));
+  set((s) => ({ pegs: { ...oneLayout(s.pegs), ...change, layout: PEG_LAYOUT } }));
   keep();
+}
+/**
+ * Joints that were cut since `was` get pegs, laid out the newest way. Those from before keep what they had, by the layout they had, or stay
+ * without where pegs were off: their parts may be printed. `step`: it goes with the last step, so Undo takes both back. False when nothing changed.
+ */
+function pegsSince(was: Shown, step = true): boolean {
+  const { now, pegs } = get(), had = new Set(was.cuts), since = new Set(now.cuts.filter((c) => !had.has(c)).map((c) => c.part)), newest = pegs.on && (pegs.layout ?? 1) >= PLACED_FROM;
+  // Pegs off, and no cut before found room for one: those cuts made with the newest way of joining get what it gives now.
+  const plain = !pegs.on && !placesIn(was.parts).length, waits = (c: CutStep): boolean => plain && 'object' in c && (c.cleanup ?? 0) >= PLACES_CLEANUP && c.connector?.kind !== 'none';
+  const cuts = [...new Set(newest ? pegs.older?.cuts ?? [] : was.cuts.filter((c) => now.cuts.includes(c) && !waits(c)).map((c) => c.part))].filter((k) => !since.has(k)), but = pegs.on ? pegs.older?.but : undefined;
+  if (newest && cuts.length === (pegs.older?.cuts.length ?? 0)) return false;
+  const next: PegChoice = { ...oneLayout(pegs), on: true, layout: PEG_LAYOUT, ...(cuts.length > 0 && { older: { ...(newest ? pegs.older!.layout !== undefined && { layout: pegs.older!.layout } : pegs.on && { layout: pegs.layout ?? 1 }), cuts, ...(but && { but }) } }) };
+  set((n) => ({ pegs: next, ...(step && { past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p.of ?? p, pegs: { there: p.pegs?.there ?? pegs, here: next } } : p)) }) }));
+  return true;
 }
 /** What is kept for a joint that gets this connector. `on`: the part with the pins or the taper. */
 export const choiceFor = (kind: JoinKind, on?: string, tune?: Tune): HandChoice => (kind === 'none' ? { mode: 'off' } : { mode: kind === 'peg' ? 'on' : kind, ...(on !== undefined && kind !== 'peg' && kind !== 'filament' && { on }), ...(kind !== 'filament' && tune) });
@@ -2922,7 +2936,7 @@ export const kindOf = (o: JointChoice | undefined): JoinKind | null => (!o || is
 /** It came off with a flat face, and nothing on that. */
 export const liesFlat = (p: ModelPart): boolean => p.clean?.why === 'apart';
 export function setAllJoints(kind: JoinKind): void {
-  const s = get(), { all: _, shape: __, joints, ...rest } = s.pegs;
+  const s = get(), { all: _, shape: __, joints, older: ___, ...rest } = s.pegs;
   const kept = Object.entries(joints ?? {}).filter(([, o]) => isMagnet(o)), pegs: PegChoice = kind === 'none' ? { ...s.pegs, on: false } : { ...rest, on: true, layout: PEG_LAYOUT, ...(kept.length > 0 && { joints: Object.fromEntries(kept) }), ...((kind !== 'peg' || s.now.parts.some((p) => p.flats)) && { all: kind }) };
   if (JSON.stringify(pegs) === JSON.stringify(s.pegs) || (!pegs.on && pegsStay())) return;
   dropFuture();
@@ -2943,7 +2957,7 @@ function holdWith(piece: string, was: ReadonlySet<string>, choice: HandChoice): 
 /** The same for joints by their keys. */
 function holdJoints(joints: Record<string, HandChoice>): void {
   set((n) => {
-    const { pegs } = withJoints(n.pegs, joints, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
+    const { pegs } = withJoints(n.pegs, joints, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, get().now.cuts);
     return { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p.of ?? p, pegs: { there: p.pegs?.there ?? n.pegs, here: pegs } } : p)) };
   });
 }
@@ -2957,7 +2971,7 @@ export function setPegJoint(key: string, change: HandChoice | null): void {
  * Sets what is chosen for these joints, whole (null: automatic): one step that Undo takes back, also when it is only a number.
  */
 export function chooseJoints(change: Record<string, JointChoice | null>): void {
-  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
+  const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, get().now.cuts);
   // The same again is no step: Undo would seem to do nothing.
   if (Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key])) || refused(Object.keys(change).flatMap((k) => k.split('|')))) return;
   dropFuture();
@@ -3334,9 +3348,7 @@ function builtOf({ posts, pins, taper: t }: PegJoint, keys: readonly string[]): 
   return t ? { built: { kind: 'taper', on: keys[t.on]!, count: 1, widthMm: 2 * Math.sqrt(t.areaMm2 / Math.PI), lengthMm: t.shape.heightMm, shape: t.shape } } : {};
 }
 /** The peg layout that uses the places the cuts found. */
-const PLACED_FROM = 13;
-/** Whether the joints get pegs, and at those places: not in a split whose pegs were laid out before, until something new is cut. */
-const placesUsed = (): boolean => { const { on, layout } = get().pegs; return on && (layout ?? 1) >= PLACED_FROM; };
+const PLACED_FROM = 13, PLACES_CLEANUP = 27;
 /** Where the cuts found room for pegs, of all parts; which two they join follows from where they lie. */
 export const placesIn = (parts: readonly ModelPart[]): PegPlace[] => parts.flatMap((p) => p.clean?.connectors.flatMap((c) => c.places ?? []) ?? []);
 const wanted = (s: ModelState): boolean => asks(s) && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session;
@@ -3346,7 +3358,7 @@ function place(): Promise<void> {
   return (placing = (async () => {
     try {
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => holdsItself(p.clean)).map((p) => p.key), places = placesIn(now.parts), locked = keptFor(get().locks, keys);
-      const r = await ask((a) => a.pegs(keys, pegsFor(get()) ? pegs.gapMm : null, inside.map((h, i) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm, behindMm: behindOf(keys[i]!, now.seats) } : null)), seated, { ...((pegs.layout ?? 1) >= PLACED_FROM && { ...(places.length > 0 && { places }), ways: cutWaysOf(get(), keys) }), ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, loose: [...new Map(now.parts.flatMap((p) => (p.flats ?? []).map((f): [string, Vec3 | null] => [f.cut, f.way])))], ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }), ...(locked && { locks: locked }) }));
+      const r = await ask((a) => a.pegs(keys, pegsFor(get()) ? pegs.gapMm : null, inside.map((h, i) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm, behindMm: behindOf(keys[i]!, now.seats) } : null)), seated, { ...((pegs.layout ?? 1) >= PLACED_FROM && { ...(places.length > 0 && { places }), ways: cutWaysOf(get(), keys) }), ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...(pegs.older && { older: pegs.older }), loose: [...new Map(now.parts.flatMap((p) => (p.flats ?? []).map((f): [string, Vec3 | null] => [f.cut, f.way])))], ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }), ...(locked && { locks: locked }) }));
       if (!r || !still()) return;
       const names = (two: readonly number[]): [string, string] => two.map((i) => keys[i]!) as [string, string], between = r.joints.map((j) => names(j.parts)), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
       const loose = (s: TriMesh): PartShape => ({ ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });
@@ -3832,7 +3844,7 @@ function step(from: 'past' | 'future', anyway = false): void {
   }
   if (back.choices) {
     // Magnets chosen or taken away: the parts and their cuts stay as they are.
-    const { pegs: changed, was } = withJoints(s.pegs, back.choices, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }), pegs = whole ?? withAll(changed, back.pegs);
+    const { pegs: changed, was } = withJoints(s.pegs, back.choices, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, get().now.cuts), pegs = whole ?? withAll(changed, back.pegs);
     (from === 'past' ? future : past).push({ ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } });
     set({ pegs, past, future });
     keep();
@@ -4790,8 +4802,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     // What is left of the planned part, the largest piece without a name, is the body.
     const left = get().now.parts.filter((p) => ours(p.key) && !before.has(p.key) && !get().names[p.key]);
     if (made.length && left.length) renamePart(left.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key, 'Body');
-    if (pegged && !get().pegs.on) setPegs({ on: true });
-    if (!placesUsed() && placesIn(get().now.parts.filter((p) => !before.has(p.key))).length) setPegs({ on: true });
+    if ((pegged && !get().pegs.on) || placesIn(get().now.parts.filter((p) => !before.has(p.key))).length) pegsSince(s.now, false);
     // Each keeps the colour and the place it had in the plan and its preview; what is left comes first.
     const order = colours ?? onto?.cut.order ?? coloured(items), tints = planTints(order), stepFor = (k: string): string | null => log.reduce<{ id: string; of: string } | null>((best, q) => q.pieces.reduce((b, of) => ((k === of || k.startsWith(`${of}.`)) && of.length > (b?.of.length ?? 0) ? { id: q.id, of } : b), best), null)?.id ?? null;
     const placed = new Map(get().now.parts.filter((p) => ours(p.key) && !before.has(p.key)).map((p) => [p.key, stepFor(p.key)])), at = (k: string): number => { const id = placed.get(k); return id ? order.indexOf(id) + 1 || order.length + 1 : 0; };

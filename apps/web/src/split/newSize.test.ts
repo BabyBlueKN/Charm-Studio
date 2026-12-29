@@ -19,7 +19,7 @@ const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntri
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
 const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, lockPart, unlockParts, slantBack, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
 const { heldBack, otherPart, pegsAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
-const { TUNE_MOST, jointKey, readOverride, readRecipe, slantedCuts, PEG_LAYOUT } = await import('./recipe');
+const { TUNE_MOST, jointKey, readOverride, readRecipe, slantedCuts, layoutOf, PEG_LAYOUT } = await import('./recipe');
 const s = useModel.getState;
 
 let file: { data: ArrayBuffer; recipe: unknown };
@@ -220,6 +220,30 @@ async function straight(data = ballObj(1, 12)): Promise<void> {
   await kept();
   expect(keys()).toHaveLength(2);
 }
+
+it.each([['had pegs of an older layout', true, 8], ['had no pegs', false, undefined]] as const)('one more cut in a split that %s leaves its other joints as they are', async (_, on, layout) => {
+  await straight(ballObj(1, 30));
+  const pegs: PegChoice = { on, gapMm: 0.15, ...(layout && { layout }) };
+  useModel.setState({ pegs });
+  const [low, high] = [...s().now.parts].sort((a, b) => a.min[2] - b.min[2]).map((p) => p.key);
+  useModel.setState({ selected: high! });
+  await planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
+  const knob = s().plan!.items.findIndex((i) => i.kind !== 'plane');
+  s().plan!.items.forEach((_, k) => setPlanItem(k, { name: `knob ${k}`, on: k === knob, connector: 'peg' }));
+  await cutPlan();
+  expect(s().problem).toBeNull();
+  const older = { ...(layout && { layout }), cuts: ['0'] };
+  expect(s().pegs).toMatchObject({ on: true, layout: PEG_LAYOUT, older });
+  const [a, b] = keys().filter((k) => k !== low);
+  expect([layoutOf(s().pegs, jointKey(low!, a!)), layoutOf(s().pegs, jointKey(low!, b!)), layoutOf(s().pegs, jointKey(a!, b!))]).toEqual([layout ?? 1, layout ?? 1, PEG_LAYOUT]);
+  await kept();
+  expect((file.recipe as { pegs: PegChoice }).pegs.older).toEqual(older);
+  expect(readRecipe(structuredClone(file.recipe))!.pegs!.older).toEqual(older);
+  undoModel();
+  expect(s().pegs).toEqual(pegs);
+  redoModel();
+  expect(s().pegs.older).toEqual(older);
+}, 300_000);
 
 it('keeps a deleted part out of the shared model, including on reopen, and undoes size and deletion separately', async () => {
   await straight();
