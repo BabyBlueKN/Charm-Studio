@@ -156,6 +156,12 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   page.once('dialog', (d) => void d.accept());
   await page.getByTestId('generate-gone').click();
   await expect(page.getByTestId('generate-needs')).toBeVisible();
+  // It asks for what is left, not for the whole amount again.
+  await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { (window as { copied?: string }).copied = t; }; });
+  await page.getByTestId('generate-copy').click();
+  const request = await page.evaluate(() => (window as { copied?: string }).copied ?? '');
+  expect(request).toMatch(/It may cost at most \$0\.4\d in all/);
+  expect(request).not.toContain('$0.50');
   await look(page, 'needs');
   await rent({ workMs: 1000 });
   // As soon as the model is here it opens, and says that it did.

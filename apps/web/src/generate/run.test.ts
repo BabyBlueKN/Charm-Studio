@@ -1,6 +1,7 @@
 /** The run without the app: stopped, failed, taken up again, and never over its limit. The helper is played by `helper`, and the time by `now`. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { changedName, MODEL, newRun, paid, reopened, Runner, seenName, type Kit } from './run';
+import { computerRequest } from './ownComputer';
+import { changedName, inAll, left, MODEL, newRun, paid, reopened, Runner, seenName, spentSoFar, type Kit } from './run';
 import { SERVICES, serviceOf } from './services';
 import { Fault, StillThere, Stopped, Unanswered, type Ask, type Run, type Work } from './types';
 import type { Figure } from './wishes';
@@ -425,7 +426,7 @@ describe('a computer that is on is never overlooked, whatever way a run ends', (
     start();
     box!.staysOn = true;
     looks = async (work) => { runner.stop(); await work.pause(5); };
-    expect(await make({ describe: true }).go()).toMatchObject({ state: 'stopped', computerOn: true, costs: [{ stillOn: true }] });
+    expect(await make({ describe: true }).go()).toMatchObject({ state: 'stopped', computerOn: true, mustEnd: true, costs: [{ stillOn: true }] });
   });
   it('is known when the page was closed during the look', async () => {
     start();
@@ -458,6 +459,104 @@ describe('a computer that is on is never overlooked, whatever way a run ends', (
     expect(r).toMatchObject({ state: 'done', earlier: null, computerOn: false });
     expect(r.costs.filter((c) => c.what === 'RunPod')).toHaveLength(1);
     expect(await first.handOver()).toBeNull();
+  });
+});
+
+describe('what was named is never spent twice', () => {
+  const again = (): void => { onAsk = (a) => { if (a === 'status' && !box) start(); }; };
+  it('asks for a second computer with what is left only, and tells it no more', async () => {
+    start();
+    onAsk = (a) => { if (a === 'check' && count('check') === 3) runner.stop(); };
+    const r = await make().go(), had = paid(r);
+    expect(had).toBeGreaterThan(0.1);
+    expect(left(r)).toBeCloseTo(0.5 - had);
+    let limit: number | null = null;
+    onAsk = (a) => { if (a === 'status' && !box) start(); if (a === 'start') limit = box!.until; };
+    await runner.go();
+    expect(limit).toBeCloseTo(0.5 - had);
+  });
+  it('says the amount, the price and the most hours in the request, and that the price is read again before the start', () => {
+    const text = computerRequest(0.2049);
+    expect(text).toContain('at most $0.20 in all');
+    expect(text).toContain('--limit 0.20');
+    expect(text).toMatch(/price per hour, the most hours/);
+    expect(text).toMatch(/read the price again, right before the start/);
+    expect(text).not.toContain('0.50');
+  });
+  it('asks for a new amount when nobody knows what an earlier one cost', async () => {
+    start();
+    const before = helper.ask, dear = (v: unknown) => { const { computer, ...rest } = v as { computer?: object }; return { ...rest, computer: computer && { ...computer, pricePerHour: null, spentUsd: null } }; };
+    helper.ask = async (a, d) => { const v = await before(a, d); return a === 'status' || a === 'on' || a === 'remove' ? dear(v) : v; };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: false, costs: [{ what: 'RunPod', usd: null, unknown: true }] });
+    expect(inAll(r.costs)).toBe('not known');
+    helper.ask = before;
+    asked = [];
+    expect(await runner.go()).toMatchObject({ state: 'failed', atLimit: true, problem: expect.stringContaining('is not known') });
+    expect(asked).toEqual([]);
+    again();
+    runner.allow(0.5);
+    const done = await runner.go();
+    expect(done.state).toBe('done');
+    expect(inAll(done.costs)).toMatch(/^at least \$0\.1/);
+  });
+  it('asks for none when nothing is left', async () => {
+    start();
+    await make({ limitUsd: 0.13 }).go();
+    asked = [];
+    expect(await runner.go()).toMatchObject({ state: 'failed', atLimit: true, problem: 'Your limit of $0.13 is used up.' });
+    expect(asked).toEqual([]);
+  });
+  it('says "not known" and never $0.00 for a computer without a price', () => {
+    const r = make().now;
+    expect(spentSoFar(r)).toBe('$0.00');
+    expect(spentSoFar({ ...r, computerOn: true, spentUsd: null })).toBe('not known');
+    expect(spentSoFar({ ...r, computerOn: true, spentUsd: null, costs: [{ what: 'RunPod', seconds: 9, usd: 0.1 }] })).toBe('at least $0.10');
+    expect(inAll([{ what: 'ChatGPT', seconds: 9, usd: null }])).toBe('$0.00');
+    expect(inAll([{ what: 'RunPod', seconds: 9, usd: null, stillOn: true }])).toBe('not known');
+  });
+  it('names a new amount to a computer once, so that nothing else moves its limit later', async () => {
+    start();
+    const more: unknown[] = [], before = helper.ask;
+    helper.ask = async (a, d) => { if (a === 'limit' || (a === 'on' && d['limitUsd'])) more.push(d['more']); return before(a, d); };
+    looks = async (work) => { await work.pause(20); };
+    await make({ describe: true }).go();
+    expect(more).toEqual([true, false]);
+  });
+});
+
+describe('which computer it is', () => {
+  it('sees another one also when both have cost the same, names the first, and counts what that had cost', async () => {
+    start();
+    const { startedAt } = box!, r = make();
+    // The second one was started just as long before it is seen as the first one was.
+    onAsk = (a) => { if (a === 'status' && count('status') === 2) { box!.startedAt = startedAt + 10_000; box!.readyAt = now; } };
+    const was = answers['status']!;
+    answers['status'] = (d) => { const v = was(d) as { computer: object }; return { ...v, computer: { ...v.computer, id: String(box!.startedAt), spentUsd: 0.05 } }; };
+    const done = await r.go().finally(() => { answers['status'] = was; });
+    expect(done.earlier).toBe(new Date(startedAt).toISOString());
+    expect(done.costs.filter((c) => c.what === 'RunPod')).toMatchObject([{ usd: 0.05, stillOn: true, of: done.earlier }, { of: new Date(startedAt + 10_000).toISOString() }]);
+    // Seen to be gone, only the first one is.
+    await r.sawGone();
+    expect(r.now).toMatchObject({ earlier: null, costs: [{ usd: 0.05, atLeast: true }, {}, {}] });
+  });
+  it('has only its own removed', async () => {
+    start();
+    const which: unknown[] = [], before = helper.ask;
+    helper.ask = async (a, d) => { if (a === 'remove') which.push(d['startedAt']); return before(a, d); };
+    const at = facts().startedAt;
+    await make().go();
+    expect(which).toEqual([at]);
+  });
+  it('does not wait three quarters of an hour for one that has answered and removed itself', async () => {
+    start();
+    now += 60_000;
+    looks = async (work) => { await work.pause(15); box!.silent = true; };
+    const began = now;
+    onAsk = () => { if (runner.now.needs === 'earlier') runner.stop(); };
+    await make({ describe: true }).go();
+    expect(runner.now.earlier).toBe(facts().startedAt);
+    expect(now - began).toBeLessThan(10 * 60_000);
   });
 });
 

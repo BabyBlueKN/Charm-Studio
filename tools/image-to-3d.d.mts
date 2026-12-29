@@ -8,7 +8,12 @@ export const newToken: () => string;
 export function podUrl(pod: string): string;
 export function checkGateway(gateway: { url?: unknown; token?: unknown }): Gateway;
 export function readOptions(args: string[]): Record<string, unknown>;
-export function readConnect(args: string[], now?: number): { startedAt: string; pricePerHour?: number; gpu?: string };
+/** A rented computer as it is kept on this one. `id`: its own name, also at RunPod. `url`: null until it is known which Pod it became. */
+export interface Rental { id: string; file: string; url: string | null; token: string; pricePerHour: number | null; gpu: string | null; limitUsd: number | null; startedAt: string; stopAt: string | null }
+export function readRentals(): { rentals: Rental[]; unsure: boolean };
+export function dropRental(rental: Pick<Rental, 'id' | 'file'>): void;
+export function fingerprint(key: string): string;
+export function readRent(args: string[], now?: number): { startedAt: string; stopAt: string; pricePerHour: number; limitUsd: number; gpu: string };
 export function makeModel(gateway: Gateway, picture: Uint8Array, options?: object, hooks?: Hooks & { views?: Record<string, Uint8Array> }): Promise<Made>;
 export function fetchModel(gateway: Gateway, id: string, hooks?: Hooks): Promise<Made>;
 export function forgetJob(gateway: Gateway, id: string, hooks?: { send?: Send }): Promise<boolean>;

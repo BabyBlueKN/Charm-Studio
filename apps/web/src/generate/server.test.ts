@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** The app's own server against a stand-in for the graphics computer and one for Codex: nothing leaves this computer. */
 import { createServer, type Server } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
@@ -84,6 +84,51 @@ it('says that the computer is gone only after RunPod said so', async () => {
   c.how.silent = c.how.refuse = false;
   expect(await ask('remove')).toMatchObject({ gone: true });
   expect(existsSync(settings)).toBe(false);
+});
+
+it('removes only the computer that is meant, also when another one is connected while it goes', async () => {
+  const a = await rent(), { computer: first } = await ask('on'), b = await standIn({ model: box });
+  try {
+    a.how.meanwhile = () => writeFileSync(settings, JSON.stringify(b.settings));
+    expect(await ask('remove', { id: first.id, startedAt: first.startedAt })).toMatchObject({ gone: true, computer: { startedAt: a.settings.startedAt } });
+    // The record of the second one is still there, and it is still on.
+    expect(JSON.parse(readFileSync(settings, 'utf8'))).toMatchObject({ url: b.settings.url });
+    expect(await ask('on')).toMatchObject({ computer: { state: 'on', startedAt: b.settings.startedAt } });
+    // Asked for the first one again, it does not take the second one instead.
+    expect(await ask('remove', { id: first.id })).toMatchObject({ gone: true, computer: null });
+    expect(b.how.gone).toBe(false);
+  } finally { await b.end(); }
+});
+
+it('keeps two rentals apart, names the older one, and knows one whose answer was lost', async () => {
+  const folder = join(dir, 'computer-rentals'), a = await rent(), later = new Date(Date.now() + 1000).toISOString();
+  mkdirSync(folder);
+  try {
+    // Kept before it was created: nobody knows its Pod yet.
+    writeFileSync(join(folder, 'charm-3d-abc123.json'), JSON.stringify({ id: 'charm-3d-abc123', token: 'b'.repeat(48), pricePerHour: 0.6, limitUsd: 0.5, startedAt: later }));
+    expect(await ask('on')).toMatchObject({ computer: { id: 'charm-3d-abc123', connected: false, state: 'away', older: a.settings.startedAt } });
+    expect(await ask('remove', { id: 'charm-3d-abc123' })).toMatchObject({ gone: false });
+    expect((await ask('forget', { startedAt: later })).code).toBe(200);
+    expect(await ask('on')).toMatchObject({ computer: { state: 'on', older: null, startedAt: a.settings.startedAt } });
+  } finally { rmSync(folder, { recursive: true }); }
+});
+
+it('moves a limit only earlier, unless a new amount was named, and never beyond what the computer was rented for', async () => {
+  const c = await rent();
+  await ask('limit', { limitUsd: 0.3 });
+  const first = c.how.until!;
+  // Another window with a larger allowance.
+  await ask('on', { limitUsd: 3 });
+  await ask('limit', { limitUsd: 3 });
+  expect(c.how.until).toBe(first);
+  await ask('limit', { limitUsd: 0.5, more: true });
+  expect(c.how.until).toBeGreaterThan(first + 600);
+  writeFileSync(settings, JSON.stringify({ ...c.settings, stopAt: new Date(Date.now() + 600_000).toISOString() }));
+  await ask('limit', { limitUsd: 3, more: true });
+  expect(c.how.until).toBeLessThanOrEqual(510);
+  writeFileSync(settings, JSON.stringify({ ...c.settings, limitUsd: 0.1 }));
+  await ask('limit', { limitUsd: 3, more: true });
+  expect(c.how.until).toBeLessThanOrEqual(521);
 });
 
 it('forgets a computer that somebody has seen to be gone, but none that answers, and no other one', async () => {

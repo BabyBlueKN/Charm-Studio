@@ -28,7 +28,7 @@ export interface Ask {
   limitUsd: number;
 }
 /** A line of the receipt: measured, never estimated. `usd` null: no money, or a price that nobody told. */
-export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean; /** It was gone some time after this, nobody knows when. */ atLeast?: boolean }
+export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean; /** It was gone some time after this, nobody knows when. */ atLeast?: boolean; /** It cost money, and nobody knows how much. */ unknown?: boolean; /** The person has named a new amount since, on top of what is not known. */ passed?: boolean; /** When the computer was started that this is for. */ of?: string }
 export interface Result { tallMm: number; size: [number, number, number]; triangles: number; closed: boolean; done: string[]; left: string | null; /** The width or depth that was asked for would have made it taller than the app takes. */ capped?: boolean }
 export interface Run {
   version: 1;
@@ -47,6 +47,13 @@ export interface Run {
   /** When that computer was started, and when `spentUsd` was true. */
   since: string | null;
   spentAt: number | null;
+  /** Its own name, and when it last answered. Missing in runs of before. */
+  computerId?: string | null;
+  heardAt?: number | null;
+  /** A computer has to go that is not known to be gone: the app goes on trying. */
+  mustEnd?: boolean;
+  /** The person has named an amount that no computer was told yet. Only that may move its limit later. */
+  named?: boolean;
   /** The service has to have a computer started first; what to ask for. */
   needs: 'computer' | 'earlier' | null;
   /** When a computer was started that does not answer and is not known to be gone: it may still be running and cost money. */
@@ -77,7 +84,7 @@ export interface Work {
   readonly limitUsd: number;
   picture(side: Side): Promise<{ data: Uint8Array; type: string } | null>;
   /** Changes what is known of the run, and stores it. */
-  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'needs' | 'earlier'>>): Promise<void>;
+  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'computerId' | 'heardAt' | 'named' | 'needs' | 'earlier' | 'costs'>>): Promise<void>;
   say(note: string): void;
   /** Ends at once when the run is stopped. */
   pause(seconds: number): Promise<void>;

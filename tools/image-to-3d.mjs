@@ -3,13 +3,18 @@
 // (workers/image-to-3d/server.py). Claude Code starts and removes the Pod with the RunPod MCP
 // tools; this script carries the picture and the model, which those tools cannot.
 //
-//   node tools/image-to-3d.mjs token
-//       Prints a new random gateway token, for CHARM_GATEWAY_TOKEN when the Pod is created.
-//   node tools/image-to-3d.mjs connect <pod id> [--price 0.59] [--gpu "A40"] [--started 2026-12-28T10:00:00Z]
-//       Remembers the Pod for this computer in ~/.charm-studio/image-to-3d.json (never in the repo).
-//       The token comes from CHARM_I23D_TOKEN or standard input, never the command line (which other
-//       programs and the shell history can see). The price per hour, disks included, the graphics card
-//       and when the Pod was created are for the Generate page: without a price it cannot keep a limit.
+//   node tools/image-to-3d.mjs rent --price 0.59 --limit 0.50 --gpu "A40"
+//       After the owner's yes and right before the Pod is created: keeps a record of the rental on this
+//       computer and prints what goes into create-pod. The record is there before the Pod is, under a
+//       name of its own, so a Pod whose answer was lost is found again by that name in list-pods. The
+//       key of its gateway is made here and never printed: the Pod gets only its fingerprint.
+//       --price is dollars per hour, disk included; --limit is the most it may cost.
+//   node tools/image-to-3d.mjs connect <pod id> [--name <rental>] [--price 0.61]
+//       Right after create-pod: which Pod it became. --price when RunPod's answer names another one.
+//   node tools/image-to-3d.mjs rentals
+//       The rentals that are not known to be gone.
+//   node tools/image-to-3d.mjs forget <rental>
+//       After list-pods has shown that no Pod of this name is there. Refused while it still answers.
 //   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|full|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
 //                                  [--back <picture>] [--left <picture>] [--right <picture>] [--no-project]
 //   The picture's own colours are laid onto the model (--no-project keeps only the paint model's);
@@ -21,8 +26,8 @@
 //
 // The GLB is in metres, Y up, standing on the ground and as tall as asked, so the 3D Editor opens
 // it at its real size with its colours.
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,35 +162,83 @@ async function waitForModel(call, id, { wait, poll, now, began }) {
   }
 }
 
-/** The options of `connect`: what the Generate page needs to keep a limit and to write the receipt. */
-export function readConnect(args, now = Date.now()) {
-  const facts = { startedAt: new Date(now).toISOString() };
-  for (let i = 0; i < args.length; i += 2) {
-    const [flag, value] = [args[i], args[i + 1]];
-    if (flag === '--price') {
-      facts.pricePerHour = Number(value);
-      if (!(facts.pricePerHour > 0 && facts.pricePerHour < 100)) throw new Error('--price is dollars per hour');
-    } else if (flag === '--gpu') {
-      if (!/^[\w .+-]{1,40}$/.test(value ?? '')) throw new Error('--gpu is the name of the graphics card');
-      facts.gpu = value;
-    } else if (flag === '--started') {
-      const at = Date.parse(value ?? '');
-      if (!(at <= now + 60_000 && at > now - 86_400_000)) throw new Error('--started is when the Pod was created, within the last day');
-      facts.startedAt = new Date(at).toISOString();
-    } else throw new Error('Unknown option. Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
-  }
-  // It is paid from its creation on: counted from now, the limit would be passed by as long as it took to get here.
-  if (facts.pricePerHour && !args.includes('--started')) throw new Error('With --price also give --started, when the Pod was created');
-  return facts;
+/**
+ * The rentals kept on this computer (never in the repository), one file each, so that ending one can never touch another. Beside that folder
+ * `settingsFile()` itself may hold one: that is where the stand-in of the tests is.
+ */
+const rentalsFolder = () => settingsFile().replace(/\.json$/, '') + '-rentals';
+const NAME = /^charm-3d-[a-z0-9]{6}$/;
+/** What a Pod is told of its key. */
+export const fingerprint = (key) => createHash('sha256').update(key).digest('hex');
+function readRental(file) {
+  const r = JSON.parse(readFileSync(file, 'utf8')), { url, token } = r.url ? checkGateway(r) : { url: null, token: String(r.token) };
+  const time = (v) => (Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : null), more = (v) => (v > 0 ? Number(v) : null);
+  // One without a name is known by its key: another one in the same file is another computer.
+  const id = NAME.test(r.id) ? r.id : `other-${fingerprint(token).slice(0, 12)}`;
+  return { id, file, url, token, pricePerHour: more(r.pricePerHour), gpu: typeof r.gpu === 'string' ? r.gpu : null, limitUsd: more(r.limitUsd), startedAt: time(r.startedAt) ?? new Date().toISOString(), stopAt: time(r.stopAt) };
+}
+/** All that are not known to be gone, the last first. `unsure`: a record is there that cannot be read. */
+export function readRentals() {
+  const files = existsSync(settingsFile()) ? [settingsFile()] : [], rentals = [];
+  let unsure = false;
+  try {
+    for (const f of readdirSync(rentalsFolder())) if (f.endsWith('.json')) files.push(join(rentalsFolder(), f));
+  } catch (e) { unsure = e.code !== 'ENOENT'; }
+  for (const file of files) try { rentals.push(readRental(file)); } catch (e) { if (e.code !== 'ENOENT') unsure = true; }
+  return { rentals: rentals.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)), unsure };
+}
+/** It is gone: its record goes, and only its own. */
+export function dropRental({ id, file }) {
+  try { if (readRental(file).id === id) rmSync(file); } catch { /* It is not there any more. */ }
 }
 
-/** The token from CHARM_I23D_TOKEN, or else from standard input when it is piped in. */
-async function readToken() {
-  if (process.env.CHARM_I23D_TOKEN) return process.env.CHARM_I23D_TOKEN.trim();
-  if (process.stdin.isTTY) throw new Error('Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
-  let text = '';
-  for await (const chunk of process.stdin) text += chunk;
-  return text.trim();
+const flags = (args, known) => {
+  const out = {};
+  for (let i = 0; i < args.length; i += 2) {
+    if (!known.includes(args[i])) throw new Error(`The options are ${known.join(', ')}`);
+    out[args[i].slice(2)] = args[i + 1] ?? '';
+  }
+  return out;
+};
+const perHour = (v) => {
+  if (!(Number(v) > 0 && Number(v) < 100)) throw new Error('--price is dollars per hour, disk included');
+  return Number(v);
+};
+/** The options of `rent`, and until when the amount lasts. */
+export function readRent(args, now = Date.now()) {
+  const o = flags(args, ['--price', '--limit', '--gpu']), pricePerHour = perHour(o.price), limitUsd = Number(o.limit);
+  if (!(limitUsd > 0 && limitUsd < 100)) throw new Error('--limit is the most it may cost, in dollars');
+  if (!/^[\w .+-]{1,40}$/.test(o.gpu ?? '')) throw new Error('--gpu is the name of the graphics card');
+  // Counted from now: the Pod is created a moment later, so this is never less than what is paid.
+  return { pricePerHour, limitUsd, gpu: o.gpu, startedAt: new Date(now).toISOString(), stopAt: new Date(now + (limitUsd / pricePerHour) * 3_600_000).toISOString() };
+}
+function rent(args) {
+  const facts = readRent(args), { rentals, unsure } = readRentals();
+  if (unsure) throw new Error('A record of an earlier rental cannot be read. Look in list-pods what is there before another one is rented.');
+  if (rentals.length) throw new Error(`${rentals[0].id}, started ${rentals[0].startedAt}, is not known to be gone. Look for it in list-pods first; "forget" takes its record away.`);
+  const id = `charm-3d-${Array.from(randomBytes(6), (b) => (b % 36).toString(36)).join('')}`, token = newToken();
+  mkdirSync(rentalsFolder(), { recursive: true, mode: 0o700 });
+  writeFileSync(join(rentalsFolder(), `${id}.json`), JSON.stringify({ id, token, ...facts }, null, 2), { mode: 0o600, flag: 'wx' });
+  console.log(`Kept on this computer as ${id}. At $${facts.pricePerHour} an hour, $${facts.limitUsd} last ${Math.floor((60 * facts.limitUsd) / facts.pricePerHour)} minutes. For create-pod, beside the image, the command, the graphics card and the data centers:`);
+  // Its own disk only, no volume: that costs nothing once the Pod is stopped, and a Pod whose gateway ends is removed.
+  console.log(JSON.stringify({ 'Idempotency-Key': id, body: { name: id, disk: 80, stopAt: facts.stopAt, restarts: { policy: 'NEVER', terminateOnExit: true }, env: { CHARM_GATEWAY_KEY_SHA256: fingerprint(token) } } }, null, 2));
+}
+function connect([pod, ...args]) {
+  const url = podUrl(pod ?? ''), o = flags(args, ['--name', '--price']), open = readRentals().rentals.filter((r) => !r.url && (!o.name || r.id === o.name));
+  if (open.length !== 1) throw new Error(open.length ? 'More than one rental waits for its Pod: say which with --name' : 'No rental waits for its Pod. "rent" comes first, before the Pod is created.');
+  const [{ file, id, pricePerHour }] = open, price = o.price ? perHour(o.price) : pricePerHour;
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), url, pricePerHour: price }, null, 2), { mode: 0o600 });
+  console.log(`${id} is connected. The app goes on by itself.`);
+  if (price > pricePerHour) console.log(`It costs $${price} an hour and not $${pricePerHour}: tell the owner. The amount stays the same, so it lasts shorter.`);
+}
+async function forget([name]) {
+  const r = readRentals().rentals.find((x) => x.id === name);
+  if (!r) throw new Error('There is no rental of this name');
+  // Any answer in our gateway's own words, also a refused key, comes from a Pod that runs.
+  const said = r.url && await caller(r, fetch)(`/jobs/${'0'.repeat(32)}`, {}, 15_000).then((a) => a.json(), (e) => (/token/.test(e.message) ? {} : null)).catch(() => null);
+  if (said) throw new Error(`${name} still answers, so it is still running. Have it deleted first.`);
+  dropRental(r);
+  console.log(`The record of ${name} is taken away.`);
 }
 
 async function save(gateway, out, result) {
@@ -195,21 +248,18 @@ async function save(gateway, out, result) {
   return console.log(JSON.stringify({ saved: out, bytes: result.glb.length, seconds: result.seconds, totalSeconds: result.totalSeconds, droppedOnPod: dropped, ...result.info }, null, 2));
 }
 
-function saved() {
-  try { return JSON.parse(readFileSync(settingsFile(), 'utf8')); } catch { return {}; }
-}
-
-const chosenGateway = () => (process.env.CHARM_I23D_URL ? { url: process.env.CHARM_I23D_URL, token: process.env.CHARM_I23D_TOKEN } : saved());
+const chosenGateway = () => (process.env.CHARM_I23D_URL ? { url: process.env.CHARM_I23D_URL, token: process.env.CHARM_I23D_TOKEN } : readRentals().rentals.find((r) => r.url) ?? {});
 
 async function main([command, ...args]) {
-  if (command === 'token') return console.log(newToken());
-  if (command === 'connect') {
-    const [pod, ...rest] = args, facts = readConnect(rest);
-    const gateway = { ...checkGateway({ url: podUrl(pod ?? ''), token: await readToken() }), ...facts }, before = saved();
-    if (before.url && before.url !== gateway.url) console.log(`Another computer, started ${before.startedAt ?? 'earlier'}, was connected until now (${before.url}). Look with list-pods whether it still runs.`);
-    mkdirSync(dirname(settingsFile()), { recursive: true });
-    writeFileSync(settingsFile(), JSON.stringify(gateway, null, 2), { mode: 0o600 });
-    return console.log(`Saved the Pod ${pod} for this computer.`);
+  if (command === 'rent') return rent(args);
+  if (command === 'connect') return connect(args);
+  if (command === 'forget') return forget(args);
+  if (command === 'rentals') {
+    const { rentals, unsure } = readRentals();
+    for (const r of rentals) console.log(`${r.id}: ${r.gpu ?? 'graphics card not known'}, ${r.pricePerHour === null ? 'price not known' : `$${r.pricePerHour} an hour`}, since ${r.startedAt}, ${r.url ? 'connected' : 'not known whether its Pod was created'}`);
+    if (unsure) console.log('A record is there that cannot be read.');
+    else if (!rentals.length) console.log('None.');
+    return;
   }
   if (command === 'make') {
     const [pictureFile, out, ...rest] = args;
@@ -235,7 +285,7 @@ async function main([command, ...args]) {
     const gateway = chosenGateway();
     return save(gateway, out, await fetchModel(gateway, id));
   }
-  throw new Error('Commands: token, connect <pod id>, make <picture> <model.glb> [options], fetch <job id> <model.glb>');
+  throw new Error('Commands: rent, connect <pod id>, rentals, forget <rental>, make <picture> <model.glb> [options], fetch <job id> <model.glb>');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
