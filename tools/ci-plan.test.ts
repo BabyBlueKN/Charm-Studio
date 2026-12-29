@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error plain ES module without types
+import { verdictOf } from './ci-ready.mjs';
+// @ts-expect-error plain ES module without types
 import { AREAS, WHOLE } from './ci-areas.mjs';
 // @ts-expect-error plain ES module without types
 import { belongs, blocksOf, documentsOnly, linksOf, numbersOf, planOf, reachOf } from './ci-plan.mjs';
@@ -136,7 +138,7 @@ describe('documents', () => {
 describe('the workflow', () => {
   const read = (name: string) => readFileSync(`${root}.github/workflows/${name}.yml`, 'utf8'), ci = read('ci'), full = read('full');
   const job = (yml: string, name: string) => new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|\\n  #|$)`).exec(yml)![1]!;
-  const FULL = ['test', 'build', 'splitter', 'browser'];
+  const FULL = ['test', 'build', 'browser'];
   it('gives a draft the short run only, and says so in its name', () => {
     expect(job(ci, 'short')).toMatch(/name: SHORT run .*not enough to merge\n {4}if: github\.event\.pull_request\.draft\n/);
     expect(job(ci, 'full')).toContain('if: ${{ !github.event.pull_request.draft }}\n    uses: ./.github/workflows/full.yml');
@@ -144,10 +146,51 @@ describe('the workflow', () => {
     expect(ci).toMatch(/push:\n {4}branches: \[main\]\n {4}tags: \['v\*'\]\n[\s\S]*\n {2}workflow_dispatch:\n/);
   });
   it('ends the full run with one job that needs all the others', () => {
-    expect(job(full, 'passed')).toContain(`name: All checks passed\n    needs: [kind, documents, ${FULL.join(', ')}]`);
+    expect(job(full, 'passed')).toContain(`name: All checks passed\n    needs: [${FULL.join(', ')}]\n    if: \${{ !cancelled() }}`);
+    for (const j of FULL) expect(job(full, 'passed')).toContain(`needs.${j}.result`);
+  });
+  it('starts every machine of the full run at once, and leaves work out for documents only', () => {
+    const jobs = [...full.slice(full.indexOf('\njobs:')).matchAll(/\n {2}([a-z]+):\n/g)].map((m) => m[1]!);
+    expect(jobs.sort()).toEqual([...FULL, 'passed', 'release'].sort());
     for (const j of FULL) {
-      expect(job(full, 'passed')).toContain(`needs.${j}.result`);
-      expect(job(full, j)).toContain("if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}");
+      const text = job(full, j), steps = text.slice(text.indexOf('    steps:\n')).split(/\n {6}- /).slice(1);
+      expect(text).not.toMatch(/^ {4}(needs|if|continue-on-error):/m);
+      expect(steps[1]).toContain("if: github.event_name == 'pull_request'\n        run: node tools/ci-plan.mjs kind");
+      // A step that is left out for documents names them; nothing else may switch the work off.
+      for (const step of steps.slice(2)) {
+        const when = /^ {8}if: (.*)$/m.exec(step)?.[1];
+        if (/npm test -- \$\(|ci-browser|"e2e\/model-split"|npm run build/.test(step)) expect(when).toBe("steps.kind.outputs.documents != 'true'");
+      }
+      expect(text).not.toContain('continue-on-error');
     }
+    expect(full).toContain("- run: npm run lint\n        if: matrix.unit-part == '1/3'\n");
+    expect(full).toContain("- run: npm run typecheck\n        if: matrix.unit-part == '1/3' && steps.kind.outputs.documents != 'true'\n");
+  });
+});
+
+describe('the answer before merging', () => {
+  type Job = { name: string; conclusion: string | null };
+  const jobs = (o: Record<string, string | null> = {}): Job[] => {
+    const names = [['test', 3], ['build', 2], ['browser', 13]].flatMap(([p, n]) => Array.from({ length: n as number }, (_, i) => `${p} (${i + 1}/${n})`));
+    return Object.entries({ ...Object.fromEntries(names.map((n) => [n, 'success'])), ...o }).map(([n, conclusion]) => ({ name: `Full run / ${n}`, conclusion }));
+  };
+  const of = (j: Job[]) => verdictOf(j) as { is: string; names: string[] };
+  it('is yes when every machine is green, also while the closing job stands in line', () => {
+    expect(of(jobs()).is).toBe('ok');
+    expect(of(jobs({ 'All checks passed': null })).is).toBe('ok');
+    expect(of(jobs({ 'All checks passed': 'cancelled', release: 'cancelled' })).is).toBe('ok');
+    expect(of(jobs({ 'What changed': 'success', Documents: 'skipped' })).is).toBe('ok');
+  });
+  it('is no while a machine works, is missing, failed or was stopped', () => {
+    expect(of(jobs({ 'browser (3/13)': null }))).toEqual({ is: 'waiting', names: ['browser (3/13)'] });
+    expect(of(jobs().filter((j) => !j.name.includes('test (2/3)')))).toEqual({ is: 'waiting', names: ['test (2/3)'] });
+    expect(of(jobs().filter((j) => !j.name.includes('build')))).toEqual({ is: 'waiting', names: ['build'] });
+    for (const c of ['failure', 'cancelled', 'timed_out']) expect(of(jobs({ 'browser (3/13)': c }))).toEqual({ is: 'failed', names: ['browser (3/13)'] });
+    expect(of(jobs({ 'All checks passed': 'failure' })).is).toBe('failed');
+    expect(of(jobs({ 'test (1/3)': 'skipped' })).is).toBe('waiting');
+  });
+  it('is never taken from the short run of a draft', () => {
+    expect(of([{ name: 'SHORT run 1/4, not enough to merge', conclusion: 'success' }, { name: 'Full run', conclusion: 'skipped' }]).is).toBe('short');
+    expect(of([]).is).toBe('short');
   });
 });

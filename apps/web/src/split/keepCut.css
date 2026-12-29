@@ -1,0 +1,8 @@
+/* A plan that is cut only in part. */
+.keep-cut { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+.keep-cut p { margin: 0; }
+.keep-cut ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.keep-cut li { display: flex; align-items: center; gap: 4px; }
+.keep-cut li > span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.keep-cut li small { display: block; color: var(--text-2); }
+.keep-cut li .link-btn { min-height: 24px; text-align: left; }

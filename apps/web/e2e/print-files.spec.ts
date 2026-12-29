@@ -225,6 +225,10 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'sheet-input').setInputFiles([TABLE, FILES[1]!]);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
   await ready(page);
+  // Support of the slicer only when somebody picks it.
+  await expect(id(page, 'print-support')).toHaveValue('none');
+  await id(page, 'print-support').selectOption('studio');
+  await ready(page);
   await row(page, 'Red table').getByTestId('sheet-name').click();
   // On its leg, so that its top hangs over.
   await id(page, 'sheet-flat').click();
@@ -244,6 +248,17 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'support-undo').click();
   await expect.poll(painted).toBe(0);
   await expect(id(page, 'support-undo')).toBeDisabled();
+  // One click for the whole underside, which is two triangles.
+  await id(page, 'support-tool').getByRole('radio', { name: 'Whole area' }).click();
+  await expect(id(page, 'support-size')).toBeDisabled();
+  { const box = (await id(page, 'support-view').boundingBox())!; await page.mouse.click(box.x + box.width / 2 - 60, box.y + box.height / 2 - 70); }
+  await expect.poll(painted, { timeout: 30_000 }).toBe(6);
+  await settle(page);
+  await shot(page, 'support-area');
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'support-undo').click();
+  await expect.poll(painted).toBe(0);
+  await id(page, 'support-tool').getByRole('radio', { name: 'Brush' }).click();
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   // Nothing in the list can take the part away meanwhile, and Escape asks before the strokes are lost.
@@ -302,6 +317,48 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'sheet-last-use').click();
   await expect(id(page, 'sheet-last')).toHaveCount(0);
   await expect(id(page, 'sheet-support')).toHaveValue('none');
+  expect(errors).toEqual([]);
+});
+
+/** 40 mm high on a point, and as wide as 24 mm at its top. In this kind of file y is up. */
+const TIP = { name: 'Red tip.obj', mimeType: 'application/octet-stream', buffer: Buffer.from([...CORNERS.map((i) => { const top = !!(i & 4), w = top ? 12 : 0.4; return `v ${i & 1 ? w : -w} ${top ? 40 : 0} ${i & 2 ? -w : w} 0.9 0.1 0.1`; }), ...FACES.map((f) => `f ${f.join(' ')}`)].join('\n')) };
+test('a part on a tip is named before it is saved, turned by one press, and gets no support by itself', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [], got: Download[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('download', (d) => got.push(d));
+  await open(page);
+  await id(page, 'sheet-input').setInputFiles([TIP, FILES[1]!]);
+  await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await row(page, 'Red tip').getByTestId('sheet-name').click();
+  // As it stands in its file: on its point.
+  await id(page, 'sheet-flat').click();
+  await expect(id(page, 'sheet-flat')).not.toBeChecked();
+  await expect(id(page, 'stand-warning')).toContainText('Red tip stands on a tip, 40 mm tall. It may fall over.', { timeout: 60_000 });
+  await ready(page);
+  await settle(page);
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // The first press only says so.
+  await id(page, 'print-save').click();
+  await expect(id(page, 'save-risky')).toHaveText('Red tip stands on a tip, 40 mm tall. It may fall over.');
+  await expect(id(page, 'print-save')).toHaveText(/Save anyway/);
+  expect(got).toHaveLength(0);
+  await shot(page, 'stand-light');
+  await id(page, 'stand-turn').click();
+  await expect(id(page, 'stand-warning')).toHaveCount(0, { timeout: 60_000 });
+  await expect(id(page, 'sheet-turned-away')).toBeVisible();
+  await expect(id(page, 'save-held')).toHaveCount(0);
+  const cfg = strFromU8((await saved(page))['Metadata/model_settings.config']!);
+  expect([...cfg.matchAll(/key="enable_support" value="(\d)"/g)].map((m) => m[1])).toEqual(['0', '0']);
+  // Back again, and saved as it is: that is for the person to say.
+  await id(page, 'sheet-as-before').click();
+  await expect(id(page, 'stand-warning')).toBeVisible({ timeout: 60_000 });
+  await ready(page);
+  await id(page, 'print-save').click();
+  // It was said for just this part before.
+  if (await id(page, 'save-risky').count()) await id(page, 'print-save').click();
+  await expect.poll(() => got.length, { timeout: 90_000 }).toBe(2);
   expect(errors).toEqual([]);
 });
 

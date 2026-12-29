@@ -57,6 +57,15 @@ const api = {
     const meshes = await guarded(() => evaluator.exportMeshes(req));
     return Comlink.transfer(meshes, meshes.flatMap((m) => [m.positions.buffer, m.indices.buffer]));
   },
+  /** Makes these parts and throws them away: what every set needs is loaded then, and the engine has run (see the page's state/warmUp.ts). */
+  async warmUp(req: Pick<EvalRequest, 'nodes' | 'rootIds'>): Promise<void> {
+    const other = new Evaluator();
+    try {
+      await guarded(() => other.evaluate({ ...req, generation: 0, quality: 'quality', knownMeshKeys: [] }));
+    } finally {
+      other.reset();
+    }
+  },
   /** Lets a newer edit cancel the evaluation that is running now. */
   supersede(generation: number): void {
     evaluator.supersede(generation);

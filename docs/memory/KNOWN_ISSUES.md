@@ -12,6 +12,7 @@
 
 ## Open defects and gaps (2026-12-14)
 
+- **3D generator, before anything is rented (2026-12-29)** — these hold and stay: every rental has a record of its own on the PC before its Pod is created (`tools/image-to-3d.mjs rent`); only the run that a computer was rented for (`--for`) uses, limits and removes it; a run that goes on gets only what is left of the amount, and a computer that is gone since nobody knows when counts at its most (`forget --ran yes|no` leaves the run a word of it; without one it counts too); "removed" is said only after RunPod said yes, and until then the app goes on trying. Not proven on a real Pod yet: the disk without a volume, `terminateOnExit`, the key's fingerprint in `start.sh`, `/remove` through `runpodctl`, `CHARM_READY_BY` (how long the weights take). Watch these in the first real run.
 - **Free what touches (2026-12-27)** — the tool in Prepare works, but its engine (`packages/mesh/src/smallGaps.ts`) still refuses a few plain bars depending on tiny differences in where the joint is marked (2 of 21 tried, after the 14 review points were fixed). With the finished engine (#325) one painted figure keeps a small step on the inner edge of an arm and ragged darker patches where the hands lay. Not printed. [V]
 - **Flaky browser test (2026-12-21)** — `apps/web/e2e/advanced.spec.ts:117` (sketch editor showed "4 degrees of freedom left", 2 expected) failed once in CI run 50842783381 on PR #180, which touches no app code, and passed on re-run. [V]
 - **OCCT chamfer at mixed corners (2026-12-21)** — `BRepFilletAPI_MakeChamfer` gives an invalid solid when an inside and an outside chamfered edge meet at one corner (a T of two boxes); `overhangEdges` leaves the outside edge out there, and every overhang chamfer is checked with `BRepCheck_Analyzer`. [V, PR #179 CI]
@@ -46,6 +47,8 @@
 - Python text-mode writes on Windows produce CRLF; write with `newline=''`.
 
 ## Failed or rejected approaches
+
+- **Rounding the scale of a picture so that its lines can always be kept for the next size** (29 December 2026): moved lines of the jumpsuit by up to 0.09 mm, because the drawing can go either way at some places. `sizeRaster` keeps them for the exact scale only.
 
 - Mesh-only modeling (cannot meet exact/STEP requirements). Manifold (not needed).
 - Sewing faces for large faceted solids (too slow) → shared-edge shell.
