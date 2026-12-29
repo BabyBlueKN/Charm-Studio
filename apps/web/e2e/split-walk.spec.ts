@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(600_000);
@@ -27,7 +28,7 @@ async function doll(): Promise<Buffer> {
 }
 async function plan(page: Page): Promise<void> {
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
