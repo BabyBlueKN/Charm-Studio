@@ -1,3 +1,4 @@
+import { InsidePanel } from '../ui/LookInside';
 import { useHandCut } from './handCut';
 import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
@@ -313,6 +314,7 @@ function View() {
 
   return (
     <div className={`parts-view${clicking || heightOn || picking || touching || freeing || painting ? ' choosing' : ''}`} ref={host} data-testid="parts-view" data-shown={now.parts.filter((p) => !hidden.includes(p.key)).length}>
+      {!lost && now.parts.length > 0 && <InsidePanel view={view} />}
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
     </div>
   );
@@ -755,7 +757,7 @@ function SheetSection() {
   return (
     <div className="simple-line">
       <button type="button" className="btn btn-main" disabled={!!s.busy} data-testid="save-sheet" onClick={() => void saveSheet()}><ListOrdered aria-hidden /> Save the assembly sheet</button>
-      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Save the parts, at the top, gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
+      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Export, at the top, then Save the parts gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
     </div>
   );
 }

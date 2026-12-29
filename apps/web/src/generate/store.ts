@@ -22,8 +22,14 @@ export const useRuns = create<{ runs: Run[]; shown: string | null; loaded: boole
 const LOCK = 'charm-studio:generate', { locks } = navigator;
 /** How much this window is at just now. */
 let mine = 0;
-const alone = async (work: () => Promise<void>, quiet = false): Promise<void> => {
-  const go = (): Promise<void> => { mine++; return work().finally(() => { mine--; }); };
+/** `work` is told which runs another window has changed or deleted since this one last read them; null: that could not be read. */
+const alone = async (work: (changed: ReadonlySet<string> | null) => Promise<void>, quiet = false): Promise<void> => {
+  const go = async (): Promise<void> => {
+    // What another window has done since is read first: this one would write its older state over it.
+    const changed = mine ? new Set<string>() : await sameAsKept().catch(() => null);
+    mine++;
+    try { await work(changed); } finally { mine--; }
+  };
   if (!locks) return go();
   // This very window is only waited for: it may be ending a computer.
   await locks.request(LOCK, { ifAvailable: !mine }, async (lock) => {
@@ -34,7 +40,25 @@ const alone = async (work: () => Promise<void>, quiet = false): Promise<void> =>
 };
 /** Removes a computer also while this very window makes something without one. */
 const meanwhile = (work: () => Promise<void>, quiet = false): Promise<void> => (mine ? work() : alone(work, quiet));
-const readRuns = async (): Promise<Run[]> => (await runLibrary.list()).map((k) => k.run).filter(isRun);
+/** What this window last read or stored of each run. */
+const known = new Map<string, string>();
+const readRuns = async (): Promise<Run[]> => {
+  const runs = (await runLibrary.list()).map((k) => k.run).filter(isRun);
+  for (const r of runs) known.set(r.id, JSON.stringify(r));
+  return runs;
+};
+/** Takes over what another window has stored or deleted meanwhile. Only while no window works on a run. */
+async function sameAsKept(): Promise<ReadonlySet<string>> {
+  const before = new Map(known), kept = await readRuns(), ids = new Set(kept.map((r) => r.id)), other = new Map(kept.filter((r) => before.get(r.id) !== JSON.stringify(r)).map((r) => [r.id, reopened(r)]));
+  // One with a computer that may be on stays here, whoever has deleted it: it still has to be ended.
+  const { runs, shown } = useRuns.getState(), gone = runs.filter((r) => before.has(r.id) && !ids.has(r.id) && !r.computerOn && !r.mustEnd && !r.earlier);
+  if (!other.size && !gone.length) return new Set();
+  for (const id of [...other.keys(), ...gone.map((r) => r.id)]) runners.delete(id);
+  for (const r of gone) known.delete(r.id);
+  const now = runs.filter((r) => !gone.includes(r)).map((r) => other.get(r.id) ?? r), added = [...other.values()].filter((r) => !runs.some((x) => x.id === r.id));
+  useRuns.setState({ runs: [...now, ...added].sort((a, b) => b.madeAt - a.madeAt), shown: gone.some((r) => r.id === shown) ? null : shown });
+  return new Set([...other.keys(), ...gone.map((r) => r.id)]);
+}
 /** Shows what the other window does, until it is done with it or closed. */
 async function lookElsewhere(): Promise<void> {
   if (useRuns.getState().elsewhere) return;
@@ -55,7 +79,7 @@ let read: Promise<void> | null = null;
 export const loadRuns = (): Promise<void> => (read ??= readRuns().then(async (kept) => {
   // One that is going on in another window is not one that was closed.
   const other = kept.some((r) => r.state === 'running') && !!(await locks?.query())?.held?.some((l) => l.name === LOCK);
-  const known = new Set(useRuns.getState().runs.map((r) => r.id)), runs = kept.filter((r) => !known.has(r.id)).map((r) => (other ? r : reopened(r)));
+  const here = new Set(useRuns.getState().runs.map((r) => r.id)), runs = kept.filter((r) => !here.has(r.id)).map((r) => (other ? r : reopened(r)));
   if (other) void lookElsewhere();
   // What was going on when the page was closed is shown first: something may still have to be ended.
   useRuns.setState((s) => ({ loaded: true, runs: [...s.runs, ...runs], shown: s.shown ?? runs.find((r) => r.computerOn || r.mustEnd || r.earlier || r.state === 'ready')?.id ?? null }));
@@ -89,7 +113,7 @@ export function lookForComputer(): void {
 async function endOfRuns(): Promise<boolean> {
   const due = useRuns.getState().runs.filter((r) => r.mustEnd && r.state !== 'running');
   // Each of them: one that never answers must not keep the others on.
-  for (const run of due) await meanwhile(() => runnerOf(run).endComputer(), true);
+  for (const { id } of due) await meanwhile(async () => { const run = useRuns.getState().runs.find((r) => r.id === id); if (run) await runnerOf(run).endComputer(); }, true);
   return due.length > 0;
 }
 async function endWhatIsDue(on: Found | null): Promise<boolean> {
@@ -129,7 +153,9 @@ async function look(): Promise<number> {
     if (await endWhatIsDue(on)) { if (on) on = await askOn(null, null); if (!usingRun(useRuns.getState().runs)) useComputer.setState({ on }); }
     if (!on) told = said = null;
     else {
-      if (on.state === 'on' && limit !== null && on.pricePerHour !== null && secondsLeft(on, limit, Date.now()) <= 0) await removeComputer();
+      // Its run was stopped before it was there: nobody waits for it any more.
+      if (on.state === 'on' && run?.unwanted) await removeComputer();
+      else if (on.state === 'on' && limit !== null && on.pricePerHour !== null && secondsLeft(on, limit, Date.now()) <= 0) await removeComputer();
       else if (said !== on.startedAt && openedPage() !== 'generate') toast(on.state === 'away' && isOld(on, Date.now(), heardOf(on)) ? 'A graphics computer may still be on and cost money.' : `A graphics computer is on and costs money${on.spentUsd !== null ? `: ${dollars(on.spentUsd)} so far` : ''}.`, 'warning', 30_000, { label: 'Show', run: () => showRun(runOf(on, useRuns.getState().runs)?.id ?? null) });
       said = on.startedAt;
     }
@@ -152,7 +178,7 @@ export async function removeComputer(): Promise<void> {
   useComputer.setState({ removing: true });
   try {
     const { on } = useComputer.getState(), { runs } = useRuns.getState(), run = on ? runOf(on, runs) : runs.find((r) => r.computerOn);
-    if (run?.computerOn) await meanwhile(() => runnerOf(run).endComputer());
+    if (run?.computerOn) await meanwhile(async () => { const now = useRuns.getState().runs.find((r) => r.id === run.id); if (now) await runnerOf(now).endComputer(); });
     else if (on) await meanwhile(async () => {
       // Until it is confirmed the app goes on trying, whatever becomes of this one try.
       useComputer.setState({ ending: on.startedAt });
@@ -162,7 +188,8 @@ export async function removeComputer(): Promise<void> {
       if (!c) return;
       const seconds = Math.max(0, (Date.now() - Date.parse(c.startedAt)) / 1000);
       toast(`The graphics computer is removed. It was on for ${lasted(seconds)}${c.spentUsd !== null ? ` and cost about ${dollars(c.spentUsd)}` : ''}.`, 'success', 12_000);
-      if (run) await runnerOf(run).paidLate({ what: 'RunPod', of: c.startedAt, seconds, usd: c.spentUsd, ...(c.spentUsd === null && { unknown: true }), about: 'was not used' });
+      const its = run && useRuns.getState().runs.find((r) => r.id === run.id);
+      if (its) await runnerOf(its).paidLate({ what: 'RunPod', of: c.startedAt, seconds, usd: c.spentUsd, ...(c.spentUsd === null && { unknown: true }), about: 'was not used' });
     });
   } catch (e) { toast(e instanceof Fault ? e.message : 'The graphics computer could not be removed.', 'warning', 20_000); }
   useComputer.setState({ on: null, removing: false });
@@ -198,10 +225,11 @@ async function change(work: Work): Promise<Changed> {
   const { pictures, wishes, unsure } = await drawn<Omit<Changed, 'pictures'> & { pictures: Partial<Record<Side, string>> }>(work, 'wishes', { pictures: await picturesOf(work), wishes: work.run.ask.wishes });
   return { pictures: Object.fromEntries(Object.entries(pictures).map(([s, t]) => [s, asBytes(t)])), wishes, unsure };
 }
+const keepRun = async (run: Run): Promise<void> => { await runLibrary.put(run.id, run); known.set(run.id, JSON.stringify(run)); };
 const kitOf = (id: string): Kit => ({
   service: serviceOf,
   files: runLibrary,
-  save: (run) => runLibrary.put(run.id, run),
+  save: keepRun,
   show,
   describe: async (work) => {
     work.say('ChatGPT is looking at the pictures');
@@ -245,6 +273,7 @@ export const busyRun = (runs: readonly Run[]): Run | undefined => runs.find((r) 
 export async function makeModel(ask: Ask, files: Partial<Record<Side | 'model', Uint8Array>>): Promise<void> {
   const service = serviceOf(ask.service)!, run = newRun(newId('gen'), ask, service, Date.now());
   for (const [what, data] of Object.entries(files)) await runLibrary.write(run.id, what === 'model' ? MODEL : what, data);
+  await keepRun(run);
   show(run);
   useRuns.setState({ shown: run.id });
   await goOn(run.id);
@@ -260,9 +289,13 @@ export async function goOn(id: string, how: { without?: StepId; limitUsd?: numbe
   begun = true;
   try {
     // Only the window that may work on a run changes any of them.
-    await alone(async () => {
-      const runner = runnerOf(run), now = useRuns.getState().runs;
-      if (busyRun(now)) return;
+    await alone(async (changed) => {
+      const all = useRuns.getState().runs, now = all.find((r) => r.id === id);
+      if (busyRun(all)) return;
+      if (!changed) return void toast('The browser cannot read its list of models just now, so nothing was started. Try again.', 'warning');
+      // Pressed on what this window showed, and that was no longer so.
+      if (!now || changed.has(id)) return void toast(now ? `“${run.ask.name}” was changed in another window of the app. This is how it is now.` : `“${run.ask.name}” was deleted in another window of the app.`, 'warning');
+      const runner = runnerOf(now);
       if (how.limitUsd !== undefined) runner.allow(how.limitUsd);
       if (mayGetOne(runner.now)) await giveTo(id);
       if (runner.now.state === 'ready' || runner.now.steps.every((s) => s.id === 'form' || s.id === 'end' || AFTER.includes(s.id) || s.state === 'done' || s.state === 'skipped')) asked = id;
@@ -275,12 +308,14 @@ export const stopRun = (id: string): void => runners.get(id)?.stop();
 export async function computerIsGone(id: string | null, startedAt: string, ran = true): Promise<void> {
   const { runs } = useRuns.getState(), run = runs.find((r) => r.id === id && (r.earlier || r.computerOn)) ?? runs.find((r) => r.computerOn && r.since === startedAt);
   try {
-    if (run) await runnerOf(run).sawGone(ran);
+    if (run) await meanwhile(async () => { const now = useRuns.getState().runs.find((r) => r.id === run.id); if (now) await runnerOf(now).sawGone(ran); });
     else await askHelper('forget', { startedAt, ran });
   } catch (e) { toast(e instanceof Fault ? e.message : 'This could not be done.', 'warning', 8000); }
   lookForComputer();
 }
 export async function removeRun(id: string): Promise<void> {
+  // A yes to what it had asked for does not count any more.
+  if (useRuns.getState().runs.some((r) => r.id === id && serviceOf(r.ask.service)?.look)) void askHelper('withdraw', { run: id }).catch(() => undefined);
   await runLibrary.remove(id);
   runners.delete(id);
   useRuns.setState((s) => ({ runs: s.runs.filter((r) => r.id !== id), shown: s.shown === id ? null : s.shown }));

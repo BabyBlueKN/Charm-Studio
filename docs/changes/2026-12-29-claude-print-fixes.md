@@ -3,6 +3,7 @@
 ### 2026-12-29 - Five faults in the print settings of the Print tab
 
 - Undo a cut and make another one: the new parts no longer take over the settings, the "already printed" mark and the place of the purge piece of the parts that were thrown away. Redo still brings them back with the old cut.
+- Shared over two printers, what your earlier prints say about a part comes from the printer it is printed on.
 - Each split that is kept beside others has its own print settings for single parts, its own "already printed" marks and its own places of the purge pieces, as it has its own names. Taking it back, Undo and Redo bring them along. What is set for all parts is the same in every split.
 - A place of denser filling that a part has become too low for is now named on the page: it ends at the top of the part, or is not in the print, and one click sets it right. Before, it was left out without a word.
 - Undo after changing from Bambu Studio's support to ours brings Bambu Studio's support back too. Each choice of support is one step. A model that is opened again still has no support of the slicer.

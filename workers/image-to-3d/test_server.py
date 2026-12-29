@@ -300,14 +300,17 @@ class Gateway(unittest.TestCase):
     def test_a_refused_removal_is_said_and_the_gateway_goes_on_answering_and_trying(self):
         tries, allowed = [], []
         state, exits = self.watcher(lambda: tries.append(1) or bool(allowed))
+        state.tick = 0.05
         http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(state))
         threading.Thread(target=http.serve_forever, daemon=True).start()
         self.addCleanup(http.shutdown)
         self.base = f"http://127.0.0.1:{http.server_address[1]}"
         self.assertEqual(self.call("/remove", {}), (200, b'{"removed": false}'))
-        time.sleep(0.4)  # far more than the ten tries after which an idle gateway exits
-        self.assertGreater(len(tries), server.REMOVE_TRIES)
-        self.assertEqual(self.call("/health")[0], 200)
+        for _ in range(500):
+            if len(tries) >= 3:
+                break
+            time.sleep(0.01)
+        self.assertEqual((self.call("/health")[0], exits), (200, []))
         allowed.append(1)
         for _ in range(500):
             if state.removed:
@@ -315,6 +318,21 @@ class Gateway(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
         self.assertEqual(exits, [])
+
+    def test_a_pod_that_cannot_be_removed_ends_itself_whatever_it_goes_for(self):
+        for why, code in (("asked", 6), ("limit", 7)):
+            tries = []
+            state, exits = self.watcher(lambda: tries.append(1) and False)
+            if why == "asked":
+                self.assertFalse(state.ask_removal())
+            else:
+                state.until = time.monotonic() - 1
+            for _ in range(500):
+                if exits:
+                    break
+                time.sleep(0.01)
+            time.sleep(0.1)  # long enough for one try too many
+            self.assertEqual((exits, len(tries)), ([code], server.REMOVE_TRIES), why)
 
     def test_the_same_key_gives_the_same_job(self):
         picture = {"image": base64.b64encode(b"picture").decode()}

@@ -96,8 +96,11 @@ export function cleanDecision(v: unknown): Decision | null {
 const byWord = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const inOrder = (a: Decision, b: Decision) => a.when - b.when || byWord(a.about, b.about) || byWord(a.of, b.of) || byWord(JSON.stringify(a), JSON.stringify(b));
 
-/** What is decided as one: a kind of decision about something, but all that was said of one print, for one answer takes the place of another as a whole. */
-const thing = (d: Decision): string => `${d.from === 'print' ? '' : d.about}|${d.of}`;
+/** The print an entry is of: `p-` and its code, and for one part or connector of it a number behind that (`answerCode`). */
+const PART_OF = /^(p-[a-z0-9]+)-[0-9]+$/;
+export const answerCode = (print: string, nth: number): string => (nth ? `${print}-${nth}` : print);
+/** What is decided as one: a kind of decision about something, but all that was said of one print, with its parts, for one answer takes the place of another as a whole. */
+const thing = (d: Decision): string => (d.from === 'print' ? `|${PART_OF.exec(d.of)?.[1] ?? d.of}` : `${d.about}|${d.of}`);
 type Kept = Decision & Partial<Entry>;
 /** What was put in, and what it took the place of. */
 export interface Change { made: readonly Kept[]; before: readonly Kept[] }

@@ -5,7 +5,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { fromList } from './inventoryUse';
 import { strFromU8, unzipSync } from 'fflate';
-import { toEdit } from './places';
+import { exportAs, toEdit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 860 } });
 test.setTimeout(180_000);
@@ -170,7 +170,7 @@ test('the 3D Editor: the same choice for a part, and the switch in the printing 
   if ((await section.getAttribute('aria-expanded')) === 'false') await section.click();
   await page.getByTestId('filament-groups').getByRole('button', { name: 'Bambu PLA Matte Plum' }).click();
   expect((await seen(page)).stamp).toBe('Plum');
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   await page.getByRole('tab', { name: /Filaments/ }).or(page.getByRole('button', { name: /^Filaments/ })).first().click();
   await expect(page.getByTestId('filament-row')).toHaveCount(1);
   await expect(page.getByTestId('filament-colours').getByRole('button')).toHaveCount(1);
@@ -198,7 +198,7 @@ test('the way from Printing to the Inventory; its list is in the Properties pick
   await select(page, 'stamp');
   await page.getByTestId('section-part-filament').click();
   await page.getByTestId('choice-search').fill('does not match');
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   const dialog = page.getByTestId('printing-dialog');
   await dialog.getByText('Filaments', { exact: true }).first().click();
   await dialog.getByTestId('filaments-mine').click();
