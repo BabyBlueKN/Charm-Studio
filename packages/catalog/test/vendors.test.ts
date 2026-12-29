@@ -83,7 +83,7 @@ describe('vendor catalog data', () => {
     for (const p of vendorData.products) expect(vendorData.sources[p.source], p.name).toBeDefined();
   });
 
-  it('keeps marks for translucent and multi-colour spools', () => {
+  it('keeps marks for translucent and multi-color spools', () => {
     const all = vendors.flatMap((f) => f.colours);
     expect(all.filter((c) => c.translucent).length).toBeGreaterThan(80);
     expect(all.filter((c) => c.kind === 'multicolour' && c.hex.length > 1).length).toBeGreaterThan(80);

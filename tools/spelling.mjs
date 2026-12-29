@@ -16,7 +16,7 @@ import ts from 'typescript';
 /** [British, American], each in the case it was written in. */
 const WORDS = [
   [/([Cc])olour(?=(s|ed|ing|ful|less|-coded)?\b)/g, '$1olor'], [/\b([Cc])entre(s?)\b/g, '$1enter$2'], [/\b([Cc])entred\b/g, '$1entered'], [/\b([Gg])rey(s|ish|er|scale)?\b/g, '$1ray$2'],
-  [/\b(m|M|centim|Centim|millim|Millim)etre(s?)\b/g, '$1eter$2'], [/\b([Nn])eighbour/g, '$1eighbor'], [/\b([Cc])atalogue/g, '$1atalog'], [/\b([Ll])abelled\b/g, '$1abeled'],
+  [/\b(m|M|centim|Centim|millim|Millim)etre(s?)\b/g, '$1eter$2'], [/\b([Nn])eighbour/g, '$1eighbor'], [/\b([Cc])atalogue/g, '$1atalog'], [/\b(mis|Mis)?([Ll])abelled\b/g, '$1$2abeled'], [/\b([Mm])odell(ing|ed)\b/g, '$1odel$2'],
   [/\b([Cc])ancell(ed|ing)\b/g, '$1ancel$2'], [/\b([Tt])ravelling\b/g, '$1raveling'], [/\b([Rr])ecognis(e|ed|es|able|ing)\b/g, '$1ecogniz$2'], [/\b([Oo])rganis(e|ed|es|ing)\b/g, '$1rganiz$2'],
   [/\b([Oo])ptimis(e|ed|es|ing|ation|ations|er)\b/g, '$1ptimiz$2'], [/\b([Aa])nalys(e|ed|ing)\b/g, '$1nalyz$2'], [/\b([Mm])ould(s|ed|ing)?\b/g, '$1old$2'], [/\b([Ll])icence(s?)\b/g, '$1icense$2'],
   [/\b([Ff])avourite(s?)\b/g, '$1avorite$2'], [/\b([Bb])ehaviour(s?)\b/g, '$1ehavior$2'],
@@ -29,6 +29,8 @@ const NAMES = new Set(['className', 'data-testid', 'testId', 'id', 'kind', 'key'
 const NOT_FOR_PEOPLE = /[\\/]fonts[\\/]|[\\/]ai[\\/].*\.ts$|prompt|assistant\w*\.ts$|inventory[\\/]filaments\.ts$|printing[\\/]readList\.ts$/i;
 /** Code within a string: a selector, a shader, a storage key, a class list, a test id. */
 const CODE = /\w_colou?r|colou?r_\w|\bvec[234]\b|\.rgb\b|spoolRange|spoolColours|void main|gl_|uniform |=>|\bfunction\b|^[\w-]*-?colou?rs?(-[\w]+)*( on)?$|-colou?r |colou?r-(?!coded)[\w]+|charm-studio:|data-testid|\[aria-|^\.{0,2}\/|^\.[\w]|querySelector|xmlns|\{"/;
+/** "two-colour parts" is a word, not a class. */
+const plain = (t) => t.replace(/\b(one|two|three|four|single|multi)-colou?r/gi, '');
 const isWords = (t) => /\S\s+\S/.test(t.trim()) || /^\s*[A-Z]/.test(t) || /^\s*[“”.,:;(]/.test(t);
 
 /** The places of `source` to change: [from, to, the new text]. */
@@ -49,7 +51,7 @@ export function british(source, fileName = 'x.tsx') {
     const inTemplate = ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node), jsx = ts.isJsxText(node);
     if (jsx || inTemplate || ts.isStringLiteralLike(node)) {
       const raw = node.getText(), t = node.text, isKey = ts.isPropertyAssignment(node.parent) && node.parent.name === node;
-      if (american(raw) !== raw && (jsx || (!isPlace(node) && !isKey && !isName(node) && (oneOrMany(node) || (!CODE.test(t) && (isWords(t) || (inTemplate && /\s/.test(t)))))))) out.push([node.getStart(), node.getEnd(), american(raw)]);
+      if (american(raw) !== raw && (jsx || (!isPlace(node) && !isKey && !isName(node) && (oneOrMany(node) || (!CODE.test(plain(t)) && (isWords(t) || (inTemplate && /\s/.test(t)))))))) out.push([node.getStart(), node.getEnd(), american(raw)]);
     } else if (ts.isRegularExpressionLiteral(node)) {
       // What a test looks for in the words on the page.
       const raw = node.getText();
@@ -73,7 +75,7 @@ function sources(folder, out = []) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const root = join(dirname(fileURLToPath(import.meta.url)), '..'), write = process.argv.includes('--write');
   let found = 0;
-  for (const path of ['apps/web/src', 'apps/web/e2e', 'packages'].flatMap((f) => sources(join(root, f)))) {
+  for (const path of ['apps/web/src', 'apps/web/e2e', 'packages'].flatMap((f) => sources(join(root, f))).concat(join(root, 'apps/web/redrawServer.ts'))) {
     const source = readFileSync(path, 'utf8'), places = british(source, path);
     found += places.length;
     if (write && places.length) writeFileSync(path, places.reduceRight((t, [from, to, text]) => t.slice(0, from) + text + t.slice(to), source));

@@ -24,7 +24,7 @@ export async function loadHandleSize(n: SceneNode): Promise<void> {
   if ((n.kind !== 'stamp' && n.kind !== 'handle') || !otherSize(n.settings.standard, size) || sized.has(size)) return;
   if (n.kind === 'stamp' && !n.settings.recess.enabled) return;
   const p = ((await import(`./sizes/v71-${size}.json`)) as { default: Parts }).default;
-  if (p.revision !== 'V7.1' || p.sizeMm !== size) throw new Error(`Handle parts for ${size} mm are mislabelled`);
+  if (p.revision !== 'V7.1' || p.sizeMm !== size) throw new Error(`Handle parts for ${size} mm are mislabeled`);
   sized.set(size, p);
 }
 
@@ -35,7 +35,7 @@ export function twistLockParts(revision: TwistLockRevision, sizeMm?: number): Pa
     return s;
   }
   const p = parts[revision];
-  if (p.revision !== undefined && p.revision !== revision) throw new Error(`TwistLock parts for ${revision} are mislabelled (${p.revision})`);
+  if (p.revision !== undefined && p.revision !== revision) throw new Error(`TwistLock parts for ${revision} are mislabeled (${p.revision})`);
   return p;
 }
 

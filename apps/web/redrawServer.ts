@@ -163,7 +163,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       if (!done.length) throw new Error(job.failed[0] ?? 'The redraw failed.');
       job.done = { items: done, failed: job.failed };
     } catch (e) {
-      job.error = e instanceof Stop || job.cancelled ? 'Cancelled.' : e instanceof Error ? e.message : 'The redraw failed.';
+      job.error = e instanceof Stop || job.cancelled ? 'Canceled.' : e instanceof Error ? e.message : 'The redraw failed.';
     } finally {
       job.finished = Date.now();
       if (active === job) active = null;

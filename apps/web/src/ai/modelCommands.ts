@@ -262,7 +262,7 @@ export async function draftModelEdit(store: DocumentStore, revision: number, inp
       }
       case 'color':
         commands.setColor(draft, ids, o.color!);
-        lines.push(`Colour ${names(ids)} ${o.color}`);
+        lines.push(`Color ${names(ids)} ${o.color}`);
         break;
       case 'make_hole':
       case 'make_solid':

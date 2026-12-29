@@ -37,7 +37,7 @@ function added(r: ProposedRow, cat: BambuCatalog): Pick<Given, 'item' | 'unsure'
   const all = plainCatalogue(cat), { known } = matchRow(rough, all), f = known && all.find((p) => p.id === known.productId), c = f?.colours.find((x) => x.name === known!.colour);
   const base = f && c ? rowOf(f, c) : { ...rough, material: rough.material || materialIn(rough.product, cat) || '' };
   const full = withRolls({ ...base, price: said(r.price), bought: said(r.bought), shop: said(r.shop), grams: r.gramsPerRoll ?? NEW_FILAMENT.grams }, r.rolls ?? 1);
-  return { item: r.gramsLeft === undefined ? full : withLeft(full, r.gramsLeft), unsure: f ? [] : ['Not in the catalogue. Check its brand, name and colour.'] };
+  return { item: r.gramsLeft === undefined ? full : withLeft(full, r.gramsLeft), unsure: f ? [] : ['Not in the catalog. Check its brand, name and color.'] };
 }
 /** Rows for the table, or what is wrong, to tell the assistant. */
 export function readingOf({ kind, rows }: Proposal, cat: BambuCatalog, list: readonly Row[]): Reading {

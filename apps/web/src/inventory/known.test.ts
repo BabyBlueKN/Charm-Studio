@@ -43,6 +43,11 @@ describe('what the catalog does not know', () => {
     expect(spoolOfSlot(more, parseProject(serializeProject(s.project)).printing.filaments[0])).toEqual({ productId: product.id, colour: 'Plum' });
     expect(plainCatalogue(more)).toBe(all);
   });
+  it('finds one without a color name in a design saved when that was spelled another way', () => {
+    const { product, spool } = one({ brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour: '', code: '', hex: ['#7A3E9D'] }), slot = slotFor(product, spool), more = withOwn(cat, [product]);
+    expect(slot.colourName).toBe('Unnamed color');
+    for (const colourName of ['Unnamed color', 'Unnamed colo\u0075r']) expect(spoolOfSlot(more, { ...slot, colourName })).toEqual({ productId: product.id, colour: 'Unnamed color' });
+  });
   it('another color of a known filament prints as that filament', () => {
     const { product, spool, own } = one({ brand: 'Bambu Lab', product: 'PLA Basic', colour: 'Special Edition', hex: ['#123456'] }), slot = slotFor(product, spool);
     expect([own, slot.productId, slot.custom, slot.hex, slot.colourName]).toEqual([true, 'GFA00', null, '#123456', 'Special Edition']);

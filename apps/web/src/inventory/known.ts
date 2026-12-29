@@ -137,7 +137,7 @@ export function resolve(rows: readonly { key: string; item: Filament }[], cat: B
     }
     if (!whole) { waiting.push(key); continue; }
     const guess = f.hex.length ? null : hexFor(f.colour, all), hex = f.hex.length ? f.hex : guess ?? [GREY];
-    const spool: FilamentColour = { code: f.code, name: f.colour || f.code || 'Unnamed color', hex: [...hex], kind: hex.length > 1 ? 'multicolour' : 'single' }, product = ownProduct(f, cat, like, spool), had = own.get(product.id);
+    const spool: FilamentColour = { code: f.code, name: f.colour || f.code || UNNAMED[0]!, hex: [...hex], kind: hex.length > 1 ? 'multicolour' : 'single' }, product = ownProduct(f, cat, like, spool), had = own.get(product.id);
     if (!had) own.set(product.id, product);
     else if (!had.colours.some((c) => c.name === spool.name)) had.colours.push(spool);
     refs.set(key, { productId: product.id, colour: spool.name, product: had ?? product, spool: had?.colours.find((c) => c.name === spool.name) ?? spool, own: true, guessed: !f.hex.length });
@@ -145,11 +145,15 @@ export function resolve(rows: readonly { key: string; item: Filament }[], cat: B
   return { refs, products: [...own.values()], waiting };
 }
 
+/** A color without a name or code, as it is called now and as designs saved until 2026-12-29 call it. Written so that `tools/spelling.mjs` leaves the old one. */
+const UNNAMED: readonly string[] = ['Unnamed color', 'Unnamed colo\u0075r'];
+const sameName = (a: string, b: string): boolean => a === b || (UNNAMED.includes(a) && UNNAMED.includes(b));
+
 /** The filament of a design among those of the catalogue and one's own: a filament of one's own is not named by an id there. */
 export function spoolOfSlot(cat: BambuCatalog | null, slot: { productId: string | null; name: string; vendor?: string; colourName: string } | null | undefined): Known | null {
   if (!slot) return null;
-  const own = cat?.filaments.find((f) => f.own && f.own.like === slot.productId && f.name === slot.name && f.colours.some((c) => c.name === slot.colourName));
-  return own ? { productId: own.id, colour: slot.colourName } : slot.productId ? { productId: slot.productId, colour: slot.colourName } : null;
+  const own = cat?.filaments.find((f) => f.own && f.own.like === slot.productId && f.name === slot.name && f.colours.some((c) => sameName(c.name, slot.colourName)));
+  return own ? { productId: own.id, colour: own.colours.find((c) => sameName(c.name, slot.colourName))!.name } : slot.productId ? { productId: slot.productId, colour: slot.colourName } : null;
 }
 
 // ---------------------------------------------------------------- the list of before

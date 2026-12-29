@@ -69,6 +69,10 @@ describe('Filaments.csv (W-71)', () => {
     expect(writeTable(FILAMENTS, next, table(text, known))).toBe('\uFEFFShelf;Color;Brand;Product;Rolls\r\nA1;Plum;Acme;PLA Glow;3\r\n;;;;\r\nB2;Sky;Acme;PLA Glow;1\r\n');
     const left = join(FILAMENTS, known.values(), [{ ...plum, at: 9, item: { ...plum.item, left: 310 } }]);
     expect(writeTable(FILAMENTS, left, table(text, known)).split('\r\n').slice(0, 2)).toEqual(['\uFEFFShelf;Color;Brand;Product;Rolls;Grams left', 'A1;Plum;Acme;PLA Glow;1;310']);
+    // A heading spelled the other way is one's own as well: it stays as it was written.
+    const old = text.replace(';Color;', ';Colo\u0075r;'), had = seenInFile(FILAMENTS, new Map(), table(old), 5);
+    expect(live(had)[0]!.item.colour).toBe('Plum');
+    expect(writeTable(FILAMENTS, had, table(old, had))).toBe(`\uFEFF${old}`);
   });
 
   it('says why a file is no list, instead of guessing', () => {

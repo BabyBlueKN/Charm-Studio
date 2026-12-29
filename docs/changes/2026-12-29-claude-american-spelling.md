@@ -3,7 +3,7 @@
 ### 2026-12-29 - American spelling on every page (W-82)
 
 - All texts of the app use American spelling: color, center, gray, millimeters, catalog, license.
-- Nothing saved changes. A filament list with the old heading "Colour" is read as before; a new one has the heading "Color".
+- Nothing saved changes. A filament of one's own without a color name is found in designs saved before too. A filament list with the old heading "Colour" is read as before; and keeps its heading; a new one has the heading "Color".
 - `node tools/spelling.mjs` lists British words in shown texts, and `--write` puts them right. Names in the code stay as they are, because saved files use some of them.
 
 ## Test results

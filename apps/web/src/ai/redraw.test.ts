@@ -256,7 +256,7 @@ describe('redraw server', () => {
   it('cancels a running redraw', async () => {
     const { job } = await (await post(start)).json();
     await post({ action: 'cancel', job });
-    expect(await finish(job)).toEqual({ state: 'error', reason: 'Cancelled.' });
+    expect(await finish(job)).toEqual({ state: 'error', reason: 'Canceled.' });
     const again = await (await post(start)).json(); // free again
     expect(again.job).toBeTruthy();
     await post({ action: 'cancel', job: again.job });

@@ -225,7 +225,7 @@ function nozzlePlan(cat: BambuCatalog, model: PrinterModel, setup: PrinterSetup,
       `This plan prints everything with ${sizes.join(' / ')} mm nozzles instead, using ${structuralLayer} mm layers for the structural parts and ${precisionLayer} mm layers with careful walls for the transition and detail.`,
     alternatives: [
       'Print the cutter and handle as a separate job after fitting 0.4 mm nozzles (put them on their own plate).',
-      'With 0.2 mm nozzles fitted, both nozzles can hold different filaments for two-colour parts.',
+      'With 0.2 mm nozzles fitted, both nozzles can hold different filaments for two-color parts.',
     ],
   };
 }
