@@ -18,7 +18,7 @@ export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFa
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
 export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
 export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
-export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
+export { FIT_KINDS, fitPiece, lyingFitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { withBands, type BandSizes } from './bandsRound';
@@ -40,7 +40,7 @@ export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes }
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, PLATE_CLEANUP, platesIn, crumbsIn, pullsIn, cuffsIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, PLATE_CLEANUP, platesIn, flatJointIn, crumbsIn, pullsIn, cuffsIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
