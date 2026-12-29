@@ -1,6 +1,7 @@
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ClipPop } from './clips/ClipPop';
 import './styles.css';
 import './workspace.css';
 import './ui/visual.css';
@@ -15,6 +16,6 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     {new URLSearchParams(location.search).has('stickers')
       ? <Suspense fallback="Loading Photo & Stickers…"><Stickers /></Suspense>
-      : <App />}
+      : <><App /><ClipPop /></>}
   </StrictMode>,
 );
