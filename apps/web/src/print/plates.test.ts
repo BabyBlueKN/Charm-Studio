@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import { shownPart } from '../export/shownPart';
-import { plateFromAbove, worldShape } from './plates';
+import { acrossAll, plateFromAbove, spotOf, worldShape, type PlatesShown } from './plates';
 
 const box = { positions: new Float32Array([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 5, 10, 0, 5, 10, 10, 5, 0, 10, 5]), indices: new Uint32Array([0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]) };
 
@@ -24,6 +24,16 @@ describe('the plates of the Print page', () => {
     expect(at(55, 10)).toBe(0);
     expect(at(65, 30)).toBe(0);
     expect(pixels.filter((v, i) => i % 4 === 3 && v)).toHaveLength(100);
+  });
+  it('gives all pictures one scale: as much of the plates as the outermost part needs, never more than there is', () => {
+    const { shape, tint } = shownPart({ ...box, filament: 1 }, ['#ff0000']), part = (x: number, y: number) => ({ id: `${x} ${y}`, name: 'Box', shape, tint, at: [x, y, 0] as [number, number, number] });
+    expect(spotOf(part(20, -30))).toEqual({ x: 25, y: -25, w: 10, d: 10 });
+    const of = (...at: [number, number][]): PlatesShown => ({ widthMm: 256, depthMm: 256, plates: at.map(([x, y], k) => ({ key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: 1, parts: [part(x, y)] })) }), how = { least: 0.4, rimMm: 6 };
+    expect(acrossAll(of([-5, -5]), how)).toBeCloseTo(102.4);
+    // One of them reaches 90 mm from the middle: both show 96 mm to each side.
+    expect(acrossAll(of([-5, -5], [-90, 0]), how)).toBe(192);
+    expect(acrossAll(of([115, 0]), how)).toBe(256);
+    expect(acrossAll({ widthMm: 256, depthMm: 256, plates: [] }, how)).toBeGreaterThan(0);
   });
   it('turns the triangles of a mirrored part, so that its outside stays outside', () => {
     const mesh = { ...box, normals: new Float32Array(24) } as unknown as MeshData, s = worldShape(mesh, [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 0, 0, 1]);

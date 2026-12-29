@@ -310,6 +310,14 @@ Three pillars of 6, 12 and 20 mm, each in its color, were sliced in three orders
 - **Left out:** a pause for magnets. Bambu Studio keeps it on a plate with one object and drops it without a word on a plate with two that print one after the other, which is how plates are made here. A brim for one part is in the check that a part holds (W-83 c).
 - Not tested in print. Places without support can sag.
 
+### All plates beside each other (W-83 e, 2026-12-29)
+
+"All plates" over the stage of "Print several files" (`print/AllPlates.tsx`) shows every plate from above with its colours, time and grams, and a place for a new plate.
+
+- **A part is dragged from one picture to another**, one print of it at a time; a name dragged from the list, which moves all its copies, can be dropped there too. With the keyboard Tab goes to a part and the arrow keys move it to the plate before or after; the part keeps the keys on its new plate. A click chooses it in the list. The rules are those of W-83 a: the others stay where they are, a part without room there gets another plate and the page says so, a part in several colours gets its place by itself.
+- **One scale** for all pictures (`acrossAll`, `allPlatesDefaults`): as much round the middle of the plates as the outermost part needs, at least 40 %. So parts look equally large on every plate, and small ones are still big enough to take hold of.
+- **Time and grams** are the estimate of each plate (`SheetRun.each`), told with ≈, until the layers are known; then they are those of Bambu Studio. They are on the small plates over the 3D view as well.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.

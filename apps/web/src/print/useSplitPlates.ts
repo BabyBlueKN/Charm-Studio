@@ -85,7 +85,7 @@ export function platesOf(look: FigureLook & { ok: true }, { keys, hexes, places,
     plates: look.plates.map((filaments, k) => {
       const feet = blocks(look.feet, k), posts = blocks(look.posts, k), pieces = look.blocks.filter((b) => b.plate === k).map((b) => shownPiece(b, idOf(b.part), look.parts[b.part]!.name, hexes, !!places[idOf(b.part)]));
       return {
-        key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length, uses: filaments, outside: look.outside?.[k] ?? null,
+        key: String(k), plate: k + 1, name: `Plate ${k + 1}`, filaments: filaments.length, uses: filaments, colours: filaments.map((f) => hexes[f - 1] ?? '#888888'), outside: look.outside?.[k] ?? null,
         parts: look.parts.flatMap((p, i) => (p.plate === k ? [{ id: String(at(i)), name: p.name, shape: p.shape, tint: p.tint, ...(p.hidden && { hidden: p.hidden }), ...(look.layering?.[i] && { layers: look.layering[i]! }), ...(look.slopes?.[i] && { slopes: look.slopes[i]! }), ...(look.dense && { dense: look.dense[i]!, full: look.full![i]! }), ...(!!look.holds[i]?.has.brimMm && !look.holds[i].has.foot && look.holds[i].has.small !== 'inside' && { ringMm: look.holds[i].has.brimMm }), at: [p.by[0], p.by[1], lowest(p.shape.positions) + (look.cradles[i]?.made?.liftMm ?? 0)] as [number, number, number] }] : [])),
         ...(look.objects && { objects: look.objects.filter((o) => o.plate === k).map(({ parts, plate: _, ...o }) => ({ ...o, ids: parts.map((i) => String(at(i))) })) }), ...(feet.length > 0 && { feet }), ...(posts.length > 0 && { posts }), ...(pieces.length > 0 && { pieces }),
       };
