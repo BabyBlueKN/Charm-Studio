@@ -74,6 +74,8 @@ export function coatsOnFinished(mesh: Mesh, coated: Coated | null, finished: Mes
 }
 /** And as it is saved: turned, perhaps with support beside it. */
 export const coatsAsSaved = (from: Mesh, of: Uint8Array | null, saved: Mesh): Uint8Array | null => (!of || saved === from || saved.source === from.source ? of : alongOrder(from.source, of, saved.source));
+/** And with room behind its seams, `base` being the same shape without: its triangles have another order then, and those at the seam are new ones. */
+export const coatsOnRoomy = (base: Mesh, of: Uint8Array | null, roomy: Mesh): Uint8Array | null => of && carryCoats([{ mesh: base, of }], roomy, splitterDefaults.filaments.paint.carryMm);
 
 /** The triangle of the file whose colour this one shows, or less than 0. */
 const like = (s: number): number => Math.max(s, likeOf(s));

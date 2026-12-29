@@ -43,8 +43,9 @@ import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
 import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
+import type { Body, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
+import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
-import type { Body, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, ToSave } from './worker';
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
@@ -103,7 +104,7 @@ type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goa
  * they were in view, so that what was found for them is still known to be theirs. `lay`, of a step that is no cut either: what was chosen to hold
  * the parts while they print, on the other side of it.
  */
-interface Shown { parts: ModelPart[]; cuts: CutStep[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
+interface Shown { parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
 type LayHold = Partial<LayChoice>;
 
 export interface ModelState {
@@ -1932,6 +1933,8 @@ export function plannedWays({ past, now }: Pick<ModelState, 'past' | 'now'>, key
   return out;
 }
 const checkList = (s: ModelState) => s.now.parts.map(({ key }) => ({ key, ways: plannedWays(s, key), ...downOf(s, key) }));
+/** What the room behind the seams goes by, beside how the parts lie. */
+const roomAsk = (s: ModelState): [seats: Seat[], gapMm: number | null] => [s.now.seats ?? [], s.pegs.on ? s.pegs.gapMm : null];
 
 // History reuses Shown, but rebuilds Joined. Keep just the findings, never the rebuilt shapes or the camera selection.
 const checked = new WeakMap<Shown, { settings: string; faults: PartsFault[] }>();
@@ -1979,7 +1982,7 @@ function checkAfterPlan(added: number): void {
     if (running || (asks(s) && s.joined?.now !== s.now)) return;
     if (s.lay.on && hasMagnets(s.joined?.magnets) && !waysNow(s) && !s.wayProblem) return;
     const mine = (running = {});
-    void ask(async (w) => w.checkParts(checkList(s), wanted(s))).then((faults) => {
+    void ask(async (w) => (s.now.seats ? w.checkParts(checkList(s), wanted(s), undefined, ...roomAsk(s), s.lay.on) : w.checkParts(checkList(s), wanted(s)))).then((faults) => {
       if (ended || running !== mine) return;
       running = null;
       const n = get();
@@ -2016,7 +2019,7 @@ export async function tryParts(): Promise<void> {
     // The roof of a pocket for a magnet depends on how the part is printed.
     if (stopping === mine && s.lay.on && hasMagnets(joined?.magnets) && !waysNow(s)) await findWays();
     if (me !== session) return;
-    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }))) : null;
+    const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage | RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }), ...roomAsk(get()), get().lay.on)) : null;
     if (me !== session) return;
     set({ busy: null, ...(faults && stopping === mine && { tried: { now, joined, faults, shown: null }, ...(faults.length > 0 && { marking: 'parts' as const, places: faults.map((f) => f.place) }) }) });
   } catch (e) {
@@ -2231,7 +2234,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   let next = Math.max(0, ...taken);
   if (remaking !== me) step = withSeams(step); // a cut kept from before is made again as it was
   const fix = seamsOf(step);
-  let health = from.health, seams: Seams | undefined, made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
+  let health = from.health, seams: Seams | undefined, seats: Seat[] | undefined, made: ModelPart[], stored: CutStep, movedMm = 0, said: string | null = null, warn = false, safer = false;
   /** Other parts that changed with it, by the name they had. */
   const also = new Map<string, ModelPart>();
   if ('object' in step || 'divide' in step) {
@@ -2239,7 +2242,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const r = await ask((a) => ('divide' in step
       ? a.divide(step.part, step.divide.line, step.divide.along, step.divide.connector.kind, step.divide.connector.gapMm, step.divide.sizes, fix)
       : a.cutOut(step.part, step.object, step.deeper ?? null, limit, clean, step.smoothSeam === true, onStage && Comlink.proxy(onStage), fix, ...(mayWait ? [mayWait] : []))));
-    seams = r.seams;
+    ({ seams, seats } = r);
     const { parts, blocked, unfilled, seated, failed, skipped } = r;
     if (me !== session) return null;
     safer = 'safer' in r && r.safer === true;
@@ -2342,7 +2345,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   } else if ('seam' in step) {
     const r = await ask((a) => a.seamCut(step.part, step.seam.dots, step.seam.groove, step.cleanup !== undefined, undefined, fix)), n = r.plane.normal;
     if (me !== session) return null;
-    seams = r.seams;
+    ({ seams, seats } = r);
     stored = step;
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
@@ -2350,14 +2353,14 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   } else if ('outline' in step) {
     const r = await ask((a) => a.outlineCut(step.part, step.outline, fix)), n = r.way;
     if (me !== session) return null;
-    seams = r.seams;
+    ({ seams, seats } = r);
     stored = step;
     // The piece moves out the way it comes off, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
   } else if ('band' in step) {
     const r = await ask((a) => a.bandCut(step.part, step.band.points, step.band.way, fix)), n = r.plane.normal;
     if (me !== session) return null;
-    seams = r.seams;
+    ({ seams, seats } = r);
     stored = step;
     // The middle moves out the way it looks, the ring stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? old.way : (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3), ++next));
@@ -2365,7 +2368,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   } else if ('loop' in step) {
     const r = await ask((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix)), n = r.plane.normal;
     if (me !== session) return null;
-    seams = r.seams;
+    ({ seams, seats } = r);
     stored = step;
     // The piece moves out along its floor, the rest stays.
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3) : old.way, ++next));
@@ -2394,7 +2397,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     const r = await ask((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of }, fix)), n = step.plane.normal;
     if (me !== session) return null;
     if (!r.parts) return r.places;
-    seams = r.seams;
+    ({ seams, seats } = r);
     const { parts } = r;
     stored = { ...step, at: r.at };
     movedMm = r.movedMm;
@@ -2409,7 +2412,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
   stored = { ...stored, made: again && !cameOutOtherwise && step.made ? step.made : madeOf(volumes), ...(!again && cuttingPlan() && begun?.session === me && from.cuts.length > begun.cuts && { withLast: true as const }) };
-  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, out = 'rejoin' in step ? new Set(step.rejoin.gone) : null, stay = (l: ModelPart[]): ModelPart[] => (out ? l.filter((p) => !out.has(p.key)) : l).map(others), now = { parts: lookedAs([...stay(from.parts.slice(0, i)), ...made, ...stay(from.parts.slice(i + 1))], step.looks), cuts: [...(goesOn ? from.cuts.slice(0, -1) : from.cuts), stored], ...(health && { health }) };
+  const i = from.parts.indexOf(old), s = get(), others = (p: ModelPart): ModelPart => also.get(p.key) ?? p, out = 'rejoin' in step ? new Set(step.rejoin.gone) : null, stay = (l: ModelPart[]): ModelPart[] => (out ? l.filter((p) => !out.has(p.key)) : l).map(others), now = { parts: lookedAs([...stay(from.parts.slice(0, i)), ...made, ...stay(from.parts.slice(i + 1))], step.looks), cuts: [...(goesOn ? from.cuts.slice(0, -1) : from.cuts), stored], ...((from.seats || seats) && { seats: [...(from.seats ?? []), ...(seats ?? [])] }), ...(health && { health }) };
   const gone = s.future.flatMap((f) => f.parts.map((p) => p.key)).filter((k) => ![now, from, ...s.past].some((f) => f.parts.some((p) => p.key === k)));
   ask((a) => a.forget(gone)).catch(() => undefined);
   // Pieces now loose: show it, unless the slider was moved already.
@@ -2651,7 +2654,7 @@ function place(): Promise<void> {
   return (placing = (async () => {
     try {
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => holdsItself(p.clean)).map((p) => p.key);
-      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
+      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h, i) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm, behindMm: behindOf(keys[i]!, now.seats) } : null)), seated, { ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
       if (!r || !still()) return;
       const names = (two: readonly number[]): [string, string] => two.map((i) => keys[i]!) as [string, string], between = r.joints.map((j) => names(j.parts)), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
       const loose = (s: TriMesh): PartShape => ({ ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });
@@ -3201,8 +3204,42 @@ const placingNow = async (): Promise<void> => {
   if (!get().joined && asks(get())) await place();
 };
 
-/** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile. */
-async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean } | null> {
+/** A part as it is laid now, with what holds it. */
+function laidNowAs(s: ModelState, key: string): Pick<ToSave, 'lay' | 'held' | 'support' | 'brimMm'> {
+  if (!s.lay.on) return {};
+  const tilt = tiltNow(s, key), steady = steadyNow(s, key);
+  return { lay: layOf(s, key)!, ...(tilt && { held: tilt.kind, ...(!tilt.slicerToo && { support: false }) }), ...(steady?.support && { held: holdOfPart(s, key), ...(steady.what === 'own' && { support: false as const }) }), ...(steady?.brimMm && { brimMm: steady.brimMm }) };
+}
+/** The support of a part that is to touch it only: where it holds a face that shows, unless that was turned off; everywhere when asked. */
+function looseNow(s: ModelState, job: PrintJob, key: string): TriMesh | null | undefined {
+  const tilt = tiltNow(s, key), steady = steadyNow(s, key);
+  return job.touch || (job.touchSeen && !tilt && holdsSeen(steady)) ? (tilt ?? steady)?.support : null;
+}
+/** Room behind the seams, for all parts as they lie now: which part gives it goes by its neighbours too, also when only one is saved. Null when it was stopped, or the model was closed. */
+async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Promise<Rooms | null> {
+  const me = session, { now, busy } = get(), keys = now.parts.map((p) => p.key), mine = {}, seats = now.seats?.some((q) => q.room);
+  if (!seats) return noRooms();
+  // How the others lie decides too. One that cannot be held is told of when it is saved itself.
+  if (get().lay.on && !(await holdsReady(keys, gone).catch((e: unknown) => { if (fatal(e)) throw e; return true; }))) return null;
+  if (me !== session || get().now !== now) return null;
+  const s = get(), list = keys.map((key): ToRoom => {
+    const { held, lay } = laidNowAs(s, key), support = (tiltNow(s, key) ?? steadyNow(s, key))?.support;
+    return { key, turned: s.lay.on, ...downOf(s, key), ...(held && lay && { held, lay }), ...(support && { support }), ...(held && job && looseNow(s, job, key) && { loose: true }) };
+  });
+  // Beside everything else it says nothing, and is stopped by whoever does not wait for it any more.
+  const watch = gone && window.setInterval(() => { if (gone()) void ask((a) => a.noRooms()).catch(() => undefined); }, 500);
+  if (!gone) { stopping = mine; set({ busy: 'Making room behind the seams…', stoppable: true }); }
+  try {
+    const r = await ask((a) => a.rooms(list, ...roomAsk(s), pegs, gone ? undefined : Comlink.proxy((stage: RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); })));
+    return me === session && (gone || stopping === mine) ? r : null;
+  } finally {
+    window.clearInterval(watch);
+    if (stopping === mine) stopping = null;
+    if (me === session && !gone) set({ busy: stopping ? get().busy : busy, stoppable: false });
+  }
+}
+/** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile, or it was stopped. */
+async function readyToSave(only?: string, gone?: () => boolean, job?: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms } | null> {
   const s = get(), me = session;
   if (s.quick) throw new Error(PREVIEW_ONLY);
   const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: calledAs(s, p) }));
@@ -3223,11 +3260,9 @@ async function readyToSave(only?: string, gone?: () => boolean): Promise<{ list:
   while (gone && !gone() && me === session && get().busy) await new Promise((r) => setTimeout(r, 200));
   if (gone && (gone() || me !== session || get().now !== s.now)) return null;
   if (s.lay.on && !(await holdsReady(list.map((l) => l.key), gone))) return null;
-  return { list: list.map((l): ToSave => {
-    if (!s.lay.on) return l;
-    const tilt = tiltNow(get(), l.key), steady = steadyNow(get(), l.key);
-    return { ...l, lay: layOf(get(), l.key)!, ...(tilt && { held: tilt.kind, ...(!tilt.slicerToo && { support: false }) }), ...(steady?.support && { held: holdOfPart(get(), l.key), ...(steady.what === 'own' && { support: false as const }) }), ...(steady?.brimMm && { brimMm: steady.brimMm }) };
-  }), pegs };
+  const rooms = await roomsNow(pegs, gone, job);
+  if (!rooms) return null;
+  return { list: list.map((l): ToSave => ({ ...l, ...laidNowAs(get(), l.key) })), pegs, rooms };
 }
 
 export async function saveParts(only?: string): Promise<void> {
@@ -3240,13 +3275,18 @@ export async function saveParts(only?: string): Promise<void> {
   set({ busy: 'Making the files…', ...(s.rest.length ? {} : { problem: null }) }); // cuts are still missing: that stays said
   try {
     const r = await readyToSave(only);
-    if (!r) return;
-    const { list, pegs } = r, f = await ask((a) => a.save(list, s.name, pegs));
+    if (!r) {
+      if (me === session) set({ busy: null });
+      return;
+    }
+    const { list, pegs, rooms } = r, f = await ask((a) => a.save(list, s.name, pegs));
     if (me !== session) return;
     set({ busy: null });
+    // For the browser tests: the parts are the whole less this.
+    (window.__charmStudio ??= {}).roomTakenMm3 = rooms.takenMm3;
     downloadBytes(f.bytes, f.name);
     const own = list.filter((l) => l.support === false).map((l) => l.name), brims = list.filter((l) => l.brimMm);
-    toast(`Saved ${f.name}. Open it in your printing program.${own.length ? ` ${own.join(', ')} ${own.length === 1 ? 'has its own support: turn supports off for it there.' : 'have their own support: turn supports off for them there.'}` : ''}${brims.length ? ` Turn a brim of ${brims[0]!.brimMm} mm on for ${brims.map((l) => l.name).join(', ')}.` : ''}${pegs ? saveNote(get().joined?.magnets, list.map((l) => l.key)) : ''}${pegs && list.length === 1 && get().joined?.pegs.some((p) => p.between.includes(list[0]!.key)) ? ' Its pegs come with “Save the parts”.' : ''}`, 'success');
+    toast(`Saved ${f.name}. Open it in your printing program.${own.length ? ` ${own.join(', ')} ${own.length === 1 ? 'has its own support: turn supports off for it there.' : 'have their own support: turn supports off for them there.'}` : ''}${brims.length ? ` Turn a brim of ${brims[0]!.brimMm} mm on for ${brims.map((l) => l.name).join(', ')}.` : ''}${pegs ? saveNote(get().joined?.magnets, list.map((l) => l.key)) : ''}${pegs && list.length === 1 && get().joined?.pegs.some((p) => p.between.includes(list[0]!.key)) ? ' Its pegs come with “Save the parts”.' : ''}${roomWords(rooms) && ` ${roomWords(rooms)}`}`, 'success');
   } catch (e) {
     if (me === session) fail(e);
   }
@@ -3306,11 +3346,11 @@ export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments:
  * The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. `gone`: asked beside everything
  * else, by a page that may be left before it is done; then null too.
  */
-export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; parts: (PaintedPart & { key?: string; own?: OwnValues; pieceAt?: readonly [number, number] })[] } | null> {
-  const r = await readyToSave(undefined, gone);
+export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms; parts: (PaintedPart & { key?: string; own?: OwnValues; pieceAt?: readonly [number, number] })[] } | null> {
+  const r = await readyToSave(undefined, gone, job);
   if (!r) return null;
   // Where it holds a face that shows it only touches, unless that was turned off; everywhere when asked.
-  r.list = r.list.map((l) => { const tilt = tiltNow(get(), l.key), held = tilt ?? steadyNow(get(), l.key), loose = l.held && (job.touch || (job.touchSeen && !tilt && holdsSeen(steadyNow(get(), l.key)))) && held?.support; return loose ? { ...l, loose } : l; });
+  r.list = r.list.map((l) => { const loose = l.held && looseNow(get(), job, l.key); return loose ? { ...l, loose } : l; });
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.colours, job.painted, handOf(), colourAskNow()));
   // Taken out only now: the parts are painted, and the pegs made, for all of them together.
   const wanted = (i: number): boolean => !job.only || (i < r.list.length ? job.only.keys.includes(r.list[i]!.key) : job.only.pegs);
@@ -3339,7 +3379,10 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
   set({ busy: 'Making the project…', ...(s.rest.length ? {} : { problem: null }) });
   try {
     const r = await partsToPrint(job);
-    if (!r) return null;
+    if (!r) {
+      if (me === session) set({ busy: null });
+      return null;
+    }
     // Never without a word: it is asked beside the button that saves, here and on the Print page.
     const stuck = r.parts.filter((p) => p.stuck && !job.joinOk?.includes(p.key ?? ''));
     if (stuck.length) {
@@ -3358,6 +3401,7 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
       mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
       ...(f.turns.pieces ? [`${f.turns.plates === 1 ? 'One plate prints its' : `${f.turns.plates} plates print their`} parts one after another, with ${f.turns.pieces === 1 ? 'a purge piece' : `${f.turns.pieces} purge pieces`} of about ${Math.max(1, Math.round((f.turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g in all${f.turns.shaped ? '' : ' to throw away'}.`] : []),
       ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colours, more than one AMS holds.`] : []),
+      ...(roomWords(r.rooms) ? [roomWords(r.rooms)] : []),
     ].join(' ') };
   } catch (e) {
     if (me === session) fail(e);

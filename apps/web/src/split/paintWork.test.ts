@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coatWhole, packCoats, type Palette, type TriMesh } from '@charm-studio/mesh';
 import type { FilamentCoat } from './handPaint';
-import { areaAt, coatsOfPart, coatsOnto, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
+import { areaAt, coatsAsSaved, coatsOfPart, coatsOnRoomy, coatsOnto, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
 
 const red: FilamentCoat = { productId: 'p', colour: 'Red', hex: '#cc0000' }, blue: FilamentCoat = { productId: 'p', colour: 'Blue', hex: '#0000cc' };
 /** A strip of 40 squares of 2 mm, two triangles each: the left half has the first colour, the right half the second. */
@@ -52,6 +52,17 @@ describe('painting by hand', () => {
   it('counts how much of a part each colour and each filament has', () => {
     const { shares } = sharesOf(strip(), palette, { of: some((t) => t < 20), to: placesOf([blue], [{ id: 'x', spool: red }, { id: 'y', spool: blue }]) }, 2);
     expect(shares.map((v) => Math.round(100 * v))).toEqual([25, 50, 0, 25]);
+  });
+});
+describe('paint on a part with room behind its seams', () => {
+  it('stays where it is, though its triangles come in another order and pieces of one triangle have different paint', () => {
+    // All pieces of a few triangles of the file, ten each; the part with room has them the other way round.
+    const base = { ...strip(true), source: strip(true).source.map((s) => (s < 0 ? s : Math.floor(s / 10))) }, back = <T extends Int32Array | Uint8Array>(of: T, to: T): T => { of.forEach((_, t) => { to[t] = of[of.length - 1 - t]!; }); return to; };
+    const roomy = { ...base, indices: Uint32Array.from(base.indices, (_, i) => base.indices[3 * (2 * n - 1 - Math.floor(i / 3)) + (i % 3)]!), source: back(base.source, new Int32Array(2 * n)) }, of = some((t) => t % 10 < 4 && base.source[t] !== -1);
+    expect([...coatsOnRoomy(base, of, roomy)!]).toEqual([...back(of, new Uint8Array(2 * n))]);
+    // By the triangle of the file alone it would be somewhere else.
+    expect([...coatsAsSaved(base, of, roomy)!]).not.toEqual([...back(of, new Uint8Array(2 * n))]);
+    expect(coatsOnRoomy(base, null, roomy)).toBeNull();
   });
 });
 describe('paint on parts that were cut again', () => {
