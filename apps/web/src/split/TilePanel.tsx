@@ -30,6 +30,16 @@ export function TileHead() {
   );
 }
 
+/** The tile Join while there is nothing to join. */
+export function JoinWait() {
+  const one = useModel((s) => s.phase === 'open' && s.now.parts.length < 2);
+  if (!one) return null;
+  return <>
+    <p className="hint" data-testid="join-why">The model is in one piece. Split it first, then choose here how its parts hold together.</p>
+    <button type="button" className="btn btn-main" data-testid="join-split" onClick={() => goToStep('cut')}>Go to Split</button>
+  </>;
+}
+
 /** The tile Paint. Once the painting is open the step is the one from before, so that Done leads back there. */
 export function toPaint(): void {
   goToStep('paint');

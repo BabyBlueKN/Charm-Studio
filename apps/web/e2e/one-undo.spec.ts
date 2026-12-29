@@ -112,3 +112,25 @@ test('a part deleted in Edit is deleted in Split too, and one Undo brings it bac
   await tile(page, 'edit');
   await rows(page, 2);
 });
+
+test('a split that was kept beside a changed design: Undo in Split takes back the cut only, and Redo brings it back', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  await page.evaluate((h) => { const w = eval(h) as { commands: { addPrimitive(s: unknown, kind: string, o: object): void }; docStore: unknown }; for (const x of [100, 140]) w.commands.addPrimitive(w.docStore, 'box', { offset: [x, 0, 0] }); }, hook);
+  await rows(page, 4);
+  await tile(page, 'split');
+  await expect(id(page, 'shared-ask')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'shared-keep').click();
+  await parts(page, 2);
+  await calm(page);
+  await id(page, 'undo').click();
+  await parts(page, 0);
+  await expect(id(page, 'tile-split')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'undo')).toBeDisabled();
+  await id(page, 'redo').click();
+  await parts(page, 2);
+  await expect(id(page, 'redo')).toBeDisabled();
+  await tile(page, 'edit');
+  await rows(page, 4);
+});

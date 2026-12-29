@@ -62,6 +62,7 @@
  "apps/web/e2e/panel-heights.spec.ts": 44,
  "apps/web/e2e/parts-check.spec.ts": 48,
  "apps/web/e2e/phone-print.spec.ts": 100,
+ "apps/web/e2e/phone-tabs.spec.ts": 150,
  "apps/web/e2e/phone.spec.ts": 301,
  "apps/web/e2e/photo-colour.spec.ts": 164,
  "apps/web/e2e/picture-tools.spec.ts": 196,

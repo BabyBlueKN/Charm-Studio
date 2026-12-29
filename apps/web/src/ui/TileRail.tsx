@@ -9,10 +9,10 @@ import { arrived, isModel } from '../state/sharedModel';
 import { useAppTab, useUiMode, EDITOR_NAME } from '../state/uiMode';
 import { closePaint } from '../split/byHand';
 import { useInks } from '../split/inkChoice';
-import { modelInView, showModel, useModel } from '../split/model';
+import { modelInView, useModel } from '../split/model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from '../split/side';
 import { toPaint } from '../split/TilePanel';
-import { goToTab } from './AppTabs';
+import { goToTab, showOpenModel } from './AppTabs';
 import './tiles.css';
 
 export type Tile = 'edit' | SideStep;
@@ -32,7 +32,7 @@ export function goToTile(tile: Tile): void {
   // A model that is only set aside for a design is what these tiles are about.
   if (useUiMode.getState().tab === 'splitter') {
     const s = useModel.getState();
-    if (s.phase !== 'none' && !s.inView && !useApp.getState().project.rootIds.length) showModel();
+    if (s.phase !== 'none' && !s.inView && !useApp.getState().project.rootIds.length) showOpenModel();
   } else {
     useSide.setState({ wish: tile });
     goToTab('splitter');

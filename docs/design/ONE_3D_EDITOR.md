@@ -63,7 +63,8 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 - **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Add, "A 3D file" does that with every file, into the open design.
 - **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
 - **One row of open designs.** A model and its design from Edit are one entry (`tabOfModel`).
-- **What is chosen and hidden** goes along (`state/chosenParts.ts`).
+- **What is chosen and hidden** goes along (`state/chosenParts.ts`). When the changed shape is taken over, the parts that are only hidden are in it as well: it is one piece then, so they show there, and stay hidden in Edit.
+- **One entry for a model and its design** in the row of open designs. A click shows what was done last (`showOpenModel`), closing closes both.
 - **A design of exact shapes** has Edit and Split. The others are off and say why.
 
 ## Step 3: one Undo and one list of parts (2026-12-28)
@@ -88,4 +89,8 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 
 **The list.** Every row of Edit has a color, a name, hide and delete, like the list of the other tiles. With several chosen, Group and Delete are under the list. Parts of a split can be made one only in Edit: in the other tiles that would be a new kind of step in the recipe, so a new version of the file. Not built.
 
-**Known limit.** After Undo in another tile has passed a change made in Edit, Redo brings the shape back, but not the cuts made after it.
+**A split that was kept.** With "Keep my split" the split and the changed design each have steps of their own from then on: Undo in Split takes back only what was done in Split, in Edit only what was done in Edit, until one of the two is chosen.
+
+**Redo past a change made in Edit.** Undo past such a change opens an earlier model. The steps that were taken back before it are kept with the state it leaves (`later` in `sharedModel.ts`, `stepsAhead.ts`). Redo opens that state with them, so each cut is one Redo again. When something other than cuts was changed after it, such as filaments, all of it comes back with one Redo. A new step on either side ends it. In Edit, where the cuts are not made, the button says that they come back in the tile Split.
+
+**Known limit.** None of this is kept over a reload, as before.
