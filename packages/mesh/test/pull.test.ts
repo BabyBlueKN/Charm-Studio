@@ -100,9 +100,9 @@ describe('a part that comes straight off', () => {
       const made = pegParts(engine, meshes, splitterDefaults.pegs, [], options);
       return { ...made.joints[0]!, less: made.parts.map((p, k) => solidOf(meshes[k]!).volume() - solidOf(p).volume()) };
     };
-    // Nothing was asked for: it stays plain. Without the flat face to print on it gets a peg by itself: a loose one, and before peg layout 11 one built on one of the two.
+    // Nothing was asked for: it stays plain. Without the flat face to print on it gets a peg by itself: a loose one, and before peg layout 13 one built on one of the two.
     const flat = { loose: () => true }, bare = joint(flat);
-    expect([bare.why, bare.pegs, bare.posts, joint({ layout: 10 }).posts?.length, joint({}).pegs.length, joint({}).posts]).toEqual(['plain', [], undefined, 1, 1, undefined]);
+    expect([bare.why, bare.pegs, bare.posts, joint({ layout: 12 }).posts?.length, joint({}).pegs.length, joint({}).posts]).toEqual(['plain', [], undefined, 1, 1, undefined]);
     // One to three holes, the same in both parts, and well apart from each other.
     for (const count of [1, 2, 3] as const) {
       const made = joint({ ...flat, joints: () => ({ mode: 'on', count }) }), apart = made.pegs.flatMap((p, i) => made.pegs.slice(i + 1).map((q) => Math.hypot(...p.at.map((v, k) => v - q.at[k]!))));

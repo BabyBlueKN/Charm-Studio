@@ -47,7 +47,7 @@ describe('the numbers of a connector', () => {
     const tight = made(60, 14, { mode: 'on', widthMm: 9, turnDeg: 45 }, 9);
     expect(tight.posts![0]!.widthMm).toBeLessThan(9);
     expect(tight.smaller).toMatchObject({ widthMm: 9 });
-    // From peg layout 11 on too, with the wall of 1.2 mm that it has then; a loose one likewise.
+    // From peg layout 13 on too, with the wall of 1.2 mm that it has then; a loose one likewise.
     const now = made(60, 14, { mode: 'on', loose: false, widthMm: 10, turnDeg: 45 });
     expect(now.posts![0]!.widthMm).toBeLessThan(10);
     expect(now.smaller).toMatchObject({ widthMm: 10 });

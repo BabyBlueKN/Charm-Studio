@@ -157,7 +157,7 @@ describe('corners of a seam drawn dot by dot', () => {
       const { joints } = pegParts(engine, list, splitterDefaults.pegs, [], { layout: 4 }), pegs = joints.flatMap((j) => j.pegs);
       expect(pegs.length).toBeGreaterThan(0);
       for (const q of pegs) expect(Math.abs(times(q.way, cut.plane.normal))).toBeGreaterThan(0.999);
-      expect(Math.abs(times(onePost(pegParts(engine, list, splitterDefaults.pegs, [], { layout: 10 })).way, cut.plane.normal))).toBeGreaterThan(0.999);
+      expect(Math.abs(times(onePost(pegParts(engine, list, splitterDefaults.pegs, [], { layout: 12 })).way, cut.plane.normal))).toBeGreaterThan(0.999);
       expect(Math.abs(times(oneLoose(pegParts(engine, list, splitterDefaults.pegs)).way, cut.plane.normal))).toBeGreaterThan(0.999);
     }
   });

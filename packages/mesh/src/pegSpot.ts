@@ -1,5 +1,5 @@
 /**
- * The room in a joint for a loose peg (peg layout 11; owner, 2026-12-27: a hole by hand stood 1.2 mm beside the middle, and was seen at once). The
+ * The room in a joint for a loose peg (peg layout 13; owner, 2026-12-27: a hole by hand stood 1.2 mm beside the middle, and was seen at once). The
  * joint is looked at along the way its parts come apart, as a grid of points where the two meet. Each piece of it that hangs together, as the
  * two shoulders of a pair of arms, gets its own middle, and for every point how far it is from the edge: the largest circle inside.
  */

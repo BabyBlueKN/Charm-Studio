@@ -25,6 +25,7 @@ export const lockedWords = {
   undo: (names: readonly string[]): string => `This would take ${listed(names)} away, and ${names.length === 1 ? 'it is' : 'they are'} locked.`,
   pegs: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked with connectors, so they stay on.`,
   size: 'Parts are locked, so the size stays as it is.',
+  slant: 'Parts are locked, and a slanted back makes all of them again. Unlock them first.',
 };
 
 const has = (l: KeptJoints): boolean => l.joints.length > 0 || !!l.magnets?.length;

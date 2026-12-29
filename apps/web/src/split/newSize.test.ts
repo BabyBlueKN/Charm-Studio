@@ -17,9 +17,9 @@ type Job = (...a: unknown[]) => unknown;
 const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
-const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
+const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, lockPart, unlockParts, slantBack, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
 const { heldBack, otherPart, pegsAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
-const { TUNE_MOST, jointKey, readOverride, readRecipe } = await import('./recipe');
+const { TUNE_MOST, jointKey, readOverride, readRecipe, slantedCuts, PEG_LAYOUT } = await import('./recipe');
 const s = useModel.getState;
 
 let file: { data: ArrayBuffer; recipe: unknown };
@@ -98,6 +98,58 @@ it('smaller and larger: exact, with the corrections, the names and the gaps in m
   // No more than the two sizes were ever held, and none is left behind.
   closeModel();
   expect(made.open.size).toBe(0);
+}, 900_000);
+
+it('a slanted back is one step: Undo brings back the very same parts, locked parts are not cut again, and nothing changes when a cut fails', async () => {
+  await openModelFile(new File([ballObj(1, 30)], 'ball.obj'));
+  await vi.waitFor(() => { expect(s().id).toBe('id'); expect(s().rough).not.toBeNull(); }, { timeout: 60_000 });
+  await resizeModel(150, 0);
+  await vi.waitFor(() => expect(s().rough).not.toBeNull(), { timeout: 60_000 });
+  await planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });
+  const plan = s().plan!, { parts } = await desk().planLook(plan.part, plan.items.map((i) => (i.kind === 'plane' ? '' : i.object))), taken: number[] = [];
+  parts.forEach((p, k) => { if (p && taken.length < 2 && taken.every((o) => Math.hypot(...parts[o]!.at.map((v, d) => v - p.at[d]!)) > 50)) taken.push(k); });
+  plan.items.forEach((_, k) => setPlanItem(k, { name: `knob ${k + 1}`, on: taken.includes(k) }));
+  await cutPlan();
+  // One cut as an older version made it, with pegs laid out as then.
+  useModel.setState((n) => ({ pegs: { ...n.pegs, layout: 8 } }));
+  const was = s().now, past = s().past, names = s().names, pegs = s().pegs, [key, other] = was.parts.filter((p) => slantedCuts(was.cuts, p.key)).map((p) => p.key);
+  expect([key, other].every(Boolean)).toBe(true);
+  // A part that is locked is there to stay as it is.
+  await lockPart(other!, true);
+  const locked = s().now;
+  await slantBack(key!);
+  expect(s().problem).toBe('Parts are locked, and a slanted back makes all of them again. Unlock them first.');
+  expect(s().now).toBe(locked);
+  await unlockParts([other!]);
+  const before = s().now, steps = s().past;
+  // The second cut fails: all is as it was, undo steps and connectors too.
+  first.cutOut = () => { first.cutOut = () => { throw new Error('It is too thin.'); }; };
+  await slantBack(key!);
+  expect(s().problem).toBe('Cut 2 of 2 could not be made again: It is too thin. Nothing was changed.');
+  expect([s().now, s().past, s().pegs]).toEqual([before, steps, pegs]);
+  expect(s().now).toBe(before);
+  // No other part than one that a cut of its own took off.
+  useModel.setState({ problem: null });
+  await slantBack('0.7');
+  expect(s().now).toBe(before);
+  await slantBack(key!);
+  expect(s().problem).toBeNull();
+  expect(s().now.cuts.map((c) => !!(c as ObjectStep).slant)).toEqual(was.cuts.map((c) => `${c.part}.1` === key));
+  expect(keys()).toEqual(was.parts.map((p) => p.key));
+  expect(s().names).toEqual(names);
+  expect(s().pegs.layout).toBe(PEG_LAYOUT);
+  expect(made.said.at(-1)).toMatch(/slanted back\. Undo brings the flat one back/);
+  const now = s().now;
+  undoModel();
+  expect(s().now).toBe(before);
+  expect(s().pegs).toEqual(pegs);
+  redoModel();
+  expect(s().now).toBe(now);
+  // And before it, step by step, all that was there.
+  undoModel();
+  for (let i = 0; i < 20 && s().past.length; i++) undoModel();
+  expect(keys()).toHaveLength(1);
+  expect(past.length).toBeGreaterThan(0);
 }, 900_000);
 
 it('stopped or failed: the split is as it was, and only that is stored', async () => {

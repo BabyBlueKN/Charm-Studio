@@ -5,7 +5,7 @@ import { checkMesh, connect, cutAtPlane, cutPull, loadEngine, NEW_PEG_SHAPES, PE
 import type { Local } from '../src/cut';
 import { sphere } from './shapes';
 
-/** Peg layout 11 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
+/** Peg layout 13 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
 const sizes = splitterDefaults.pegs, L = sizes.loose;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -113,8 +113,8 @@ describe('a peg that is part of a part, or a loose one', () => {
     const moved = jointOf(block(), { ...standing, joints: () => ({ mode: 'on', loose: true, at: [6, 0] }) }).joint;
     expect(moved.place!.at[0]).toBeCloseTo(6, 0);
   });
-  it('comes out as before in a split kept with layout 10', () => {
-    const { joint } = jointOf(block(), { ...lying, layout: 10 });
+  it('comes out as before in a split kept with layout 12', () => {
+    const { joint } = jointOf(block(), { ...lying, layout: 12 });
     expect(joint.pegs).toEqual([]);
     expect(joint.posts).toHaveLength(1);
   });
@@ -364,8 +364,8 @@ describe('how tight a loose peg sits', () => {
     const [was, now] = [sizes, s].map((q) => pegParts(engine, bar(5.4, 5.4), q, [], standing).parts.map((p) => solidOf(p).volume()));
     expect(now).toEqual(was);
   });
-  it('touches nothing in a split kept with layout 10', () => {
-    const [was, now] = [sizes, fit(0.05, 0.1)].map((s) => pegParts(engine, block(), s, [], { ...lying, layout: 10 }).parts.map((p) => solidOf(p).volume()));
+  it('touches nothing in a split kept with layout 12', () => {
+    const [was, now] = [sizes, fit(0.05, 0.1)].map((s) => pegParts(engine, block(), s, [], { ...lying, layout: 12 }).parts.map((p) => solidOf(p).volume()));
     expect(now).toEqual(was);
   });
 });

@@ -282,7 +282,7 @@ describe('the recess a cut along a loop leaves is deeper and wider than the piec
     expect(joints).toHaveLength(1);
     expect(joints[0]!.why).toBeNull();
     expect(joints[0]!.pegs).toHaveLength(1);
-    onePost(pegParts(engine, tight.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 10 }), 0);
+    onePost(pegParts(engine, tight.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 12 }), 0);
     oneLoose(pegParts(engine, tight.parts.map((q) => q.mesh), splitterDefaults.pegs), 0);
   });
 
@@ -291,7 +291,7 @@ describe('the recess a cut along a loop leaves is deeper and wider than the piec
   it('still takes one large peg across the floor of its recess', () => {
     const model = trunkWithPost(), cut = cutAlongLoop(engine, model, edge()), { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 4 });
     expect(joints).toHaveLength(1);
-    onePost(pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 10 }), END);
+    onePost(pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs, [], { layout: 12 }), END);
     oneLoose(pegParts(engine, cut.parts.map((q) => q.mesh), splitterDefaults.pegs), END);
     expect(joints[0]!.why).toBeNull();
     expect(joints[0]!.pegs).toHaveLength(1);
@@ -435,7 +435,7 @@ describe('what a cut along a loop no longer gives up for', () => {
     expect(off(turned!.pegs[0]!.way)).toBeLessThan(1e-6);
     // Nor does the peg that is part of one of the two lean, nor a loose one.
     for (const list of [parts, [...parts].reverse()]) {
-      expect(off(onePost(pegParts(engine, list, splitterDefaults.pegs, [], { layout: 10 })).way)).toBeLessThan(1e-6);
+      expect(off(onePost(pegParts(engine, list, splitterDefaults.pegs, [], { layout: 12 })).way)).toBeLessThan(1e-6);
       expect(off(oneLoose(pegParts(engine, list, splitterDefaults.pegs)).way)).toBeLessThan(1e-6);
     }
     // A model kept with layout 2 keeps the peg it had.
