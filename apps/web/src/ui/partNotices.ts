@@ -21,7 +21,7 @@ export interface PlainNotice {
 const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true }> = {
   'backing-grown-for-recess': { text: 'The stamp was made a little wider so the handle fits.' },
   'backing-bridged': { text: 'Separate parts of the picture were joined into one stamp.' },
-  'separate-cookies': { text: 'This picture has more than one cookie, and they were joined into one. You can also give each its own stamp and cutter. They keep their size.', fix: 'apart' },
+  'separate-cookies': { text: 'This picture has more than one cookie, and they were joined into one. You can also give each its own stamp and cutter. They keep their size. The drawing behind the picture and a handle you placed by hand go away then; Undo brings them back.', fix: 'apart' },
   'draft-reduced': { text: 'Some lines are close together, so their sides are a little steeper. The picture itself has not changed.' },
   'cutter-outer-only': { text: 'The cutter cuts the outside of the cookie only. Openings inside the shape are not cut out.' },
   'cutter-pocket-filled': { text: 'A narrow gap in the cookie shape is too tight to cut, so the cutter is solid there.' },
