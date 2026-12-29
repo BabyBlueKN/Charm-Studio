@@ -253,6 +253,13 @@ describe('a lump of skin on the wrong part', () => {
     expect(new Set(ways).size).toBe(2);
     expect(second.way.join()).toBe(ways[1]);
   });
+  it('and a way refused for missing skin is tried once more with the loose pieces going along', () => {
+    const ball = sphere(12, 16), half = pick(ball, (c) => c[2] > 0), ways: string[] = [];
+    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40 }, undefined, true, undefined, ({ way }) => { ways.push(way.join()); return false; }))).toBe('cut-failed');
+    // Both ways, each without and then with the pieces: before, a way refused once was never asked again.
+    expect(ways.length).toBe(4);
+    expect(ways.slice(2)).toEqual(ways.slice(0, 2));
+  }, 240_000);
   // Also when every way was put off because of a lump (-1).
   it.each([undefined, -1])('and when no way will do it says so (lump %s)', (lumpMm2) => {
     const ball = sphere(12, 16), half = pick(ball, (c) => c[2] > 0);

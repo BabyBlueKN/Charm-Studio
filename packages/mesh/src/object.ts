@@ -119,9 +119,9 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain
       });
       const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last, plain) as PullCut | number | null) : cut; }, cut = sized(false);
       if (cut === null) {
-        // Not good enough for who asked: the next way may be.
+        // Not good enough for who asked: the next way may be, and so may this one once loose pieces go along with the part.
         last = unfit();
-        tried.add(i);
+        if (takes) tried.add(i);
         break;
       }
       if (typeof cut !== 'number') return cut;

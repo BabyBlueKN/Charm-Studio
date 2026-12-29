@@ -880,6 +880,9 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
   const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
   let waits = false, held = false;
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false), shows: Uint8Array[] = [];
+  // How much skin may be lost was found on figures 150 mm tall: on one twice as tall, four times as much is as little of it.
+  let lost = 0;
+  const mostLost = (): number => (lost ||= splitterDefaults.byHand.mostLostMm2 * (longestSide(whole.positions) / splitterDefaults.height.usualMm) ** 2);
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
   // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
   // 2.5: held, with what nobody sees counting less, so that a lock behind an ear does not hold all of the hair. 3: with all of that skin. 4: held by a band that goes round it, with that band; 5: with both.
@@ -892,7 +895,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     const seen = byHand === 2 ? (shows[i] ??= shownFrom(line.mesh, pull.sight)) : null;
     const kept = (cut: PullCut): PullCut['parts'] | null => {
       const closed = closedParts(whole, cut.parts), crumb = closed && cutCrumbs(closed, byHand === 2 ? { ...crumbs, chosenShare: splitterDefaults.byHand.splinterShare } : crumbs), parts = closed && closed.filter((_, k) => !crumb![k]);
-      return parts && seen && lostSkin(line.mesh, parts, seen) > splitterDefaults.byHand.mostLostMm2 ? null : parts;
+      return parts && seen && lostSkin(line.mesh, parts, seen) > mostLost() ? null : parts;
     };
     let parts: PullCut['parts'] | null = null;
     try {
@@ -911,6 +914,12 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     if (tiny && !waits) throw new Error(STAYS);
   } else if ((waits || held || tiny) && mayWait) throw new Error(waits ? WAITS : HELD);
   return null;
+}
+/** The longest side of the box round all points, mm. */
+function longestSide(p: Float32Array): number {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i]! < lo[k]!) lo[k] = p[i]!; if (p[i]! > hi[k]!) hi[k] = p[i]!; }
+  return Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
 }
 /**
  * What was chosen and lies on another part after all, where that is enough to be seen. The parts say of each triangle which one of the
