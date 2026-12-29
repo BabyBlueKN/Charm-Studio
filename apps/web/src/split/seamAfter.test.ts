@@ -142,3 +142,42 @@ it('a large piece that comes loose when the seam of a cut by hand is moved has a
   expect(new Set(s().now.parts.map((p) => p.number)).size).toBe(3);
   expect(made.said.some((t) => t.includes('it is named “Loose piece”'))).toBe(true);
 }, 300_000);
+
+it('a crumb that the cut took off as well is joined again with both parts, but not one that was named', async () => {
+  const real = await openBall(), part = keys()[0]!, whole = s().now.parts[0]!.volumeMm3, asked: unknown[][] = [];
+  made.wrap.rejoin = (rejoin, a) => { asked.push(a[2] as unknown[]); return rejoin(...a); };
+  // A plane that takes the tip off one knob and hardly touches a second one.
+  type Places = { id: number; areaMm2: number }[];
+  let best: { plane: { normal: Vec3; point: Vec3 }; places: Places } | null = null;
+  const least = (l: Places): number => Math.min(...l.map((q) => q.areaMm2));
+  for (let turn = 0; turn < 360; turn += 5) for (let tilt = -60; tilt <= 60; tilt += 5) {
+    const [a, b] = [turn, tilt].map((v) => (v * Math.PI) / 180) as [number, number], normal = [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)] as Vec3, plane = { normal, point: [31 * normal[0], 31 * normal[1], 31 * normal[2] + 30] as Vec3 };
+    const places = (await real.places!(part, plane)) as Places;
+    if (places.length === 2 && Math.max(...places.map((q) => q.areaMm2)) > 60 && (!best || least(places) < least(best.places))) best = { plane, places };
+  }
+  useModel.setState({ selected: part, plane: best!.plane, places: best!.places as never, kept: [] });
+  await cutModel();
+  const sizes = [...s().now.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3), small = sizes[2]!;
+  expect(sizes).toHaveLength(3);
+  expect(small.volumeMm3).toBeLessThan(splitterDefaults.strayPiece.leastMm3);
+  const move = async (): Promise<void> => {
+    await openSeam((await allSeamJoints()).find((j) => !j.hand!.two.includes(small.key))!);
+    await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
+    const d = s().dots!, n = best!.plane.normal, p = d.points[1]!, mid = d.points.reduce((a, q) => a.map((v, k) => v + q[k]! / d.points.length) as Vec3, [0, 0, 0] as Vec3), out = p.map((v, k) => v - mid[k]!), long = Math.hypot(...out), way = out.map((v) => -v / long) as Vec3;
+    dragDot(1, d.part!, p.map((v, k) => v - 100 * way[k]! - 1.5 * n[k]!) as Vec3, way, true, true);
+    await dotsDone();
+    await cutSeam();
+    expect(s()).toMatchObject({ problem: null, busy: null, plan: null });
+  };
+  await move();
+  // Nothing is held back from the joining, and nothing of the figure is lost: the two sides lie against each other.
+  expect(asked).toEqual([[]]);
+  expect(s().now.parts.reduce((n, p) => n + p.volumeMm3, 0) / whole).toBeCloseTo(1, 6);
+  undoModel();
+  await vi.waitFor(() => expect(keys()).toContain(small.key));
+  useModel.setState({ names: { [small.key]: 'Button' } });
+  await move();
+  expect(asked[1]).toHaveLength(1);
+  expect(named('Button')).toBe(small.key);
+  expect(s().now.parts.find((p) => p.key === small.key)!.volumeMm3).toBe(small.volumeMm3);
+}, 300_000);
