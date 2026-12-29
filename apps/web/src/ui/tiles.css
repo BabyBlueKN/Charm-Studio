@@ -99,3 +99,5 @@
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny { width: 26px; height: 26px; }
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
+/* The word about the quick preview keeps to the room between the tools and the view cube, which the tiles made narrower. */
+@media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, calc(100% - 252px)); } }

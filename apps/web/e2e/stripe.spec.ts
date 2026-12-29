@@ -6,7 +6,7 @@ import { bare } from './bare';
 import { side } from './side';
 import { toSplit } from './places';
 
-test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1100, height: 640 } }); // 1024 for the view and the panel, and the column of tiles
 test.setTimeout(150_000);
 const shot = async (page: Page, name: string): Promise<void> => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/stripe-${name}.png` }); };
 const STRIPES = 12;

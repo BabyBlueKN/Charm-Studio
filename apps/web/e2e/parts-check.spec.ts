@@ -133,7 +133,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await page.waitForTimeout(700);
       await show.click();
       await page.getByTestId('model-part').filter({ hasNotText: await part(i) }).click(); // the other part, then none
-      await page.mouse.click(b.x + 150, b.y + 20); // beside the tools
+      await page.mouse.click(b.x + 114, b.y + 4); // beside the tools, over the part
       await expect(chosen).toHaveCount(0);
       await page.getByTestId('before-print-go').click();
       await expect(show).toHaveAttribute('aria-pressed', 'false');

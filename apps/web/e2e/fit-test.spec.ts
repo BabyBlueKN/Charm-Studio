@@ -201,7 +201,7 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
   await expect(id(page, 'fit-save')).toBeEnabled();
   // The test there is, is for another filament: not offered, and the gap is the usual one.
   await page.keyboard.press('Escape');
-  await toSplit(page);
+  await id(page, 'tab-editor').click();
   await expect(id(page, 'gap-which')).toContainText('There is a test for PLA Tough+ on A1');
   await expect(id(page, 'gap-test')).toHaveCount(0);
   await expect(id(page, 'fit-mine')).toHaveCount(0);
