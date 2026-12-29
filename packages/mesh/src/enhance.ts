@@ -16,7 +16,8 @@
 import { roundingOf } from './bodies';
 import { crossings } from './crossings';
 import type { Local } from './cut';
-import { TriTree } from './tree';
+import { neighboursOf } from './regions';
+import { toTriangle, TriTree } from './tree';
 
 export interface EnhanceSizes {
   /** An edge between faces that meet at more than this stays sharp, degrees. */
@@ -74,13 +75,15 @@ const MOVE = 0.35;
 const LESS = [0.5, 0];
 const MOST_CROSSINGS = 100000;
 
-export function enhance(mesh: Local, sizes: EnhanceSizes): Enhanced {
+/** `known`: its creases, when they were found already. `stay`: triangles that stay exactly as they are, with their edges, as those made by a cut do. */
+export function enhance(whole: Local, sizes: EnhanceSizes, { known: found, stay }: { known?: Creases; stay?: Uint8Array | null } = {}): Enhanced {
+  const mesh = stay ? { ...whole, source: whole.source.map((s, t) => (stay[t] ? -1 : s)) } : whole;
   const before = mesh.source.length, n = mesh.positions.length / 3, x = mesh.indices;
   const asked = sizes.levels === undefined ? 0 : Math.max(1, Math.round(sizes.levels));
   const refused = (reason: 'budget' | 'unsafe', levels: number): Enhanced => ({ mesh: null, before, after: before * 4 ** levels, levels: 0, offMm: 0, reason });
   // Refused at once when even one step is too many: the creases of a large part take a while to find.
   if (before * 4 ** (asked || 1) > sizes.maxTriangles) return refused('budget', asked || 1);
-  const first = creases(mesh, sizes.creaseDeg);
+  const first = found ?? creases(whole, sizes.creaseDeg);
   let levels = asked;
   if (!levels) {
     levels = Math.min(Math.max(1, Math.ceil(Math.log2(Math.max(first.usualDeg, 1e-9) / sizes.smoothDeg))), sizes.maxLevels);
@@ -121,7 +124,7 @@ export function enhance(mesh: Local, sizes: EnhanceSizes): Enhanced {
       if (!bad) {
         let off = 0;
         for (let i = 0; i < n; i++) off = Math.max(off, Math.hypot(fine[3 * i]! - model[3 * i]!, fine[3 * i + 1]! - model[3 * i + 1]!, fine[3 * i + 2]! - model[3 * i + 2]!));
-        return { mesh: { positions: fine, indices: end.indices, source: end.source }, before, after: end.source.length, levels: l, offMm: off };
+        return { mesh: { positions: fine, indices: end.indices, source: stay ? end.source.map((_, t) => whole.source[t >> (2 * l)]!) : end.source }, before, after: end.source.length, levels: l, offMm: off };
       }
       if (round === LESS.length) break;
       for (let t = 0; t < before; t++) if (bad[t]) for (let k = 0; k < 3; k++) gain[x[3 * t + k]!] = Math.min(gain[x[3 * t + k]!]!, LESS[round]!);
@@ -263,11 +266,66 @@ function crossed({ positions, indices: x }: Local, tiny: number): Uint8Array | n
 
 const keyOf = (a: number, b: number, n: number): number => (a < b ? a * n + b : b * n + a);
 
+/**
+ * How far the finer surface of `enhance` lies from the model at most, mm: each piece from the triangle it was made of. A piece is flat, so none
+ * of it lies further from that triangle than its corners do.
+ */
+export function roundedMm({ positions: p, indices: x }: Local, { positions: q, indices: y }: Local): number {
+  const pieces = y.length / x.length;
+  let most = 0;
+  for (let i = 0; i < y.length; i++) {
+    const t = 3 * Math.floor(i / 3 / pieces), v = 3 * y[i]!;
+    most = Math.max(most, toTriangle(p, 3 * x[t]!, 3 * x[t + 1]!, 3 * x[t + 2]!, q[v]!, q[v + 1]!, q[v + 2]!));
+  }
+  return Math.sqrt(most);
+}
+
+/** Triangles nearer to one plane than this lie in one face, degrees; its outline turns where it turns by more than the other. */
+const ONE_FACE_DEG = 0.1, TURNS_DEG = 5;
+/**
+ * The triangles of flat faces that are flat on purpose: faces with `corners` corners or more. What stands for a round surface is made of
+ * triangles and of faces with four corners, however these are divided. Null when there is none.
+ */
+export function flatFaces({ positions: p, indices: x }: Local, corners: number): Uint8Array | null {
+  const T = x.length / 3, near = neighboursOf(x, p.length / 3), normal = new Float64Array(3 * T), face = new Int32Array(T).fill(-1), out = new Uint8Array(T), one = Math.cos((ONE_FACE_DEG * Math.PI) / 180), straight = Math.cos((TURNS_DEG * Math.PI) / 180);
+  for (let t = 0; t < T; t++) {
+    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
+    const mx = uy * vz - uz * vy, my = uz * vx - ux * vz, mz = ux * vy - uy * vx, l = Math.hypot(mx, my, mz) || 1;
+    normal.set([mx / l, my / l, mz / l], 3 * t);
+  }
+  let any = false;
+  for (let s = 0; s < T; s++) {
+    if (face[s]! >= 0) continue;
+    const all = [s], ways = new Map<number, number[]>();
+    face[s] = s;
+    for (let i = 0; i < all.length; i++) for (let k = 0; k < 3; k++) {
+      const t = all[i]!, o = near[3 * t + k]!;
+      if (o >= 0 && face[o] === s) continue;
+      if (o >= 0 && face[o]! < 0 && normal[3 * s]! * normal[3 * o]! + normal[3 * s + 1]! * normal[3 * o + 1]! + normal[3 * s + 2]! * normal[3 * o + 2]! >= one) { face[o] = s; all.push(o); continue; }
+      // A side of the outline: which way it leaves its first point and comes to its second.
+      for (const v of [x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!]) { const l = ways.get(v); if (l) l.push(3 * t + k); else ways.set(v, [3 * t + k]); }
+    }
+    if (all.length < corners - 2) continue;
+    const way = (h: number): number[] => { const a = 3 * x[h]!, b = 3 * x[h % 3 === 2 ? h - 2 : h + 1]!, d = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], l = Math.hypot(...d) || 1; return d.map((v) => v / l); };
+    let turns = 0;
+    for (const sides of ways.values()) {
+      if (sides.length !== 2) { turns++; continue; }
+      const [a, b] = [way(sides[0]!), way(sides[1]!)];
+      if (a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]! < straight) turns++;
+    }
+    if (turns < corners) continue;
+    for (const t of all) out[t] = 1;
+    any = true;
+  }
+  return any ? out : null;
+}
+
 /** The angle that nine in ten edges of a model are flatter than, its sharp ones aside, degrees: over `smoothDeg` its facets show. */
 export const facetDeg = (mesh: Local, creaseDeg: number): number => creases(mesh, creaseDeg).usualDeg;
 
+export interface Creases { sharp: Uint32Array; corner: Uint8Array; usualDeg: number }
 /** The sharp edges and corners of a model as it comes, and the angle that nine in ten of its other edges are flatter than. */
-function creases({ positions: p, indices: x, source }: Local, creaseDeg: number): { sharp: Uint32Array; corner: Uint8Array; usualDeg: number } {
+export function creases({ positions: p, indices: x, source }: Local, creaseDeg: number): Creases {
   const n = p.length / 3, T = source.length, normal = new Float64Array(3 * T);
   for (let t = 0; t < T; t++) {
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;

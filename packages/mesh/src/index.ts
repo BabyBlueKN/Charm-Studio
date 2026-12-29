@@ -77,7 +77,7 @@ export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, typ
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';
-export { enhance, facetDeg, type Enhanced, type EnhanceSizes } from './enhance';
+export { enhance, facetDeg, flatFaces, roundedMm, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { marginColoured, wholeMark, type WholeMark, type WholeMarkSizes } from './wholeMark';
@@ -92,7 +92,7 @@ export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPic
 export { mend, type Mended, type MendSizes } from './mend';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
-export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';
+export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type RoundLimit } from './ready';
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';

@@ -39,6 +39,12 @@ describe('the words', () => {
     expect(doneLines({ simplify }, 470)[0]).toBe('Kept light: 480 triangles, nothing moved more than 0.02 mm');
     expect(doneLines({ simplify: { ...simplify, after: 700 } })[0]).toContain('30 % fewer triangles');
   });
+  it('tell how far rounding moved the surface, and what stayed flat', () => {
+    expect(doneLines({ smooth: { places: 0, levels: 1, round: { movedMm: 0.377, fromMm3: 516970, toMm3: 521900 } } })).toEqual(['Flat facets made round: nothing moved more than 0.38 mm, volume 517.0 to 521.9 cm³']);
+    expect(doneLines({ smooth: { places: 0, levels: 1, round: { movedMm: 0.012, fromMm3: 1001, toMm3: 1004 } } })[0]).toContain('volume 1.001 to 1.004 cm³');
+    expect(doneLines({ coarse: { movedMm: 2.077 } })).toEqual(['Flat faces left flat: rounded, they would move by up to 2.1 mm. Enhance can still do it']);
+    expect(buttonState('smooth', look({ coarse: { movedMm: 2 } }), [])).toEqual({ text: 'Flat faces stay flat', todo: false });
+  });
   it('say what was not needed, and what could not be done', () => {
     expect(readyReport([])).toBeNull();
     expect(readyReport([step({ simplify, left: ['smooth'] }, { jobs: ['smooth', 'simplify'] })])).toEqual({ done: ['Half as many triangles, nothing moved more than 0.02 mm'], not: 'Not needed: repairs, loose bits and colours.', left: 'Left as it was, as it could not be changed without harm: smoothing.' });

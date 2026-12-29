@@ -7,7 +7,7 @@ import type { CutStep, ReadyStep } from './recipe';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(): ReadySizes {
   const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
@@ -33,8 +33,10 @@ export const readyToDo = (look: Found, cuts: readonly CutStep[]): ReadyJob[] => 
 
 const percent = (from: number, to: number): number => Math.round(100 * (1 - to / from));
 const moved = (mm: number): string => `nothing moved more than ${Math.max(0.01, Math.ceil(mm * 100 - 1e-6) / 100)} mm`;
+/** Before and after, in cm3 with as many digits as it takes to tell the two apart. */
+const volumes = (from: number, to: number): string => { const say = (d: number): string[] => [from, to].map((v) => (v / 1000).toFixed(d)), d = [1, 2, 3].find((n) => say(n)[0] !== say(n)[1]) ?? 3; return `${say(d)[0]} to ${say(d)[1]} cm³`; };
 /** What one step did, a line for each thing. `from`: the triangles before all of it. */
-export function doneLines({ repair, through, loose, smooth, colours, simplify }: ReadyDone, from?: number): string[] {
+export function doneLines({ repair, through, loose, smooth, coarse, colours, simplify }: ReadyDone, from?: number): string[] {
   const out: string[] = [];
   if (repair) {
     if (repair.holes) out.push(`Filled ${count(repair.holes, 'hole')}`);
@@ -54,8 +56,9 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
   if (smooth) {
     if (smooth.places) out.push(`${count(smooth.places, 'rough place')} made smooth`);
     if (smooth.stayed) out.push(`${count(smooth.stayed, 'rough place')} left as ${smooth.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there`);
-    if (smooth.levels) out.push('Flat facets made round');
+    if (smooth.levels) out.push(`Flat facets made round${smooth.round ? `: ${moved(smooth.round.movedMm)}, volume ${volumes(smooth.round.fromMm3, smooth.round.toMm3)}` : ''}`);
   }
+  if (coarse) out.push(`Flat faces left flat: rounded, they would move by up to ${coarse.movedMm.toFixed(1)} mm. Enhance can still do it`);
   if (colours) {
     if (colours.lines) out.push(`${count(colours.lines, 'colour line')} made even`);
     if (colours.grooves) out.push(`Colours brought into the groove beside them in ${count(colours.grooves, 'place')}`);
@@ -100,7 +103,7 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
       return { text: holes ? count(holes, 'hole') : joined ? 'Pieces run into each other' : 'Broken surface', todo: true };
     }
     if (look.through) return { text: look.through.places ? `Goes through itself in ${count(look.through.places, 'place')}` : 'Pieces run into each other', todo: true };
-    if (!look.smooth) return none;
+    if (!look.smooth) return look.coarse && !was ? { text: 'Flat faces stay flat', todo: false } : none;
     return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
   }
   if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : count(look.colours.specks, 'speck')) : none;
