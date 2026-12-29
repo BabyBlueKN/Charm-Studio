@@ -25,6 +25,23 @@ beforeAll(async () => {
 const skin = ({ mesh }: Doll, on: ArrayLike<number>, may: (t: number) => boolean = () => true): number => { let a = 0; for (let t = 0; t < on.length; t++) if (on[t] && may(t)) a += triangleArea(mesh.positions, mesh.indices, t); return a; };
 const had = (items: readonly ShapeItem[], keep: readonly number[] = [], off: readonly number[] = []): HadPart[] => items.map((i, k) => ({ object: i.object, keep: keep.includes(k) || off.includes(k), off: off.includes(k) }));
 
+it('a small open mouth is a part with all its colour, and nothing else of the plan changes; a closed smile stays on the face', async () => {
+  const engine = await loadEngine(), { smallMouth } = D.shapeParts, at = (doll: Doll, sizes: ShapePlanSizes = D.shapeParts) => { const { figure } = planOf(doll, sizes), id = figure.pieces.findIndex((q) => q.name === 'Mouth'), roots = rootsAt(figure, figure.natural); return { figure, id, apart: id >= 0 && figure.pieces[id]!.mm2 > 0 && roots[id] === id }; };
+  const doll = makeDoll(engine, 'tall', { edgeMm: 0.9 }), open = at(doll), before = at(doll, { ...D.shapeParts, smallMouth: { ...smallMouth, openMm: 99 } });
+  expect(open.apart).toBe(true);
+  expect(open.figure.pieces[open.id]!.mm2).toBeLessThan(D.manyColours.leastMm2);
+  expect(before.apart).toBe(false);
+  expect(open.figure.natural).toBe(before.figure.natural + 1);
+  // Only face and mouth have another line between them.
+  const face = open.figure.pieces.findIndex((q) => q.name === 'Face'), both = [face, open.id];
+  expect(open.figure.of.every((v, t) => v === before.figure.of[t] || (both.includes(v) && both.includes(before.figure.of[t]!)))).toBe(true);
+  // None of the colour of the mouth is left on the face.
+  const red = (t: number): boolean => DOLL_PARTS[doll.truth[t]!] === 'face' && doll.rgb[3 * t + 1]! < 0.5 * doll.rgb[3 * t]! && doll.rgb[3 * t + 2]! > doll.rgb[3 * t + 1]!, all = doll.truth.map((_, t) => Number(red(t))), on = open.figure.of.map((v) => Number(v === open.id));
+  expect(skin(doll, on, red) / skin(doll, all)).toBeGreaterThan(0.95);
+  expect(skin(doll, before.figure.of.map((v) => Number(v === before.id)), red) / skin(doll, all)).toBeLessThan(0.9);
+  expect(at(makeDoll(engine, 'tall', { edgeMm: 0.9, mouthMm: 0.5 })).apart).toBe(false);
+}, 240_000);
+
 it('neck and shoulders stay on the face, with no seam under the chin, and are a part when more are asked for', async () => {
   // The neck of this doll is worth 0.23: with a part from 0.2 on it would be one, if the rule were not there.
   const doll = makeDoll(await loadEngine(), 'tall', { edgeMm: 1.3, shoulders: true }), { skin } = D.shapeParts;
