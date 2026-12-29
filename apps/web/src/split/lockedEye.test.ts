@@ -15,7 +15,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { chooseJoints, cutWith, jointKey, lockPart, modelLibrary, openKeptModel, quiet, setAllJoints, setPegs, undoModel, unlockParts, useModel } = await import('./model');
+const { chooseJoints, cutWith, deletePart, jointKey, lockPart, modelLibrary, openKeptModel, quiet, setAllJoints, setPegs, undoModel, unlockParts, useModel } = await import('./model');
 
 const s = useModel.getState;
 let data: ArrayBuffer, object: string;
@@ -87,6 +87,18 @@ it('a cut through the eye of a locked head is refused', async () => {
   expect(s().problem).toMatch(/goes through a connector of/);
   expect(s().now.parts).toHaveLength(2);
   expect(await printed(head)).toBe(socket);
+}, 180_000);
+it('an eye that is a ball cannot be deleted while its head is locked', async () => {
+  await lockPart(head, true);
+  await deletePart(eye, 'Eye');
+  await quiet();
+  expect(s().problem).toMatch(/locked, and a ball in it belongs to this part/);
+  expect(s().now.parts).toHaveLength(2);
+  expect(await printed(head)).toBe(socket);
+  unlockParts([head]);
+  await deletePart(eye, 'Eye');
+  await quiet();
+  expect(s().now.parts).toHaveLength(1);
 }, 180_000);
 it('locked as it was cut, it stays that way: Undo of the ball first', async () => {
   undoModel();
