@@ -16,6 +16,7 @@ import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { PrintTab } from './print/PrintTab';
 import { InventoryTab } from './inventory/InventoryTab';
+import { PrintersTab } from './printers/PrintersTab';
 import { TileRail } from './ui/TileRail';
 import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
@@ -83,7 +84,7 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
-  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', beside = print || inventory;
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', printers = tab === 'printers', beside = print || inventory || printers;
   const flowPref = useWorkspace((s) => s.stepsOpen);
   const flowOpen = opened !== 'draw' && (cookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
@@ -170,6 +171,7 @@ export function App() {
       {model && <ModelSplit />}
       {print && <PrintTab inert={page} />}
       {inventory && <InventoryTab inert={page} />}
+      {printers && <PrintersTab inert={page} />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles || beside} />

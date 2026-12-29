@@ -4,7 +4,7 @@
  */
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import type { Phase, PrinterNow } from './status';
+import type { Heat, Phase, PrinterNow } from './status';
 
 export const PRINTERS_AT = '/__charm_printers';
 /** `off`: does not answer. `code`: its access code is wrong. `other`, `changed`: another printer, or another certificate than the first time. `unsaved`: its certificate cannot be kept on the computer. */
@@ -13,7 +13,7 @@ export interface Printer extends Partial<PrinterNow> { id: string; name: string;
 
 /** Of each model of which there are several: the number of the one that was chosen, or '' while none is. */
 type Which = Readonly<Record<string, string>>;
-const WHICH = 'charm-studio:which-printer';
+const WHICH = 'charm-studio:which-printer', ADDED = 'charm-studio:printers-added';
 /** Kept in this browser, so that it is known also while the computer at home does not answer. Numbers only, no names. */
 export function readWhich(raw: string | null): Which {
   try {
@@ -21,9 +21,14 @@ export function readWhich(raw: string | null): Which {
     return typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).slice(0, 20).filter(([, v]) => typeof v === 'string' && /^(p[0-9a-f]{1,12})?$/.test(v)) as [string, string][]) : {};
   } catch { return {}; }
 }
-const stored = (): string | null => { try { return localStorage.getItem(WHICH); } catch { return null; } };
-/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. */
-export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean; which: Which }>(() => ({ there: null, list: [], lost: false, which: readWhich(stored()) }));
+const stored = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. `added`: there were printers the last time it was known, so that the tab is there at once. */
+export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean; which: Which; added: boolean }>(() => ({ there: null, list: [], lost: false, which: readWhich(stored(WHICH)), added: stored(ADDED) === 'yes' }));
+function keepAdded(added: boolean): void {
+  if (added === usePrinters.getState().added) return;
+  usePrinters.setState({ added });
+  try { if (added) localStorage.setItem(ADDED, 'yes'); else localStorage.removeItem(ADDED); } catch { /* This visit only. */ }
+}
 function keepWhich(which: Which): void {
   const now = JSON.stringify(which);
   if (now === JSON.stringify(usePrinters.getState().which)) return;
@@ -44,21 +49,36 @@ type Fetch = typeof fetch;
 export function refused(): void {
   stopAsking();
   keepWhich({});
+  keepAdded(false);
   usePrinters.setState({ there: false, list: [], lost: false });
 }
 let asking: AbortController | null = null;
 /** An answer that is still on its way is not wanted any more: it would bring back what was cleared, or something older. */
 export const stopAsking = (): void => { asking?.abort(); asking = null; };
+/** Whether the server has printers for this person. The printers themselves are not asked. */
+async function askThere(get: Fetch, signal: AbortSignal): Promise<void> {
+  const r = await get('/__charm_status', { redirect: 'error', cache: 'no-store', signal });
+  // Where there were printers this is no answer, and it is tried again.
+  if (!r.ok && usePrinters.getState().added) throw new Error();
+  const there = r.ok && ((await r.json()) as { printers?: unknown } | null)?.printers === true;
+  if (signal.aborted) return;
+  usePrinters.setState({ there });
+  if (r.ok) keepAdded(there);
+  if (r.ok && !there) keepWhich({});
+}
+/** Once when the app is opened, for its tab. Without an answer it stays as it was the last time. */
+export async function lookForPrinters(get: Fetch = fetch): Promise<void> {
+  if (lookers || usePrinters.getState().there !== null) return;
+  const { signal } = asking ??= new AbortController();
+  await askThere(get, signal).catch(() => undefined);
+}
 export async function askPrinters(get: Fetch = fetch): Promise<void> {
   stopAsking();
   const { signal } = asking = new AbortController();
   try {
     if (usePrinters.getState().there === null) {
-      const r = await get('/__charm_status', { redirect: 'error', cache: 'no-store', signal });
-      const there = r.ok && ((await r.json()) as { printers?: unknown } | null)?.printers === true;
+      await askThere(get, signal);
       if (signal.aborted) return;
-      usePrinters.setState({ there });
-      if (r.ok && !there) keepWhich({});
     }
     if (!usePrinters.getState().there) return;
     const r = await get(PRINTERS_AT, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' }, signal });
@@ -68,11 +88,13 @@ export async function askPrinters(get: Fetch = fetch): Promise<void> {
     const list = ((await r.json()) as { printers: Printer[] }).printers;
     if (signal.aborted) return;
     usePrinters.setState({ list, lost: false });
+    keepAdded(true);
     keepWhich(whichOf(list, usePrinters.getState().which));
   } catch {
     if (signal.aborted) return;
     // What was said before may be old: it is not shown as if it were so now.
-    usePrinters.setState((s) => ({ there: s.there ?? false, lost: s.there === true, list: s.list.map(({ id, name, model }) => ({ id, name, model, link: 'connecting' })) }));
+    // Where there were printers it is tried again.
+    usePrinters.setState((s) => ({ there: s.there ?? s.added, lost: s.there ?? s.added, list: s.list.map(({ id, name, model }) => ({ id, name, model, link: 'connecting' })) }));
   }
 }
 
@@ -112,13 +134,37 @@ export function useLivePrinters(): { list: readonly Printer[]; lost: boolean } {
 /** "1 h 20 min". */
 export const minutesWords = (min: number): string => { const m = Math.max(0, Math.round(min)), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
 const PHASE: Readonly<Record<Phase, string>> = { idle: 'Ready', preparing: 'Getting ready', printing: 'Printing', paused: 'Paused', finished: 'Finished', failed: 'Stopped' };
-/** How it is, in a few words: "Printing 43 %, 1 h 20 min left". */
-export function stateWords({ link, status }: Pick<Printer, 'link' | 'status'>): string {
+type State = Pick<Printer, 'link' | 'status'>;
+/** How it is, in one word or two: "Printing". */
+export function stateOnly({ link, status }: State): string {
   if (link !== 'on' || !status) return { connecting: 'Connecting…', on: 'Connected', off: 'Not reachable', code: 'Wrong access code', other: 'Another printer', changed: 'Not recognized', unsaved: 'Certificate not saved' }[link];
-  if (!status.phase) return 'Connected';
+  return status.phase ? PHASE[status.phase] : 'Connected';
+}
+/** With how far it is: "Printing 43 %, 1 h 20 min left". */
+export function stateWords(p: State): string {
+  const { link, status } = p;
+  if (link !== 'on' || !status?.phase) return stateOnly(p);
   const busy = status.phase === 'printing' || status.phase === 'paused';
   return [`${PHASE[status.phase]}${busy && status.percent !== null ? ` ${status.percent} %` : ''}`, busy && !!status.minutesLeft && `${minutesWords(status.minutesLeft)} left`].filter(Boolean).join(', ');
 }
+/** For the short line: "printing, 43 %". A problem comes before everything. */
+export function inShort(p: State): string {
+  const s = p.link === 'on' ? p.status : undefined, words = s?.fault ? 'Problem' : stateOnly(p);
+  return `${words[0]!.toLowerCase()}${words.slice(1)}${s && s.percent !== null ? `, ${s.percent} %` : ''}`;
+}
+/** For the dot beside it: at work, waiting for somebody, or not to be heard. */
+export type Mood = 'wait' | 'bad' | 'look' | 'busy' | 'good';
+export const moodOf = ({ link, status }: State): Mood => (link === 'connecting' ? 'wait' : link !== 'on' ? 'bad' : status?.fault || status?.phase === 'paused' || status?.phase === 'failed' ? 'look' : status?.phase === 'printing' || status?.phase === 'preparing' ? 'busy' : 'good');
+const TELLS: readonly Mood[] = ['look', 'busy', 'good', 'wait', 'bad'];
+/** Of several the one that waits for somebody, then one that prints. One that is switched off has least to tell. */
+export const mostToTell = (list: readonly Printer[]): Printer | undefined => TELLS.flatMap((m) => list.filter((p) => moodOf(p) === m))[0];
+/** A1 and P1 have no thermometer in their chamber, though some of them name a number. */
+export function tempsOf({ temps, model }: Pick<Printer, 'temps' | 'model'>): (Heat & { name: string })[] {
+  const n = temps?.nozzles ?? [], two = n.length > 1;
+  return [...n.map((h, k) => ({ name: two ? (k ? 'Right nozzle' : 'Left nozzle') : 'Nozzle', ...h })), ...(temps?.bed ? [{ name: 'Plate', ...temps.bed }] : []), ...(temps?.chamber && !/^(A1|P1)/i.test(modelOf(model)) ? [{ name: 'Chamber', ...temps.chamber }] : [])];
+}
+/** "198 °C, heating to 220 °C". */
+export const heatWords = ({ now, to }: Heat): string => `${now} °C${to !== null && to - now > 3 ? `, heating to ${to} °C` : ''}`;
 /** What to do about it, where something is wrong. */
 export const LINK_HELP: Readonly<Partial<Record<LinkState, string>>> = {
   off: 'Is it switched on, and in the same home network as the computer with Charm Studio?',
