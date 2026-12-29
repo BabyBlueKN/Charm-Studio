@@ -22,7 +22,7 @@ export interface PlateEstimate {
   /** What all changes take together: cutting, loading and flushing, and what is laid on the prime tower after them. */
   changeSeconds: number;
 }
-export interface EstimateFilament { hex: string; gramsPerCm3: number; /** The most it can flow, mm³/s. */ flow: number; /** A layer that takes less is slowed down, s. */ coolSeconds: number; /** Goes onto the prime tower after a change, mm³. */ primeMm3: number }
+export interface EstimateFilament { hex: string; gramsPerCm3: number; /** The most it can flow, mm³/s. */ flow: number; /** The same with the second nozzle, where that is another: a quarter with 0.2 mm on an X2D. */ secondFlow?: number; /** A layer that takes less is slowed down, s. */ coolSeconds: number; /** Goes onto the prime tower after a change, mm³. */ primeMm3: number }
 export interface EstimateInput {
   objects: readonly ObjectInput[];
   plates: readonly PlateInput[];
@@ -82,6 +82,7 @@ function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: num
   }
 }
 
+const flowOf = (f: EstimateFilament | undefined, nozzle: number): number => (nozzle ? f?.secondFlow : undefined) ?? f?.flow ?? 12;
 /** What a line `w` wide fills of its width in a layer `h` high: its sides are round, as the slicer has it. */
 const filled = (w: number, h: number): number => w - h * (1 - Math.PI / 4);
 /** The edges between faces of two filaments, as places of their ends in the positions. Such an edge crosses a layer where its outline goes over from one colour to the other. */
@@ -221,9 +222,9 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       if (inkAround[f]![k]! > E.leastMm || inkFlat[f]![k]! > E.leastMm2) uses[k]! |= 1 << f;
     }
     uses[k]! |= 1 << main;
-    const flow = filaments[main - 1]?.flow ?? 12, chord = Math.max(1, (Math.PI * inside) / P);
+    const chord = Math.max(1, (Math.PI * inside) / P);
     for (const side of two ? ([0, 1] as const) : ([0] as const)) {
-      const of = (key: string, or: number): number => layers[k]!.of(key, or, side === 1), accel = Math.min(machineAccel, of('default_acceleration', 6000));
+      const flow = flowOf(filaments[main - 1], side), of = (key: string, or: number): number => layers[k]!.of(key, or, side === 1), accel = Math.min(machineAccel, of('default_acceleration', 6000));
       let lost = 0;
       const lay = (mm2: number, w: number, speed: number, a: number, long: number): number => {
         if (mm2 <= 0) return 0;
@@ -409,7 +410,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         let took = over ? swap : 0;
         if (from) {
           // A fine nozzle lets far less through, so flushing takes most of the time there.
-          const flow = Math.min(E.flush.flow, E.flush.flowShare * (filaments[f - 1]?.flow ?? 12));
+          const flow = Math.min(E.flush.flow, E.flush.flowShare * flowOf(filaments[f - 1], nozzleOf[f] ?? 0));
           // Flushed though it was in there all the time: nothing is cut or loaded.
           took += inIt ? E.swapSeconds + mm3 / (E.flush.inItShare * flow) : load + E.changeSeconds[kind] + mm3 / flow;
           bin += gram(mm3, f);
@@ -453,7 +454,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         let more = 0;
         if (tower && several && k <= Math.max(last, 0)) {
           const primed = primes.reduce((sum, [, mm3]) => sum + mm3, 0), built = Math.max(primed, E.towerMm2[kind] * h);
-          more = built / Math.min(E.towerMm2S * h, E.towerFlowShare * (filaments[nozzles.now - 1]?.flow ?? 12));
+          more = built / Math.min(E.towerMm2S * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
           if (n) { more += E.towerSeconds * n; changing += more; }
           // Each filament primes for itself; what the tower needs beside that is laid by the last one.
           for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
