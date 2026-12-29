@@ -1201,9 +1201,9 @@ export const commands = {
   },
 
   setColor(store: DocumentStore, ids: readonly NodeId[], color: string): void {
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new Error('Colour must be #RRGGBB');
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new Error('Color must be #RRGGBB');
     assertEditable(store.project, ids);
-    store.transact('Colour', (d) => {
+    store.transact('Color', (d) => {
       for (const id of ids) {
         const n = d.nodes[id];
         if (n) n.color = color;
@@ -1421,7 +1421,7 @@ export const commands = {
     assertEditable(p, [id, ...all]);
     assertOutsidePieces(p, [id, ...gone]);
     const count = trianglesIn(made);
-    if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colours do not fit the new shape.');
+    if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colors do not fit the new shape.');
     store.transact(label, (d) => {
       // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
       const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;

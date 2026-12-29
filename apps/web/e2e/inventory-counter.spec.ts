@@ -17,7 +17,7 @@ test.afterEach(() => expect(errors, 'console errors').toEqual([]));
 const id = (page: Page, name: string) => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) { await settle(page); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
 /** A new cookie set is printed in PLA Tough+ White; Gray has plenty. */
-const list = (white: string) => `Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left\nBambu Lab,PLA Tough+,PLA,White,${white}\nBambu Lab,PLA Tough+,PLA,Gray,2,1000,1310\nBambu Lab,PLA Basic,PLA,Red,1,1000,40`;
+const list = (white: string) => `Brand,Product,Material,Color,Rolls,Grams per roll,Grams left\nBambu Lab,PLA Tough+,PLA,White,${white}\nBambu Lab,PLA Tough+,PLA,Gray,2,1000,1310\nBambu Lab,PLA Basic,PLA,Red,1,1000,40`;
 async function fill(page: Page, white: string, phone = false) {
   await page.goto('/');
   if (phone) { await id(page, 'phone-menu').tap(); await page.getByRole('menuitem', { name: /Inventory/ }).tap(); } else await id(page, 'tab-inventory').click();

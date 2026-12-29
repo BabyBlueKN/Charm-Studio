@@ -56,7 +56,7 @@ it('offers the four legs of a turtle, but not the top of its head, which is wide
   }
 });
 
-it.each([2, 3])('makes %i closed parts from coloured bands', async (count) => {
+it.each([2, 3])('makes %i closed parts from colored bands', async (count) => {
   const engine = await loadEngine(), mesh = connect(sphere(20, 36));
   const rgb = new Uint8Array(mesh.indices.length);
   mesh.source.forEach((_, t) => {
@@ -89,7 +89,7 @@ it('keeps a thin stripe with its surroundings even when it has a large area', ()
   expect(colourGroups(mesh, rgb, 6, 2, 0.4)).toHaveLength(1);
 });
 
-it('still makes the other colours when one cannot be cut out, and says which', async () => {
+it('still makes the other colors when one cannot be cut out, and says which', async () => {
   const engine = await loadEngine(), mesh = connect(sphere(20, 36));
   const top = Uint8Array.from(mesh.source, (_, t) => Number([0, 1, 2].reduce((v, k) => v + mesh.positions[3 * mesh.indices[3 * t + k]! + 2]! / 3, 0) > 10));
   // One triangle alone is nothing that can be cut out.
@@ -105,7 +105,7 @@ it('still makes the other colours when one cannot be cut out, and says which', a
   expect(() => cutColours(engine, mesh, [packChoice(mesh, speck)], undefined, [])).toThrow();
 });
 
-it('takes a small eye of several colours off whole, keeps a large one as one part of its colour, and lets a speck go with the colour around it', async () => {
+it('takes a small eye of several colors off whole, keeps a large one as one part of its color, and lets a speck go with the color around it', async () => {
   const mesh = connect(sphere(20, 96)), rgb = new Uint8Array(mesh.indices.length);
   const at = (t: number) => [0, 1, 2].map((k) => [0, 1, 2].reduce((v, c) => v + mesh.positions[3 * mesh.indices[3 * t + c]! + k]! / 3, 0));
   mesh.source.forEach((_, t) => {
@@ -136,7 +136,7 @@ it('takes a small eye of several colours off whole, keeps a large one as one par
   });
 });
 
-it('joins two small patches side by side once, rather than letting them swap colours', () => {
+it('joins two small patches side by side once, rather than letting them swap colors', () => {
   // A big blue ball, and apart from it a small ball painted half red, half green: both halves are too small to be parts.
   const big = sphere(20, 64), little = sphere(1.3, 32), n = big.positions.length / 3;
   const mesh = connect({ positions: Float32Array.from([...big.positions, ...Array.from(little.positions, (v, i) => (i % 3 === 0 ? v + 40 : v))]), indices: Uint32Array.from([...big.indices, ...Array.from(little.indices, (v) => v + n)]) });
@@ -166,7 +166,7 @@ function painted(n: number, paint: (x: number, y: number, z: number, t: number) 
 }
 const BLUE = [40, 90, 220], RED = [220, 40, 40], GREEN = [40, 200, 60];
 
-it('puts the colour that covers the most once the specks are gone first, as the rest', () => {
+it('puts the color that covers the most once the specks are gone first, as the rest', () => {
   // Red covers a little more than blue, but blue is full of green specks that go with it: then blue covers the most.
   const { mesh, rgb } = painted(96, (_x, _y, z, t) => (z > 0.4 ? RED : t % 7 === 0 ? GREEN : BLUE));
   const groups = colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 });
@@ -193,7 +193,7 @@ it('still finds an eye on a part that was cut, where faces of the cut touch its 
   mesh.source.forEach((s, t) => { const [x, y, z] = at(t); if (s >= 0 && y < 0 && eye(x, z) < 5.5) expect(inEye[t]).toBe(1); });
 });
 
-it('takes two eyes off together as one part, each with all its colours, apart from a large patch of the same white', () => {
+it('takes two eyes off together as one part, each with all its colors, apart from a large patch of the same white', () => {
   const eye = (x: number, z: number, cx: number) => Math.hypot(x - cx, z - 8);
   // Two eyes (white, black pupil) on the front, and a large white band on the back: the band is a part of its own, not with the eyes.
   const { mesh, rgb, at } = painted(160, (x, y, z) => {
@@ -211,7 +211,7 @@ it('takes two eyes off together as one part, each with all its colours, apart fr
   });
 });
 
-it('refuses colours that would be cut otherwise than shown, as one mostly on places repaired since the model was opened', () => {
+it('refuses colors that would be cut otherwise than shown, as one mostly on places repaired since the model was opened', () => {
   // Red on top covers the most, but it is all on repaired places that look like one triangle, and so does more of the green and blue:
   // read again, one of them would take the other. A small repaired place inside the blue is no matter.
   const { mesh, rgb } = painted(96, (x, _y, z) => (z > 4 ? RED : x > 0 ? GREEN : BLUE));
@@ -241,12 +241,12 @@ it('groups an eye the same whether the face of a cut across it is thin or wide',
   expect(seen[1]!.whole).toBe(1);
 });
 
-it('gives no colours for a part that is all faces of cuts', () => {
+it('gives no colors for a part that is all faces of cuts', () => {
   const { mesh, rgb } = painted(32, () => BLUE, () => true);
   expect(colourGroups(mesh, rgb, 6, 2, 0.4, { leastMm2: 25, widthMm: 2, clusterMm2: 400 })).toEqual([]);
 });
 
-it('leaves out a colour that reads back as nothing, so that every colour given can be saved and cut', () => {
+it('leaves out a color that reads back as nothing, so that every color given can be saved and cut', () => {
   // A tiny red spot at the top (the triangles around its point), on a place repaired since the model was opened, that looks like the
   // same triangle as a larger blue place, with only faces of cuts around it: small enough to pass the check, but nothing of it would be cut. Before, it came back with an empty choice that a
   // saved file could not hold.
@@ -269,7 +269,7 @@ it('leaves out a colour that reads back as nothing, so that every colour given c
 
 const SIZES = { leastMm2: 25, widthMm: 2, clusterMm2: 400 };
 
-it('refuses a colour that is only on repaired places, also when it is not the largest', () => {
+it('refuses a color that is only on repaired places, also when it is not the largest', () => {
   // Blue covers the most; the red cap is all on places repaired since the model was opened, and looks like the same triangle as a larger
   // place in the blue; green is as opened. Read again, the red would silently be part of the body. Before, red was left out ahead of the check, and blue and green came back as if all was well.
   const { mesh, rgb, at } = painted(96, (_x, _y, z) => (z > 10 ? RED : z < -10 ? GREEN : BLUE));
@@ -278,7 +278,7 @@ it('refuses a colour that is only on repaired places, also when it is not the la
   expect(() => colourGroups(cap, rgb, 6, 2, 0.4)).toThrow(/repaired or made smooth/);
 });
 
-it('refuses an eye of several colours on a model that is repaired all over, instead of a part with nothing to cut', () => {
+it('refuses an eye of several colors on a model that is repaired all over, instead of a part with nothing to cut', () => {
   const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
   const { mesh, rgb } = painted(96, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : BLUE));
   // As opened, the eye comes off whole.
@@ -289,7 +289,7 @@ it('refuses an eye of several colours on a model that is repaired all over, inst
   expect(() => colourGroups(all, rgb, 6, 2, 0.4, SIZES)).toThrow(/repaired or made smooth/);
 });
 
-it('never gives more parts than asked for, the small things of several colours counted', () => {
+it('never gives more parts than asked for, the small things of several colors counted', () => {
   const eye = (x: number, z: number) => Math.hypot(x - 8, z - 6);
   // Blue, with an eye (white, black pupil) on the front, a white band on the back and a black one below: three colours, four parts.
   const { mesh, rgb, at } = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 3 ? [10, 10, 10] : y < 0 && eye(x, z) < 6 ? [250, 250, 250] : y > 12 ? [250, 250, 250] : z < -14 ? [10, 10, 10] : BLUE));
@@ -322,7 +322,7 @@ it('never gives more parts than asked for, the small things of several colours c
   cut.mesh.source.forEach((_, t) => { const [x, y, z] = cut.at(t); if (y < 0 && eye(x, z) < 5.5) expect(kept[t]).toBe(1); });
 });
 
-it('keeps the body the largest when a colour goes with another to stay within the part limit, and says which went where', () => {
+it('keeps the body the largest when a color goes with another to stay within the part limit, and says which went where', () => {
   const eye = (x: number, z: number) => Math.hypot(x, z + 13), MAGENTA = [220, 40, 170], WHITE = [250, 250, 250], BLACK = [10, 10, 10];
   // Bands: blue below (the body, with an eye in it), red, a narrow magenta one, white, black on top. Five colours and the eye: six parts.
   const { mesh, rgb } = painted(128, (x, y, z) => (y < 0 && eye(x, z) < 2 ? BLACK : y < 0 && eye(x, z) < 4.5 ? WHITE : z < -6 ? BLUE : z < 6 ? RED : z < 9.5 ? MAGENTA : z < 14 ? WHITE : BLACK));

@@ -22,7 +22,7 @@ export function SupportContact({ rolls, value, inTurn, second, plain, used, disa
           'Both materials must be dry. Not yet proven by a print.',
         )} />
       {value && <p className="print-hint" data-testid="print-contact-note">{inTurn ? 'Not used while the parts print one after another: choose another order.' : !used ? 'Not used: no part gets support from Bambu Studio.'
-        : `${second ? 'The second nozzle prints it: nothing is flushed, only a prime tower is added.' : `Each change to it and back takes time and plastic. ${second === null ? (plain ? 'Best with two nozzles, as on an X2D.' : '') : 'Best with one colour on a plate: then the second nozzle prints it.'}`.trim()} The figures above leave it out; slice it to see how much. Not yet proven by a print.`}</p>}
+        : `${second ? 'The second nozzle prints it: nothing is flushed, only a prime tower is added.' : `Each change to it and back takes time and plastic. ${second === null ? (plain ? 'Best with two nozzles, as on an X2D.' : '') : 'Best with one color on a plate: then the second nozzle prints it.'}`.trim()} The figures above leave it out; slice it to see how much. Not yet proven by a print.`}</p>}
     </>
   );
 }

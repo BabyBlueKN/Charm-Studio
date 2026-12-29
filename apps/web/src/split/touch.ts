@@ -50,11 +50,11 @@ export const useTouch = create<TouchState>(() => CLOSED);
 const { getState: get, setState: set } = useTouch;
 
 export const WHY: Record<HealWhy, string> = {
-  large: 'This colour goes on over a larger area. Brush over just what is wrong.',
-  same: 'It has the colour around it already.',
+  large: 'This color goes on over a larger area. Brush over just what is wrong.',
+  same: 'It has the color around it already.',
   missed: 'That was beside the model.',
   kept: 'This place is protected.',
-  stuck: 'The colour could not be changed here. Try the brush, or a place beside it.',
+  stuck: 'The color could not be changed here. Try the brush, or a place beside it.',
 };
 
 /** Grows when the tool is opened or closed: answers from before are not taken. */
@@ -69,8 +69,8 @@ export function openTouch(): void {
   look();
   askModel((a) => a.touchColours(s.now.parts[0]!.key, touchSizes())).then((colours) => {
     if (mine !== turn) return;
-    if (colours) set({ colours }); else set({ problem: 'The colours of this model could not be read.' });
-  }, () => { if (mine === turn) set({ problem: 'The colours of this model could not be read.' }); });
+    if (colours) set({ colours }); else set({ problem: 'The colors of this model could not be read.' });
+  }, () => { if (mine === turn) set({ problem: 'The colors of this model could not be read.' }); });
 }
 export function closeTouch(): boolean {
   if (!get().open) return false;
@@ -148,7 +148,7 @@ function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<He
       await touchModel(made);
       if (mine === turn) set((t) => ({ done: t.done + 1, strays: t.strays && t.strays.filter((s) => s.at !== stray?.at), strayPart: useModel.getState().now.parts[0]!.key }));
     } catch (e) {
-      if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? (fill.turns === undefined ? 'It has this colour already.' : 'They have these colours already. Choose another second colour, or fill one stripe at a time.') : WHY[e.why] });
+      if (mine === turn && e instanceof NotTouched) set({ problem: fill && e.why === 'same' ? (fill.turns === undefined ? 'It has this color already.' : 'They have these colors already. Choose another second color, or fill one stripe at a time.') : WHY[e.why] });
     } finally {
       if (mine === turn) {
         const { waiting, leaving, problem } = get();

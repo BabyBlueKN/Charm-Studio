@@ -134,10 +134,10 @@ test('my filaments: what is missing is said and listed to buy, and choosing is u
     await expect(missing).toHaveCount(left - 1);
   }
   await expect(id(page, 'buy-list')).toHaveCount(0);
-  await expect(id(page, 'paint-same')).toContainText('2 colours print in');
+  await expect(id(page, 'paint-same')).toContainText('2 colors print in');
   await id(page, 'paint-match').uncheck();
   const unset = rows(page).filter({ hasText: 'Not chosen yet' });
-  await expect(unset.first()).toContainText('Choose a filament for Colour');
+  await expect(unset.first()).toContainText('Choose a filament for Color');
   await expect(id(page, 'buy-list')).toHaveCount(0);
   await shot(page, 'not-chosen');
   await fits(page);
@@ -146,7 +146,7 @@ test('my filaments: what is missing is said and listed to buy, and choosing is u
   await side(page, 'save', 'model-filaments');
   await id(page, 'project-printer').selectOption({ label: 'Bambu Lab A1' });
   await expect(id(page, 'project-save')).toBeDisabled();
-  await expect(id(page, 'project-said')).toContainText('Choose a filament first for Colour');
+  await expect(id(page, 'project-said')).toContainText('Choose a filament first for Color');
   await shot(page, 'not-saved');
   await id(page, 'tile-paint').click();
   // Every change is a step back.

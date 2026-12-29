@@ -126,7 +126,7 @@ export function smoothSpots(engine: Engine, part: Local, { spots, keepColours, s
     for (const t of triangles) if (mark[t] !== KEEP) mark[t] = FILL;
     return { centre, most: CORE * s.radiusMm };
   });
-  if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold or a protected place here. Choose a spot beside it, or turn off “Stop at folds and colours”.');
+  if (!mark.includes(FILL) && stay) throw new MeshError('bad-pick', 'There is only a fold or a protected place here. Choose a spot beside it, or turn off “Stop at folds and colors”.');
   if (!mark.includes(FILL)) throw new MeshError('bad-pick', 'That is a face made by a cut. Click on the surface of the model itself.');
   // Only now are the triangles small enough to say which lie within.
   const fine = finer({ ...part, mark }, around), { positions: p, indices: x } = fine, hard = kept?.(fine);

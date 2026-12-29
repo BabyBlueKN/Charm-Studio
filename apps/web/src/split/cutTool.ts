@@ -169,7 +169,7 @@ const REASONS: Record<PickReason, ToolProblem> = {
   'no-point': { text: 'Click what you want to take off.' },
   'off-model': { text: 'That click missed the model. Click on it.' },
   'cut-face': { text: 'That is the flat face of a cut. Click beside it.' },
-  body: { text: 'That is the body itself. Click something that stands out or has its own colour, or draw around it.', fix: 'draw' },
+  body: { text: 'That is the body itself. Click something that stands out or has its own color, or draw around it.', fix: 'draw' },
   clash: { text: 'That is too near to a point you already have.' },
   loose: { text: 'It is a loose piece: there is nothing to cut.' },
   'no-line': { text: 'It is too small to cut along its edge. Draw around it instead.', fix: 'draw' },

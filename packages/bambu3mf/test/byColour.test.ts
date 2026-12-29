@@ -22,8 +22,8 @@ const objectsOf = (r: ReturnType<typeof make>) => strFromU8(unzipSync(r.bytes)['
 /** Of each printer: how far apart, and how high before the rod and the lid touch. */
 const roomOf = (id: string) => headRoom(bambuPresets, printerById(cat, id)!.presets.find((p) => p.nozzleMm === 0.4)!.name);
 
-describe('plates printed one colour after another', () => {
-  it('makes one object of all parts of a filament, and puts several colours on one plate', () => {
+describe('plates printed one color after another', () => {
+  it('makes one object of all parts of a filament, and puts several colors on one plate', () => {
     const r = make([block('Hair', [40, 30, 60], 5), block('Apple', [15, 15, 15], 2), block('Band', [30, 14, 8], 5, {}, 25), block('Shoe', [20, 20, 12], 2)]), all = objectsOf(r);
     expect(r.plates).toEqual([[1, 2]]);
     // The lowest first, the tallest last.
@@ -103,20 +103,20 @@ describe('planning the plates', () => {
     expect(p).toHaveLength(1);
     expect(p[0]!.flat().some((m) => m.spin % 180 !== 0)).toBe(true);
   });
-  it('lets no more than one tall colour stand in the way of the rod, and none under the lid but the last', () => {
+  it('lets no more than one tall color stand in the way of the rod, and none under the lid but the last', () => {
     // Two that are tall fit behind each other, not beside each other.
     const [one] = plan([part('a', 80, 80, 60), part('b', 80, 80, 50)]);
     expect(Math.abs(one![0]![0]!.y - one![1]![0]!.y)).toBeGreaterThanOrEqual(150 - 1e-6);
     expect(one!.map((o) => o[0]!.part)).toEqual([1, 0]);
     expect(plan([part('a', 20, 20, 130), part('b', 20, 20, 130)])).toHaveLength(2);
   });
-  it('cuts a colour that is too much for one plate, and empties a plate the others have room for', () => {
+  it('cuts a color that is too much for one plate, and empties a plate the others have room for', () => {
     const p = plan([...Array.from({ length: 5 }, () => part('a', 120, 120, 20)), part('b', 40, 40, 10)]);
     expect(p).toHaveLength(2);
     expect(p.flat(2).map((m) => m.part).sort()).toEqual([0, 1, 2, 3, 4, 5]);
   });
   it('says which part is too large', () => expect(colourPlates([part('a', 20, 20, 10), part('b', 300, 300, 10)], area, room, () => true, byColourDefaults)).toEqual({ plates: null, large: [1] }));
-  it('plans thirty parts in twelve colours in good time', () => {
+  it('plans thirty parts in twelve colors in good time', () => {
     const list = Array.from({ length: 30 }, (_, i) => part(String(i % 12), 15 + ((i * 7) % 30), 12 + ((i * 5) % 25), 5 + ((i * 11) % 60))), t = performance.now(), p = colourPlates(list, area, room, (of) => new Set(of.map((i) => i % 12)).size <= 4, byColourDefaults).plates!;
     expect(p.length).toBeLessThanOrEqual(4);
     expect(performance.now() - t).toBeLessThan(8000);

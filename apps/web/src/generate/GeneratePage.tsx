@@ -155,7 +155,7 @@ function Wanted() {
             <div className="gen-limit"><label htmlFor="gen-limit">At most</label><input id="gen-limit" type="range" {...rangeOf} value={d.limitUsd} aria-valuetext={dollars(d.limitUsd)} onChange={(e) => set({ limitUsd: Number(e.target.value) })} data-testid="generate-limit" /><output htmlFor="gen-limit">{dollars(d.limitUsd)}</output></div>
             <dl className="gen-facts" data-testid="generate-facts">
               <div><dt>Usually</dt><dd>about {dollars(service.cost.usd)}, {service.cost.minutes} min <HelpMark name="Where does this come from?">{helpLines(service.cost.how, 'It is an estimate. The receipt afterwards has the measured time and what it cost.', 'The run is stopped before your limit is reached, and the computer is removed after each run.')}</HelpMark></dd></div>
-              <div><dt>Your pictures go to</dt><dd>{sends.join(' and ')} {service.terms && <HelpMark name="What about privacy and licences?">{helpLines('The rented computer keeps your pictures only while it works, and is removed afterwards.', service.terms, 'You need the right to use the pictures.')}</HelpMark>}</dd></div>
+              <div><dt>Your pictures go to</dt><dd>{sends.join(' and ')} {service.terms && <HelpMark name="What about privacy and licenses?">{helpLines('The rented computer keeps your pictures only while it works, and is removed afterwards.', service.terms, 'You need the right to use the pictures.')}</HelpMark>}</dd></div>
             </dl>
           </>}
           {!pictures && <p className="gen-note">Nothing leaves this computer, and it costs nothing.</p>}

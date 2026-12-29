@@ -64,8 +64,8 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
         </Fragment>
       ))}
       {colours && <div className="tool-choice" hidden={away}>
-        <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colours</span></button>
-        <div className="tool-about" role="tooltip" id={`${id}-touch`}><p>Click a wrong colour, and it takes the colour around it.</p></div>
+        <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colors</span></button>
+        <div className="tool-about" role="tooltip" id={`${id}-touch`}><p>Click a wrong color, and it takes the color around it.</p></div>
       </div>}
       {paints && <div className="tool-choice" hidden={away}>
         <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
@@ -167,7 +167,7 @@ function ChooseDraw() {
   const n = useModel((m) => m.dots?.points.length ?? 0), snap = useModel((m) => !!m.dots?.snap || !!m.dots?.groove), busy = useModel((m) => !!m.busy);
   return (
     <>
-      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or colour edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
+      <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or color edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
       <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
       <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="tool-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges</label>
     </>

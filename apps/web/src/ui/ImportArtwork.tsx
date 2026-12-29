@@ -679,7 +679,7 @@ function ImportArtworkBody() {
             <div className={`drop-area${dragging ? ' over' : ''}`} data-testid="import-drop">
               <ImageUp className="drop-icon" aria-hidden />
               <strong>{replacing ? 'Drop the new picture here' : 'Drop a picture here'}</strong>
-              <span className="hint">A drawing, a logo or a colouring page. Dark lines on a plain background work best.</span>
+              <span className="hint">A drawing, a logo or a coloring page. Dark lines on a plain background work best.</span>
               <button type="button" className="btn btn-primary btn-big" onClick={() => fileInput.current?.click()} data-testid="import-choose">Choose a picture…</button>
               <small>PNG, JPEG or SVG. It stays on this computer.</small>
             </div>
@@ -853,7 +853,7 @@ function ImportArtworkBody() {
                     <select value={s.background} onChange={(e) => set('background', e.target.value as ArtworkSettings['background'])} data-testid="import-background">
                       <option value="auto">Automatic</option>
                       <option value="alpha">Transparent pixels</option>
-                      <option value="colour">Border colour</option>
+                      <option value="colour">Border color</option>
                       <option value="none">Keep everything</option>
                     </select>
                   </label>

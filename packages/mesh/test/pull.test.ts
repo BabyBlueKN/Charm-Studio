@@ -92,7 +92,7 @@ describe('a part that comes straight off', () => {
     expect(codeOf(() => cutPull(engine, m, on, strict))).toBe('held');
     expect(cutPull(engine, m, on, { ...strict, unseenLess: true, backShare: splitterDefaults.byHand.backShare }, undefined, true).parts.map((p) => p.chosen)).toEqual([true, false]);
   });
-  it('what hangs on the part alone but is of another colour, as an earring, is never left out', () => {
+  it('what hangs on the part alone but is of another color, as an earring, is never left out', () => {
     // The tip of the hook is not chosen.
     const m = hooked(0.8, 2), on = pick(m, ([x, , z]) => (z > 0.01 || x > 21.9 || (x > 20.01 && z > -0.01)) && !(x < 22.01 && z < -8.9));
     const [cut, before] = [sizes, { ...sizes, givesMm3: 0 }].map((s) => cutPull(engine, m, on, s)) as [PullCut, PullCut];

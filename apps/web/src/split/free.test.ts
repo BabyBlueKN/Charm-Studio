@@ -161,8 +161,8 @@ describe('skin that is face and arms in one', () => {
   }, 60_000);
 });
 
-describe('colours where it came free', () => {
-  it('takes the clean colour of its own side where the two ran into each other, and leaves other colours and the shape', async () => {
+describe('colors where it came free', () => {
+  it('takes the clean color of its own side where the two ran into each other, and leaves other colors and the shape', async () => {
     // The grey of the plate within 0.6 mm of the red bar is half red, as in a picture that bleeds; a green dot further out is meant.
     const { positions: p, indices: x } = mesh, bled = Uint8Array.from(colours), mid = (m: TriMesh, t: number): number[] => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0));
     for (let t = 0; t < x.length / 3; t++) {
@@ -198,7 +198,7 @@ describe('colours where it came free', () => {
     const like = cleanColours({ positions: p, indices: Uint32Array.from(x) }, made, new Uint8Array(t), paint, freeSizes(0.4));
     expect(like.subarray(0, 2 * n).every((d) => d >= 2 * n)).toBe(true);
   }, 60_000);
-  it('leaves a painted lace that ends there, though its colour lies between the two', async () => {
+  it('leaves a painted lace that ends there, though its color lies between the two', async () => {
     const { positions: p, indices: x } = mesh, laced = Uint8Array.from(colours), lace = new Uint8Array(x.length / 3);
     for (let t = 0; t < lace.length; t++) {
       const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].reduce((s, q) => s + p[3 * x[3 * t + q]! + k]! / 3, 0)) as Vec3;
@@ -209,7 +209,7 @@ describe('colours where it came free', () => {
     expect(now).toBe(all);
     expect(before).toBeLessThan(all);
   }, 60_000);
-  it('gives a strip that ran over the edge back to what it lies on, in the colour of that', async () => {
+  it('gives a strip that ran over the edge back to what it lies on, in the color of that', async () => {
     // Away from the joint the red of the bar runs 0.7 mm out over the plate, and was chosen with the bar (wider, the end of the strip leaves the bar a lip that is too thin, and that is refused).
     const { positions: p, indices: x } = mesh, ran = Uint8Array.from(colours), on = unpackChoice(mesh, thing(-5).object);
     const mid = (m: TriMesh, t: number): number[] => [0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0));
@@ -234,7 +234,7 @@ describe('the step that is kept', () => {
   it('is refused when it is damaged', () => {
     for (const bad of [step({ things: [] }), step({ things: [{ name: 'Arms', object: 5, joined: null }] }), step({}, { gapMm: -1 }), step({}, { gapMm: 50 }), step({}, { turns: 'many' })]) expect(readRecipe(bad)).toBeNull();
   });
-  it('looks for run colours as far as the size of the model says, and keeps what the printer needs', () => {
+  it('looks for run colors as far as the size of the model says, and keeps what the printer needs', () => {
     const [large, small] = [freeSizes(0.4, 150), freeSizes(0.4, 75)];
     expect(small).toEqual({ ...large, bleedMm: large.bleedMm / 2, sharedMm: large.sharedMm / 2, ownMm2: large.ownMm2 / 4 });
   });

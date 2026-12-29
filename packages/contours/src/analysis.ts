@@ -162,7 +162,7 @@ export function analyzeWidths(rs: Region[], o: WidthAnalysisOptions): WidthAnaly
     issues.push({
       severity: 'warning',
       code: 'narrow-gap',
-      message: `${crowded.length} gap${crowded.length === 1 ? ' is' : 's are'} narrower than ${fmt(o.minGapMm)} mm (narrowest about ${fmt(Math.min(...crowded.map(typicalWidth)))} mm); neighbouring details may merge when printed or pressed.`,
+      message: `${crowded.length} gap${crowded.length === 1 ? ' is' : 's are'} narrower than ${fmt(o.minGapMm)} mm (narrowest about ${fmt(Math.min(...crowded.map(typicalWidth)))} mm); neighboring details may merge when printed or pressed.`,
     });
   }
   if (o.nozzleMm && o.nozzleMm > 0) {

@@ -26,14 +26,14 @@ function change(printerId: string, nozzleMm: number, colours: number) {
   expect(one).toMatchObject({ changes: 0, swaps: 0, changeSeconds: 0 });
   return { minutes: (all.seconds - one.seconds) / all.changes / 60, said: all.changeSeconds / all.changes / 60, all };
 }
-describe('minutes for each change of colour', () => {
+describe('minutes for each change of color', () => {
   // What Bambu Studio 02.09.02.65 said for the sliced block, prime tower included, with the purge amounts the file itself says (2026-12-28).
-  it.each([['N2S', 0.4, 2, 2.18], ['N2S', 0.4, 3, 2], ['N2S', 0.2, 2, 6.63], ['N2S', 0.2, 3, 5.69], ['N6', 0.4, 2, 0.39], ['N6', 0.4, 3, 1.09], ['N6', 0.2, 2, 1.6], ['N6', 0.2, 3, 3.81]])('%s, %s mm, %s colours: about %s', (printer, nozzle, colours, sliced) => {
+  it.each([['N2S', 0.4, 2, 2.18], ['N2S', 0.4, 3, 2], ['N2S', 0.2, 2, 6.63], ['N2S', 0.2, 3, 5.69], ['N6', 0.4, 2, 0.39], ['N6', 0.4, 3, 1.09], ['N6', 0.2, 2, 1.6], ['N6', 0.2, 3, 3.81]])('%s, %s mm, %s colors: about %s', (printer, nozzle, colours, sliced) => {
     const { minutes, said } = change(printer, nozzle, colours);
     expect(Math.abs(minutes / sliced - 1)).toBeLessThan(0.25);
     expect(Math.abs(said / minutes - 1)).toBeLessThan(0.1);
   });
-  it('flushes nothing between two nozzles with a colour each, and with a third only where one is loaded', () => {
+  it('flushes nothing between two nozzles with a color each, and with a third only where one is loaded', () => {
     const two = change('N6', 0.4, 2).all, three = change('N6', 0.4, 3).all;
     expect(two.swaps).toBe(two.changes);
     expect(three.swaps).toBeGreaterThan(0);

@@ -13,9 +13,9 @@ export function TinyFile({ sharing: s, parts, can, printer, loadedOf, disabled }
   return (
     <div className="tiny-file" data-testid="tiny-file">
       <label className="check"><input type="checkbox" checked={s.fine} disabled={disabled} data-testid="tiny-on" onChange={(e) => s.choose({ fine: e.target.checked })} /> Tiny parts in their own file, {tinyFileDefaults.nozzleMm} mm nozzle <HelpMark name="Why a file of their own?">{helpLines(
-        `${listed(tiny.map((p) => p.name))}: a fine nozzle draws small colours more cleanly.`,
+        `${listed(tiny.map((p) => p.name))}: a fine nozzle draws small colors more cleanly.`,
         'A plate can only be printed with one size of nozzle. Print the other file first or last, and change the nozzle in between.',
-        'Each colour is one object, and one is printed after another.',
+        'Each color is one object, and one is printed after another.',
       )}</HelpMark></label>
       {s.fine && (s.problem ? <p className="print-hint" role="alert">{s.problem}</p> : !s.now ? <p className="print-hint" role="status">Making both files ready…</p> : ([0, 1] as const).map((k) => {
         const share = s.now![k], cost = share?.cost;

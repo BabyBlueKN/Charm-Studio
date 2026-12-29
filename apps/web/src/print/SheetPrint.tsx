@@ -58,7 +58,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   useEffect(() => { if (open !== null && !parts.has(open)) setOpen(null); }, [parts, open]);
   const common = COMMON_PRINTERS.flatMap((id) => catalog?.printers.find((q) => q.id === id) ?? []), printers = [...common, ...(catalog?.printers.filter((q) => !COMMON_PRINTERS.includes(q.id)) ?? [])].map(({ id, name }) => ({ id, name })), name = catalog && printer ? printerById(catalog, printer)?.name : undefined;
   const clashes = ready ? seen!.clashes : [], wrong = clashes.filter((c) => c.why !== 'room'), cost = ready && seen!.cost && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, printer ? [printer] : []);
-  const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each colour.' : !ready ? 'Laying out the plates…' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;
+  const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each color.' : !ready ? 'Laying out the plates…' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;
   const make = async (): Promise<Made | null> => {
     const { job, of } = p;
     if (!job) return null;
@@ -91,7 +91,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
         <SheetList sheet={sheet} plates={last} placeOf={placeOf} open={open} onOpen={setOpen} onPlate={toPlate} onHold={(id, on) => hold(keysOf(id), on)} onArrange={arrange} placed={placed} />
         {cost && <Fact label="It takes" testId="sheet-cost">{aboutTime(cost.seconds)}, {costGrams(cost)}</Fact>}
         <Group title="How should it print?"><Cards<StrategyKind> label="How should it print?" value={p.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id))} disabled={saving} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} /></Group>
-        <Group title="Colours" testId="print-colours">
+        <Group title="Colors" testId="print-colours">
           <ul className="print-colour-list">{p.plan.map((ink) => {
             const best = spoolFor(ink);
             return <ColourRow key={ink.hex} open={colour === ink.hex} disabled={saving} onOpen={() => setColour(colour === ink.hex ? null : ink.hex)} onPick={(s) => { giveSpool(ink.hex, s); setColour(null); }} line={{ key: ink.hex, where: whose(ink.hex), hex: ink.hex, now: best ? { name: best.spool.product, colour: best.spool.colour, hex: best.spool.hex, productId: catalog && filamentById(catalog, best.spool.productId) ? best.spool.productId : null } : null, have: !owned.length || !best ? null : ink.has, near: !ink.has && ink.own ? { spool: ink.own.spool, words: nearness(ink.own.distance) } : null }} />;

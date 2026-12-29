@@ -24,8 +24,8 @@ const slot = (f: FilamentProduct, extra: Partial<FilamentSlot> = {}): FilamentSl
 const codes = (r: { issues: { code: string }[] }) => r.issues.map((i) => i.code);
 const overridesFor = (f: FilamentProduct, machine: string) => settingOverrides(bambuPresets, vendorPresets, presetFor(f, machine)!.settings!);
 
-describe('vendor catalogue data', () => {
-  it('has every requested brand with at least this many products and colours', () => {
+describe('vendor catalog data', () => {
+  it('has every requested brand with at least this many products and colors', () => {
     const least: Record<string, [number, number]> = {
       polymaker: [80, 600], esun: [40, 400], sunlu: [55, 550], overture: [20, 350], elegoo: [20, 230], hatchbox: [15, 200], '3dfuel': [5, 150], creality: [20, 150], voxel: [2, 30], prusament: [20, 110],
     };
@@ -39,7 +39,7 @@ describe('vendor catalogue data', () => {
     for (const line of ['PolyLite', 'Panchroma', 'Fiberon', 'PolyMax', 'Polymaker G-Flex PETG']) expect(names).toContain(line);
   });
 
-  it('gives every product a unique, storable id and every colour a name and a valid value', () => {
+  it('gives every product a unique, storable id and every color a name and a valid value', () => {
     const ids = new Set<string>();
     for (const p of vendorData.products) {
       expect(isVendorId(p.id)).toBe(true);
@@ -61,7 +61,7 @@ describe('vendor catalogue data', () => {
     expect(new Set(cat.filaments.map((f) => f.id)).size).toBe(cat.filaments.length);
   });
 
-  it('keeps glow and wood-filled colours apart from the plain filament, with its nozzle limits', () => {
+  it('keeps glow and wood-filled colors apart from the plain filament, with its nozzle limits', () => {
     const glow = named('3D-Fuel Standard PLA+ Glow');
     expect(glow.minNozzleHrc).toBeGreaterThanOrEqual(40);
     expect(presetFor(glow, A1_02)).toBeUndefined();
@@ -73,7 +73,7 @@ describe('vendor catalogue data', () => {
     for (const f of vendors) if (/CF|GF|carbon fib/i.test(f.name)) expect([f.name, f.type, f.minNozzleHrc >= 40]).toEqual([f.name, expect.stringMatching(/-(CF|GF)$/), true]);
   });
 
-  it('names its sources with version, date and licence', () => {
+  it('names its sources with version, date and license', () => {
     expect(vendorData.profilesVersion).toBe(bambuCatalog.source.profilesVersion);
     for (const s of vendorData.sources) {
       expect(s.version.length).toBeGreaterThan(0);
@@ -243,7 +243,7 @@ describe('custom filaments and the general presets', () => {
     expect(genericFilamentFor(bambuPresets, 'TPU', A1_02)).toBeNull();
     expect(genericFilamentFor(bambuPresets, 'PEEK', A1)).toBeNull();
   });
-  it('answers the same from the light catalogue, for every material and printer', () => {
+  it('answers the same from the light catalog, for every material and printer', () => {
     for (const type of ['PLA', 'PETG', 'PLA-CF', 'PETG-CF', 'TPU', 'ABS', 'ASA', 'PA', 'PC', 'PVA', 'ABS-CF'])
       for (const m of cat.printers.flatMap((p) => p.presets)) expect(genericPresetFor(cat, type, m.name)?.name ?? null, `${type} ${m.name}`).toBe(genericFilamentFor(bambuPresets, type, m.name));
   });

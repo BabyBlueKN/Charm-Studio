@@ -38,7 +38,7 @@ describe('paint on parts', () => {
     expect(handFrom(hand, '0.3', [touch]).map((h) => h.key)).toEqual(['0.2', '0']);
     expect(handFrom(hand, '0.3', [cut]).map((h) => h.key)).toEqual(['0']);
   });
-  it('gives each filament a name of its own that is no colour of the model, also two that look the same', () => {
+  it('gives each filament a name of its own that is no color of the model, also two that look the same', () => {
     const now = handNow({ paint: { hand: { '0.1': coatWhole(4, red), '0.2': coatWhole(4, rose) } }, parts: [{ key: '0.1' }, { key: '0.2' }], cuts: [cut] }), inks = handInks(now);
     expect(inks.map((i) => i.spool.colour)).toEqual(['Red', 'Rose']);
     expect(new Set(inks.map((i) => i.id)).size).toBe(2);

@@ -317,8 +317,8 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
       const labelled = f.pieces.find((p) => under(p, heads.colour)), hit = (labelled && coloursOf(names, product).find((c) => c.test.test(norm(labelled.text)))) ?? coloursOf(names, product).find((c) => c.test.test(rest));
       const code = codes.find((h) => h.f === product), near = hit ? null : nearly(rest, product.colours);
       if (hit) { colour = hit.c; if (code && code.c !== hit.c) unsure.push(`The number ${code.c.code} is ${code.c.name}, but the name says ${hit.c.name}.`); }
-      else if (near && (!code || code.c === near.c)) { colour = near.c; if (!code) unsure.push(`The colour was read as "${near.said}".`); }
-      else if (code) { colour = code.c; unsure.push(`The name of the colour could not be read. It is taken from the number ${code.c.code}.`); }
+      else if (near && (!code || code.c === near.c)) { colour = near.c; if (!code) unsure.push(`The color was read as "${near.said}".`); }
+      else if (code) { colour = code.c; unsure.push(`The name of the color could not be read. It is taken from the number ${code.c.code}.`); }
     }
     let item: Filament;
     if (product && colour) {
@@ -336,7 +336,7 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
       const word = labelled ?? quoted ?? known(flat.replace(norm(bare), ' ')) ?? known(after ?? '') ?? f.pieces.find((p) => p !== f.start && Math.abs(p.box[0] - left) < 3 * p.high && /^\p{L}[\p{L}' -]{2,30}$/u.test(p.text) && !LABEL.test(p.text) && !p.text.replace(PLAIN, '').match(/^\W*$/) && !(before ?? []).includes(p))?.text ?? after ?? '';
       const shade = plainText(word.replace(/\s*\(?\d{5}\)?.*$/u, '').trim()), only = shade && !product ? plainText(bare.replace(new RegExp(`["“«„ ]*${shade.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["”» ]*$`, 'iu'), '')) || bare : bare;
       item = { ...(product ? rowOf(product, null) : { ...NEW_FILAMENT, more: {}, brand: vendor, product: only, material: materialIn(head || text, cat) ?? '' }), colour: shade, hex: [] };
-      unsure.push(product ? `${product.name} is in the catalogue, but not in this colour. Check the colour.` : 'Not in the catalogue. Check the brand, the name and the colour.');
+      unsure.push(product ? `${product.name} is in the catalog, but not in this color. Check the color.` : 'Not in the catalog. Check the brand, the name and the color.');
     }
     // Rolls: said in words, under the word "Qty", or a small number that stands alone.
     const box = span(f.pieces.map((p) => p.box)), alone = f.pieces.filter((p) => /^[\dIl|]{1,2}$/.test(p.text) && p !== f.start), inColumn = alone.find((p) => under(p, heads.rolls));
@@ -345,7 +345,7 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     // The lines of two things taken for one: nothing of it is sure.
     const counts = new Set(f.pieces.map((p) => rollsSaid(p.text)).filter((n) => n !== null)), colours = new Set(codes.map((h) => h.c.code));
     if (counts.size > 1) unsure.push(`Two numbers of rolls stand beside it: ${[...counts].join(' and ')}. It could be two filaments.`);
-    else if (colours.size > 1) unsure.push(`Two numbers of colours stand beside it: ${[...colours].join(' and ')}. It could be two filaments.`);
+    else if (colours.size > 1) unsure.push(`Two numbers of colors stand beside it: ${[...colours].join(' and ')}. It could be two filaments.`);
     // The price of one roll beside the price of all of them says it too.
     const costs = [...new Set(f.pieces.flatMap((p) => moneyIn(p.text).map((m) => m.n)))].sort((a, b) => a - b), times = costs.length === 2 ? costs[1]! / costs[0]! : f.pieces.filter((p) => moneyIn(p.text).length).length === 2 && costs.length === 1 ? 1 : 0;
     const byPrice = !told?.n && times > 0 && times <= ROLLS_MAX && Math.abs(times - Math.round(times)) < 0.002 ? Math.round(times) : 0;

@@ -26,7 +26,7 @@ test('rejects cycles, missing objects and out-of-range triangle indices', () => 
   expect(() => read3mf(file('<object id="1"><mesh><triangles><triangle v1="0" v2="1" v3="2"/></triangles></mesh></object>'))).toThrow(/triangle/);
 });
 
-test('3MF object base material and triangle colour group with three corners', () => {
+test('3MF object base material and triangle color group with three corners', () => {
   const { shapes, ignored } = read3mf(file(`
     <basematerials id="4"><base displaycolor="#AABBCCFF"/></basematerials>
     <m:colorgroup id="3"><m:color color="#FF0000"/><m:color color="#0000FF"/></m:colorgroup>
@@ -60,12 +60,12 @@ const bambu = (extruders: Record<string, number>, objects: string, items: string
 });
 const tri = (id: number) => `<object id="${id}"><mesh><vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/><triangle v1="0" v2="1" v3="2"/></mesh></object>`;
 
-test('a Bambu file in one filament with nothing painted opens without colours, as before', () => {
+test('a Bambu file in one filament with nothing painted opens without colors, as before', () => {
   const { shapes } = read3mf(bambu({ 1: 1, 2: 1 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
   expect(shapes.map((s) => s.rgb)).toEqual([undefined, undefined]);
 });
 
-test('a Bambu file with parts in two filaments keeps each part\'s filament colour', () => {
+test('a Bambu file with parts in two filaments keeps each part\'s filament color', () => {
   const { shapes } = read3mf(bambu({ 1: 1, 2: 2 }, tri(1) + tri(2), '<item objectid="1"/><item objectid="2"/>'));
   expect(shapes.map((s) => [...s.rgb!])).toEqual([[255, 255, 255], [255, 0, 0]]);
 });

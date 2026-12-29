@@ -19,7 +19,7 @@ describe('faults put right', () => {
     const m = connect(box(10, 10, 10));
     expect(mended(m)).toMatchObject({ mesh: m, holes: 0, doubled: 0, turned: 0, joined: 0, places: [] });
   });
-  it('fills a hole flat, in the colour beside it', () => {
+  it('fills a hole flat, in the color beside it', () => {
     const b = box(10, 10, 10), r = mended(without(b, ...facing(b, 2, 10)));
     expect(r).toMatchObject({ holes: 1, doubled: 0, turned: 0, joined: 0 });
     expect(r.places).toHaveLength(1);

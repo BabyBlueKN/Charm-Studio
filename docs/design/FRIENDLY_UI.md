@@ -39,6 +39,8 @@ Hidden controls keep their values. Where a hidden value matters to the result, s
 
 ## Words
 
+American spelling in everything people read: color, center, gray, millimeters, catalog. `node tools/spelling.mjs` finds what slipped in, `--write` puts it right (owner, 2026-12-28).
+
 | Do not say | Say |
 |---|---|
 | Debossing / embossing stamp | Stamp that presses the picture in / that makes the picture stand out |

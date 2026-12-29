@@ -94,7 +94,7 @@ export function SaveExtras() {
       {catalog?.filaments.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
     </select></label>}
     {/* A choice here never reaches the file: a person who picks the filament they have would print it with the settings of another. */}
-    {!project.printing.filaments.length && !savesShapesOnly(project, quality) && <p data-testid="estimate-only">This choice changes the weight only. The file is made for {catalog?.filaments.find(f => f.id === printingDefaults.cookieFilament.productId)?.name ?? 'Bambu PLA Tough+'}. To print with another filament, click a part in your design, open Colour and choose Filament.</p>}
+    {!project.printing.filaments.length && !savesShapesOnly(project, quality) && <p data-testid="estimate-only">This choice changes the weight only. The file is made for {catalog?.filaments.find(f => f.id === printingDefaults.cookieFilament.productId)?.name ?? 'Bambu PLA Tough+'}. To print with another filament, click a part in your design, open Color and choose Filament.</p>}
     {[...rows, { name: 'Whole set', weight: total, material: '', missing: 'Total unavailable' }].map(({ name, weight, material, missing }, i) => {
       const amount = weight === null ? null : cost(weight, price);
       return <div className="cookie-row" key={i}>

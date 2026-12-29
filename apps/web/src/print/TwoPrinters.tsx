@@ -127,7 +127,7 @@ export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, di
   const { at, known, label, moved } = s;
   return (
     <Group title="Two printers" testId="two-printers" help={<HelpMark name="How are the parts shared?">{helpLines(
-      'So that both printers are ready at about the same time, each has room for its colours, and few colours are needed on both.',
+      'So that both printers are ready at about the same time, each has room for its colors, and few colors are needed on both.',
       'Move a part with one click. Each printer gets a file of its own.',
       'The times are worked out here, not by the slicer.',
     )}</HelpMark>}>

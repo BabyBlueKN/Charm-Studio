@@ -30,7 +30,7 @@ describe('parts that stay where they were put', () => {
     for (const g of [gap(a!, b!), gap(a!, c!), gap(b!, c!)]) expect(g).toBeGreaterThanOrEqual(room.aroundMm - 1e-6);
     expect(r.clashes).toBeUndefined();
   });
-  it('puts a part of the same colour close beside the one that stays, as one object', () => {
+  it('puts a part of the same color close beside the one that stays, as one object', () => {
     const parts = [block('a', [30, 30, 20], 1, { x: -50, y: 50 }), block('b', [20, 20, 20], 1), block('c', [30, 30, 20], 2)], r = make(parts), [a, b] = boxes(parts, r);
     expect(gap(a!, b!)).toBeLessThan(room.aroundMm);
     expect(gap(a!, b!)).toBeGreaterThan(0);

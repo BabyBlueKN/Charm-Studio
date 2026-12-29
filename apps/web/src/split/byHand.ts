@@ -121,7 +121,7 @@ export function paintNow(keys: readonly string[], ask: PaintAsk): void {
     if (mine !== life) return;
     try {
       const said = await paintParts(keys, ask, own ? null : spool);
-      if (mine === life) set((t) => ({ problem: said === 'same' && own ? 'It has its own colour already.' : SAYS[said], failed: t.failed + Number(said === 'gone') }));
+      if (mine === life) set((t) => ({ problem: said === 'same' && own ? 'It has its own color already.' : SAYS[said], failed: t.failed + Number(said === 'gone') }));
     } catch {
       if (mine === life) set((t) => ({ problem: FAILED, failed: t.failed + 1 }));
     } finally {

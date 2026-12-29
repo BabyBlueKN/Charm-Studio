@@ -209,7 +209,7 @@ describe('text kept on a part', () => {
   });
 
   // Found on a real figure, 2026-12-27: the brown line painted in a pleat ran on over the letters in shreds.
-  it('is all in one colour of the model when it has none of its own', () => {
+  it('is all in one color of the model when it has none of its own', () => {
     const t = store(true), front = [wanted()];
     t.s.transact('mostly the first', (d) => { const p = (d.nodes[t.id] as MeshNode).paint!; p.of = [...p.of].map((_, i) => (i % 5 ? '0' : '1')).join(''); });
     const other = areaOf(t.node(), '1');
@@ -223,18 +223,18 @@ describe('text kept on a part', () => {
   });
 
   // Found on a real figure, 2026-12-27: with sixteen colours on the model no text could have one of its own, not even one of those.
-  it('takes a colour of the model when there is no room for another', () => {
+  it('takes a color of the model when there is no room for another', () => {
     const t = store(true), many = Array.from({ length: 16 }, (_, i) => ({ hex: `#0000${(16 + i).toString(16)}`, filamentId: i ? `f${i}` : null }));
-    t.s.transact('many colours', (d) => { (d.nodes[t.id] as MeshNode).paint!.colours = many; });
+    t.s.transact('many colors', (d) => { (d.nodes[t.id] as MeshNode).paint!.colours = many; });
     put(t, [wanted({ colour: { hex: '#abcdef', filamentId: 'f5' } })]);
     expect(t.node().paint!.colours).toEqual(many);
     expect(areaOf(t.node(), '5')).toBeCloseTo(2 * (16 + 20), 1);
-    expect(() => put(t, [wanted({ colour: RED })])).toThrow(/16 colours at most/);
+    expect(() => put(t, [wanted({ colour: RED })])).toThrow(/16 colors at most/);
   });
 
   it('is saved in its own filament, and is in an STL', () => {
     const t = store(true);
-    commands.printWith(t.s, [t.id], { productId: 'a', vendor: 'V', name: 'One', type: 'PLA', colourName: 'Grey', hex: '#111111', colourCode: null, custom: null, extruder: 'auto' }, 0);
+    commands.printWith(t.s, [t.id], { productId: 'a', vendor: 'V', name: 'One', type: 'PLA', colourName: 'Gray', hex: '#111111', colourCode: null, custom: null, extruder: 'auto' }, 0);
     const grey = t.s.project.printing.filaments[0]!.id;
     commands.printWith(t.s, [t.id], { productId: 'b', vendor: 'V', name: 'Two', type: 'PLA', colourName: 'Red', hex: '#ff0000', colourCode: null, custom: null, extruder: 'auto' }, 1);
     const red = t.s.project.printing.filaments.find((f) => f.id !== grey)!.id;

@@ -14,11 +14,11 @@ const palette = { of: Uint8Array.from({ length: 2 * n }, (_, t) => (t < n ? 0 : 
 const some = (test: (t: number) => boolean): Uint8Array => Uint8Array.from({ length: 2 * n }, (_, t) => (test(t) ? 1 : 0));
 
 describe('the filament of every triangle', () => {
-  it('is that of its colour, and over it what was put on by hand', () => {
+  it('is that of its color, and over it what was put on by hand', () => {
     const r = filamentsOn(strip(), { palette, filamentOf: [1, 2], coat: { of: some((t) => t < 10), to: [3] } }, true, 0);
     expect([...r.paint!]).toEqual(Array.from({ length: 2 * n }, (_, t) => (t < 10 ? 3 : t < n ? 1 : 2)));
   });
-  it('keeps a small patch painted by hand, while one of the file takes the colour round it', () => {
+  it('keeps a small patch painted by hand, while one of the file takes the color round it', () => {
     const spotted = { ...palette, of: palette.of.map((v, t) => (t === 60 || t === 61 ? 0 : v)) } as Palette, r = filamentsOn(strip(), { palette: spotted, filamentOf: [1, 2], coat: { of: some((t) => t === 70), to: [3] } }, true, 5);
     expect(r.paint![60]).toBe(2);
     expect(r.paint![70]).toBe(3);
@@ -45,11 +45,11 @@ describe('painting by hand', () => {
     expect([...coatsOfPart(mesh, [{ key: 'gone', paint }, { key: 'whole', paint }], (k) => (k === 'whole' ? whole : undefined))!.of].filter(Boolean)).toHaveLength(10);
     expect(coatsOfPart(strip(), [{ key: 'gone', paint }], () => undefined)).toMatchObject({ lost: true, coats: [] });
   });
-  it('fills an area of one colour, up to another colour or to paint', () => {
+  it('fills an area of one color, up to another color or to paint', () => {
     expect([...areaAt(strip(), palette, null, 5)]).toEqual([...some((t) => t < n)]);
     expect([...areaAt(strip(), palette, some((t) => t >= 20 && t < 30), 5)]).toEqual([...some((t) => t < 20)]);
   });
-  it('counts how much of a part each colour and each filament has', () => {
+  it('counts how much of a part each color and each filament has', () => {
     const { shares } = sharesOf(strip(), palette, { of: some((t) => t < 20), to: placesOf([blue], [{ id: 'x', spool: red }, { id: 'y', spool: blue }]) }, 2);
     expect(shares.map((v) => Math.round(100 * v))).toEqual([25, 50, 0, 25]);
   });

@@ -95,7 +95,7 @@ describe('automatic arrangement', () => {
     for (const a of out) for (const b of out) if (a !== b && a.plate === b.plate) expect(gapBetween(a.r, b.r)).toBeGreaterThanOrEqual(5 - 1e-9);
   });
 
-  it('centres a single cookie set on the plate', () => {
+  it('centers a single cookie set on the plate', () => {
     const parts = [part('stamp', 70, 30, 7, [300, 300]), part('cutter', 86, 46, 20, [-400, 0])];
     const out = placed(a1, parts, arrange(a1, parts, [], opts).moves);
     const x0 = Math.min(...out.map((o) => o.r.x0));
@@ -157,7 +157,7 @@ describe('make room after a part grows in place', () => {
       return { x0: p.min[0] + (mv?.dx ?? 0), y0: p.min[1] + (mv?.dy ?? 0), x1: p.max[0] + (mv?.dx ?? 0), y1: p.max[1] + (mv?.dy ?? 0) };
     });
 
-  it('moves only the overlapped neighbour, the shortest way, keeping the spacing; the grown part stays', () => {
+  it('moves only the overlapped neighbor, the shortest way, keeping the spacing; the grown part stays', () => {
     // Stamp grew to 70 mm wide at the origin; the cutter (60 mm) sits 40 mm to the right, now overlapping.
     const parts = [part('stamp', 70, 50), part('cutter', 60, 55, 15, [40, 0]), part('handle', 15, 15, 17, [-80, 60])];
     const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);
@@ -180,7 +180,7 @@ describe('make room after a part grows in place', () => {
     expect(r.moves.map((m) => m.id)).toEqual(['cutter']);
   });
 
-  it('stays inside the printable area: a neighbour pushed toward the edge goes another way', () => {
+  it('stays inside the printable area: a neighbor pushed toward the edge goes another way', () => {
     // Stamp at the right edge of the A1 plate (x up to 126); the cutter overlaps it and cannot move further right.
     const parts = [part('stamp', 60, 60, 7, [96, 0]), part('cutter', 40, 40, 15, [110, 10])];
     const r = makeRoom(a1, parts, new Set(['stamp']), new Set(), ro);

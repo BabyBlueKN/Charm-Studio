@@ -34,7 +34,7 @@ describe('something small on even skin, taken whole (cleanup 16)', () => {
     for (const t of skin) expect(Math.hypot(mid(part, t)[0], mid(part, t)[2])).toBeLessThan(9.2);
     expect([share('speck', mark.stray), share('fold', mark.stray), share('fold', mark.on)]).toEqual([1, 0, 0]);
   });
-  it('tells nothing apart where the skin around it is of several colours, or it has the colour of the skin', () => {
+  it('tells nothing apart where the skin around it is of several colors, or it has the color of the skin', () => {
     const { part, rgb, chosen } = face();
     expect(wholeMark(part, chosen, () => SKIN, D.wholeMark)).toBeNull();
     expect(wholeMark(part, chosen, (t) => (chosen[t] ? DARK : ([[230, 40, 40], [40, 60, 220], [240, 230, 60], [30, 160, 60]] as Vec3[])[t % 4]!), D.wholeMark)).toBeNull();

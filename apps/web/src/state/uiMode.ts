@@ -21,7 +21,7 @@ export type WorkspaceId = (typeof APP_TABS)[number]['id'];
 export const inEditor = (space: string): space is 'editor' | 'splitter' => space === 'editor' || space === 'splitter';
 export const sameTab = (a: string, b: string): boolean => a === b || (inEditor(a) && inEditor(b));
 /** Beside the workspaces: where what is in one of them is made ready to print (W-65). It has no designs of its own. */
-export const PRINT_TAB = { id: 'print', label: 'Print', hint: 'Colours, print quality and the file for Bambu Studio' } as const;
+export const PRINT_TAB = { id: 'print', label: 'Print', hint: 'Colors, print quality and the file for Bambu Studio' } as const;
 /** What someone has at home (W-71). */
 export const INVENTORY_TAB = { id: 'inventory', label: 'Inventory', hint: 'What you have at home' } as const;
 type Beside = 'print' | 'inventory';

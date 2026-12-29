@@ -16,7 +16,7 @@ describe('rulers of the 2D view (W-12)', () => {
     }
   });
 
-  it('zero stands at the centre, with the same numbers on both sides', () => {
+  it('zero stands at the center, with the same numbers on both sides', () => {
     const r = rulerScale(6, 'mm');
     expect(r).toEqual({ step: 5, every: 2, label: 2 });
     const t = rulerTicks(-21, 21, r);

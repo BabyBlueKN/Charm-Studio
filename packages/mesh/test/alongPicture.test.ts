@@ -52,7 +52,7 @@ describe('a model painted by a picture finer than its triangles', () => {
   const spot = (c: Vec3): Rgb => (off(c) < 5 ? BLACK : ORANGE), p = painted(spot), along = { picture: p.picture, sizes: A };
   const isDark = (m: Local) => (t: number): boolean => dark(shown(m, p, spot, t));
 
-  it('is divided only along the edge of a colour, without a gap, and its shape stays', () => {
+  it('is divided only along the edge of a color, without a gap, and its shape stays', () => {
     const { mesh, piece } = alongPicture(ball, p.rgb, p.mixed, (r) => (r < 100 ? 1 : 0), p.picture, A.stepMm), { positions: q, indices: x } = mesh;
     expect(checkMesh(engine, mesh).ready).toBe(true);
     expect(volume(mesh)).toBeCloseTo(volume(ball), 2);
@@ -78,7 +78,7 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(volume(now.mesh)).toBeCloseTo(volume(ball), 1);
   });
 
-  it('tells an edge between two colours from light and shade of one, which needs no triangle of its own', () => {
+  it('tells an edge between two colors from light and shade of one, which needs no triangle of its own', () => {
     const p = painted((c) => (off(c) < 5 ? BLACK : c[2] > -0.6 ? ORANGE : [180, 88, 30])), { edged } = colourLines(ball, p.rgb, p.mixed, MOST, D, { picture: p.picture, sizes: A })!;
     let beside = 0, shade = 0;
     p.mixed.forEach((m, t) => {
@@ -99,19 +99,19 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(checkMesh(engine, some).issues).toEqual([]);
   });
 
-  it('leaves no shade in between: a piece beside the edge has one of the two colours', () => {
+  it('leaves no shade in between: a piece beside the edge has one of the two colors', () => {
     const { mesh } = colourLines(ball, p.rgb, p.mixed, MOST, D, along)!;
     for (let t = 0; t < mesh.source.length; t++) if (mesh.source[t]! < 0) expect([ORANGE.join(), BLACK.join()]).toContain(shown(mesh, p, spot, t).join());
   });
 
-  it('keeps a stripe thinner than the triangles, in a colour that the model has elsewhere too', () => {
+  it('keeps a stripe thinner than the triangles, in a color that the model has elsewhere too', () => {
     // White on the far side: a colour that no triangle has all over it is nowhere to be taken from, and such a stripe is lost.
     const ring = (c: Vec3): Rgb => (off(c) < 5 ? BLACK : off(c) < 6 || off(c) > 50 ? WHITE : ORANGE), q = painted(ring), { mesh } = colourLines(ball, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
     const white = [...mesh.source.keys()].filter((t) => off(middle(mesh, t)) < 20 && shown(mesh, q, ring, t)[2] > 200).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0);
     expect(white / (2 * Math.PI * R * R * (Math.cos(5 / R) - Math.cos(6 / R)))).toBeCloseTo(1, 1);
   });
 
-  it('does not spread the soft edge of a picture: what is repainted has a colour of its own, not the mean of two', () => {
+  it('does not spread the soft edge of a picture: what is repainted has a color of its own, not the mean of two', () => {
     // Over 2.4 mm from the one to the other, on triangles of 0.5 mm: many lie all in between.
     const body = connect(sphere(R, 120));
     const soft = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (off(c) - 3.8) / 2.4)); return BLACK.map((v, k) => v + w * (ORANGE[k]! - v)) as Rgb; }, q = painted(soft, body), { mesh } = colourLines(body, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
@@ -120,7 +120,7 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(astray(mesh, body)).toBe(0);
   });
 
-  it('gives a small patch the colour of what is near it, so that a choice of one spot does not take a bit of another', () => {
+  it('gives a small patch the color of what is near it, so that a choice of one spot does not take a bit of another', () => {
     // A dark dot too small for a triangle of its own beside one dark spot, and a second spot, a shade darker, on the other side.
     const at = (deg: number): Vec3 => { const a = 2 + (deg * Math.PI) / 180; return [Math.cos(0.3) * Math.cos(a), Math.cos(0.3) * Math.sin(a), Math.sin(0.3)]; }, from = (c: Vec3, o: Vec3): number => R * Math.acos(Math.max(-1, Math.min(1, (c[0] * o[0] + c[1] * o[1] + c[2] * o[2]) / Math.hypot(...c))));
     const other = at(170), dot = at(28), two = (c: Vec3): Rgb => (from(c, SPOT) < 5 ? [22, 22, 25] : from(c, other) < 5 ? BLACK : from(c, dot) < 0.9 ? BLACK : ORANGE), q = painted(two), { mesh } = colourLines(ball, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
@@ -129,7 +129,7 @@ describe('a model painted by a picture finer than its triangles', () => {
     for (const t of inDot) { expect(dark(shown(mesh, q, two, t))).toBe(true); expect(from(middle(ball, Math.max(mesh.source[t]!, likeOf(mesh.source[t]!))), other)).toBeGreaterThan(20); }
   });
 
-  it('leaves nothing thinner than a printed line in a colour that is neither that of the picture nor that round it: the pale of a claw on a sole', () => {
+  it('leaves nothing thinner than a printed line in a color that is neither that of the picture nor that round it: the pale of a claw on a sole', () => {
     // A sole with a pattern and a claw in it that is paler, one filament both, on orange with a soft edge.
     const body = connect(sphere(R, 60)), CLAW: Rgb = [182, 183, 185], sole = (c: Vec3): Rgb => { const v = Math.sin(9 * c[0]) * Math.sin(9 * c[1]) * Math.sin(9 * c[2]) > 0.1 ? 142 : 170; return [v, v - 9, v - 24]; };
     const claw = (c: Vec3, more = 0): boolean => { const a = Math.atan2(c[1], c[0]) - 2; return off(c) > 4.5 - more && off(c) < 8 + more && Math.abs(a) < 0.09 + more / 15; };
@@ -173,7 +173,7 @@ describe('bits too thin to print', () => {
   const coloured = (of: (x: number, y: number) => Rgb): Uint8Array => Uint8Array.from({ length: indices.length }, (_, i) => { const m = middle(sheet, Math.floor(i / 3)); return of(m[0], m[1])[i % 3]!; });
   const settle = (picture: Uint8Array): { colour: Uint8Array; bits: number[][] } => { const colour = coloured((x, y) => (tail(x, y) || square(x, y) ? PALE : SOLE)), bits = thinBits(sheet, near, colour, picture, new Uint8Array(indices.length / 3).fill(1), sizes, (t, o) => colour.copyWithin(3 * t, 3 * o, 3 * o + 3)); return { colour, bits }; };
 
-  it('takes one that hangs on a larger patch of its colour, and leaves the patch', () => {
+  it('takes one that hangs on a larger patch of its color, and leaves the patch', () => {
     const want = coloured((x, y) => (square(x, y) ? PALE : SOLE)), { colour, bits } = settle(want);
     expect(bits.length).toBeGreaterThan(0);
     let wrong = 0;

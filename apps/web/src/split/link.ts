@@ -111,7 +111,7 @@ async function state(): Promise<object> {
     printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints.map(({ made, ...j }) => ({ ...j, ...(made && made.ask.kind !== 'none' && { numbers: made.ask }) })) }), ...(s.joined?.magnets.length && { magnets: magnetsNow(s, s.joined) }), ...(s.pegProblem && { problem: s.pegProblem }) },
     ...(s.choice && { choice: await choiceNow() }),
     ...(s.dots?.plan && { planWaits: 'The user is changing the cut line of a planned part by its dots. The plan is there again when they choose Use this line or Back to the plan: do not plan or cut until then.' }),
-    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: i.connector === 'auto' ? (joinKnown(i) ? `auto (${planJoin(i, s.pegs.all)})` : 'auto (a peg where there is room, else a taper or none)') : planJoin(i), ...(seamOf(i) && { shellSeam: { now: seamOf(i), choices: seamOptions(i).map((o) => ({ shellSeam: o.seam, means: `${o.name}. ${seamHint(o)}` })) } }), canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. shellSeam: the seam of a shell can lie in two places; plan_change sets it, and it is for the user to choose. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
+    ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: i.connector === 'auto' ? (joinKnown(i) ? `auto (${planJoin(i, s.pegs.all)})` : 'auto (a peg where there is room, else a taper or none)') : planJoin(i), ...(seamOf(i) && { shellSeam: { now: seamOf(i), choices: seamOptions(i).map((o) => ({ shellSeam: o.seam, means: `${o.name}. ${seamHint(o)}` })) } }), canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own color on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. shellSeam: the seam of a shell can lie in two places; plan_change sets it, and it is for the user to choose. Only areas of color that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
     stepsToUndo: s.past.length, stepsToRedo: s.future.length,
     notes: 'Support figures are estimates, not from a slicer. They are only there while turnedForPrinting is on.',
   };
@@ -139,9 +139,9 @@ async function colours(most: number): Promise<Answer> {
     colours: plan?.map((p, i) => ({
       colour: p.hex.slice(0, 7), ...(isHandInk(p.hex) && { paintedByHand: true }), sharePercent: round(100 * inks![i]!.share), onParts: Object.entries(inks![i]!.parts).filter(([, v]) => v >= 0.005).map(([key, v]) => ({ key, percent: round(100 * v) })),
       owned: nearestSpools(p.hex.slice(0, 7), mine, 3).map((m) => ({ name: spoolName(m.spool), colour: m.spool.hex, near: nearness(m.distance) })), nearEnough: p.has, ...(p.gone && { chosenButNotInTheListAnyMore: p.gone }), toBuy: p.buy.map((b) => ({ name: spoolName(b.spool), colour: b.spool.hex, near: nearness(b.distance) })),
-    })) ?? 'This file has no colours.',
+    })) ?? 'This file has no colors.',
     userOwns: owned.map((o) => { const f = findSpool(catalog.filaments, o.productId, o.colour); return { name: f ? spoolName(f) : o.colour, ...(f && { colour: f.hex, finish: f.finish }), rolls: o.rolls }; }),
-    notes: 'Codes in brackets are the maker’s colour codes. Whether a shop has them, and for how much, is not known here: look it up.',
+    notes: 'Codes in brackets are the maker’s color codes. Whether a shop has them, and for how much, is not known here: look it up.',
   }) };
 }
 
@@ -221,7 +221,7 @@ async function step(a: Step): Promise<Answer> {
     case 'split_off': {
       const part = get().choice?.part ?? stop('Nothing is chosen. Use "choose" first.');
       // A list of colours is on the screen for the user to make or cancel: that is no object chosen here, and has no depth or name.
-      if (get().choice?.groups) stop('The user is looking at a split by colour. Ask the user to press “Make parts” or “Cancel” in the app; after that an object can be chosen.');
+      if (get().choice?.groups) stop('The user is looking at a split by color. Ask the user to press “Make parts” or “Cancel” in the app; after that an object can be chosen.');
       await splitOff(within(a.deeperMm ?? 0, D.deeper.rangeMm, 'deeperMm'));
       changed();
       if (a.name) renamePart(`${part}.1`, a.name);
@@ -367,7 +367,7 @@ async function planned(): Promise<Answer> {
     return { ok: true, text: JSON.stringify({ plan, pictures: [], notes: 'The user has not allowed pictures of this model, so there are none of the plan. Describe it to the user from the list and let them check it on the model. Cut only when the user says so.' }) };
   }
   const shots = (['front', 'back'] as const).map((side) => take(whole(side), side, true)), { plan } = (await state()) as { plan?: unknown };
-  return { ok: true, text: JSON.stringify({ plan, pictures: shots.map(({ picture, side }) => ({ picture, side })), notes: 'Each part of the plan has its own colour. Check that each takes all of what it should, such as the whole eye with its light and its edge; plan_adjust if not. Cut only when the user says so.' }), pictures: shots.map((p) => p.data) };
+  return { ok: true, text: JSON.stringify({ plan, pictures: shots.map(({ picture, side }) => ({ picture, side })), notes: 'Each part of the plan has its own color. Check that each takes all of what it should, such as the whole eye with its light and its edge; plan_adjust if not. Cut only when the user says so.' }), pictures: shots.map((p) => p.data) };
 }
 /** What is chosen, with a picture of it. */
 async function chosen(from?: Seen): Promise<Answer> {

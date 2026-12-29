@@ -14,7 +14,7 @@ describe('Filaments.csv (W-71)', () => {
   it('writes every column, for Excel: with a mark for UTF-8 and one row on each line; and reads it back the same', () => {
     const all = list(entry({ colour: 'Crème brûlée', notes: 'two, "good" ones', price: '19,99 €', rolls: 2, left: 1400 }), entry({ colour: 'Rot', hex: ['#C12E1F', '#FFFFFF'], more: { Shelf: 'B2' } }));
     const text = writeTable(FILAMENTS, all, null);
-    expect(text.startsWith('\uFEFFBrand,Product,Material,Colour,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes,Shelf\r\n')).toBe(true);
+    expect(text.startsWith('\uFEFFBrand,Product,Material,Color,Hex,Code,Rolls,Grams per roll,Grams left,Price,Bought on,Shop,Notes,Shelf\r\n')).toBe(true);
     expect(live(seenInFile(FILAMENTS, new Map(), table(text), 5)).map((e) => e.item)).toEqual(live(all).map((e) => e.item));
     // Known already, nothing is new in it, and it is written the same.
     expect(seenInFile(FILAMENTS, all, table(text, all), 999)).toEqual(all);
@@ -33,8 +33,10 @@ describe('Filaments.csv (W-71)', () => {
   });
 
   it('empty cells are a new roll of 1000 g', () => {
-    const { item } = table('Brand,Product,Colour\nAcme,PLA Glow,Sky').rows[0]!;
+    const { item } = table('Brand,Product,Color\nAcme,PLA Glow,Sky').rows[0]!;
     expect([item!.rolls, item!.grams, gramsLeft(item!)]).toEqual([1, 1000, 1000]);
+    // A list saved until 2026-12-29 has the British heading.
+    expect(table('Brand,Product,Colour\nAcme,PLA Glow,Sky').rows[0]!.item).toEqual(item);
   });
 
   it('no cell can run as a formula in Excel, and it comes back as it was', () => {
@@ -61,21 +63,21 @@ describe('Filaments.csv (W-71)', () => {
   });
 
   it('keeps columns and lines of one\'s own, their order and the separator', () => {
-    const text = 'Shelf;Colour;Brand;Product;Rolls\r\nA1;Plum;Acme;PLA Glow;1\r\n;;;;\r\nB2;Sky;Acme;PLA Glow;1\r\n', known = seenInFile(FILAMENTS, new Map(), table(text), 5), plum = live(known)[0]!;
+    const text = 'Shelf;Color;Brand;Product;Rolls\r\nA1;Plum;Acme;PLA Glow;1\r\n;;;;\r\nB2;Sky;Acme;PLA Glow;1\r\n', known = seenInFile(FILAMENTS, new Map(), table(text), 5), plum = live(known)[0]!;
     expect(plum.item.more).toEqual({ Shelf: 'A1' });
     const next = join(FILAMENTS, known.values(), [{ ...plum, at: 9, item: { ...plum.item, rolls: 3 } }]);
-    expect(writeTable(FILAMENTS, next, table(text, known))).toBe('\uFEFFShelf;Colour;Brand;Product;Rolls\r\nA1;Plum;Acme;PLA Glow;3\r\n;;;;\r\nB2;Sky;Acme;PLA Glow;1\r\n');
+    expect(writeTable(FILAMENTS, next, table(text, known))).toBe('\uFEFFShelf;Color;Brand;Product;Rolls\r\nA1;Plum;Acme;PLA Glow;3\r\n;;;;\r\nB2;Sky;Acme;PLA Glow;1\r\n');
     const left = join(FILAMENTS, known.values(), [{ ...plum, at: 9, item: { ...plum.item, left: 310 } }]);
-    expect(writeTable(FILAMENTS, left, table(text, known)).split('\r\n').slice(0, 2)).toEqual(['\uFEFFShelf;Colour;Brand;Product;Rolls;Grams left', 'A1;Plum;Acme;PLA Glow;1;310']);
+    expect(writeTable(FILAMENTS, left, table(text, known)).split('\r\n').slice(0, 2)).toEqual(['\uFEFFShelf;Color;Brand;Product;Rolls;Grams left', 'A1;Plum;Acme;PLA Glow;1;310']);
   });
 
   it('says why a file is no list, instead of guessing', () => {
     const fault = (t: string) => { const r = readTable(FILAMENTS, t); return 'fault' in r ? r.fault : null; };
-    expect([fault(''), fault('Dear customer, thank you\nPlum 2'), fault('Brand,Product,Colour\nAcme,"PLA Glow,Plum\n'), fault(`Brand,Product\n${'a,b\n'.repeat(2001)}`)]).toEqual(['empty', 'head', 'quote', 'long']);
+    expect([fault(''), fault('Dear customer, thank you\nPlum 2'), fault('Brand,Product,Color\nAcme,"PLA Glow,Plum\n'), fault(`Brand,Product\n${'a,b\n'.repeat(2001)}`)]).toEqual(['empty', 'head', 'quote', 'long']);
   });
 
   it('two rows of the same filament stay two', () => {
-    const text = 'Brand,Product,Colour,Rolls,Notes\r\nAcme,PLA Glow,Plum,1,old\r\nAcme,PLA Glow,Plum,2,new\r\n', known = seenInFile(FILAMENTS, new Map(), table(text), 5);
+    const text = 'Brand,Product,Color,Rolls,Notes\r\nAcme,PLA Glow,Plum,1,old\r\nAcme,PLA Glow,Plum,2,new\r\n', known = seenInFile(FILAMENTS, new Map(), table(text), 5);
     expect(live(known).map((e) => [e.key.endsWith('\n2'), e.item.notes])).toEqual([[false, 'old'], [true, 'new']]);
     expect(seenInFile(FILAMENTS, known, table(text, known), 50)).toEqual(known);
     // One taken out by hand: one of them is gone, and nothing else.

@@ -147,7 +147,7 @@ describe('intelligent thickening', () => {
   });
 });
 
-describe('centre-line thickening (1.1.3: thickened pictures had stepped, lumpy edges)', () => {
+describe('center-line thickening (1.1.3: thickened pictures had stepped, lumpy edges)', () => {
   // A tapered smile: a crescent 0.8 mm wide in the middle, narrowing to 0.15 mm at the ends.
   const arc = (r: number, t: number) => [r * Math.cos(t), -r * Math.sin(t)] as [number, number];
   const n = 200, a0 = 0.35, a1 = Math.PI - 0.35;

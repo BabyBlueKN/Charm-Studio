@@ -149,10 +149,10 @@ function FeatureFields({ n, f, locked }: { n: SceneNode; f: Feature; locked: boo
           <NumberField label="Count" value={f.count} unit="count" min={2} max={200} integer step={1} disabled={locked} testId={tid('count')} onCommit={(v) => set({ count: v } as Partial<Feature>)} />
           <NumberField label="Angle" value={f.angleDeg} unit="deg" min={0.1} max={360} disabled={locked} testId={tid('angle')} onCommit={(v) => set({ angleDeg: v } as Partial<Feature>)} />
           <div className="xyz">
-            <NumberField label="Centre X" value={f.centreX} disabled={locked} onCommit={(v) => set({ centreX: v } as Partial<Feature>)} />
-            <NumberField label="Centre Y" value={f.centreY} disabled={locked} onCommit={(v) => set({ centreY: v } as Partial<Feature>)} />
+            <NumberField label="Center X" value={f.centreX} disabled={locked} onCommit={(v) => set({ centreX: v } as Partial<Feature>)} />
+            <NumberField label="Center Y" value={f.centreY} disabled={locked} onCommit={(v) => set({ centreY: v } as Partial<Feature>)} />
           </div>
-          <p className="hint">Copies turn about the vertical axis through the centre, in the object’s own coordinates. 360° spreads them evenly.</p>
+          <p className="hint">Copies turn about the vertical axis through the center, in the object’s own coordinates. 360° spreads them evenly.</p>
         </>
       );
   }
@@ -203,13 +203,13 @@ export function MeasureSection({ count }: { count: number }) {
   return (
     <Section title="Exact measurement" kind="size" defaultOpen={false}>
       <button type="button" className="btn" disabled={busy || count < 1 || count > 2} onClick={() => void run()} data-testid="measure-objects">
-        {count === 2 ? 'Measure both and the gap' : 'Volume, area and centre of mass'}
+        {count === 2 ? 'Measure both and the gap' : 'Volume, area and center of mass'}
       </button>
       {res && (
         <div data-testid="measure-result">
           {res.objects.map((o, i) => (
             <p key={o.id} className="readout">
-              {res.objects.length > 1 ? `${i + 1}: ` : ''}Volume {fmt(o.volume / 1000, 4)} cm³ · Area {fmt(o.area, 3)} mm² · Centre of mass {L.num(o.centreOfMass[0])}, {L.num(o.centreOfMass[1])}, {L.len(o.centreOfMass[2])}
+              {res.objects.length > 1 ? `${i + 1}: ` : ''}Volume {fmt(o.volume / 1000, 4)} cm³ · Area {fmt(o.area, 3)} mm² · Center of mass {L.num(o.centreOfMass[0])}, {L.num(o.centreOfMass[1])}, {L.len(o.centreOfMass[2])}
             </p>
           ))}
           {res.distance && <p className="readout" data-testid="measure-gap">Minimum distance between them: <strong>{L.len(res.distance.mm)}</strong>{res.distance.mm === 0 ? ' (touching or overlapping)' : ''}</p>}

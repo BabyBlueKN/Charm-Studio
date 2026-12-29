@@ -18,7 +18,7 @@ describe('polygon coverage', () => {
     polygonCoverage([poly], w, h, (k, d) => (c[k] = Math.max(0, Math.min(1, 0.5 + d))));
     return c;
   };
-  it('covers a pixel-aligned square exactly and puts a half-pixel edge through the centre', () => {
+  it('covers a pixel-aligned square exactly and puts a half-pixel edge through the center', () => {
     expect(cover(rectPx(2, 2, 6, 6), 10, 10).reduce((s, v) => s + v, 0)).toBeCloseTo(16, 6);
     const d = cover(rectPx(2, 2, 6.5, 6), 10, 10);
     expect(d[3 * 10 + 6]).toBeCloseTo(0.5, 6); // the edge runs through this pixel's centre
@@ -66,7 +66,7 @@ describe('area edits on traced pictures', () => {
     expect(b.maxX).toBeCloseTo(110, 0);
   });
 
-  it('keeps edits in place when the size changes (they are in pixels, not millimetres)', () => {
+  it('keeps edits in place when the size changes (they are in pixels, not millimeters)', () => {
     const edits: AreaEdit[] = [{ mode: 'remove', points: rectPx(155, 5, 190, 35) }];
     const a = traceRaster(img, opts({ edits, size: { mode: 'fit', longestMm: 30 } }));
     expect(a.detail).toHaveLength(1);

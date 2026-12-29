@@ -46,7 +46,7 @@ describe('sketch solids', () => {
     solid.delete();
   });
 
-  it('symmetric extrusion is centred on the sketch plane', () => {
+  it('symmetric extrusion is centered on the sketch plane', () => {
     const solid = buildSketchSolid(sketchNode(rectSketch(0, 0, 10, 10), { kind: 'extrude', depthMm: 6, draftDeg: 0, symmetric: true }));
     const b = bounds(solid);
     expect(b[0][2]).toBeCloseTo(-3, 9);

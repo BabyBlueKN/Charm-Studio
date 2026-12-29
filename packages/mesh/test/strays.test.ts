@@ -41,7 +41,7 @@ describe('patches that look out of place', () => {
     expect(found[0]!.mm2).toBeGreaterThan(22);
   });
   it.each([
-    ['a colour that is nowhere else, as an eye has', round(A, 2.5, BLUE)],
+    ['a color that is nowhere else, as an eye has', round(A, 2.5, BLUE)],
     ['painted shade of the same hue', round(A, 2.5, DARK)],
     ['two alike at one height, as buttons and brows are', (c: Vec3) => round(A, 2.5, YELLOW)(c) ?? round(spot(2.2, 0.6), 2.5, YELLOW)(c)],
     ['a line', (c: Vec3): Rgb | null => (Math.abs(c[2] - A[2]) < 0.5 && from(c, A) < 7 ? YELLOW : null)],

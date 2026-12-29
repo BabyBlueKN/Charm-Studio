@@ -35,8 +35,6 @@ function until(of: string, good: () => boolean, signal: AbortSignal): Promise<bo
   });
 }
 
-/** The splitter's report is still written the British way. */
-const american = (words: string): string => words.replaceAll('colour', 'color');
 export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
   const { name } = run.ask, state = useModel.getState, closed = new Fault('The model was closed before it was ready. Open it again to go on.');
   // What is open in Edit stays in its own tab: it is not handed over to make place for this one.
@@ -63,7 +61,7 @@ export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string,
   if (signal.aborted) throw new Stopped();
   if (!(await until(state().name, () => !!state().health && !state().busy && (!!state().id || state().unsaved), signal))) throw closed;
   const s = state(), report = readyReport(s.now.cuts), part = s.now.parts[0]!, size = part.max.map((v, k) => v - part.min[k]!) as Result['size'];
-  return { modelId: s.id, result: { tallMm: size[2], size, triangles: part.shape.indices.length / 3, closed: s.health!.ready, done: report?.done.map(american) ?? [], left: report?.left ? american(report.left) : null, ...((capped as boolean) && { capped: true }) }, seen: sidesOf() };
+  return { modelId: s.id, result: { tallMm: size[2], size, triangles: part.shape.indices.length / 3, closed: s.health!.ready, done: report?.done ?? [], left: report?.left ?? null, ...((capped as boolean) && { capped: true }) }, seen: sidesOf() };
 }
 /** The model from its four sides; left and right are its own. It stands with its front to -y. */
 function sidesOf(): Partial<Record<Side, Uint8Array>> {

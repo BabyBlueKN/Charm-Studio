@@ -31,7 +31,7 @@ describe('extracted Bambu catalog', () => {
     expect(x2d.presets.every((p) => p.extruderNozzlesMm.every((d) => d === p.nozzleMm))).toBe(true);
   });
 
-  it('lists every Bambu Lab material with official colours, and marks support materials', () => {
+  it('lists every Bambu Lab material with official colors, and marks support materials', () => {
     const names = cat.filaments.map((f) => f.name);
     expect(names).toEqual(expect.arrayContaining(['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PETG HF', 'Bambu PETG Basic']));
     expect(names).toEqual(expect.arrayContaining(['Bambu ABS', 'Bambu ASA', 'Bambu PC', 'Bambu PA6-CF', 'Bambu TPU 95A HF', 'Bambu TPU for AMS', 'Bambu PVA']));

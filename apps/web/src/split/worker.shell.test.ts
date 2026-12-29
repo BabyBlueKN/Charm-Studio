@@ -81,7 +81,7 @@ const area = ({ positions: p, indices: x }: { positions: Float32Array; indices: 
   return sum;
 };
 
-it('colours in the plan what comes off along each of the two seams', async () => {
+it('colors in the plan what comes off along each of the two seams', async () => {
   const { widest, object } = shell();
   // Within two parts in a hundred: the line goes through triangles that the plan colours whole.
   for (const [seam, own] of [['groove', object!], ['rim', widest!.object]] as const) expect(Math.abs(area(await api.planShow('0', [own])) / area(cuts[seam].off.picture) - 1), seam).toBeLessThan(0.02);

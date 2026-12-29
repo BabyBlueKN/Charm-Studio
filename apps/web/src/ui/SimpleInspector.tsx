@@ -160,7 +160,7 @@ function Colour({ ids }: { ids: readonly NodeId[] }) {
   const locked = useApp((s) => ids.some((id) => isEffectivelyLocked(s.project, id)));
   // A part inside a group is printed with the group's filament.
   const whole = useApp((s) => ids.every((id) => s.project.nodes[id]?.parentId === null));
-  return <Section kind="colour" title="Colour" id="simple-colour" defaultOpen={false} hint={<ColourNow ids={ids} />}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
+  return <Section kind="colour" title="Color" id="simple-colour" defaultOpen={false} hint={<ColourNow ids={ids} />}>{whole ? <ColourOrFilament ids={ids} disabled={locked} /> : <ColourRow ids={ids} disabled={locked} />}</Section>;
 }
 
 /** The end of the panel for other parts: where everything else is. */

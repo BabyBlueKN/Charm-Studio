@@ -44,7 +44,7 @@ describe('a figure whose layers follow the shape', () => {
     expect(even.list).toEqual([]);
     expect(r.estimate!.reduce((n, p) => n + p.seconds, 0)).toBeGreaterThan(even.r.estimate!.reduce((n, p) => n + p.seconds, 0));
   });
-  it('stays even for parts of several colours that share a prime tower, and not when they are printed one after another', () => {
+  it('stays even for parts of several colors that share a prime tower, and not when they are printed one after another', () => {
     const two = [part('One', 1, 2), part('Two', 1, 2)];
     expect(at(two).list).toEqual([]);
     expect(at(two, { inTurn: true, noPiece: true }).list).toHaveLength(2);

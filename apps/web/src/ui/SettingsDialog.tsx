@@ -47,7 +47,7 @@ const NOTES: Partial<Record<SettingsSection, string>> = {
 };
 
 const THEMES: { id: ThemeChoice; label: string }[] = [{ id: 'system', label: 'Automatic' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
-const UNITS: { id: LengthUnit; label: string }[] = [{ id: 'mm', label: 'Millimetres' }, { id: 'in', label: 'Inches' }];
+const UNITS: { id: LengthUnit; label: string }[] = [{ id: 'mm', label: 'Millimeters' }, { id: 'in', label: 'Inches' }];
 const COOKIES: { id: 'plate' | 'point'; label: string }[] = [{ id: 'plate', label: 'On the plate' }, { id: 'point', label: 'When I point' }];
 const VIEWS: { id: 'depth' | 'flat'; label: string }[] = [{ id: 'depth', label: 'With depth' }, { id: 'flat', label: 'Flat' }];
 const DRAWING: { id: RenderMode; label: string }[] = [{ id: 'performance', label: 'Fast' }, { id: 'quality', label: 'Smooth' }, { id: 'photoreal', label: 'Realistic' }];
@@ -203,8 +203,8 @@ function useOptions(say: Say): Option[] {
   };
 
   return [
-    { id: 'theme', section: 'look', title: 'Colours', text: 'Automatic follows your computer.', words: 'theme dark light night', control: <Choice id="theme" value={theme} options={THEMES} set={(v) => setPrefs({ theme: v })} /> },
-    { id: 'units', section: 'look', title: 'Sizes in', text: 'For the sizes you see and type. Your design stays exactly the same. Printer and nozzle sizes are always in millimetres.', words: 'units mm millimeters inch imperial metric measure', control: <Choice id="units" value={units} options={UNITS} set={(v) => setPrefs({ units: v })} /> },
+    { id: 'theme', section: 'look', title: 'Colors', text: 'Automatic follows your computer.', words: 'theme dark light night', control: <Choice id="theme" value={theme} options={THEMES} set={(v) => setPrefs({ theme: v })} /> },
+    { id: 'units', section: 'look', title: 'Sizes in', text: 'For the sizes you see and type. Your design stays exactly the same. Printer and nozzle sizes are always in millimeters.', words: 'units mm millimeters inch imperial metric measure', control: <Choice id="units" value={units} options={UNITS} set={(v) => setPrefs({ units: v })} /> },
     { id: 'cookie', section: 'look', title: 'Picture of the cookie', text: 'On the plate, beside your parts, or only when you point at a stamp.', words: 'preview hover dough pop up', control: <Choice id="cookie" value={cookieOnHover ? 'point' : 'plate'} options={COOKIES} set={(v) => setPrefs({ cookieOnHover: v === 'point' })} /> },
     { id: 'view', section: 'look', title: '3D view', text: 'With depth looks like a photo: what is further away is smaller. Flat looks like a drawing: equal sizes look equal.', words: 'perspective orthographic parallel camera', control: <Choice id="view" value={flatView ? 'flat' : 'depth'} options={VIEWS} set={(v) => setPrefs({ flatView: v === 'flat' })} /> },
     {
@@ -277,7 +277,7 @@ function useOptions(say: Say): Option[] {
     { id: 'file', section: 'saving', title: 'Keep your design safe', text: 'Save it as a file that you can open again later, or on another computer.', words: 'backup project', control: <button type="button" className="btn" onClick={() => void saveProject()} data-testid="set-save-design">Save design</button> },
     { id: 'layouts', section: 'saving', title: 'Layouts', text: 'A layout remembers which panels are open and how wide they are.', words: 'arrangement workspace', more: <Layouts say={say} /> },
     {
-      id: 'settings', section: 'saving', title: 'Your settings as a file', text: 'Take your colours, units, keys, toolbar and layouts to another computer. Your designs, the grid and your printers are not in it.', words: 'export import backup move restore',
+      id: 'settings', section: 'saving', title: 'Your settings as a file', text: 'Take your colors, units, keys, toolbar and layouts to another computer. Your designs, the grid and your printers are not in it.', words: 'export import backup move restore',
       control: (
         <>
           <button type="button" className="btn" onClick={() => { const now = new Date(); downloadBytes(new TextEncoder().encode(settingsFileText(now)), settingsFileName(now), 'application/json'); say('Your settings are saved. Look in your Downloads folder.'); }} data-testid="set-export">Save settings</button>

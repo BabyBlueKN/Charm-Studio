@@ -1230,7 +1230,7 @@ export const isHandleSize = (mm: unknown): mm is number => typeof mm === 'number
 /** The parts exist for whole sizes in the range only, so anything else is refused rather than rounded. */
 function inSize<T extends { revision: string; diameter: number; height: number; hole: number }>(t: T, sizeMm?: number): T {
   if (sizeMm === undefined || sizeMm === t.diameter || !hasHandleSizes(t.revision)) return t;
-  if (!isHandleSize(sizeMm)) throw new Error(`A handle is ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimetres`);
+  if (!isHandleSize(sizeMm)) throw new Error(`A handle is ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimeters`);
   const k = sizeMm / t.diameter;
   return { ...t, diameter: sizeMm, ...('opening' in t ? { opening: sizeMm } : {}), height: t.height * k, hole: t.hole * k };
 }

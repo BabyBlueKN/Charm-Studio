@@ -31,9 +31,9 @@ beforeAll(async () => {
 const colour = (of: number[]): number => paint.colours.find((c) => Math.abs(c.rgb[1]! - of[1]!) < 12)!.triangle;
 const foot: Vec3 = [2.2, 0.55, 0.3];
 
-describe('a ribbon with a ragged colour edge', () => {
+describe('a ribbon with a ragged color edge', () => {
   it('starts wrong', () => { expect(wrong(mesh).ribbon).toBeGreaterThan(0.15); });
-  it('Patch: a bite that runs into the plate takes the colour of the ribbon, up to its foot', () => {
+  it('Patch: a bite that runs into the plate takes the color of the ribbon, up to its foot', () => {
     const click: HealMark = { lines: [[foot]] };
     expect(healFind(mesh, paint, click, sizes)).toEqual({ ok: false, why: 'large' });
     const mark = onShape(mesh, paint, click, LEAST, plates, F, T, D.heal.mostMm2)!;

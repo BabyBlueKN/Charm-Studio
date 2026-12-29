@@ -21,7 +21,7 @@ async function saved(page: Page): Promise<{ inTurn: boolean; objects: number[] }
   return { inTurn: cfg.includes('value="by object"'), objects: cfg.split('<object ').slice(1).map((o) => o.split('subtype="normal_part"').length - 1) };
 }
 
-test('plates by colour: what is printed already is left out, and another figure shares the plates', async ({ page }) => {
+test('plates by color: what is printed already is left out, and another figure shares the plates', async ({ page }) => {
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);

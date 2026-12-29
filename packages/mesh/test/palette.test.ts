@@ -8,7 +8,7 @@ describe('paletteOf', () => {
   const rgb = new Uint8Array(3 * n), kind = Array.from({ length: n }, (_, t) => (height(t) > 6 ? 1 : height(t) < -9.6 ? 2 : 0));
   kind.forEach((k, t) => rgb.set(k === 1 ? [220, 30, 40] : k === 2 ? [40, 140, 60] : [200 + (t % 50), 160 + (t % 50), 60 + (t % 20)], 3 * t));
 
-  it('takes light and shade of one colour as one, and gives the shares', () => {
+  it('takes light and shade of one color as one, and gives the shares', () => {
     const p = paletteOf(m, rgb, 12);
     expect(p.colours).toHaveLength(3);
     // A cap of a ball has the share of its height, give or take a row of triangles.
@@ -24,7 +24,7 @@ describe('paletteOf', () => {
     expect(paletteOf(m, rgb, 1).colours).toHaveLength(1);
     expect(paletteOf(m, new Uint8Array(3 * n).fill(90), 5).colours).toEqual([{ rgb: [90, 90, 90], share: 1 }]);
   });
-  it('keeps white apart from a pale colour when asked, and its shade with it', () => {
+  it('keeps white apart from a pale color when asked, and its shade with it', () => {
     // A pale blue dress, white gloves with a little shade, as in a picture on a model.
     const pale = new Uint8Array(3 * n), whites = { light: 90, grey: 6, coloured: 9, stays: 4 };
     kind.forEach((k, t) => pale.set(k === 1 ? [238 + (t % 14), 240 + (t % 14), 244 + (t % 10)] : [199, 230, 252], 3 * t));
@@ -41,7 +41,7 @@ describe('paletteOf', () => {
     expect(paletteOf(m, many, 4).colours.some((c) => Math.min(...c.rgb) > 240)).toBe(false);
     expect([has(5), has(4), has(2)]).toEqual([true, true, false]);
   });
-  it('keeps a small solid spot of its own colour, gives up scattered shade for it, but no large colour', () => {
+  it('keeps a small solid spot of its own color, gives up scattered shade for it, but no large color', () => {
     const details = { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, whites = { light: 90, grey: 6, coloured: 9, stays: 4 };
     const area = (t: number): number => { const v = [0, 1, 2].map((j) => [0, 1, 2].map((k) => m.positions[3 * m.indices[3 * t + j]! + k]!)), a = v[1]!.map((x, k) => x - v[0]![k]!), b = v[2]!.map((x, k) => x - v[0]![k]!); return Math.hypot(a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!) / 2; };
     // Hair, dress and skin; a flower with a yellow middle on the hair; and specks of shade far apart on the skin that together are more than the middle.
@@ -65,7 +65,7 @@ describe('paletteOf', () => {
 });
 
 describe('withoutSpecks', () => {
-  it('gives specks the colour around them and leaves larger patches alone', () => {
+  it('gives specks the color around them and leaves larger patches alone', () => {
     const m = sphere(10, 60), n = m.indices.length / 3, high = (t: number): number => [0, 1, 2].reduce((s, k) => s + m.positions[3 * m.indices[3 * t + k]! + 2]! / 3, 0);
     const clean = Uint8Array.from({ length: n }, (_, t) => (high(t) > 6 ? 2 : 1)), dirty = clean.slice();
     // Specks of a third colour far apart, and two that touch.

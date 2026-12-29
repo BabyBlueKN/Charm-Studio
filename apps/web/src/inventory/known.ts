@@ -97,7 +97,7 @@ function ownProduct(f: Filament, cat: BambuCatalog, like: FilamentProduct | null
   const name = like?.name ?? (nameWith(f.brand, f.product || f.material) || 'Filament');
   if (like) return { ...like, id: `own:${like.id}`, colours: [colour], own: { custom: null, like: like.id } };
   const type = materialIn(f.material, cat) ?? materialIn(f.product, cat), custom = type ? settingsOf(cat, type) : null, base = type ? cat.bases.find((b) => b.family.toUpperCase() === `GENERIC ${type}`) : undefined;
-  const sentence = `Uses Bambu Studio's general ${type} settings, because this filament is not in the catalogue.`;
+  const sentence = `Uses Bambu Studio's general ${type} settings, because this filament is not in the catalog.`;
   return {
     id: `own:${norm(name).trim()}:${(type ?? f.material).toLowerCase()}`, name, vendor: f.brand || 'Other', type: type ?? (f.material || 'Unknown'), densityGcm3: base?.densityGcm3 ?? 0, diameterMm: 1.75,
     nozzleTempC: custom?.nozzleTempC ?? { min: 0, max: 0 }, bedTempC: { coolPlate: null, engineeringPlate: null, smoothPei: null, texturedPei: null }, softeningTempC: base?.softeningTempC ?? null, cooling: null, drying: { tempC: null, hours: null },
@@ -137,7 +137,7 @@ export function resolve(rows: readonly { key: string; item: Filament }[], cat: B
     }
     if (!whole) { waiting.push(key); continue; }
     const guess = f.hex.length ? null : hexFor(f.colour, all), hex = f.hex.length ? f.hex : guess ?? [GREY];
-    const spool: FilamentColour = { code: f.code, name: f.colour || f.code || 'Unnamed colour', hex: [...hex], kind: hex.length > 1 ? 'multicolour' : 'single' }, product = ownProduct(f, cat, like, spool), had = own.get(product.id);
+    const spool: FilamentColour = { code: f.code, name: f.colour || f.code || 'Unnamed color', hex: [...hex], kind: hex.length > 1 ? 'multicolour' : 'single' }, product = ownProduct(f, cat, like, spool), had = own.get(product.id);
     if (!had) own.set(product.id, product);
     else if (!had.colours.some((c) => c.name === spool.name)) had.colours.push(spool);
     refs.set(key, { productId: product.id, colour: spool.name, product: had ?? product, spool: had?.colours.find((c) => c.name === spool.name) ?? spool, own: true, guessed: !f.hex.length });

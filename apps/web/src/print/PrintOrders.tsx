@@ -11,12 +11,12 @@ import type { ShownPiece } from './plates';
 import { Segments } from './parts';
 
 export type OrderId = 'layers' | 'normal' | 'plates' | 'plain';
-export const ORDER_NAMES: Readonly<Record<OrderId, string>> = { layers: 'All together', normal: 'One after another', plates: 'One on each plate', plain: 'One colour each' };
+export const ORDER_NAMES: Readonly<Record<OrderId, string>> = { layers: 'All together', normal: 'One after another', plates: 'One on each plate', plain: 'One color each' };
 const MEANS: Readonly<Record<OrderId, string>> = {
   layers: 'All parts of a plate grow at the same time, layer by layer. They share one tower that takes the first plastic after every change.',
-  normal: 'A part is done before the next one starts. Each part that changes colour gets a purge piece beside it. If one fails, the others are already done or not yet begun.',
-  plates: 'Every part that changes colour has a plate and a tower of its own. You start each plate yourself.',
-  plain: 'Every part is printed in the one colour it has most of. All parts of a colour are one object. One colour is printed after another on as few plates as possible, the lowest first and the tallest last.',
+  normal: 'A part is done before the next one starts. Each part that changes color gets a purge piece beside it. If one fails, the others are already done or not yet begun.',
+  plates: 'Every part that changes color has a plate and a tower of its own. You start each plate yourself.',
+  plain: 'Every part is printed in the one color it has most of. All parts of a color are one object. One color is printed after another on as few plates as possible, the lowest first and the tallest last.',
 };
 export const PIECES: readonly { id: Exclude<Order, 'layers' | 'plates'>; name: string }[] = [{ id: 'normal', name: 'Normal' }, { id: 'medium', name: 'Medium' }, { id: 'small', name: 'Small' }, { id: 'bare', name: 'None' }];
 /** One after another in the worked out costs: the size of the piece, and what it is where that is not a block, such as "normal+pot". */
@@ -55,14 +55,14 @@ export function PurgeChoice({ value, shape, pieces, costs, headMm, disabled, onC
   return (
     <>
       <div className="print-row print-purge">
-        <span><span>Purge piece</span><HelpMark what="a purge piece">{helpLines('It stands beside each part that changes colour and takes the first plastic after every change, as the tower of Bambu Studio does when all parts are printed together.', 'Small saves filament and time, but light parts after a dark colour may show a tint. Not tested in print yet.', 'It stands on the plate by itself. Drag it there to move it.')}</HelpMark></span>
+        <span><span>Purge piece</span><HelpMark what="a purge piece">{helpLines('It stands beside each part that changes color and takes the first plastic after every change, as the tower of Bambu Studio does when all parts are printed together.', 'Small saves filament and time, but light parts after a dark color may show a tint. Not tested in print yet.', 'It stands on the plate by itself. Drag it there to move it.')}</HelpMark></span>
         <Segments label="Purge piece" value={value} options={PIECES} disabled={disabled} testId="print-purge" onChoose={onChoose} />
       </div>
       {value !== 'bare' && (
         <div className="print-shapes">
           <span><span id={id}>What it is</span><HelpMark name="What can it be?" testId="print-shapes-help">{helpLines(
             ...SHAPE_WORDS.map((s) => `${s.name}: ${s.after}`),
-            'It is as tall as the last change of colour in its part. Where that is too low, or a plate has no room for it, the block stays. Its colours come out streaked, and it carries no load. Not tested in print yet.',
+            'It is as tall as the last change of color in its part. Where that is too low, or a plate has no room for it, the block stays. Its colors come out streaked, and it carries no load. Not tested in print yet.',
             '≈ is an estimate made here, against the plain block of the same size.',
           )}</HelpMark></span>
           <div role="radiogroup" aria-labelledby={id} data-testid="print-shape">
@@ -78,7 +78,7 @@ export function PurgeChoice({ value, shape, pieces, costs, headMm, disabled, onC
           {stays && <p className="print-hint" role="status" data-testid="print-shape-stays">{stays}</p>}
         </div>
       )}
-      {value === 'bare' && <p className="print-hint" role="status" data-testid="print-purge-none">Without it, the first plastic after each change goes into the part: its colours mix.</p>}
+      {value === 'bare' && <p className="print-hint" role="status" data-testid="print-purge-none">Without it, the first plastic after each change goes into the part: its colors mix.</p>}
       {headMm !== undefined && <p className="print-hint" data-testid="print-head-room">The print head has its room: {L.len(headMm, 0)} between parts.</p>}
     </>
   );

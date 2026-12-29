@@ -168,7 +168,7 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   expect((await printing(page)).plates).toHaveLength(2);
 });
 
-test('print optimisation: Intelligent by default, height ranges follow the stamp, strategies and custom layers are saved', async ({ page }) => {
+test('print optimization: Intelligent by default, height ranges follow the stamp, strategies and custom layers are saved', async ({ page }) => {
   await page.evaluate(async () => {
     type W = { __charmStudio: { docStore: unknown; commands: { addCookieSet: (s: unknown, o: unknown) => unknown }; kernel: { whenIdle: () => Promise<boolean> } } };
     const w = (window as unknown as W).__charmStudio;

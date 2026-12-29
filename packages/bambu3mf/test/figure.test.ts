@@ -16,7 +16,7 @@ const top = [0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
 
 describe('a figure as a Bambu Studio project', () => {
   it("writes Bambu Studio's marks for painted triangles", () => expect([1, 2, 3, 4, 5, 12, 13, 16].map(paintMark)).toEqual(['4', '8', '0C', '1C', '2C', '9C', 'AC', 'DC']));
-  it('gives parts of one colour a plate per colour, and names only the filaments that are used', () => {
+  it('gives parts of one color a plate per color, and names only the filaments that are used', () => {
     const r = make([block('Hair', 20, 5), block('Apple', 10, 2), block('Band', 8, 5), block('Body', 30, 4, top)]);
     if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
     expect(r.plates).toEqual([[4], [1], [2, 3]]); // 2, 3, 4, 5 became 1, 2, 3, 4
@@ -94,7 +94,7 @@ describe('a figure as a Bambu Studio project', () => {
     expect(r.ok).toBe(false);
     expect(r.issues[0]!.message).toBe('Giant does not fit on the plate of the Bambu Lab A1. Cut it smaller first.');
   });
-  it('refuses a part whose colour has no filament, and an unknown printer', () => {
+  it('refuses a part whose color has no filament, and an unknown printer', () => {
     expect(make([block('A', 10, 9)]).issues[0]!.message).toContain('without a filament');
     expect(make([block('A', 10, 1)], 'nothing').issues[0]!.message).toBe('Choose your printer first.');
   });

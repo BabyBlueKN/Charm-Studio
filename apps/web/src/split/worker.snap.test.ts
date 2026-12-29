@@ -44,7 +44,7 @@ beforeAll(async () => {
 const dot = (x: number, z: number): Vec3 => { const { from, way } = place(x, z), at = api.seamDot('0', from, way, false); expect(at, `${x}, ${z}`).not.toBeNull(); return at!; };
 const points = (line: Float32Array): Vec3[] => Array.from({ length: line.length / 3 }, (_, i) => [line[3 * i]!, line[3 * i + 1]!, line[3 * i + 2]!]);
 
-it('draws the open line in the groove, and on the border of two colours, with each dot on it', async () => {
+it('draws the open line in the groove, and on the border of two colors, with each dot on it', async () => {
   for (const at of [GROOVE, BORDER]) {
     const r = await api.snapped('0', [dot(10, at + 1.4), dot(30, at - 1.3), dot(50, at + 1.2)]);
     expect(r.at).toHaveLength(9);

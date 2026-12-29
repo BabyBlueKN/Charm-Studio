@@ -28,7 +28,7 @@ describe('the evidence file', () => {
 
 describe('minutes and grams', () => {
   const at = { printer: 'n2s', colours: 'one' }, sliced = (figure: string, ratios: number[], over: Partial<Decision> = {}, where: Record<string, Value> = at) => ratios.map((r, i) => fact('print-minutes', { ...where, case: figure }, 40 + 10 * i, (40 + 10 * i) * r, over));
-  it('learns that estimates are too low, from three figures on and only for that printer and number of colours', () => {
+  it('learns that estimates are too low, from three figures on and only for that printer and number of colors', () => {
     const two = [...sliced('a', [1.3, 1.3]), ...sliced('b', [1.3])], three = [...two, ...sliced('c', [1.3, 1.3, 1.3])];
     expect(learnFactor(two, 'print-minutes', at)).toMatchObject({ factor: 1, learned: false, cases: 2 });
     const l = learnFactor(three, 'print-minutes', at);
@@ -112,9 +112,9 @@ describe('which parts belong together', () => {
   });
 });
 
-describe('which filament for which colour', () => {
+describe('which filament for which color', () => {
   const chose = (model: string, [r, g, b]: number[], usual: string, kept: string) => fact(COLOUR, { r: r!, g: g!, b: b!, case: model }, usual, kept, { from: undefined });
-  it('offers what was taken for the nearest colour of other models, from three models on', () => {
+  it('offers what was taken for the nearest color of other models, from three models on', () => {
     const all = [chose('a', [250, 205, 180], 'beige-1', 'skin-2'), chose('b', [252, 208, 185], 'beige-1', 'skin-2'), chose('c', [248, 203, 182], 'beige-1', 'skin-2')];
     expect(learnColour(all, [251, 206, 183])).toEqual({ filament: 'skin-2', models: 3, test: { learned: 3, rule: 0, tried: 3 } });
     expect(learnColour(all, [20, 90, 200]).filament).toBeNull();

@@ -61,7 +61,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
             {hand && <label className="sheet-number"><span>Plate</span><select value={at.plate ?? ''} data-testid="sheet-plate" onChange={(e) => onPlate(p.id, Number(e.target.value))}>{at.plate === null && <option value="">…</option>}{Array.from({ length: plates }, (_, k) => <option key={k} value={k}>{k + 1}</option>)}<option value={plates}>New plate</option></select></label>}
             {hand && <label className="check"><input type="checkbox" checked={at.held} data-testid="sheet-hold" onChange={(e) => onHold(p.id, e.target.checked)} /> Hold it here</label>}
             {p.flat !== null && <label className="check"><input type="checkbox" checked={p.flat} data-testid="sheet-flat" onChange={(e) => void turnPart(p.id, e.target.checked)} /> Best way up</label>}
-            <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ` It has many colors and prints in its main one. Cut it by color in ${EDITOR_NAME} to print more of them.` : p.painted ? ' It prints in several colours, so it gets its place by itself.' : ''}</p>
+            <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ` It has many colors and prints in its main one. Cut it by color in ${EDITOR_NAME} to print more of them.` : p.painted ? ' It prints in several colors, so it gets its place by itself.' : ''}</p>
           </div>
         )}
       </li>
@@ -72,7 +72,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       'Add several files at once, or drop them on this page. Untick a part that is printed already.',
       'Drag a part on the plate to move it, or drag its name to another plate. The others stay where they are.',
       'Hold keeps a part in its place when you arrange the rest again.',
-      'All parts of one colour on a plate are one object. The lowest is printed first, the tallest last.',
+      'All parts of one color on a plate are one object. The lowest is printed first, the tallest last.',
       'Print settings inside a file are not taken over. Print cookie cutters and stamps from their own page, with their tested settings.',
     )}</HelpMark>}>
       <div className="sheet-tools"><AddFiles>Add files</AddFiles>{placed && <button type="button" className="btn" data-testid="sheet-arrange" onClick={onArrange}>Arrange again</button>}</div>

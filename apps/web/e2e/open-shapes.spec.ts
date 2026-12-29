@@ -54,7 +54,7 @@ for (const theme of ['light','dark']) test('open shapes in '+theme, async ({page
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-5,-5,0,5,5,10]]);
   await pick('two.3mf',Buffer.from(archive));
-  await expect(page.getByText(/colours and print settings/)).toBeVisible();
+  await expect(page.getByText(/colors and print settings/)).toBeVisible();
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-20,-5,0,-10,5,10],['mesh',10,-5,0,20,5,10]]);
   // Opened shapes go into saved files with their own triangles, where they were placed.

@@ -845,7 +845,7 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
+    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimeters.` : 'Saved the STEP file, with exact shapes in millimeters.', 'success');
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }

@@ -515,8 +515,8 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     // A first size that is a guess is said aloud; a model kept before has the size it was given.
     const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
     if (guess) toast(guess, 'info', 12000, { label: 'Change size', run: goToHeight });
-    if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
-    if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
+    if (info.pictureMissing) toast('The colors of this model are in a picture that could not be read, so some of it shows without color. Its shape is complete.', 'warning', 8000);
+    if (info.coloursElsewhere) toast('The colors of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colors inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me, from);
     held = null;
     checkedBefore = r.checked === 1;
@@ -1448,7 +1448,7 @@ export async function keepPlanLine(): Promise<void> {
   const { seam } = d, line: Vec3[] = [];
   for (let i = 0; i < seam.line.length; i += 3) line.push([seam.line[i]!, seam.line[i + 1]!, seam.line[i + 2]!]);
   if (!item || !lineCan(item)) {
-    if (d.part !== plan.part) return set({ problem: 'The dots are on another part than the plan. Start again on the coloured one.' });
+    if (d.part !== plan.part) return set({ problem: 'The dots are on another part than the plan. Start again on the colored one.' });
     const waits = get().dots;
     asked++;
     drag = null;
@@ -1569,7 +1569,7 @@ function inLine(part: string, job: (a: Comlink.Remote<ModelWorkerApi>) => Promis
   const me = session, turn = asked, still = (): boolean => me === session && turn === asked;
   choosingLine = choosingLine.then(async () => {
     if (!still()) return;
-    set({ finding: proposal?.kind === 'colour' ? 'Grouping the colours...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
+    set({ finding: proposal?.kind === 'colour' ? 'Grouping the colors...' : ready === part ? 'Choosing…' : 'Looking for the objects on it…', problem: null });
     working(get().name);
     try {
       const c = await ask(job);
@@ -1730,7 +1730,7 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
     // The colours go along with the masks, so that one that cannot be cut is named as it was listed, whatever was joined or left.
     const units = s.choice.groups && cutUnits(s.choice.groups, s.choice.plan);
     const masks = units && await Promise.all(units.map((u) => (u.colours.length === 1 ? u.colours[0]!.object : ask((a) => a.joinMasks(part, u.colours.map((g) => g.object))))));
-    if (masks && !masks.length) throw new Error('Every colour is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
+    if (masks && !masks.length) throw new Error('Every color is left on the body, so there is nothing to cut off. Turn one back on, or cancel.');
     const object = masks ?? await ask((a) => a.choiceText(part, picks));
     await make(splitStep(part, object, clean, depthMm, s.pegs.gapMm, smoothSeam), 0, (stage, attempt) => {
       if (me === session && isCutting()) set({ busy: attempt > 1 ? `${says[stage].slice(0, -1)}, try ${attempt} of 3…` : says[stage] });
@@ -2379,7 +2379,7 @@ export async function touchModel(mark: HealMark): Promise<void> {
   if (!key || s.busy || !uncut(s)) return;
   cutting = me;
   asked++;
-  set({ busy: 'Changing the colour…', problem: null });
+  set({ busy: 'Changing the color…', problem: null });
   try {
     const kept = await ask((a) => a.keptOn(key));
     if (me !== session) return;
@@ -2508,7 +2508,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     // Kept with the number of steps it took, so that it is made again the same, whatever the settings are then.
     stored = { ...step, enhance: { ...step.enhance, levels: r.levels } };
     made = [partOf(r.part, old.way, old.number)];
-    said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colours stay as they were.`;
+    said = `Enhanced: ${r.before.toLocaleString('en')} triangles became ${r.after.toLocaleString('en')}. Sharp edges, cut faces and colors stay as they were.`;
   } else if ('lighten' in step) {
     const again = remaking === me, stage = Comlink.proxy((pass: number, what: LightenStage) => { if (me === session && stopping) set({ busy: lighterStage(pass, what) }); });
     const r = await ask((a) => a.lighten(step.part, step.lighten, again ? undefined : stage));
@@ -3670,9 +3670,9 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts: { printer: printerById(catalog, printerId)?.name ?? printerId, ...weakestOf(f.holds ?? [], holdDefaults.lever, holdDefaults.lowMm), ...(f.touch && job.contact && { contact: filaments[job.contact - 1]!.name }) } } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
-      mixed && job.byColour ? 'On a plate each colour is one object. The lowest is printed first, the tallest last.' : mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
+      mixed && job.byColour ? 'On a plate each color is one object. The lowest is printed first, the tallest last.' : mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
       ...(f.turns.pieces ? [`${f.turns.plates === 1 ? 'One plate prints its' : `${f.turns.plates} plates print their`} parts one after another, with ${f.turns.pieces === 1 ? 'a purge piece' : `${f.turns.pieces} purge pieces`} of about ${Math.max(1, Math.round((f.turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g in all${f.turns.shaped ? '' : ' to throw away'}.`] : []),
-      ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colours, more than one AMS holds.`] : []),
+      ...(many.length ? [`Plate ${many.join(', ')} ${many.length === 1 ? 'has' : 'have'} more than ${slots} colors, more than one AMS holds.`] : []),
       ...(roomWords(r.rooms) ? [roomWords(r.rooms)] : []),
       ...(job.leave?.pegs && r.loose ? ['Its loose pegs are not in the file.'] : []),
     ].join(' ') };
@@ -3692,9 +3692,9 @@ export function planShort(i: PlanItemData & Pick<PlanItem, 'drawn' | 'fixed' | '
   if (i.own) return 'Made by you';
   if (i.fixed) return 'Changed by you';
   if (i.drawn) return 'Along the line you changed';
-  if (i.why === 'same') return 'Same colour as the body';
+  if (i.why === 'same') return 'Same color as the body';
   if (i.limited) return 'Over the most parts';
-  if (i.band) return 'Its own colour';
+  if (i.band) return 'Its own color';
   return i.chosen ? '' : 'Saves little';
 }
 export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam' | 'own'>): string {
@@ -3702,12 +3702,12 @@ export function planWhy(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam' |
   const bits: string[] = [];
   if (i.supportSavedMm3 >= 50) bits.push(`${(i.supportSavedMm3 / 1000).toFixed(1)} cm³ less support`);
   if (i.changesSaved >= 1) bits.push(`${Math.round(i.changesSaved)} fewer filament changes`);
-  if (i.why === 'band') return 'A band of another colour round it. As a ring of its own it prints in its one colour, and so does what it goes round, which goes through the ring. Its seam lies in the groove between the two';
-  if (i.why === 'same') return `Stays on: it has the colour of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
+  if (i.why === 'band') return 'A band of another color round it. As a ring of its own it prints in its one color, and so does what it goes round, which goes through the ring. Its seam lies in the groove between the two';
+  if (i.why === 'same') return `Stays on: it has the color of the body, so both print as one piece${bits.length ? ` (cut off it would save ${bits.join(', ')})` : ''}`;
   if (i.stand && i.stand.way[2] < 0 && i.chosen) return `One piece: the claws of this foot come off together, joined by a thin strip under the foot. It goes in from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.stand && i.chosen) return `A part of its own: only its front comes off, above a thin shelf of the foot that holds it from below${bits.length ? ` (${bits.join(', ')})` : ''}`;
   if (i.limited) return `Worth it (${bits.join(', ') || 'it prints better on its own'}), but left out: there would be more parts than allowed`;
-  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a colour line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
+  if (i.why === 'natural' && i.chosen) return `A part of its own: ${edgeWords(i) ?? flatWords(i) ?? 'it comes off along a joint or a color line'}${bits.length ? ` (${bits.join(', ')})` : ''}${notFlatWords(i)}`;
   if (!i.chosen) return `Not worth it on its own: ${bits.length ? `it would save ${bits.join(', ')}, less than its seam costs` : 'it saves little'}`;
   if (!bits.length) bits.push('it prints better on its own');
   const flat = edgeWords(i) ?? flatWords(i);
@@ -3719,7 +3719,7 @@ function edgeWords(i: PlanItemData & Pick<PlanItem, 'drawn' | 'shellSeam'>): str
   if (i.drawn) return 'cut along the line you changed, with a flat face behind it for the connector. Cut flat instead if it does not come free there';
   const behind = 'behind the seam the cut runs inward to a flat face for the connector, so support for the joint is only needed where it is hidden';
   if (seamOf(i) === 'rim') return 'cut along its rim, the seam where the rim is widest; behind the seam the cut runs inward to a flat face inside the shell, and the body comes out of the shell. Cut in the groove instead if it does not come free there, or else flat';
-  return i.kind === 'limb' ? `cut where it goes into the part of another colour, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell, and the body comes out of the shell. Cut flat instead if it does not come free there`;
+  return i.kind === 'limb' ? `cut where it goes into the part of another color, the seam on that edge; ${behind}. Cut flat instead if it does not come free there` : `cut along its rim, the seam in the groove where it meets the body; behind the seam the cut runs inward to a flat face inside the shell, and the body comes out of the shell. Cut flat instead if it does not come free there`;
 }
 /** How a part that is cut flat prints: standing on its cut face, or lying another way where it has a line to be cut in. Estimates, as all of the plan. */
 function flatWords(i: PlanItemData & Pick<PlanItem, 'drawn'>): string | null {

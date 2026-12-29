@@ -216,7 +216,7 @@ function range(label: string, v: unknown, min: number, max: number, minExclusive
 }
 const first = (...e: (string | null)[]) => e.find((x) => x) ?? null;
 
-const SIZES = `The handle must be ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimetres`;
+const SIZES = `The handle must be ${handleSizes.min} to ${handleSizes.max} mm wide, in whole millimeters`;
 
 export function validateStampSettings(s: unknown): string | null {
   if (typeof s !== 'object' || s === null) return 'Stamp settings are missing';

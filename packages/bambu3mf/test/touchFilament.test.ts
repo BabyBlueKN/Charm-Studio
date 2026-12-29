@@ -56,7 +56,7 @@ describe('support whose contact is of another material', () => {
     expect(r).toMatchObject({ given: [1], touch: null, plates: [[1]] });
     expect(Number(all['support_top_z_distance'])).toBeGreaterThan(0);
   });
-  it('on an X2D it hangs outside where the parts are of one colour, and in the AMS where they need that nozzle', () => {
+  it('on an X2D it hangs outside where the parts are of one color, and in the AMS where they need that nozzle', () => {
     const plain = make([block('Body', 30)], { touch: 3, printerId: 'N6' }), painted = make([block('Body', 30, 1, { paint: two })], { touch: 3, printerId: 'N6' });
     expect(plain.r).toMatchObject({ outside: [2], plates: [[1, 2]] });
     expect(plain.text).toContain('key="filament_maps" value="1 2"');
@@ -75,7 +75,7 @@ describe('support whose contact is of another material', () => {
     // A printer with one nozzle does not know the setting.
     expect((make(parts, { contactOnly: true }).r as { outside?: unknown }).outside).toBeUndefined();
   });
-  it('puts painted parts on another plate when their colours cannot be loaded at once', () => {
+  it('puts painted parts on another plate when their colors cannot be loaded at once', () => {
     const colours = [0, 1, 2, 3, 4, 5].map((k) => of('Bambu PLA Basic', k)), paint = (a: number, b: number) => two.map((c) => (c === 1 ? a : b));
     const part = (name: string, a: number, b: number) => block(name, 30, a, { paint: paint(a, b) }), all = [part('A', 1, 2), part('B', 3, 4), part('C', 5, 1), part('D', 2, 5)];
     const six = make(all, { filaments: colours }).r;
@@ -95,7 +95,7 @@ describe('support whose contact is of another material', () => {
     const five = block('Five', 30, 1, { paint: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 1] });
     expect(make([five], { filaments: colours }).r.plates).toEqual([[1, 2, 3, 4, 5]]);
   });
-  it('prints no small part and no thin colour from the roll outside, also when that may print parts', () => {
+  it('prints no small part and no thin color from the roll outside, also when that may print parts', () => {
     const outside = (...parts: FigurePart[]) => (make(parts, { printerId: 'N6' }).r as { outside: (number | null)[] }).outside;
     expect(outside(block('Large', 40, 1, { paint: two }))[0]).not.toBeNull();
     // As it is printed: 15 mm long is small, a little more is not.

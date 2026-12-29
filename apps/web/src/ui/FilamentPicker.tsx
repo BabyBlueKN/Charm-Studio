@@ -60,7 +60,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
       {p.support && <p className="hint">Support material: it holds up overhangs while printing. Do not make your part from it.</p>}
       {issues.map((i, k) => <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>)}
       {p.vendorData?.notes.map((n) => <div key={n.text} className="issue issue-info">{n.text}{n.url && <> <a href={n.url} target="_blank" rel="noreferrer">Source</a></>}</div>)}
-      <p className="filament-step">{colours.length ? `Click your colour to add it${matching ? `. ${matching} match${matching === 1 ? 'es' : ''} your search` : ''}.` : 'No colours are listed for this filament.'}</p>
+      <p className="filament-step">{colours.length ? `Click your color to add it${matching ? `. ${matching} match${matching === 1 ? 'es' : ''} your search` : ''}.` : 'No colors are listed for this filament.'}</p>
       <div className="filament-colours" data-testid="filament-colours">
         {shown.map((c) => (
           <button key={`${c.code} ${c.name}`} type="button" className="filament-colour" title={`${c.name} ${c.code} · ${colourDescription(p, c)}`} aria-description={colourDescription(p, c)} aria-label={`${p.name} ${c.name}${c.translucent ? ', see-through' : ''}`} onClick={() => onPick(p, c)}>
@@ -68,9 +68,9 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
             <span className="filament-colour-name" data-finish={colourLine(p, c)}>{c.name}</span>
           </button>
         ))}
-        {colours.length === 0 && <button type="button" className="btn" onClick={() => onPick(p, null)}>Add without a colour</button>}
+        {colours.length === 0 && <button type="button" className="btn" onClick={() => onPick(p, null)}>Add without a color</button>}
       </div>
-      {shown.length < colours.length && <button type="button" className="btn" onClick={() => setAll(true)} data-testid="filament-all-colours">Show all {colours.length} colours</button>}
+      {shown.length < colours.length && <button type="button" className="btn" onClick={() => setAll(true)} data-testid="filament-all-colours">Show all {colours.length} colors</button>}
       <details className="disclosure" data-testid="filament-details">
         <summary>Details</summary>
         <Facts p={p} preset={preset} machine={machine} printer={printer} />
@@ -139,7 +139,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
       {mine && <AddFilaments />}
       <label className="filament-search">
         <Search size={16} aria-hidden="true" />
-        <input type="search" className="text-input" placeholder="Brand, name or colour" aria-label="Search filaments by brand, name or colour" value={text} onChange={(e) => change(() => setText(e.target.value))} data-testid="filament-search" />
+        <input type="search" className="text-input" placeholder="Brand, name or color" aria-label="Search filaments by brand, name or color" value={text} onChange={(e) => change(() => setText(e.target.value))} data-testid="filament-search" />
       </label>
       <div className="filament-filters">
         <select value={brand} aria-label="Brand" onChange={(e) => change(() => setBrand(e.target.value))} data-testid="filament-brand">
@@ -171,7 +171,7 @@ export function FilamentPicker({ cat, onAdd, to = 'this project', own = false }:
             <input type="radio" name="filament-product" className="sr-only" checked={f === product} onChange={() => { setPicked(f.id); setAdded(''); }} />
             <span className="filament-row-name" title={f.name}>{f.name}</span>
             <span className="filament-dots" aria-hidden="true">{coloursFor(f, text).colours.slice(0, 5).map((c) => <Swatch key={`${c.code} ${c.name}`} p={f} c={c} />)}</span>
-            <span className="filament-row-note">{f.type} · {f.colours.length === 1 ? '1 colour' : `${f.colours.length} colours`}</span>
+            <span className="filament-row-note">{f.type} · {f.colours.length === 1 ? '1 color' : `${f.colours.length} colors`}</span>
           </label>
         ))}
         {list.length > limit && <button type="button" className="btn" onClick={() => setLimit(limit + LIST_STEP)} data-testid="filament-more">Show more ({list.length - limit} left)</button>}

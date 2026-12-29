@@ -33,7 +33,7 @@ describe('the longest step between areas joined nearest first', () => {
 
 describe('a purge piece', () => {
   const legs = part([{ at: [0, 0, 0, 8, 10, 20] }, { at: [30, 0, 0, 38, 10, 20], filament: 2 }]);
-  it('is not made for a part in one colour', () => expect(purgePiece(part([{ at: [0, 0, 0, 8, 10, 20] }]), LAYER, R)).toBeNull());
+  it('is not made for a part in one color', () => expect(purgePiece(part([{ at: [0, 0, 0, 8, 10, 20] }]), LAYER, R)).toBeNull());
   it('stands further from the part than the part\'s own areas are from each other, and further back', () => {
     const q = purgePiece(legs, LAYER, R)!;
     const gap = Math.max(-q.x1, q.x0 - 38, q.y0 - 10);

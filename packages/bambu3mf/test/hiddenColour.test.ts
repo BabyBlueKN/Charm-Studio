@@ -26,12 +26,12 @@ type Plate = ReturnType<typeof plate>;
 /** The colours of the hidden triangles below and above the middle. */
 const back = (m: Plate, paint: Uint8Array) => { const low = new Set<number>(), high = new Set<number>(); m.hidden.forEach((h, t) => { if (h) (m.positions[3 * m.indices[3 * t]! + 2]! < 15 ? low : high).add(paint[t] || m.filament); }); return { low: [...low], high: [...high] }; };
 
-describe('hidden faces take a colour that shows at their height', () => {
+describe('hidden faces take a color that shows at their height', () => {
   it('leaves the lower half in its own and gives the upper half the other one', () => {
     const m = plate(10), out = hiddenColours(m, [BLACK, RED], R)!;
     expect(back(m, out)).toEqual({ low: [1], high: [2] });
   });
-  it('never changes what shows, in colour or shape', () => {
+  it('never changes what shows, in color or shape', () => {
     const m = plate(10), was = { positions: m.positions.slice(), paint: m.paint.slice() }, out = withHiddenColours(m, [BLACK, RED], R);
     expect(out.positions).toBe(m.positions);
     expect(out.indices).toBe(m.indices);
@@ -41,7 +41,7 @@ describe('hidden faces take a colour that shows at their height', () => {
     // Asked again it is the same, so that what is kept for a painting stays.
     expect(withHiddenColours(m, [BLACK, RED], R).paint).toBe(out.paint);
   });
-  it('keeps a darker colour away from a light skin, twice as far beside it as the skin needs of its own', () => {
+  it('keeps a darker color away from a light skin, twice as far beside it as the skin needs of its own', () => {
     // White skin with black sides: the back shows black at every height, and may have it only where the front is far enough.
     const of = (thick: number): number[] => {
       const m = plate(thick), side = (t: number): boolean => { const v = [0, 1, 2].map((k) => m.positions[3 * m.indices[3 * t + k]!]!); return v.every((q) => q === v[0]); };
@@ -53,7 +53,7 @@ describe('hidden faces take a colour that shows at their height', () => {
     expect(of(2 * R.keepMm - 0.2)).toEqual([1]);
     expect(of(2 * R.keepMm + 3)).toEqual([2]);
   });
-  it('keeps a darker colour out from under a light top', () => {
+  it('keeps a darker color out from under a light top', () => {
     // Black walls with a white top: a hidden ceiling 1 mm under it, and one 3 mm under it.
     const of = (under: number): number => {
       const p: number[] = [], x: number[] = [], paint: number[] = [], hidden: number[] = [], quad = (c: number[][], f: number, h: number): void => { const o = p.length / 3; for (const v of c) p.push(...v); x.push(o, o + 1, o + 2, o, o + 2, o + 3); paint.push(f, f); hidden.push(h, h); };
@@ -66,11 +66,11 @@ describe('hidden faces take a colour that shows at their height', () => {
     expect(of(3)).toBe(2);
     expect(of(R.keepMm - 0.2)).toBe(1);
   });
-  it('lets a lighter colour lie under a dark skin', () => {
+  it('lets a lighter color lie under a dark skin', () => {
     const m = plate(1);
     expect(back(m, hiddenColours(m, [BLACK, WHITE], R)!).high).toEqual([2]);
   });
-  it('changes all or nothing where no skin shows at all: two colours there would be one more', () => {
+  it('changes all or nothing where no skin shows at all: two colors there would be one more', () => {
     // A plug of 12 mm under the skin; the skin starts black and goes on in red, the main colour.
     const plug = (long: boolean) => {
       const m = plate(10), mid = (t: number): number => (m.positions[3 * m.indices[3 * t]! + 2]! + m.positions[3 * m.indices[3 * t + 1]! + 2]! + m.positions[3 * m.indices[3 * t + 2]! + 2]!) / 3;
@@ -83,14 +83,14 @@ describe('hidden faces take a colour that shows at their height', () => {
     // One long face goes up into the red skin, and has to stay red.
     expect(plug(true)).toEqual([0]);
   });
-  it('leaves a face in one piece alone where neither colour saves a change', () => {
+  it('leaves a face in one piece alone where neither color saves a change', () => {
     expect(hiddenColours(plate(10, 30), [RED, BLACK], R)).toBeNull();
   });
-  it('leaves parts of one colour, parts without paint and parts without hidden faces as they are', () => {
+  it('leaves parts of one color, parts without paint and parts without hidden faces as they are', () => {
     const m = plate(10), one = { ...m, paint: new Uint8Array(m.paint.length) }, bare = { ...m, paint: undefined }, open = { ...m, hidden: new Uint8Array(m.hidden.length) };
     for (const p of [one, bare, open]) expect(withHiddenColours(p, [BLACK, RED], R)).toBe(p);
   });
-  it('is in the saved file: fewer changes, the same skin, and a part of one colour to the letter as before', () => {
+  it('is in the saved file: fewer changes, the same skin, and a part of one color to the letter as before', () => {
     const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [BLACK, RED].map((hex, i) => ({ ...slotFor(basic, basic.colours[i]!), hex }));
     const save = (part: FigurePart) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [part], estimate: true }); if (!r.ok) throw new Error(r.issues[0]!.message); const z = unzipSync(r.bytes); return { changes: r.estimate![0]!.changes, shapes: Object.keys(z).filter((k) => k.endsWith('.model')).map((k) => strFromU8(z[k]!)).join('') }; };
     const m = { name: 'Plate', ...plate(10) }, before = save({ ...m, hidden: undefined }), after = save(m), bare = (t: string): string => t.replace(/ paint_color="[^"]*"/g, '');

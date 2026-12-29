@@ -362,7 +362,7 @@ function sameWhenMade(mesh: Local, of: Uint8Array, order: number[], groups: { ob
     if (made[t] !== g) { wrong[g]! += a; if (made[t]! > 0) wrong[made[t]!]! += a; }
   }
   if (groups.some((_, g) => wrong[g]! > 0.05 * shown[g]! + 1)) {
-    throw new MeshError('cut-failed', 'Some colours are on places that were repaired or made smooth, so they cannot be cut out as they are shown. Split by colour first, then repair or smooth the parts.');
+    throw new MeshError('cut-failed', 'Some colors are on places that were repaired or made smooth, so they cannot be cut out as they are shown. Split by color first, then repair or smooth the parts.');
   }
   return kept;
 }

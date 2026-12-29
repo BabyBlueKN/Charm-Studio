@@ -60,7 +60,7 @@ it('a click and a stroke on a piece pulled away reach its own skin, whatever sto
   // The body from below: the foot stood before it, and its closing face shows now.
   expect(() => stroke(0, up, BODY)).toThrow('inside of the part');
 });
-it('keeps the colours of the plan on the exact parts', () => {
+it('keeps the colors of the plan on the exact parts', () => {
   const tint = planTints(['a', 'b']), tints = partTints([{ key: '0.1', number: 2, tint: rgbOf(tint.get('b')!) }, { key: '0.2', number: 1 }]);
   expect(tints.get('0.1')).toBe('rgb(60,140,230)');
   expect(tints.get('0.2')).not.toBe(tints.get('0.1'));

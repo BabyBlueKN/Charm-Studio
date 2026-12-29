@@ -124,7 +124,7 @@ test('a file of results is read, what was not measured is left out and said, and
   await expect(id(page, 'settings-status')).toContainText('4 results brought in. 1 line left out');
   await bring(page, RESULTS);
   expect(await kept(page), 'read twice it counts once').toHaveLength(4);
-  await expect(id(page, 'option-print-grams')).toContainText(/X2D: \d+ % more with three or more colours than the app works out\. From 3 models\./);
+  await expect(id(page, 'option-print-grams')).toContainText(/X2D: \d+ % more with three or more colors than the app works out\. From 3 models\./);
   await expect(id(page, 'option-held-on-plate')).toContainText('1 print came loose, 0 held.');
   await id(page, 'set-learn').click();
   await bring(page, RESULTS);

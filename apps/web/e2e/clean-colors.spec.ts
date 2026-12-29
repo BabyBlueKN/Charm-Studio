@@ -35,7 +35,7 @@ async function fits(page: Page) {
 const undo = async (page: Page) => { await page.getByTestId('parts-view').focus().catch(() => undefined); await page.keyboard.press('Control+z'); };
 
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024], ['dark', 1024, 768]] as const) {
-  test(`the box, one colour and Undo (${theme}, ${width} px)`, async ({ page }) => {
+  test(`the box, one color and Undo (${theme}, ${width} px)`, async ({ page }) => {
     const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/clean-colors-${name}-${theme}-${width}.png` }); };
     await page.setViewportSize({ width, height });
     await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);

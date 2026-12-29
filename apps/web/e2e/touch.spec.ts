@@ -90,7 +90,7 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   const one = await yellow(page), second = await seen(page);
   expect(one).toBeGreaterThan(100);
   await page.mouse.click(second.x, second.y);
-  await expect(page.getByTestId('touch-says')).toContainText('Click the wrong colour', { timeout: 15_000 });
+  await expect(page.getByTestId('touch-says')).toContainText('Click the wrong color', { timeout: 15_000 });
   await quiet(page);
   await shot(page, `healed-${theme}`);
   await expect.poll(() => yellow(page)).toBeLessThan(5);
@@ -173,7 +173,7 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
   await expect(undo).toBeDisabled();
 });
 
-test('the parts and their files have the new colours', async ({ page }) => {
+test('the parts and their files have the new colors', async ({ page }) => {
   await open(page, 'light');
   const inks = async (): Promise<number> => { await side(page, 'save', 'model-filaments'); await page.getByTestId('inks-start').click(); await expect(page.getByTestId('ink').first()).toBeVisible({ timeout: 60_000 }); return page.getByTestId('ink').count(); };
   const isYellow = (h: string): boolean => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) as [number, number, number]; return r > 140 && g > 0.7 * r && b < 0.62 * r; };
@@ -201,7 +201,7 @@ test('the parts and their files have the new colours', async ({ page }) => {
   expect(filament_colour.filter(isYellow)).toEqual([]);
 });
 
-test('the brush: over the model it paints, beside it the model turns; a chosen colour; by keyboard', async ({ page }) => {
+test('the brush: over the model it paints, beside it the model turns; a chosen color; by keyboard', async ({ page }) => {
   await open(page, 'light');
   const undo = page.getByTestId('undo'), all = await yellow(page), at = await seen(page), look = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way.map((v) => +v.toFixed(6)));
   await page.getByTestId('tile-prepare').click();

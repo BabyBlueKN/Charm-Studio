@@ -1,0 +1,14 @@
+## Changelog
+
+### 2026-12-29 - American spelling on every page (W-82)
+
+- All texts of the app use American spelling: color, center, gray, millimeters, catalog, license.
+- Nothing saved changes. A filament list with the old heading "Colour" is read as before; a new one has the heading "Color".
+- `node tools/spelling.mjs` lists British words in shown texts, and `--write` puts them right. Names in the code stay as they are, because saved files use some of them.
+
+## Test results
+
+### 2026-12-29 - American spelling (W-82)
+
+- `tools/spelling.mjs` finds no British word in a shown text any more. It changed 961 texts, tests among them, and a few were changed by hand.
+- `tools/spelling.test.ts` (3, new): what people read is changed; keys, kinds, class names, test ids, files, shaders and the settings of Bambu Studio are left alone.

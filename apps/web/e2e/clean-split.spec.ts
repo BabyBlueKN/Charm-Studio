@@ -295,7 +295,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  console.log(`eye split by colour, connected in ${Date.now() - t0} ms`);
+  console.log(`eye split by color, connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(/^Taper · /);
@@ -317,7 +317,7 @@ test('an eye painted on a ball gets a tapered seat to stand on, and a long patch
   await page.getByTestId('make-colours').click();
   await expect(parts).toHaveCount(2);
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  console.log(`patch split by colour, filled and connected in ${Date.now() - t0} ms`);
+  console.log(`patch split by color, filled and connected in ${Date.now() - t0} ms`);
   await expect(page.getByTestId('model-problem')).toHaveCount(0);
   await expect(line).toHaveCount(1);
   await expect(line).toHaveText(/^Raised bars · /);
@@ -416,8 +416,8 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   await side(page, 'cut', 'model-auto');
   await expect(page.getByTestId('plan-seam')).toHaveCount(1);
   await expect(groove).toBeChecked();
-  await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main colour\./);
-  await expect(page.getByTestId('plan-seam')).toContainText(/Seam on the rim \(fewest support marks\)Support .+ shows\. The body has 2 main colours\./);
+  await expect(page.getByTestId('plan-seam')).toContainText(/Seam in the groove \(hardest to see\)Support touches about [\d.]+ cm² that shows\. The body has 1 main color\./);
+  await expect(page.getByTestId('plan-seam')).toContainText(/Seam on the rim \(fewest support marks\)Support .+ shows\. The body has 2 main colors\./);
   await shot(page, 'seam-groove');
   await fits(page);
   // The assistant reads it and sets it; the panel and the picture follow, and back again by hand.

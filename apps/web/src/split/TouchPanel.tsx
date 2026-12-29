@@ -16,13 +16,13 @@ let back = false;
 export function TouchStart() {
   const busy = useModel((s) => !!s.busy), button = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (back && (!document.activeElement || document.activeElement === document.body)) button.current?.focus(); back = false; }, []);
-  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="touch-start" onClick={openTouch}><Bandage aria-hidden /> Touch up colours</button><HelpMark what="Touch up colours">For a wrong colour on the model, such as a yellow patch on brown hair. Click it, and it takes the colour around it. The shape stays.</HelpMark></div>;
+  return <div className="simple-line"><button type="button" className="btn btn-main" ref={button} disabled={busy} data-testid="touch-start" onClick={openTouch}><Bandage aria-hidden /> Touch up colors</button><HelpMark what="Touch up colors">For a wrong color on the model, such as a yellow patch on brown hair. Click it, and it takes the color around it. The shape stays.</HelpMark></div>;
 }
 
 /** Patches that look out of place: named, looked at one by one, and only the ticked ones are changed. */
 function Strays() {
   const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown } = useTouch(), n = strays?.length ?? 0, on = strays?.filter((s) => s.on).length ?? 0;
-  const help = <HelpMark name="What are wrong patches?">Small patches of a colour that belongs to another part of the model, such as yellow on brown hair. This is a guess: a jewel or a painted detail can be named too, and a wrong patch can be missed. So nothing is chosen for you. Look at each with Show, and turn on what is wrong.</HelpMark>;
+  const help = <HelpMark name="What are wrong patches?">Small patches of a color that belongs to another part of the model, such as yellow on brown hair. This is a guess: a jewel or a painted detail can be named too, and a wrong patch can be missed. So nothing is chosen for you. Look at each with Show, and turn on what is wrong.</HelpMark>;
   // The button goes when the list comes: the keyboard goes on from what was found.
   useEffect(() => { if (strays && looked.current && (!document.activeElement || document.activeElement === document.body)) says.current?.focus(); if (strays) looked.current = false; }, [strays]);
   if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong patches'}</button>{help}</div>;
@@ -52,7 +52,7 @@ function Colours({ value, name, onPick, auto, testId }: { value: number | null; 
       pick((at + step + all.length) % all.length);
     }}>
       {all.map((c, i) => { const on = (c?.triangle ?? null) === value; return c
-        ? <button key={c.triangle} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} aria-label={`Colour ${i} of the model, ${c.hex}`} title="Give it this colour" className={on ? 'touch-colour on' : 'touch-colour'} data-testid={`${testId}-colour`} onClick={() => pick(i)}><i style={{ background: c.hex }} /></button>
+        ? <button key={c.triangle} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} aria-label={`Color ${i} of the model, ${c.hex}`} title="Give it this color" className={on ? 'touch-colour on' : 'touch-colour'} data-testid={`${testId}-colour`} onClick={() => pick(i)}><i style={{ background: c.hex }} /></button>
         : <button key="round" type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} className={on ? 'btn touch-round on' : 'btn touch-round'} data-testid={`${testId}-round`} onClick={() => pick(0)}>{auto}</button>; })}
     </div>
   );
@@ -62,7 +62,7 @@ export function TouchPanel() {
   const t = useTouch(), s = useModel(), was = useReady((r) => r.was), before = modelBefore(s), { brushRangeMm: [min, max], brushStepMm } = splitterDefaults.heal, { depthsMm, usual } = splitterDefaults.fill, two = t.way === 'fill' && t.turns;
   return (
     <>
-      <Either label="How to choose the place" value={t.way} testId="touch-way" onChoose={(way) => setTouch({ way })} of={[{ value: 'click', name: 'Patch', title: 'Click a wrong patch', icon: <MousePointerClick aria-hidden /> }, { value: 'brush', name: 'Brush', title: 'Brush over the wrong colour', icon: <Brush aria-hidden /> }, { value: 'fill', name: 'Stripe', title: 'Fill a stripe or plate up to its grooves', icon: <PaintBucket aria-hidden /> }]} />
+      <Either label="How to choose the place" value={t.way} testId="touch-way" onChoose={(way) => setTouch({ way })} of={[{ value: 'click', name: 'Patch', title: 'Click a wrong patch', icon: <MousePointerClick aria-hidden /> }, { value: 'brush', name: 'Brush', title: 'Brush over the wrong color', icon: <Brush aria-hidden /> }, { value: 'fill', name: 'Stripe', title: 'Fill a stripe or plate up to its grooves', icon: <PaintBucket aria-hidden /> }]} />
       {t.way === 'brush' && <NumberField label="Brush size" value={t.brushMm} min={min} max={max} step={brushStepMm} slider={[min, max]} testId="touch-size" onSlide={(brushMm) => setTouch({ brushMm })} onCommit={(brushMm) => setTouch({ brushMm })} />}
       {t.way === 'brush' && <label className="check"><input type="checkbox" checked={t.stays} data-testid="touch-stays" onChange={(e) => setTouch({ stays: e.target.checked })} /> Stay inside the lines</label>}
       {t.way === 'fill' && (
@@ -70,13 +70,13 @@ export function TouchPanel() {
           <input type="range" className="cut-slider" min={0} max={depthsMm.length - 1} step={1} value={t.size} aria-label="How large the area is" aria-valuetext={t.size === usual ? 'As usual' : t.size < usual ? 'Smaller' : `Larger, ${t.size - usual}`} data-testid="touch-area" onChange={(e) => setTouch({ size: Number(e.target.value) })} />
           <small aria-hidden>Larger</small></label>
       )}
-      {t.way === 'fill' && <label className="check"><input type="checkbox" checked={t.turns} data-testid="touch-turns" onChange={(e) => setTouch({ turns: e.target.checked })} /> All stripes, two colours by turns</label>}
+      {t.way === 'fill' && <label className="check"><input type="checkbox" checked={t.turns} data-testid="touch-turns" onChange={(e) => setTouch({ turns: e.target.checked })} /> All stripes, two colors by turns</label>}
       {two && <span className="touch-which">The stripe you click</span>}
-      <Colours value={t.to} name={two ? 'The stripe you click' : 'New colour'} onPick={(to) => setTouch({ to })} auto={t.way === 'fill' ? <><PaintBucket aria-hidden /> Its main colour</> : <><Bandage aria-hidden /> Colour around it</>} testId="touch" />
-      {two && <><span className="touch-which">The stripe beside it</span><Colours value={t.second} name="The stripe beside it" onPick={(second) => setTouch({ second })} auto={<><PaintBucket aria-hidden /> Its main colour</>} testId="touch-second" /></>}
+      <Colours value={t.to} name={two ? 'The stripe you click' : 'New color'} onPick={(to) => setTouch({ to })} auto={t.way === 'fill' ? <><PaintBucket aria-hidden /> Its main color</> : <><Bandage aria-hidden /> Color around it</>} testId="touch" />
+      {two && <><span className="touch-which">The stripe beside it</span><Colours value={t.second} name="The stripe beside it" onPick={(second) => setTouch({ second })} auto={<><PaintBucket aria-hidden /> Its main color</>} testId="touch-second" /></>}
       <p className="hint" role="status" data-testid="touch-says">
-        {t.problem ?? (t.waiting ? (t.leaving ? `Changing the colour, ${t.waiting} to go. Then this closes.` : 'Changing the colour…') : t.looking ? 'Looking for the grooves…' : t.way === 'brush' ? 'Brush over the wrong colour.' : two ? 'Choose both colours, then click one stripe.' : t.way === 'fill' ? 'Choose a colour, then click a stripe.' : 'Click the wrong colour.')}{' '}
-        <HelpMark name="How do I use it?">{t.way === 'brush' ? 'Drag over the wrong colour. Stay inside the lines keeps it on the ribbon, strand or fold you brush along, however wide the brush is. To turn the model, drag beside it, with the right mouse button, or with two fingers. By keyboard: turn it with the arrow keys and press Enter.' : t.way === 'fill' ? 'A click fills one stripe, fold or plate, up to the grooves around it, whatever is painted there. What it would fill lights up. For a sleeve with stripes all around, turn on All stripes, two colours by turns: one click then does them all. If that is too much or too little, move the slider; the brush does the rest. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.' : 'What a click takes lights up. Its smudged edge goes with it. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.'} Undo takes back one place at a time.</HelpMark>
+        {t.problem ?? (t.waiting ? (t.leaving ? `Changing the color, ${t.waiting} to go. Then this closes.` : 'Changing the color…') : t.looking ? 'Looking for the grooves…' : t.way === 'brush' ? 'Brush over the wrong color.' : two ? 'Choose both colors, then click one stripe.' : t.way === 'fill' ? 'Choose a color, then click a stripe.' : 'Click the wrong color.')}{' '}
+        <HelpMark name="How do I use it?">{t.way === 'brush' ? 'Drag over the wrong color. Stay inside the lines keeps it on the ribbon, strand or fold you brush along, however wide the brush is. To turn the model, drag beside it, with the right mouse button, or with two fingers. By keyboard: turn it with the arrow keys and press Enter.' : t.way === 'fill' ? 'A click fills one stripe, fold or plate, up to the grooves around it, whatever is painted there. What it would fill lights up. For a sleeve with stripes all around, turn on All stripes, two colors by turns: one click then does them all. If that is too much or too little, move the slider; the brush does the rest. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.' : 'What a click takes lights up. Its smudged edge goes with it. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.'} Undo takes back one place at a time.</HelpMark>
       </p>
       <KeptLine />
       {t.way === 'click' && <Strays />}

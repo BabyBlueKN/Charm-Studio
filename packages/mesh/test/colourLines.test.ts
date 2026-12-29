@@ -30,7 +30,7 @@ const spread = (edge: Vec3[]): number => { const d = edge.map((q) => R * turnOf(
 const lines = (mesh: Local, rgb: Uint8Array, mixed: Uint8Array | null = null): ColourLines | null => colourLines(mesh, rgb, mixed, splitterDefaults.filaments.most, D);
 const ball = connect(sphere(R, 72));
 
-describe('lines where two colours meet inside a part', () => {
+describe('lines where two colors meet inside a part', () => {
   it('makes a jagged border one even line, and leaves the shape as it was', () => {
     const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE)), was = patch(ball, rgb, BLACK), made = lines(ball, rgb)!, now = patch(made.mesh, rgb, BLACK);
     expect(spread(was.edge)).toBeGreaterThan(0.9);
@@ -69,7 +69,7 @@ describe('lines where two colours meet inside a part', () => {
     expect(changed).toBeGreaterThan(0);
   });
 
-  it('finds nothing to do on what it made, on one colour, and on a ball without colours that differ', () => {
+  it('finds nothing to do on what it made, on one color, and on a ball without colors that differ', () => {
     const rgb = painted(ball, (c) => (turnOf(c) < 0.5 ? BLACK : ORANGE));
     expect(lines(lines(ball, rgb)!.mesh, rgb)).toBeNull();
     expect(lines(ball, painted(ball, () => ORANGE))).toBeNull();

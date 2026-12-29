@@ -131,7 +131,7 @@ test('a drawing goes on a part the same way: from the library, from a file, and 
   expect(await words(page)).toEqual(['Mai']);
 });
 
-test('sunken text with a colour of its own is still there after saving, and a click changes the words', async ({ page }) => {
+test('sunken text with a color of its own is still there after saving, and a click changes the words', async ({ page }) => {
   test.setTimeout(120_000);
   await page.emulateMedia({ colorScheme: 'dark' });
   await box(page);

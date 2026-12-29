@@ -154,7 +154,7 @@ export function headRoom(presets: PresetData, machinePreset: string): HeadRoom {
 }
 /** Plates called after their colour. `plates`: the filaments of each, counted from 1. */
 export const platesNamed = (plates: readonly number[][], slots: readonly Pick<FilamentSlot, 'colourName'>[]): { id: string; name: string }[] =>
-  plates.map((list, k) => ({ id: `plate-${k + 1}`, name: list.length === 1 ? slots[list[0]! - 1]!.colourName : `${list.length} colours` }));
+  plates.map((list, k) => ({ id: `plate-${k + 1}`, name: list.length === 1 ? slots[list[0]! - 1]!.colourName : `${list.length} colors` }));
 
 export interface LayOutInput {
   parts: readonly OrderPart[];

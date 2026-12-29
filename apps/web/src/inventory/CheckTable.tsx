@@ -33,7 +33,7 @@ export function CheckTable({ reading, onAdd, onBack }: { reading: Reading; onAdd
     <section className="stock-check" aria-label="Check what was read" data-testid="stock-check">
       <div className="stock-say">
         <h2>Check before adding</h2>
-        <p role="status" data-testid="check-says">{rows.length ? `${words(rows.length, 'filament')} read.${look ? ` ${look === 1 ? 'One is' : `${look} are`} marked: look at ${look === 1 ? 'it' : 'them'}.` : ''}` : 'No filament was recognised. Write the brand, the name and the colour.'}</p>
+        <p role="status" data-testid="check-says">{rows.length ? `${words(rows.length, 'filament')} read.${look ? ` ${look === 1 ? 'One is' : `${look} are`} marked: look at ${look === 1 ? 'it' : 'them'}.` : ''}` : 'No filament was recognized. Write the brand, the name and the color.'}</p>
       </div>
       {reading.mark && wasAdded(reading.mark) && <Problem severity="warning" testId="check-again" message="The same filaments with the same day were added from a picture before. Add them only if this is another order." />}
       {reading.notes?.map((n) => <Problem key={n} severity="warning" message={n} />)}

@@ -253,7 +253,7 @@ function CustomFilamentForm({ onAdd }: { onAdd: (slot: Omit<FilamentSlot, 'id'>,
           {['PLA', 'PETG', 'PLA-CF', 'PETG-CF', 'TPU', 'ABS', 'ASA'].map((t) => <option key={t}>{t}</option>)}
         </select>
       </label>
-      <label className="field"><span className="field-label">Colour</span><span className="swatches"><input type="color" value={hex} onChange={(e) => setHex(e.target.value.toUpperCase())} aria-label="Custom colour" /><input className="text-input" placeholder="Colour name" value={colourName} maxLength={120} onChange={(e) => setColourName(e.target.value)} /></span></label>
+      <label className="field"><span className="field-label">Color</span><span className="swatches"><input type="color" value={hex} onChange={(e) => setHex(e.target.value.toUpperCase())} aria-label="Custom color" /><input className="text-input" placeholder="Color name" value={colourName} maxLength={120} onChange={(e) => setColourName(e.target.value)} /></span></label>
       <NumberField label="Density" unit="g/cm³" value={c.densityGcm3} min={0.5} max={5} step={0.01} onCommit={(v) => setC({ ...c, densityGcm3: v })} />
       <NumberField label="Nozzle lowest" unit="°C" value={c.nozzleTempC.min} min={150} max={450} step={5} onCommit={(v) => setC({ ...c, nozzleTempC: { ...c.nozzleTempC, min: v } })} testId="custom-tmin" />
       <NumberField label="Nozzle highest" unit="°C" value={c.nozzleTempC.max} min={150} max={450} step={5} onCommit={(v) => setC({ ...c, nozzleTempC: { ...c.nozzleTempC, max: v } })} />
@@ -293,7 +293,7 @@ function FilamentsTab({ cat }: { cat: BambuCatalog }) {
     <div className="printing-grid">
       <div>
         <fieldset className="section">
-          <legend>Filaments in this project <HelpMark name="What are the filaments in this project?">Parts keep their own display colours until you add a filament. The first one is used for every part you do not assign.</HelpMark></legend>
+          <legend>Filaments in this project <HelpMark name="What are the filaments in this project?">Parts keep their own display colors until you add a filament. The first one is used for every part you do not assign.</HelpMark></legend>
           {project.printing.filaments.length === 0 && <p className="hint">No filaments yet.</p>}
           {project.printing.filaments.map((f, i) => (
             <div key={f.id} className="filament-slot" data-testid="filament-slot">
@@ -421,7 +421,7 @@ export function PrintingDialog() {
     ['printer', 'Printer'],
     ['filaments', 'Filaments'],
     ['plates', 'Plates'],
-    ['optimise', 'Optimise'],
+    ['optimise', 'Optimize'],
   ] as const;
   return (
     <div className="modal-backdrop page">

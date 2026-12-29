@@ -22,7 +22,7 @@ describe('the parts of a file', () => {
     const r = partsOfShapes([box('part', [0, 0, 0], [9, 9, 9], undefined, {}), box('blocker', [0, 0, 0], [9, 9, 9], undefined, { kind: 'support_blocker' }), box('off', [30, 0, 0], [9, 9, 9], undefined, { item: 1, printable: false })], 1, true);
     expect(r.map((p) => p.name)).toEqual(['part']);
   });
-  it('keeps a few colours, and prints something with many in its main one', () => {
+  it('keeps a few colors, and prints something with many in its main one', () => {
     const [few, many] = partsOfShapes([box('few', [0, 0, 0], [9, 9, 9], (t) => (t < 4 ? blue : red)), box('many', [0, 0, 0], [9, 9, 9], (t) => (t < 10 ? [200 + t, 10, 10] : [0, 0, 90 * (t - 9)]))], 1, true);
     expect(few!.hexes).toHaveLength(2);
     expect(many).toMatchObject({ many: true, hexes: [expect.stringMatching(/^#C[C-F]0A0A$/)] });

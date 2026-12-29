@@ -77,7 +77,7 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await expect(async () => {
     const model = page.getByLabel('Model', { exact: true }), request = page.getByLabel('Request', { exact: true });
     if (await model.inputValue() !== 'mock') await model.fill('mock');
-    if (await request.inputValue() !== 'Move right another quarter millimetre') await request.fill('Move right another quarter millimetre');
+    if (await request.inputValue() !== 'Move right another quarter millimeter') await request.fill('Move right another quarter millimeter');
     await expect(page.getByText('Send to OpenAI')).toBeEnabled({ timeout: 1000 });
   }).toPass({ timeout: 30_000 });
   await page.getByText('Send to OpenAI').click();

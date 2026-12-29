@@ -53,7 +53,7 @@ describe('changing a text on a model, with other things going on (the independen
   beforeEach(() => { vi.useFakeTimers(); w.gate = w.view = null; w.at = null; w.broken = false; app.docStore.load(design()); app.useApp.setState({ selection: [], tool: 'select' }); });
   afterEach(async () => { text.finish(); open(); await settled(); vi.useRealTimers(); });
 
-  it('uses the colours the model has now, not those it had when it was read', async () => {
+  it('uses the colors the model has now, not those it had when it was read', async () => {
     text.openText('m', 't1');
     text.changeText({ depthMm: 1.5 });
     await settled();

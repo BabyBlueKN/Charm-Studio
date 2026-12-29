@@ -160,7 +160,7 @@ export function sheetHtml(c: SheetContent): string {
   const before = [
     'Lay out all parts and tick them off in the list below.',
     ...(magnets ? ['Buy the magnets in the list. Glue them into the parts first, and let the glue set: see “Put the magnets in first”.'] : []),
-    `Take off all supports, also inside the holes${magnets ? ' and the round pockets for the magnets' : ''}.${c.painted ? ' A block with bands of several colours is a purge piece. It is not a part: throw it away. If you chose a pot or a stand instead, keep that.' : ''}`,
+    `Take off all supports, also inside the holes${magnets ? ' and the round pockets for the magnets' : ''}.${c.painted ? ' A block with bands of several colors is a purge piece. It is not a part: throw it away. If you chose a pot or a stand instead, keep that.' : ''}`,
     ...(c.own?.length ? [`Break off by hand what was printed to hold a part up: ${list(c.own.map((o) => `${name(o.key)}: ${escaped(o.what)}`))}. Then cut or sand what is left of it flat, so that the parts close.`] : []),
     ...(pegs ? [`A loose peg goes half into one part and half into the other.${joins.some((j) => [j, ...j.also].some((o) => ['magnets', 'pegs'].every((k) => o.holds.some((h) => h.kind === k)))) ? ' Beside a magnet it is glued into one of them only, so that the parts come apart.' : ''}`] : []),
     ...(held ? [`Press each part in dry first, without glue. When it closes all the way${onlyMagnets ? ', it is right: no glue goes on the faces.' : `, take it out, put on a little glue, and press it in again.${magnets ? ' No glue goes on faces that magnets hold: each step says where.' : ''}`}`, 'Is it too tight? Sand it a little, and do not force it. The app worked out how the parts fit, and this has not been tested in print yet.'] : ['Try each part in its place without glue first.']),
@@ -220,7 +220,7 @@ ${M.glued.length ? `<div class="eye" data-glued><p><b>These parts have magnets b
 <h2>Before you start</h2>
 <ol class="before">${before.map((b) => `<li>${b}</li>`).join('')}</ol>
 <h2>The parts</h2>
-<p class="sub">Sizes are width × depth × height, the way the part sits in the figure. In all pictures the cut faces are grey${pegs ? ' and the loose pegs yellow' : ''}${magnets ? ', the magnets darker grey' : ''}, whatever you print them in.</p>
+<p class="sub">Sizes are width × depth × height, the way the part sits in the figure. In all pictures the cut faces are gray${pegs ? ' and the loose pegs yellow' : ''}${magnets ? ', the magnets darker gray' : ''}, whatever you print them in.</p>
 <ul class="parts">
 ${[...c.parts.map(partItem), ...c.pegs.map(pegItem), ...(M?.buy ?? []).map(magnetItem)].join('\n')}
 </ul>

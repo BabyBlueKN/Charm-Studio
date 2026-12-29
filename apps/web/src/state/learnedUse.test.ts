@@ -136,9 +136,9 @@ describe('how a print came out', () => {
   });
 });
 
-describe('cuts and colours', () => {
+describe('cuts and colors', () => {
   it('takes a part from its name only when it is one part it knows', () => {
-    expect(['Left arm colour', 'Face', 'Hair band colour', 'Hair', 'Face and arms colour', 'Rosalind', 'Pink, left 4 colour'].map(partCode)).toEqual(['left-arm', 'head', 'hair-band', 'hair', null, null, null]);
+    expect(['Left arm color', 'Face', 'Hair band color', 'Hair', 'Face and arms color', 'Rosalind', 'Pink, left 4 color'].map(partCode)).toEqual(['left-arm', 'head', 'hair-band', 'hair', null, null, null]);
   });
   it('three figures that agree against the plan make a habit; names stay out', () => {
     for (const figure of ['One', 'Two']) noteCut({ figure, a: 'Arms', b: 'Face', was: 'one-piece', now: 'apart' });
@@ -148,7 +148,7 @@ describe('cuts and colours', () => {
     setLearning(false);
     expect(cutHabits()).toEqual([]);
   });
-  it('offers the filament taken for that colour on other models', () => {
+  it('offers the filament taken for that color on other models', () => {
     const rule = { productId: 'T1', colour: 'White' }, beige = { productId: 'T2', colour: 'Beige' }, all = [rule, beige];
     for (const m of ['1', '2', '3']) noteColour(m, [240, 200, 170], rule, beige);
     expect(filamentFor([238, 201, 172], all)).toBe(beige);
@@ -172,7 +172,7 @@ describe('results from outside', () => {
     const at = { printer: 'x2d', colours: 'more', estimate: 1 } as const;
     expect(estimateFactor('grams', at).factor).toBeGreaterThan(1.1);
     expect(estimateFactor('grams', { ...at, estimate: 2 }).factor).toBe(1);
-    expect(usedLines(decisionsKept())[0]!.text).toMatch(/^X2D: \d+ % more with three or more colours than the app works out\. From 3 models\.$/);
+    expect(usedLines(decisionsKept())[0]!.text).toMatch(/^X2D: \d+ % more with three or more colors than the app works out\. From 3 models\.$/);
     const d = decisionsKept().find((e) => e.usual === 10)!;
     expect([entryWords(d, String), fromWords(d)]).toEqual(['Filament: 13 g, worked out 10 g', 'A sliced file']);
     forget(d.about, d.of);

@@ -59,7 +59,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       {w.way === 'brush' ? (
         <>
           <NumberField label="Brush size" value={w.brushMm} min={brushRangeMm[0]} max={brushRangeMm[1]} step={0.5} slider={brushRangeMm} disabled={off} testId="walk-brush" onSlide={(brushMm) => setWalk({ brushMm })} onCommit={(brushMm) => setWalk({ brushMm })} />
-          <label className="check"><input type="checkbox" checked={w.settle} disabled={off} data-testid="walk-settle" onChange={(e) => setWalk({ settle: e.target.checked })} /> Find the edge <HelpMark what="Find the edge">Paint roughly. When you let go, the edge goes to the groove or the colour line beside your stroke. Turn it off to keep exactly what you painted.</HelpMark></label>
+          <label className="check"><input type="checkbox" checked={w.settle} disabled={off} data-testid="walk-settle" onChange={(e) => setWalk({ settle: e.target.checked })} /> Find the edge <HelpMark what="Find the edge">Paint roughly. When you let go, the edge goes to the groove or the color line beside your stroke. Turn it off to keep exactly what you painted.</HelpMark></label>
         </>
       ) : (
         <label className="touch-area"><span>Area</span><small aria-hidden>Smaller</small>

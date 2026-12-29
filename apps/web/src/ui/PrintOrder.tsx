@@ -25,12 +25,12 @@ export function PrintOrder() {
             <option value="normal">Normal, like a prime tower</option>
             <option value="medium">Medium</option>
             <option value="small">Small, uses least filament</option>
-            <option value="bare">None: colours mix in the parts</option>
+            <option value="bare">None: colors mix in the parts</option>
           </select>
         </label>
       )}
-      <p className="hint" data-testid="editor-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
-      {order !== 'layers' && <p className="hint">The saved file gets a new layout, with parts in one colour on plates of their own. Your design stays as it is.</p>}
+      <p className="hint" data-testid="editor-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every color change goes into the parts, so their colors mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
+      {order !== 'layers' && <p className="hint">The saved file gets a new layout, with parts in one color on plates of their own. Your design stays as it is.</p>}
       <p className="hint" role="status" data-testid="editor-order-said">{said?.project === project && said.order === order ? said.text : ''}</p>
     </div>
   );

@@ -6,7 +6,7 @@ import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
 
-it('reads the numbers and colours of finished parts, and opens a recipe without them, or with ones it cannot read, as before', () => {
+it('reads the numbers and colors of finished parts, and opens a recipe without them, or with ones it cannot read, as before', () => {
   const recipe = (looks?: unknown) => ({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2], ...(looks !== undefined && { looks }) }] });
   const good = { version: 1, parts: { '0.1': { number: 2, tint: 'rgb(60,140,230)' }, '0.2': { number: 1 } } }, read = (looks?: unknown) => readRecipe(recipe(looks))!.cuts[0]!;
   expect(read(good).looks).toEqual(good);
@@ -29,7 +29,7 @@ describe('first size of a model', () => {
     expect(defaultRecipe(file([0.1, 0.1234567, 0.1]))).toMatchObject({ tallMm: 123.4567, turns: 1 });
     expect(defaultRecipe(file([30, 40, 61.23456], 'z'))).toMatchObject({ tallMm: 61.23456, turns: 0 });
   });
-  it('takes a GLB in millimetres for what it is', () => expect(defaultRecipe(file([40, 80, 30])).tallMm).toBe(80));
+  it('takes a GLB in millimeters for what it is', () => expect(defaultRecipe(file([40, 80, 30])).tallMm).toBe(80));
   it('takes something flat by its longest side: a sign 3 mm high stays 3 mm high', () => {
     expect(defaultRecipe(file([80, 60, 3], 'z')).tallMm).toBe(3);
     expect(sizeSource(file([80, 60, 3], 'z')).from).toBe('file');
@@ -44,7 +44,7 @@ describe('first size of a model', () => {
     expect(sizeFromFile(file([40, 80, 30]), 80)).toBe(true);
     expect(sizeFromFile(file([40, 80, 30]), 90)).toBe(false);
   });
-  it('says aloud when the first size is a guess: no size that can be right, or numbers taken as millimetres', () => {
+  it('says aloud when the first size is a guess: no size that can be right, or numbers taken as millimeters', () => {
     const mm = (v: number): string => `${v} mm`;
     // In the file as it is written: nothing to say.
     expect(sizeSource(file([0.1, 0.12, 0.1])).from).toBe('file');
@@ -152,7 +152,7 @@ it('knows how far a plane can go through a part', () => {
   expect(reach(p, [-1, 0, 0])).toEqual([-10, 0]);
 });
 
-it('replays all colour masks as one step and rejects incomplete lists', () => {
+it('replays all color masks as one step and rejects incomplete lists', () => {
   const r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: ['BQo=', 'BA=='] }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   // On a model made ready the triangles that were made come after a `~`.
@@ -248,7 +248,7 @@ it('keeps the cleanup a split was filled and connected with, and makes one from 
   expect(readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', cleanup: 2 }] })).toBeNull();
 });
 
-it('keeps whether a split by colour had smooth seams, and reads one from before as it was: without', () => {
+it('keeps whether a split by color had smooth seams, and reads one from before as it was: without', () => {
   const step = { part: '0', object: ['BQo=', 'BA=='], fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 }, cleanup: 2 }, r = { version: 1, tallMm: 100, turns: 0, cuts: [{ ...step, smoothSeam: true }], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
   const off = { ...r, cuts: [{ ...step, smoothSeam: false }] };
@@ -276,7 +276,7 @@ it('refuses a seam or a cleanup on a step that is no split off', () => {
 
 // CX-35e review 2, finding 1: through the assistant a split by colour could be kept with a depth, which cannot be read back, so the
 // model opened again without its cuts.
-it('never keeps a split by colour with a depth, and what it keeps is read back', () => {
+it('never keeps a split by color with a depth, and what it keeps is read back', () => {
   const back = (step: object): unknown => readRecipe(JSON.parse(JSON.stringify({ version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} })))?.cuts[0];
   const colours = splitStep('0', ['BQo=', 'BA=='], undefined, 5, 0.15, true);
   expect(colours).toEqual({ part: '0', object: ['BQo=', 'BA=='], smoothSeam: true });
