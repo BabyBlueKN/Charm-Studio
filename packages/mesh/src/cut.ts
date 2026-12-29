@@ -326,21 +326,26 @@ function hasEvent(x: Uint32Array, height: Float64Array, close: number): boolean 
 
 export type Own = <S extends Manifold>(solid: S) => S;
 
-export interface Prepared { originalId: number; bodies: { part: Local; volume: number; solid(): Manifold; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
+interface Prepared { originalId: number; bodies: { part: Local; volume: number; solid(): Manifold; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
 interface Division { pieces: Piece[]; places: CutPlace[]; originalId: number }
 
 /** All that is the same for every plane. */
-export function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
+/** The bodies of a model that is closed: what `prepare` makes solids of. */
+export interface Body { part: Local; volume: number }
+export function bodiesIn(model: TriMesh): Body[] {
   const e = edges(model.indices);
   if (!e.shells || e.open.length || e.nonManifold.length || e.flipped.length) throw new MeshError('not-closed', 'The model has holes or faulty edges. Repair it before cutting.');
   const { bodies, insideOut, flat } = findBodies(model, e);
   if (insideOut.length || flat.length) throw new MeshError('not-closed', 'The model has a shell that is inside out or has no thickness. Repair it before cutting.');
+  return bodies.map((shells) => { const part = pickShells(model, e.shell, shells); return { part, volume: volume(part) }; });
+}
+/** `parts`: of the same model, when they are known. The solids are made anew each time: the library puts the triangles of a cut in the order in which its solids were made. */
+export function prepare(engine: Engine, model: TriMesh, own: Own, parts: readonly Body[] = bodiesIn(model)): Prepared {
   const originalId = engine.Manifold.reserveIDs(1);
   return {
     originalId,
     // One body at a time: the library would fuse bodies that touch exactly, such as an inlay and the plate around it.
-    bodies: bodies.map((shells) => {
-      const part = pickShells(model, e.shell, shells);
+    bodies: parts.map(({ part, volume }) => {
       let whole: Manifold | undefined;
       const solid = (): Manifold => (whole ??= own(
         new engine.Manifold(
@@ -354,7 +359,7 @@ export function prepare(engine: Engine, model: TriMesh, own: Own): Prepared {
           }),
         ),
       ));
-      return { part, volume: volume(part), solid, split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
+      return { part, volume, solid, split: (offset, normal, mine) => solid().splitByPlane(normal, offset).map(mine) };
     }),
   };
 }

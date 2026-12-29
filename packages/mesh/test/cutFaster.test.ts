@@ -56,20 +56,31 @@ describe('a choice that has no way', () => {
     says(() => cutPull(engine, m, middle, { ...sizes, looseSkin: sizes.looseSkin * 1.01 }));
     expect(planned()).toBe(before + 4);
   });
+  it('is asked with the same ways when only a large loose piece may become a part of its own', () => {
+    const m = boxes([[[-15, -10, 0], [15, 10, 10]], [[-12, -8, 10], [12, 8, 16]], [[-15, -10, 16], [15, 10, 26]]]), slab = pick(m, ([x, y, z]) => z > 10.01 && z < 15.99 && Math.abs(x) < 12.5 && Math.abs(y) < 8.5), asked = { ...sizes, looseSkin: sizes.looseSkin * 1.02 };
+    const alone = says(() => cutPull(engine, m, slab, { ...asked, looseSkin: sizes.looseSkin * 1.03, own: true }, undefined, true, new Set())), before = planned();
+    says(() => cutPull(engine, m, slab, asked));
+    expect(says(() => cutPull(engine, m, slab, { ...asked, own: true }, undefined, true, new Set()))).toBe(alone);
+    expect(planned()).toBe(before + 1);
+  });
 });
 
 describe('a thin leaf of the rest that hangs on the part alone', () => {
-  it('ends the tries before anything is cut when it is large, and is no reason to when it is small', () => {
-    const cut = (thick: number, wide: number, high: number): { says: string; stages: Set<string> } => {
+  it('ends the tries before anything is cut when it is large, and is no reason to when it is small; asked again, the answer is there at once', () => {
+    const cut = (thick: number, wide: number, high: number, failed = new Set<number>()): { says: string; stages: Set<string> } => {
       const { Manifold: M } = engine, q = M.union([M.cube([40, 40, 10]).translate([-20, -20, -10]), M.cube([20, 20, 10]).translate([-10, -10, 0]), M.cube([wide, thick, high + 1]).translate([-wide / 2, 0, 9])]).refineToLength(1), { numProp: n, vertProperties: v, triVerts } = q.getMesh();
       q.delete();
       const m: TriMesh = { positions: Float32Array.from({ length: (v.length / n) * 3 }, (_, i) => v[Math.floor(i / 3) * n + (i % 3)]!), indices: Uint32Array.from(triVerts) }, stages = new Set<string>();
       const z = (t: number): number => [0, 1, 2].reduce((sum, c) => sum + m.positions[3 * m.indices[3 * t + c]! + 2]!, 0) / 3, chosen = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(z(t) > 0.01 && z(t) < 10.001));
-      try { return { says: `${cutPull(engine, m, chosen, sizes, (stage) => void stages.add(stage)).parts.length} parts`, stages }; } catch (e) { return { says: (e as Error).message, stages }; }
+      try { return { says: `${cutPull(engine, m, chosen, sizes, (stage) => void stages.add(stage), false, failed).parts.length} parts`, stages }; } catch (e) { return { says: (e as Error).message, stages }; }
     };
-    const large = cut(0.1, 14, 10), small = cut(0.12, 4, 3);
+    const failed = new Set<number>(), failedAgain = new Set<number>(), large = cut(0.1, 14, 10, failed), again = cut(0.1, 14, 10, failedAgain), small = cut(0.12, 4, 3);
     expect(large.says).toContain('would not have been what you chose');
     expect([...large.stages]).toEqual(['shaping']);
+    // With the ways that failed, as if they had been tried once more.
+    expect(again).toEqual({ says: large.says, stages: new Set() });
+    expect(failed.size).toBeGreaterThan(0);
+    expect(failedAgain).toEqual(failed);
     expect(small.says).toBe('2 parts');
     expect(small.stages.has('checking')).toBe(true);
   }, 120_000);

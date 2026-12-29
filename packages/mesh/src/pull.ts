@@ -555,8 +555,10 @@ export interface PullPlan {
   /** Whether a place lies in the model, to half a step of the grid. */
   inside(a: number, b: number, c: number): boolean;
 }
+/** The plan of one way out, or null when the rest would fall apart. `own`: as `PullSizes` says it; only this last question asks for it, so the same ways serve with and without. */
+export type PullWayPlan = (along: boolean, own?: boolean) => PullPlan | null;
 /** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg, or with the largest flat face to print on. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. `counts`: those that count in full when the ways are weighed, where that is others. */
-export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null, counts: Uint8Array | null = seen): ((along: boolean) => PullPlan | null)[] {
+export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null, counts: Uint8Array | null = seen): PullWayPlan[] {
   const list: { score: number; make: (swells: boolean) => PullPlan }[] = [], once = <T,>(make: () => T): (() => T) => { let made: T | undefined; return () => (made ??= make()); };
   for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, counts)) {
     const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, told: { flat?: number } = {}, sheet = sheetOf(rough, sizes, false, told);
@@ -568,8 +570,8 @@ export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen:
   // First what leaves the rest in one piece: flat, and else swollen. Then the same ways as they are, for the cut itself to tell.
   const best = list.sort((a, b) => a.score - b.score).slice(0, sizes.tries);
   return best.map((l) => {
-    const flat = once(() => l.make(false)), swollen = once(() => l.make(true)), whole = once(() => wholeOf(mesh, on, flat().frame, sizes)), holds = (plan: PullPlan, along: boolean): boolean => !fallsApart(mesh, on, whole(), plan, sizes, seen, along);
-    return (along) => (holds(flat(), along) ? flat() : holds(swollen(), along) ? swollen() : null);
+    const flat = once(() => l.make(false)), swollen = once(() => l.make(true)), whole = once(() => wholeOf(mesh, on, flat().frame, sizes)), holds = (plan: PullPlan, along: boolean, own?: boolean): boolean => !fallsApart(mesh, on, whole(), plan, { ...sizes, own }, seen, along);
+    return (along, own = sizes.own) => (holds(flat(), along, own) ? flat() : holds(swollen(), along, own) ? swollen() : null);
   });
 }
 /** The whole model on a grid turned so that the way out is up. `joined`: for a point and one of the three ways (0, 1, 2), whether the next point that way is in the model as well with no skin between: two that only touch, such as hair on a back, are not joined. */

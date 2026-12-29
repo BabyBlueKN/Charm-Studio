@@ -4,19 +4,19 @@
  * relaxed like a soap film, which the skin of the model holds and cuts off. That the parts have the skin that was chosen is checked afterwards.
  */
 import type { CrossSection, Manifold } from 'manifold-3d';
-import { around, concat, prepare, read, type Local, type Own, type Piece, type Prepared } from './cut';
+import { around, bodiesIn, concat, prepare, read, type Body, type Local, type Own, type Piece } from './cut';
 import { findBodies, roundingOf } from './bodies';
 import { wayOut } from './choice';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal, type GateReport } from './gates';
-import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
+import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes, type PullWayPlan } from './pull';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
 import { jointFace, pegBoxes, type KeptBox, type SourcedMesh } from './jointRoom';
 import { neighboursOf } from './regions';
 import { connect, edges, triangleArea, unpinched, volume } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { seenFrom } from './unseen';
-import { MeshError, type TriMesh, type Vec3 } from './types';
+import { MeshError, type MeshErrorCode, type TriMesh, type Vec3 } from './types';
 
 /** `mesh.shown`: only after a smooth seam (see `TriMesh`). */
 export interface ObjectPart { mesh: Local; volumeMm3: number; /** Belongs to what was chosen. */ chosen: boolean }
@@ -86,41 +86,53 @@ export interface PullCut extends ObjectCut {
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
 export function cutPull(...given: Parameters<typeof cutPullWith> extends [Own, ...infer R] ? R : never): PullCut {
-  return withSolids((keep) => cutPullWith(keep, ...given));
+  const [, mesh, chosen, plain, , along = false, failed, fits] = given, was = fits ? undefined : knownAs(`${printOf(mesh, chosen, plain)}/${!!plain.own}`).refused, key = `${along}/${failed ? [...failed].join() : '-'}`, no = was?.get(key);
+  // Asked for once more just as before: refused as before, without going through all of it again.
+  if (no) {
+    no.failed.forEach((i) => failed?.add(i));
+    throw new MeshError(no.code, no.message, no.at);
+  }
+  try {
+    return withSolids((keep) => cutPullWith(keep, ...given));
+  } catch (e) {
+    if (e instanceof MeshError && REFUSALS.has(e.code)) was?.set(key, { code: e.code, message: e.message, at: e.at, failed: [...(failed ?? [])] });
+    throw e;
+  }
 }
+/** What the shape itself is to blame for, and not a lack of room or time. */
+const REFUSALS = new Set<MeshErrorCode>(['held', 'falls-apart', 'cut-failed']);
 function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, fits?: (cut: PullCut) => boolean): PullCut {
   const { wide } = plain, sizes: PullSizes = wide ? { ...plain, ...wide } : plain, model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
   // A part that waits for another one is asked for again and again: what had no way then has none now.
-  const same = known(mesh, chosen, sizes), takesOf = along ? (failed ? [true] : [false, true]) : [false];
+  const print = printOf(mesh, chosen, sizes), same = knownAs(`${print}/${!!sizes.own}`), ways = waysAs(print), takesOf = along ? (failed ? [true] : [false, true]) : [false];
   if (same.held) throw heldFast();
   if (takesOf.every((takes) => same.apart[Number(takes)])) throw fallenApart();
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
   if (seen) withHidden(model, mine, seen);
   // Looked at once, and only when something is in the way or it is to count.
-  let shown: Uint8Array | undefined;
-  const seenNow = (): Uint8Array => (shown ??= seenFrom(model, sizes.sight));
-  const plans = planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
+  const seenNow = (): Uint8Array => (ways.shown ??= seenFrom(model, sizes.sight));
+  const plans = ways.plans ??= planPulls(model, mine, sizes, seen, sizes.unseenLess ? seenNow().map((yes, t) => Number(yes && (!seen || seen[t]))) : seen);
   if (!plans.length) {
     same.held = true;
     throw heldFast();
   }
-  const noWay = (takes: boolean): boolean => (same.apart[Number(takes)] ||= plans.every((plan) => !plan(takes)));
+  const noWay = (takes: boolean): boolean => (same.apart[Number(takes)] ||= plans.every((plan) => !plan(takes, !!sizes.own)));
   // Where nothing may go along and there is no way, whoever asks will want to know next whether there is one with that: with the ways at hand it is soon told.
   if (takesOf.every(noWay)) {
     noWay(true);
     throw fallenApart();
   }
   // Retain only the two unmodified cutters per way. Loose pieces, catching and clearance checks are per attempt.
-  let ready: Prepared | undefined;
+  let bodies: Body[] | undefined;
   const pairs: { plan: PullPlan; sizes: PullSizes; body: number; pair: ReturnType<typeof pulled> }[] = [];
   let last: MeshError | undefined, apart = false;
   const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut | null }[] = [], unfit = (): MeshError => new MeshError('cut-failed', 'Cut so, too much of the skin would be missing.');
   for (const takes of takesOf) for (const [i, plan] of plans.entries()) {
     if (tried.has(i)) continue;
     onStage('shaping', i + 1);
-    const pull = plan(takes);
+    const pull = plan(takes, !!sizes.own);
     if (!pull) {
       apart = true;
       continue;
@@ -139,7 +151,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
           pairs.push({ plan: pull, sizes, body, pair });
           return pair;
         };
-        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, cutters, seen: seenNow }, (ready ??= prepare(engine, model, keep)));
+        const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, cutters, seen: seenNow }, (bodies ??= bodiesIn(model)));
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
         const r = cut(false), way = pull.frame[2], lump = last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
         if (!last && lump > (sizes.lumpMm2 ?? Infinity)) {
@@ -197,10 +209,14 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
 }
 const heldFast = (): MeshError => new MeshError('held', 'What you chose cannot be pulled straight off.'), fallenApart = (): MeshError => new MeshError('falls-apart', 'Cut so, the rest would fall apart.');
 /** What is known of a choice before anything is cut. `apart`: no way leaves the rest in one piece, first with nothing going along with the part, then with a small piece. */
-interface Known { held: boolean; apart: [boolean, boolean] }
+interface Known { held: boolean; apart: [boolean, boolean]; /** By what else was asked: the cuts that were refused, and the ways that had failed by then. */ refused: Map<string, { code: MeshErrorCode; message: string; at?: Vec3; failed: number[] }> }
+/** The ways out and what shows of the model: large, so kept only of what was asked for last, and the same with and without `own`. */
+interface Ways { print: string; plans?: PullWayPlan[]; shown?: Uint8Array }
+/** As many as `pullOf` of the app has lines for one part. */
+const WAYS_MOST = 2, waysOf: Ways[] = [];
 const knownOf = new Map<string, Known>(), KNOWN_MOST = 200;
-/** By a print of all that the ways are worked out from. */
-function known({ positions, indices, source }: TriMesh, chosen: Uint8Array, sizes: PullSizes): Known {
+/** A print of all that the ways are worked out from: that is all but `own`. */
+function printOf({ positions, indices, source }: TriMesh, chosen: Uint8Array, sizes: PullSizes): string {
   let a = 0x811c9dc5, b = 0x9e3779b9;
   const add = (list: Uint32Array | Uint8Array): void => {
     a = Math.imul(a ^ list.length, 0x01000193);
@@ -213,7 +229,16 @@ function known({ positions, indices, source }: TriMesh, chosen: Uint8Array, size
   add(words(indices));
   if (source) add(words(source));
   add(chosen);
-  const key = `${a}/${b}/${positions.length}/${indices.length}/${source?.length}/${JSON.stringify(sizes)}`, was = knownOf.get(key) ?? { held: false, apart: [false, false] };
+  return `${a}/${b}/${positions.length}/${indices.length}/${source?.length}/${JSON.stringify({ ...sizes, own: undefined })}`;
+}
+function waysAs(print: string): Ways {
+  const at = waysOf.findIndex((q) => q.print === print), ways = at < 0 ? { print } : waysOf.splice(at, 1)[0]!;
+  waysOf.push(ways);
+  if (waysOf.length > WAYS_MOST) waysOf.shift();
+  return ways;
+}
+function knownAs(key: string): Known {
+  const was = knownOf.get(key) ?? { held: false, apart: [false, false], refused: new Map() };
   // The one asked for last goes last, and the oldest goes out.
   knownOf.delete(key);
   knownOf.set(key, was);
@@ -624,11 +649,11 @@ function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, o
 function attempt(...given: Parameters<typeof attemptWith> extends [Own, ...infer R] ? R : never): ObjectCut {
   return withSolids((here) => attemptWith(here, ...given));
 }
-function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null, ready: Prepared = prepare(engine, model, here)): ObjectCut {
+function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, hollow: Uint8Array, shift: number, own: Own, source: Int32Array | undefined, colour: Int32Array | undefined, onStage: (stage: ObjectStage) => void, shapes: Shapes, deeper: Deeper | null, room: boolean, smooth: boolean, pull: Pull | null = null, known?: readonly Body[]): ObjectCut {
   const skin = skinOf(model, mine, hollow);
   // Hidden faces of cuts before have no colour, so it does not matter on which side they end.
   if (pull && source) model.source.forEach((s, t) => { if (source[s] !== -1 || !skin.sure[t]) return; skin.sure[t] = 0; skin.areaMm2[skin.island[t]!]! -= triangleArea(model.positions, model.indices, t); });
-  const { originalId, bodies } = ready, pieces: Piece[] = [];
+  const { originalId, bodies } = prepare(engine, model, here, known), pieces: Piece[] = [];
   const add = (mesh: Local, body: number, taken: boolean, solid?: Manifold): void => {
     pieces.push({ offset: 0, ...(solid ? { solid } : {}), body, side: taken ? 'above' : 'below', mesh, volume: volume(mesh), places: [] });
   };
