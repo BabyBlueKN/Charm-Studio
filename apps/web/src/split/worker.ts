@@ -294,8 +294,6 @@ let readPicture: { width: number; height: number; data: Uint8ClampedArray } | nu
 /** The file's triangles at their place in mm: what colours are looked up in. */
 let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
-/** The parts as they were while they are made again at another size, until all of them are (`shelve`). */
-let shelf: { parts: Map<string, Mesh>; placed: TriMesh | null; found: typeof found } | null = null;
 /** The parts from before a plan is cut, until all of it is through (`holdParts`). */
 let heldParts: Map<string, Mesh> | null = null;
 /** The parts of other splits of the model, by the names they were put by under. */
@@ -1235,22 +1233,6 @@ const api = {
     return Comlink.transfer(d, buffersOf(d));
   },
 
-  /** Sets the parts aside before they are made again at another size. */
-  shelve(): void {
-    shelf = { parts: new Map(parts), placed, found };
-  },
-  /** Ends that: `back` puts them in place of what was made since, exactly as they were. */
-  unshelve(back: boolean): void {
-    if (back && shelf) {
-      dropCutter();
-      objects = null;
-      touchPaint = null;
-      parts.clear();
-      for (const [k, m] of shelf.parts) parts.set(k, m);
-      ({ placed, found } = shelf);
-    }
-    shelf = null;
-  },
   /** The whole model another size, after it was made ready at the one it had (`SizeStep`). It keeps its name, and all that is known of it but for places. */
   resize(key: string, factor: number): PartData {
     const mesh = part(key), at = (m: TriMesh): Float32Array => m.positions.map((v) => v * factor), as = (m: Mesh): Mesh => { const made = { ...m, positions: at(m) }; if (fixed.has(m)) fixed.add(made); return made; };

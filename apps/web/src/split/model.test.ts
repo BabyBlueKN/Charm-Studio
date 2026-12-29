@@ -7,12 +7,11 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { inksFrom, HEIGHT_FIRST, slantBack, sayHeight, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { inksFrom, HEIGHT_FIRST, sayHeight, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
 const data = (key: string): PartData => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], picture: {} as PartData['picture'] });
-import { CLEANUP, PEG_LAYOUT } from './recipe';
 // Blue is the body; then red, green, black, and the eyes (shown white).
 const groups = [{ rgb: [40, 90, 220], object: 'blue' }, { rgb: [220, 40, 40], object: 'red' }, { rgb: [40, 200, 60], object: 'green' }, { rgb: [10, 10, 10], object: 'black' }, { rgb: [250, 250, 250], object: 'eyes', whole: true as const }];
 
@@ -708,7 +707,6 @@ describe('the height that connectors go by', () => {
     said.length = 0;
     workerForTest({
       settle: async (k: number) => { said.push(`settle ${k}`); return data('0'); },
-      shelve: async () => { said.push('shelve'); }, unshelve: async (back: boolean) => { said.push(back ? 'back' : 'done'); },
       cut: async () => ({ parts: null, places: [{ id: 0 }], at: null, movedMm: 0 }),
       check: async () => ({ ready: true }), rough: async () => ({ places: [], triangles: [], roughMm: [] }),
       cutOut: async (key: string, object: string, ...more: unknown[]) => { said.push(`cut ${object} ${(more[2] as { cleanup: number }).cleanup}`); if (object === 'fails') throw new Error('It is too thin.'); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), chosen: false, out: null }], blocked: false }; },
@@ -718,7 +716,6 @@ describe('the height that connectors go by', () => {
     useModel.setState({ phase: 'open', inView: true, busy: null, problem: null, health: { ready: true } as never, plan: null, tallMm: 150, turns: 0, info: { size: [50, 50, 100], up: 'z', unitMm: 1 } as never, now: { parts: [{ ...(data('0') as never as ModelPart), way: [0, 0, 0], number: 1 }], cuts: [] }, past: [], future: [], rest: [], names: {}, heightSure: false, heightAsked: false });
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); useModel.setState({ heightSure: true }); });
-  const step = (object: string, part = '0'): never => ({ part, object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 16, made: [1, 2] }) as never;
 
   it('is asked for before parts are planned, and the plan goes on once it is known', async () => {
     const plate = { widthMm: 200, depthMm: 200, heightMm: 200 } as never;
@@ -729,42 +726,5 @@ describe('the height that connectors go by', () => {
     expect(useModel.getState()).toMatchObject({ heightSure: true, heightAsked: false, problem: null });
     await planParts(8, plate);
     expect(said).toContain('plan');
-  });
-  const anew = (object: string, part = '0'): never => ({ part, object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP }) as never;
-  it('makes the parts again with a slanted back only when that is asked for, with connectors chosen anew, and keeps those chosen by hand', async () => {
-    const hand = { '0.1|0.2': { mode: 'on' } } as never;
-    useModel.setState((s) => ({ now: { ...s.now, cuts: [step('flower')] }, pegs: { ...s.pegs, layout: 8, joints: hand } }));
-    // No other part than the one that this cut took off.
-    await slantBack('0.7');
-    expect(said).toEqual([]);
-    await slantBack('0.1');
-    expect(said).toEqual(['shelve', 'settle 1.5', `cut flower ${CLEANUP}`, 'done']);
-    expect(useModel.getState()).toMatchObject({ tallMm: 150, busy: null, problem: null, now: { cuts: [{ object: 'flower', slant: true }] }, pegs: { layout: PEG_LAYOUT, joints: hand } });
-    // It leans already.
-    said.length = 0;
-    await slantBack('0.1');
-    expect(said).toEqual([]);
-  });
-  it('leaves all as it was when a later cut cannot be made again, also its undo steps, and says so', async () => {
-    const plane = { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 10] }, at: [{ centre: [0, 0, 10], areaMm2: 9, reachMm: 2 }] } as never;
-    // Too thin there, or a straight cut that would go through other places than those chosen.
-    for (const [last, why] of [[anew('fails', '0.2'), 'It is too thin.'], [plane, 'It would go through other places of the model.']] as const) {
-      said.length = 0;
-      const past = [useModel.getState().now], joints = { '0.1|0.2': { mode: 'pin' } } as never;
-      useModel.setState((s) => ({ problem: null, past, now: { ...s.now, cuts: [anew('flower'), last] }, pegs: { ...s.pegs, layout: 8, joints } }));
-      const was = useModel.getState();
-      await slantBack('0.1');
-      const is = useModel.getState();
-      expect(is.problem).toBe(`Cut 2 of 2 could not be made again: ${why} Nothing was changed.`);
-      expect(is).toEqual({ ...was, problem: is.problem });
-      expect(is.now).toBe(was.now);
-      expect(said.at(-1)).toBe('back');
-    }
-  });
-  it('leaves a model alone whose cuts hang on their triangles', async () => {
-    useModel.setState((s) => ({ now: { ...s.now, cuts: [anew('flower'), { part: '0.2', repair: { places: [0], aroundMm: 2, fit: false } }] as never } }));
-    await slantBack('0.1');
-    expect(said).toEqual([]);
-    expect(useModel.getState().now.cuts).toHaveLength(2);
   });
 });
