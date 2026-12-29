@@ -1,3 +1,4 @@
+// Trial of the short run, never merged.
 /**
  * Pegs for parts that were cut apart: a hole in both parts, and a loose peg that fills it. Found from the finished parts alone, whatever
  * cuts made them, so pegs can be switched on and off at any time without touching the cuts.

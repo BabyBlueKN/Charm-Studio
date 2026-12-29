@@ -1,3 +1,4 @@
+// Trial of the short run, never merged.
 /**
  * The one panel of the Cookie Cutter (owner, 2026-12-23) and the 3D Editor (2026-12-24): the parts on top,
  * small, and below them the settings of the chosen part; in the Cookie Cutter of the whole set when none is
