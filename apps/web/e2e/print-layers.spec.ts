@@ -103,6 +103,12 @@ test('the layers of the file that is saved, through all of them, until something
 
   await id(page, 'layers-by-filament').click();
   await expect(id(page, 'layers-legend').locator('li')).toHaveCount(2);
+  // Which change of colour flushes most, and the others behind the "?".
+  await expect(id(page, 'layers-pairs')).toContainText(/^Most: .+ to .+, \d+ times/);
+  await id(page, 'layers-pairs').getByRole('button').click();
+  await expect(page.locator('.help-text:popover-open')).toContainText('only a print shows');
+  await shot(page, 'pairs');
+  await page.keyboard.press('Escape');
 
   // The file that is saved now is the one that was sliced.
   const [d] = await Promise.all([page.waitForEvent('download'), id(page, 'print-save').click()]);

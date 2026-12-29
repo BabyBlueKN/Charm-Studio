@@ -1,5 +1,5 @@
 /** Which slot of the AMS holds which filament, and what hangs outside, for each plate: the same numbers as in the saved file (W-65). */
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { Spool } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadLists, type PlateLoad } from '@charm-studio/bambu3mf/load';
@@ -16,7 +16,7 @@ export const platesInWords = (plates: readonly number[], names?: readonly string
   return n.length < 2 ? `Plate ${n[0]}` : run ? `Plates ${n[0]} to ${n.at(-1)}` : `Plates ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`;
 };
 
-export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, inside }: {
+export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, contactOnly, inside, parted, children }: {
   printer: string;
   plates: readonly PlateLoad[];
   /** What the plates are called, where that is not "Plate 1" and so on. */
@@ -29,8 +29,14 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   disabled?: boolean;
   /** Takes the nearest one at home for each that is not there. */
   onUseNear?: () => void;
+  /** The roll outside prints only the contact of the support. */
+  contactOnly?: boolean;
   /** In the group of its printer: the lists alone. */
   inside?: boolean;
+  /** Painted parts are on more plates than they fill, for their colours. */
+  parted?: boolean;
+  /** Below the lists. */
+  children?: ReactNode;
 }) {
   const slots = splitterDefaults.project.amsSlots, lists = useMemo(() => loadLists(plates, slots), [plates, slots]);
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
@@ -57,14 +63,16 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
       ))}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
       {lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">One AMS has {slots} slots. Join colours above, or use a second AMS.</p>}
+      {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}
       {lists.length > 1 && <p className="print-hint">Change the filaments between these plates.</p>}
+      {children}
     </>
   );
   if (inside) return <div data-testid="goes-where">{all}</div>;
   return (
     <Group title="What goes where" testId="goes-where" help={<HelpMark name="What goes where: what is this?">{helpLines(
       `Put the filaments into the AMS of your ${printer} like this before you print. The numbers are those that Bambu Studio shows for this file.`,
-      outside && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
+      outside && !contactOnly && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
       twoNozzles && 'Bambu Studio chooses the nozzles for this file when it slices.',
     )}</HelpMark>}>{all}</Group>
   );
