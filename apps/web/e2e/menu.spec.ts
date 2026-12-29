@@ -334,21 +334,21 @@ test('object list: right click opens the same menu, F2 renames, arrows move the 
 
 test('menus under buttons and submenus: mouse, keys, reasons, and always inside the window', async ({ page }) => {
   const menu = page.getByTestId('context-menu');
-  const create = page.getByTestId('new-menu');
+  const button = page.getByTestId('export-menu');
   // Its own button closes it again, and the button says whether it is open.
-  await create.click();
+  await button.click();
   await expect(menu).toBeVisible();
-  await expect(create).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId('create-open')).toContainText('STL, OBJ');
-  await create.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('export-print')).toContainText('Colors');
+  await button.click();
   await expect(menu).toHaveCount(0);
-  await expect(create).toHaveAttribute('aria-expanded', 'false');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
   // By key: opens, Escape gives the keyboard back to the button.
-  await create.focus();
+  await button.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('create-open')).toBeFocused();
+  await expect(page.getByTestId('export-print')).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(create).toBeFocused();
+  await expect(button).toBeFocused();
 
   // What cannot be used says why.
   await page.evaluate(() => window.__charmStudio!.useApp!.setState({ selection: [] }));
@@ -463,9 +463,11 @@ for (const theme of ['light', 'dark'] as const) {
     };
     for (const tab of ['editor', 'cookie']) {
       if (tab === 'cookie') await openIn(page, 'cookie'); else await toEdit(page);
-      await page.getByTestId('new-menu').click();
-      await look(`${tab}-create`);
-      await page.keyboard.press('Escape');
+      if (tab === 'cookie') {
+        await page.getByTestId('new-menu').click();
+        await look(`${tab}-create`);
+        await page.keyboard.press('Escape');
+      }
       if (tab === 'editor') {
         await page.getByTestId('export-menu').click();
         await look('export');

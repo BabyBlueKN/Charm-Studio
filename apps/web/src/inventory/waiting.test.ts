@@ -79,7 +79,7 @@ describe('saved prints that wait', () => {
     const N6 = { id: 'N6', name: 'Bambu Lab X2D' }, facts = { printer: 'Bambu Lab X2D', lever: 2.2, heightMm: 30, brim: true, warned: false }, uses = [{ of: of(one), grams: 5 }];
     await noteJob({ subject: 'model a', printer: N6, name: 'Bunny', about: true, uses, facts });
     await noteJob({ subject: 'model a', printer: { id: 'N6 0.2 mm nozzle', name: 'Bambu Lab X2D, 0.2 mm nozzle' }, name: 'Bunny', about: true, uses, facts: { ...facts, lever: 1.1 } });
-    const kept = new Map(JSON.parse(localStorage.getItem('charm-studio:print-facts')!) as [string, typeof facts][]);
+    const kept = new Map((JSON.parse(localStorage.getItem('charm-studio:print-facts')!) as { prints: [string, typeof facts][] }).prints);
     expect(useWaiting.getState().jobs.map((j) => kept.get(j.key)?.lever).sort()).toEqual([1.1, 2.2]);
     expect(kept.get(jobId('model a', 'N6'))).toEqual(facts);
   });

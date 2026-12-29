@@ -32,7 +32,7 @@ export function useDesignCosts(catalog: BambuCatalog | null, ready: boolean, of:
   const ways = asIs || only ? [now] : [...new Set([now, ...(offersOrder(project) ? ORDERS.map((o) => costId(rowOrder(o, order), strategy, shape)) : []), ...DESIGN_QUALITIES.map((q) => costId(at, q.id, shape)), ...(isTurns(at) && at !== 'bare' ? SHAPE_WORDS.map((w) => shapeId(at, strategy, w.id)) : [])])];
   // The same design with another profile has the same figures for the others.
   const { optimisation: _, ...printing } = project.printing, same = JSON.stringify([project.nodes, project.rootIds, printing, custom]);
-  const costs = useCosts({ basis: [same, results, catalog, changes, asIs ? quality : null], ways, now, of, ready, cost: async (id) => {
+  const costs = useCosts({ printer: project.printing.printer?.modelName, basis: [same, results, catalog, changes, asIs ? quality : null], ways, now, of, ready, cost: async (id) => {
     if (!catalog) return null;
     if (id === AS_IS) return costNow(project, results, catalog);
     const [o, s] = id.split(' ') as [string, StrategyKind], turn = turnsFrom(o);

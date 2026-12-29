@@ -10,7 +10,7 @@ import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -112,7 +112,7 @@ async function coloured(page: Page, colour: [number, number, number]): Promise<{
 
 /** The STL files of "Save the parts". */
 async function saved(page: Page): Promise<Uint8Array[]> {
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
   return Object.values(unzipSync(readFileSync(await file.path())));
 }
 /** Volume of a binary STL, mm3. */
