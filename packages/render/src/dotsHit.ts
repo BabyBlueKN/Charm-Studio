@@ -83,3 +83,18 @@ export function gapOf(places: readonly number[], piece: number): number {
   places.forEach((at, d) => { if (at <= piece) gap = d; });
   return gap;
 }
+
+/**
+ * Where to look from to see what is behind the first thing on a line of sight: halfway between where that thing ends and where the next one
+ * begins, as far from the eye as `far` is. `met`: every place where the line goes into something (1) or comes out of it (-1), in any order.
+ * Null where nothing comes after it, as where the two are grown together.
+ */
+export function behindFirst(met: readonly { far: number; into: number }[]): number | null {
+  let deep = 0, end: number | null = null;
+  for (const m of [...met].sort((a, b) => a.far - b.far)) {
+    if (end !== null && m.into > 0) return (end + m.far) / 2;
+    deep += m.into;
+    if (deep <= 0) end = m.far;
+  }
+  return null;
+}

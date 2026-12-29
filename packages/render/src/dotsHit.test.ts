@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear } from './dotsHit';
+import { behindFirst, DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear } from './dotsHit';
 
 describe('finding the dots of Draw dots under the pointer', () => {
   it('lists the dots in reach, nearest first, never one off the screen', () => {
@@ -47,5 +47,18 @@ describe('finding the dots of Draw dots under the pointer', () => {
 
   it('has an answer for a line with fewer points than dots', () => {
     expect(dotsOnLine(flat([[0, 0, 0], [1, 0, 0]]), flat([[0, 0, 0], [1, 0, 0], [2, 0, 0]]), false)).toEqual([0, 1, 1]);
+  });
+});
+
+describe('looking behind what is in the way', () => {
+  it('looks from halfway between the end of the first thing and the start of the next', () => {
+    expect(behindFirst([{ far: 30, into: 1 }, { far: 10, into: 1 }, { far: 20, into: -1 }, { far: 70, into: -1 }])).toBe(25);
+  });
+  it('takes things that lie in one another as one', () => {
+    expect(behindFirst([{ far: 10, into: 1 }, { far: 12, into: 1 }, { far: 14, into: -1 }, { far: 20, into: -1 }, { far: 40, into: 1 }, { far: 50, into: -1 }])).toBe(30);
+  });
+  it('finds nothing where the two are one piece, nor beside the model', () => {
+    expect(behindFirst([{ far: 10, into: 1 }, { far: 60, into: -1 }])).toBeNull();
+    expect(behindFirst([])).toBeNull();
   });
 });

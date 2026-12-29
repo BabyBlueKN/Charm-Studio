@@ -437,6 +437,10 @@
 .size-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .size-ask .hint { flex: 1 0 100%; margin: 0; }
 
+/* Look behind: the button, and beside it what to do. */
+.look-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.look-behind .hint { flex: 1 1 160px; margin: 0; }
+.look-behind .hint:empty { display: none; }
 /* On a phone in the computer layout: the model above, the tools in one row under it, what is chosen below. */
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }

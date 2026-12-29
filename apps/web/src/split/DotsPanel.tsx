@@ -1,9 +1,10 @@
 /** Drawing and changing a seam dot by dot: under Cut straight, and for the line of a planned cut under Split it for me. */
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowLeftRight, Check, CircleDot, Redo2, Scissors, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeftRight, Check, CircleDot, Layers2, Redo2, Scissors, Trash2, Undo2 } from 'lucide-react';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, keepPlanLine, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
+import { toggleBehind, useLookBehind } from './lookBehind';
 
 /** What the amber stretches of the line mean, and the second edge beside it, for the keyboard too. */
 export function SeamDoubts() {
@@ -13,6 +14,17 @@ export function SeamDoubts() {
       {second && <p className="hint">Amber: another edge lies right beside the line. Click the blue line to take that one.</p>}
       {second && seam!.others!.map((_, k) => <button key={k} type="button" className="btn" disabled={busy} data-testid={`dots-other-${k}`} onClick={() => takeOther(k)}><ArrowLeftRight aria-hidden /> Take the blue line{seam!.others!.length > 1 ? ` ${k + 1}` : ''}</button>)}
       {ragged && <p className="hint" data-testid="dots-ragged">Amber: the line goes to and fro there, and the cut would be ragged. {closed ? 'Drag a dot, or take one away.' : 'Put the dots closer there, or turn Snap to edges off.'}</p>}
+    </div>
+  );
+}
+
+/** Look behind what is in the way: for the mouse, a finger and the keyboard. */
+export function BehindSwitch() {
+  const look = useLookBehind((s) => s.look), busy = useModel((s) => !!s.busy), on = look === 'on' || look === 'next';
+  return (
+    <div className="look-behind">
+      <button type="button" className={`btn${on ? ' on' : ''}`} aria-pressed={on} disabled={busy} title="Look behind what is in the way: hold B over it, or press here and click it" data-testid="look-behind" onClick={toggleBehind}><Layers2 aria-hidden /> Look behind</button>
+      <p className="hint" role="status" data-testid="look-behind-says">{look === 'next' ? 'Click what is in the way.' : look === 'on' ? 'It is faded: put your dots on the skin behind it.' : look === 'none' ? 'Nothing lies behind that place: the two are one piece there.' : ''}</p>
     </div>
   );
 }
@@ -50,6 +62,7 @@ export function DotsPanel() {
       <p className="hint" data-testid="dots-hint">{hint} <HelpMark name="How do the dots work?">Put them where the part should come off: each dot is joined to the last along the surface. Enter closes the loop. Drag a dot to move it, click the line to add a dot between two, right-click a dot to take it away. While See inside is on, a dot on the far side moves to the side facing you when you drag it.</HelpMark></p>
       <label className="check"><input type="checkbox" checked={!!d.snap || d.groove} disabled={busy} data-testid="dots-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges <HelpMark what="Snap to edges">The line jumps to the groove or colour edge beside it, so a few rough dots are enough. When the loop closes, it is smoothed and small slips are taken out. Undo gives your own line back.</HelpMark></label>
       <SeamDoubts />
+      <BehindSwitch />
       {seam?.closed && <p className="hint" data-testid="dots-flat">{seam.flat ? `Flat: it lies within ${L.len(seam.unevenMm, 1)} of one plane, so it is cut straight across. ${L.len(seam.lengthMm, 0)} around.` : `It bends ${L.len(seam.unevenMm, 1)} away from flat, so it is cut along the line itself, with a flat face behind it for the piece to stand on. ${L.len(seam.lengthMm, 0)} around.`}</p>}
       {n > 0 && (
         <div className="dots-list" role="group" aria-label="The dots, in order. Choose one, then press Delete to take it away." data-testid="dots-list">
