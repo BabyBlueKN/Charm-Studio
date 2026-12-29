@@ -110,8 +110,8 @@ it('a slanted back is one step: Undo brings back the very same parts, locked par
   parts.forEach((p, k) => { if (p && taken.length < 2 && taken.every((o) => Math.hypot(...parts[o]!.at.map((v, d) => v - p.at[d]!)) > 50)) taken.push(k); });
   plan.items.forEach((_, k) => setPlanItem(k, { name: `knob ${k + 1}`, on: taken.includes(k) }));
   await cutPlan();
-  // One cut as an older version made it, with pegs laid out as then.
-  useModel.setState((n) => ({ pegs: { ...n.pegs, layout: 8 } }));
+  // As an older version kept it. Pegs are off: a part is locked with its connectors, and those are made in a worker that is not here.
+  useModel.setState((n) => ({ pegs: { ...n.pegs, on: false, layout: 8 } }));
   const was = s().now, past = s().past, names = s().names, pegs = s().pegs, [key, other] = was.parts.filter((p) => slantedCuts(was.cuts, p.key)).map((p) => p.key);
   expect([key, other].every(Boolean)).toBe(true);
   // A part that is locked is there to stay as it is.
