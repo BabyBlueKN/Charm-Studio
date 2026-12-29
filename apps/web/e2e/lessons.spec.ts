@@ -7,6 +7,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
 import { DOT, LESSONS, lessonOf, PRACTICE_COOKIE } from '../src/lessons/lessons';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(180_000);
@@ -240,7 +241,7 @@ test('a ready-made cookie on the start page is another way through the first les
 
 test('an open 3D model makes way for a lesson as it is, and comes back', async ({ page }) => {
   await open(page);
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   // A block of 20 × 20 × 40 mm.
   const v = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 20 : 0}`), quads = [[1, 2, 4, 3], [5, 7, 8, 6], [1, 5, 6, 2], [3, 4, 8, 7], [1, 3, 7, 5], [2, 6, 8, 4]];
   await page.getByTestId('model-input').setInputFiles({ name: 'My block.obj', mimeType: 'model/obj', buffer: Buffer.from([...v, ...quads.map((q) => `f ${q.join(' ')}`)].join('\n')) });

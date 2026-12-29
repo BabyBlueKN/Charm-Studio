@@ -25,11 +25,15 @@ describe('spools at hand', () => {
     // Special ones such as marble or wood are only suggested when they are at hand.
     expect(planInks(all.map((s) => s.hex), [], cat, null).every((p) => p.buy.every((m) => ['Standard', 'Matte', 'Silk'].includes(m.spool.finish)))).toBe(true);
   });
-  it('does not mix another material into a PLA figure, unless there is no PLA', () => {
+  it('does not mix another material into a PLA figure, and never takes PETG by itself', () => {
     const spool = (type: string, hex: string) => cat.filaments.flatMap((f) => (f.type === type ? f.colours.filter((c) => c.hex[0] === hex).map((c) => ({ productId: f.id, colour: c.name })) : []))[0]!;
     const pla = spool('PLA', '#000000'), petg = spool('PETG', '#000000');
     expect(planInks(['#000000'], [petg, pla], cat, null)[0]!.own!.spool.type).toBe('PLA');
-    expect(planInks(['#000000'], [petg], cat, null)[0]!.own!.spool.type).toBe('PETG');
+    // Only PETG at home: PLA to buy is said instead. Chosen by hand it is taken.
+    const [alone] = planInks(['#000000'], [petg], cat, null);
+    expect(alone).toMatchObject({ own: null, has: false });
+    expect([spoolFor(alone!)!, ...alone!.others!].map((m) => m.spool.type).every((t) => t === 'PLA')).toBe(true);
+    expect(spoolFor(planInks(['#000000'], [petg], cat, null, { '#000000': petg })[0]!)!.spool.type).toBe('PETG');
   });
   it('gives each colour one of the spools to print with, and a colour that is not needed the nearest of them', () => {
     const plan = planInks(['#ffffff', '#000000', '#101010'], [], cat, null), { spools, to } = spoolsToPrint(plan, ['#101010']);

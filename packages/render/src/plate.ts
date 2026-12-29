@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
-import { ACCENT, themeName } from './themeColours';
+import { viewColours, type ViewColours } from '@charm-studio/defaults';
 
 function gridLines(width: number, depth: number, step: number, skipEvery = 0): Float32Array {
   const pts: number[] = [];
@@ -20,18 +20,14 @@ function gridLines(width: number, depth: number, step: number, skipEvery = 0): F
 function lines(points: Float32Array, color: string, opacity: number): THREE.LineSegments {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(points, 3));
-  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: false }));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
 }
 
-/** Plate colours for the light and dark interface themes (display only). */
-const PLATE = {
-  light: { surface: '#f7f9fc', minor: '#d3dae5', major: '#a9b4c4', outline: '#56657d', label: '#56657d' },
-  dark: { surface: '#1a1c1d', minor: '#34383a', major: '#515658', outline: '#8a9093', label: '#a0a5a8' },
-} as const;
+const look = (dark = false): ViewColours => viewColours[dark ? 'dark' : 'light'];
 
 /** Build plate: surface, 1 mm minor grid, 10 mm major grid, outline and axis lines, centred at origin. */
 export function createBuildPlate(width: number, depth: number, dark = false): THREE.Group {
-  const c = PLATE[dark ? 'dark' : 'light'];
+  const { plate: c, axes } = look(dark);
   const group = new THREE.Group();
   group.name = 'build-plate';
   const surface = new THREE.Mesh(
@@ -39,8 +35,10 @@ export function createBuildPlate(width: number, depth: number, dark = false): TH
     new THREE.MeshBasicMaterial({ color: c.surface, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }),
   );
   surface.renderOrder = -2;
-  const minor = lines(gridLines(width, depth, 1, 10), c.minor, dark ? 0.6 : 0.35);
-  const major = lines(gridLines(width, depth, 10), c.major, 0.8);
+  const minor = lines(gridLines(width, depth, 1, 10), c.minor, c.minorShare);
+  const eye = new THREE.Vector3();
+  minor.onBeforeRender = (_r, _s, camera) => { (minor.material as THREE.LineBasicMaterial).opacity = minor.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)).z < 0 ? c.minorBelow : c.minorShare; };
+  const major = lines(gridLines(width, depth, 10), c.major, c.majorShare);
   const outline = lines(
     new Float32Array([
       -width / 2, -depth / 2, 0, width / 2, -depth / 2, 0,
@@ -51,9 +49,11 @@ export function createBuildPlate(width: number, depth: number, dark = false): TH
     c.outline,
     1,
   );
-  const xAxis = lines(new Float32Array([0, 0, 0.01, width / 2, 0, 0.01]), '#e5484d', 1);
-  const yAxis = lines(new Float32Array([0, 0, 0.01, 0, depth / 2, 0.01]), '#30a46c', 1);
-  for (const o of [minor, major, outline, xAxis, yAxis]) o.renderOrder = -1;
+  const xAxis = lines(new Float32Array([0, 0, 0.01, width / 2, 0, 0.01]), axes.x, 1);
+  const yAxis = lines(new Float32Array([0, 0, 0.01, 0, depth / 2, 0.01]), axes.y, 1);
+  // The small lines first: over the others they would cut those into dashes. For that all of them count as see-through, which are drawn in order.
+  minor.renderOrder = -1.5;
+  for (const o of [major, outline, xAxis, yAxis]) o.renderOrder = -1;
   // Detail level (detail.ts): which overlay switch hides each part. The surface, outline and axis lines always show.
   minor.userData.detail = 'grid';
   major.userData.detail = 'grid';
@@ -88,7 +88,7 @@ function label(text: string, active: boolean, width: number, dark = false): THRE
   c.height = 64;
   const g = c.getContext('2d')!;
   g.font = `${active ? 'bold ' : ''}40px system-ui, sans-serif`;
-  g.fillStyle = active ? ACCENT[themeName(dark)] : PLATE[dark ? 'dark' : 'light'].label;
+  g.fillStyle = active ? look(dark).accent : look(dark).plate.label;
   g.textBaseline = 'middle';
   g.fillText(text, 4, 32, 504);
   const tex = new THREE.CanvasTexture(c);
@@ -108,7 +108,7 @@ export function createPlates(layout: PlateLayout): THREE.Group {
     plate.position.x = k * layout.pitch;
     const active = k === layout.active;
     if (active && layout.names.length > 1) {
-      const ring = lines(rectOutline({ x0: -layout.width / 2 - 1.5, y0: -layout.depth / 2 - 1.5, x1: layout.width / 2 + 1.5, y1: layout.depth / 2 + 1.5 }, 0.02), ACCENT[themeName(!!layout.dark)], 1);
+      const ring = lines(rectOutline({ x0: -layout.width / 2 - 1.5, y0: -layout.depth / 2 - 1.5, x1: layout.width / 2 + 1.5, y1: layout.depth / 2 + 1.5 }, 0.02), look(layout.dark).accent, 1);
       plate.add(ring);
     }
     for (const e of layout.excluded) {
@@ -118,7 +118,7 @@ export function createPlates(layout: PlateLayout): THREE.Group {
       );
       zone.position.set((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, 0.015);
       zone.renderOrder = -1;
-      plate.add(zone, lines(rectOutline(e, 0.02), '#e5484d', 0.8));
+      plate.add(zone, lines(rectOutline(e, 0.02), look(layout.dark).axes.x, 0.8));
     }
     if (layout.reach) plate.add(lines(rectOutline(layout.reach, 0.025), '#f2994a', 0.9));
     const l = label(`${k + 1}  ${name}`, active, layout.width, layout.dark);
@@ -135,10 +135,10 @@ export function createPlates(layout: PlateLayout): THREE.Group {
 export function createWorkplaneGrid(wp: { origin: Vec3; normal: Vec3; xDir: Vec3 }, dark = false): THREE.Group {
   const g = new THREE.Group();
   const size = 80;
-  const grid = lines(gridLines(size, size, 5), ACCENT[themeName(dark)], 0.6);
+  const grid = lines(gridLines(size, size, 5), look(dark).accent, 0.6);
   const sheet = new THREE.Mesh(
     new THREE.PlaneGeometry(size, size),
-    new THREE.MeshBasicMaterial({ color: ACCENT[themeName(dark)], transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: look(dark).accent, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }),
   );
   grid.userData.detail = 'grid';
   g.add(sheet, grid);

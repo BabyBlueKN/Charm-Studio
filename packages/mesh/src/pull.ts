@@ -278,7 +278,7 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
   farFrom([X, n[1], 1], near);
   const joined = (c: number): boolean => inside[c] === 1 && near[c]! <= half;
   const beside = (c: number): number[] => { const h = c % X; return [h ? c - 1 : -1, h < X - 1 ? c + 1 : -1, c - X, c + X < many ? c + X : -1]; };
-  const ways = [[1, 0], [0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1], [1, 2], [-1, 2]] as const, wall = sizes.wallMm / step;
+  const ways = [[1, 0], [0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1], [1, 2], [-1, 2]] as const, rises = ways.map(([a, b]) => sizes.rise * Math.hypot(a, b)), wall = sizes.wallMm / step;
   let lies = 0;
   for (let s = 0; s < many; s++) {
     if (of[s]! >= 0 || !joined(s)) continue;
@@ -291,10 +291,10 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     const under = (high: Float32Array, least: Float32Array | null): void => {
       for (let round = 0; round < 4; round++) for (const back of [false, true]) for (let i = 0; i < cells.length; i++) {
         const c = cells[back ? cells.length - 1 - i : i]!, h = c % X;
-        for (const [a, b] of ways) {
-          const dh = back ? a : -a, dj = back ? b : -b, o = c + dj * X + dh;
+        for (let w = 0; w < ways.length; w++) {
+          const [a, b] = ways[w]!, dh = back ? a : -a, dj = back ? b : -b, o = c + dj * X + dh;
           if (h + dh < 0 || h + dh >= X || o < 0 || o >= many || of[o] !== s) continue;
-          high[c] = Math.max(least ? least[c]! : -Infinity, Math.min(high[c]!, high[o]! + sizes.rise * Math.hypot(a, b)));
+          high[c] = Math.max(least ? least[c]! : -Infinity, Math.min(high[c]!, high[o]! + rises[w]!));
         }
       }
     };
@@ -326,7 +326,10 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, high = 0;
     for (const c of rim) { const a = (c % X) - mid[0]!, b = Math.floor(c / X) - mid[1]!, z = sheet[c]! - mid[2]!; xx += a * a; xy += a * b; yy += b * b; xz += a * z; yz += b * z; high = Math.max(high, z); }
     const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!), leans = Math.min(1, Math.tan((sizes.mostLeanDeg * Math.PI) / 180) / (steep || 1));
-    const plane = (c: number, lean: number, by: number): number => mid[2]! + by + lean * leans * (slope[0]! * ((c % X) - mid[0]!) + slope[1]! * (Math.floor(c / X) - mid[1]!));
+    // How far a place lies along the slope is the same for every plane that is tried.
+    const along = new Float64Array(many);
+    for (const c of cells) along[c] = slope[0]! * ((c % X) - mid[0]!) + slope[1]! * (Math.floor(c / X) - mid[1]!);
+    const plane = (c: number, lean: number, by: number): number => mid[2]! + by + lean * leans * along[c]!;
     /** How much of it would end at the wall instead of the plane: a long lock beside a head would become a shell. */
     const thins = (lean: number, by: number): number => cells.reduce((sum, c) => sum + Number(held[c]! && Math.min(cone[c]!, plane(c, lean, by)) > top[c]! + 0.5), 0) / cells.length;
     let best = { score: 0, flat: 0, lean: 0, by: 0 };
@@ -352,7 +355,7 @@ export function farFrom([X, Y, Z]: Vec3, far: Float32Array, most = Infinity): vo
   const ways: [number, number, number, number][] = [];
   for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) ways.push([a, b, c, Math.hypot(a, b, c)]);
   // Which of them lie in the grid is the same all along a row, but for its two ends: worked out for each row and not for each point.
-  const by = new Int32Array(ways.length), more = new Float64Array(ways.length), side = new Int32Array(ways.length);
+  const by = new Float64Array(ways.length), more = new Float64Array(ways.length), side = new Int32Array(ways.length);
   // From where to where a row has anything nearer than `most`: beside that there is nothing to tell.
   const first = new Int32Array(Y * Z).fill(X), last = new Int32Array(Y * Z).fill(-1);
   for (let r = 0, i = 0; r < Y * Z; r++) for (let h = 0; h < X; h++, i++) if (far[i]! < most) { if (first[r] === X) first[r] = h; last[r] = h; }

@@ -3,30 +3,33 @@
  * stamp. Outlines come from the kernel worker (2D, cached per stamp edit); the viewport extrudes
  * them. Not a document node, so it is never saved, arranged or exported.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { placeParts, plateRect, type PartFootprint } from '@charm-studio/catalog';
 import { cookiePreviewDefaults, printingDefaults } from '@charm-studio/defaults';
 import type { Region } from '@charm-studio/contours';
-import { defaultCutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
+import { defaultCutterSettings, type CutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
 import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
 import type { CookieView } from '@charm-studio/render';
 import { kernel, useApp, viewportRef } from '../state/app';
 import { geometryFor, usePrinting } from '../printing/printing';
 
-const cache = new WeakMap<StampNode, Map<number, Promise<CookiePreviewRegions>>>();
+const cache = new WeakMap<StampNode, Map<string, Promise<CookiePreviewRegions>>>();
+/** What the outline of a cookie follows in its cutter. */
+const cutKey = (c: CutterSettings) => `${c.standard} ${c.clearanceMm} ${c.cuttingEdgeMm}`;
 /** Every edit makes a new stamp object (immutable document), so its identity is the version. */
 const versions = new WeakMap<StampNode, number>();
 let nextVersion = 1;
 const versionOf = (s: StampNode) => versions.get(s) ?? (versions.set(s, nextVersion++), nextVersion - 1);
 
-export function regionsFor(stamp: StampNode, clearanceMm: number): Promise<CookiePreviewRegions> {
+export function regionsFor(stamp: StampNode, cutter: CutterSettings): Promise<CookiePreviewRegions> {
   let m = cache.get(stamp);
   if (!m) cache.set(stamp, (m = new Map()));
-  let p = m.get(clearanceMm);
+  const key = cutKey(cutter);
+  let p = m.get(key);
   if (!p) {
-    p = kernel.cookiePreview(stamp, clearanceMm);
-    m.set(clearanceMm, p);
-    p.catch(() => m!.delete(clearanceMm));
+    p = kernel.cookiePreview(stamp, cutter);
+    m.set(key, p);
+    p.catch(() => m!.delete(key));
   }
   return p;
 }
@@ -41,14 +44,14 @@ function boundsOf(rs: CookiePreviewRegions['outline']) {
 
 /** Cutters to preview: visible, with a stamp, and a current result. */
 function cutters(project: Project, results: ReadonlyMap<NodeId, NodeResult>) {
-  const out: { id: NodeId; stamp: StampNode; clearanceMm: number; bounds: NonNullable<NodeResult['bounds']> }[] = [];
+  const out: { id: NodeId; stamp: StampNode; settings: CutterSettings; bounds: NonNullable<NodeResult['bounds']> }[] = [];
   for (const id of project.rootIds) {
     const n = project.nodes[id];
     if (!n || n.kind !== 'cutter' || !n.visible || !n.stampId) continue;
     const st = project.nodes[n.stampId];
     const b = results.get(id)?.bounds;
     if (st?.kind !== 'stamp' || !b) continue;
-    out.push({ id, stamp: st, clearanceMm: n.settings.clearanceMm, bounds: b });
+    out.push({ id, stamp: st, settings: n.settings, bounds: b });
   }
   return out;
 }
@@ -110,12 +113,12 @@ export function useCookiePreview(hidden: boolean, always = false): void {
     void Promise.all(
       list.map(async (c) => {
         try {
-          const r = await regionsFor(c.stamp, c.clearanceMm);
+          const r = await regionsFor(c.stamp, c.settings);
           if (!r.outline.length) return null;
           const ob = boundsOf(r.outline);
           // In front of the cutter (−Y), centred on it in X; moved into free plate space below.
           const position: [number, number, number] = [(c.bounds.min[0] + c.bounds.max[0]) / 2 - (ob.x0 + ob.x1) / 2, c.bounds.min[1] - d.gapMm - ob.y1, 0];
-          const view: CookieView = { id: c.id, key: `${c.id}:${versionOf(c.stamp)}:${c.clearanceMm}`, outline: r.outline, top: r.top, thin: r.thin, thinColour: d.thinColour, thicknessMm: d.doughThicknessMm, imprintDepthMm: d.imprintDepthMm, colour: d.colour, imprintColour: d.imprintColour, position };
+          const view: CookieView = { id: c.id, key: `${c.id}:${versionOf(c.stamp)}:${cutKey(c.settings)}`, outline: r.outline, top: r.top, thin: r.thin, thinColour: d.thinColour, thicknessMm: d.doughThicknessMm, imprintDepthMm: d.imprintDepthMm, colour: d.colour, imprintColour: d.imprintColour, position };
           return { view, ob };
         } catch {
           return null; // the stamp has an error; its cutter shows it
@@ -133,21 +136,48 @@ export function useCookiePreview(hidden: boolean, always = false): void {
   }, [on, project, results]);
 }
 
+type PictureArt = { detail: Region[]; silhouette: Region[] } | null;
+const standardCutter = defaultCutterSettings();
+
 /**
  * The outline of the cookie a new set will cut, for the start pages: the same 2D boundary the 3D
  * preview uses, from artwork that is not in the project yet. Null until known, or when it cannot
  * be built (the page reports why). `art` and `settings` are compared by identity.
  */
-export function useCookieOutline(art: { detail: Region[]; silhouette: Region[] } | null, settings: StampSettings | null): Region[] | null {
-  const [found, setFound] = useState<{ art: object; settings: object; outline: Region[] } | null>(null);
+export function useCookieOutline(art: PictureArt, settings: StampSettings | null): Region[] | null {
+  return useCookiePlan(art, settings, standardCutter, false).plan?.outline ?? null;
+}
+
+/** The picture canvas waits for the real edge and lip before drawing the cutter. `working`: they are still being worked out. */
+export function usePictureCookie(art: PictureArt, settings: StampSettings, showCutter: boolean, cutter = standardCutter) {
+  const { plan, working } = useCookiePlan(art, settings, cutter, showCutter);
+  return useMemo(() => ({
+    outline: plan?.outline ?? null,
+    growMm: settings.backingClearanceMm + cutter.clearanceMm,
+    cutter: plan?.cutter ?? null,
+    working: showCutter && working,
+  }), [plan, working, showCutter, settings, cutter]);
+}
+
+/** The last answer, and what it was for. `plan` is null when it could not be made. */
+export interface FoundPlan { art: object; settings: object; cutter: CutterSettings; withCutter: boolean; plan: CookiePreviewRegions | null }
+
+/** An answer to an older question does not count; one that failed is no longer worked on. */
+export function planNow(found: FoundPlan | null, art: PictureArt, settings: StampSettings | null, cutter: CutterSettings, withCutter: boolean): { plan: CookiePreviewRegions | null; working: boolean } {
+  if (found && found.art === art && found.settings === settings && found.cutter === cutter && found.withCutter === withCutter) return { plan: found.plan, working: false };
+  return { plan: null, working: !!art?.detail.length && !!settings };
+}
+
+function useCookiePlan(art: PictureArt, settings: StampSettings | null, cutter: CutterSettings, withCutter: boolean) {
+  const [found, setFound] = useState<FoundPlan | null>(null);
   useEffect(() => {
     if (!art || !settings || !art.detail.length) return;
     let live = true;
     const artwork = { ...art, source: null, text: null };
-    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, defaultCutterSettings().clearanceMm).then((r) => {
-      if (live) setFound({ art, settings, outline: r.outline });
-    }, () => undefined);
+    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, cutter, withCutter).then((r) => r, () => null).then((plan) => {
+      if (live) setFound({ art, settings, cutter, withCutter, plan });
+    });
     return () => { live = false; };
-  }, [art, settings]);
-  return found && found.art === art && found.settings === settings ? found.outline : null;
+  }, [art, settings, cutter, withCutter]);
+  return planNow(found, art, settings, cutter, withCutter);
 }

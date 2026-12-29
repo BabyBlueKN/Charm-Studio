@@ -91,7 +91,7 @@ export const createEntries = (): MenuEntries => [
 
 /** The Create menu of the 3D Editor: 3D models only. Cookies are made in the Cookie Cutter (owner, 2026-12-28). */
 export const solidEntries = (openFile: () => void): MenuEntries => [
-  { label: 'Open a 3D file', hint: 'STL, OBJ, GLB, 3MF or STEP', icon: FolderOpen, testId: 'create-open', run: openFile },
+  { label: 'Open a 3D file in Edit', hint: 'Asks its size first. STL, OBJ, GLB, 3MF or STEP', icon: FolderOpen, testId: 'create-open', run: openFile },
   'separator',
   ...BASICS.map((s) => ({ label: s.word, icon: () => <PrimitiveIcon kind={s.kind} size={18} />, testId: `create-${s.kind}`, run: () => void A.addPrimitive(s.kind) })),
   { label: 'More shapes', icon: Shapes, testId: 'new-shape', run: openAddPanel },

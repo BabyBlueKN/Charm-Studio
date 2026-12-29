@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
 import { openStudio } from './cookiePages';
+import { toEdit } from './places';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 async function scan(page: Page, label: string) {
@@ -31,7 +32,7 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   await page.getByTestId('sketch-sketch').click();
   all.push(...(await scan(page, 'sketch dialog')));
   await page.keyboard.press('Escape');
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   await openView(page);
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
