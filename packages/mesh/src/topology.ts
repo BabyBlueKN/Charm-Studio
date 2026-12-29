@@ -12,6 +12,8 @@ const APART_MM = 2e-3;
 export function unpinched<M extends TriMesh>(mesh: M): M {
   let now = mesh;
   for (let round = 0; round < 4; round++) {
+    // Nearly always there is nothing to do, and that is soon told.
+    if (!pinched(now)) return now;
     const { positions: p, indices: x } = now, at = new Map<string, number[]>(), name = (v: number): string => `${p[3 * v]! + 0},${p[3 * v + 1]! + 0},${p[3 * v + 2]! + 0}`, place = new Int32Array(p.length / 3);
     for (let v = 0; v < place.length; v++) { const key = name(v), list = at.get(key); if (list) { list.push(v); place[v] = place[list[0]!]!; } else { at.set(key, [v]); place[v] = v; } }
     const uses = new Map<number, number>(), bad = new Set<number>(), n = place.length;
@@ -37,6 +39,54 @@ export function unpinched<M extends TriMesh>(mesh: M): M {
     now = { ...now, positions };
   }
   return now;
+}
+
+/** Whether more than two triangles meet along an edge, or one has an edge of no length, with all points at one place taken as one. */
+function pinched({ positions: p, indices: x }: TriMesh): boolean {
+  const n = p.length / 3, bits = new Int32Array(p.length), place = new Uint32Array(n);
+  new Float32Array(bits.buffer).set(p);
+  for (let i = 0; i < bits.length; i++) if (bits[i] === -2147483648) bits[i] = 0; // -0 equals 0
+  let size = 16;
+  while (size < n * 2) size *= 2;
+  const table = new Int32Array(size).fill(-1);
+  for (let i = 0; i < n; i++) {
+    const a = bits[3 * i]!, b = bits[3 * i + 1]!, c = bits[3 * i + 2]!;
+    let h = Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791);
+    h = Math.imul(h ^ (h >>> 15), 0x45d9f3b);
+    h = (h ^ (h >>> 13)) & (size - 1);
+    for (;;) {
+      const v = table[h]!;
+      if (v < 0) { table[h] = place[i] = i; break; }
+      if (bits[3 * v] === a && bits[3 * v + 1] === b && bits[3 * v + 2] === c) { place[i] = v; break; }
+      h = (h + 1) & (size - 1);
+    }
+  }
+  const { start, by, high } = byLower(x, n, place), of = new Uint32Array(n).fill(0xffffffff), many = new Uint32Array(n);
+  for (let v = 0; v < n; v++) for (let i = v ? start[v - 1]! : 0; i < start[v]!; i++) {
+    const to = high[by[i]!]!;
+    if (to === v) return true;
+    if (of[to] !== v) { of[to] = v; many[to] = 0; }
+    if (++many[to]! > 2) return true;
+  }
+  return false;
+}
+
+/** The half-edges by their lower point, in the order they come: what belongs together lies together, and a large model needs no table that is all over the memory. `start`: where the ones of a point end in `by`. */
+function byLower(indices: Uint32Array, points: number, place?: Uint32Array): { low: Uint32Array; high: Uint32Array; start: Uint32Array; by: Uint32Array } {
+  const half = indices.length, low = new Uint32Array(half), high = new Uint32Array(half), start = new Uint32Array(points + 1), by = new Uint32Array(half);
+  for (let h = 0; h < half; h += 3) {
+    let a = indices[h]!, b = indices[h + 1]!, c = indices[h + 2]!;
+    if (place) { a = place[a]!; b = place[b]!; c = place[c]!; }
+    if (a < b) { low[h] = a; high[h] = b; } else { low[h] = b; high[h] = a; }
+    if (b < c) { low[h + 1] = b; high[h + 1] = c; } else { low[h + 1] = c; high[h + 1] = b; }
+    if (c < a) { low[h + 2] = c; high[h + 2] = a; } else { low[h + 2] = a; high[h + 2] = c; }
+    start[low[h]!]!++;
+    start[low[h + 1]!]!++;
+    start[low[h + 2]!]!++;
+  }
+  for (let v = 0, sum = 0; v <= points; v++) { const many = start[v]!; start[v] = sum; sum += many; }
+  for (let h = 0; h < half; h++) by[start[low[h]!]!++] = h;
+  return { low, high, start, by };
 }
 
 export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
@@ -117,9 +167,9 @@ export interface Edges {
 
 export function edges(indices: Uint32Array): Edges {
   const half = indices.length, tris = half / 3;
-  let size = 16;
-  while (size < half) size *= 2; // about half as many edges as half-edges
-  const table = new Int32Array(size).fill(-1); // first half-edge of each edge
+  let points = 0;
+  for (let h = 0; h < half; h++) if (indices[h]! >= points) points = indices[h]! + 1;
+  const { low, high, by } = byLower(indices, points);
   const forward = new Uint8Array(half), back = new Uint8Array(half);
   const parent = new Int32Array(tris);
   for (let i = 0; i < tris; i++) parent[i] = i;
@@ -127,31 +177,22 @@ export function edges(indices: Uint32Array): Edges {
     while (parent[x] !== x) x = parent[x] = parent[parent[x]!]!;
     return x;
   };
-  const end = (h: number): number => indices[h % 3 === 2 ? h - 2 : h + 1]!;
-  for (let h = 0; h < half; h++) {
-    const a = indices[h]!, b = end(h), lo = Math.min(a, b), hi = Math.max(a, b);
-    let k = Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b);
-    k = (k ^ (k >>> 15)) & (size - 1);
-    for (;;) {
-      const g = table[k]!;
-      if (g < 0) {
-        table[k] = h;
-        forward[h] = 1;
-        break;
-      }
-      const c = indices[g]!, d = end(g);
-      if (c === a && d === b) {
-        if (forward[g]! < 255) forward[g]!++;
-      } else if (c === b && d === a) {
-        if (back[g]! < 255) back[g]!++;
-      } else {
-        k = (k + 1) & (size - 1);
-        continue;
-      }
-      const x = root((h / 3) | 0), y = root((g / 3) | 0);
-      if (x !== y) parent[x] = y;
-      break;
+  // For the lower point at hand: the first half-edge to each other point.
+  const of = new Uint32Array(points).fill(0xffffffff), first = new Uint32Array(points);
+  for (let i = 0; i < half; i++) {
+    const h = by[i]!, lo = low[h]!, hi = high[h]!;
+    if (of[hi] !== lo) {
+      of[hi] = lo;
+      first[hi] = h;
+      forward[h] = 1;
+      continue;
     }
+    const g = first[hi]!;
+    if (indices[g] === indices[h]) {
+      if (forward[g]! < 255) forward[g]!++;
+    } else if (back[g]! < 255) back[g]!++;
+    const x = root((h / 3) | 0), y = root((g / 3) | 0);
+    if (x !== y) parent[x] = y;
   }
   const out: Edges = { open: [], nonManifold: [], flipped: [], shell: new Int32Array(tris), shells: 0 };
   for (let h = 0; h < half; h++) {

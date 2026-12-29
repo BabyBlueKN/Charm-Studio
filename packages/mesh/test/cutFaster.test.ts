@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { connect, cutPull, loadEngine, MeshError, type Engine, type TriMesh, type Vec3 } from '../src';
 import * as pull from '../src/pull';
+import { edges } from '../src/topology';
 
 vi.mock('../src/pull', async (original) => { const real = await original<typeof pull>(); return { ...real, planPulls: vi.fn(real.planPulls) }; });
 const sizes = { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm };
@@ -54,5 +55,26 @@ describe('a choice that has no way', () => {
     says(() => cutPull(engine, m, middle.map((v, t) => (t === middle.indexOf(0) ? 1 : v)), sizes));
     says(() => cutPull(engine, m, middle, { ...sizes, looseSkin: sizes.looseSkin * 1.01 }));
     expect(planned()).toBe(before + 4);
+  });
+});
+
+describe('the edges of a mesh', () => {
+  /** By name of the edge: which way each triangle goes along it, the first one leading. */
+  const plain = (x: Uint32Array): Omit<ReturnType<typeof edges>, 'shell'> & { shell: number[] } => {
+    const at = new Map<string, number[]>(), end = (h: number): number => x[h % 3 === 2 ? h - 2 : h + 1]!, of = Array.from({ length: x.length / 3 }, (_, t) => t), root = (t: number): number => (of[t] === t ? t : root(of[t]!));
+    x.forEach((a, h) => { const key = [a, end(h)].sort((q, r) => q - r).join(), list = at.get(key); if (list) list.push(h); else at.set(key, [h]); });
+    const lists = [...at.values()], same = (g: number, h: number): boolean => x[g] === x[h], names = new Map<number, number>();
+    for (const [g, ...more] of lists) for (const h of more) { const [q, r] = [Math.floor(g! / 3), Math.floor(h / 3)].map(root); of[r!] = q!; }
+    const shell = of.map((_, t) => { const r = root(t); if (!names.has(r)) names.set(r, names.size); return names.get(r)!; });
+    return { open: lists.filter((l) => l.length === 1).map((l) => l[0]!), nonManifold: lists.filter((l) => l.length > 2).map((l) => l[0]!), flipped: lists.filter((l) => l.length === 2 && same(l[0]!, l[1]!)).map((l) => l[0]!), shell, shells: names.size };
+  };
+  it('are the same as looked up one by one, with every kind of fault', () => {
+    let seed = 11;
+    const next = (n: number): number => Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * n);
+    for (let round = 0; round < 400; round++) {
+      const points = 1 + next(12), x = Uint32Array.from({ length: 3 * next(25) }, () => next(points)), { shell, ...rest } = edges(x), { shell: was, ...plainly } = plain(x);
+      expect(rest).toEqual(plainly);
+      expect([...shell]).toEqual(was);
+    }
   });
 });

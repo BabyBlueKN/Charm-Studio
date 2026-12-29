@@ -18,8 +18,9 @@ export class TriTree {
     const order = (this.order = new Uint32Array(count));
     for (let t = 0; t < count; t++) {
       order[t] = t;
+      const a = 3 * idx[3 * t]!, b = 3 * idx[3 * t + 1]!, c = 3 * idx[3 * t + 2]!;
       for (let k = 0; k < 3; k++) {
-        const p = pos[3 * idx[3 * t]! + k]!, q = pos[3 * idx[3 * t + 1]! + k]!, r = pos[3 * idx[3 * t + 2]! + k]!;
+        const p = pos[a + k]!, q = pos[b + k]!, r = pos[c + k]!;
         const lo = Math.min(p, q, r), hi = Math.max(p, q, r);
         box[6 * t + k] = lo;
         box[6 * t + 3 + k] = hi;
@@ -30,32 +31,31 @@ export class TriTree {
     const bounds = new Float32Array(max * 6);
     const a = new Int32Array(max), n = new Int32Array(max);
     let nodes = 1;
-    const work: [number, number, number][] = [[0, 0, count]];
+    const work: number[] = [0, 0, count];
     while (work.length) {
-      const [node, start, end] = work.pop()!;
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      const cl = [Infinity, Infinity, Infinity], ch = [-Infinity, -Infinity, -Infinity];
+      const end = work.pop()!, start = work.pop()!, node = work.pop()!;
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      let u0 = Infinity, v0 = Infinity, w0 = Infinity, u1 = -Infinity, v1 = -Infinity, w1 = -Infinity;
+      // Written out for each axis: a large model has a quarter of a million of these.
       for (let i = start; i < end; i++) {
-        const t = order[i]!;
-        for (let k = 0; k < 3; k++) {
-          lo[k] = Math.min(lo[k]!, box[6 * t + k]!);
-          hi[k] = Math.max(hi[k]!, box[6 * t + 3 + k]!);
-          cl[k] = Math.min(cl[k]!, mid[3 * t + k]!);
-          ch[k] = Math.max(ch[k]!, mid[3 * t + k]!);
-        }
+        const t = 3 * order[i]!, o = 2 * t, u = mid[t]!, v = mid[t + 1]!, w = mid[t + 2]!;
+        x0 = Math.min(x0, box[o]!); y0 = Math.min(y0, box[o + 1]!); z0 = Math.min(z0, box[o + 2]!);
+        x1 = Math.max(x1, box[o + 3]!); y1 = Math.max(y1, box[o + 4]!); z1 = Math.max(z1, box[o + 5]!);
+        u0 = Math.min(u0, u); v0 = Math.min(v0, v); w0 = Math.min(w0, w);
+        u1 = Math.max(u1, u); v1 = Math.max(v1, v); w1 = Math.max(w1, w);
       }
-      for (let k = 0; k < 3; k++) {
-        bounds[6 * node + k] = lo[k]!;
-        bounds[6 * node + 3 + k] = hi[k]!;
-      }
+      const o = 6 * node;
+      bounds[o] = x0; bounds[o + 1] = y0; bounds[o + 2] = z0;
+      bounds[o + 3] = x1; bounds[o + 4] = y1; bounds[o + 5] = z1;
       if (end - start <= LEAF) {
         a[node] = start;
         n[node] = end - start;
         continue;
       }
-      let axis = 0;
-      for (let k = 1; k < 3; k++) if (ch[k]! - cl[k]! > ch[axis]! - cl[axis]!) axis = k;
-      const cut = (cl[axis]! + ch[axis]!) / 2;
+      let axis = 0, from = u0, to = u1;
+      if (v1 - v0 > to - from) { axis = 1; from = v0; to = v1; }
+      if (w1 - w0 > to - from) { axis = 2; from = w0; to = w1; }
+      const cut = (from + to) / 2;
       let i = start, j = end;
       while (i < j) {
         if (mid[3 * order[i]! + axis]! < cut) i++;
@@ -68,7 +68,7 @@ export class TriTree {
       }
       if (i === start || i === end) i = (start + end) >> 1; // all centres equal
       a[node] = nodes;
-      work.push([nodes, start, i], [nodes + 1, i, end]);
+      work.push(nodes, start, i, nodes + 1, i, end);
       nodes += 2;
     }
     this.bounds = bounds.slice(0, nodes * 6);
