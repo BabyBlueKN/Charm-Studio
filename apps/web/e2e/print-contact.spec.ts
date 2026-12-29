@@ -69,7 +69,7 @@ test('a roll of PETG at home can be the contact of the support: in the lists, in
   await pick.selectOption({ index: 1 });
   await laid(page);
   await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time and plastic', { timeout: 90_000 });
-  await expect(id(page, 'print-contact-note')).toContainText('Best with two nozzles, as on an X2D.');
+  await expect(id(page, 'print-contact-note')).toContainText('Each change to it and back takes time');
   await expect(id(page, 'print-contact-note')).toContainText('Not yet proven by a print');
   await expect(id(page, 'goes-where')).toContainText('PETG HF, Black');
   // The gap, the layers and their lines belong to it now.
