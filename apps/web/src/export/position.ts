@@ -36,11 +36,14 @@ export interface Position { now: Lying; best: Lying; turned: boolean; looked: nu
 
 /**
  * Whether the nozzle would push a part over although it has a joined foot: what it stands on with that sheet round it holds with the grip of PLA (`gripMPa`), against a knock at the top (`knockN`).
- * So 30 mm2 are enough for about 45 mm, and no foot of that size for a part 90 mm high.
+ * So 30 mm2 are enough for about 48 mm, and no foot of that size for a part 90 mm high.
  */
 export const tooTall = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): boolean => standDefaults.sizes.knockN * heightMm > (standDefaults.filaments.PLA.gripMPa * (Math.sqrt(footMm2) + 2 * holdDefaults.foot.outMm) ** 3) / 6;
-export function standsAs(risk: Risk | null, air: number, ceilingMm2: number): Stands {
-  const under = air > 0 || ceilingMm2 > P.hangMm2;
+/** What `safetyOf` leaves alone, as the nozzle hardly pulls at a part so low: it needs a foot all the same, for its height. A button or an eye that is as wide as it is low has one. */
+const lowTip = (l: Pick<Risk, 'heightMm' | 'footMm2'>): Risk | null => (l.footMm2 >= S.tipMm2 || l.heightMm <= P.lowTimes * Math.sqrt(l.footMm2) ? null : { why: 'tip', heightMm: l.heightMm, footMm2: l.footMm2, ...(l.footMm2 >= S.footedMm2 && { footHelps: true as const }) });
+/** `air`: how many pieces begin there. */
+export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number): Stands {
+  const under = air > 0 || ceilingMm2 > P.hangMm2, risk = said ?? lowTip(lies);
   if (!risk) return under ? 'held' : 'stands';
   // On a tip, and pieces of it begin elsewhere: a foot does not reach those. So stood two of the hairs that failed.
   if (!risk.footHelps || tooTall(risk) || (risk.why === 'tip' && air > 0)) return 'falls';
@@ -62,7 +65,8 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
   /** A real look takes long: a second for a large part. */
   const look = ({ way, down, ceiling, cost }: Quick): Lying => {
     const risk = riskAs({ positions: laid(positions, layDown(positions, down)), indices }), air = airOf(down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point }));
-    return { down, stands: standsAs(risk, air.length, ceiling), why: risk?.why ?? null, air, ceilingMm2: ceiling, footMm2: risk?.footMm2 ?? Math.max(way.contactMm2, footAt(shape, down)), heightMm: way.heightMm, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: cost };
+    const lies = { heightMm: way.heightMm, footMm2: risk?.footMm2 ?? Math.max(way.contactMm2, footAt(shape, down)) };
+    return { down, stands: standsAs(risk, lies, air.length, ceiling), why: (risk ?? lowTip(lies))?.why ?? null, air, ceilingMm2: ceiling, ...lies, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: cost };
   };
   const [lies, ...others] = quick(more([now, ...known, ...(band ? [band] : [])])), was = look(lies!), round = quick(all).sort(first);
   // The ways looked at are far from each other: also a little to every side of the best ones.
