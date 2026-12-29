@@ -258,6 +258,60 @@ class Gateway(unittest.TestCase):
             time.sleep(0.01)
         self.assertEqual((len(tries), exits), (server.REMOVE_TRIES, [3]))
 
+    def test_the_client_can_have_the_pod_removed_while_it_works(self):
+        self.state.tick = 0.01
+        self.assertEqual(self.call("/remove", {}, token=None)[0], 401)
+        state, exits = self.watcher(lambda: self.removed.append(1) or True)
+        state.jobs["e" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
+        http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(state))
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.shutdown)
+        self.base = f"http://127.0.0.1:{http.server_address[1]}"
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
+        # Asked again it says the same, and asks RunPod no second time.
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
+        self.assertEqual((self.removed, exits), ([1], []))
+
+    def test_a_refused_removal_is_said_and_the_gateway_goes_on_answering_and_trying(self):
+        tries, allowed = [], []
+        state, exits = self.watcher(lambda: tries.append(1) or bool(allowed))
+        http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(state))
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.shutdown)
+        self.base = f"http://127.0.0.1:{http.server_address[1]}"
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": false}'))
+        time.sleep(0.4)  # far more than the ten tries after which an idle gateway exits
+        self.assertGreater(len(tries), server.REMOVE_TRIES)
+        self.assertEqual(self.call("/health")[0], 200)
+        allowed.append(1)
+        for _ in range(500):
+            if state.removed:
+                break
+            time.sleep(0.01)
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
+        self.assertEqual(exits, [])
+
+    def test_the_same_key_gives_the_same_job(self):
+        picture = {"image": base64.b64encode(b"picture").decode()}
+        first, again, other = (json.loads(self.call("/jobs", {**picture, "key": k * 32})[1])["id"] for k in "aab")
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
+        self.assertEqual(self.call("/jobs", {**picture, "key": "short"})[0], 400)
+
+    def test_the_limit_removes_the_pod_whatever_it_does(self):
+        for bad in ({}, {"seconds": -1}, {"seconds": "9"}, {"seconds": True}, {"seconds": 90000}):
+            self.assertEqual(self.call("/until", bad)[0], 400)
+        self.assertEqual(self.call("/until", {"seconds": 60})[0], 200)
+        self.assertGreater(self.state.until, time.monotonic() + 50)
+        tries = []
+        state, exits = self.watcher(lambda: tries.append(1) or True)
+        state.jobs["e" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
+        time.sleep(0.1)
+        self.assertEqual(tries, [])
+        state.until = time.monotonic() - 1
+        time.sleep(0.3)
+        self.assertEqual((tries, exits), ([1], []))
+
     def test_idle_pod_removes_itself_but_not_while_busy(self):
         self.state.idle_seconds = 0.01
         self.state.last_seen = time.monotonic() - 1

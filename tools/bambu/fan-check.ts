@@ -13,7 +13,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { buildFigureProject, fanFor, stayFor, WEAK, type Fan, type FigurePart, type Mesh, type Stay } from '@charm-studio/bambu3mf';
+import { buildFigureProject, fanFor, leanRibFor, WEAK, type Fan, type FigurePart, type Mesh, type LeanRib } from '@charm-studio/bambu3mf';
 import { fanDefaults, stayDefaults } from '@charm-studio/defaults';
 import { letGoPiece, loadEngine } from '@charm-studio/mesh';
 
@@ -162,11 +162,11 @@ const made: Record<string, () => Made> = Object.fromEntries(Object.entries(shape
 if (process.argv.includes('--samples')) for (const q of samples.filter((v, i) => samples.findIndex((w) => w.shape === v.shape) === i)) made[`test-${q.shape}`] = () => ({ positions: Float64Array.from(q.positions), indices: q.indices, hidden: q.hidden });
 if (!piece) for (const [name, make] of Object.entries(made)) {
   if (only.length && !only.includes(name)) continue;
-  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: fanDefaults.points }, fanDefaults), stay = stayFor(m, fanDefaults, stayDefaults);
-  const say = (f: Fan | null): string => (f ? `${((f.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${f.stems} stems, ${f.tabs} tabs, pulled at ${f.pullDeg}°, holds ${f.heldMm2.toFixed(0)} of ${f.hangMm2.toFixed(0)} mm², ${f.points.length} points` : 'no fan'), sayStay = (s: Stay | null): string => (s ? `; stay ${((s.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${s.nubs.length} nubs, ${s.footMm2.toFixed(0)} mm² of the plate, ${s.highMm.toFixed(0)} mm high` : '');
+  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: fanDefaults.points }, fanDefaults), stay = leanRibFor(m, fanDefaults, stayDefaults);
+  const say = (f: Fan | null): string => (f ? `${((f.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${f.stems} stems, ${f.tabs} tabs, pulled at ${f.pullDeg}°, holds ${f.heldMm2.toFixed(0)} of ${f.hangMm2.toFixed(0)} mm², ${f.points.length} points` : 'no fan'), sayStay = (s: LeanRib | null): string => (s ? `; stay ${((s.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${s.nubs.length} nubs, ${s.footMm2.toFixed(0)} mm² of the plate, ${s.highMm.toFixed(0)} mm high` : '');
   console.log(`${name} (${(performance.now() - t0).toFixed(0)} ms): ${say(gap)}; ${say(held)}${sayStay(stay)}`);
   if (process.argv.includes('--draw')) { mkdirSync(out, { recursive: true }); const own = gap ?? stay; if (own) writeFileSync(join(out, `${name}.json`), JSON.stringify({ part: { p: [...m.positions], t: [...m.indices] }, fan: { p: [...(own.mesh.positions as Float64Array)], t: [...(own.mesh.indices as Uint32Array)] } })); continue; }
   // Two at a time, so that others on this computer can go on.
-  const jobs: [string, { mesh: Mesh } | null, boolean][] = [['bare', null, false], ['tree', null, true], ...(gap ? [['fan', gap, false] as [string, Fan, boolean]] : []), ...(held ? [['fan with points', held, false] as [string, Fan, boolean]] : []), ...(stay ? [['stay', stay, false] as [string, Stay, boolean]] : [])];
+  const jobs: [string, { mesh: Mesh } | null, boolean][] = [['bare', null, false], ['tree', null, true], ...(gap ? [['fan', gap, false] as [string, Fan, boolean]] : []), ...(held ? [['fan with points', held, false] as [string, Fan, boolean]] : []), ...(stay ? [['stay', stay, false] as [string, LeanRib, boolean]] : [])];
   for (let k = 0; k < jobs.length; k += 2) for (const line of await Promise.all(jobs.slice(k, k + 2).map(async ([w, f, tree]) => `  ${w}: ${await slice(`${name} ${w}`, m, f, tree)}`))) console.log(line);
 }

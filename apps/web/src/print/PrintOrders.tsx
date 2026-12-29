@@ -16,7 +16,7 @@ const MEANS: Readonly<Record<OrderId, string>> = {
   layers: 'All parts of a plate grow at the same time, layer by layer. They share one tower that takes the first plastic after every change.',
   normal: 'A part is done before the next one starts. Each part that changes colour gets a purge piece beside it. If one fails, the others are already done or not yet begun.',
   plates: 'Every part that changes colour has a plate and a tower of its own. You start each plate yourself.',
-  plain: 'Every part is printed in the one colour it has most of. No plate changes its filament.',
+  plain: 'Every part is printed in the one colour it has most of. All parts of a colour are one object. One colour is printed after another on as few plates as possible, the lowest first and the tallest last.',
 };
 export const PIECES: readonly { id: Exclude<Order, 'layers' | 'plates'>; name: string }[] = [{ id: 'normal', name: 'Normal' }, { id: 'medium', name: 'Medium' }, { id: 'small', name: 'Small' }, { id: 'bare', name: 'None' }];
 /** One after another in the worked out costs: the size of the piece, and what it is where that is not a block, such as "normal+pot". */

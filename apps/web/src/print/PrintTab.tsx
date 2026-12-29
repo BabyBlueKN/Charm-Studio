@@ -27,6 +27,9 @@ import { PlatePicture, PlateStage } from './PlateStage';
 import { ShowPart } from './HoldCheck';
 import type { PurgeHost } from './PurgeCard';
 import { lookParts, type PlatesShown, type PrintPlate } from './plates';
+import { SheetPrint } from './SheetPrint';
+import { PART_MIME } from './SheetList';
+import { openSheet, useSheet } from './sheet';
 import { SplitPrint } from './SplitPrint';
 import { allWords, plateWords } from './words';
 import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
@@ -37,13 +40,16 @@ export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
-  const name = APP_TABS.find((t) => t.id === space)!.label;
+  const name = APP_TABS.find((t) => t.id === space)!.label, sheet = useSheet((s) => s.on);
   return (
       <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
-        {model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
-          <Nothing title="There is nothing to print yet" go={name} onGo={() => goToTab(space)}>
-            {space === 'splitter' ? 'Open a model in 3D Splitter first, then come back here.' : `Make something in ${name} first, then come back here.`}
-          </Nothing>
+        {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
+          <div className="print-start">
+            <Nothing title="There is nothing to print yet" go={name} onGo={() => goToTab(space)}>
+              {space === 'splitter' ? 'Open a model in 3D Splitter first, then come back here.' : `Make something in ${name} first, then come back here.`}
+            </Nothing>
+            <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
+          </div>
         )}
       </section>
   );
@@ -75,7 +81,9 @@ export interface Saving {
 export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; /** Two printers at once: which plates are whose. */ sides?: readonly { name: string; plates: readonly string[] }[]; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix; /** The key of a part of a figure, by its number in the layers. */ keyOf?: (part: string) => string | undefined }) | { none: string };
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
-export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
+/** Plates that are arranged by hand. Parts by their ids on the plates, plates from 0. */
+export interface ByHand { /** The part that is chosen in the list. */ pick: string | null; movable: (part: string) => boolean; disabled: boolean; move: (part: string, by: readonly [number, number]) => void; /** A part of the list was dropped on a plate; one more than there are is a new one. */ drop: (id: string, plate: number) => void; held: (plate: number) => boolean; hold: (plate: number, on: boolean) => void }
+export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ /** Where one goes back to; without, the workspace one came from. */ back?: { label: string; go: () => void }; hand?: ByHand; subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   /** The part that was asked for: on its plate, near and marked. */
@@ -97,6 +105,13 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
   const side = useRef<HTMLDivElement>(null);
   useEffect(() => { if (layers) side.current?.scrollTo({ top: 0 }); }, [layers]);
   const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p.parts, p.size ?? shown!) })) } : null;
+  // One that is chosen in the list is marked on its plate, which stays as it is seen.
+  const chosen = hand?.pick ?? null;
+  useEffect(() => { const on = chosen !== null && plates.find((p) => p.parts.some((q) => q.id === chosen)); if (on) setKey(on.key); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [onto, setOnto] = useState<number | null>(null), taking = (k: number) => (hand && !hand.disabled ? {
+    onDragOver: (e: React.DragEvent) => { if ([...e.dataTransfer.types].includes(PART_MIME)) { e.preventDefault(); setOnto(k); } }, onDragLeave: () => setOnto(null),
+    onDrop: (e: React.DragEvent) => { const id = e.dataTransfer.getData(PART_MIME); setOnto(null); if (id) { e.preventDefault(); hand.drop(id, k); } },
+  } : {});
   const show = (): void => { if (source) void showLayers(source); };
   const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
   const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
@@ -106,10 +121,10 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
     <>
       <div className="print-main">
         <header className="print-top">
-          <div className="print-from"><strong title={name}>{name}</strong>{on && <span>{on}</span>}<button type="button" className="link-btn" data-testid="print-back" onClick={() => goToTab(from.id)}>Change it in {from.label}</button></div>
+          <div className="print-from"><strong title={name}>{name}</strong>{on && <span>{on}</span>}<button type="button" className="link-btn" data-testid="print-back" onClick={back?.go ?? (() => goToTab(from.id))}>{back ? `Back to ${back.label}` : `Change it in ${from.label}`}</button>{!back && <button type="button" className="link-btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print several files</button>}</div>
           <div role="radiogroup" aria-label="Plate to show" className="plate-list" data-testid="print-plates">
-            {shown && plates.map((p) => (
-              <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={p === plate ? 'on' : ''} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => { setKey(p.key); setSeen(null); }}>
+            {shown && plates.map((p, k) => (
+              <button key={p.key} type="button" role="radio" aria-checked={p === plate} tabIndex={p === plate ? 0 : -1} className={`${p === plate ? 'on' : ''}${onto === k ? ' onto' : ''}`} {...taking(k)} title={p.parts.map((q) => q.name).join(', ')} data-testid="print-plate" onClick={() => { setKey(p.key); setSeen(null); }}>
                 <PlatePicture shown={p.size ?? shown} plate={p} />
                 <span><strong>{p.name}</strong><span>{plateWords(p.parts.length, p.filaments)}</span>
                   {fresh && plates.length > 1 && kept.plates.has(p.key) && <span>{timeWords(kept.plates.get(p.key)!.seconds)}, {gramWords(kept.plates.get(p.key)!.grams)}</span>}</span>
@@ -125,9 +140,10 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         <div className="print-stage">
           {layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={(plate.size ?? shown).widthMm} depthMm={(plate.size ?? shown).depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} onLost={() => setNoView(true)} />}
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} {...(hand && { hand })} onLost={() => setNoView(true)} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
+          {hand && plate && !layers && plates.length > 1 && <label className="check sheet-keep"><input type="checkbox" checked={hand.held(plates.indexOf(plate))} disabled={hand.disabled} data-testid="sheet-hold-plate" onChange={(e) => hand.hold(plates.indexOf(plate), e.target.checked)} /> Hold this plate</label>}
         </div>
       </div>
       <aside className="print-side" aria-label="How to print it">

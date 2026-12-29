@@ -214,6 +214,31 @@ Owner, 2026-12-23: printed one after another the prime tower goes, and the colou
 
 **Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value. When a peg or a pin of the design stands up in such a filament, the line says that it can snap; it is advice and changes nothing. "Test how tight it fits" under "Order and support" opens the test piece ([SPLIT_SIZES](SPLIT_SIZES.md)).
 
+## Plates by colour (owner, 2026-12-28)
+
+What one wants of a plate, and what the page does by itself with "One colour each":
+
+- **Each colour is one object** (`bambu3mf/src/byColour.ts`, `FigureInput.byColour`): the parts of a filament are volumes of one object, so the slicer prints them together and changes filament once for each colour. Settings that Bambu Studio keeps for a volume stay with the part. A part changed in a way that only an object can have is an object by itself.
+- **As few plates as possible:** each colour's parts are turned in steps of 5 degrees and packed; the outlines of the colours are then set beside or behind each other with the room of `clearArea`. Up to 12 colours every division over plates is tried, above that the largest go first. Of what lies side by side one colour at most may be higher than the rod, and on a plate one at most higher than the lid.
+- **Lowest first, tallest last**, by the tallest part of each colour.
+- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, never upside down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits. The Print page turns it on where nobody chose how the parts lie, and does not save that.
+- **Support** is that of Bambu Studio in the part's own filament. A contact roll, the second nozzle and holders of our own are used only when chosen.
+- **Tiny parts** have their own file for the 0.2 mm nozzle unless that is unticked. A foot below `smallFootMm2` gets a brim that touches it (gap 0) and no elephant foot correction.
+- **Parts to print** (`print/PartsToPrint.tsx`): what is printed already is unticked and kept for each model in this browser (`printing/printedAlready.ts`). Pegs are off until ticked. "Print together with another figure" keeps the parts in the export worker (`export/figureSet.ts`) until the page is closed.
+
+A painted figure keeps its other three orders as they were. Not tested in print.
+
+## Many files, many plates (W-83 a, owner, 2026-12-28)
+
+"Print several files" on the Print page (`print/SheetPrint.tsx`, `print/sheet.ts`): 3MF, STL, OBJ and GLB files, several at once by button or drop, and the parts of an open split by "Print together with other files". The list says from which file each part comes.
+
+- **What is a part.** Volumes of a 3MF object that touch are one part, those that stand by themselves are parts of their own. Helpers of the slicer (blockers, enforcers) and what the file marks as not printed are left out. Up to eight colours are kept as they are; a part with more prints in its main one, and says so.
+- **What is not taken over from a slicer project:** its print settings and where its parts were on a plate. The number of its plate is shown, and parts keep the way up they had. Cookie cutters and stamps are printed from their own page, as their tested settings would be lost here.
+- **Order.** The rules of "Plates by colour" for all files together. Copies, and one click to leave out what is printed already.
+- **By hand.** A part is dragged on its plate, its name is dragged to another plate, or the plate is chosen in the list. From then on all others stay where they are. "Hold" keeps a part or a whole plate in its place while "Arrange again" lays out the rest; nothing else comes onto a held plate by itself. A part put over the edge is set back onto the plate; one that has no room on the plate asked for gets another, and the page says so. Two parts too close to each other, or both too tall for the head to pass, are named, and nothing is saved until one is moved or all is arranged again. A part in several colours gets its place by itself and cannot be held.
+- **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
+- Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.
@@ -434,7 +459,7 @@ Why ours stuck: necks of 1 mm, rooted 0.25 mm deep, up to 16 for a part, each as
 - **How high:** ribs up to 45 mm, the rib against tipping up to 60 mm (`tallMm`). No source and no print: starting values. Higher up the slicer supports the part.
 - **Points** 1.1 mm long only for a part that holds badly by itself: at most three on a stem, 8 mm or more apart, in one row along the pull.
 - **A tab** beside the part only where the stem is more than 12 mm from where a hand gets to it.
-- **Against tipping it is another support (`stay.ts`):** a part whose weight lies 1.2 mm or more beside the middle of its foot gets ONE thin rib on the side it leans to. It follows the slope, has a short wall across, and up to three nubs, 20 mm apart, end at the face. It carries nothing that hangs. A part that leans and hangs gets both. It can only push back: whether a small light part stays put with nothing fused is what sample 7 has to show, so the warning that a part may fall stays.
+- **Against tipping it is another support (`leanRib.ts`):** a part whose weight lies 1.2 mm or more beside the middle of its foot gets ONE thin rib on the side it leans to. It follows the slope, has a short wall across, and up to three nubs, 20 mm apart, end at the face. It carries nothing that hangs. A part that leans and hangs gets both. It can only push back: whether a small light part stays put with nothing fused is what sample 7 has to show, so the warning that a part may fall stays.
 - **Only where lighter** than the slicer's support, as estimated from sliced shapes (`fanDefaults.cost`). Tried and left out: solid ribs (as heavy as the tree support), a stem for every few ribs (feet and tabs weigh more than the ribs).
 - **Bambu Studio does the rest** (`Fan.held`, `Fan.leftMm2`): it is blocked only on hidden triangles that lie over the ribs, and on the ribs. A hidden face over the part itself is not seen from the plate, so the ribs never count it as held.
 - **The answer of the test** (`letGoTest.ts`, `packages/learning/src/letGo.ts`): the ribs are called better when they were rated at least 4, easier and not rougher than the slicer's support on the same shape. Nothing is chosen by itself. How easily the support is crushed (1 to 5) is asked too, and whether the sample moved: a sample that moved means the ribs are not better.

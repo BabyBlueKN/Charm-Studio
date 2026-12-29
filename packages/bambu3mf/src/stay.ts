@@ -1,87 +1,110 @@
 /**
- * One thin rib beside a part that leans, against tipping over: it stands on the plate under the side the part leans to, follows its slope a little away from it, and a few small
- * nubs end AT the face. It carries nothing that hangs; that is what the ribs of `fan.ts` are for. It is one line wide and gets its stiffness from its length and from a short wall across.
- * How large things are: `stayDefaults`. NOTHING HERE HAS BEEN PRINTED.
+ * Plates printed one colour after another on which some parts stay where somebody put them. The others are put around them: first beside parts of their own colour, then where the
+ * print head has its room, and on further plates (`colourPlates`) when there is none. What was put by hand is not moved, but for one over the edge, which comes back onto
+ * the plate: where two stand too close, that is told (`clashes`).
  */
-import { Field, open, Solid, type FanRules } from './fan';
-import { boundsOf } from './hold';
-import type { Mesh } from './writer';
+import { colourPlates, hullOf, type ColourArea, type ColourPart, type ColourPlace, type ColourPlate, type ColourRules } from './byColour';
+import type { HeadRoom } from './purge';
 
-export interface StayRules { leanMm: number; upTo: number; /** The wall starts where the slope is so much of that high. */ fromShare: number; leastHighMm: number; /** The outer edge comes down so much for a millimetre outwards. */ steep: number; finMm: number; finShare: number; footOverMm: number; footHighMm: number; nubHighMm: number; apartMm: number; most: number; tallMm: number }
-export interface Stay { mesh: Mesh; mm3: number; nubs: [number, number, number][]; footMm2: number; touchMm2: number; highMm: number; /** The way the part leans, degrees from x. */ leanDeg: number }
+/** Where a part stays: turned by `spin` degrees, the middle of its box at x and y of the area. Without `at`: anywhere on that plate. `plate` only says which parts share one. */
+export interface Stay { plate: number; at?: { x: number; y: number; spin: number }; /** Its plate is finished: only what was put on it by hand comes onto it. */ full?: true }
+/** Two parts that cannot stay like that, by their places in the list: too close for the print head or to each other, both too tall, or with more filaments than can be loaded. `room`: there is no room for it on the plate it was put on, the same one twice. */
+export type Clash = { parts: [number, number]; why: 'close' | 'tall' | 'load' | 'room' };
 
-/** The middle of what a part weighs. */
-function middleOf({ positions: p, indices: t }: Mesh): [number, number] {
-  let v = 0, x = 0, y = 0;
-  const [ox, oy, oz] = [p[0]!, p[1]!, p[2]!];
-  for (let q = 0; q < t.length; q += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => { const i = 3 * t[q + k]!; return [p[i]! - ox, p[i + 1]! - oy, p[i + 2]! - oz]; }) as [number[], number[], number[]];
-    const w = a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!);
-    v += w; x += (w * (a[0]! + b[0]! + c[0]!)) / 4; y += (w * (a[1]! + b[1]! + c[1]!)) / 4;
-  }
-  return v ? [ox + x / v, oy + y / v] : [ox, oy];
-}
-/** The middle of where it stands. */
-function standsAt(part: Mesh, low: number): [number, number] | null {
-  const { positions: p, indices: t } = part;
-  let s = 0, x = 0, y = 0;
-  for (let q = 0; q < t.length; q += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => 3 * t[q + k]!) as [number, number, number];
-    if (Math.max(p[a + 2]!, p[b + 2]!, p[c + 2]!) > low + 0.05) continue;
-    const w = Math.abs((p[b]! - p[a]!) * (p[c + 1]! - p[a + 1]!) - (p[b + 1]! - p[a + 1]!) * (p[c]! - p[a]!));
-    s += w; x += (w * (p[a]! + p[b]! + p[c]!)) / 3; y += (w * (p[a + 1]! + p[b + 1]! + p[c + 1]!)) / 3;
-  }
-  return s ? [x / s, y / s] : null;
+interface Box { part: number; spin: number; x0: number; y0: number; x1: number; y1: number }
+interface Block { object: string; x0: number; y0: number; x1: number; y1: number; high: number; brim: number; boxes: Box[] }
+const E = 1e-6;
+
+/** How wide and deep an outline is when it is turned. */
+export function turnedSize(outline: readonly number[], deg: number): { w: number; d: number } {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < outline.length; i += 2) { const u = outline[i]! * c - outline[i + 1]! * s, v = outline[i]! * s + outline[i + 1]! * c; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); }
+  return { w: x1 - x0, d: y1 - y0 };
 }
 
-/** The rib for a part as it is printed, or null: it does not lean, or there is no room. */
-export function stayFor(part: Mesh, r: FanRules, s: StayRules): Stay | null {
-  const { lo, hi } = boundsOf([part]), low = lo[2]!, tall = hi[2]! - low, at = standsAt(part, low);
-  if (!at) return null;
-  const m = middleOf(part), dx = m[0] - at[0], dy = m[1] - at[1], lean = Math.hypot(dx, dy);
-  if (lean < s.leanMm) return null;
-  const cos = dx / lean, sin = dy / lean, src = part.positions, p = new Float64Array(src.length), c = r.cellMm;
-  for (let i = 0; i < p.length; i += 3) { p[i] = cos * src[i]! + sin * src[i + 1]!; p[i + 1] = cos * src[i + 1]! - sin * src[i]!; p[i + 2] = src[i + 2]!; }
-  const f = new Field(p, part, () => false, r, r.gapMm), y = f.y0 + Math.round((cos * m[1] - sin * m[0] - f.y0) / c) * c, bx = cos * at[0] + sin * at[1], j = Math.round((y - f.y0) / c);
-  const face = (i: number): number => f.lowest[j * f.nx + i] ?? Infinity, want = Math.min(s.upTo * tall, s.tallMm);
-  // Up its slope. Close to where the part leaves the plate a wall would be low and of no use.
-  let i0 = Math.round((bx - f.x0) / c);
-  while (i0 < f.nx && f.room(f.x0 + i0 * c, y) < Math.max(2 * s.footHighMm, s.fromShare * want)) i0++;
-  let i1 = i0, top = 0;
-  while (i1 < f.nx && Number.isFinite(face(i1)) && f.room(f.x0 + i1 * c, y) < want) { const h = f.room(f.x0 + i1 * c, y); if (h < top - c) break; top = h; i1++; }
-  if (top < s.leastHighMm) return null;
-  // Flat at the top for the shortest line that is printed, and the wall across under its end.
-  const x0 = f.x0 + i0 * c, x1 = f.x0 + i1 * c + r.leastLongMm, n = Math.round((x1 - x0) / c) + Math.ceil(top / s.steep / c), high: number[] = [];
-  for (let k = 0; k <= n; k++) { const h = Math.min(top, f.room(x0 + k * c, y), top - Math.max(0, x0 + k * c - x1) * s.steep); high.push(Math.max(s.footHighMm, h)); }
-  const solid = new Solid(), wall = { turned: false, at: y, thick: r.ribMm, from: x0, low: high.map(() => 0), high };
-  for (const w of open(wall, r, r.ribMm)) solid.wall(w, c);
-  // Across it, where it is highest: narrow at the top, wider down to the plate.
-  const half = Math.ceil((s.finMm + s.finShare * top) / c) * c, across: number[] = [];
-  for (let k = 0; k <= Math.round((2 * half) / c); k++) { const v = Math.abs(k * c - half), h = Math.min(top * (1 - v / (half + c)), f.room(x1, y - half + k * c)); if (h < s.footHighMm) return null; across.push(h); }
-  solid.wall({ turned: true, at: x1, thick: r.ribMm, from: y - half, low: across.map(() => 0), high: across }, c);
-  // A foot of a line or two on each side, where the part leaves room.
-  const free = (a: number, b: number, h: number, H: number): boolean => { for (let u = a; u <= b + 1e-6; u += c) for (let v = h; v <= H + 1e-6; v += c) if (f.room(u, v) < s.footHighMm) return false; return true; };
-  const o = s.footOverMm + r.ribMm / 2, foot = (a: number, h: number, b: number, H: number): void => { if (free(a, b, h, H)) solid.box(a, h, 0, b, H, s.footHighMm); };
-  let from = x0;
-  while (from < x1 && !free(from, x1, y - o, y + o)) from += c;
-  foot(from, y - o, x0 + n * c + s.footOverMm, y + o);
-  foot(x1 - o, y - half - s.footOverMm, x1 + o, y + half + s.footOverMm);
-  const nubs: [number, number, number][] = [];
-  for (let z = top - 1; z > Math.max(2, 0.3 * top) && nubs.length < s.most; z -= s.apartMm) {
-    // Where the slope is at the upper edge of the nub, so that it ends there and goes nowhere into it.
-    const Z = Math.ceil(z / 0.2) * 0.2;
-    let a = Math.round((bx - f.x0) / c);
-    while (a + 1 < f.nx && face(a + 1) < Z) a++;
-    const l = face(a), h = face(a + 1), x = f.x0 + (a + (Number.isFinite(h) && h > l ? Math.max(0, (Z - l) / (h - l)) : 0)) * c;
-    let k = 0;
-    while (k < high.length && high[k]! < Z) k++;
-    const X = x0 + k * c + 0.3;
-    if (k >= high.length || X - x > 2 || X <= x) continue;
-    solid.box(x, y - r.ribMm / 2, Z - s.nubHighMm, X, y + r.ribMm / 2, Z);
-    nubs.push([x, y, Z]);
+type Around = { plates: ColourPlate[]; clashes: Clash[] } | { plates: null; large: number[] };
+/** Plates that nobody touched have nothing that is wrong. */
+export const withoutClash = (r: ReturnType<typeof colourPlates>): Around => (r.plates ? { ...r, clashes: [] } : r);
+
+export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay | undefined)[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules): Around {
+  const { wideMm: W, deepMm: D } = area, hulls = parts.map((p) => hullOf(p.outline).flat()), clashes: Clash[] = [];
+  const boxOf = (part: number, spin: number, x: number, y: number): Box => { const { w, d } = turnedSize(hulls[part]!, spin); return { part, spin, x0: x, y0: y, x1: x + w, y1: y + d }; };
+  /** All of an object on a plate, with its brim. */
+  const blockOf = (object: string, boxes: Box[]): Block => {
+    const brim = Math.max(...boxes.map((b) => parts[b.part]!.brimMm));
+    return { object, boxes, brim, high: Math.max(...boxes.map((b) => parts[b.part]!.heightMm)), x0: Math.min(...boxes.map((b) => b.x0)) - brim, y0: Math.min(...boxes.map((b) => b.y0)) - brim, x1: Math.max(...boxes.map((b) => b.x1)) + brim, y1: Math.max(...boxes.map((b) => b.y1)) + brim };
+  };
+  const blocksOf = (boxes: readonly Box[]): Block[] => [...new Set(boxes.map((b) => parts[b.part]!.object))].map((o) => blockOf(o, boxes.filter((b) => parts[b.part]!.object === o)));
+  const apart = (a: Pick<Box, 'x0' | 'y0' | 'x1' | 'y1'>, b: Pick<Box, 'x0' | 'y0' | 'x1' | 'y1'>, gap: number): boolean => a.x1 + gap <= b.x0 + E || b.x1 + gap <= a.x0 + E || a.y1 + gap <= b.y0 + E || b.y1 + gap <= a.y0 + E;
+  /** What is wrong on a plate. */
+  const wrong = (boxes: readonly Box[], first = false): Clash[] => {
+    const out: Clash[] = [], blocks = blocksOf(boxes), say = (why: Clash['why'], a: number, b: number): boolean => { out.push({ parts: [a, b], why }); return first; };
+    // Within a colour the parts are one object: they only may not run into each other.
+    for (const k of blocks) for (const [i, a] of k.boxes.entries()) for (const b of k.boxes.slice(i + 1)) if (!apart(a, b, Math.min(1, r.gapMm)) && say('close', a.part, b.part)) return out;
+    const tallest = (k: Block): number => k.boxes.reduce((a, b) => (parts[b.part]!.heightMm > parts[a.part]!.heightMm ? b : a)).part;
+    /** The two of these objects that are nearest to each other. */
+    const nearest = (a: Block, b: Block): [number, number] => { let to: [number, number] = [a.boxes[0]!.part, b.boxes[0]!.part], least = Infinity; for (const p of a.boxes) for (const q of b.boxes) { const g = Math.max(p.x0 - q.x1, q.x0 - p.x1, p.y0 - q.y1, q.y0 - p.y1); if (g < least) { least = g; to = [p.part, q.part]; } } return to; };
+    for (const [i, a] of blocks.entries()) for (const b of blocks.slice(i + 1)) {
+      if (!apart(a, b, room.aroundMm)) { if (say('close', ...nearest(a, b))) return out; continue; }
+      // The rod passes over all that stands beside the head: of two in a row only the one that is printed last may be higher. Under the lid only the very last.
+      const row = !(a.y1 + room.aroundMm <= b.y0 + E || b.y1 + room.aroundMm <= a.y0 + E);
+      if (((row && Math.min(a.high, b.high) > room.underRodMm) || Math.min(a.high, b.high) > room.underLidMm) && say('tall', tallest(a), tallest(b))) return out;
+    }
+    if (!loads(boxes.map((b) => b.part)) && boxes.length) say('load', boxes[0]!.part, boxes.at(-1)!.part);
+    return out;
+  };
+
+  const plates = new Map<number, Box[]>(), rest: number[] = [], onto = new Map<number, Box[]>();
+  parts.forEach((_, i) => {
+    const s = stays[i], had = s && (plates.get(s.plate) ?? []);
+    if (s && had) plates.set(s.plate, had);
+    if (had && !s.at) { rest.push(i); onto.set(i, had); return; }
+    const { w, d } = turnedSize(hulls[i]!, s?.at?.spin ?? 0), { object, heightMm } = parts[i]!, brim = Math.max(...parts.map((p) => (p.object === object ? p.brimMm : 0)));
+    // One that has no room on a plate like that does not stay.
+    if (!s?.at || heightMm > area.highMm + E || w + 2 * brim > W + E || d + 2 * brim > D + E) { rest.push(i); return; }
+    const on = (v: number, own: number, all: number): number => Math.max(brim, Math.min(v - own / 2, all - brim - own));
+    had!.push(boxOf(i, s.at.spin, on(s.at.x, w, W), on(s.at.y, d, D)));
+  });
+  const inOrder = [...plates].sort(([a], [b]) => a - b), kept = inOrder.map(([, boxes]) => boxes);
+  for (const boxes of kept) clashes.push(...wrong(boxes));
+
+  // The largest first. A place is tried at the edges of what stands there already, and of the plate.
+  const spins = Array.from({ length: Math.round(180 / r.stepDeg) }, (_, k) => k * r.stepDeg), left: number[] = [];
+  const least = (i: number, of: (s: { w: number; d: number }) => number): number => spins.reduce((a, b) => (of(turnedSize(hulls[i]!, b)) < of(turnedSize(hulls[i]!, a)) - 1e-3 ? b : a));
+  const size = new Map(rest.map((i) => { const s = turnedSize(hulls[i]!, least(i, (q) => q.w * q.d)); return [i, s.w * s.d]; }));
+  // One that clashes already takes no more: every place on it would look wrong.
+  const open = kept.filter((boxes) => !wrong(boxes, true).length), full = new Set(stays.flatMap((s) => (s?.full ? [plates.get(s.plate)] : [])));
+  for (const i of [...rest].sort((a, b) => Number(onto.has(b)) - Number(onto.has(a)) || size.get(b)! - size.get(a)! || a - b)) {
+    const { object, brimMm } = parts[i]!, turns = [...new Set([least(i, (s) => s.w * s.d), least(i, (s) => s.w), least(i, (s) => s.d)])];
+    let to = null as { boxes: Box[]; box: Box; cost: number } | null;
+    const asked = onto.get(i);
+    for (const boxes of (asked ? open.filter((b) => b === asked) : open.filter((b) => b.length && !full.has(b))).sort((a, b) => Number(b.some((q) => parts[q.part]!.object === object)) - Number(a.some((q) => parts[q.part]!.object === object)))) {
+      const blocks = blocksOf(boxes), own = blocks.find((b) => b.object === object), brim = Math.max(brimMm, own?.brim ?? 0);
+      for (const spin of turns) {
+        const { w, d } = turnedSize(hulls[i]!, spin), xs = new Set([brim, W - w - brim]), ys = new Set([brim, D - d - brim]);
+        // On an empty plate it stands in the middle.
+        if (!boxes.length) { xs.clear(); ys.clear(); xs.add((W - w) / 2); ys.add((D - d) / 2); }
+        for (const b of blocks) if (b === own) for (const q of b.boxes) { xs.add(q.x1 + r.gapMm).add(q.x0 - w - r.gapMm).add(q.x0); ys.add(q.y1 + r.gapMm).add(q.y0 - d - r.gapMm).add(q.y0); }
+        else { xs.add(b.x1 + room.aroundMm + brim).add(b.x0 - w - room.aroundMm - brim).add(b.x0 + brim); ys.add(b.y1 + room.aroundMm + brim).add(b.y0 - d - room.aroundMm - brim).add(b.y0 + brim); }
+        for (const x of xs) for (const y of ys) {
+          if (x < brim - E || y < brim - E || x + w > W - brim + E || y + d > D - brim + E) continue;
+          const box = boxOf(i, spin, x, y), cost = own ? Math.max(own.x1, box.x1) - Math.min(own.x0, box.x0) + Math.max(own.y1, box.y1) - Math.min(own.y0, box.y0) : 1e6 + x + y;
+          if (to && cost >= to.cost - E) continue;
+          if (own?.boxes.some((q) => !apart(q, box, r.gapMm)) || wrong([...boxes, box], true).length) continue;
+          to = { boxes, box, cost };
+        }
+      }
+      if (to && own) break;
+    }
+    if (to) to.boxes.push(to.box); else left.push(i);
+    if (asked && !to) clashes.push({ parts: [i, i], why: 'room' });
   }
-  if (!nubs.length) return null;
-  const back = Float64Array.from(solid.positions);
-  for (let i = 0; i < back.length; i += 3) { const u = back[i]!, v = back[i + 1]!; back[i] = cos * u - sin * v; back[i + 1] = sin * u + cos * v; back[i + 2] = back[i + 2]! + low; }
-  return { mesh: { positions: back, indices: Uint32Array.from(solid.indices) }, mm3: solid.mm3, footMm2: solid.footMm2, touchMm2: nubs.length * r.ribMm * s.nubHighMm, highMm: top, leanDeg: (Math.atan2(dy, dx) * 180) / Math.PI, nubs: nubs.map(([u, v, z]) => [cos * u - sin * v, sin * u + cos * v, z + low]) };
+  const more = left.length ? colourPlates(left.map((i) => parts[i]!), area, room, (list) => loads(list.map((k) => left[k]!)), r) : { plates: [] as ColourPlate[] };
+  if (!more.plates) return { plates: null, large: more.large.map((k) => left[k]!) };
+  const placed = (boxes: readonly Box[]): ColourPlate => blocksOf(boxes).sort((a, b) => a.high - b.high || a.boxes[0]!.part - b.boxes[0]!.part).map((k) => k.boxes.map(({ part, spin, x0, y0 }): ColourPlace => ({ part, spin, x: x0, y: y0 })).sort((a, b) => a.part - b.part));
+  const others = more.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: left[m.part]! })))), all: ColourPlate[] = [];
+  // Each plate keeps its number where there are others to go before it.
+  for (const [at, boxes] of inOrder) if (boxes.length) { while (all.length < at && others.length) all.push(others.shift()!); all.push(placed(boxes)); }
+  return { plates: [...all, ...others], clashes };
 }

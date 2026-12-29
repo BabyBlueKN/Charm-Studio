@@ -31,6 +31,8 @@ async function start(page: Page) {
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
   await id(page, 'print-order-normal').click();
+  // As the parts stood, they are high enough for each of the shapes.
+  await id(page, 'print-flat').uncheck();
   await laid(page);
 }
 
@@ -75,6 +77,14 @@ test('the purge piece can be a pot or a card stand, and the block stays the firs
   await shape('block').click();
   await laid(page);
   expect((await meshes(page)) === block).toBe(true);
+
+  // On their flat sides the parts are too low for a card stand: it stays a block, and the page says so.
+  await id(page, 'print-flat').check();
+  await laid(page);
+  await shape('stand').click();
+  await laid(page);
+  await expect(id(page, 'print-shape-stays')).toBeVisible();
+  await expect(id(page, 'purge-card')).not.toContainText('Card stand, the purge piece');
 });
 
 for (const theme of ['light', 'dark'] as const) test(`the shapes are whole with larger letters and a wide font, ${theme}`, async ({ page }) => {

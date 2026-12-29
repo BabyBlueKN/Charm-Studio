@@ -12,6 +12,8 @@ const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainI
 const { filamentsOn } = await import('./paintWork');
 const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
+const { leaveOut } = await import('../printing/printedAlready');
+const { useFigureSet } = await import('../print/figureSet');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
   const first = { '#111111': { productId: 'a', colour: 'Red' } };
@@ -192,4 +194,20 @@ it('prints an alike shade in the other filament, and gives each its own back, wh
   setInks({ chosen: { ...useInks.getState().chosen, '#222222': a } });
   expect(alikeNow(useInks.getState())).toEqual([]);
   setInks({ chosen: {}, alike: [] });
+});
+it('prints one colour after another when each part has one, with other figures if there are any, and never when it is painted', () => {
+  const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  const plan: InkPlan[] = ['#ffffff', '#ff0000'].map((hex, i) => ({ hex, own: null, has: false, buy: [{ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Basic', colour: pla.colours[i]!.name, code: '', hex } }] }));
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: [], painted: false, contact: null });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: [], pegs: true } });
+  expect(splitJob(bambuCatalog, plan)!.contact).toBeUndefined();
+  leaveOut('model m', { done: ['a'], pegs: true }, 'model null');
+  useFigureSet.setState({ list: [{ subject: 'model other', name: 'Other', parts: 2 }] });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: ['a'], pegs: false }, set: { not: 'model m', which: 'all' } });
+  expect(splitJob(bambuCatalog, plan, { set: null })).not.toHaveProperty('set');
+  const painted = splitJob(bambuCatalog, plan, { painted: true })!;
+  expect([painted.byColour, painted.set]).toEqual([undefined, undefined]);
+  leaveOut('model m', { done: [], pegs: false }, 'model null');
+  useFigureSet.setState({ list: [] });
 });

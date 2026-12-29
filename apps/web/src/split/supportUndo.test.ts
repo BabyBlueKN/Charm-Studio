@@ -7,7 +7,7 @@ vi.mock('comlink', async (original) => ({ ...(await original<typeof import('coml
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
 import { setInks, useInks, withoutOurs } from './inkChoice';
-import { readRecipe } from './recipe';
+import { layKept, readRecipe } from './recipe';
 import { chooseHold, laidNow, noSupportNow, oursFor, redoModel, setGoal, smallWithOurs, steadyNow, stillOurs, tiltNow, undoModel, useModel, workerForTest, type ModelPart } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
@@ -78,6 +78,10 @@ it('small necks instead of touching are kept with the model, one step to undo, a
   expect([useInks.getState().touch, !!now().lay.necks, now().lay.props]).toEqual([true, false, 'large']);
   redoModel();
   expect(useInks.getState().touch).toBe(false);
+  // Where the Print page laid the parts by itself, only the necks are kept: the page lays them again.
+  expect(layKept({ on: true, stay: [], flat: true, auto: true, necks: true })).toEqual({ on: false, stay: [], necks: true });
+  expect(layKept({ on: true, stay: [], flat: true, auto: true })).toBeNull();
+  expect(layKept({ on: true, stay: [], flat: true, auto: true, props: 'steady' })).toEqual({ on: true, stay: [], flat: true, props: 'steady' });
   // Closed, and opened again: it is as it was kept. A model without the choice only touches.
   useModel.setState({ phase: 'none' });
   expect(useInks.getState().touch).toBe(true);
@@ -105,7 +109,7 @@ describe('ours for all parts, and small ones', () => {
   const dome = { dome: true, worth: true, words: '', down: [0, 0, -1], lay, support: held, shows: { levelMm2: 0, marksMm2: 0 }, usual: { levelMm2: 0, marksMm2: 0 } };
   /** 0.1 is 10 mm on all sides, 0.2 is 40 mm; what was worked out for them is given. */
   const known = (more: object, found: object): void => {
-    const parts = [part('0.1'), { ...part('0.2'), max: big }], of = { ...now().now, parts }, up = { now: of, joined: null, parts: {}, twins: [] };
+    const parts = [part('0.1'), { ...part('0.2'), max: big }], of = { ...now().now, parts }, up = { now: of, joined: null, flat: false, parts: {}, twins: [] };
     useModel.setState({ now: of, past: [], lay: { on: true, stay: [], ...more }, ways: up as never, holds: { ways: up, parts: { '0.1': found, '0.2': found } } as never });
   };
   const got = () => ['0.1', '0.2'].map((k) => !!(tiltNow(now(), k) ?? steadyNow(now(), k)));

@@ -36,5 +36,5 @@
 - A table with, on its other side, a hidden ceiling 30 mm up over a slab of the same part, sliced: Bambu Studio's support lies under the ceiling up to its underside and nowhere on the side of the ribs. Before the ribs were marked it also grew up to 7 mm high in their windows.
 - A foot of 5 × 5 mm under a body of 20 × 20 mm, 45 mm high: stands on the plate, its support beside it with 6 necks. Not sliced.
 - `supportUndo.test.ts`, `recipe.test.ts`: small necks are kept, undone, and there again when the model is opened.
-- `fan.test.ts`, `stay.test.ts`, `cradle.test.ts`, `figure.test.ts`, `letGoPiece.test.ts`, `letGo.test.ts`, `inkChoice.test.ts`.
+- `fan.test.ts`, `leanRib.test.ts`, `cradle.test.ts`, `figure.test.ts`, `letGoPiece.test.ts`, `letGo.test.ts`, `inkChoice.test.ts`.
 - NOTHING OF THIS HAS BEEN PRINTED: whether one line stands while it prints, whether a light part stays put with nothing joined, and how it comes off, only a print can tell.
