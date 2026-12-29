@@ -34,6 +34,7 @@ import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMa
 import type { Spared } from './keptDesk';
 import type { FoldSizes, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
+import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
 import { fitsHow, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
@@ -106,7 +107,7 @@ type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goa
  * they were in view, so that what was found for them is still known to be theirs. `lay`, of a step that is no cut either: what was chosen to hold
  * the parts while they print, on the other side of it.
  */
-interface Shown { parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
+interface Shown { shelf?: Shelf; /** A step to a size that is no longer kept, and how tall that was: Undo says so once, and goes back through the cuts after that. */ gone?: number; parts: ModelPart[]; cuts: CutStep[]; /** The joints the cuts made, for the room behind their seams. */ seats?: Seat[]; /** Parts there were only on the way here within one step: the cuts of a plan. */ then?: PartThen[]; /** Cuts of the same plan that could not be made again and wait: Undo takes them along, and Redo brings them back. */ rest?: CutStep[]; choices?: Record<string, JointChoice | null>; pegs?: { there: PegChoice; here: PegChoice }; /** Likewise for the colours of the parts, when a step of the split changed them too. */ colours?: { there: TidyColours; here: TidyColours }; of?: Shown; lay?: LayHold; /** Of a step that only changed how the colours are cleaned: the choice on its other side. */ tidy?: TidyColours; /** The check of the model once it was made ready; missing: of the model as it was opened (`openedHealth`). */ health?: Health; /** Which filaments it had before this step, which changed nothing else. */ paint?: Paint }
 type LayHold = Partial<LayChoice>;
 
 export interface ModelState {
@@ -324,9 +325,9 @@ export const modelInView = (s: ModelState = get()): boolean => s.inView && s.pha
 interface Desk { api: Comlink.Remote<ModelWorkerApi>; lost: Promise<never>; end(why?: Error): void }
 let desk: Desk | null = null;
 /** Which model the app is busy with: an answer for another one is dropped. */
-let session = 0, lastSession = 0;
+let session = 0, lastSession = 0, opening = 0;
 /** The model that was open when another file was chosen. It comes back when that file cannot be opened. */
-let before: { desk: Desk; session: number; state: ModelState; source: string; good: Good | null } | null = null;
+let before: { desk: Desk; session: number; state: ModelState; source: string; opening: number; resizeFile: typeof resizeFile; good: Good | null } | null = null;
 
 /** The model's worker is gone: closed, or stopped by the browser. */
 class Lost extends Error {}
@@ -347,7 +348,7 @@ function newDesk(): Desk {
 /** For tests only: a worker given as it is, in place of one started for a file, so that what the app does with its answers can be tested. */
 export function workerForTest(api: Partial<ModelWorkerApi>): void {
   desk = { api: api as unknown as Comlink.Remote<ModelWorkerApi>, lost: new Promise<never>(() => undefined), end: () => undefined };
-  session = ++lastSession;
+  opening = session = ++lastSession;
   set({ keeping: false }); // what is still being kept is of the model before
 }
 export const ask = <T>(job: (api: Comlink.Remote<ModelWorkerApi>) => Promise<T>): Promise<T> => (desk ? Promise.race([job(desk.api), desk.lost]) : Promise.reject(new Error('This model was closed.')));
@@ -479,17 +480,19 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
     if (!mayLose()) return;
-    before = { desk: desk!, session, state: open, source, good: goodOf(session) };
+    before = { desk: desk!, session, state: open, source, opening, resizeFile, good: goodOf(session) };
   } else {
     desk?.end(); // another file that was still being opened
     retire(session);
   }
   lastGood = null;
+  resizeFile = id ? null : { fileName, read };
   clearTimeout(looking);
   ready = null;
   const me = (session = ++lastSession), mine = (): boolean => me === session;
   desk = newDesk();
   source = from;
+  opening = me;
   if (id) places.set(me, { id, rev });
   set({ ...NOTHING, phase: 'opening', inView: true, name, id, busy: 'Opening the model…' });
   try {
@@ -589,6 +592,7 @@ async function add(fileName: string, data: ArrayBuffer, name: string, me: number
     places.set(me, { id: made, rev: 0 });
     if (me === session) {
       stored.set(me, recipe);
+      resizeFile = null;
       set({ id: made });
       // With its picture, and anything done while the file was being written; but nothing that is half done.
       const good = goodOf(me);
@@ -696,6 +700,193 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   }
 }
 
+/** The model as it is, put by with its worker while it is at another size, so that one step takes it back whole. */
+interface Shelf { desk: Desk; session: number; state: ModelState; health: Health | null; checked: boolean; held: typeof held }
+const shelf = (state: ModelState): Shelf => ({ desk: desk!, session, state: { ...state, ...IDLE, busy: null, stoppable: false, holding: [], comparing: false }, health: openedHealth, checked: checkedBefore, held });
+/** The model as it was, while its split is made at another size. It comes back when that is stopped or fails. */
+let resizing: Shelf | null = null;
+let readingSize: { problem: string | null } | null = null;
+/** Sizes put by that a step still leads to. The others are let go: a worker holds much memory. */
+const shelves = new Set<Shelf>();
+useModel.subscribe((s, was) => {
+  if (!shelves.size || (s.past === was.past && s.future === was.future)) return;
+  const all = [s, before?.state, resizing?.state, aside?.kept].flatMap((q) => (q ? [...q.past, ...q.future] : [])), used = new Set(all.map((q) => q.shelf));
+  for (const q of shelves) if (!used.has(q)) { shelves.delete(q); if (q !== resizing) q.desk.end(); }
+});
+/** Shows a model that was put by. What `more` holds stays as it is now; all else, such as the pegs and their gap, is as it was at that size. */
+function fromShelf(to: Shelf, more: Partial<ModelState>): void {
+  clearTimeout(looking);
+  desk = to.desk;
+  session = to.session;
+  openedHealth = to.health;
+  checkedBefore = to.checked;
+  held = to.held;
+  lastGood = null;
+  ready = null;
+  roughLooked = Promise.resolve();
+  asked++;
+  useModel.setState({ ...to.state, inView: get().inView, ...more }, true);
+}
+/** Both workers edit one library entry. Carry its revision and pending save queue across Undo and Redo. */
+function moveRecord(from: number, to: number): void {
+  const place = places.get(from), saved = stored.get(from);
+  if (place) places.set(to, place);
+  if (saved) stored.set(to, saved);
+  retire(from);
+}
+/** One step to the model at its other size, or back. */
+function otherSize(from: 'past' | 'future', to: Shelf): void {
+  const s = get(), mine = shelf({ ...s, [from]: s[from].slice(0, -1) }), other = from === 'past' ? 'future' : 'past';
+  moveRecord(session, to.session);
+  shelves.delete(to);
+  shelves.add(mine);
+  const { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow } = s;
+  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }] });
+  keep();
+  placeSoon();
+  layLater();
+}
+/** The file of the model in view, for as long as it is not in the browser's store. */
+let resizeFile: { fileName: string; read: () => Promise<ArrayBuffer> } | null = null;
+/** How tall the model in view is, also when its size was changed after it was made ready. */
+export const tallShown = (s: Pick<ModelState, 'tallMm' | 'now'>): number => tallNow({ tallMm: s.tallMm, cuts: s.now.cuts });
+/** How long the same split takes at another size, s: a rough number. */
+export const resizeTakes = (s: Pick<ModelState, 'now'>): number => (s.now.cuts.length * s.now.parts.reduce((n, p) => n + (p.shape.indices.length + p.shape.cut.indices.length) / 3, 0) * splitterDefaults.newSize.usPerTriangle) / 1e6;
+/** Back to the size the model had: stopped, or it could not be made. */
+function sameSize(problem: string | null = null): void {
+  if (!resizing) return;
+  const old = resizing;
+  desk?.end();
+  resizing = null;
+  remaking = 0;
+  fromShelf(old, problem ? { problem } : {});
+  placeSoon();
+  layLater();
+}
+/**
+ * The same split at another size: every step is made again on the model at that size, with all that was put right by hand. What is made for the printer keeps its mm
+ * (`newSize.ts`). All of it or nothing: until the last cut is made and looked at the model from before waits, and only that is stored. One step to undo.
+ */
+export async function resizeSplit(tallMm: number): Promise<void> {
+  if (correcting() || resizing || cuttingPlan() || get().staged) return;
+  let s = get();
+  if (s.busy || s.phase !== 'open' || !desk || !s.now.cuts.length) return;
+  if (s.rest.length) return set({ problem: 'Some cuts of this model could not be made again. Undo them first, then change its size.' });
+  const k = tallMm / tallNow({ tallMm: s.tallMm, cuts: s.now.cuts }), first = session;
+  if (!(k > 0) || Math.abs(k - 1) < 1e-9) return;
+  const reading = (readingSize = { problem: s.problem });
+  set({ busy: 'Changing the size…', stoppable: true, problem: null });
+  let file: { fileName: string; data: ArrayBuffer } | null | undefined;
+  try {
+    await adding;
+    await saving;
+    if (first !== session || readingSize !== reading) return;
+    const { id } = get();
+    file = id ? await modelLibrary.open(id) : resizeFile && { fileName: resizeFile.fileName, data: await resizeFile.read() };
+  } catch { /* said below */ }
+  if (first !== session || readingSize !== reading) return;
+  readingSize = null;
+  if (!file) return set({ busy: null, stoppable: false, problem: 'The file of this model could not be read again, so its size stays as it is.' });
+  s = get();
+  const good = goodNow(), { recipe: r, tail } = recipeAt(recipeNow(), k), old = shelf(s), was = old.state.now, cut = cutsOf.get(was.parts), shots: Shown[] = [], changed: string[] = [], plain: string[] = [], out = heldBack(s.pegs, k), joinedBefore = new Set([...old.state.past, was].flatMap((q) => q.parts.filter((p) => p.clean?.connectors.length).map((p) => p.key)));
+  // Keep even the redo branch intact until the entire replay succeeds.
+  old.state = { ...s, busy: null, stoppable: false, problem: reading.problem };
+  resizing = old;
+  try { desk = newDesk(); } catch (e) { resizing = null; return set({ busy: null, stoppable: false, problem: words(e) }); }
+  const me = (session = ++lastSession);
+  lastGood = { ...good, session: me };
+  held = null;
+  checkedBefore = true;
+  try {
+    set({ stoppable: true, joined: null, ways: null, holds: null, tried: null, pegs: r.pegs ?? s.pegs, links: [] });
+    const { fileName, data } = file;
+    await ask((a) => a.open(fileName, data));
+    if (me !== session) return;
+    remaking = me;
+    if (!(await settle(r.tallMm, r.turns))) return;
+    shots.push(get().now);
+    for (const [i, step] of r.cuts.entries()) {
+      set({ busy: `Making the split at the new size, step ${i + 1} of ${r.cuts.length}…`, stoppable: true });
+      let to = step;
+      if ('smooth' in step && i >= r.cuts.length - tail) {
+        const { triangles, spots } = step.smooth;
+        if (triangles) {
+          // What was rough along a cut then is not what is rough now: looked for again, within the limit, which is in mm.
+          const limit = step.smooth.even ?? { ...splitterDefaults.even }, rough = await ask((a) => a.even(step.part, limit, true));
+          if (me !== session) return;
+          to = { ...step, smooth: { ...step.smooth, triangles: rough.triangles, even: limit } };
+        } else if (spots.length) {
+          // Spots of a cut part chosen by hand are named by its triangles, and those are others now: found again by where they are.
+          const at = await Promise.race([old.desk.api.middles(step.part, spots.map((q) => q.triangle)), old.desk.lost]), box = get().now.parts.find((p) => p.key === step.part);
+          if (me !== session) return;
+          const far = splitterDefaults.newSize.farShare * (box ? Math.hypot(...box.max.map((v, c) => v - box.min[c]!)) : 0), is = await ask((a) => a.trianglesAt(step.part, at.map((q) => q.map((v) => v * k) as Vec3), far));
+          if (me !== session) return;
+          to = { ...step, smooth: { ...step.smooth, spots: spots.map((q, j) => ({ ...q, triangle: is[j]! })).filter((q) => q.triangle >= 0) } };
+        }
+      }
+      let failed: unknown = new Error('A cut of this split could not be made at this size.'), there = false;
+      const tries = sizeTries(to);
+      for (const one of tries) {
+        try {
+          there = !(await make(one, 0));
+        } catch (e) {
+          if (stops(e)) throw e;
+          failed = e;
+        }
+        if (me !== session) return;
+        // The connector that was chosen does not fit any more: the app picks one that does.
+        const kind = there && 'object' in one ? one.connector?.kind : undefined, none = kind && kind !== 'auto' && kind !== 'none' && get().now.parts.some((p) => joinedBefore.has(p.key) && !p.clean?.connectors.length && !get().past.at(-1)!.parts.some((q) => q.key === p.key));
+        if (there && !none) {
+          // Only cut, without what filled it or held it: said, as its connector may well be the same.
+          if (one !== tries[0] && one === tries.at(-1) && 'object' in to && (to.fill || to.plug || to.stand)) plain.push(...get().now.parts.filter((p) => !get().past.at(-1)!.parts.some((q) => q.key === p.key)).map((p) => s.names[p.key] ?? `Part ${p.number}`));
+          break;
+        }
+        if (there && one !== tries.at(-1)) { takeBack(); dropFuture(); set({ future: [] }); there = false; }
+      }
+      if (!there) throw failed;
+      if (!r.cuts[i + 1]?.withLast) together(get().now.cuts);
+      shots.push(get().now);
+    }
+    const now = get().now, other = otherPart(was.parts, now.parts, k, splitterDefaults.newSize.slackMm);
+    if (other) throw new Error(`“${s.names[other] ?? 'A part'}” came out otherwise at this size.`);
+    const fits = (p: ModelPart | undefined): string => p?.clean?.connectors[0]?.kind ?? 'none';
+    for (const p of was.parts) if (p.clean && fits(p) !== fits(now.parts.find((q) => q.key === p.key))) changed.push(s.names[p.key] ?? `Part ${p.number}`);
+    if (cut) {
+      // The plan goes on with it, so that the parts can still be gone over. Of a part whose skin came out with other triangles it has nothing to say.
+      const after = was.cuts.length - cut.before.cuts.length, shot = after <= tail ? shots[r.cuts.length - after] : undefined, size = (q: Shown | undefined): number | undefined => q?.parts.find((p) => p.key === cut.plan.part)?.shape.positions.length;
+      if (shot && size(shot) === size(cut.before)) cutsOf.set(now.parts, { ...cut, plan: planAt(cut.plan, k), before: shot, ...(cut.draft && { draft: planAt(cut.draft, k) }) });
+    }
+    // Triangle numbers can change even when the part keeps its key. Match the scaled skin in the workers.
+    const hand = { ...s.paint.hand };
+    for (const [key, coat] of Object.entries(hand)) {
+      if (key === '0') continue; // The source file always has the same triangle order.
+      const skin = await Promise.race([old.desk.api.paintSkin(key, k), old.desk.lost]);
+      if (me !== session) return;
+      if (!skin) continue;
+      hand[key] = await ask((a) => a.paintAtSize(key, skin, coat));
+      if (me !== session) return;
+    }
+    const paint = s.paint.hand ? { ...s.paint, hand } : s.paint;
+    // What cannot be read again would be a lost split the next time it is opened.
+    if (!readRecipe(structuredClone(recipeNow()))) throw new Error('This split cannot be kept at that size.');
+    remaking = 0;
+    lastGood = null;
+    moveRecord(old.session, me);
+    old.state = { ...old.state, past: s.past.map((q) => { if (!q.shelf) return q; const { shelf: to, ...at } = q; return { ...at, gone: tallShown(to.state) }; }), future: [] };
+    resizing = null;
+    shelves.add(old);
+    set((n) => ({ busy: null, stoppable: false, paint, names: s.names, hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }), hidden: s.hidden, selected: s.selected, apart: s.apart, rest: [], past: [...n.past, { ...n.now, shelf: old }], future: [], cutPlans: n.cutPlans + 1 }));
+    keep();
+    placeSoon();
+    layLater();
+    toast(`The same split, ${+tallMm.toFixed(2)} mm tall now. Gaps and connectors kept their size.${changed.length ? ` Another connector or none, as the old one does not fit any more: ${changed.join(', ')}.` : ''}${plain.length ? ` Only cut, without filling or a flat seat: ${plain.join(', ')}.` : ''}${out.length ? ` The connectors of ${out.map((key) => key.split('|').map((p) => s.names[p] ?? 'a part').join(' and ')).join(', ')} are as far out as can be kept, so look at them.` : ''}${s.spared ? ' The protected places were let go.' : ''}`, changed.length || plain.length || out.length || s.spared ? 'warning' : 'success', 8000);
+  } catch (e) {
+    if (me !== session) return;
+    remaking = 0;
+    sameSize(`${words(e)} The model is as it was, at its old size.`);
+  }
+}
+
 /* What the tabs share (`state/sharedModel.ts`). */
 /** The parts as they are now, with a colour for each triangle, cleaned as they are shown, or in the filaments of `print`; null when another model took over. */
 export async function bodiesNow(print: InFilaments | null = null): Promise<Body[] | null> {
@@ -705,7 +896,7 @@ export async function bodiesNow(print: InFilaments | null = null): Promise<Body[
 /** Tools that work by hand (`sculpt.ts`, `rebuilt.ts`) end before the model goes to the 3D Editor. False: what was done could not be kept yet, and waits here. */
 export const beforeGoing: (() => Promise<boolean>)[] = [];
 /** Which opening this is: it stays the same while the model is cut, and is another one when it is opened again. */
-export const openingNow = (): number => session;
+export const openingNow = (): number => opening;
 /** Opens a file with steps that are known already, as a new model of the list. The one that was open stays in the list. Gives which opening it is, or null when it did not open. */
 export async function openWith(fileName: string, name: string, data: ArrayBuffer, recipe: (info: Opened) => Recipe, from?: string): Promise<number | null> {
   let mine: number | null = null;
@@ -788,8 +979,8 @@ export async function fileNow(): Promise<{ fileName: string; data: ArrayBuffer }
 const changed = (s: ModelState, of: number, good: Good | null): boolean => JSON.stringify(good?.recipe ?? recipeNow(s, of)) !== JSON.stringify(stored.get(of));
 /** Work that is only here is not thrown away without a question. */
 const mayLose = (): boolean => {
-  const s = get();
-  return !s.unsaved || !changed(s, session, goodOf(session)) || confirm(`Close “${s.name}”? Its last changes could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
+  const s = resizing?.state ?? get(), of = resizing?.session ?? session;
+  return !s.unsaved || !changed(s, of, goodOf(of)) || confirm(`Close “${s.name}”? Its last changes could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
 };
 /** Of the model in view, and of the one that waits while another is opened: what is kept in no store yet. */
 const unkeptWork = (s: ModelState, of: number, good: Good | null): boolean => s.phase === 'open' && (!!s.handSteps?.back || (of === session && cuttingPlan()) || ((s.keeping || s.unsaved || !s.id) && changed(s, of, good)));
@@ -800,6 +991,9 @@ function giveUp(): void {
   const s = get();
   if (s.phase === 'open' && !s.id && !s.unsaved) closedEarly = goodOf(session) ?? goodNow();
   desk?.end();
+  readingSize = null;
+  if (resizing) { resizing.desk.end(); retire(resizing.session); }
+  resizing = null;
   const back = s.phase === 'opening' ? before : null, ended = session;
   before = null;
   if (!back) lastLook = null;
@@ -809,6 +1003,8 @@ function giveUp(): void {
   if (operation && operation.session !== back?.session) operation = null;
   desk = back?.desk ?? null;
   session = back?.session ?? ++lastSession;
+  opening = back?.opening ?? session;
+  resizeFile = back?.resizeFile ?? null;
   if (back) source = back.source;
   retire(ended);
   ready = null;
@@ -1910,6 +2106,12 @@ class Unchanged extends Error {}
 let stopping: object | null = null;
 /** Stops what can be stopped. The model stays open and as it was. */
 export function stopStep(): void {
+  if (readingSize) {
+    const { problem } = readingSize;
+    readingSize = null;
+    return set({ busy: null, stoppable: false, problem });
+  }
+  if (resizing) return sameSize();
   if (!get().stoppable || !stopping) return;
   stopping = null; // no more is said of how far it is
   endTry?.();
@@ -2268,6 +2470,11 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       const p = partOf(d, d === base ? old.way : (old.way.map((w, k) => w + goFor(d, out, go, whole) * out[k]!) as Vec3), ++next);
       return d.chosen && d.clean ? { ...p, clean: d.clean } : p;
     });
+  } else if ('size' in step) {
+    const r = await ask((a) => a.resize(step.part, step.size.factor));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r, old.way, old.number)];
   } else if ('base' in step) {
     const r = await ask((a) => a.base(step.part, step.base));
     if (me !== session) return null;
@@ -3064,6 +3271,13 @@ function withAll(now: PegChoice, step: Shown['pegs']): PegChoice {
 function step(from: 'past' | 'future', anyway = false): void {
   const s = get();
   if ((s.busy && !anyway) || !s[from].length) return;
+  const size = s[from].at(-1)!.shelf;
+  if (size) return otherSize(from, size);
+  const { gone } = s[from].at(-1)!;
+  if (gone !== undefined) {
+    set({ [from]: s[from].slice(0, -1) });
+    return void toast(`The split at ${+gone.toFixed(1)} mm is no longer kept: only the last size is. Set that height again to get it back. Another Undo goes back through the cuts.`, 'info', 8000);
+  }
   clearTimeout(looking);
   const past = [...s.past], future = [...s.future];
   const back = from === 'past' ? past.pop()! : future.pop()!, to = back.of ?? back, whole = back.pegs?.here === s.pegs ? back.pegs.there : null, tidy = back.colours?.here === s.tidyColours ? back.colours.there : null;
@@ -3160,7 +3374,7 @@ export function keep(): void {
   const { id, now, rest } = get(), me = session;
   // While the plan of cut parts is gone over, and until all of it is cut again, what is stored stays the cut parts.
   // While a plan is being cut it stays the model from before: closed meanwhile, that is what opens again.
-  if (!id || aside?.session === me || recutting === me || operation?.session === me) return;
+  if (resizing || !id || aside?.session === me || recutting === me || operation?.session === me) return;
   // While cuts are being made again, the list already says how many parts there are.
   // While a change of size is checked, what is stored stays the steps from before it: kept only once the new size is sure.
   const good = goodOf(me);
@@ -3328,7 +3542,7 @@ export async function sheetInput(): Promise<SheetInput | null> {
   const met = links.map((l) => { const j = jointOf.get(jointKey(...l.between)); return { ...l, ...(j && { pegs: j.loose, why: j.why, ...(j.built && { built: j.built }), ...(j.made?.axis && { between: j.between, ...leans(j) }) }), ...withMagnets(l.between) }; }), known = new Set(links.map((l) => jointKey(...l.between)));
   return {
     // What was deleted may have been the top or the foot.
-    title: s.name, tallMm: deletedOf(now.cuts).length ? Math.max(...now.parts.map((p) => p.max[2])) - Math.min(...now.parts.map((p) => p.min[2])) : s.tallMm, cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
+    title: s.name, tallMm: deletedOf(now.cuts).length ? Math.max(...now.parts.map((p) => p.max[2])) - Math.min(...now.parts.map((p) => p.min[2])) : tallNow({ tallMm: s.tallMm, cuts: now.cuts }), cuts: now.cuts, picture: s.info?.picture ?? null, filaments: filamentsFor(now),
     parts: now.parts.map((p, i) => ({ key: p.key, number: p.number, name: partNamed(s, p), named: !!s.names[p.key], volumeMm3: p.volumeMm3, min: p.min, max: p.max, size: sizeOf(finishedBox(joined, p)), way: ways.get(p.key)!, shape: cleanShape.of?.(p.key) ?? joined?.shapes[p.key] ?? p.shape, tint: tints.get(p.key)!, pieces: pieces[i]! })),
     pegs: (joined?.pegs ?? []).map((p, i) => ({ ...p, peg: sizes[i]! })),
     magnets, discs: joined?.discs ?? [], ...(own.length && { own }),
