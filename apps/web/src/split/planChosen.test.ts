@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { BODY, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { BODY, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { toast } from '../state/app';
 import { lastId, planToSave, readPlan } from './savedPlan';
 import { readRecipe } from './recipe';
 import type { HadPart } from './shapeLevels';
@@ -12,13 +13,15 @@ import type { HadPart } from './shapeLevels';
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!, names = () => plan().items.map((i) => i.name), named = (name: string): PlanItem => plan().items.find((i) => i.name === name)!;
 /** Skin, in this test, is the letters of a text. */
 const found = (name: string, object = name) => ({ name, kind: 'colour' as const, chosen: true as const, why: 'natural' as const, object, rgb: [1, 2, 3] as [number, number, number], suggested: 'peg' as const, supportSavedMm3: 0 as const, changesSaved: 0 as const, gainMm3: 0 as const });
-let apart: number[] = [], levels = 0, order: number[] = [];
+let apart: number[] = [], levels = 0, order: number[] = [], taken: { on: number; had: number }[] = [], knew: string[][] = [];
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
-  [apart, levels, order] = [[], 0, []];
+  [apart, levels, order, taken, knew] = [[], 0, [], [], []];
   workerForTest({
     planShow: async () => ({}), planLit: async () => ({}),
     planLevel: async (_: string, count: number, had: HadPart[]) => { levels++; return { items: had.flatMap((h, i) => (h.keep ? [{ ...found(h.object), had: i }] : [])), levels: { at: count, least: 2, most: 30 }, shown: {} }; },
+    planTake: async (_: string, pieces: number[], had: HadPart[], on: number) => { taken.push({ on, had: had.length }); return pieces[0] === 9 ? null : found('Green', 'g'); },
+    plan: async () => ({ levels: { at: 5, least: 2, most: 30 } }), planKnow: async (_: string, objects: string[]) => { knew.push(objects); },
     planGroup: async (_: string, objects: string[], its: number[]) => ({ objects: objects.map((o, i) => (i === its[0] ? its.map((k) => objects[k]).join('') : its.includes(i) ? '' : o)), at: its[0]!, mm2: its.map((k) => objects[k]!.charCodeAt(0)), suggested: 'peg', apart }),
     planUngroup: async (_: string, _o: string[], _a: number, list: number[], texts: string[]) => { order = list; return texts; },
     planAcross: async (_: string, objects: string[], i: number) => (i < 0 ? [{ object: 'x', suggested: 'peg' }] : [{ object: `${objects[i]}s`, suggested: 'peg' }, { object: `${objects[i]}l`, suggested: 'bars' }]),
@@ -136,4 +139,61 @@ it('is kept with the model and read back the same, and a damaged or older one op
   }
   expect(readPlan(saved, 0)).toBeDefined();
   expect(planToSave({ ...plan(), cut: true }, 0)).toBeUndefined();
+});
+/* What two reviews found (2026-12-28). */
+it('is opened again as a plan by shape and colour, so all of its list is cut, and its smoothing goes when it is cancelled', () => {
+  const { levels: _, ...rest } = plan(), after = s().now, p = { ...rest, byShape: true as const, after };
+  expect(readPlan(JSON.parse(JSON.stringify(planToSave(p, 1))), 1)).toMatchObject({ byShape: true, undoes: true });
+  expect(readPlan(JSON.parse(JSON.stringify(planToSave({ ...rest, after: null }, 1))), 1)).not.toHaveProperty('undoes');
+  expect(readPlan(JSON.parse(JSON.stringify(planToSave({ ...rest, after: null }, 1))), 1)).not.toHaveProperty('byShape');
+});
+it('says how few and how many parts there can be again after Undo and Redo of a group', async () => {
+  choose('p101', 'p102');
+  await groupPlanItems();
+  const { most } = plan().levels!, n = levels;
+  useModel.setState({ plan: { ...plan(), levels: { least: 2, most: 3, off: 0 } } });
+  stepPlan('back');
+  await vi.waitFor(() => expect(levels).toBe(n + 1));
+  await vi.waitFor(() => expect(plan().levels!.most).toBe(most));
+  useModel.setState({ plan: { ...plan(), levels: { least: 2, most: 3, off: 0 } } });
+  stepPlan('forth');
+  await vi.waitFor(() => expect(plan().levels!.most).toBe(most));
+});
+it('draws no line any more once another part is chosen, and says so', async () => {
+  choose('p102');
+  drawPlanLine('drawn');
+  choosePlanItem('p103');
+  expect(plan().line).toBeUndefined();
+  expect(toast).toHaveBeenCalledWith(expect.stringMatching(/Another part was selected/), 'info', expect.any(Number));
+  expect(planLine([0, 0, 0], [[0, 0, 1], [1, 0, 1]])).toBe(false);
+  // The same part again is no other one, and a part that is gone meanwhile is said.
+  drawPlanLine('drawn');
+  choosePlanItem('p103');
+  expect(plan().line).toBe('drawn');
+  useModel.setState({ plan: { ...plan(), items: plan().items.filter((i) => i.id !== 'p103') } });
+  expect(planLine([0, 0, 0], [[0, 0, 1], [1, 0, 1]])).toBe(true);
+  await vi.waitFor(() => expect(s().problem).toMatch(/not in the list any more/));
+  expect(plan().line).toBeUndefined();
+});
+it('takes a colour off only as far as it is on that part, and nothing off a locked one', async () => {
+  choose('p101');
+  lockPlanItem('p101', true);
+  const before = plan().items;
+  await takeMixed(0, [1], 'Green');
+  expect(s().problem).toMatch(/“Part A” is locked/);
+  expect(taken).toEqual([]);
+  expect(plan().items).toBe(before);
+  await takeMixed(1, [1], 'Green');
+  expect(taken).toEqual([{ on: 1, had: 4 }]);
+  expect(names()).toEqual(['Part A', 'Green', 'Part B', 'Part C', 'Part D']);
+  await takeMixed(-1, [9], 'Blue');
+  expect(s().problem).toMatch(/Nothing of that colour is on the body/);
+});
+it('works its numbers out again from the list that was kept', async () => {
+  const { levels: _, ...rest } = plan();
+  useModel.setState({ plan: { ...rest, reopened: true } });
+  await planLevelsBack();
+  expect(knew).toEqual([['AAAA', 'BBBB', 'CCCC', 'DDDD']]);
+  expect(plan()).toMatchObject({ byShape: true, levels: { least: 2, most: 30 } });
+  expect(plan().reopened).toBeUndefined();
 });

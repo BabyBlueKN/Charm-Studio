@@ -75,6 +75,14 @@ it('cuts every part that the slider shows, also above "Parts, at most" and besid
   expect(cut).toEqual(shown);
   expect(done).not.toBeNull();
 });
+it('cuts all of a list that was opened again, also above "Parts, at most" and before its numbers are worked out', async () => {
+  await setPlanCount(12);
+  const shown = names(), { levels: _, ...rest } = plan();
+  expect(shown.length).toBeGreaterThan(plan().most);
+  useModel.setState({ plan: { ...rest, byShape: true, reopened: true } });
+  await cutPlan();
+  expect(cut).toEqual(shown);
+});
 it('a large piece that came loose and was not planned has a name and is told', async () => {
   alsoLoose = { 'Part 2': 1400 };
   await cutPlan();

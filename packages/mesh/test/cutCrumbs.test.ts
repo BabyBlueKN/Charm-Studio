@@ -20,10 +20,15 @@ it('leaves out what came loose inside and what is too small to print, and keeps 
   expect(crumbs(cube(42, 12, true), cube(10.5, 0))).toEqual([false, true]);
   expect(crumbs(cube(42, 12, true), cube(10.5, 6))).toEqual([false, false]);
   expect(crumbs(cube(42, 12, true), cube(20, 0))).toEqual([false, false]);
+  // A splinter of what was chosen, beside something very much larger: only where that is asked for, or from cleanup 24.
+  const hair = [cube(42, 12, true), cube(3, 12, true), cube(40, 12)];
+  expect(cutCrumbs(hair, { ...D.cutCrumbs, chosenShare: 0 })).toEqual([false, false, false]);
+  expect(cutCrumbs(hair, { ...D.cutCrumbs, chosenShare: D.byHand.splinterShare })).toEqual([false, true, false]);
+  expect(cutCrumbs([cube(5, 12, true), cube(3, 12, true), cube(40, 12)], { ...D.cutCrumbs, chosenShare: D.byHand.splinterShare })).toEqual([false, false, false]);
   // Of several chosen pieces, the claws of a foot, only a speck is left out.
   expect(crumbs(cube(5, 12, true), cube(3, 12, true), cube(1, 12, true), cube(40, 12))).toEqual([false, false, true, false]);
 });
-it('leaves out a crumb beside the one large piece that was chosen, but no claw of a foot, and only from cleanup 22', () => {
+it('leaves out a crumb beside the one large piece that was chosen, but no claw of a foot, and only from cleanup 24', () => {
   // The knob, and a crumb of less than a hundredth of it; one as long that is more; one that is longer than a crumb.
   const knob = [cube(12, 12, true), cube(2.5, 12, true), cube(3, 12, true), cube(40, 12)], sizes = D.cutCrumbs;
   expect(cutCrumbs(knob, sizes)).toEqual([false, true, false, false]);

@@ -1,10 +1,11 @@
 /** Files that are made but not saved yet, so that what is looked at layer by layer and what is saved are the same bytes (W-65). */
 import { downloadBytes } from '@charm-studio/io';
 import type { FilamentNeed, PieceArea } from '@charm-studio/bambu3mf';
+import type { PrintFacts } from '../state/learnedUse';
 import type { PrintSide } from '@charm-studio/document';
 
 /** What printing a file takes. `subject`: the design or the model it is of. `printer`: where a figure is saved for several, each with a file that is printed. `about`: not from the slicer. */
-export interface MadeJob { subject: string; printer?: { id: string; name: string }; name: string; about: boolean; uses: readonly FilamentNeed[] }
+export interface MadeJob { subject: string; printer?: { id: string; name: string }; name: string; about: boolean; uses: readonly FilamentNeed[]; /** How its parts stand on the plate, for learning from how the print comes out. */ facts?: PrintFacts }
 export interface MadeFile {
   file: string;
   bytes: Uint8Array;

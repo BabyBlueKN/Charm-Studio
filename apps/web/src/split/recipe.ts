@@ -38,9 +38,11 @@ export interface ObjectStep {
   stand?: { way: Vec3; at: number };
   /** Of an area whose colour goes on beyond it, a belly and the strip under the tail: it ends at this plane, whose normal points out of it. From cleanup 12. */
   end?: Plane;
-  /** Clicked or drawn by hand: all of it comes off. It goes straight off only where that keeps nearly all of its skin (`pull.handWrong`), else along its own edge. Missing: as a part of a plan. */
-  whole?: true;
-  /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 22. Missing: it stays on. */
+  /** Clicked or drawn by hand: all of it comes off. It goes straight off only where that keeps nearly all of its skin (`pull.handWrong`), else along its own edge. Missing: as a part of a plan.
+   * 2 (2026-12-28): and where the rest holds it between two sides, hair round a head, it takes what nobody sees along and comes off too.
+   */
+  whole?: true | 2;
+  /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 24. Missing: it stays on. */
   apart?: true;
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
@@ -72,7 +74,7 @@ export const STAYS = 'It is held from all around, and too small to be a part of 
 /** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
 export const ROUND = 'It lies round the part it is on, so it could not be put on.';
 export const THIN = 'A wall beside it would be too thin to print.';
-export const CLEANUP = 22;
+export const CLEANUP = 24;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -83,10 +85,14 @@ const ROW_CLEANUP = 11;
 const END_CLEANUP = 12;
 /** From this one a natural part comes straight off (`pullsIn` in packages/mesh), and a taper asked for is one also on something small. */
 const PULL_CLEANUP = 16;
+/** From this one what is held between two sides of the rest comes off with the skin that nobody sees (`lastTriesIn` in packages/mesh). */
+const LAST_TRIES_CLEANUP = 17;
+/** From it on what came loose with a part can be a part of its own (`ObjectStep.apart`): `JOIN_CLEANUP` of packages/mesh. */
+const JOIN_CLEANUP = 24;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true; apart?: true } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: true }), ...(step.apart && { apart: true }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }), ...(step.apart && { apart: true }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -137,6 +143,8 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
 export const PEG_LAYOUT = 11;
+/** Layouts of other work that is not in this version: a file with one of them is refused, as one from a newer version is, rather than given other pegs. */
+export const NO_LAYOUTS: readonly number[] = [9, 10];
 /** From this peg layout on a part's own connector holds only what it was cut out of (`ownSeats` in clean.ts). */
 export const OWN_SEATS = 11;
 /**
@@ -444,8 +452,8 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1] && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 3))
     // A plug came with cleanup 6, for the automatic connector; from cleanup 16 for a taper asked for as well.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
-    && (c.apart === undefined || c.apart === true)
-    && (c.whole === undefined || (c.whole === true && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= PULL_CLEANUP))
+    && (c.apart === undefined || (c.apart === true && Number.isInteger(c.cleanup) && (c.cleanup as number) >= JOIN_CLEANUP))
+    && (c.whole === undefined || ((c.whole === true || (c.whole === 2 && (c.cleanup as number) >= LAST_TRIES_CLEANUP)) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= PULL_CLEANUP))
     && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup)
       && ((Math.abs(c.stand.way[2]) < 1e-6 && (c.cleanup as number) >= 6) || (c.stand.way[2] === -1 && (c.cleanup as number) >= ROW_CLEANUP))))
@@ -567,7 +575,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, lightest))) || r.cuts.filter(light).length > 1) return null;
   // It is made ready before it is cut, too.
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, r.cuts.map((c) => 'ready' in c || 'free' in c).lastIndexOf(true))).filter((c) => !('lighten' in c)))) return null;
-  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'pin' || r.pegs.all === 'taper') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'pin' || r.pegs.all === 'taper') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT && !NO_LAYOUTS.includes(r.pegs.layout))) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string') && (r.lay.tilt === undefined || (!!r.lay.tilt && typeof r.lay.tilt === 'object' && !Array.isArray(r.lay.tilt) && Object.values(r.lay.tilt).every((v) => typeof v === 'boolean' || v === 'brace' || v === 'best'))) && (r.lay.props === undefined || typeof r.lay.props === 'boolean') && (r.lay.goal === undefined || isGoal(r.lay.goal)) && (r.lay.hand === undefined || (!!r.lay.hand && typeof r.lay.hand === 'object' && !Array.isArray(r.lay.hand) && Object.values(r.lay.hand).every((v) => v === 'own' || isGoal(v)))))) return null;
   if (r.checked !== undefined && r.checked !== 1) return null;

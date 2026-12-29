@@ -11,10 +11,11 @@ import type { CameraView } from '@charm-studio/render';
 import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { newId, type Vec3 } from '@charm-studio/core';
-import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { holdDefaults, magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { printerById, type BambuCatalog } from '@charm-studio/catalog';
 import type { FilamentSlot } from '@charm-studio/document';
 import type { FigureWay, PieceShape } from '@charm-studio/bambu3mf';
+import { weakestOf } from '@charm-studio/bambu3mf/hold';
 import type { OwnValues } from '@charm-studio/printopt';
 import { downloadBytes, MODEL_LIMITS, modelFormat, safeFileName } from '@charm-studio/io';
 import { ModelLibrary, type Seen } from '@charm-studio/persistence';
@@ -314,6 +315,8 @@ export interface PlanState {
   plug?: PlugChoice;
   /** Of a plan by shape and colour: how few and how many parts there can be, worked out with so many of them not ticked. */
   levels?: { least: number; most: number; off: number };
+  /** By shape and colour, also when it was opened again and `levels` is not worked out: all of the list is cut, however many there are. */
+  byShape?: true;
   /** Every colour its own part was asked for. */
   every?: true;
   /** The number of parts asked for last, while its list is worked out: until that is there nothing is cut. */
@@ -547,6 +550,8 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     if (id || !(r.cuts.length || r.pose)) stored.set(me, recipeNow());
     // A recipe from before is kept once all of it is made again, with what each step made: so it is judged by that from then on.
     let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made && !('drop' in c)));
+    if (r.plan) planWaits = { session: me, plan: r.plan };
+    const too = r.plan ? ' The list of parts that was not cut yet waits with them.' : '';
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
       let made = false, refused: string | null = null;
@@ -569,7 +574,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
       if (!made) {
         remaking = 0;
         if (step.withLast) together(r.cuts.slice(0, i));
-        set({ busy: null, problem: refused ? `Cut ${i + 1} of ${r.cuts.length} was not made again: ${refused} The cuts before it are here; it and the ones after it stay stored with the model until you cut, undo or change its size.` : `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.` });
+        set({ busy: null, problem: refused ? `Cut ${i + 1} of ${r.cuts.length} was not made again: ${refused} The cuts before it are here; it and the ones after it stay stored with the model until you cut, undo or change its size.${too}` : `Cut ${i + 1} of ${r.cuts.length} could not be made again, so it and the ones after it are missing here. They stay stored with the model until you cut, undo or change its size.${too}` });
         placeSoon();
         return layLater();
       }
@@ -580,7 +585,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
         together(r.cuts.slice(0, i + 1));
         const after = r.cuts.length - i - 1;
         held = { session: me, at: i, made: step.made };
-        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut or undoing removes it.' : `The ${after} cuts after it are kept for now; making a new cut or undoing removes them.`}` });
+        set({ busy: null, rest: r.cuts.slice(i + 1), problem: `Cut ${i + 1} of ${r.cuts.length} came out differently in this version. ${after === 1 ? 'The 1 cut after it is kept for now; making a new cut or undoing removes it.' : `The ${after} cuts after it are kept for now; making a new cut or undoing removes them.`}${too}` });
         placeSoon();
         return layLater();
       }
@@ -3057,6 +3062,8 @@ export function liesOtherwise(s: ModelState, key: string, goal: Goal): boolean {
   return a && b ? a.some((v, k) => Math.abs(v - b[k]!) > 1e-6) : !!a !== !!b;
 }
 /** The few colours of the model in view. */
+/** Which of those colours meet on the figure as it is now, and which parts sit against each other. */
+export const meetingOfModel = (most: number): ReturnType<ModelWorkerApi['meeting']> => ask((a) => a.meeting(get().now.parts.map((p) => p.key), most, handOf(), colourAskNow()));
 export const inksOfModel = (most: number): Promise<Ink[] | null> => ask((a) => a.inks(get().now.parts.map((p) => p.key), most, handOf(), colourAskNow()));
 /** What was put on the parts by hand, for the worker. */
 export const handOf = (s: ModelState = get()): HandNow => handNow({ paint: s.paint, parts: s.now.parts, cuts: s.now.cuts });
@@ -3178,7 +3185,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
   const spared = s.staged ? s.stagedSpared : s.spared;
-  const planned = waiting || s.staged ? undefined : planToSave(s.plan ?? s.dots?.plan?.state ?? overModel.plan?.(), cuts.length);
+  const planned = (waiting || s.staged ? undefined : planToSave(s.plan ?? s.dots?.plan?.state ?? overModel.plan?.(), cuts.length)) ?? (s.staged ? undefined : keptPlan(cuts.length + s.rest.length));
   return { version: recipeVersion(s.pegs, s.pose), ...(planned && { plan: planned }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...((s.lay.on || s.lay.stay.length > 0 || s.lay.tilt || s.lay.props !== undefined) && { lay: s.lay }) };
 };
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
@@ -3402,7 +3409,7 @@ export async function saveSheet(): Promise<void> {
 }
 
 /** What a project is made from beside the parts: see `saveProject`. */
-export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; /** The colours of `to`, as `inksOfModel` named them. */ colours: string[]; painted: boolean; purgeMm3?: number | undefined; /** What the purge pieces are; without, plain blocks. */ shape?: PieceShape; /** One after another without purge pieces. */ noPiece?: boolean; /** Where the purge piece of a part was put, by its key. */ pieceAt?: PiecePlaces; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** Our own support is an object by itself that only touches its part. */ touch?: boolean; /** These parts may have theirs joined to them, where it cannot only touch. */ joinOk?: readonly string[]; /** Likewise, but only where it holds a face that shows. */ touchSeen?: boolean; /** Of `filaments`, the one for the layers of Bambu Studio's support that a part lies on. */ contact?: number; /** Only these parts, by their keys, for one of two printers; `pegs`: with the loose pegs; `tag`: at the end of the name of the file. */ only?: { keys: readonly string[]; pegs: boolean; tag: string }; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; /** The colours of `to`, as `inksOfModel` named them. */ colours: string[]; painted: boolean; purgeMm3?: number | undefined; /** What the purge pieces are; without, plain blocks. */ shape?: PieceShape; /** One after another without purge pieces. */ noPiece?: boolean; /** Where the purge piece of a part was put, by its key. */ pieceAt?: PiecePlaces; alone?: boolean; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** Our own support is an object by itself that only touches its part. */ touch?: boolean; /** These parts may have theirs joined to them, where it cannot only touch. */ joinOk?: readonly string[]; /** Likewise, but only where it holds a face that shows. */ touchSeen?: boolean; /** Of `filaments`, the one for the layers of Bambu Studio's support that a part lies on. */ contact?: number; /** A second nozzle that a roll outside feeds prints no part. */ contactOnly?: boolean; /** Only these parts, by their keys, for one of two printers; `pegs`: with the loose pegs; `tag`: at the end of the name of the file; `beside`: it waits to be printed beside another file for the same printer. */ only?: { keys: readonly string[]; pegs: boolean; tag: string; beside?: true }; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
 /**
  * The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. `gone`: asked beside everything
  * else, by a page that may be left before it is done; then null too.
@@ -3418,7 +3425,7 @@ export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise
   return { ...r, parts: parts.flatMap((p, i) => { if (!wanted(i)) return []; const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? '']; return [{ ...p, ...(p.stuck && { key: r.list[i]!.key }), ...(pieceAt && { pieceAt }), ...(job.noSupport && { support: false as const }), ...(own && { own }) }]; }) };
 }
 /** How a job lays the parts on plates and prints them. */
-export const orderOf = (job: PrintJob): { touch?: number; inTurn?: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3, ...(job.shape && { shape: job.shape }) }), ...(job.noPiece && { inTurn: true, noPiece: true }), ...(job.alone && { alone: true }), ...(job.contact && { touch: job.contact }) });
+export const orderOf = (job: PrintJob): { touch?: number; contactOnly?: true; inTurn?: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3, ...(job.shape && { shape: job.shape }) }), ...(job.noPiece && { inTurn: true, noPiece: true }), ...(job.alone && { alone: true }), ...(job.contact && { touch: job.contact }), ...(job.contactOnly && { contactOnly: true }) });
 
 /**
  * Saves all parts as one Bambu Studio project. `filaments`: what to print with, and `to`: which of them each colour of `inksOfModel(most)` gets,
@@ -3457,7 +3464,7 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
     set({ busy: null });
     const name = safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
-    return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: printerId, name: printerById(catalog, printerId)?.name ?? printerId }, name: s.name, about: true, uses: f.needs } }) }], told, text: [
+    return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts: { printer: printerById(catalog, printerId)?.name ?? printerId, ...weakestOf(f.holds ?? [], holdDefaults.lever, holdDefaults.lowMm), ...(f.touch && job.contact && { contact: filaments[job.contact - 1]!.name }) } } }) }], told, text: [
       `${f.plates.length} ${f.plates.length === 1 ? 'plate' : 'plates'} for the ${f.summary.printer.replace(/ \d.*nozzle$/, '')}.`,
       mixed ? `${mixed === f.plates.length ? (mixed === 1 ? 'It changes' : 'All change') : `${mixed} of them ${mixed === 1 ? 'changes' : 'change'}`} filament while printing, which takes more time and filament.` : 'No plate changes filament while printing.',
       ...(f.turns.pieces ? [`${f.turns.plates === 1 ? 'One plate prints its' : `${f.turns.plates} plates print their`} parts one after another, with ${f.turns.pieces === 1 ? 'a purge piece' : `${f.turns.pieces} purge pieces`} of about ${Math.max(1, Math.round((f.turns.purgeMm3 / 1000) * splitterDefaults.purge.gramsPerCm3))} g in all${f.turns.shaped ? '' : ' to throw away'}.`] : []),
@@ -3603,7 +3610,8 @@ export async function planParts(most: number, plate: PlateSize, every = false): 
       toast(straight ? 'No part would print better on its own, but the model is too big for the printer: Split it straight instead.' : 'No part would print better on its own. Nothing to cut.', 'success', 8000);
       return;
     }
-    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, stayed, after, ...(every && { every }), ...(levels && { levels: { ...levels, off: 0 } }) } });
+    set({ busy: null, selected: part, plan: { part, most, plate, items: items.map((i) => ({ ...asItem(i), on: i.chosen })), shown, edit: null, straight, smoothed, smoothedMm, stayed, after, ...(every && { every }), ...(levels && { byShape: true as const, levels: { ...levels, off: 0 } }) } });
+    planWaits = null;
   } catch (e) {
     if (me !== session) return;
     if (after && get().now === after) unsmooth();
@@ -3611,16 +3619,27 @@ export async function planParts(most: number, plate: PlateSize, every = false): 
   }
 }
 
-/** Shows the plan that was kept with the model, as it was. When it does not fit the model any more, the model is there without it. */
-async function planBack({ at: _, ...kept }: SavedPlan): Promise<void> {
+/** The plan kept with the model that is not shown, as its steps could not all be made again or it could not be shown: stored on while the steps are the same. */
+let planWaits: { session: number; plan: SavedPlan } | null = null;
+const keptPlan = (steps: number): SavedPlan | undefined => (planWaits?.session === session && planWaits.plan.at === steps ? planWaits.plan : undefined);
+// Another step made or one taken back: it was for the parts from before.
+useModel.subscribe((s, was) => { if (planWaits && remaking !== session && s.now.cuts !== was.now.cuts) planWaits = null; });
+/** Shows the plan that was kept with the model, as it was. When it does not fit the model any more, the model is there without it, and that is said. */
+async function planBack(saved: SavedPlan): Promise<void> {
+  const { at: _, undoes, ...kept } = saved;
   const me = session, there = (): boolean => { const s = get(); return me === session && !s.plan && !s.busy && s.now.parts.some((p) => p.key === kept.part); };
+  planWaits = { session: me, plan: saved };
   if (!there()) return;
   planIds = Math.max(planIds, lastId(kept.items));
   try {
     const shown = await ask((a) => a.planShow(kept.part, shownObjects(kept)));
-    if (there()) set({ selected: kept.part, plan: { ...kept, shown, edit: null, after: null, reopened: true } });
+    if (!there()) return;
+    // The smoothing made for it goes with it, as before: it is the last step still.
+    set({ selected: kept.part, plan: { ...kept, shown, edit: null, after: undoes && 'smooth' in (get().now.cuts.at(-1) ?? {}) ? get().now : null, reopened: true } });
+    planWaits = null;
   } catch (e) {
     console.warn('The kept plan could not be shown:', e);
+    if (me === session) set({ problem: 'The list of parts kept with this model could not be shown. It stays stored until you cut or plan the parts again.' });
   }
 }
 /** A change of the plan is kept soon after, not each letter of a name. */
@@ -3778,7 +3797,11 @@ export function choosePlanItem(id: string | null, more = false): void {
   const plan = get().plan;
   if (!plan || plan.edit) return;
   const was = partsChosen(plan), chosen = id === null ? [] : !more && !plan.several ? [id] : was.includes(id) ? was.filter((c) => c !== id) : [...was, id], { chosen: _, ...rest } = plan;
-  if (chosen.join() !== (plan.chosen ?? []).join()) set({ problem: null, plan: { ...rest, ...(chosen.length > 0 && { chosen }) } });
+  if (chosen.join() === (plan.chosen ?? []).join()) return;
+  // A line that was to go across the part from before does not move on to another one.
+  const { line, ...still } = rest;
+  set({ problem: null, plan: { ...still, ...(chosen.length > 0 && { chosen }) } });
+  if (line) toast('Another part was selected, so no line is drawn any more. Choose Draw a line or Straight cut again for this one.', 'info', 6000);
 }
 /** Whether each click adds a part, for a screen that is touched. */
 export function choosePlanSeveral(on: boolean): void {
@@ -3904,15 +3927,19 @@ export function drawPlanLine(line: 'drawn' | 'straight' | null): void {
 }
 /** A line drawn on the model (`divideAlong` for a part that is cut already): only the chosen part is divided there. True when it was for this. */
 export function planLine(eye: Vec3, ways: Vec3[]): boolean {
-  if (!get().plan?.line) return false;
+  const drawn = get().plan;
+  if (!drawn?.line) return false;
+  // It is for the part that was selected when it was drawn.
+  const { line } = drawn, [id] = chosenOrWalked(drawn);
   void (async () => {
-    const plan = await planFree(), me = session, [id] = plan ? chosenOrWalked(plan) : [], at = plan?.items.findIndex((i) => i.id === id) ?? -1, item = plan?.items[at];
-    if (!plan?.line || !id || (!item && id !== BODY)) return;
+    const plan = await planFree(), me = session, at = plan?.items.findIndex((i) => i.id === id) ?? -1, item = plan?.items[at];
+    if (!plan) return;
+    if (!id || (!item && id !== BODY)) { const { line: _, ...rest } = plan; return void set({ problem: 'That part is not in the list any more. Select a part first, then draw the line across it.', plan: rest }); }
     const no = item && heldFast([item]), name = item?.name || 'the body';
     if (no) return void set({ problem: no });
     set({ finding: 'Dividing it…', problem: null });
     try {
-      const r = await ask((a) => a.planAcross(plan.part, shownObjects(plan), at, eye, plan.line === 'straight' ? [ways[0]!, ways.at(-1)!] : ways)), now = get().plan;
+      const r = await ask((a) => a.planAcross(plan.part, shownObjects(plan), at, eye, line === 'straight' ? [ways[0]!, ways.at(-1)!] : ways)), now = get().plan;
       if (me !== session) return;
       set({ finding: null });
       if (now?.items !== plan.items) return;
@@ -3952,8 +3979,10 @@ export async function planLevelsBack(): Promise<void> {
     if (me !== session) return;
     set({ busy: null });
     if (!levels || !now) return void set({ problem: 'This model has no other numbers of parts.' });
+    await ask((a) => a.planKnow(plan.part, now.items.map((i) => i.object)));
+    if (me !== session || get().plan !== now) return;
     const { reopened: _, ...rest } = now;
-    set({ plan: { ...rest, levels: { ...levels, off: 0 } } });
+    set({ plan: { ...rest, byShape: true, levels: { ...levels, off: 0 } } });
     await levelsAgain();
   } catch (e) {
     if (me === session) fail(e);
@@ -3962,15 +3991,18 @@ export async function planLevelsBack(): Promise<void> {
 /** An area of another colour that would stay on item `on` (-1: the body) comes off as a part of its own all the same: before that one, as it lies on it. */
 export async function takeMixed(on: number, pieces: number[], name: string): Promise<void> {
   await levelling;
-  const plan = get().plan, me = session;
+  const plan = get().plan, me = session, from = plan?.items[on];
   if (!plan?.levels || plan.edit || get().busy) return;
+  if (from?.locked) return void set({ problem: `“${from.name || 'This part'}” is locked, and this would change it. Unlock it first.` });
   try {
-    const got = await ask((a) => a.planTake(plan.part, pieces)), now = get().plan;
+    const got = await ask((a) => a.planTake(plan.part, pieces, hadParts(plan), on)), now = get().plan;
     if (me !== session || now?.items !== plan.items) return;
+    if (!got) return void set({ problem: `Nothing of that colour is on ${from ? `“${from.name || 'this part'}”` : 'the body'} any more.` });
     const at = on < 0 ? plan.items.length : on, items = [...plan.items.slice(0, at), { ...gapped(asItem({ ...got, name }), plan), mine: true as const }, ...plan.items.slice(at)];
     const { lit: _, unsplit: __, ...rest } = now;
     set({ problem: null, plan: stepped(rest, items, plan.items) });
     void showPlan();
+    await levelsAgain();
   } catch (e) {
     if (me === session) set({ problem: words(e) });
   }
@@ -3992,6 +4024,7 @@ export function unsplitPlan(): void {
   const known = new Set([...ids, ...before.map((o) => o.id), ...Object.values(now).map((n) => n.id)]), items = [...plan.items.filter((i) => !known.has(i.id)), ...back];
   set({ problem: null, plan: { ...stepped(rest, items, plan.items), ...(levels && { levels }), ...(plan.walk && ids.includes(plan.walk) && { walk: was ?? items.find((i) => i.on && i.object)?.id }) } });
   void showPlan();
+  void levelsAgain();
 }
 /** Lights up on the model the part of the plan whose row is pointed at, ticked or not; null: none is. A short wait, so that going over the list is free. */
 let lighting = 0;
@@ -4201,6 +4234,8 @@ export function stepPlan(to: 'back' | 'forth'): boolean {
   if (stays) { set({ problem: `“${stays.name || 'A part'}” is locked, and this would change it. Unlock it first.` }); return true; }
   set({ problem: null, plan: { ...plan, items, [to]: list.slice(0, -1), [other]: [...(plan[other] ?? []), plan.items], ...(plan.walk && !items.some((i) => i.id === plan.walk && i.on) && { walk: items.find((i) => i.on && i.object)?.id }) } });
   void showPlan();
+  // Parts made one or divided change how few and how many there can be.
+  void levelsAgain();
   return true;
 }
 /** Looks at one part of the plan, the others faint; null: at all of them again. */
@@ -4318,7 +4353,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   while (levelling) await levelling;
   const s = get(), me = session, plan = s.plan;
   if (!plan || plan.edit || s.busy) return null;
-  const items = plan.items.filter((i) => i.on), before = new Set(s.now.parts.map((p) => p.key)), allowed = plan.levels ? Math.max(plan.most, items.length + before.size) : plan.most, limit = Math.min(most ?? allowed, allowed), hidden = new Set(s.hidden.filter((k) => before.has(k)));
+  const items = plan.items.filter((i) => i.on), before = new Set(s.now.parts.map((p) => p.key)), allowed = plan.levels || plan.byShape ? Math.max(plan.most, items.length + before.size) : plan.most, limit = Math.min(most ?? allowed, allowed), hidden = new Set(s.hidden.filter((k) => before.has(k)));
   if (!items.length) return null;
   cutting = me;
   // Cut again, it is a step of `recutPlan`, which puts back what was there before and stores the end of it.

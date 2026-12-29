@@ -5,7 +5,7 @@ import { splitterDefaults as D } from '@charm-studio/defaults';
 import { makeDoll, type Doll } from '../../../../packages/mesh/test/doll';
 import { everyColour } from './everyColour';
 import { acrossObjects, Apart, byColour, groupObjects, ungroupObjects } from './groupJob';
-import { knowGroup, planAt, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
+import { knowRows, planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { shapeFigure } from './shapePlan';
 
 type Rgb = [number, number, number];
@@ -59,9 +59,63 @@ describe('parts made one', () => {
   });
   it('stays one with more and with fewer parts', () => {
     const its = [at('Hair'), at('Face')], r = groupObjects(doll.mesh, objects, its, G), list = r.objects.filter(Boolean), k = list.indexOf(r.objects[r.at]!);
-    knowGroup(plan, r.objects[r.at]!, its.map((i) => objects[i]!));
+    knowRows(plan, r.objects);
+    expect(plan.pieces.has(r.objects[r.at]!)).toBe(true);
     const known = list.map((object, i) => ({ object, keep: i === k, off: false }));
     for (const n of [2, 6, 14, plan.figure.most]) { const { items: now } = planAt(plan, n, known); expect(now.find((i) => i.had === k)?.object).toBe(r.objects[r.at]); expect(now.some((i) => i.object === objects[at('Hair')])).toBe(false); }
+  });
+});
+
+describe('a part changed by hand, with other numbers of parts', () => {
+  const middle = (t: number, a: number): number => [0, 1, 2].reduce((s, k) => s + doll.mesh.positions[3 * doll.mesh.indices[3 * t + k]! + a]!, 0) / 3;
+  const ends = (i: number, a: number): [number, number] => { const v = [...owners(objects)].flatMap((o, t) => (o === i ? [middle(t, a)] : [])); return [v.reduce((x, y) => Math.min(x, y)), v.reduce((x, y) => Math.max(x, y))]; };
+  /** The list after a line straight across a part, and after a brush took some triangles off it: by name, with what was changed. */
+  const across = (name: string): { list: string[]; hand: number[] } => {
+    const k = at(name), [x0, x1] = ends(k, 0), [z0, z1] = ends(k, 2), z = (z0 + z1) / 2, two = acrossObjects(doll.mesh, objects, k, [[x0 - 5, 0, z], [x1 + 5, 0, z]], [0, 1, 0], G)!;
+    return { list: objects.flatMap((o, i) => (i === k ? two : [o])), hand: [k, k + 1] };
+  };
+  const brushed = (name: string): { list: string[]; hand: number[] } => {
+    const k = at(name), on = unpackChoice(doll.mesh, objects[k]!), seen = owners(objects);
+    let n = 0;
+    on.forEach((v, t) => { if (v && seen[t] === k && n < 5) { on[t] = 0; n++; } });
+    return { list: objects.map((o, i) => (i === k ? packChoice(doll.mesh, on) : o)), hand: [k] };
+  };
+  it.each([['a line', 'Face'], ['a line', 'Hair'], ['a line', 'Bodice'], ['the brush', 'Face'], ['the brush', 'Hair'], ['the brush', 'Bodice']])('after %s on %s no row vanishes or loses skin', (how, name) => {
+    const { list, hand } = how === 'a line' ? across(name) : brushed(name), seen = owners(list), known = list.map((object, i) => ({ object, keep: hand.includes(i), off: false })), eyes = ['Left eye', 'Right eye'].map((e) => list.indexOf(objects[at(e)]!));
+    for (let n = 2; n <= plan.figure.most + 2; n++) {
+      const { items: now } = planAt(plan, n, known), is = owners(now.map((i) => i.object));
+      // What was changed by hand has exactly the skin it had, or with fewer parts also what joined it.
+      for (const i of hand) { const k = now.findIndex((q) => q.had === i); expect(k, `${n}`).toBeGreaterThanOrEqual(0); expect(mm2((t) => seen[t] === i && is[t] !== k), `${n}`).toBe(0); if (n > list.length) expect(mm2((t) => seen[t] !== i && is[t] === k), `${n}`).toBe(0); }
+      now.forEach((_q, k) => expect(mm2((t) => is[t] === k), `${n}: ${now[k]!.name}`).toBeGreaterThan(0));
+      if (n <= list.length) continue;
+      for (const e of eyes) { const on = new Set([...is].filter((_o, t) => seen[t] === e)); expect([...on].some((k) => k < 0 || hand.includes(now[k]!.had ?? -1)), `${n}`).toBe(false); }
+    }
+  });
+  it('keeps the eyes that were renamed or locked as well', () => {
+    const { list, hand } = across('Face'), eye = list.indexOf(objects[at('Left eye')]!), { items: now } = planAt(plan, list.length + 2, list.map((object, i) => ({ object, keep: hand.includes(i) || i === eye, off: false }))), k = now.findIndex((i) => i.had === eye), is = owners(now.map((i) => i.object)), seen = owners(list);
+    expect(mm2((t) => is[t] === k)).toBeCloseTo(mm2((t) => seen[t] === eye), 6);
+  });
+  it('an eye that is not ticked stays before the face that was divided, so that it is there when it is ticked again', () => {
+    const { list, hand } = across('Face'), eye = list.indexOf(objects[at('Left eye')]!), { items: now } = planAt(plan, list.length + 1, list.map((object, i) => ({ object, keep: hand.includes(i) || i === eye, off: i === eye })));
+    expect(now.findIndex((i) => i.had === eye)).toBeLessThan(Math.min(...hand.map((h) => now.findIndex((i) => i.had === h))));
+  });
+  it('a plan that is opened again divides a group in the same places, with the same names', () => {
+    const its = [at('Hair'), at('Face')], r = groupObjects(doll.mesh, objects, its, G), list = r.objects.filter(Boolean), k = list.indexOf(r.objects[r.at]!), was: ShapePlan = { ...plan, made: new Map(), pieces: new Map() }, again: ShapePlan = { ...plan, made: new Map(), pieces: new Map() };
+    planAt(was, was.figure.natural);
+    knowRows(was, list);
+    knowRows(again, list);
+    const [a, b] = [was, again].map((p) => planFurther(p, had(list), k)!.map((i) => [i.name, i.object]));
+    expect(a).toHaveLength(2);
+    expect(a!.every(([n]) => n)).toBe(true);
+    expect(b).toEqual(a);
+    // Fewer parts joins the others as before; nothing was changed by hand.
+    expect(planAt(again, 4, had(list)).items.map((i) => i.name)).toEqual(planAt(was, 4, had(list)).items.map((i) => i.name));
+  });
+  it('a part that was brushed is not taken for its pieces when it is opened again', () => {
+    const { list, hand } = brushed('Face'), again: ShapePlan = { ...plan, made: new Map(), pieces: new Map() };
+    knowRows(again, list);
+    expect(list.map((o) => again.pieces.has(o)).filter((v) => !v)).toHaveLength(1);
+    expect(again.pieces.has(list[hand[0]!]!)).toBe(false);
   });
 });
 

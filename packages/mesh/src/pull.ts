@@ -24,10 +24,16 @@ export interface PullSizes {
   apartDeg: number;
   fineTriangles: number;
   fineMm: number;
+  /** Skin that no one sees on the whole model counts as `hiddenShare` when a way is looked for, as what lies behind a face of a cut does. */
+  unseenLess?: true;
   /** Skin on the wrong side, as a share of the skin of the part: more, and it is not cut so. */
   mostWrong: number;
   /** The same for something clicked or drawn by hand, of which all should come off: a tail loses 0.5 %, a belly behind arms and legs 5 %. */
   handWrong?: number;
+  /** A cut that puts a lump of skin that shows on the wrong part, larger than this, mm2, such as a tuft of hair left on a forehead, is kept only when no other way does better. */
+  lumpMm2?: number;
+  /** Then the best few ways are leaned a little further, each so many times, while that leaves less on the wrong side. */
+  leans?: number;
   /** Leaning away from the way the part faces counts as this share of its skin on the wrong side, for a quarter turn. */
   lean: number;
   /** How thick the part and the rest are kept behind the sheet away from the seam, mm, and how steeply that is reached (rise over run). */
@@ -58,6 +64,8 @@ export interface PullSizes {
   touches: number;
   /** The skin decides only this near the seam, mm, and a step of the sheet more: elsewhere the cut is the sheet, along which nothing catches. */
   bandMm: number;
+  /** On something large the cutter is this fine at least, mm: a coarser one leaves teeth along the seam. Missing: as before. */
+  seamFineMm?: number;
   /** What has something of the rest so little in front of it on its way out, mm, would catch on it: it stays with the rest. */
   slideMm: readonly number[];
   /** What of the finished part would still run into the rest after coming out so far, mm, stays with the rest: pieces from `catchLeastMm3`, and only while all of them, counted at each of these places, are no more than `catchShare` of the part. */
@@ -92,12 +100,14 @@ export interface PullSizes {
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
   ownTakeShare: number; ownSeenMm2: number;
-  /** From cleanup 22 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
+  /** From cleanup 24 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
   join?: { share: number; seenShare: number };
-  /** From cleanup 22 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
+  /** From cleanup 24 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
   comesOff?: PartsCheckSizes;
   /** Whether that is allowed. */
   own?: boolean;
+  /** What comes loose of the rest and has so much of its skin, a share, from what was chosen goes back to the part: the tip of a lock on the wrong side of the cut. */
+  backShare?: number;
   /** A part of a plan with less skin than this, mm2, that is there only to save changes of filament stays on when it is held from all around. */
   stayMm2: number;
 }
@@ -159,12 +169,19 @@ export function pullWays(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: 
     const z = 1 - (2 * i + 1) / sizes.ways, r = Math.sqrt(1 - z * z), turn = i * Math.PI * (3 - Math.sqrt(5));
     ways.push([r * Math.cos(turn), r * Math.sin(turn), z]);
   }
-  const rank = (list: Vec3[], most: number, cell: number): { way: Vec3; wrongMm2: number; cost: number }[] => list.map((way) => { const wrongMm2 = wrong(way, most, cell); return { way, wrongMm2, cost: wrongMm2 + lean(way) }; }).sort((a, b) => a.cost - b.cost);
+  type PullWayAt = Omit<PullWay, 'areaMm2'>;
+  const rank = (list: Vec3[], most: number, cell: number): PullWayAt[] => list.map((way) => { const wrongMm2 = wrong(way, most, cell); return { way, wrongMm2, cost: wrongMm2 + lean(way) }; }).sort((a, b) => a.cost - b.cost);
   const apart = Math.cos((sizes.apartDeg * Math.PI) / 180), first: Vec3[] = [];
   for (const { way } of rank(ways, sizes.roughTriangles, sizes.roughMm)) if (first.length < sizes.best && first.every((o) => dot(o, way) < apart)) first.push(way);
   const [one, ...others] = rank(first, sizes.fineTriangles, sizes.fineMm);
   // The best is leaned a little each way as well.
-  const [u, v, w] = frameOf(one!.way), leaned = rank([[0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]].map(([a, b]) => unit([0, 1, 2].map((k) => w[k]! + a! * u[k]! + b! * v[k]!) as Vec3)), sizes.fineTriangles, sizes.fineMm)[0]!;
+  const lean4 = (way: Vec3, by: number): PullWayAt => { const [u, v, w] = frameOf(way); return rank([[by, 0], [-by, 0], [0, by], [0, -by]].map(([a, b]) => unit([0, 1, 2].map((k) => w[k]! + a! * u[k]! + b! * v[k]!) as Vec3)), sizes.fineTriangles, sizes.fineMm)[0]!; };
+  const leaned = lean4(one!.way, 0.1);
+  if (sizes.leans) for (let i = 0; i < Math.min(others.length, sizes.tries); i++) for (let n = 0; n < sizes.leans; n++) {
+    const next = lean4(others[i]!.way, 0.2);
+    if (next.cost >= others[i]!.cost) break;
+    others[i] = next;
+  }
   return [leaned.cost < one!.cost ? leaned : one!, ...others].filter((r) => r.wrongMm2 <= sizes.mostWrong * all).map((r) => ({ ...r, areaMm2: all }));
 }
 
@@ -400,10 +417,10 @@ export interface PullPlan {
   /** Whether a place lies in the model, to half a step of the grid. */
   inside(a: number, b: number, c: number): boolean;
 }
-/** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. */
-export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null): ((along: boolean) => PullPlan | null)[] {
+/** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. `counts`: those that count in full when the ways are weighed, where that is others. */
+export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null, counts: Uint8Array | null = seen): ((along: boolean) => PullPlan | null)[] {
   const list: { score: number; make: (swells: boolean) => PullPlan }[] = [];
-  for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, seen)) {
+  for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, counts)) {
     const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, peg = pegsOn(rough, sheetOf(rough, sizes), sizes)[0];
     list.push({ score: cost / areaMm2 - sizes.pegWorth * Math.min(1, (peg?.widthMm ?? 0) / sizes.goodPegMm), make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
   }
@@ -437,10 +454,10 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     const a = from[0] + (i % X) * step, b = from[1] + (Math.floor(i / X) % n[1]) * step, c = from[2] + Math.floor(i / many) * step;
     of[i] = a > lo[0] && a < hi[0] && b > lo[1] && b < hi[1] && c < hi[2] && plan.above(a, b, c) > 0 ? 1 : 2;
   }
-  const pieces: { cells: number; faces: number; skinMm2: number }[] = [], stack: number[] = [];
+  const pieces: { cells: number; faces: number; skinMm2: number; mineMm2: number }[] = [], stack: number[] = [];
   for (let s = 0; s < cells; s++) {
     if (of[s] !== 2) continue;
-    const piece = { cells: 0, faces: 0, skinMm2: 0 }, name = 3 + pieces.length;
+    const piece = { cells: 0, faces: 0, skinMm2: 0, mineMm2: 0 }, name = 3 + pieces.length;
     of[s] = name;
     stack.push(s);
     while (stack.length) {
@@ -464,12 +481,16 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     for (const deep of [0.6, 1.2]) {
       const q = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3 - deep * step * m[k]!) as Vec3, [i, j, k] = plan.frame.map((w, d) => Math.round((dot(q, w) - from[d]!) / step)) as Vec3, name = of[k * many + j * X + i];
       if (!name) continue;
-      if (name >= 3) pieces[name - 3]!.skinMm2 += triangleArea(p, x, t);
+      if (name >= 3) {
+        const piece = pieces[name - 3]!, mm2 = triangleArea(p, x, t);
+        piece.skinMm2 += mm2;
+        if (on[t]) piece.mineMm2 += mm2;
+      }
       break;
     }
   }
   // Counted in little squares, a slanting face is about half as large again as it is.
-  return bad.some((q) => q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
+  return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
 function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
   const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), sheet = sheetOf(grid, sizes, swells), { n: [X, Y, Z], step } = grid, pegs = pegsOn(grid, sheet, sizes);
@@ -482,3 +503,4 @@ function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wro
   const mm = (q: PullPeg): PullPeg => ({ ...q, at: [from[0] + q.at[0] * step, from[1] + q.at[1] * step], from: from[2] + q.from * step, to: from[2] + q.to * step });
   return { frame, wrongMm2, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
 }
+

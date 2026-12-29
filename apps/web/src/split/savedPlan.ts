@@ -5,10 +5,12 @@
 import type { FitGaps } from '../state/joinLists';
 import type { PlanItem, PlanState } from './model';
 
-export interface SavedPlan extends Pick<PlanState, 'part' | 'items' | 'straight' | 'smoothed' | 'most' | 'plate'> {
+export interface SavedPlan extends Pick<PlanState, 'part' | 'items' | 'straight' | 'smoothed' | 'most' | 'plate' | 'byShape'> {
   /** After so many steps of the model. */
   at: number;
   smoothedMm?: number;
+  /** The last step is the smoothing that was made for it, and goes when the plan is cancelled. */
+  undoes?: true;
   every?: true;
   gaps?: FitGaps;
   plug?: NonNullable<PlanState['plug']>;
@@ -17,8 +19,8 @@ export interface SavedPlan extends Pick<PlanState, 'part' | 'items' | 'straight'
 export function planToSave(plan: PlanState | null | undefined, at: number): SavedPlan | undefined {
   // The plan of parts that are cut already belongs to those: nothing of it is kept.
   if (!plan || plan.cut) return undefined;
-  const { part, items, straight, smoothed, smoothedMm, most, plate, every, gaps, plug } = plan;
-  return { at, part, items, straight, smoothed, most, plate, ...(smoothedMm !== undefined && { smoothedMm }), ...(every && { every }), ...(gaps && { gaps }), ...(plug && { plug }) };
+  const { part, items, straight, smoothed, smoothedMm, most, plate, every, byShape, after, gaps, plug } = plan;
+  return { at, part, items, straight, smoothed, most, plate, ...(smoothedMm !== undefined && { smoothedMm }), ...(every && { every }), ...(byShape && { byShape }), ...(after && at > 0 && { undoes: true as const }), ...(gaps && { gaps }), ...(plug && { plug }) };
 }
 
 const SKIN = /^([A-Za-z0-9+/]+={0,2})?(~([A-Za-z0-9+/]+={0,2})?)?$/, HOLDS = ['auto', 'plug', 'bars', 'peg', 'none', 'seat', 'pin', 'taper', 'ball'], KINDS = ['limb', 'colour', 'plane'];
@@ -43,7 +45,7 @@ export function readPlan(raw: unknown, cuts: number): SavedPlan | undefined {
   if (new Set(p.items.map((i) => i.id)).size !== p.items.length || !number(p.most) || !number(p.smoothed) || typeof p.straight !== 'boolean') return undefined;
   const size = p.plate, gaps = p.gaps === undefined || (!!p.gaps && typeof p.gaps === 'object' && Object.values(p.gaps).every((g) => number(g) && g >= 0 && g <= 2)), plug = p.plug === undefined || (!!p.plug && number(p.plug.share) && number(p.plug.deepMm));
   if (!size || !number(size.widthMm) || !number(size.depthMm) || !number(size.heightMm) || !gaps || !plug) return undefined;
-  return { at: p.at, part: p.part, items: p.items, straight: p.straight, smoothed: p.smoothed, most: p.most, plate: size, ...(number(p.smoothedMm) && { smoothedMm: p.smoothedMm }), ...(p.every === true && { every: true as const }), ...(p.gaps && { gaps: p.gaps }), ...(p.plug && { plug: p.plug }) };
+  return { at: p.at, part: p.part, items: p.items, straight: p.straight, smoothed: p.smoothed, most: p.most, plate: size, ...(number(p.smoothedMm) && { smoothedMm: p.smoothedMm }), ...(p.every === true && { every: true as const }), ...(p.byShape === true && { byShape: true as const }), ...(p.undoes === true && { undoes: true as const }), ...(p.gaps && { gaps: p.gaps }), ...(p.plug && { plug: p.plug }) };
 }
 /** The highest number among the ids of a list and of what its groups were made of (`p12`), so that new ones are new. */
 export const lastId = (items: readonly PlanItem[]): number => items.reduce((n, i) => Math.max(n, Number(/^p(\d+)$/.exec(i.id)?.[1] ?? 0), i.group ? lastId(i.group.was) : 0), 0);

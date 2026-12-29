@@ -5,7 +5,7 @@
  * What a cut has to hand over for it: docs/design/SPLIT_TOOLS.md, "Room behind the seams".
  */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { laid, liesOnJoint, roomsIn, volume, withRoom, type Engine, type KeptBox, type LaidWith, type SourcedMesh, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { firstLayerBack, laid, liesOnJoint, platesIn, roomsIn, volume, withRoom, type Engine, type KeptBox, type LaidWith, type SourcedMesh, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 /** Two hidden faces this near touch, mm: beside a plug, a peg or a taper that a cut has already, only what touches gets room. */
 export const TOUCHING_MM = 0.05;
@@ -20,11 +20,11 @@ export interface Seat {
   way: Vec3 | null;
   out: Vec3 | null;
   /** Missing: this joint gets no room. It was made before there was any, or it is pressed in. */
-  room?: { withinMm?: number; keep?: KeptBox[] };
+  room?: { withinMm?: number; keep?: KeptBox[]; /** The first layer of a part that is printed on a face of this joint is set back. */ plate?: true };
 }
 /** The joints of a cut. `cleanup`: the number its step is kept with; below `ROOM_CLEANUP` they stay as they were. */
 export function seatsOf(of: string, parts: readonly { key: string; goes: boolean; out?: Vec3 | null }[], cleanup: number, { way = null, ...room }: { way?: Vec3 | null; withinMm?: number; keep?: KeptBox[] } = {}): Seat[] {
-  return parts.filter((p) => p.goes).flatMap(({ key, out }) => parts.filter((p) => !p.goes).map((p): Seat => ({ of, goes: key, stays: p.key, way, out: way ?? out ?? null, ...(roomsIn(cleanup) && { room }) })));
+  return parts.filter((p) => p.goes).flatMap(({ key, out }) => parts.filter((p) => !p.goes).map((p): Seat => ({ of, goes: key, stays: p.key, way, out: way ?? out ?? null, ...(roomsIn(cleanup) && { room: { ...room, ...(platesIn(cleanup) && { plate: true as const }) } }) })));
 }
 const isOf = (key: string, from: string): boolean => key === from || key.startsWith(`${from}.`);
 /** A joint of two parts that are there now. `goes` and `stays` are places in the list of parts. */
@@ -42,9 +42,9 @@ export function wayBetween(pairs: readonly Pair[]): (i: number, k: number) => Ve
 }
 
 /** How many joints have room behind their seam, and how many stayed snug, by why: both parts lie on the joint, the wall is too thin (`partly`: in places only), no safe place was found, or it is larger than there is memory for. */
-export interface Rooms { made: number; lies: number; thin: number; partly: number; unsafe: number; large: number; /** What was taken for it in all, mm3. */ takenMm3: number }
-export const noRooms = (): Rooms => ({ made: 0, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0, takenMm3: 0 });
-export const addRooms = (a: Rooms, b: Rooms): Rooms => ({ made: a.made + b.made, lies: a.lies + b.lies, thin: a.thin + b.thin, partly: a.partly + b.partly, unsafe: a.unsafe + b.unsafe, large: a.large + b.large, takenMm3: a.takenMm3 + b.takenMm3 });
+export interface Rooms { made: number; lies: number; thin: number; partly: number; unsafe: number; large: number; /** What was taken for it in all, mm3. */ takenMm3: number; /** How many parts have their first layer set back. */ plate: number }
+export const noRooms = (): Rooms => ({ made: 0, lies: 0, thin: 0, partly: 0, unsafe: 0, large: 0, takenMm3: 0, plate: 0 });
+export const addRooms = (a: Rooms, b: Rooms): Rooms => ({ made: a.made + b.made, lies: a.lies + b.lies, thin: a.thin + b.thin, partly: a.partly + b.partly, unsafe: a.unsafe + b.unsafe, large: a.large + b.large, takenMm3: a.takenMm3 + b.takenMm3, plate: a.plate + b.plate });
 /** One line about the joints that stayed snug; nothing when all have room, or want none. */
 export function roomWords({ lies, thin, partly, unsafe, large }: Rooms): string {
   const some = (n: number, why: string): string[] => (n ? [`${n === 1 ? '1 joint stays' : `${n} joints stay`} snug all over: ${why}.`] : []);
@@ -64,8 +64,8 @@ export interface RoomPart {
   /** Pegs, pins and tapers that are part of it since it was cut. */
   solids?: TriMesh[];
 }
-/** One part that gives room, to which others, with what they were cut from. */
-export interface Gives { from: number; to: { part: number; way: Vec3 | null; before: string; withinMm?: number; keep?: KeptBox[] }[] }
+/** One part that gives room, to which others, with what they were cut from; `foot`: its first layer is set back, as it is printed on one of its joints, but for these pegs. */
+export interface Gives { from: number; foot?: KeptBox[]; to: { part: number; way: Vec3 | null; before: string; withinMm?: number; keep?: KeptBox[] }[] }
 /**
  * Which part gives the room at each joint. The one that stays, but never one that is printed on that very face: then the other one does. Where
  * both are, the joint stays as it was cut, and is counted.
@@ -76,10 +76,17 @@ export function whoGives(parts: readonly RoomPart[], pairs: readonly Pair[]): { 
   for (const { seat: { of, way, room }, goes, stays } of pairs) {
     if (!room) continue;
     const a = parts[goes]!, b = parts[stays]!, on = (p: RoomPart, o: RoomPart): boolean => liesOnJoint(p.plain, o.plain, p.down, room.withinMm, p.support);
+    // Also across the gap that a cut has of its own. On a support of our own a face has no first layer.
+    if (room.plate) for (const [i, p, o] of [[goes, a, b], [stays, b, a]] as const) {
+      if (p.support || p.held || !liesOnJoint(p.plain, o.plain, p.down)) continue;
+      const g = by.get(i) ?? { from: i, to: [] };
+      by.set(i, { ...g, foot: [...(g.foot ?? []), ...(room.keep ?? [])] });
+    }
     const turned = on(b, a);
     if (turned && on(a, b)) { lies++; continue; }
     const [from, to] = turned ? [goes, stays] : [stays, goes], g = by.get(from) ?? { from, to: [] };
-    g.to.push({ part: to, before: of, way: way && (turned ? (way.map((v) => -v) as Vec3) : way), ...room });
+    const { plate: _, ...ask } = room;
+    g.to.push({ part: to, before: of, way: way && (turned ? (way.map((v) => -v) as Vec3) : way), ...ask });
     by.set(from, g);
   }
   return { gives: [...by.values()], lies };
@@ -91,7 +98,7 @@ const lowest = ({ positions: p }: TriMesh, down: Vec3): number => { let low = -I
 /** More than this off its lowest place, mm, and a part would not lie as it did. */
 const SUNK_MM = 0.005;
 /** The part that gives, with its room; what it was where none could be had. `part` and `before` give the others as they were cut. */
-export function giveRoom(engine: Engine, own: RoomPart, to: Gives['to'], part: (i: number) => SourcedMesh, before: (key: string) => TriMesh | undefined): { mesh: SourcedMesh; rooms: Rooms } {
+export function giveRoom(engine: Engine, own: RoomPart, to: Gives['to'], part: (i: number) => SourcedMesh, before: (key: string) => TriMesh | undefined, foot?: Gives['foot']): { mesh: SourcedMesh; rooms: Rooms } {
   const rooms = noRooms(), lay = own.held?.lay, as = <M extends TriMesh>(m: M): M => (lay ? moved(m, lay) : m), down: Vec3 = lay ? [0, 0, -1] : own.down, plain = as(own.plain), solids = own.solids?.map(as);
   let mesh = own.held?.mesh ?? own.mesh;
   for (const { part: i, way, before: from, withinMm, keep } of to) {
@@ -110,6 +117,8 @@ export function giveRoom(engine: Engine, own: RoomPart, to: Gives['to'], part: (
     if ('thin' in r && r.thin) rooms.partly++;
     mesh = r.mesh;
   }
+  const back = foot && !own.held && firstLayerBack(engine, mesh, down, splitterDefaults.jointRoom.firstLayer, { plain, keep: foot });
+  if (back) { rooms.plate++; rooms.takenMm3 += back.takenMm3; mesh = back.mesh; }
   return { mesh, rooms };
 }
 /** Which side of a straight cut keeps its face: the upper one, as that is the face it most likely stands on while it prints; of an upright cut the smaller one. */

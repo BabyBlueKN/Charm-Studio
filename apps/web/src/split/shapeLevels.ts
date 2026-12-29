@@ -2,7 +2,7 @@
  * The plan of a figure by shape and colour (`shapePlan.ts`) as the list of Split it for me: with more or fewer parts, and with one part split further.
  * What a person changed is kept as it is. In the worker, but plain functions with what they need given, so that they are tested without it.
  */
-import { grooveDepths, neighboursOf, packChoice, shapeSplit, triangleArea, unpackChoice, type ManyColourSizes, type TriMesh } from '@charm-studio/mesh';
+import { grooveDepths, neighboursOf, ownersOf, packChoice, shapeSplit, triangleArea, unpackChoice, type ManyColourSizes, type TriMesh } from '@charm-studio/mesh';
 import { mixedOf, type EveryColourSizes, type MixedWhy } from './everyColour';
 import { LEAST_PARTS, addPiece, partsOf, rootsAt, skinOf, type ShapeFigure, type ShapePart, type ShapePlanSizes } from './shapePlan';
 
@@ -44,13 +44,24 @@ export interface Levels { at: number; least: number; most: number }
 /** An area of another colour that stays on a part of the list, or on the body (`on` -1), and why (`MixedWhy`). `pieces`: to take it off all the same. */
 export interface MixedArea { on: number; why: MixedWhy; rgb: Rgb; mm2: number; sizeMm: number; pieces: number[] }
 
-/** Which pieces something changed by hand has: most of their skin. */
-function piecesIn(plan: ShapePlan, object: string): number[] {
-  const known = plan.pieces.get(object);
-  if (known) return known;
-  const on = unpackChoice(plan.shown, object), of = plan.shownOf(), all = new Map<number, number>(), its = new Map<number, number>();
-  for (let t = 0; t < on.length; t++) if (of[t]! >= 0) { all.set(of[t]!, (all.get(of[t]!) ?? 0) + 1); if (on[t]) its.set(of[t]!, (its.get(of[t]!) ?? 0) + 1); }
-  return [...its].filter(([i, n]) => i !== plan.figure.body && n > all.get(i)! / 2).map(([i]) => i);
+/** Which row of the list each triangle is seen on, -1 for the body: the first that has it takes it, as in the cutting. */
+const rowsOf = (plan: ShapePlan, objects: readonly string[]): Int32Array => ownersOf(objects.map((o) => (o ? unpackChoice(plan.shown, o) : null)), plan.shown.indices.length / 3);
+/** How many triangles of each piece are seen on each row, and how many it has in all. */
+function shareOf(plan: ShapePlan, row: Int32Array, rows: number): { all: Map<number, number>; its: Map<number, number>[] } {
+  const of = plan.shownOf(), all = new Map<number, number>(), its = Array.from({ length: rows }, () => new Map<number, number>());
+  row.forEach((i, t) => { const p = of[t]!; if (p < 0) return; all.set(p, (all.get(p) ?? 0) + 1); if (i >= 0) its[i]!.set(p, (its[i]!.get(p) ?? 0) + 1); });
+  return { all, its };
+}
+/** Which pieces each row has. One changed by hand: those with most of their skin seen on it, so not the eyes that lie on a face that was divided. */
+function piecesIn(plan: ShapePlan, had: readonly Pick<HadPart, 'object'>[], row: () => Int32Array): number[][] {
+  let share: ReturnType<typeof shareOf> | null = null;
+  return had.map(({ object }, i) => {
+    if (!object) return [];
+    const known = plan.pieces.get(object);
+    if (known) return known;
+    share ??= shareOf(plan, row(), had.length);
+    return [...share.its[i]!].filter(([p, n]) => p !== plan.figure.body && n > share!.all.get(p)! / 2).map(([p]) => p);
+  });
 }
 function itemOf(plan: ShapePlan, part: ShapePart): ShapeItem {
   const key = `${part.pieces.join()} ${part.on.join()}`;
@@ -64,21 +75,50 @@ function itemOf(plan: ShapePlan, part: ShapePart): ShapeItem {
   return { name: part.name, kind: 'colour', chosen: true, why: 'natural', ...made, rgb: [...(plan.colours[part.colour] ?? [200, 200, 200])] as Rgb, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, ...(part.pieces.every((i) => plan.figure.pieces[i]!.area) && { area: true as const }) };
 }
 
-/** The list with `count` parts, the body among them, or as near to that as it goes. What was changed by hand stays, and counts. */
+/**
+ * The list with `count` parts, the body among them, or as near to that as it goes. What was changed by hand stays, and counts. Of each part all
+ * the skin that was seen on it stays seen on it, and what lay on it, as the eyes on a face, stays before it.
+ */
 export function planAt(plan: ShapePlan, count: number, had: readonly HadPart[] = []): { items: ShapeItem[]; levels: Levels } {
-  const { figure: f } = plan, held = new Map<number, number>(), kept = had.flatMap((h, i) => (h.object && (h.keep || !plan.pieces.has(h.object)) ? [i] : [])), off = kept.filter((i) => had[i]!.off).length;
-  for (const i of kept) for (const p of piecesIn(plan, had[i]!.object)) if (!held.has(p)) held.set(p, i);
+  let rows: Int32Array | undefined;
+  const row = (): Int32Array => (rows ??= rowsOf(plan, had.map((h) => h.object)));
+  const { figure: f } = plan, held = new Map<number, number>(), kept = had.flatMap((h, i) => (h.object && (h.keep || !plan.pieces.has(h.object)) ? [i] : [])), off = kept.filter((i) => had[i]!.off).length, its = kept.length ? piecesIn(plan, had, row) : [];
+  for (const i of kept) for (const p of its[i]!) if (!held.has(p)) held.set(p, i);
   // Pieces held by hand are out of the way: the number of a part of the list, after those of the pieces.
-  const M = f.pieces.length, at = (n: number): number[] => rootsAt(f, n).map((r, i) => (held.has(i) ? M + held.get(i)! : r));
-  const own = kept.filter((i) => ![...held.values()].includes(i)).length, size = (roots: readonly number[]): number => new Set(roots.filter((_, i) => f.pieces[i]!.mm2 > 0)).size + own - off;
+  // With fewer parts, what joins one that was drawn goes into it where its skin has room for it: the eyes into a face, but not the hair.
+  const M = f.pieces.length, under = new Map(kept.filter((i) => !plan.pieces.has(had[i]!.object)).map((i) => [i, new Set(piecesIn(plan, [had[i]!], () => rowsOf(plan, [had[i]!.object]))[0])]));
+  const at = (n: number): number[] => rootsAt(f, n).map((r, i) => { const h = held.get(i) ?? held.get(r); return h !== undefined && (held.has(i) || under.get(h)?.has(i)) ? M + h : r; });
+  const own = kept.filter((i) => ![...held.values()].includes(i)), size = (roots: readonly number[]): number => new Set(roots.filter((_, i) => f.pieces[i]!.mm2 > 0)).size + own.length - off;
   const sizes = Array.from({ length: f.most - LEAST_PARTS + 1 }, (_, i) => size(at(LEAST_PARTS + i))), least = sizes[0]!, most = sizes.at(-1)!, want = Math.max(least, Math.min(most, Math.round(count))), level = Math.max(0, sizes.findIndex((n) => n >= want)), roots = at(LEAST_PARTS + level);
   const list = partsOf(plan.mesh, f, roots, plan.colours, plan.many).slice(1), items = list.map((part): ShapeItem => {
-    const h = held.get(part.pieces[0]!), item = itemOf(plan, h === undefined || plan.pieces.has(had[h]!.object) ? part : { ...part, small: true });
+    const root = roots[part.pieces[0]!]!, h = root >= M ? root - M : undefined, item = itemOf(plan, h === undefined || plan.pieces.has(had[h]!.object) ? part : { ...part, small: true });
     return h === undefined ? item : { ...item, object: had[h]!.object, had: h };
   });
-  // Something drawn by hand that is most of no piece comes off first, so that it stays as it was drawn; so does what was changed.
-  const drawn = kept.filter((i) => !plan.pieces.has(had[i]!.object)), first = drawn.map((i): ShapeItem => items.find((q) => q.had === i) ?? { name: '', kind: 'colour', chosen: true, why: 'natural', object: had[i]!.object, rgb: [200, 200, 200], suggested: 'seat', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, had: i });
-  return { items: [...first, ...items.filter((q) => !first.includes(q))], levels: { at: sizes[level]!, least, most } };
+  // Something drawn by hand that is most of no piece stands before what came after it.
+  for (const i of own) {
+    const next = items.findIndex((q) => q.had !== undefined && q.had > i);
+    items.splice(next < 0 ? 0 : next, 0, { name: '', kind: 'colour', chosen: true, why: 'natural', object: had[i]!.object, rgb: [200, 200, 200], suggested: 'seat', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, had: i });
+  }
+  return { items: kept.length ? inTurn(plan, items, row()) : items, levels: { at: sizes[level]!, least, most } };
+}
+/**
+ * The parts in the order in which each keeps its skin: the first of the list that has a triangle takes it, and what is drawn by hand has skin
+ * under others, or lies on them. `row`: whose each triangle was before. Where two parts have skin of each other, the one with less of it waits.
+ */
+function inTurn(plan: ShapePlan, items: readonly ShapeItem[], row: Int32Array): ShapeItem[] {
+  const n = items.length, masks = items.map((i) => unpackChoice(plan.shown, i.object)), stays = new Map(items.flatMap((i, k) => (i.had === undefined ? [] : [[i.had, k] as const]))), takes = new Float64Array(n * n);
+  row.forEach((r, t) => {
+    // Its row as it was, or the first of the new ones that has it.
+    let whose = stays.get(r) ?? -1;
+    if (whose < 0) whose = items.findIndex((i, k) => i.had === undefined && masks[k]![t]);
+    if (whose >= 0) for (let k = 0; k < n; k++) if (k !== whose && masks[k]![t]) takes[k * n + whose]!++;
+  });
+  const left = items.map((_, k) => k), out: ShapeItem[] = [];
+  while (left.length) {
+    const costs = left.map((k) => left.reduce((s, o) => s + takes[k * n + o]!, 0)), first = costs.indexOf(Math.min(...costs));
+    out.push(items[left.splice(first, 1)[0]!]!);
+  }
+  return out;
 }
 
 /** With every colour its own part: what more than one colour is left on, by the list as it is now, ticked and changed by hand as it may be. */
@@ -86,8 +126,7 @@ export function mixedIn(plan: ShapePlan, had: readonly Pick<HadPart, 'object' | 
   const { figure: f, shown } = plan, of = plan.shownOf(), n = of.length;
   if (!f.every) return [];
   // The first of the list that has a triangle takes it, as in the cutting; what is left is the body.
-  const whose = new Int32Array(n).fill(-1), has = new Map<number, Map<number, number>>();
-  had.forEach((h, i) => { if (h.object && !h.off) unpackChoice(shown, h.object).forEach((v, t) => { if (v && whose[t]! < 0) whose[t] = i; }); });
+  const whose = rowsOf(plan, had.map((h) => (h.off ? '' : h.object))), has = new Map<number, Map<number, number>>();
   for (let t = 0; t < n; t++) {
     if (of[t]! < 0) continue;
     const m = has.get(whose[t]!) ?? new Map<number, number>();
@@ -96,16 +135,28 @@ export function mixedIn(plan: ShapePlan, had: readonly Pick<HadPart, 'object' | 
   return [...has].sort((a, b) => a[0] - b[0]).flatMap(([on, m]) => mixedOf(f, m, plan.sizes.every.speckMm2).map(({ colour, ...a }): MixedArea => ({ on, ...a, rgb: [...(plan.colours[colour] ?? [200, 200, 200])] as Rgb })));
 }
 
-/** Some pieces as a part of the list by themselves, whatever they are too small for (`MixedArea`). */
-export function planTake(plan: ShapePlan, pieces: readonly number[]): ShapeItem {
-  const M = plan.figure.pieces.length, roots = plan.figure.pieces.map((_, i) => (pieces.includes(i) ? M + 1 : M)), part = partsOf(plan.mesh, plan.figure, roots, plan.colours, plan.many).find((q) => roots[q.pieces[0]!] === M + 1)!;
-  return itemOf(plan, { ...part, on: [] });
+/**
+ * Some pieces as a part of the list by themselves, whatever they are too small for (`MixedArea`), as far as they are seen on part `on` (-1: the
+ * body): what a line or a brush gave to another part stays there. Null when nothing of them is.
+ */
+export function planTake(plan: ShapePlan, pieces: readonly number[], had: readonly Pick<HadPart, 'object' | 'off'>[], on: number): ShapeItem | null {
+  const of = plan.shownOf(), row = rowsOf(plan, had.map((h) => (h.off ? '' : h.object))), mine = Uint8Array.from(of, (p, t) => Number(row[t] === on && pieces.includes(p)));
+  if (!mine.includes(1)) return null;
+  const M = plan.figure.pieces.length, roots = plan.figure.pieces.map((_, i) => (pieces.includes(i) ? M + 1 : M)), part = partsOf(plan.mesh, plan.figure, roots, plan.colours, plan.many).find((q) => roots[q.pieces[0]!] === M + 1)!, item = itemOf(plan, { ...part, on: [] });
+  return of.every((p, t) => mine[t] === 1 || !pieces.includes(p)) ? item : { ...item, object: packChoice(plan.shown, mine) };
 }
 
-/** Parts made one by hand: it is known by the pieces it is made of, so that it keeps its place among the others with more or fewer parts. */
-export function knowGroup(plan: ShapePlan, object: string, members: readonly string[]): void {
-  const pieces = [...new Set(members.flatMap((m) => piecesIn(plan, m)))];
-  if (pieces.length) plan.pieces.set(object, pieces);
+/**
+ * Parts that are made of whole pieces are known by those: one made of others by hand, or all of a plan that was kept with its model and is opened
+ * again. So they are divided further between their pieces, and keep their place with more or fewer parts. What was drawn by hand is left as it is.
+ */
+export function knowRows(plan: ShapePlan, objects: readonly string[]): void {
+  if (objects.every((o) => !o || plan.pieces.has(o))) return;
+  const { all, its } = shareOf(plan, rowsOf(plan, objects), objects.length);
+  objects.forEach((o, i) => {
+    const mine = [...its[i]!];
+    if (o && !plan.pieces.has(o) && mine.length && mine.every(([p, n]) => p !== plan.figure.body && n === all.get(p))) plan.pieces.set(o, mine.map(([p]) => p));
+  });
 }
 
 /** The two sides of a part made of several pieces, by the last of the steps that joined it. */
@@ -132,7 +183,7 @@ export function planFurther(plan: ShapePlan, had: readonly HadPart[], index: num
     return [1, 0].map((k): ShapeItem => { const side = Uint8Array.from(r.of, (v) => (v === k ? 1 : 0)); return { name: '', kind: 'colour', chosen: true, why: 'natural', object: packChoice(shown, side), rgb: [200, 200, 200], suggested: 'seat', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 }; });
   }
   const taken = new Map<number, number>();
-  had.forEach((h, i) => { if (h.object) for (const p of piecesIn(plan, h.object)) if (!taken.has(p)) taken.set(p, i); });
+  piecesIn(plan, had, () => rowsOf(plan, had.map((h) => h.object))).forEach((its, i) => { for (const p of its) if (!taken.has(p)) taken.set(p, i); });
   const pieces = known ?? f.pieces.flatMap((q, i) => (q.mm2 > 0 && !taken.has(i) ? [i] : []));
   let sides = parted(f, pieces);
   if (!sides) {

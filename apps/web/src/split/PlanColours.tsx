@@ -45,6 +45,8 @@ export function PlanColours({ plan, blocked }: { plan: PlanState; blocked: boole
     const soon = setTimeout(() => void askModel((a) => a.planMixed(part, items.map((i) => ({ object: i.object, off: !i.on })))).then((list) => { if (here) setFound({ of: items, list }); }, () => { if (here) setFound(null); }), 150);
     return () => { here = false; clearTimeout(soon); };
   }, [part, items, levels]);
+  // Opened again: that is worked out only when it is asked for (`PlanParts`).
+  if (!levels && plan.reopened) return <p className="hint" data-testid="plan-colours-later">Choose More ways to split to see which parts keep a second colour.</p>;
   if (!levels) return <p className="hint" role="status" data-testid="plan-colours-none">This model could not be taken apart by every colour, so these are its usual parts. <HelpMark name="What can I do instead?">Use Split by colour, or add parts with Draw round it.</HelpMark></p>;
   if (!found) return <p className="hint" role="status">Looking for parts with more than one colour…</p>;
   // What was found belongs to the list it was asked for: until the new one is there, nothing can be taken off by the old one.
@@ -68,7 +70,7 @@ export function PlanColours({ plan, blocked }: { plan: PlanState; blocked: boole
               <span className="plan-mixed-area" key={`${m.why} ${m.rgb.join()}`}>
                 <span className="swatch" style={{ background: `rgb(${m.rgb.join()})` }} aria-hidden />
                 <small>{word[0]!.toUpperCase() + word.slice(1)}. {whyMixed(m)}.</small>
-                {off && <button type="button" className="icon-btn" disabled={blocked || !now} title="Take it off anyway" aria-label={`Take ${word} off ${nameOf(on)} anyway`} data-testid="plan-mixed-take" onClick={() => void takeMixed(on, m.pieces, `${nameOf(on).replace('The body', 'Body')}, ${word}`)}><Scissors aria-hidden /></button>}
+                {off && <button type="button" className="icon-btn" disabled={blocked || !now || !!found.of[on]?.locked} title="Take it off anyway" aria-label={`Take ${word} off ${nameOf(on)} anyway`} data-testid="plan-mixed-take" onClick={() => void takeMixed(on, m.pieces, `${nameOf(on).replace('The body', 'Body')}, ${word}`)}><Scissors aria-hidden /></button>}
               </span>
             ); })}
           </li>

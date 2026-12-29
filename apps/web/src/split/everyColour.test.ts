@@ -75,9 +75,19 @@ describe('every colour its own part', () => {
     });
   });
   it('takes what stayed off all the same when asked, and then no longer lists it', () => {
-    const on = holder('dot', items), [area] = greenOn(mixedIn(plan, list(items)), on), took = planTake(plan, area!.pieces), at = on < 0 ? items.length : on, next = [...items.slice(0, at), took, ...items.slice(at)];
+    const on = holder('dot', items), [area] = greenOn(mixedIn(plan, list(items)), on), took = planTake(plan, area!.pieces, list(items), on)!, at = on < 0 ? items.length : on, next = [...items.slice(0, at), took, ...items.slice(at)];
     expect(holder('dot', next)).toBe(at);
     expect(greenOn(mixedIn(plan, list(next)), on < 0 ? -1 : on + 1)).toHaveLength(0);
+  });
+  it('takes only what is seen on the part it was asked for, and nothing of its neighbour', () => {
+    // A line through the patch: one half of it is on a part of its own by now, which may be locked.
+    const k = holder('patch', items), patch = unpackChoice(doll.mesh, items[k]!.object), pieces = [...new Set(painted.get('patch')!.map((t) => plan.figure.of[t]!))], x = painted.get('patch')!.reduce((s, t) => s + mid(doll, t)[0], 0) / painted.get('patch')!.length;
+    const half = packChoice(doll.mesh, Uint8Array.from(patch, (v, t) => Number(v && mid(doll, t)[0] < x))), had = [{ object: half, off: false }, ...list(items)], took = planTake(plan, pieces, had, k + 1)!;
+    const got = unpackChoice(doll.mesh, took.object), his = unpackChoice(doll.mesh, half);
+    expect(skin(got)).toBeGreaterThan(10);
+    expect(got.some((v, t) => v && his[t])).toBe(false);
+    // Nothing of it is on the body.
+    expect(planTake(plan, pieces, had, -1)).toBeNull();
   });
   it('lists the colour of a part that is not ticked on the part it goes back to', () => {
     const k = holder('patch', items), mixed = mixedIn(plan, list(items, [k])), green = mixed.filter((m) => m.on !== k && greenOn([m], m.on).length && m.mm2 > 50);
