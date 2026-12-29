@@ -1084,7 +1084,10 @@ const api = {
   handParts(keys: string[]): [string, Mesh][] {
     return keys.map((key) => [key, part(key)]);
   },
-  keepHand(made: [string, Mesh][]): void {
+  /** What this cut gave before, with its parts put back: `keptResults.ts` knows; else null. */
+  async handKnown(_what: string, _asked: unknown[]): Promise<unknown> { return null; },
+  /** The parts that a cut by hand gave. `what`, `asked`, `answer`: the cut, for what is kept of it (`keptResults.ts`). */
+  keepHand(made: [string, Mesh][], _what: string, _asked: unknown[], _answer: unknown): void {
     loadTried(null);
     dropCutter();
     for (const [key, mesh] of made) parts.set(key, mesh);

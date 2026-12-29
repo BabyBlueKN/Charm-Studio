@@ -1,4 +1,4 @@
-import { HandStopped, RefusedCut, type HandRequest, handStage, runHand, stopHandCut, type CutDesk as Desk } from './handCut';
+import { HandBroke, HandStopped, RefusedCut, type HandRequest, handStage, runHand, stopHandCut, type CutDesk as Desk } from './handCut';
 /**
  * The model open in the 3D Splitter: the file as it came, how it was sized, and the cuts made in it, as a list of steps. The parts
  * are what those steps give, so a model is kept as its file and its steps, and opening it again makes the cuts again.
@@ -1486,7 +1486,7 @@ export async function cutWith(cut: CutStep, of: number, hold: ((piece: string, b
     set({ selected: (piece ?? body).key });
     return { piece: (piece ?? body).key, body: body.key };
   } catch (e) {
-    if (e instanceof RefusedCut || e instanceof HandStopped) {
+    if (e instanceof RefusedCut || e instanceof HandStopped || e instanceof HandBroke) {
       if (me === session) set({ busy: null, problem: s.problem });
       throw e;
     }
@@ -2237,14 +2237,13 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   if (!old) throw new Error('This part is no longer there.');
   const cutAsk = <T extends { parts: { key: string }[] | null }>(job: (a: Desk['api']) => Promise<T>): Promise<T> => {
     if (!desk?.api.handInput || !isCutting() || get().splitting || cuttingPlan() || remaking === me || 'divide' in step) return ask(job);
-    return runHand(desk, newDesk('hand-cut'), step.part, 'Preparing the cut', (api, say) => {
+    return runHand(desk, () => newDesk('hand-cut'), step.part, 'Preparing the cut', (api, say) => {
       onStage = (stage, attempt) => say(handStage(stage, attempt));
       say('object' in step ? 'Working out where to cut' : 'plane' in step ? 'Cutting through the part' : 'Cutting along the line');
       return job(api);
     }, request).catch((e: unknown) => {
-      // A trap in the disposable engine cannot damage the open model.
-      if (fatal(e)) throw new Lost(words(e));
-      throw e;
+      // A trap in the cutter of this cut cannot damage the open model. No other way is tried then: it would take as long and end the same.
+      throw e instanceof Error && !(e instanceof Lost) && !TOO_LARGE.test(e.message) && stops(e) ? new HandBroke() : e;
     });
   };
   const depth = step.part.split('.').length - 1, whole = Math.hypot(...old.max.map((v, k) => v - old.min[k]!));

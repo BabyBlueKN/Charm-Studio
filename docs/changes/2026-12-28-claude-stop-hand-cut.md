@@ -4,6 +4,8 @@
 
 A cut along a whole edge now says that it can take ten minutes or more (it said one to three: a head of hair took 11.6 minutes in the browser on a busy computer). Press Stop beside the working note or press Escape to keep the model, marks and undo history as they were. The note shows the current step and elapsed time. You can adjust the marks and cut again.
 
+A cut made this way is kept in the browser like any other, so a design opens again without making it once more. If the cutter runs out of memory, the page says so, the model stays open and no other way is tried. Divide cannot be stopped yet.
+
 ## Test results
 
 ### Stopping a hand cut and trying again
