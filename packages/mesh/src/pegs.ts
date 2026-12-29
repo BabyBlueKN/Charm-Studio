@@ -447,7 +447,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!stands && !comes) return { ...joint, why: 'around' };
       // Small parts are glued on flat: a peg under one lifts it off the plate, and there is hardly room for one that holds.
       // What a person chooses, for this joint or for all, is made all the same (owner, 2026-12-27); the app says that it often prints badly.
-      if (layout >= SIZED_FROM && !over && !options.kind && !options.shape && size?.flat) {
+      if (layout >= SIZED_FROM && !over && (options.kind ?? 'peg') === 'peg' && !options.shape && size?.flat) {
         unite(tied, a, b);
         return { ...joint, why: 'small', ...(main.flat > SNUG_FLAT && { prints: 'flat' as const }) };
       }
