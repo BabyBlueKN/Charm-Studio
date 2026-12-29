@@ -55,9 +55,10 @@ export interface OutSizes {
   mostFarMm2: number;
   /**
    * A pocket, such as the inside of a wide open mouth, which lies behind its own rim: most of its skin may face the walls and stay on the body
-   * behind the lips, where it is not seen from in front. At least this share of its opening has to come out with it. Missing: as any other thing.
+   * behind the lips, where it is not seen from in front. At least this share of its opening has to come out with it. `ownInWay`:
+   * what stands in front of some of it stays on the body though it was chosen itself, such as a lip with a hollow behind it. Missing: as any other thing.
    */
-  pocket?: { openShare: number };
+  pocket?: { openShare: number; ownInWay?: boolean };
 }
 export interface FreeWay {
   /** The way out. */
@@ -187,7 +188,7 @@ function seenAlong(mesh: TriMesh, chosen: Uint8Array, sizes: OutSizes, straightO
   // up to as far as the thing is long along that way and a little more: once it has come that far it is out. The ray starts just off the skin.
   const inFront = (from: Vec3, off: Vec3, way: Vec3, far: number): number => {
     let most = 0;
-    tree.ray([from[0] + 1e-3 * off[0], from[1] + 1e-3 * off[1], from[2] + 1e-3 * off[2]], way, (o, s) => { if (s > 1e-4 && s <= far && s > most && !chosen[some[o]!]) most = s; }, far);
+    tree.ray([from[0] + 1e-3 * off[0], from[1] + 1e-3 * off[1], from[2] + 1e-3 * off[2]], way, (o, s) => { if (s > 1e-4 && s <= far && s > most && (sizes.pocket?.ownInWay || !chosen[some[o]!])) most = s; }, far);
     return most;
   };
   const lengthAlong = (way: Vec3): [number, number] => {
@@ -230,14 +231,22 @@ function seenAlong(mesh: TriMesh, chosen: Uint8Array, sizes: OutSizes, straightO
     const c = q.map((r): [number, number] => [dot(r, a), dot(r, b)]), twice = (c[1]![0] - c[0]![0]) * (c[2]![1] - c[0]![1]) - (c[2]![0] - c[0]![0]) * (c[1]![1] - c[0]![1]);
     return Math.abs(twice) < 1e-9 ? null : twice > 0 ? c : c.reverse();
   };
+  const ownFirst = (c: number, d: number): boolean => {
+    let near = Infinity, own = false;
+    const high = to + sizes.beyondMm;
+    tree.ray([c * a[0] + d * b[0] + high * way[0], c * a[1] + d * b[1] + high * way[1], c * a[2] + d * b[2] + high * way[2]], [-way[0], -way[1], -way[2]], (o, s) => { if (s < near) { near = s; own = !!chosen[some[o]!]; } }, high - from + 1);
+    return own;
+  };
   const whole: [number, number][][] = [], under: [number, number][][] = [], beside: [number, number][][] = [], looks: { i: number; at: [number, number] }[] = [];
   which.forEach((t, i) => {
     const q = [corner(t, 0), corner(t, 1), corner(t, 2)] as const, most = Math.max(...q.map((c, k) => Math.hypot(c[0] - q[(k + 1) % 3]![0], c[1] - q[(k + 1) % 3]![1], c[2] - q[(k + 1) % 3]![2])));
     const along = Math.max(1, Math.min(MOST_ALONG, Math.ceil(most / sizes.spaceMm))), places: Vec3[] = [], off: number[] = [], index = (j: number, k: number): number => (j * (2 * along + 3 - j)) / 2 + k;
     // A place is looked from a little inside its triangle, so that the skin beside a corner is not taken for something in front of it.
     const look = (place: Vec3): number => {
-      looks.push({ i, at: [dot(place, a), dot(place, b)] });
-      return inFront([place[0] + INSIDE * (at[i]![0] - place[0]), place[1] + INSIDE * (at[i]![1] - place[1]), place[2] + INSIDE * (at[i]![2] - place[2])], up[i]!, way, far);
+      const c = dot(place, a), d = dot(place, b);
+      looks.push({ i, at: [c, d] });
+      // A wall of a pocket that lies behind another one takes nothing from the opening: there that other one is seen, and comes out.
+      return sizes.pocket && !sizes.pocket.ownInWay && ownFirst(c, d) ? 0 : inFront([place[0] + INSIDE * (at[i]![0] - place[0]), place[1] + INSIDE * (at[i]![1] - place[1]), place[2] + INSIDE * (at[i]![2] - place[2])], up[i]!, way, far);
     };
     for (let j = 0; j <= along; j++) for (let k = 0; k <= along - j; k++) {
       const f = j / along, g = k / along, h = 1 - f - g, place: Vec3 = [f * q[0][0] + g * q[1][0] + h * q[2][0], f * q[0][1] + g * q[1][1] + h * q[2][1], f * q[0][2] + g * q[1][2] + h * q[2][2]];
@@ -356,8 +365,9 @@ export function cutInlayAlong(engine: Engine, mesh: TriMesh, chosen: Uint8Array,
 
 /** Cuts along one way and outline, and looks the two parts over. */
 function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes, found: FreeWay): InlayCut & { leftMm2: number; tiltDeg: number } {
-  // As much of it may stay on the body as lies outside its outline, and no more than that by what any inlay may leave.
-  const cut = cutInlay(engine, mesh, chosen, { ...sizes, mostHigh: ways.mostHigh, mostLeft: found.leftMm2 / found.areaMm2 + sizes.mostAstray }, null, found), w = found.way;
+  // As much of it may stay on the body as lies outside its outline, and no more than that by what any inlay may leave. Of a pocket any wall may stay
+  // that lies behind another: what has to come out is what is seen in its opening, which is looked at below.
+  const cut = cutInlay(engine, mesh, chosen, { ...sizes, mostHigh: ways.mostHigh, mostLeft: ways.pocket ? 1 : found.leftMm2 / found.areaMm2 + sizes.mostAstray }, null, found), w = found.way;
   if (cut.parts.length !== 2) throw new MeshError('cut-failed', 'Cut along the way it comes out, a piece of the body would come loose.');
   const part = cut.parts.find((q) => q.chosen)!.mesh, body = cut.parts.find((q) => !q.chosen)!.mesh;
   // Skin that was not chosen comes with it along its rim only, where its outline was made smooth. Anywhere else, its hole came out through the body.
@@ -365,6 +375,15 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
   for (let t = 0; t < chosen.length; t++) if (chosen[t]) {
     mine.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
     own.add(mesh.source ? mesh.source[t]! : t);
+  }
+  if (ways.pocket) {
+    // The skin of it that came along, seen along the way out, against the opening: the sum of the ways it faces, as in `seenAlong`.
+    const facing = (q: TriMesh, its: (t: number) => boolean): Vec3 => {
+      const sum: Vec3 = [0, 0, 0], at = (t: number, k: number): Vec3 => { const i = 3 * q.indices[3 * t + k]!; return [q.positions[i]!, q.positions[i + 1]!, q.positions[i + 2]!]; };
+      for (let t = 0; t < q.indices.length / 3; t++) if (its(t)) { const a = at(t, 0), b = at(t, 1), c = at(t, 2); cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]).forEach((v, k) => { sum[k]! += v / 2; }); }
+      return sum;
+    };
+    if (dot(facing(part, (t) => part.source[t]! >= 0 && own.has(part.source[t]!)), w) < ways.pocket.openShare * Math.hypot(...facing(mesh, (t) => chosen[t] === 1))) throw new MeshError('cut-failed', 'Cut along the way it comes out, too much of what is seen of it would stay on the body.');
   }
   const tree = new TriTree(p, Uint32Array.from(mine));
   let far = 0;

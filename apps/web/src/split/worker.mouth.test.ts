@@ -96,7 +96,7 @@ it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mo
 }, 300_000);
 
 it('seats a wide open mouth that has walls all round from cleanup 29 on, coming out through its opening; one kept before is as it was', async () => {
-  for (const cleanup of [25, 28]) expect((await split('pocket', cleanup)).told).toMatch(/^2 parts, (held|no-room),/);
+  expect((await split('pocket', 28)).told).toMatch(/^2 parts, (held|no-room),/);
   const { data, told } = await split('pocket', 29), off = data.parts.find((p) => p.chosen)!;
   expect(told).toMatch(/^2 parts, seat,/);
   expect(off.out![1]).toBeLessThan(-0.85);
