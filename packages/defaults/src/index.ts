@@ -663,8 +663,6 @@ export const splitterDefaults = {
     shadows: { mostMm: 1.5, ring: 0.8, hueDeg: 20, darker: 12, strong: 30, aroundMm2: 300, inFold: 0.05, deepMm: 0.02, edge: 4, edgeMm: 0.8, eyeMm: 5, inMm2: 200 },
     /** No line is moved across a bit with a shade this far (of 441) from its filament colour and wider than a soft edge (2026-12-29: the brown brow of a figure with yellow hair was lost). */
     ownShade: { off: 120, wideMm: 0.7 },
-    /** A faint stain up to 6 mm2 in one colour goes, rather than coming out strong. */
-    faint: { mostMm2: 6, share: 0.25 },
     /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
     sameShade: 0.6 },
   /**

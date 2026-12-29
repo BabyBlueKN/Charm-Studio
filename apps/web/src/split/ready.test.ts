@@ -101,7 +101,7 @@ describe('the version of the step', () => {
     expect(read(old)!.cuts).toEqual([old]);
   });
   it('colours fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
-    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
+    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, shadows: _w, ownShade: _o, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
     expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colours brought into the groove beside them in 4 places');
@@ -110,6 +110,10 @@ describe('the version of the step', () => {
     // From the days before the share of one shade was kept, and one whose lines stayed as they were.
     const { sameShade: _b, ...grooved } = readySizes().colourLines, between = step({ colours: { ...colours, lines: 0, unlaid: true } }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: grooved } });
     expect(read(between)!.cuts).toEqual([between]);
+    // From the days before shadow in folds was painted over: made again without it.
+    const { shadows: _s1, ownShade: _o1, grooves: now1, ...unshaded } = readySizes().colourLines, { wholeMm2: _w1, ...plain } = now1!, shaded = step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...unshaded, grooves: plain } } });
+    expect(read(shaded)!.cuts).toEqual([shaded]);
+    expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, shadows: { ...readySizes().colourLines.shadows!, ring: -1 } } } }))).toBeNull();
     expect(read(step({ colours: { ...colours, unlaid: 1 as never } }, { jobs: ['colours'] }))).toBeNull();
   });
   it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {

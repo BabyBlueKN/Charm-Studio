@@ -62,8 +62,6 @@ export interface ColourLineSizes extends EvenSeamSizes {
   grooves?: GrooveLineSizes;
   /** Shadow painted into the folds of one colour takes that colour (foldShadow.ts), once the grooves are looked for. Missing in a step from before 2026-12-29: it stays, as a stripe. */
   shadows?: ShadowSizes;
-  /** A patch up to `mostMm2` that lies in one colour and is itself at least `share` of the way to it is a faint stain, and takes that colour: a pale yellow breath on a white collar came out as a strong yellow spot. Missing in a step from before 2026-12-29. */
-  faint?: { mostMm2: number; share: number };
   /** A bit wider than `wideMm`, so no soft edge, of one shade that is further than `off` (red, green, blue, of 441) from its filament colour is a thing of its own: no line is moved across it. A brown brow that touches yellow hair counted as that, and was cut off along the hair. Missing in a step from before 2026-12-29: it is not looked at. */
   ownShade?: { off: number; wideMm: number };
   /** A patch has one shade when at least this share of it is nearly alike. */
@@ -219,12 +217,9 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
     const grooves = groovesOf(opened, sizes.grooves), deep = depthsOn(mesh, grooves.deep), { leastMm } = sizes.grooves, held = stays?.(mesh);
     if (sizes.shadows) {
       const face = faceIn(mesh, paint, shades.rgb, near, sizes.shadows.eyeMm, sizes.shadows.inMm2);
-      if (sizes.faint) for (const g of faintIn(mesh, paint, near, own, shades.rgb, sizes.faint, sizes.offLine)) if (!g.some((t) => face[t] || held?.[t])) { shadows.push(g[g.length >> 1]!); dull ??= new Uint8Array(paint.length); const to = ringOf(mesh, paint, near, g).to; for (const t of g) { paint[t] = to; dull[t] = 1; } }
       const found = streaksIn(mesh, paint, near, own, deep, shades.rgb, NONE, sizes.shadows).filter((s) => isShadow(s, sizes.shadows!) && !s.triangles.some((t) => face[t] || held?.[t]));
       shadows.push(...found.map((s) => s.triangles[s.triangles.length >> 1]!));
-      const was = dull;
       if (found.length) dull = withoutShadows(mesh, found, paint, near, own, shades.rgb, sizes.shadows, NONE);
-      if (was) was.forEach((v, t) => { if (v) dull![t] = 1; });
     }
     const free = farFromDark(mesh, paint, near, shades.rgb, sizes.grooves);
     held?.forEach((v, t) => { if (v) free[t] = 0; });
@@ -578,25 +573,6 @@ function loses(from: Local, was: Uint8Array, to: Local, now: Uint8Array, pair: r
   const sum = (c: number, l: number[]): number => l.reduce((s, v, i) => s + (kindOf[i] === c ? v : 0), 0), kindOf: number[] = [];
   patch.forEach((i, t) => { if (i >= 0) kindOf[i] = was[t]!; });
   return pair.some((c, i) => { const mine = sum(c, all), o = pair[1 - i]!, got = sum(o, all) - sum(o, left); return mine > CRUMB_MM2 && got > most * mine; });
-}
-/** The colour round most of a patch, and its share of the edge. */
-function ringOf(mesh: Local, paint: Uint8Array, near: Int32Array, list: readonly number[]): { to: number; share: number } {
-  const by = new Map<number, number>();
-  let all = 0;
-  for (const t of list) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!, c = o < 0 ? NONE : paint[o]!; if (c === paint[t]) continue; const l = sideOf(mesh, t, k); all += l; by.set(c, (by.get(c) ?? 0) + l); }
-  const [to, most] = [...by].reduce((m, q) => (q[1] > m[1] ? q : m), [NONE, 0]);
-  return { to, share: most / (all || 1) };
-}
-/** Small patches that are no more than a breath of their filament colour on the one round them. */
-function faintIn(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint8Array, colours: readonly Vec3[], { mostMm2, share }: { mostMm2: number; share: number }, offLine: number): number[][] {
-  return groupsOf(paint, near, (c) => c !== NONE).filter((g) => {
-    const area = g.map((t) => triangleArea(mesh.positions, mesh.indices, t));
-    if (area.reduce((q, v) => q + v, 0) > mostMm2) return false;
-    const { to, share: round } = ringOf(mesh, paint, near, g);
-    if (to === NONE || round < 0.9) return false;
-    const { s, aside } = along(usualOf(g, area, (t) => own.subarray(3 * t, 3 * t + 3)), colours[paint[g[0]!]!]!, colours[to]!);
-    return s >= share && aside <= offLine;
-  });
 }
 /** The bits of a surface with a shade of their own, far from that of the filament colour they count as. */
 function ownShades(mesh: Local, paint: Uint8Array, near: Int32Array, own: Uint8Array, colours: readonly Vec3[], { off, wideMm }: { off: number; wideMm: number }, { dotMm2, shadeMost, sameShade = SAME_SHADE }: ColourLineSizes): number[][] {

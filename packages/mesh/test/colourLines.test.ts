@@ -211,13 +211,6 @@ describe('what is right stays right (CX-85)', () => {
     expect(mm2(lines(button.mesh, button.rgb)!.mesh, button.rgb, RED)).toBeGreaterThan(1.25 * mm2(button.mesh, button.rgb, RED));
   });
 
-  it('a faint stain goes and does not come out strong, a spot of full colour stays', () => {
-    const PALE: Rgb = [246, 222, 170], spot = (is: Rgb) => sheet((c) => (c[2] < 5 ? BLUE : c[0] < 6 ? YELLOW : Math.hypot(c[0] - 14, c[1] - 12) < 1 ? is : WHITE), () => 0), right = (mesh: Local, rgb: Uint8Array): number => mesh.source.reduce((sum, _, t) => sum + (shown(mesh, rgb, t) !== WHITE.join() && middle(mesh, t)[0] > 10 && middle(mesh, t)[2] > 5.5 ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0);
-    const pale = spot(PALE), full = spot(YELLOW);
-    expect(right(pale.mesh, pale.rgb)).toBeGreaterThan(2);
-    expect(right(lines(pale.mesh, pale.rgb)!.mesh, pale.rgb)).toBe(0);
-    expect(right(lines(full.mesh, full.rgb)!.mesh, full.rgb)).toBeGreaterThan(2);
-  });
 });
 
 describe('lines brought into the groove beside them (CX-80)', () => {
