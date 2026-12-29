@@ -52,7 +52,7 @@ export function BeforePrintSection() {
               );
             })}
           </ol>
-        ) : <p className="hint" data-testid="before-print-none">{lookedFor(nozzleMm, hasMagnets(s.joined?.magnets))}</p>)}
+        ) : <p className="hint" data-testid="before-print-none">{lookedFor(nozzleMm, hasMagnets(s.joined?.magnets), tried.colors)}</p>)}
         {tried && <p className="hint" data-testid="before-print-estimate">{ESTIMATE}</p>}
       </div>
     </Section>

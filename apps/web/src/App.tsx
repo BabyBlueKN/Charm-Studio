@@ -9,7 +9,7 @@ import { startSharing } from './state/sharedDesigns';
 import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
-import { SplitStart } from './ui/SplitStart';
+import { EditorStart, SplitStart } from './ui/EditorStart';
 import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
@@ -17,6 +17,7 @@ import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { PrintTab } from './print/PrintTab';
 import { InventoryTab } from './inventory/InventoryTab';
+import { TileRail } from './ui/TileRail';
 import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
@@ -55,6 +56,8 @@ import { LessonCard } from './lessons/LessonCard';
 import { Phone, ToPhone, usePhone } from './phone/Phone';
 import './state/printPhotos';
 
+/** How wide the tiles are (`tiles.css`). */
+const TILES_PX = 76;
 // Button-based radio groups need the same arrow keys as native radio inputs.
 // Handle these before a dialog or a modelling shortcut can consume the key.
 function radioKeys(e: React.KeyboardEvent) {
@@ -100,6 +103,7 @@ export function App() {
   const model = useModel(modelInView) && splitter;
   const splitStart = useSplitStart() && !model;
   const start = (welcome && cookie) || splitStart || model;
+  const tiles = editor || splitter || sketch;
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
   const toolNames = useRibbon((s) => s.names), tools3d = editor || sketch, railWidth = !tools3d ? 56 : toolNames ? 160 : 52;
@@ -142,22 +146,23 @@ export function App() {
           startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
         }
       }}
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${flowOpen ? '' : ' flow-closed'}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
       {!beside && <DocTabs />}
       {flowOpen && <FlowBar />}
+      {tiles && <TileRail inert={page} />}
       <div className="behind-page" inert={page || start || sketch || handles || beside}>
       {tools3d ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
         <aside className={`sidebar sidebar-left${carried ? ' aside' : ''}`}>
           <Library />
-          <Divider pref="leftWidth" className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth })} />
+          <Divider pref="leftWidth" className="edge-right" label="Resize the Add panel" testId="left-divider" onDrag={(x) => setPrefs({ leftWidth: x - railWidth - (tiles ? TILES_PX : 0) })} />
         </aside>
       )}
       <main className="center">
-        <Workspace>{welcome && editor && <Welcome />}</Workspace>
+        <Workspace>{welcome && editor && <EditorStart />}</Workspace>
       </main>
       {!model && !beside && <CookiePanel />}
       </div>
@@ -182,7 +187,7 @@ export function App() {
       <MoreSizesPage />
       <MyDesignsPage />
       <GeneratePage />
-      {editor && <OpenShapes />}
+      {(editor || splitter) && <OpenShapes />}
       <SharedModel />
       <PrintingDialog />
       <ExportDialog />

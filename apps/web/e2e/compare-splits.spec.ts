@@ -1,5 +1,5 @@
 /** Two splits of one figure: kept, compared side by side, taken and undone. What is saved, mixed and made again is in compare.test.ts. SHOTS=<folder> saves pictures. */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { side } from './side';
 import { openToy } from './toy';
@@ -18,6 +18,22 @@ async function fits(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+}
+/** How much of a view is not its background, from 0 to 1: a view that draws nothing has 0. */
+async function drawn(page: Page, view: Locator): Promise<number> {
+  const png = (await view.screenshot()).toString('base64');
+  return page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const c = document.createElement('canvas'), g = c.getContext('2d')!;
+    c.width = img.width; c.height = img.height;
+    g.drawImage(img, 0, 0);
+    const p = g.getImageData(0, 0, c.width, c.height).data, at = 4 * (c.width * 10 + 10);
+    let other = 0;
+    for (let i = 0; i < p.length; i += 4) if ([0, 1, 2].some((k) => Math.abs(p[i + k]! - p[at + k]!) > 24)) other++;
+    return other / (p.length / 4);
+  }, png);
 }
 /** A straight cut through the chosen part. */
 async function cut(page: Page, way: 'flat' | 'side') {
@@ -52,10 +68,15 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await expect(dialog).toBeVisible();
     await expect(facts.getByRole('row', { name: `Parts ${many} 3`, exact: true })).toBeVisible();
     await expect(facts.getByText('Looking…')).toHaveCount(0, { timeout: 60_000 });
-    await expect(dialog.locator('canvas')).toHaveCount(2);
+    // Both views show their parts, and still do from behind.
+    const views = dialog.locator('canvas'), shown = async () => { for (const i of [0, 1]) await expect.poll(() => drawn(page, views.nth(i)), { timeout: 20_000 }).toBeGreaterThan(0.08); };
+    await expect(views).toHaveCount(2);
+    await shown();
     await shot('front');
     await page.getByTestId('compare-back').click();
     await page.getByTestId('compare-by-part').check();
+    await page.waitForTimeout(600); // the turn takes 350 ms
+    await shown();
     await fits(page);
     // All of it is in sight, with nothing to scroll.
     expect(await dialog.evaluate((d) => d.scrollHeight - d.clientHeight)).toBeLessThanOrEqual(1);

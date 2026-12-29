@@ -12,6 +12,7 @@ import { unzipSync } from 'fflate';
 import { loadEngine } from '../../../packages/mesh/src/engine';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { side } from './side';
+import { toSplit } from './places';
 
 const HOW = process.env.CHARM_REOPEN, LONG = 25 * 60_000, MiB = 2 ** 20;
 test.skip(!HOW, 'Only with CHARM_REOPEN=1 or large: it takes many minutes.');
@@ -127,7 +128,7 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
   const sums = () => page.evaluate(() => (window as unknown as W).__sums()), project = async () => files(await page.evaluate(() => (window as unknown as W).__project()));
   await listen(page);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await helpers(page);
   await time('open the file', async () => {
     await page.getByTestId('model-input').setInputFiles({ name: own ? 'model.glb' : 'figure.obj', mimeType: 'application/octet-stream', buffer: body });
@@ -179,7 +180,7 @@ test('a split figure opens again, and Undo and Redo', async ({ page }) => {
   await page.waitForTimeout(3000);
   for (const round of ['first', 'second']) {
     await page.reload();
-    await page.getByTestId('tab-splitter').click();
+    await toSplit(page);
     await helpers(page);
     await time(`open again, ${round} time`, async () => { await page.getByTestId('kept-model').first().click(); await expect(page.getByTestId('model-part')).toHaveCount(parts, { timeout: LONG }); }, true);
     expect(await page.getByTestId('model-problem').count(), 'nothing came out otherwise').toBe(0);

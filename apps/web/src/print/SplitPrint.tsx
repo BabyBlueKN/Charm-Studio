@@ -67,6 +67,7 @@ import { PostRows } from './PostRows';
 import { contactOf, contactOn, contactRolls, rinseStops } from '../printing/contact';
 import { ContactSaid, SupportContact } from './SupportContact';
 import { shortSpool } from './words';
+import { EDITOR_NAME } from '../state/uiMode';
 
 const NOTHING_MEETS: Meets = { colours: [], parts: [] };
 type Support = 'own' | 'studio' | 'none';
@@ -149,8 +150,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const sharing = useSharing({ catalog, plan: plates.problem ? null : plan, printer, subject, lookKey: plates.key, stamp: of, parts: sharedParts, held: plates.held, pegs: aside.pegs, fineFirst: many > 1 && !painted, places: plates.places, printers, nozzleMm: way.nozzleMm });
   // Saving takes the place of the files for these printers alone; one that waits for another printer still needs its filament.
   const needs = useNeeds(sharing.on ? sharing.takes : costs[wayId(row, way.strategy)], subject, sharing.on ? sharing.to : printer ? [printer] : []);
-  if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
-  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
+  if (health && !health.ready) return <Nothing title="This model needs repair first" go={EDITOR_NAME} onGo={back}>It has faults that would spoil the print. Repair it in {EDITOR_NAME}, under Prepare.</Nothing>;
+  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go={EDITOR_NAME} onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in {EDITOR_NAME}.</Nothing>;
 
   const tilts = domesOfOurs(s), support: Support = noSupportNow(noSupport, lay) ? 'none' : lay.on && (withOurs(lay.props) || tilts.length) ? 'own' : 'studio';
   const setSupport = (to: Support): void => {

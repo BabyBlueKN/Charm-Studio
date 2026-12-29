@@ -423,7 +423,7 @@ export async function answer(name: string, given: unknown, ms = LIMITS.answerMs)
       late = null;
       return allowed(before.answer, before.of);
     }
-    if (!before && (!modelInView() || get().phase !== 'open')) stop('No model is open in the 3D Splitter. Ask the user to open one.');
+    if (!before && (!modelInView() || get().phase !== 'open')) stop('No 3D model is open. Ask the user to open one.');
     const what = name === 'splitter_step' ? (args as unknown as Step).step : name, of = before && !before.answer ? before.of : modelNow();
     const job = before && !before.answer ? before.job : work(name, args, of).catch(no), said = await inTime(job, ms);
     if (said) {

@@ -1,6 +1,7 @@
 /** A painted figure for the tests of the Print page. */
 import { expect, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
+import { toSplit } from './places';
 
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 /** Blue, red and green. */
@@ -27,7 +28,7 @@ function balls([body, top, side]: readonly [string, string, string]): string {
 }
 /** Opens it in the 3D Splitter, 40 mm tall. */
 export async function openBalls(page: Page, colours: readonly [string, string, string] = PLAIN) {
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'balls.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(balls(colours)) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });

@@ -57,8 +57,7 @@ export class ContourClient {
     this.start();
     this.trace = null;
     this.ready = (async () => {
-      if (!file) return;
-      await this.send(file);
+      if (file) await this.send(file);
       if (!trace) return;
       await this.api.receivePixels(Comlink.transfer(trace.port, [trace.port]));
       await this.keepTrace(trace.key);
@@ -129,7 +128,7 @@ export class ContourClient {
     return new Promise((resolve, reject) => {
       if (this.queued) this.queued.resolve(null);
       this.queued = { id, options, width, ...(hint ? { hint } : {}), ...(onStep ? { onStep } : {}), resolve, reject };
-      if (this.giveUp && this.file) this.startOver();
+      if (this.giveUp && (this.file || this.trace)) this.startOver();
       void this.pump();
     });
   }
@@ -140,13 +139,16 @@ export class ContourClient {
     return this.long(() => this.api.check(r, width));
   }
 
-  /** Copy unsized contours directly between workers, keeping pixel data off the UI thread. */
+  /** Copy unsized contours directly between workers, keeping pixel data off the UI thread. The other one keeps them too, so that it can start over. */
   copyTraceTo(other: ContourClient): Promise<boolean> {
     const { port1, port2 } = new MessageChannel();
     return Promise.all([
       this.api.sharePixels(Comlink.transfer(port1, [port1])),
       other.api.receivePixels(Comlink.transfer(port2, [port2])),
-    ]).then(([, received]) => received);
+    ]).then(async ([, received]) => {
+      if (received) await other.keepTrace(this.trace?.key ?? '');
+      return received;
+    });
   }
 
   private async pump(): Promise<void> {
