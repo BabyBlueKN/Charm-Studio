@@ -3,6 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
+import { toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
@@ -21,7 +22,7 @@ const ready = (page: Page) => expect(page.getByTestId('peg-joints')).toHaveAttri
 async function two(page: Page, theme: 'light' | 'dark', obj: string) {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(obj) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();

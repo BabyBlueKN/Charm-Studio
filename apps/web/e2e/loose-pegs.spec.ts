@@ -4,6 +4,7 @@
  */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
+import { toSplit } from './places';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
@@ -39,7 +40,7 @@ const capped = () => objOf(engine.Manifold.sphere(50, 96), 2.5, ([, y]) => (y < 
 async function start(page: Page) {
   await page.addInitScript(() => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'light' })); });
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
 }
 async function fits(page: Page) {
   await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
