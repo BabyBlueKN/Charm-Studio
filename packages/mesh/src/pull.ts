@@ -353,7 +353,7 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
 export function farFrom([X, Y, Z]: Vec3, far: Float32Array): void {
   const as: number[] = [], bs: number[] = [], cs: number[] = [];
   for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) { as.push(a); bs.push(b); cs.push(c); }
-  const many = as.length, long = Float64Array.from(as, (a, w) => Math.hypot(a, bs[w]!, cs[w]!)), jump = new Int32Array(many);
+  const many = as.length, long = Float64Array.from(as, (a, w) => Math.hypot(a, bs[w]!, cs[w]!)), jump = as.slice();
   for (const q of [1, -1]) {
     for (let w = 0; w < many; w++) jump[w] = q * ((cs[w]! * Y + bs[w]!) * X + as[w]!);
     for (let kk = 0; kk < Z; kk++) for (let jj = 0; jj < Y; jj++) {
