@@ -9,6 +9,7 @@ import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
+import { JointDrawing } from './JointDrawing';
 import { ConnectorPictures, JoinSliders, SmallerNote } from './Connectors';
 import { openFitTest } from './fitTest';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
@@ -80,7 +81,7 @@ export function JointsSection() {
       <ConnectorPictures value={kindOfAll(s, joints)} disabled={!!busy} label="Connector for all joints" testId="join-all" onChoose={setAllJoints} />
       {!pegs.on ? <p className="hint">Flat faces, glued as they are.</p> : (
         <>
-          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : 'No place has room for a connector.'))}</p>
+          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : 'No place has room for a connector.'))} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span></HelpMark></p>
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">

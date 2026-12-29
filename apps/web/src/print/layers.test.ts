@@ -4,7 +4,7 @@ import type { Made } from '../printing/madeFiles';
 import { sampleCode } from '../printing/layersSample';
 import { showPlate } from '../printing/shownLayers';
 import type { SliceTools } from '../printing/sliceClient';
-import { forgetLayers, gramWords, progressWords, PROBLEM_WORDS, sameOf, showLayers, slicedOf, stopLayers, thrownList, timeWords, useLayers, type LayersSource } from './layers';
+import { flushedPairs, forgetLayers, gramWords, progressWords, PROBLEM_WORDS, sameOf, showLayers, slicedOf, stopLayers, thrownList, timeWords, useLayers, type LayersSource } from './layers';
 
 const plate = showPlate(readLayers(new TextEncoder().encode(sampleCode({ layers: 3 })), LAYER_LIMITS)), JOB = 'b'.repeat(32);
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -44,6 +44,20 @@ describe('showLayers', () => {
     await showLayers(source({ make: () => Promise.resolve(made({ file: 's.3mf', bytes, side: 'stamps' }, { file: 'c.3mf', bytes, side: 'cutters' })), plates: [{ key: 's', plate: 1, side: 'stamps' }, { key: 'c', plate: 1, side: 'cutters' }] }), t);
     expect([t.sent.length, [...useLayers.getState().kept!.plates.keys()]]).toEqual([2, ['s', 'c']]);
   });
+  it('two printers: a file for each, both with a plate 1; to be saved, the page stays as it is', async () => {
+    const t = tools(1), end = await showLayers(source({ make: () => Promise.resolve(made({ file: 'a.3mf', bytes }, { file: 'b.3mf', bytes })), plates: [{ key: '0 0', plate: 1, file: 0 }, { key: '1 0', plate: 1, file: 1 }] }), t, true), { kept, open } = useLayers.getState();
+    expect([end, t.sent.length, [...kept!.plates.keys()], open]).toEqual(['done', 2, ['0 0', '1 0'], false]);
+  });
+  it('says how it ended', async () => {
+    const going = showLayers(source(), tools(1, { state: 'slicing', of: 1, plates: [] }));
+    await vi.waitFor(() => expect(useLayers.getState().run).toMatchObject({ all: 2 }));
+    expect(await showLayers(source(), tools(1))).toBe('busy');
+    stopLayers();
+    expect(await going).toBe('stopped');
+    expect(await showLayers(source({ make: () => Promise.resolve(null) }), tools(1))).toBe('nothing');
+    expect(await showLayers(source(), tools(1, { state: 'failed', why: 'too-long' }))).toBe('too-long');
+    expect(await showLayers(source(), { ...tools(1), fetch: (() => Promise.resolve(json({}))) as typeof fetch })).toBe('not-there');
+  });
   it('keeps nothing when it is stopped, when the file cannot be made, or when it goes wrong', async () => {
     const going = showLayers(source(), tools(1, { state: 'slicing', of: 2, plates: [{ plate: 1 }] }));
     await vi.waitFor(() => expect(useLayers.getState().run).toMatchObject({ ready: 1, all: 2, says: expect.stringContaining('1 of 2 plates') }));
@@ -64,6 +78,11 @@ describe('showLayers', () => {
 });
 
 describe('in words', () => {
+  it('says between which colours most is flushed, all changes together', () => {
+    const [a, b] = plate.filaments, changing = { ...plate.changing, flushes: [{ from: 0, to: 1, count: 10, grams: 0.8 }, { from: 1, to: 0, count: 1, grams: 0.1 }, { from: 1, to: 2, count: 1, grams: 0.01 }] };
+    expect(flushedPairs({ ...plate, changing }, new Map([[a!.colour.toUpperCase(), 'Black'], [b!.colour.toUpperCase(), 'Green']]))).toEqual([{ grams: 8, what: 'Black to Green, 10 times' }, { grams: 0.1, what: 'Green to Black, once' }]);
+    expect(flushedPairs({ ...plate, changing }, new Map())[0]!.what).toBe('Filament 1 to Filament 2, 10 times');
+  });
   it('says time, grams and what is thrown away', () => {
     expect([timeWords(43_740), timeWords(3600), timeWords(20), timeWords(3599)]).toEqual(['12 h 9 min', '1 h', '1 min', '1 h']);
     expect([gramWords(125.6), gramWords(4.66), gramWords(0), gramWords(9.96)]).toEqual(['126 g', '4.7 g', '0 g', '10 g']);

@@ -37,6 +37,8 @@ export const learnedAnswer = (there: Shared): Shared | null => record.answer(the
 
 /** `rev` counts changes of the record, so that what shows it reads it again. */
 export const useLearning = create<{ on: boolean; rev: number }>(() => ({ on: record.on, rev: 0 }));
+/** Something that decides what is made of the record is another now. */
+export const learnedAgain = (): void => changed();
 const changed = () => useLearning.setState((s) => ({ on: record.on, rev: s.rev + 1 }));
 // Another window of the app kept or forgot something.
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === LEARNING_KEY || e.key === null) changed(); });

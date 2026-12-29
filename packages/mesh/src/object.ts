@@ -15,6 +15,7 @@ import { checkCut, refusal, type GateReport } from './gates';
 import { planPulls, seamOf, type PullPeg, type PullPlan, type PullSizes } from './pull';
 import type { PegPlace } from './pegs';
 import { cameLoose, leftOf, piecesOf, type Pieces } from './pieces';
+import { jointFace, pegBoxes, type KeptBox, type SourcedMesh } from './jointRoom';
 import { neighboursOf } from './regions';
 import { withoutStrays } from './pinchLeft';
 import { connect, edges, triangleArea, unpinched, volume } from './topology';
@@ -149,8 +150,8 @@ export interface PullCut extends ObjectCut {
  * nothing more goes with the part, where there is no way without that. `failed`: for the two in turn, with the same set: the ways that failed
  * without that, for a reason that it would not change. The second time only the others are tried.
  */
-export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, placesOnly = false): PullCut {
-  const model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
+export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, plain: PullSizes, onStage: (stage: ObjectStage, attempt: number) => void = () => undefined, along = false, failed?: Set<number>, placesOnly = false): PullCut {
+  const { wide } = plain, sizes: PullSizes = wide ? { ...plain, ...wide } : plain, model = connect({ positions: mesh.positions, indices: mesh.indices }), mine = Uint8Array.from(model.source, (s) => chosen[s]!), hollow = hollowOf(model);
   if (!mine.includes(1) || mine.every((yes, t) => yes || hollow[t])) throw new MeshError('bad-pick', 'Choose something to cut off, and leave something to cut it off from.');
   onStage('shaping', 1);
   const seen = mesh.source ? Uint8Array.from(model.source, (s) => Number(mesh.source![s]! !== -1)) : null;
@@ -172,12 +173,16 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
     }
     // With what would catch taken off; once more looked for at other distances, where its faces came to lie too close; and as it is where neither passes the checks.
     for (const free of [1, sizes.catchAgain, 0]) try {
-      return withSolids((own) => {
+      const made = (sizes: PullSizes): PullCut | null => withSolids((own) => {
         const shift = 0.37, shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, i + 1), shapes, null, room, false, { ...pull, sizes, free, takes, seen: seenNow, ...(placesOnly && { pegs: [] }) });
         // Cut twice, each time checked: the part as it is, and the rest with room round the pegs' holes and behind the face. The part first: what of the rest goes along with it is then taken off the rest.
-        const r = cut(false), rest = cut(true).parts.filter((p) => !p.chosen);
-        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way: pull.frame[2], wrongMm2: pull.wrongMm2, pegs: pull.pegs, places: pull.pegs.map((q) => placeOf(q, pull.frame)) };
+        const r = cut(false), way = pull.frame[2];
+        // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
+        if (sizes !== plain && !isWide(r.parts, pegBoxes({ way, pegs: placesOnly ? [] : pull.pegs }, sizes.pegGapMm, sizes.endGapMm), wide!.leastAcrossMm)) return null;
+        const rest = cut(true).parts.filter((p) => !p.chosen);
+        return { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, wrongMm2: pull.wrongMm2, pegs: pull.pegs, places: pull.pegs.map((q) => placeOf(q, pull.frame)) };
       });
+      return made(sizes) ?? made(plain)!;
     } catch (e) {
       if (!(e instanceof MeshError) || (e.code !== 'cut-failed' && e.code !== 'falls-apart')) throw e;
       last = e;
@@ -194,6 +199,11 @@ export function cutPull(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
   throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
 }
+/** Whether what was chosen meets the rest over a face at least so wide, mm. */
+const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: number): boolean => {
+  const [on, off] = [true, false].map((yes) => parts.filter((p) => p.chosen === yes).map((p) => p.mesh as SourcedMesh)) as [SourcedMesh[], SourcedMesh[]];
+  return on.reduce((s, a) => s + off.reduce((n, b) => n + (jointFace(a, b, { keep })?.areaMm2 ?? 0), 0), 0) >= (Math.PI / 4) * leastMm ** 2;
+};
 type Pull = PullPlan & { sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
 /** Without the hollows that filling closed off, under the round of a petal: shells that look inward. Those of the model are kept apart from it. */
 function withoutVoids(mesh: Local): Local {
@@ -858,11 +868,17 @@ function pulled(engine: Engine, own: Own, part: TriMesh, on: Uint8Array, shift: 
   for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) turned[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
   const [tight, wide] = [0, sizes.gapMm].map((roomMm) => own(cutterFor(engine, { positions: turned, indices: part.indices }, on, shift, false, undefined, { ...pull, roomMm }))) as [Manifold, Manifold];
   const block = ({ at, deg, widthMm }: PullPeg, more: number, from: number, to: number): Manifold => own(own(own(engine.Manifold.cube([widthMm + 2 * more, widthMm + 2 * more, to - from], true)).rotate([0, 0, deg])).translate([at[0], at[1], (from + to) / 2]));
+  const bevel = sizes.pegBevelMm ?? 0, tipped = (q: PullPeg): Manifold => {
+    const b = Math.min(bevel, q.widthMm / 4, q.deepMm / 3);
+    if (!(b > 0)) return block(q, 0, q.from, q.to);
+    const h = q.widthMm / 2, square = (r: number, z: number): Vec3[] => [[-r, -r, z], [r, -r, z], [r, r, z], [-r, r, z]];
+    return own(own(own(engine.Manifold.hull([...square(h, q.from), ...square(h, q.to - b), ...square(h - b, q.to)])).rotate([0, 0, q.deg])).translate([q.at[0], q.at[1], 0]));
+  };
   const joined = (list: Manifold[]): Manifold => (list.length > 1 ? own(engine.Manifold.union(list)) : list[0]!), back = (m: Manifold): Manifold => own(m.transform(lies as Parameters<Manifold['transform']>[0]));
   if (!pegs.length) return { cutter: back(tight), rest: back(wide) };
   return {
     cutter: back(own(tight.subtract(joined(pegs.map((q) => block(q, sizes.pegGapMm, q.from, q.to + sizes.endGapMm)))))),
-    rest: back(own(wide.subtract(joined(pegs.map((q) => block(q, 0, q.from, q.to)))))),
+    rest: back(own(wide.subtract(joined(pegs.map(tipped))))),
   };
 }
 

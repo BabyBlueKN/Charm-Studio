@@ -9,6 +9,7 @@ import { beforeMoving, depthToTurn, turnRoundDepth } from './steadyView';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeVec, type TurnedView } from './viewCube';
 import { createBuildPlate } from './plate';
+import { GLOW, GROUND, themeName } from './themeColours';
 import type { CameraView } from './viewport';
 import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
 import { flatColours, flatShape, type PrintedPaint } from './printedLook';
@@ -275,14 +276,15 @@ export class PartsView implements TurnedView {
   }
 
   setTheme(theme: 'light' | 'dark'): void {
-    this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
-    this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
-    this.bed.material.color.set(theme === 'dark' ? '#22272f' : '#f6f8fb');
+    this.scene.background = new THREE.Color(GROUND[theme]);
+    this.lines.material.color.set(theme === 'dark' ? '#c9cccd' : '#3d4656');
+    this.bed.material.color.set(theme === 'dark' ? '#1a1c1d' : '#f6f8fb');
     this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
     this.see.setTheme(theme);
     this.dark = theme === 'dark';
     if (this.groundAt) this.setGround(this.groundAt.sizeMm, this.groundAt.heightMm);
     this.sizes.setTheme(theme);
+    if (this.shown.size) this.restyle();
     this.draw();
   }
 
@@ -1161,7 +1163,7 @@ export class PartsView implements TurnedView {
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
       // In its filaments it keeps their true colours; the list tells which part is chosen.
       const chosen = (several || this.markLone) && id === this.selected;
-      m.emissive.set(chosen && !printed ? '#2f6fed' : '#000000');
+      m.emissive.set(chosen && !printed ? GLOW[themeName(this.dark)] : '#000000');
       m.emissiveIntensity = chosen && !printed ? this.glow : 0;
       if (chosen) marked = id;
       s.cut.material.color.set((printed && s.item.printed!.filaments[s.item.printed!.main - 1]?.hex) || s.item.tint);

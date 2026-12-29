@@ -6,6 +6,7 @@
  * height-range settings, and project_settings.config for the project's full print configuration.
  */
 import { strToU8, zipSync } from 'fflate';
+import { FIRST_LABEL } from './labels';
 
 export type ConfigValue = string | string[];
 export type Config = Record<string, ConfigValue>;
@@ -259,6 +260,7 @@ export function writeBambu3mf(p: ProjectInput): Uint8Array {
       ms.push('    <model_instance>\n');
       ms.push(kv('      ', 'object_id', String(2 * (p.objects[i]!.copyOf ?? i) + 2)));
       ms.push(kv('      ', 'instance_id', String(copy[i])));
+      ms.push(kv('      ', 'identify_id', String(FIRST_LABEL + i)));
       ms.push('    </model_instance>\n');
     }
     ms.push('  </plate>\n');

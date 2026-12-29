@@ -1,6 +1,7 @@
 /** Phase 2: importing artwork as an exact extruded outline. */
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { openStudio } from './cookiePages';
 
 const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 const errors: string[] = [];
@@ -33,8 +34,7 @@ async function measured(page: Page) {
 }
 
 async function open(page: Page, file: string) {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture(file));
   await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
@@ -88,8 +88,7 @@ test('SVG artwork imports at 65 mm, shows problems and alternatives, and becomes
 });
 
 test('shape preview distinguishes the finished footprint and requested bore', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-star').click();
   const summary = page.getByTestId('studio-summary');
@@ -103,8 +102,7 @@ test('shape preview distinguishes the finished footprint and requested bore', as
 });
 
 test('PNG artwork with non-default size and extrusion', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 60_000 });
@@ -141,8 +139,7 @@ test('PNG artwork with non-default size and extrusion', async ({ page }) => {
 });
 
 test('a file that is not an image is refused with a readable message', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from('not a png') });
   await expect(page.getByRole('alert')).toContainText('could not be read as an image');
@@ -234,8 +231,7 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
     });
   });
 
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   const picker = page.getByTestId('import-file');
   try {
@@ -265,8 +261,7 @@ test('replacing an in-flight PNG with SVG cancels the old load', async ({ page }
 const artworkWorkers = (page: Page) => page.workers().filter((w) => new URL(w.url()).pathname.endsWith('/contours/worker.ts'));
 /** The dialog with a picture that takes some seconds, while its lines are made wider. */
 async function longImport(page: Page) {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit-decoded.png'));
   await expect(page.getByTestId('import-summary')).toContainText('updating: making thin lines wider', { timeout: 60_000 });

@@ -1,6 +1,8 @@
 /** Phase 3: a cookie set (stamp, cutter, handle) from imported artwork, edited in the inspector. */
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { openStudio } from './cookiePages';
+import { openInEditor } from './openIn';
 
 const fixture = (n: string) => fileURLToPath(new URL(`../../../fixtures/artwork/${n}`, import.meta.url));
 const errors: string[] = [];
@@ -73,8 +75,7 @@ async function setField(page: Page, testId: string, v: string) {
 }
 
 test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all exact solids', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
@@ -146,8 +147,7 @@ test('goat artwork becomes a debossing stamp, a fitting cutter and a handle, all
 });
 
 test('a stamp given a larger backing shape no longer overlaps its neighbours (moved or re-packed); one undo restores everything', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60_000 });
@@ -187,8 +187,7 @@ test('a stamp given a larger backing shape no longer overlaps its neighbours (mo
 });
 
 test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact size, and a cookie preview that is never exported', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-heart').click();
   // Non-default size, height and cutting edge.
@@ -227,8 +226,7 @@ test('Cookie Cutter Studio: a non-default heart cutter with a stamp, its exact s
 });
 
 test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a dough stamp from a picture has no cutter', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-star').click();
   await page.getByTestId('studio-make-cutter').click();
@@ -241,8 +239,7 @@ test('Cookie Cutter Studio: cutter only keeps the outline as a hidden stamp; a d
 
   // Dough stamp: the picture flow with the cutter unticked and no hole for a handle.
   await mark(page);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.svg'));
   await page.getByTestId('import-with-cutter').uncheck();
@@ -258,8 +255,7 @@ test('set toggles: a set has the hole and no handle; no hole builds a flat back 
     const nodes = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { kind: string; settings: { standard: string; recess: { enabled: boolean } } }> } } } }).__charmStudio.docStore.project.nodes;
     return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
   });
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await expect(page.getByTestId('import-with-hole')).toBeChecked();
@@ -276,8 +272,7 @@ test('set toggles: a set has the hole and no handle; no hole builds a flat back 
   expect(await stampSettings()).toEqual([['stamp', 'V7.1', false], ['handle', 'V7.1F', null]]);
 
   // A handle, twist lock off: the R23.3-P1 push-fit handle and its pin seat.
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await page.getByTestId('import-handle-type').click();
@@ -297,8 +292,7 @@ test('set switches on an existing set: the hole, the handle, the twist lock and 
     return Object.values(nodes).filter((n) => n.kind === 'stamp' || n.kind === 'handle').map((n) => [n.kind, n.settings.standard, n.kind === 'stamp' ? n.settings.recess.enabled : null]);
   });
   const kinds = async () => (await parts(page)).map((p) => p.kind);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await mark(page);
@@ -358,8 +352,7 @@ test('set switches on an existing set: the hole, the handle, the twist lock and 
 
 test('artwork pieces (owner\'s goat): each piece gets its own height on the exact stamp, the cookie keeps its size, and edits undo', async ({ page }) => {
   test.setTimeout(180_000);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('goat.png'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
@@ -412,8 +405,7 @@ test('artwork pieces (owner\'s goat): each piece gets its own height on the exac
 });
 
 test('artwork pieces: a hollow button is filled solid in one undoable step', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles({ name: 'button.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30"><path fill-rule="evenodd" d="M0 0H30V30H0Z M8 8H22V22H8Z"/><path d="M36 10H60V20H36Z"/></svg>') });
@@ -445,7 +437,9 @@ test('artwork pieces: a hollow button is filled solid in one undoable step', asy
 });
 
 test('cookie library: search, a shape becomes a whole cookie set, and a shape dragged onto a stamp becomes pieces', async ({ page }) => {
-  await page.getByTestId('add-panel-open').click();
+  await page.getByTestId('tab-cookie').click();
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('new-shape').click();
   const lib = page.getByTestId('cookie-library');
   await expect(lib).toBeVisible();
   // Search by tag: "rabbit" finds the bunny; a group chip narrows the list.
@@ -471,7 +465,8 @@ test('cookie library: search, a shape becomes a whole cookie set, and a shape dr
   for (const p of ps) expect(p.error, p.name).toBeUndefined();
   expect(ps[0]!.name).toContain('Pumpkin');
 
-  // Drag the bunny onto the stamp in the 2D view: it becomes raised pieces on the artwork base.
+  // Drag the bunny onto the stamp in the 2D view of the 3D Editor: it becomes raised pieces on the artwork base.
+  await openInEditor(page);
   await page.getByTestId('tree-' + ps[0]!.name).click();
   await page.getByTestId('view-split').click();
   await page.getByTestId('artwork-make-pieces').click();

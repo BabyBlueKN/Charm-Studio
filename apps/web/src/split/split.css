@@ -180,6 +180,10 @@
 .parts-check > .btn:not(.btn-main) { justify-self: start; }
 .parts-check .hint { margin: 0; }
 .peg-joints { margin: 0 0 10px; }
+.joint-drawing { display: block; margin: 0 auto 6px; }
+.joint-drawing .joint-upper { fill: var(--accent); opacity: 0.35; }
+.joint-drawing .joint-lower { fill: var(--text-2); opacity: 0.35; }
+.joint-drawing .joint-seam { fill: none; stroke: var(--text); stroke-width: 2.5; }
 /* Side by side as long as the longest name fits; with large letters they go on in a second row. */
 .connector-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(3.9em + 6px), 1fr)); gap: 4px; margin: 4px 0 8px; font-size: var(--fs-md); }
 .connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }

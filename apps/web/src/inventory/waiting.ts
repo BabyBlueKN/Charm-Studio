@@ -9,6 +9,7 @@ import { inventoryDefaults } from '@charm-studio/defaults';
 import { later } from '@charm-studio/persistence';
 import { madeOutside, type MadeJob } from '../printing/madeFiles';
 import { usePrinting } from '../printing/printing';
+import { notePrintFacts } from '../state/learnedUse';
 import { toast } from '../state/app';
 import { gramsLeft, type Filament } from './filaments';
 import { jobOf, JOBS, NAME_MAX, type Job } from './jobs';
@@ -41,7 +42,7 @@ export const takeJobs = (there: Entries<Job>): Promise<Entries<Job>> => inRoom((
   return room.jobs;
 });
 
-/** What a saved file is called here: each printer's file of a figure waits by itself, and only the next one for that printer takes its place. */
+/** What a saved file is called here: each printer's file of a figure waits by itself, and only the next one for that printer takes its place. A second file for the same printer has more words after its id, and goes with the first. */
 export const jobId = (subject: string, part?: string): string => (part ? `${subject} ${part}` : subject);
 const short = (printer: string): string => printer.replace(/^Bambu Lab /, '');
 
@@ -50,22 +51,27 @@ let lastSaved = 0;
 export const savedNow = (): number => (lastSaved = Math.max(Date.now(), lastSaved + 1));
 /**
  * A file was saved. A whole one takes the place of the two sides of the same design, and a side that of the whole one. `at`: when it was saved. One that was saved before
- * what waits now, and is noted late, changes nothing: false.
+ * what waits now, and is noted late, changes nothing: false. A second file for the same printer (tiny parts) goes beside the first, and a new first one takes the place of both.
  */
-export async function noteJob({ subject, printer, name, about, uses }: MadeJob, side?: string, at = savedNow()): Promise<boolean> {
+export async function noteJob({ subject, printer, name, about, uses, facts }: MadeJob, side?: string, at = savedNow()): Promise<boolean> {
   const more = printer ? short(printer.name) : side, item = jobOf({ id: jobId(subject, printer?.id ?? side), name: more ? `${name.slice(0, NAME_MAX - more.length - 2)}, ${more}` : name, about, uses: [...uses] });
   if (!item) return true;
-  return inRoom((room) => {
-    const takes = (id: string): boolean => id === item.id || (!printer && (side ? id === subject : id.startsWith(`${subject} `)));
+  const noted = await inRoom((room) => {
+    const takes = (id: string): boolean => id === item.id || (printer ? id.startsWith(`${item.id} `) : side ? id === subject : id.startsWith(`${subject} `));
+    // What is noted now would have been taken away by one of these, had they come in turn.
+    const beats = (id: string): boolean => (printer ? id === item.id || item.id.startsWith(`${id} `) : takes(id)), newer = (id: string): boolean => { const t = room.noted[id]; return t !== undefined && t > at && t <= Math.max(Date.now() + 1000, lastSaved); };
     // A time that is still to come (but for `savedNow`) is from a clock that was put back.
-    if (Object.entries(room.noted).some(([id, t]) => takes(id) && t > at && t <= Math.max(Date.now() + 1000, lastSaved))) return false;
+    if (Object.keys(room.noted).some((id) => beats(id) && newer(id))) return false;
     put(room, (all) => {
-      for (const e of [...all.values()]) if (e.item && e.key !== item.id && takes(e.key)) all.set(e.key, { key: e.key, at: later(e.at), item: null });
+      for (const e of [...all.values()]) if (e.item && e.key !== item.id && takes(e.key) && !newer(e.key)) all.set(e.key, { key: e.key, at: later(e.at), item: null });
       all.set(item.id, { key: item.id, at: later(all.get(item.id)?.at), item });
     });
     room.noted = { ...Object.fromEntries(Object.entries(room.noted).filter(([id]) => room.jobs.has(id))), [item.id]: at };
     return true;
   });
+  // Under the name the print is asked about once it is printed.
+  if (noted && facts) notePrintFacts(item.id, facts);
+  return noted;
 }
 /** Nobody pressed a button for it, so it is said what is there and what is not. */
 export async function noteSaved(job: MadeJob, side?: string, at = savedNow()): Promise<void> {
@@ -97,7 +103,7 @@ export const keyOfSpool = (k: Known): string => `${k.productId}\n${k.colour}`;
 /** What is about to be saved: a design, whose files stand in for each other, or a figure for these printers. */
 export interface Saving { subject: string; printers?: readonly string[] | undefined }
 /** Whether a waiting print goes when that is saved: of a figure only the one for the same printer, never one that names none. */
-const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p)) : id === subject || id.startsWith(`${subject} `));
+const replaced = (id: string, { subject, printers }: Saving): boolean => (printers ? printers.some((p) => id === jobId(subject, p) || id.startsWith(`${jobId(subject, p)} `)) : id === subject || id.startsWith(`${subject} `));
 /** What each filament is planned for, g. `but`: what a new file would be saved as, see `replaced`. `most`: what estimates could really come to. */
 export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null = null, most = false): Map<string, number> {
   const out = new Map<string, number>();

@@ -13,10 +13,10 @@ import { axe, reach, settle, textSize } from './reach';
 test.use({ actionTimeout: 30_000, storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), JOB = 'e'.repeat(32), SHOTS = process.env.PRINT_SHOTS;
 async function shot(page: Page, name: string) { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } }
-/** Where the first object of a project stands on its plate, from the front left corner. */
-function firstAt(project: Uint8Array): [number, number] {
-  const model = strFromU8(unzipSync(project)['3D/3dmodel.model']!), t = /<item [^>]*transform="([^"]+)"/.exec(model)![1]!.split(' ').map(Number);
-  return [t[9]!, t[10]!];
+/** Where the first object of a project stands on its plate, from the front left corner, and the number that its sliced lines carry. */
+function firstAt(project: Uint8Array): [number, number, number] {
+  const files = unzipSync(project), t = /<item [^>]*transform="([^"]+)"/.exec(strFromU8(files['3D/3dmodel.model']!))![1]!.split(' ').map(Number);
+  return [t[9]!, t[10]!, Number(/key="identify_id" value="(\d+)"/.exec(strFromU8(files['Metadata/model_settings.config']!))![1])];
 }
 /** Stands for Bambu Studio: whatever is sent, its layers are a thin tip on a foot as wide as the first part, where that is. */
 async function host(page: Page) {
@@ -26,8 +26,8 @@ async function host(page: Page) {
     const q = r.request(), path = new URL(q.url()).pathname;
     if (path.endsWith('/stop')) return r.fulfill({ json: { state: 'stopped', of: 1, plates: [] } });
     if (q.method() === 'POST') {
-      const [x, y] = firstAt(q.postDataBuffer()!);
-      code = madeCode({ layers: 90, at: (z) => { const h = z < 3 ? 18 : 1.5; return [{ x0: x - h, y0: y - h, x1: x + h, y1: y + h }]; } });
+      const [x, y, label] = firstAt(q.postDataBuffer()!);
+      code = madeCode({ layers: 90, at: (z) => { const h = z < 3 ? 18 : 1.5; return [{ x0: x - h, y0: y - h, x1: x + h, y1: y + h, id: label }]; } });
       return r.fulfill({ status: 202, json: { job: JOB } });
     }
     if (path.endsWith('/1')) { const body = Buffer.from(code); return r.fulfill({ body, headers: { 'content-type': 'application/octet-stream', 'content-length': String(body.length) } }); }
@@ -49,10 +49,18 @@ async function layers(page: Page) {
   await id(page, 'layers-show').click();
   await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'false', { timeout: 60_000 });
 }
-/** The objects of the saved file that have a post. */
+/** The objects of the saved file that have a post. The stand-in's thin tip is one to look at first, so the file can wait for "Save anyway". */
 async function posts(page: Page): Promise<number> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
+  const saved = page.waitForEvent('download', { timeout: 120_000 }), held = id(page, 'save-held');
+  await id(page, 'print-save').click();
+  if (await Promise.race([saved.then(() => false), held.waitFor({ timeout: 120_000 }).then(() => true)])) {
+    await expect(id(page, 'print-save')).toHaveText('Save anyway');
+    await id(page, 'print-save').click();
+  }
+  const d = await saved;
+  // What was found is shown on the layers; the plate is where the choices are.
+  await id(page, 'view-choices').click();
   return strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!).split('<object ').slice(1).filter((o) => o.includes('value="Thin post"')).length;
 }
 

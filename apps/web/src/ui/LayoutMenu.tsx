@@ -5,6 +5,7 @@ import { Check, LayoutDashboard, X } from 'lucide-react';
 import { applyLayout, arrangementOf, BUILT_IN_LAYOUTS, deleteLayout, LAYOUT_NAME_MAX, matchesLayout, refuseLayoutName, saveLayout, useLayouts, type SavedLayout } from '../state/layouts';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { useKeyLabels } from '../state/keyBindings';
+import { useHasStamp } from '../state/shownView';
 
 const PANELS = [{ key: 'leftOpen', label: 'Object list' }, { key: 'rightOpen', label: 'Properties' }, { key: 'stepsOpen', label: 'Cookie cutter steps' }] as const;
 
@@ -17,6 +18,8 @@ export function LayoutMenu() {
   const saved = useLayouts((s) => s.saved);
   const now = useWorkspace(useShallow(arrangementOf));
   const { key } = useKeyLabels();
+  // The cookie cutter steps and the layout for artwork are offered with a stamp; where the steps are on already they can be hidden.
+  const stamp = useHasStamp(), panels = PANELS.filter((p) => p.key !== 'stepsOpen' || stamp || now.stepsOpen);
 
   const close = (refocus = true) => {
     setPos(null);
@@ -58,7 +61,7 @@ export function LayoutMenu() {
           <div className="tb-dropdown layout-menu" role="dialog" aria-label="Layouts" style={pos} ref={popup} data-testid="layout-menu">
             <div className="menu-head">Panels</div>
             <ul>
-              {PANELS.map((p) => (
+              {panels.map((p) => (
                 <li key={p.key}>
                   <button type="button" className="menu-btn menu-row" aria-pressed={now[p.key]} data-testid={`panel-${p.key}`} onClick={() => setPrefs({ [p.key]: !now[p.key] })}>
                     <span className="layout-tick">{now[p.key] && <Check size={14} aria-hidden />}</span> {p.label}
@@ -70,7 +73,7 @@ export function LayoutMenu() {
             <div className="menu-head">Layouts</div>
             <ul>
               <li>{row(BUILT_IN_LAYOUTS[0]!, key('layoutDefault'))}</li>
-              <li>{row(BUILT_IN_LAYOUTS[1]!, key('layoutArtwork'))}</li>
+              {stamp && <li>{row(BUILT_IN_LAYOUTS[1]!, key('layoutArtwork'))}</li>}
               {saved.map((l) => (
                 <li key={l.name}>
                   {row(l)}

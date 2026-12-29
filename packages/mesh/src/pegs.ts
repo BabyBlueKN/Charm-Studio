@@ -9,7 +9,7 @@ import { growth, howHeld, sizeAlong, type Held, type HoldSizes, type PartSize } 
 import { concat, prepare, read, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { acrossOf, axisOf, placeFrom, roundOf, seenBefore, sideOf, SKIN_MM, type Tilt } from './jointFace';
-import { jointRooms, type Flat, type JointRoom } from './jointRoom';
+import { jointRooms, type Flat, type JointRoom } from './pegSpot';
 import { snugPlace, type SnugPlace, type SnugSizes } from './snugPeg';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';

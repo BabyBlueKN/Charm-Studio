@@ -125,10 +125,10 @@ const MAIN_FILE: Allowed = { model: { attributes: MODEL }, metadata: { attribute
 const ABOUT = new Set(['Application', 'BambuStudio:3mfVersion', 'CreationDate', 'Designer', 'ModificationDate', 'Title']);
 const PARTS_FILE: Allowed = { config: {}, object: { attributes: 'id' }, metadata: { attributes: 'key value face_count' }, part: { attributes: 'id subtype' }, plate: {}, model_instance: {} };
 /** Words for a part or a plate that are not settings. The names are only shown. */
-const ABOUT_PARTS = new Set(['name', 'extruder', 'matrix', 'plater_id', 'plater_name', 'locked', 'filament_map_mode', 'filament_maps', 'print_sequence', 'bed_type', 'spiral_mode', 'first_layer_print_sequence', 'other_layers_print_sequence', 'other_layers_print_sequence_nums', 'object_id', 'instance_id']);
+const ABOUT_PARTS = new Set(['name', 'extruder', 'matrix', 'plater_id', 'plater_name', 'locked', 'filament_map_mode', 'filament_maps', 'print_sequence', 'bed_type', 'spiral_mode', 'first_layer_print_sequence', 'other_layers_print_sequence', 'other_layers_print_sequence_nums', 'object_id', 'instance_id', 'identify_id']);
 const WORD = /^[\w ,.()+-]{0,1000}$/;
 /** How those must look that are not a name. */
-const PART_FORMS: Readonly<Record<string, RegExp>> = { extruder: /^\d{1,3}$/, matrix: some(16), plater_id: /^[1-9]\d?$/, filament_maps: /^[\d ]{0,1000}$/, object_id: /^\d{1,9}$/, instance_id: /^\d{1,9}$/, locked: WORD, filament_map_mode: WORD, print_sequence: WORD, bed_type: WORD, spiral_mode: WORD, first_layer_print_sequence: WORD, other_layers_print_sequence: WORD, other_layers_print_sequence_nums: WORD };
+const PART_FORMS: Readonly<Record<string, RegExp>> = { extruder: /^\d{1,3}$/, matrix: some(16), plater_id: /^[1-9]\d?$/, filament_maps: /^[\d ]{0,1000}$/, object_id: /^\d{1,9}$/, instance_id: /^\d{1,9}$/, identify_id: /^\d{1,9}$/, locked: WORD, filament_map_mode: WORD, print_sequence: WORD, bed_type: WORD, spiral_mode: WORD, first_layer_print_sequence: WORD, other_layers_print_sequence: WORD, other_layers_print_sequence_nums: WORD };
 /** Not a number, without end, or larger than the slicer can hold: such a height of a layer made it crash. */
 const NO_NUMBER = /(?:^|[\s,;:x%])[-+]?(?:nan|inf(?:inity)?|\d{10,}(?:\.\d*)?|[\d.]+e\+?\d{2,})(?=$|[\s,;:x%])/i;
 const RANGES_FILE: Allowed = { objects: {}, object: { attributes: 'id' }, range: { attributes: 'min_z max_z' }, option: { attributes: 'opt_key', text: true } };
