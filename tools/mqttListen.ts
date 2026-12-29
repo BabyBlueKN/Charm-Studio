@@ -21,8 +21,8 @@ export interface ListenTo {
   code: string;
   /** SHA-256 of the certificate of the first time; null: this is the first time. */
   known: string | null;
-  /** The first time only: whether the certificate is saved, as the only one from now on. The access code waits for it, and is not sent without it. */
-  onCertificate: (print: string) => Promise<boolean>;
+  /** The first time only: the certificate is saved, as the only one from now on. Null: it is. The access code waits for that; else it is not sent, and this is why. */
+  onCertificate: (print: string) => Promise<'changed' | 'unsaved' | null>;
   /** What came under the printer's own name for its reports, after it had said yes to the question for them. */
   onReport: (message: unknown) => void;
   /** Once, at the end. */
@@ -83,7 +83,8 @@ export function listen(to: ListenTo): () => void {
     if (!raw || nameOn(raw) !== to.serial) return end('other');
     const print = raw.fingerprint256;
     if (to.known !== null && to.known !== print) return end('changed');
-    if (to.known === null && !(await to.onCertificate(print).catch(() => false))) return end('unsaved');
+    const not = to.known === null ? await to.onCertificate(print).catch(() => 'unsaved' as const) : null;
+    if (not) return end(not);
     if (ended) return;
     // User, password and a clean session.
     step = 'signed';

@@ -17,6 +17,11 @@ export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost
 const EVERY = 4000, AFTER = 15_000;
 type Fetch = typeof fetch;
 
+/** The server said no: nothing stays, not even the names, whoever heard it. */
+export function refused(): void {
+  stopAsking();
+  usePrinters.setState({ there: false, list: [], lost: false, which: {} });
+}
 let asking: AbortController | null = null;
 /** An answer that is still on its way is not wanted any more: it would bring back what was cleared, or something older. */
 export const stopAsking = (): void => { asking?.abort(); asking = null; };
@@ -33,8 +38,7 @@ export async function askPrinters(get: Fetch = fetch): Promise<void> {
     if (!usePrinters.getState().there) return;
     const r = await get(PRINTERS_AT, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' }, signal });
     if (signal.aborted) return;
-    // Not for this person any more: not even the names stay.
-    if (r.status === 401 || r.status === 403) return usePrinters.setState({ there: false, list: [], lost: false, which: {} });
+    if (r.status === 401 || r.status === 403) return refused();
     if (!r.ok) throw new Error();
     const list = ((await r.json()) as { printers: Printer[] }).printers;
     if (!signal.aborted) usePrinters.setState({ list, lost: false });

@@ -12,7 +12,6 @@
  * only with one more switch (CHARM_DESIGNS_LISTS) My filaments and My shapes.
  * Only when it is switched on (CHARM_SLICER..., the same document) it also slices projects with Bambu Studio on this PC: tools/slicer.ts.
  * Only when it is switched on (CHARM_PRINTERS..., the same document) it also reads what the printers at home say: tools/printers.ts.
- * The printers only for requests that came through Tailscale with the key of tools/door.mjs: a sign-in in a header alone can be written by any program here.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -22,7 +21,6 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import { doorOf, readDoorKey } from './door.mjs';
 
 const zip = promisify(gzip);
 const TYPES = {
@@ -66,28 +64,26 @@ function allowed(headers) {
   return (!passedOn && LOCAL.has(nameOf(headers.host))) || !!headers['tailscale-user-login'];
 }
 
-/** `designs`: the folder for designs (tools/designFolder.ts), `slicer`: what slices (tools/slicer.ts), `printers`: what the printers say (tools/printers.ts), each when it is switched on. `door`: knows what came through Tailscale (tools/door.mjs). */
-export function appServer({ files, rules }, designs = null, slicer = null, printers = null, door = null) {
+/** `designs`: the folder for designs (tools/designFolder.ts), `slicer`: what slices (tools/slicer.ts), `printers`: what the printers say (tools/printers.ts), each when it is switched on. */
+export function appServer({ files, rules }, designs = null, slicer = null, printers = null) {
   return createServer(async (req, res) => {
     const end = (code, headers = {}, body = '') => {
       res.writeHead(code, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     if (!allowed(req.headers)) return end(403, { 'Content-Type': TYPES['.txt'] }, 'Sign in to Tailscale to open Charm Studio.');
-    // With the key it came through Tailscale; without it the sign-in could be anybody's on this computer.
-    const through = door?.(req.url ?? '/') ?? null, home = through === null ? null : printers;
     let path;
     try {
-      path = decodeURIComponent((through ?? req.url ?? '/').split('?')[0]);
+      path = decodeURIComponent((req.url ?? '/').split('?')[0]);
     } catch {
       return end(400);
     }
     if (designs && (path === '/__charm_designs' || path.startsWith('/__charm_designs/'))) return void designs.answer(req, res, path);
     if (slicer && (path === '/__charm_slicer' || path.startsWith('/__charm_slicer/'))) return void slicer.answer(req, res, path);
-    if (printers && (path === '/__charm_printers' || path.startsWith('/__charm_printers/'))) return home ? void home.answer(req, res, path) : end(403, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'no-store' }, 'Not allowed');
+    if (printers && (path === '/__charm_printers' || path.startsWith('/__charm_printers/'))) return void printers.answer(req, res, path);
     if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     // The app asks if its AI helper is here. An empty answer is a no, without an error in the browser's log.
-    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true, ...(designs.lists && { lists: true }) }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }), ...(home?.isOwner(req) && { printers: true }) }));
+    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true, ...(designs.lists && { lists: true }) }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }), ...(printers?.isOwner(req) && { printers: true }) }));
     const file = files.get(path);
     if (!file) return end(404, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'no-store' }, 'Not found');
     // The rules go with the page only: a worker takes them from its own file, and the geometry kernel's needs to make functions from text.
@@ -130,19 +126,12 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
       console.error('Designs are NOT kept in a folder: the folder could not be opened. The folder above it must exist, and it may not be a link.');
     }
   }
-  let key = null;
-  try {
-    key = await readDoorKey();
-  } catch (e) {
-    console.error(`Nothing that comes with a key through Tailscale is answered: ${e.message}.`);
-  }
   let printers = null;
   if (process.env.CHARM_PRINTERS || process.env.CHARM_PRINTERS_LOGIN || process.env.CHARM_PRINTERS_SITE) {
     try {
       const { tsImport } = await import('tsx/esm/api'), { printerRequests, printersSettings } = await tsImport('./printers.ts', import.meta.url);
       try {
         const settings = printersSettings(process.env);
-        if (settings && !key) throw new Error('the key for Tailscale is not there. Run "npm run printers:add"');
         if (settings) printers = await printerRequests(settings);
       } catch (e) {
         console.error(`The printers are NOT read: ${e.message}.`);
@@ -166,7 +155,7 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
       console.error('Slicing is NOT switched on: it could not be started.');
     }
   }
-  const server = appServer(app, designs, makeSlicer && { isOwner: (req) => !!slicer?.isOwner(req), there: async () => !!slicer && slicer.there(), answer: (req, res, path) => slicer.answer(req, res, path) }, printers, key && doorOf(key));
+  const server = appServer(app, designs, makeSlicer && { isOwner: (req) => !!slicer?.isOwner(req), there: async () => !!slicer && slicer.there(), answer: (req, res, path) => slicer.answer(req, res, path) }, printers);
   server.listen(port, '127.0.0.1', async () => {
     // Only now: it clears its folder, which belongs to the server on this port.
     slicer = makeSlicer?.() ?? null;

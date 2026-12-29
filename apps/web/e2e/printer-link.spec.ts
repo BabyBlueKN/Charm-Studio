@@ -15,13 +15,13 @@ const A1 = {
 const X2D = { id: 'p2', name: 'X2D', model: 'X2D', link: 'on', status: { phase: 'idle', percent: null, minutesLeft: null, layer: null, layers: null, job: '', fault: false }, rolls: [roll(1, '#ffffff', 'PLA Basic', 12)] };
 
 async function home(page: Page, printers: object[] | null) {
-  const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false, no: false };
+  const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false, no: false, noPicture: false };
   await page.context().route('**/__charm_status', (r) => r.fulfill({ json: h.list ? { printers: true } : {} }));
   // A picture of one colour, drawn by the browser of the test.
   await page.context().route('**/__charm_printers/p1/picture', async (r) => {
     h.pictures++;
     expect(r.request().headers()['x-charm-printers']).toBe('1');
-    if (h.no) return r.fulfill({ status: 403, json: { error: 'not-allowed' } });
+    if (h.no || h.noPicture) return r.fulfill({ status: 403, json: { error: 'not-allowed' } });
     if (h.dark) return r.fulfill({ status: 503, json: { error: 'no-picture' } });
     const jpeg = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d')!; g.fillStyle = '#567'; g.fillRect(0, 0, 320, 180); g.fillStyle = '#fc6'; g.fillRect(120, 90, 80, 60); return c.toDataURL('image/jpeg').split(',')[1]!; });
     return r.fulfill({ status: 200, contentType: 'image/jpeg', body: Buffer.from(jpeg, 'base64') });
@@ -88,6 +88,18 @@ test('how the printers are, and what is in every slot; without printers nothing 
   await id(page, 'tab-print').click();
   await expect(id(page, 'print-nothing')).toBeVisible();
   await page.waitForTimeout(500);
+  await expect(id(page, 'my-printers')).toHaveCount(0);
+
+  // A no that only the camera hears counts for all: the list itself would still answer.
+  h.list = [A1, X2D];
+  h.dark = false;
+  await page.reload();
+  await id(page, 'tab-print').click();
+  await id(page, 'my-printers-open').click();
+  await expect(id(page, 'printer-picture')).toBeVisible();
+  h.noPicture = true;
+  await expect(id(page, 'my-printers')).toHaveCount(0);
+  await page.waitForTimeout(5000);
   await expect(id(page, 'my-printers')).toHaveCount(0);
 });
 
