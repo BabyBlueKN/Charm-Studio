@@ -390,6 +390,8 @@ function meet(engine: Engine, own: Own, a: Local, b: Local): boolean {
   const [p, q] = [a, b].map((m) => prepare(engine, painted(m) as Local, own).bodies.map((k) => k.solid())) as [Manifold[], Manifold[]];
   return p.some((x) => q.some((y) => x.minGap(y, 1) <= NEAR_MM));
 }
+/** The same for others to ask. */
+export const partsMeet = (engine: Engine, a: Local, b: Local): boolean => withSolids((own) => meet(engine, own, a, b));
 /** How far apart an eye and its head may be, and how near two places are that are the same one. */
 const NEAR_MM = 0.5, SAME_MM = 0.02;
 const near = (a: Vec3, b: Vec3): boolean => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < SAME_MM;

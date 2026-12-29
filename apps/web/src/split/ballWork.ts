@@ -3,7 +3,7 @@
  * with the loose pegs from then on. Apart from pegs.worker.ts, which runs it, so that it is tested without a worker. NOTHING HERE HAS BEEN PRINTED.
  */
 import { ballDefaults, ballKeyDefaults } from '@charm-studio/defaults';
-import { connectWithBall, type BallAsk, type BallJoint, type BallOptions, type Engine, type PegJoint, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { connectWithBall, partsMeet, type BallAsk, type BallJoint, type BallOptions, type Engine, type PegJoint, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What came of a ball joint. `ring`: how far the part `moves` reaches when it is tipped; missing where it hardly tips. */
@@ -39,10 +39,12 @@ export function ringOf({ at, way, turns, moves, ball }: Pick<BallJoint, 'at' | '
 /** The ball joints that are asked for, the lower part number first. `joints`: those to stand in the list of pegs, each with its loose piece where it was made. */
 export function ballJoints(engine: Engine, parts: readonly Mesh[], asks: (a: number, b: number) => BallAsk | undefined, kept?: BallOptions['kept']): { parts: Mesh[]; balls: BallMade[]; joints: PegJoint[] } {
   const made = connectWithBall(engine, parts, ballKeyDefaults.sizes, asks, { filament: () => ballDefaults.filaments.PLA, ...(kept?.length && { kept }) });
+  // Chosen for a part that was cut in two since: the half that the other part does not touch has nothing to do with it.
+  const list = made.joints.filter((j) => j.why !== 'apart' || partsMeet(engine, parts[j.parts[0]]!, parts[j.parts[1]]!));
   return {
     parts: made.parts,
-    balls: made.joints.map((j) => { const ring = j.made ? ringOf(j, parts[j.moves!]!) : undefined; return { parts: j.parts, made: j.made, text: j.text, why: j.why, ballMm: j.ballMm, moves: j.moves, printing: j.printing, takes: j.takes, ...(j.keep && { keep: j.keep }), ...(j.largest !== undefined && { largest: j.largest }), ...(ring && { ring }) }; }),
-    joints: made.joints.map((j) => ({
+    balls: list.map((j) => { const ring = j.made ? ringOf(j, parts[j.moves!]!) : undefined; return { parts: j.parts, made: j.made, text: j.text, why: j.why, ballMm: j.ballMm, moves: j.moves, printing: j.printing, takes: j.takes, ...(j.keep && { keep: j.keep }), ...(j.largest !== undefined && { largest: j.largest }), ...(ring && { ring }) }; }),
+    joints: list.map((j) => ({
       parts: j.parts, centre: j.at, areaMm2: 0, why: j.made ? null : 'no-room',
       pegs: j.key ? [{ at: j.at, way: j.way, side: j.side!, widthMm: 2 * (j.key.r + j.key.tightMm), lengthMm: j.key.r + j.key.tightMm + j.key.longTo, ball: j.key }] : [],
     })),

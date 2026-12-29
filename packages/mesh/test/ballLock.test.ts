@@ -48,7 +48,7 @@ describe('a ball joint of a locked part', () => {
   });
   it('a third part that is locked gives up nothing for it, but for what it had given up when it was locked', () => {
     // A low wall on the body close beside the arm, in the room that the arm needs to tip.
-    const [low, up] = split(meshOf(body().add(arm(14))), [0, 0, 1], [0, 0, 0], 2) as [Local, Local], wall = meshOf(engine.Manifold.cube([4, 10, 2]).translate([7.3, -5, 0])), third: Local = { ...wall, source: new Int32Array(wall.indices.length / 3) }, parts = [low, up, third], ask = first({ ballMm: 6, openMm: 1.5 });
+    const [low, up] = split(meshOf(body().add(arm(14))), [0, 0, 1], [0, 0, 0], 2) as [Local, Local], wall = meshOf(engine.Manifold.cube([4, 10, 1]).translate([7.3, -5, 0])), third: Local = { ...wall, source: new Int32Array(wall.indices.length / 3) }, parts = [low, up, third], ask = first({ ballMm: 6, openMm: 1.5 });
     const free = make(parts, ask);
     expect(free.joints[0]).toMatchObject({ made: true, takes: [2] });
     expect(volume(free.parts[2]!)).toBeLessThan(volume(third) - 0.01);
