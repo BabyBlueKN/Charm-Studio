@@ -2177,3 +2177,6 @@ export const learnedLineDefaults = {
   width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
   smooth: { min: 0, max: 100, step: 5 },
 } as const;
+
+/** Size and resolution of the synthetic ball for plan replay tests. */
+export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;
