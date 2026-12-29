@@ -1,11 +1,11 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { slitDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, crossings, loadEngine, MeshError, packChoice, TriTree, unpackChoice, type Engine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { cleanColours } from './freeColours';
 import { freeJob, refused, TouchFinder, worse } from './freeJob';
 import { PickJob } from './pickJob';
-import { freeSizes, readRecipe, uncutSteps, type FreeSizes, type FreeThing } from './recipe';
+import { cameFree, freeSizes, readRecipe, uncutSteps, type FreeSizes, type FreeThing } from './recipe';
 
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 /** What the engine gives, made worse on purpose. */
@@ -123,6 +123,36 @@ describe('faults of the surface', () => {
   }, 60_000);
 });
 
+describe('a thing that cannot be lifted off', () => {
+  it('gets its gap cut into what it lies on, and comes out the same when the model is opened again', async () => {
+    const things = [thing(-5), thing(5)], sizes = freeSizes(0.4);
+    // Lifting only the first fails.
+    let turn = 0;
+    spoil.by = () => { if (!turn++) throw new MeshError('too-deep', 'too thin'); };
+    const r = await freeJob(mesh, things, sizes, colours, undefined, slitDefaults).finally(() => { spoil.by = null; });
+    expect(r.results).toEqual([null, null]);
+    // The place where it stays joined is small, and that is told.
+    expect(r.slits[0]!.leftMm).toBeGreaterThan(0.3);
+    expect(r.slits[0]!.leftMm).toBeLessThan(smallGapDefaults.wallMm);
+    expect(r.slits[1]).toBeNull();
+    expect(checkMesh(engine, r.mesh!)).toMatchObject({ ready: true, shells: 1 });
+    for (const y of [-5, 5]) expect(air(r.mesh!, 2, y)).toBeGreaterThanOrEqual(0.4);
+    // The bar stays as high as it was: nothing that is seen moved.
+    const top = (y: number): number => { let d = Infinity; new TriTree(r.mesh!.positions, r.mesh!.indices).ray([2, y, 20], down, (_, far) => { d = Math.min(d, far); }, 60); return 20 - d; };
+    expect(top(-5)).toBeCloseTo(4, 5);
+    expect(top(5)).toBeGreaterThan(4.3);
+    const kept = cameFree({ things, sizes, slit: slitDefaults }, r.results, r.slits);
+    expect(kept.things.map((t) => t.slit)).toEqual([true, undefined]);
+    const again = await freeJob(mesh, kept.things, kept.sizes, colours, undefined, kept.slit);
+    expect(again.mesh).toEqual(r.mesh);
+  }, 120_000);
+  it('keeps the sizes of that only where it was done', () => {
+    const step = { things: [{ name: 'Arms', object: 'AA', joined: null }, { name: 'Braid', object: 'AB', joined: null }], sizes: freeSizes(0.4), slit: slitDefaults };
+    expect(cameFree(step, [null, 'no'], [null, null])).toEqual({ things: [step.things[0]], sizes: step.sizes });
+    expect(cameFree(step, ['no', null], [null, { leftMm: 2 }])).toEqual({ things: [{ ...step.things[1], slit: true }], sizes: step.sizes, slit: slitDefaults });
+  });
+});
+
 it('says why something is refused in the words of the engine', () => {
   for (const [code, words] of [['bad-pick', 'This would become too many triangles to work on here. Simplify the model or choose a smaller piece.'], ['falls-apart', 'The place that stays joined takes up a whole contact, so nothing would come free there. Mark a smaller one.']] as const) expect(refused(new MeshError(code, words))).toBe(words);
 });
@@ -233,6 +263,11 @@ describe('the step that is kept', () => {
   });
   it('is refused when it is damaged', () => {
     for (const bad of [step({ things: [] }), step({ things: [{ name: 'Arms', object: 5, joined: null }] }), step({}, { gapMm: -1 }), step({}, { gapMm: 50 }), step({}, { turns: 'many' })]) expect(readRecipe(bad)).toBeNull();
+  });
+  it('may name the sizes a gap was cut with, all of them', () => {
+    const cut = step({ things: [{ name: 'Arms', object: 'AA', joined: null, slit: true }], slit: { ...slitDefaults } });
+    expect(readRecipe(cut)?.cuts).toEqual(cut.cuts);
+    for (const bad of [step({ things: [{ name: 'Arms', object: 'AA', joined: null, slit: true }] }), step({ slit: { ...slitDefaults, stepMm: 0 } }), step({ slit: {} }), step({ slit: null })]) expect(readRecipe(bad)).toBeNull();
   });
   it('looks for run colours as far as the size of the model says, and keeps what the printer needs', () => {
     const [large, small] = [freeSizes(0.4, 150), freeSizes(0.4, 75)];

@@ -2262,6 +2262,8 @@ export const slitDefaults = {
   reachMm: 6,
   /** Towards where the two stay joined the gap runs out over this length, mm. NOT TESTED in print. */
   joinMm: 1.2,
+  /** It ends bluntly at this share of its width: any thinner the two sides would touch. NOT TESTED in print. */
+  bluntShare: 0.4,
   /** The room is worked out in steps this long, mm, or longer ones where that would be more than `mostCells` cells. */
   stepMm: 0.2,
   mostCells: 8e6,

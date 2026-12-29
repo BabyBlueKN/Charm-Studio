@@ -7,11 +7,12 @@
  * touched, and what is left is as far away as asked. The room is made as a level of the distance and taken out by the cutting library. All work is
  * on a copy: a MeshError leaves the caller's model as it was.
  */
+import { crossings } from './crossings';
 import { isFatal, withSolids, type Engine } from './engine';
 import { unit } from './jointFace';
 import { sheeted, type GapAttachment, type SmallGapSizes } from './smallGaps';
 import { neighboursOf } from './regions';
-import { connect, edges, volumes } from './topology';
+import { connect, edges, volumes, unpinched } from './topology';
 import { TriTree } from './tree';
 import { MeshError, type TriMesh, type Vec3 } from './types';
 import { after, at, cross, dot, face, length, middle, normal, plus, scale, sub } from './vectors';
@@ -25,6 +26,7 @@ export interface SlitSizes {
   rampMm: number;
   reachMm: number;
   joinMm: number;
+  bluntShare: number;
   stepMm: number;
   mostCells: number;
   crumbMm3: number;
@@ -72,6 +74,8 @@ function film(p: Float32Array, x: readonly number[]): void {
   for (let turn = 0; turn < TURNS; turn++) for (const [v, all] of inner) for (let k = 0; k < 3; k++) { let sum = 0; for (const u of all) sum += p[3 * u + k]!; p[3 * v + k] = sum / all.length; }
 }
 const TURNS = 300;
+/** How far points of tangled new skin are moved, one after the other, as a share of the most they may: out of the material, below 0 into it, 0 toward those around them. */
+const WAYS = [-0.1, -0.5, -1, 0.1, 0.5, 1, 0];
 
 /** Rounding can tie off a speck that hangs by a point: only the largest piece stays. */
 function largest(m: TriMesh & { source: Int32Array }): TriMesh & { source: Int32Array } {
@@ -83,6 +87,33 @@ function largest(m: TriMesh & { source: Int32Array }): TriMesh & { source: Int32
   }
   const best = sizes.indexOf(sizes.reduce((a, b) => Math.max(a, b), 0));
   return sizes.length < 2 ? m : connect({ positions: m.positions, indices: m.indices.filter((_, i) => of[Math.floor(i / 3)] === best), source: m.source.filter((_, t) => of[t] === best) });
+}
+
+/**
+ * Rounding lets thin new triangles at the crease, and where the gap runs out, go through each other by less than a thousandth, or touch at a point.
+ * Points of new skin alone are moved there, `most` at most: a little into what they are the skin of, then further, then out of it, then toward the middle
+ * of those around them; each until nothing is wrong at it any more.
+ */
+function untangled(m: TriMesh & { source: Int32Array }, most: number): TriMesh & { source: Int32Array } {
+  const { indices: x, source } = m, positions = Float32Array.from(m.positions), fixed = new Uint8Array(positions.length / 3), tries = new Map<number, number>();
+  x.forEach((v, i) => { if (source[Math.floor(i / 3)]! >= 0) fixed[v] = 1; });
+  let look = (t: number): boolean => source[t]! < 0;
+  for (let round = 0; round <= WAYS.length; round++) {
+    const places = new Map<string, number>(), twins: number[] = [];
+    fixed.forEach((_, v) => { const key = at(positions, v).join(), one = places.get(key); if (one === undefined) places.set(key, v); else twins.push(one, v); });
+    const loose = new Set([...crossings(positions, x, look).flatMap((c) => [...at(x, c.a), ...at(x, c.b)]), ...twins].filter((v) => !fixed[v]));
+    if (!loose.size) break;
+    const around = new Map([...loose].map((v) => [v, { ring: new Set<number>(), out: [0, 0, 0] as Vec3 }])), touched = new Set<number>();
+    x.forEach((v, i) => { const s = around.get(v); if (s) { const t = Math.floor(i / 3), [a, b, c] = at(x, t); touched.add(t); s.out = plus(s.out, normal(at(m.positions, a), at(m.positions, b), at(m.positions, c))); for (const w of [a, b, c]) if (w !== v) s.ring.add(w); } });
+    for (const [v, { ring, out }] of around) {
+      const n = tries.get(v) ?? 0, by = WAYS[Math.min(n, WAYS.length - 1)]!, from = at(m.positions, v), mean = [...ring].reduce<Vec3>((q, w) => plus(q, at(m.positions, w), 1 / ring.size), [0, 0, 0]), way = sub(mean, from), far = length(way);
+      tries.set(v, n + 1);
+      positions.set(by ? plus(from, unit(out), by * most) : plus(from, way, far > most ? most / far : 1), 3 * v);
+    }
+    const before = look;
+    look = (t) => touched.has(t) || (round > 0 && before(t));
+  }
+  return { ...m, positions };
 }
 
 /** The skin of the thing round one contact, closed by its sheet, with the crease between the two. */
@@ -141,7 +172,7 @@ class Skin {
 }
 
 export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: SmallGapSizes, sizes: SlitSizes, pin?: GapAttachment, { tick = () => {} }: SlitOptions = {}): SlitResult {
-  const { gapMm, marginMm, giveMm, clearMm, rampMm, reachMm, joinMm, stepMm, mostCells, crumbMm3, colourMm, strayMm, evenMm, brinkMm, lookMm } = sizes, wide = gapMm + marginMm;
+  const { gapMm, marginMm, giveMm, clearMm, rampMm, reachMm, joinMm, stepMm, mostCells, crumbMm3, colourMm, strayMm, evenMm, brinkMm, lookMm, bluntShare } = sizes, wide = gapMm + marginMm;
   if (![gapMm, rampMm, reachMm, joinMm, stepMm, mostCells].every((v) => v > 0) || !(marginMm >= 0) || !(clearMm < wide)) throw new MeshError('bad-pick', 'These sizes for the gap do not fit together.');
   const input = { ...mesh, source: mesh.source ?? Int32Array.from({ length: mesh.indices.length / 3 }, (_, t) => t) };
   const made = sheeted(input, chosen, { ...gaps, gapMm }, pin, tick), { out, side, lines, patch, first0, thingSide, base, attachment } = made, old = made.old + made.fine.caps, paint = out.shown ?? out.source, p = out.positions;
@@ -159,10 +190,10 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
   });
   tick();
 
-  /** From where to where, outside the skin, the material goes at a place: from a little under the sheet and the brink of the skin beside it, so that no film stays on it, and clear of the rest of the skin. It runs out towards where the two stay joined, and where the crease is far. */
-  const room = (skin: Skin, q: Vec3): { mm: number; low: number; high: number } => {
-    const { mm, creaseMm, sheet } = skin.from(q), share = Math.min(1, joints.nearest(...q, joinMm) / joinMm), on = sheet ? 0 : Math.min(1, Math.max(0, creaseMm / rampMm - 1));
-    return { mm, low: share * (on * (clearMm + giveMm) - giveMm), high: wide * share * Math.min(1, Math.max(0, reachMm - creaseMm)) };
+  /** From where to where, outside the skin, the material goes at a place: from a little under the sheet and the brink of the skin beside it, so that no film stays on it, and clear of the rest of the skin. It gets narrower towards where the two stay joined, and where the crease is far, and ends bluntly there (`more`: how far on that is): run out to nothing, the two sides would touch. */
+  const room = (skin: Skin, q: Vec3): { mm: number; low: number; high: number; more: number } => {
+    const { mm, creaseMm, sheet } = skin.from(q), joint = joints.nearest(...q, joinMm), share = Math.min(1, joint / joinMm), on = sheet ? 0 : Math.min(1, Math.max(0, creaseMm / rampMm - 1));
+    return { mm, low: share * (on * (clearMm + giveMm) - giveMm), high: wide * share * Math.min(1, Math.max(0, reachMm - creaseMm)), more: Math.min(joint - bluntShare * joinMm, reachMm - bluntShare - creaseMm) };
   };
 
   const cut = withSolids((own) => {
@@ -182,7 +213,7 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
           if (!far[c]) far[c] = skin.beyond([middleOf(i, 0), middleOf(j, 1), middleOf(k, 2)], wide + 0.9 * block + step) ? 2 : 1;
           if (far[c] === 2 || skin.beyond(q, wide + 1.5 * step)) return -wide;
           const r = room(skin, q);
-          return Math.min(r.high - r.mm, r.mm - r.low);
+          return Math.min(r.high - r.mm, r.mm - r.low, r.more);
         };
         return own(engine.Manifold.levelSet(field, { min: low, max: plus(low, size) }, step, 0, 0.02 * step));
       });
@@ -194,7 +225,8 @@ export function slit(engine: Engine, mesh: TriMesh, chosen: Uint8Array, gaps: Sm
       if (pieces.slice(1).some((q) => q.volume() > crumbMm3)) throw loose();
       const m = pieces[0]!.getMesh64(), from = new Int32Array(m.triVerts.length / 3).fill(-1);
       for (let r = 0; r < m.runOriginalID.length; r++) if (m.runOriginalID[r] === id) for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) from[t] = m.faceID[t]!;
-      return largest(connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source: from }));
+      // Rounding lets thin new triangles at the crease run through each other by less than a thousandth. And where it touches itself along an edge the points are moved a hair apart, or a file would join them.
+      return unpinched(untangled(largest(connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source: from })), marginMm / 2));
     } catch (e) { if (isFatal(e) || e instanceof MeshError) throw e; throw noRoom(); }
   });
   tick();

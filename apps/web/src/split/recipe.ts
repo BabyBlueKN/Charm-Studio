@@ -3,8 +3,8 @@ import { isPose, type Pose } from './pose';
 import { readTidy, type TidyColours } from './colourAsk';
 import type { Vec3 } from '@charm-studio/core';
 import type { CleanSizes } from './freeColours';
-import { magnetDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { BrushSizes, BrushStroke, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SmallGapSizes } from '@charm-studio/mesh';
+import { magnetDefaults, slitDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
+import type { BrushSizes, BrushStroke, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SlitSizes, SmallGapSizes } from '@charm-studio/mesh';
 import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
@@ -316,10 +316,17 @@ export const freeSizes = (gapMm: number, tallMm: number = splitterDefaults.free.
   const { clean, cleanTallMm } = splitterDefaults.free, f = tallMm / cleanTallMm;
   return { ...clean, bleedMm: f * clean.bleedMm, sharedMm: f * clean.sharedMm, ownMm2: f * f * clean.ownMm2, ...smallGapDefaults, gapMm };
 };
-/** One thing to free: its triangles and those beside it where it stays joined (`packChoice`), null where the engine is to choose. */
-export interface FreeThing { name: string; object: string; joined: string | null }
-/** Things of the whole model that touch something else were given a little air (`smallGaps`), one after the other: only those that came free. */
-export interface FreeStep { part: string; free: { things: FreeThing[]; sizes: FreeSizes } }
+/** One thing to free: its triangles and those beside it where it stays joined (`packChoice`), null where the engine is to choose. `slit`: it cannot be lifted off, so the gap was cut into what it lies on. */
+export interface FreeThing { name: string; object: string; joined: string | null; slit?: true }
+/** The sizes a gap is cut with; how wide it is comes with the others. */
+export type SlitCut = Omit<SlitSizes, 'gapMm'>;
+/** Things of the whole model that touch something else were given a little air (`smallGaps`, or `slit`), one after the other: only those that came free. `slit`: the sizes for the second; a step from before it came has none, and does only the first. */
+export interface FreeStep { part: string; free: { things: FreeThing[]; sizes: FreeSizes; slit?: SlitCut } }
+/** Of what was tried only what came free, each with the way it did, so that it is made again the same. */
+export function cameFree({ things, sizes, slit }: FreeStep['free'], results: readonly (string | null)[], slits: readonly (object | null)[]): FreeStep['free'] {
+  const kept = things.flatMap(({ name, object, joined }, i): FreeThing[] => (results[i] === null ? [{ name, object, joined, ...(slits[i] && { slit: true as const }) }] : []));
+  return { things: kept, sizes, ...(slit && kept.some((t) => t.slit) && { slit }) };
+}
 const REJOIN_SIZES = ['hairMm', 'onMm', 'filmRoundings', 'offMm3', 'offMm2', 'sampleMm', 'edgeMm'] as const satisfies readonly (keyof RejoinSizes)[];
 /**
  * A correction after the cut: `part`, the body, and the parts in `gone` become one again, as `whole` was before the first cut that changes, less what each
@@ -554,8 +561,9 @@ export function readRecipe(raw: unknown): Recipe | null {
   const text = (v: unknown, most: number): boolean => typeof v === 'string' && v.length > 0 && v.length <= most;
   const free = (c: FreeStep): boolean => {
     const f = c.free;
-    return !!f && typeof f === 'object' && Array.isArray(f.things) && f.things.length > 0 && f.things.length <= splitterDefaults.free.most && f.things.every((t) => !!t && typeof t === 'object' && text(t.name, 200) && text(t.object, 4e7) && (t.joined === null || text(t.joined, 4e7)))
-      && !!f.sizes && typeof f.sizes === 'object' && (Object.keys(freeSizes(1)) as (keyof FreeSizes)[]).every((k) => num(f.sizes[k], 1e-9, 1e7)) && f.sizes.gapMm <= splitterDefaults.free.gapRangeMm[1];
+    return !!f && typeof f === 'object' && Array.isArray(f.things) && f.things.length > 0 && f.things.length <= splitterDefaults.free.most && f.things.every((t) => !!t && typeof t === 'object' && text(t.name, 200) && text(t.object, 4e7) && (t.joined === null || text(t.joined, 4e7)) && (t.slit === undefined || (t.slit === true && f.slit !== undefined)))
+      && !!f.sizes && typeof f.sizes === 'object' && (Object.keys(freeSizes(1)) as (keyof FreeSizes)[]).every((k) => num(f.sizes[k], 1e-9, 1e7)) && f.sizes.gapMm <= splitterDefaults.free.gapRangeMm[1]
+      && (f.slit === undefined || (!!f.slit && typeof f.slit === 'object' && (Object.keys(slitDefaults) as (keyof SlitCut)[]).every((k) => num(f.slit![k], 1e-9, 1e7))));
   };
   // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.
   const sizes = (z: DivideSizes | undefined): boolean => z === undefined || (!!z && typeof z === 'object' && !Array.isArray(z) && DIVIDE_SIZE_KEYS.every((k) => {
