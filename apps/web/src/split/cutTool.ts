@@ -6,7 +6,7 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
+import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
@@ -332,7 +332,7 @@ export async function sizeArea(size: number): Promise<void> {
 export const sizeDone = (): void => { const end = (): void => { if (resizing) setTimeout(end, 30); else sized = null; }; end(); };
 
 /** A stroke of the brush on the model; false: not this tool's. */
-export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
+export function toolStroke(part: string, eye: Vec3, ways: Vec3[], /** What Look inside cuts away. */ cut?: CutAway): boolean {
   const s = get();
   if (s.kind !== 'click' || !s.brush) return false;
   if (s.step !== 'choose') return true;
@@ -343,7 +343,7 @@ export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
     if (now.kind !== 'click' || now.step !== 'choose' || model().busy) return;
     if (part !== now.part) return void set({ problem: { text: 'Paint on the part you are working on.' } });
     if (!now.looked) set({ working: 'Looking the model over…', problem: null });
-    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle }) as Promise<Hand | null>);
+    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle, cut }) as Promise<Hand | null>);
     if (get().points !== points || get().strokes !== strokes) return void set({ working: null });
     if (!hand) return void set({ working: null, problem: { text: add ? 'That stroke missed the model.' : 'Nothing would be left of it. Click another part instead.' } });
     await choose({ points, strokes: [...strokes, hand] });

@@ -153,7 +153,7 @@ function View() {
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
         onSpot: (id, from, way, more) => { if (!paintSpot(id, from, way) && !planSpot(id, from, way, more, quickPieceOf(id)) && !walkSpot(from, way, quickPieceOf(id)) && (otherTool(useModel.getState(), 'size') || !heightSpot(id, from, way)) && !touchSpot(from, way) && !freeSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (id, eye, ways, cut) => { if (!paintStroke(id, eye, ways, cut) && !toolStroke(id, eye, ways) && !walkStroke(eye, ways, quickPieceOf(id), cut)) touchStroke(eye, ways, cut); },
+        onBrush: (id, eye, ways, cut) => { if (!paintStroke(id, eye, ways, cut) && !toolStroke(id, eye, ways, cut) && !walkStroke(eye, ways, quickPieceOf(id), cut)) touchStroke(eye, ways, cut); },
         onTakeBack: () => void takeBackOut(),
         onBrushLive: (_, eye, ways, when, cut) => sculptStroke(eye, ways, when, cut),
         onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way)) toolHover(id, from, way); },
