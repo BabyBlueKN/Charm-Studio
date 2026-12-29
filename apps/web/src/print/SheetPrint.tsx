@@ -25,9 +25,11 @@ import { CompareWays } from './CompareWays';
 import { GoesWhere } from './GoesWhere';
 import { keepHows } from './partHow';
 import { savePlatesPicture } from './platesPicture';
+import { InOrder } from './InOrder';
+import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './standWords';
 import { SupportStage } from './SupportStage';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
-import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setSupport, stay, undoArrange, useSheet } from './sheet';
+import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setHow, setSupport, stay, turnAway, undoArrange, useSheet } from './sheet';
 import { clashWords, drawnOf, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
 import { shortSpool } from './words';
 
@@ -99,6 +101,8 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     return { files: all, told: () => { keepHows([...parts.values()].filter((q) => !choiceOf(sheet.choices, q.id).done), sheet.hows); setSaved({ of, text: `${names.join(' and ')}, ${n} ${n === 1 ? 'plate' : 'plates'}.` }); toast(`Saved ${names.join(' and ')}. Open ${names.length > 1 ? 'them' : 'it'} in Bambu Studio and slice ${names.length > 1 ? 'them' : 'it'} there.`, 'success'); } };
   };
   const save = async (made: Made | null): Promise<void> => { setSaving(true); try { await saveMade(made ?? (await make())); } catch (e) { toast(e instanceof Error ? e.message : String(e), 'error'); } finally { setSaving(false); } };
+  // What cannot stand while it prints: once for each part, however many of it there are.
+  const risky = worstFirst([...(ready ? seen!.runs : []).flatMap((r) => (r.look.ok ? r.look.risks.flatMap((risk, k): ShakyPart[] => { const i = r.items[k], item = i === undefined ? undefined : seenItems[i]; return risk && item ? [{ key: item.id, part: String(i), name: parts.get(item.id)?.name ?? 'A part', risk, stand: r.look.ok ? r.look.stands[k] : null }] : []; }) : [])).reduce((m, q) => (m.has(q.key) ? m : m.set(q.key, q)), new Map<string, ShakyPart>()).values()]);
   const names = new Map(p.to.spools.map((s) => [s.hex.toUpperCase(), shortSpool(s.product, s.colour)])), field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const whose = (hex: string): string => { const of = [...parts.values()].filter((q) => q.hexes.includes(hex)); return of.length > 1 ? `${of[0]!.name} and ${of.length - 1} more` : of[0]?.name ?? 'A part'; };
   if (!sheet.files.length) return (
@@ -117,10 +121,10 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
         over={work && <SupportStage key={work.id} name={work.name} hides={!!work.hides} off={!sheet.support || sheet.hows[work.id]?.support === 'none'} begin={() => sheetPaintInWorker(work.id)} costs={costs} onEnd={(keep) => void sheetPaintEndInWorker(keep).catch(() => null).then((q) => { setPaint(null); if (q) painted(q); })} />}
         hand={{ pick, movable: (id) => { const item = seenItems[Number(id)]; return !!item && !!now[itemKey(item)]; }, disabled: !ready || saving, move, drop: (id, plate) => toPlate(id, plate), held: (plate) => { const keys = plateKeys(plate); return keys.length > 0 && keys.every((k) => held.has(k)); }, hold: (plate, on) => hold(plateKeys(plate), on, true) }}
         sliced={{ subject: SUBJECT, of: p.of, make, printer: on, names }}
-        saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: saved?.of === p.of ? `Saved. ${saved.text}` : null }}>
+        saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: saved?.of === p.of ? `Saved. ${saved.text}` : null, risky: risky.filter(stopsSave).map(shakyWords), warn: risky.some((q) => !markOnly(q)) && <InOrder shaky={risky.filter((q) => !markOnly(q))} ways={{ turn: (id) => turnAway(id, true), foot: (id) => setHow(id, { foot: true }), ours: () => null, cut: null }} disabled={saving || !!work} /> }}>
         {(p.problem || clashes.length > 0) && <div className="print-problems" data-testid="print-problems">{p.problem && <Problem severity="error" message={p.problem} />}{clashes.map((c) => <Problem key={`${c.why} ${c.parts.join()}`} severity={c.why === 'room' ? 'warning' : 'error'} message={clashWords(c, nameAt)} />)}{wrong.length > 0 && <button type="button" className="btn" data-testid="sheet-fix" onClick={arrange}>Arrange again</button>}</div>}
         {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-        <SheetList sheet={sheet} plates={last} placeOf={placeOf} open={open} onOpen={setOpen} onPlate={toPlate} onHold={(id, on) => hold(keysOf(id), on)} onArrange={arrange} placed={placed} sides={second && !small ? [printer!, second].map((id) => shortPrinter(catalog, id)) : null} plateNames={sides.length > 1 || sides[0]?.name ? shown?.plates.map((q) => q.name) ?? null : null} disabled={saving || !!work} onSend={(id, k) => take({ sent: { ...sheet.sent, [id]: k } })} onPaint={setPaint} />
+        <SheetList sheet={sheet} plates={last} placeOf={placeOf} open={open} onOpen={setOpen} onPlate={toPlate} onHold={(id, on) => hold(keysOf(id), on)} onArrange={arrange} placed={placed} sides={second && !small ? [printer!, second].map((id) => shortPrinter(catalog, id)) : null} plateNames={sides.length > 1 || sides[0]?.name ? shown?.plates.map((q) => q.name) ?? null : null} disabled={saving || !!work} onSend={(id, k) => take({ sent: { ...sheet.sent, [id]: k } })} onPaint={setPaint} tall={new Set(risky.filter(markOnly).map((q) => q.key))} />
         {items.length > 1 && p.job ? (
           <ArrangeWays ways={p.ways} value={p.job.arrange} took={ready && p.job.arrange === 'fast' ? seen!.way : null} costs={p.costs} hand={byHand ? (ready ? seen!.cost : null) : undefined} undo={!!sheet.before} disabled={saving} onChoose={(arrange) => take({ arrange })} onUndo={undoArrange} onCompare={() => setCompare(true)}>
             <ShareWith on={!!second} other={second ?? PAIR.find((id) => id !== printer)!} printers={printers.filter((q) => q.id !== printer)} sides={second && ready ? p.sides : []} small={small} disabled={saving} onChoose={(other) => take({ other })} />
@@ -133,7 +137,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
             return <ColourRow key={ink.hex} open={colour === ink.hex} disabled={saving} onOpen={() => setColour(colour === ink.hex ? null : ink.hex)} onPick={(s) => { giveSpool(ink.hex, s); setColour(null); }} line={{ key: ink.hex, where: whose(ink.hex), hex: ink.hex, now: best ? { name: best.spool.product, colour: best.spool.colour, hex: best.spool.hex, productId: catalog && filamentById(catalog, best.spool.productId) ? best.spool.productId : null } : null, have: !owned.length || !best ? null : ink.has, near: !ink.has && ink.own ? { spool: ink.own.spool, words: nearness(ink.own.distance) } : null }} />;
           })}</ul>
         </Group>
-        <Pick<'studio' | 'none'> label="Support" value={sheet.support ? 'studio' : 'none'} options={[{ id: 'studio', name: 'From Bambu Studio' }, { id: 'none', name: 'None' }]} disabled={saving} testId="print-support" onChoose={(v) => setSupport(v === 'studio')} />
+        <Pick<'studio' | 'none'> label="Support" value={sheet.support ? 'studio' : 'none'} options={[{ id: 'none', name: 'None' }, { id: 'studio', name: 'From Bambu Studio' }]} disabled={saving} testId="print-support" onChoose={(v) => setSupport(v === 'studio')} />
         {printer && field}
         {ready && shown && (
           <details className="sheet-printer" data-testid="sheet-at-printer">

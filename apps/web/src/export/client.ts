@@ -46,6 +46,8 @@ export const sheetAddInWorker = (ask: Parameters<ExportWorkerApi['sheetAdd']>[0]
 export const sheetHeldInWorker = (ask: Parameters<ExportWorkerApi['sheetHeld']>[0]) => exportWorker().sheetHeld(ask);
 export const sheetScaleInWorker = (ids: readonly string[], by: number) => exportWorker().sheetScale(ids, by);
 export const sheetTurnInWorker = (id: string, flat: boolean) => exportWorker().sheetTurn(id, flat);
+export const sheetAwayInWorker = (id: string, on: boolean) => exportWorker().sheetAway(id, on);
+export const riskInWorker = (m: Parameters<ExportWorkerApi['risk']>[0]) => exportWorker().risk(m);
 export const sheetDropInWorker = (ids: readonly string[]): void => void exportWorker().sheetDrop(ids);
 export const sheetLookInWorker = (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => exportWorker().sheetLook(job);
 export const sheetCostInWorker = async (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => (await exportWorker().sheetLook(job, true)).cost;

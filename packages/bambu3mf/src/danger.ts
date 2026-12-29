@@ -70,3 +70,28 @@ export function inAir(all: readonly Shape[], r: DangerRules): InAir {
   const mm2 = g.cell ** 2, air = bodies.filter((b) => b.at > zOf(0)), legs = air.flatMap((b): Leg[] => { const aloneMm = (b.end ?? b.top) - b.at; return aloneMm >= r.leastMm ? [{ atMm: b.at, aloneMm, slim: aloneMm / Math.sqrt((b.cells * mm2 * step) / aloneMm) }] : []; });
   return { count: air.length, mm2: air.reduce((n, b) => n + b.start, 0) * mm2, leg: legs.length ? legs.reduce((a, b) => (b.slim > a.slim ? b : a)) : null, beside: sum ? off / sum : 0 };
 }
+
+/** What is measured of a part for how it stands while it prints: for the order of danger, and kept with a saved file, so that prints can show later what counts. No limit comes from it. */
+export interface Stand extends InAir {
+  /** As in `Hold`. */
+  lever: number;
+  /** How often the nozzle comes back from another part while it stands: its layers, once for each other part that is printed layer by layer with it. */
+  passes: number;
+}
+export interface PrintedWith { /** Which plate, and which object where a plate prints one after another: only parts of one group are printed layer by layer together. */ group: string; heightMm: number; /** The top of each layer, or the height all of them have. */ layers: number | readonly number[] }
+/** `Stand.passes` of each part. */
+export function passesOf(list: readonly PrintedWith[]): number[] {
+  const upTo = ({ layers }: PrintedWith, z: number): number => (typeof layers === 'number' ? Math.round(z / layers) : layers.filter((t) => t <= z + 1e-6).length);
+  return list.map((p, i) => list.reduce((n, o, j) => (j === i || o.group !== p.group ? n : n + upTo(p, Math.min(p.heightMm, o.heightMm))), 0));
+}
+
+/**
+ * The parts with the one most in danger first: those like a part that moved or came loose in a print of this person, then the tallest for what it stands on, then the one with the slimmest leg, then the
+ * rest by how tall they are for what they stand on. A guess: of six parts of one real plate that were all tall on little, two failed, and neither measure alone told them from the others.
+ */
+export function byDanger<P>(list: readonly P[], of: (p: P) => { said: boolean; lever: number; slim: number }): P[] {
+  const all = list.map((p) => ({ p, ...of(p) })).sort((a, b) => Number(b.said) - Number(a.said) || b.lever - a.lever), first = all.filter((a) => a.said).length + 1;
+  // The slimmest leg comes right after the tallest: both pull in their own way.
+  const rest = all.slice(first), leg = rest.reduce<(typeof rest)[number] | null>((m, a) => (a.slim > (m?.slim ?? 0) ? a : m), null);
+  return [...all.slice(0, first), ...(leg ? [leg] : []), ...rest.filter((a) => a !== leg)].map((a) => a.p);
+}

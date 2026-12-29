@@ -12,6 +12,7 @@
     "tools/validate/*.ts",
     "tools/designFolder.ts",
     "tools/slicer.ts",
+    "tools/printers.ts",
     "vitest.config.ts"
   ]
 }

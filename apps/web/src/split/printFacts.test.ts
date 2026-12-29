@@ -32,6 +32,12 @@ describe('the facts of a saved figure', () => {
     expect(f).toMatchObject({ printer: 'Test One', nozzle: 0.4, layerMm: 0.2, support: true, lever: 2.4, estimate: { estimate: printEstimateDefaults.version, seconds: 300, grams: 20, colours: 'two' } });
     expect(f.parts!.map((p) => [p.name, p.lever, p.brim, p.material, p.support, p.way, p.joints?.length ?? 0])).toEqual([['Base', 1, false, 'PLA One', 'studio', 'looks', 1], ['Top', 2.4, true, 'PLA Two', 'own', 'laid', 2], ['Ear', 0.5, false, 'PLA One', 'none', undefined, 0], ['Peg 1', 0.5, false, 'PLA One', 'studio', undefined, 0]]);
   });
+  it('keeps what was measured of each part, and nothing where it was not', () => {
+    const stand = { count: 3, mm2: 1.5, leg: { atMm: 1, aloneMm: 4, slim: 1.8 }, beside: 0.9, lever: 1, passes: 240 }, [one, two, three] = facts({ stands: [stand, { ...stand, leg: null }, null] }).parts!;
+    expect(one).toMatchObject({ airPlaces: 3, airMm2: 1.5, legSlim: 1.8, legMm: 4, beside: 0.9, passes: 240 });
+    expect(two).toMatchObject({ legSlim: 0, legMm: 0 });
+    expect(three).not.toHaveProperty('airPlaces');
+  });
   it('knows support that is switched off, and the filament of the contact layers', () => {
     expect(facts({ noSupport: true }).parts!.map((p) => p.support)).toEqual(['none', 'own', 'none', 'none']);
     expect(facts({ contact: 'PLA Two' })).toMatchObject({ contact: 'PLA Two', parts: [{ support: 'contact' }, { support: 'own' }, { support: 'none' }, { support: 'contact' }] });

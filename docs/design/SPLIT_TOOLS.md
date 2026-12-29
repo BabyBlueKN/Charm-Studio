@@ -223,3 +223,16 @@ The owner decided to have a rough split to look at and correct first, and the ex
 - The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
 - Saving, the assembly sheet and the Print page refuse a preview and say why.
 - While a part is changed by dots or clicks, or with "See inside", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
+
+## Locking a part (2026-12-29)
+
+A lock beside each part in the list. A locked part keeps its shape, its seam, its connectors and its colors, whatever is cut, planned or cleaned next to it. What would change it is refused in one line, with **Unlock** beside it.
+
+- Connectors are laid out anew from all parts after every change. A lock therefore holds them as they were made (`KeptJoints`, `packages/mesh/src/keptJoints.ts`), one by one: when the part beside it is cut, each piece gets the connectors that end in it. No new connector goes into a locked part.
+- A cut that would go through a held connector, or leave less than its wall round it, is refused after it was worked out and before anything changes.
+- Colors: what the part showed is held in few numbers (`LockedLook`), so clean colors and "one color" pass it by.
+- Refused for a locked part: cutting, deleting, joining to another, hollowing, one color, painting, another connector. While any part is locked, the size of the figure stays. While a locked part has connectors, connectors stay on. A name and hiding are free.
+- "Split it for me" and a plan that is opened again leave locked parts out.
+- Kept with the design as `locks`, in a recipe of version 4. A version from before refuses that file: it would lay the connectors out anew, and a part that is printed already would not fit. Designs without a lock are kept as before. A damaged lock is left out and that part is not locked.
+- Locking and unlocking are one step of Undo each. Once a design is opened again its locks are no step any more, and Undo does not take a locked part away.
+- Not held: the room behind a seam (made when saving, from how the part beside it lies) and which filament stands for a color of the whole model.

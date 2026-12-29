@@ -4,7 +4,10 @@ import { cameOffBefore, hardSupportBefore, movedInPrint, type SupportKind } from
 import { HOLDERS, holderOf } from '@charm-studio/learning';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
-import { HoldCheck, listed, type HeldPart, type Stricter } from './HoldCheck';
+import { HoldCheck, listed, weakOf, type HeldPart, type Stricter } from './HoldCheck';
+import { InOrder } from './InOrder';
+import type { WaysOut } from './StandCheck';
+import { worstFirst, type ShakyPart } from './standWords';
 
 interface Here { printer?: string; material?: string }
 const HELD_BY = { brim: 'a brim', foot: 'a joined foot' } as const;
@@ -65,10 +68,11 @@ export function HardSupportBefore({ here, support }: { here: Here; support: Excl
 }
 
 /** All that is said of how the parts stand, by the button that saves. One like a part that moved higher up is still warned of when it may come off the plate; only the hint about earlier prints that came off, which offers a brim or foot too, leaves it out. */
-export function HoldSays({ parts, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { parts: readonly HeldPart[]; moved: MovedHint | null; stricter: Stricter | null; here: Here; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
+export function HoldSays({ parts, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { parts: readonly HeldPart[]; /** Those of them that cannot stand, which the check of the plate leaves out. */ shaky: readonly ShakyPart[]; ways: WaysOut; moved: MovedHint | null; stricter: Stricter | null; here: Here; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
+  const own = parts.filter((p) => !shaky.some((q) => q.key === p.key)), plate = [...worstFirst(weakOf(own)), ...own.filter((p) => p.hold.fine)];
   return <>
     {moved && <MovedBeforeWarning hint={moved} lower={lower} disabled={disabled} onLower={onLower} />}
     <CameOffBefore parts={parts.filter((p) => !moved?.keys.includes(p.key))} here={here} disabled={disabled} onHelp={onHelp} />
-    <HoldCheck parts={parts} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />
+    <InOrder shaky={shaky} weak={weakOf(plate)} ways={ways} disabled={disabled}>{(named) => <HoldCheck parts={plate} named={named} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />}</InOrder>
   </>;
 }

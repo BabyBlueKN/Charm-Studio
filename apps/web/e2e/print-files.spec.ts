@@ -225,6 +225,10 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'sheet-input').setInputFiles([TABLE, FILES[1]!]);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
   await ready(page);
+  // Support of the slicer only when somebody picks it.
+  await expect(id(page, 'print-support')).toHaveValue('none');
+  await id(page, 'print-support').selectOption('studio');
+  await ready(page);
   await row(page, 'Red table').getByTestId('sheet-name').click();
   // On its leg, so that its top hangs over.
   await id(page, 'sheet-flat').click();
@@ -305,6 +309,85 @@ test('support is painted at the part, single parts print their own way, and it i
   expect(errors).toEqual([]);
 });
 
+/** So high on a point, and as wide as 24 mm at its top. In this kind of file y is up. */
+const tip = (name: string, high: number) => ({ name: `${name}.obj`, mimeType: 'application/octet-stream', buffer: Buffer.from([...CORNERS.map((i) => { const top = !!(i & 4), w = top ? 12 : 0.4; return `v ${i & 1 ? w : -w} ${top ? high : 0} ${i & 2 ? -w : w} 0.9 0.1 0.1`; }), ...FACES.map((f) => `f ${f.join(' ')}`)].join('\n')) }), TIP = tip('Red tip', 40);
+test('of four parts on tips the worst two are named, and the others are folded away', async ({ page }) => {
+  test.setTimeout(300_000);
+  await open(page);
+  const names = ['Short tip', 'Tall tip', 'Low tip', 'Middle tip'];
+  await id(page, 'sheet-input').setInputFiles([34, 70, 30, 52].map((high, i) => tip(names[i]!, high)));
+  await expect(id(page, 'sheet-file')).toHaveCount(4, { timeout: 60_000 });
+  await ready(page);
+  for (const name of names) {
+    await row(page, name).getByTestId('sheet-name').click();
+    await id(page, 'sheet-flat').click();
+    await expect(id(page, 'sheet-flat')).not.toBeChecked();
+  }
+  const warning = id(page, 'stand-warning'), also = id(page, 'also-slim');
+  await expect(also.locator('summary')).toHaveText('Also slim: 2 more', { timeout: 60_000 });
+  await ready(page);
+  await expect(warning).toContainText('Tall tip stands on a tip, 70 mm tall.');
+  await expect(id(page, 'stand-next')).toHaveText('Next of 2');
+  await id(page, 'stand-next').click();
+  await expect(warning).toContainText('Middle tip');
+  await also.locator('summary').click();
+  await expect(also.locator('li')).toHaveCount(2);
+  await expect(also.locator('li').first()).toContainText('Short tip');
+  for (const colorScheme of ['light', 'dark'] as const) for (const width of [1280, 390]) {
+    await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, colorScheme);
+    await page.setViewportSize({ width, height: 800 });
+    await also.scrollIntoViewIfNeeded();
+    await settle(page);
+    expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+    await shot(page, `also-${colorScheme}-${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // One of the others opened: it can be turned as well.
+  await also.locator('li').first().getByTestId('also-open').click();
+  await expect(warning).toContainText('Short tip');
+  await id(page, 'stand-turn').click();
+  await expect(also.locator('summary')).toHaveText('Also slim: 1 more', { timeout: 60_000 });
+});
+test('a part on a tip is named before it is saved, turned by one press, and gets no support by itself', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [], got: Download[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('download', (d) => got.push(d));
+  await open(page);
+  await id(page, 'sheet-input').setInputFiles([TIP, FILES[1]!]);
+  await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await row(page, 'Red tip').getByTestId('sheet-name').click();
+  // As it stands in its file: on its point.
+  await id(page, 'sheet-flat').click();
+  await expect(id(page, 'sheet-flat')).not.toBeChecked();
+  await expect(id(page, 'stand-warning')).toContainText('Red tip stands on a tip, 40 mm tall. It may fall over.', { timeout: 60_000 });
+  await ready(page);
+  await settle(page);
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // The first press only says so.
+  await id(page, 'print-save').click();
+  await expect(id(page, 'save-risky')).toHaveText('Red tip stands on a tip, 40 mm tall. It may fall over.');
+  await expect(id(page, 'print-save')).toHaveText(/Save anyway/);
+  expect(got).toHaveLength(0);
+  await shot(page, 'stand-light');
+  await id(page, 'stand-turn').click();
+  await expect(id(page, 'stand-warning')).toHaveCount(0, { timeout: 60_000 });
+  await expect(id(page, 'sheet-turned-away')).toBeVisible();
+  await expect(id(page, 'save-held')).toHaveCount(0);
+  const cfg = strFromU8((await saved(page))['Metadata/model_settings.config']!);
+  expect([...cfg.matchAll(/key="enable_support" value="(\d)"/g)].map((m) => m[1])).toEqual(['0', '0']);
+  // Back again, and saved as it is: that is for the person to say.
+  await id(page, 'sheet-as-before').click();
+  await expect(id(page, 'stand-warning')).toBeVisible({ timeout: 60_000 });
+  await ready(page);
+  await id(page, 'print-save').click();
+  // It was said for just this part before.
+  if (await id(page, 'save-risky').count()) await id(page, 'print-save').click();
+  await expect.poll(() => got.length, { timeout: 90_000 }).toBe(2);
+  expect(errors).toEqual([]);
+});
+
 test('two ways are compared side by side, and a part goes to a plate of the second printer and stays there', async ({ page }) => {
   test.setTimeout(400_000);
   const errors: string[] = [], where = async (name: string) => /X2D/.test(await row(page, name).locator('.sheet-at').innerText());
@@ -326,7 +409,7 @@ test('two ways are compared side by side, and a part goes to a plate of the seco
   await expect(id(page, 'compare')).toHaveCount(0);
   await expect(plates(page)).toHaveCount(3, { timeout: 60_000 });
   await ready(page);
-  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('summary').click(); await id(page, 'sheet-picture').click(); })()]);
+  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('> summary').click(); await id(page, 'sheet-picture').click(); })()]);
   expect(picture.suggestedFilename()).toBe('Several files, plates.png');
   await shot(page, 'at-printer');
 
