@@ -5,7 +5,7 @@ A figure is cut, and one seam runs a little beside the color line. Until now tha
 ## What the person does
 
 1. In Split, once there are parts: **Move a seam**, then the name of the part. The one that is chosen on the model is marked. The two parts are shown together, with the seam and its points on them.
-2. Drag a point. It keeps to the surface and jumps to the groove or the color line beside it, and the line beside the point goes along that edge as in Draw around it. Hold Alt, or turn off **Snap to edges**, to put the point just where the pointer is. The new line is there at once; nothing is cut while dragging.
+2. Drag a point. It keeps to the surface and jumps to the groove or the color line beside it, and the line beside the point goes along that edge for as long as the edge goes on beside it. The line always goes through the point. Hold Alt, or turn off **Snap to edges**, to put the point just where the pointer is. The new line is there at once; nothing is cut while dragging.
 3. Let go. After a short moment (1.2 s, `splitterDefaults.seamDrag`), in which another point can be taken hold of, the joint is cut again. **Cut now** does not wait. Both parts come back. One Undo brings back both as they were.
 
 Escape or Cancel leaves everything as it is. **Take point N away** is for the point that is chosen. The numbered list of all points, for the keyboard, waits behind **Points**.
@@ -26,7 +26,7 @@ Nothing new cuts. The pieces are those of "Go over the parts" (`reopenPlan`, `re
 
 **What stays.** Every other part, to the last corner, with its connectors, paint and name: `recutPlan` compares and otherwise puts everything back. A locked part cannot be moved, nor a seam beside it that would change it. When the new line cannot be cut, the parts are as before and the page says why. Where a joint of a planned split cannot be cut without all the others, nothing is cut either: the new line waits under Go over the parts, and the page says so. Parts beside it that had to be cut again with it are named.
 
-**A straight cut stays straight.** Its face is where it was, with its flat back and its peg. Only near the moved stretch it rises or falls to the new line, and is level again after 2.5 times the height, 4 mm at least (`splitterDefaults.seamDrag.bend`). The step of the file keeps its plane and its places and gets the line besides (`bend`); a file from before has none and opens as it did. Only the places the straight cut went through are cut: what the raised face meets besides stays joined. A trial on a real figure showed why: drawn anew as a loop, a straight cut across a thick body was refused after a move of 2 mm.
+**A straight cut stays straight.** Its face is where it was, with its flat back and its peg. Only near the moved stretch it rises or falls to the new line, and is level again after 2.5 times the height, 4 mm at least (`splitterDefaults.seamDrag.bend`). The step of the file keeps its plane and its places and gets the line besides (`bend`); a file from before has none and opens as it did. Its edge is not made smooth afterwards, as that of a cut along a color line is: each part would be changed by itself, and the two would no longer lie against each other. Only the places the straight cut went through are cut: what the raised face meets besides stays joined. A trial on a real figure showed why: drawn anew as a loop, a straight cut across a thick body was refused after a move of 2 mm.
 
 **Any other line goes through the points as they were put.** One that bends away from one plane by more than 0.2 mm is not cut straight. Behind it goes the flat floor for a peg, as for any line. Round a thick body such a floor does not always fit; then the cut is one smooth face through the line (`loopPlug`), which has no flat floor. When fewer connectors fit after the move than before, the page says so.
 
@@ -43,3 +43,11 @@ Said plainly, and nothing done, where that is not possible: a part was smoothed 
 ## Not in this
 
 Seams of rings (a rim round a shell). Two seams at once. A seam that should go round something in front of it is drawn anew with Draw around it.
+
+## What else is known of the parts (2026-12-29)
+
+- A plan that was stopped: only the joint of the seam is cut again, and what was stopped waits for Continue. The kept plan always holds the model from before its first cut, also after Continue (`PlanCut.before`).
+- Locks belong to the cut parts. While a plan is gone over, its part is locked with them; that lock is not kept in the plan (`ownLocks`).
+- A new height scales the plane, the places and the line of a moved straight cut in the kept plan (`itemAt`) as among the steps (`stepAt`).
+- What is kept beside the model by the names of parts goes from the old name to the new one, and back with Undo (`partHeirs.ts`). So far these are the settings of a part in Print.
+- A cut by hand has two parts. Any other piece of `strayPiece.leastMm3` or more is named "Loose piece" and told, as after a plan.

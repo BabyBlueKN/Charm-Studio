@@ -20,7 +20,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
+const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartsWay, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
 const { costLine, costWords, domeFor, goalWords, together } = await import('./goals');
 const { readRecipe } = await import('./recipe');
 
@@ -117,6 +117,19 @@ describe('all parts laid for a purpose', () => {
     setProps(false);
     expect(tiltNow(now(), TOP)).toBeNull();
   }, 100_000);
+
+  it('several parts get another way in one step, and one Undo gives all of them back', () => {
+    setPartWay(TOP, 'strong');
+    const was = now().lay, steps = now().past.length;
+    setPartsWay([TOP, LOW], 'simple');
+    expect(now().lay.hand).toEqual({ [TOP]: 'simple', [LOW]: 'simple' });
+    expect(now().past.length).toBe(steps + 1);
+    setPartsWay([TOP, LOW], 'simple');
+    expect(now().past.length).toBe(steps + 1);
+    undoModel();
+    expect(now().lay).toEqual(was);
+    undoModel();
+  });
 
   it('is kept with the split, and opens to the same files', async () => {
     undoModel();

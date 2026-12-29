@@ -673,6 +673,9 @@ export function raggedOf(line: readonly Vec3[], closed: boolean): { from: number
   return found.filter((f) => f.turns >= 3).map(({ from, to }) => ({ from, to }));
 }
 
+/** Whether a place of the skin lies on an edge. */
+export const liesOnEdge = (skin: SeamSkin, marks: EdgeMarks, q: Vec3, sizes: SnapSizes): boolean => edgeAt(skin, marks, onSkin(skin, q).corner, sizes) > 0;
+
 /** One place moved onto the edge near it, if there is one within `mm`: the nearer the better. */
 export function snapPlace(skin: SeamSkin, marks: EdgeMarks, q: Vec3, mm: number, sizes: SnapSizes): Vec3 {
   return besides(skin, marks, [q], [mm], false, sizes).reduce((_, w) => w.at, q);
