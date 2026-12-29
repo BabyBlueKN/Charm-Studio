@@ -216,7 +216,7 @@ describe('pegs', () => {
   });
   // Lead review of CX-37, finding 2: the large peg and pegs in rings changed the pegs of every model kept before, with nothing to say so.
   it('lays out pegs as before for a model kept before layout 2: small pegs on a flat face, none in a ring that holds', () => {
-    expect(PEG_LAYOUT).toBe(8);
+    expect(PEG_LAYOUT).toBe(11);
     const flat = halves(engine.Manifold.cube([40, 20, 40], true), 2), before = pegParts(engine, flat, sizes, [], { layout: 1 }), now = pegParts(engine, flat, sizes, [], { layout: 2 });
     // As `small` gives them, the pegs of before.
     expect(before.joints[0]!.pegs.map((p) => p.widthMm)).toEqual(pegged(flat, small).joints[0]!.pegs.map((p) => p.widthMm));
@@ -340,6 +340,10 @@ describe('pegs chosen by hand', () => {
     expect(by({ mode: 'off' }).joints[0]).toMatchObject({ pegs: [], why: 'off' });
     const seated = pegParts(engine, box(), sizes, [1]);
     expect(seated.joints[0]).toMatchObject({ pegs: [], why: 'seated' });
+    // Its seat is in another part than this one: here it needs a peg. A model kept before goes on without.
+    expect(pegParts(engine, box(), sizes, [1], { seats: [], layout: 11 }).joints[0]!.why).toBeNull();
+    expect(pegParts(engine, box(), sizes, [1], { seats: [[1, 0]], layout: 11 }).joints[0]).toMatchObject({ pegs: [], why: 'seated' });
+    expect(pegParts(engine, box(), sizes, [1], { seats: [], layout: 8 }).joints[0]).toMatchObject({ pegs: [], why: 'seated' });
     expect(pegParts(engine, box(), sizes, [1], { joints: () => ({ mode: 'on' }) }).joints[0]!.pegs).toHaveLength(1);
     // Too little room is still too little room.
     expect(pegParts(engine, halves(engine.Manifold.cube([40, 4, 40], true), 2), sizes, [], { joints: () => ({ mode: 'on', widthMm: 10 }) }).joints[0]).toMatchObject({ pegs: [], why: 'no-room' });

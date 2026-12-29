@@ -7,7 +7,7 @@ import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Choice } from './Choice';
-import { addBeside, addPart, changePart } from './parts';
+import { addApart, addBeside, changePart } from './parts';
 
 /** Tooth sizes to choose from at once; the others are typed under "Own numbers". */
 const SIZES = [1, 1.5, 2, 3, 4] as const;
@@ -25,8 +25,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
   };
   const wheel = p.form === 'wheel', shaft = shaftOf(p), fits = (f: GearForm): boolean => wheel || f === 'wheel', form = fits(second) ? second : 'wheel';
   const teeth = many ?? (form === 'ring' ? Math.max(36, 2 * p.teeth) : form === 'rack' ? 12 : p.form === 'ring' ? Math.min(20, p.teeth - G.ringMore) : 2 * p.teeth), other = gearFor(p, form, teeth), bad = validateGear(other), pair = bad ?? gearPair(p, other);
-  const add = (): void => { if (runs) setWrong(addBeside(n, other)); else void addPart(other); };
-  const mirrored = p.slant !== 'straight' && n.transform.mirror.filter(Boolean).length % 2 === 1;
+  const add = (): void => { if (runs) setWrong(addBeside(n, other)); else void addApart(n, other); };
   return (
     <div className="mech" data-testid="gear-fields">
       <Choice label="Kind" of={FORMS} now={p.form} words={(f) => GEAR_FORMS[f]} disabled={locked} id="gear-form" onPick={(f) => { if (f !== p.form) { setMany(null); setWrong(changePart(n, gearOf(f, { moduleMm: p.moduleMm, wideMm: p.wideMm, slant: p.slant, slantDeg: p.slantDeg, lean: p.lean, roomMm: p.roomMm }))); } }} />
@@ -60,7 +59,6 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
       )}
       {p.moduleMm < G.print.fineModule && <div className="notice issue issue-warning" data-testid="gear-fine"><p>Teeth this small are hard to print with a 0.4 mm nozzle. {G.print.fineModule} and larger come out better.</p></div>}
       {gearUndercut(p) && <div className="notice issue issue-warning" data-testid="gear-undercut"><p>The feet of these teeth are thin and may break.</p><button type="button" className="btn btn-small" disabled={locked} onClick={() => put({ shift: shiftFor(p.teeth) })}>Make them stronger</button></div>}
-      {mirrored && <div className="notice issue issue-warning" data-testid="gear-mirrored"><p>This gear is mirrored, so its teeth lean the other way. The second gear below does not fit it.</p></div>}
       {wrong && <div className="notice issue issue-error" role="alert" data-testid="gear-wrong"><p>{wrong}</p></div>}
 
       <p className="mech-head">A gear that fits</p>
@@ -75,7 +73,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
       )}
       <Choice label="Where it goes" of={['beside', 'runs'] as const} now={runs ? 'runs' : 'beside'} words={(w) => (w === 'runs' ? 'As they turn' : 'Apart, to print')} id="gear-place" onPick={(w) => setRuns(w === 'runs')} />
       {runs && <p className="hint">Good to look at and to build around. To print them, move them apart, or they come out as one piece.</p>}
-      <button type="button" className="btn" disabled={typeof pair === 'string' || (runs && mirrored)} data-testid="gear-add" onClick={add}>Add this gear</button>
+      <button type="button" className="btn" disabled={typeof pair === 'string'} data-testid="gear-add" onClick={add}>Add this gear</button>
 
       <button type="button" className="btn btn-small hole-own" aria-expanded={own} data-testid="mech-own" onClick={() => setOwn(!own)}>{own ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />} Own numbers</button>
       {own && (

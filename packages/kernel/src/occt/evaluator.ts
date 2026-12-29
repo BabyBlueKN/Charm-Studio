@@ -7,7 +7,7 @@ import { importedDisplay } from './importedDisplay';
 import { loadImported } from './step';
 import { cleanNumber, hashString, mat4, stableStringify, vec3, type Aabb, type Vec3 } from '@charm-studio/core';
 import { boltDefaults, modelingDefaults } from '@charm-studio/defaults';
-import { faceAxes, hasOverhangChamfer, isPiece, localUp, matrixToTransform, mechPoints, transformToMatrix, triangles, type FaceInfo, type GroupNode, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
+import { faceAxes, hasOverhangChamfer, isMirrored, isPiece, isThreaded, localUp, matrixToTransform, mechPoints, transformToMatrix, triangles, type FaceInfo, type GroupNode, type NodeId, type ProfileRegion, type SceneNode, type StampNode, type Transform } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import {
   CancelledError,
@@ -288,11 +288,13 @@ function holdsImported(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
   return n?.kind === 'imported' || (n?.kind === 'group' && n.childIds.some((c) => holdsImported(nodes, c)));
 }
 
-/** Whether a part has a thread, its own or one cut into it, or slanted teeth: surfaces that turn on their way up. */
+/** Whether it has a thread, its own or one cut into it. */
+const ownThread = (n: SceneNode): boolean => (n.kind === 'mechanical' && isThreaded(n.part)) || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed);
+/** Whether a part has a thread or slanted teeth: surfaces that turn on their way up. */
 function hasThread(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
   const n = nodes[id];
   if (!n) return false;
-  return (n.kind === 'mechanical' && (n.part.type === 'gear' ? n.part.slant !== 'straight' : n.part.type === 'bolt' || n.part.type === 'nut')) || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed) || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
+  return ownThread(n) || (n.kind === 'mechanical' && n.part.type === 'gear' && n.part.slant !== 'straight') || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
 }
 const coarser = (a: { tolerance: number; angularTolerance: number }, b: typeof a): typeof a => ({ tolerance: Math.max(a.tolerance, b.tolerance), angularTolerance: Math.max(a.angularTolerance, b.angularTolerance) });
 
@@ -496,6 +498,8 @@ export class Evaluator {
       key += '|f' + hashString(stableStringify(n.features!.map(({ id: _id, ...f }, i) => ({ ...f, i })).filter((f) => !f.suppressed)));
     // The overhang chamfer follows the way the part lies: its turn and mirroring (not its place) are geometry too.
     if (key && n && hasOverhangChamfer(n.features)) key += '|u' + localUp(nodes, id).join(',');
+    // A thread is made the other way round where the part is mirrored, so that it still takes what is screwed into it.
+    if (key && n && ownThread(n) && isMirrored(nodes, id)) key += '|m';
     memo.set(id, key);
     return key;
   }
@@ -563,8 +567,9 @@ export class Evaluator {
         shape = buildSweep(n);
       } else if (n.kind === 'mechanical') {
         await cp();
-        shape = buildMechanical(n.part);
-        extra = { outer: mechPoints(n.part) };
+        const mirrored = isThreaded(n.part) && isMirrored(nodes, id);
+        shape = buildMechanical(n.part, mirrored);
+        extra = { outer: mirrored ? mechPoints(n.part).map(([x, y, z]) => [x, -y, z]) : mechPoints(n.part) };
       } else if (n.kind === 'mesh') {
         throw Error('Imported triangles are not exact solids.');
       } else if ((flat = await this.flatPiece(nodes, n, memo, stats, cp))) {
@@ -647,7 +652,7 @@ export class Evaluator {
           throw e;
         }
         // Features change the solid: the planar-face shortcut and its exact volume no longer apply.
-        shape = applyFeatures(shape, n.features, hasOverhangChamfer(n.features) ? localUp(nodes, id) : undefined);
+        shape = applyFeatures(shape, n.features, hasOverhangChamfer(n.features) ? localUp(nodes, id) : undefined, isMirrored(nodes, id));
         knownVolume = null;
         delete extra.faces;
         delete extra.display;

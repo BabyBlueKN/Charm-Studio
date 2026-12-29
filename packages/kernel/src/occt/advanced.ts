@@ -511,7 +511,7 @@ function overhangChamfer(shape: Shape3D, d: number, up: V3): Shape3D {
   }
 }
 
-function applyOne(shape: Shape3D, f: Feature, up: V3): Shape3D {
+function applyOne(shape: Shape3D, f: Feature, up: V3, mirrored: boolean): Shape3D {
   switch (f.kind) {
     case 'fillet':
     case 'chamfer': {
@@ -552,7 +552,7 @@ function applyOne(shape: Shape3D, f: Feature, up: V3): Shape3D {
       return fuseAll(parts);
     }
     case 'hardware':
-      return cutHardware(shape, f);
+      return cutHardware(shape, f, mirrored);
   }
 }
 
@@ -560,12 +560,12 @@ function applyOne(shape: Shape3D, f: Feature, up: V3): Shape3D {
  * Apply the active features in order. Consumes `shape`; returns the new owned shape. `up` is world +Z
  * in the object's own frame (`localUp`), which the overhang chamfer needs: as the part lies on the plate.
  */
-export function applyFeatures(shape: Shape3D, features: readonly Feature[] | undefined, up: V3 = [0, 0, 1]): Shape3D {
+export function applyFeatures(shape: Shape3D, features: readonly Feature[] | undefined, up: V3 = [0, 0, 1], mirrored = false): Shape3D {
   let s = shape;
   for (const [i, f] of (features ?? []).entries()) {
     if (f.suppressed) continue;
     try {
-      const next = applyOne(s, f, up);
+      const next = applyOne(s, f, up, mirrored);
       if (next !== s) s.delete();
       s = next;
     } catch (e) {

@@ -128,6 +128,10 @@ export function holeFrame(h: Pick<HardwareHole, 'normal' | 'turnDeg'>): { x: Vec
   return { x: vec3.add(vec3.scale(x, c), vec3.scale(y, s)), y: vec3.add(vec3.scale(x, -s), vec3.scale(y, c)), n };
 }
 
+/** How deep what holds the head, the nut or the bearing begins, from the face; 0 where nothing rests on anything. */
+export const seatDeep = (h: HardwareHole): number => (h.type === 'countersunk' ? sinkDeep(h) : h.type === 'counterbored' || h.type === 'bearing' ? h.topDeepMm : h.type === 'nut' ? h.topDeepMm + h.atMm : 0);
+/** What rests on it. */
+export const seated = (type: HoleType): string => (type === 'nut' ? 'nut' : type === 'bearing' ? 'bearing' : 'head');
 /** How far under the face a flat head reaches. */
 export const sinkDeep = (h: Pick<HardwareHole, 'topMm' | 'holeMm'>): number => Math.max(0, (h.topMm - h.holeMm) / 2 / Math.tan((D.sinkDeg * Math.PI) / 360));
 
@@ -191,7 +195,7 @@ export function validateHole(raw: unknown): string | null {
     if (h.depthMm !== null && h.depthMm < 2 * p!) return 'The hole must be deeper than two turns of the thread.';
   }
   if (!num(h.leadMm, 0, 5) || !num(h.taperDeg, taperDeg[0], taperDeg[1]) || !num(h.atMm, 0, depthMm[1])) return 'A hole is invalid.';
-  const what = h.type === 'nut' ? 'nut' : h.type === 'bearing' ? 'bearing' : 'head';
+  const what = seated(h.type);
   if (['countersunk', 'counterbored', 'nut', 'bearing'].includes(h.type)) {
     if (!num(h.topMm, topMm[0], topMm[1]) || h.topMm <= h.holeMm) return `The ${what} must be wider than the hole, and at most ${topMm[1]} mm.`;
     if (h.type !== 'countersunk' && !num(h.topDeepMm, 0.1, depthMm[1])) return `The ${what} needs a depth.`;

@@ -7,7 +7,7 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, newId, vec3, type Vec3 } from '@charm-studio/core';
 import { mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, faceAxes, firstChoice, hasFixedPrintPart, HOLE_LABELS, holesOf, isEffectivelyLocked, plainHole, putHoles, rootOf, takeHolesOut, transformToMatrix, validateHole, type HardwareHole, type HoleChoice, type HoleNumbers, type HoleType, type MeshHole, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import { chosen, commands, faceAxes, firstChoice, hasFixedPrintPart, HOLE_LABELS, holesOf, isEffectivelyLocked, isMirrored, plainHole, putHoles, rootOf, takeHolesOut, threadsTurned, transformToMatrix, validateHole, type HardwareHole, type HoleChoice, type HoleNumbers, type HoleType, type MeshHole, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
 import { wallsRound, type HoleWalls } from '@charm-studio/mesh';
 import type { PickHit } from '@charm-studio/render';
 import { slotOf } from '../printing/printing';
@@ -186,9 +186,9 @@ function onModel(id: NodeId, list: (now: MeshHole[]) => MeshHole[], label: strin
       if (plan !== turn || node?.kind !== 'mesh') return null;
       const next = list(holesOf(node));
       if (!next.length) { takeHolesOut(docStore, id, label); return null; }
-      const slot = slotOf(docStore.project, id), made = await working().make(node as MeshNode, next, { hex: slot?.hex ?? node.color, filamentId: slot?.id ?? null });
+      const slot = slotOf(docStore.project, id), mirrored = isMirrored(docStore.project.nodes, id), made = await working().make(node as MeshNode, next, { hex: slot?.hex ?? node.color, filamentId: slot?.id ?? null }, mirrored);
       if (plan !== turn) return null;
-      if (docStore.project.nodes[id] !== node) continue; // changed meanwhile: made again on the part as it is now
+      if (docStore.project.nodes[id] !== node || isMirrored(docStore.project.nodes, id) !== mirrored) continue; // changed meanwhile: made again on the part as it is now
       if (!made.holed) return made.problem;
       putHoles(docStore, id, made.holed, label, { ...(opts.coalesceKey && { coalesceKey: opts.coalesceKey }), ...(opts.amendLast?.() && { amendLast: true }) });
       return null;
@@ -294,14 +294,24 @@ docStore.subscribe((p, kind) => {
     if (!now) set(CLOSED); else set({ draft: plainHole(now), pending: false, busy: false, error: null });
   } else if (s.draft && s.nodeId && !p.nodes[s.nodeId]) set(CLOSED);
   // A model that was made larger or smaller: a hole for an M3 screw is one again, as part of that same step.
-  if (kind === 'edit') for (const n of Object.values(p.nodes)) if (n.kind === 'mesh' && n.holes?.stretched && !seen.has(n.holes)) {
+  // The same for one that was mirrored: its threads are cut the other way round, so that they still take an ordinary bolt.
+  if (kind === 'edit') for (const n of Object.values(p.nodes)) {
+    if (n.kind !== 'mesh' || !n.holes) continue;
+    const turned = threadsTurned(p.nodes, n);
+    if (turned ? turning.has(n.id) : !n.holes.stretched || seen.has(n.holes)) continue;
     seen.add(n.holes);
     const mark = docStore.historyMark();
+    if (turned) {
+      turning.add(n.id);
+      void onModel(n.id, (now) => now, 'Make the threads again', { amendLast: () => docStore.historyMark() === mark })
+        .then((e) => { if (e) toast(`${e} The thread of this mirrored part turns the wrong way now, so an ordinary bolt does not go in.`, 'warning', 9000); }, (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'warning')).finally(() => turning.delete(n.id));
+      continue;
+    }
     void onModel(n.id, (now) => now, 'Make the holes again', { amendLast: () => docStore.historyMark() === mark })
       .then((e) => toast(e ?? 'The holes for screws keep their own size.', e ? 'warning' : 'info', e ? 7000 : undefined), (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'warning'));
   }
 });
-const seen = new WeakSet<object>();
+const seen = new WeakSet<object>(), turning = new Set<NodeId>();
 useApp.subscribe((s, was) => {
   const h = get();
   if (h.nodeId && s.selection !== was.selection && !(s.selection.length === 1 && s.selection[0] === h.nodeId)) finish();
