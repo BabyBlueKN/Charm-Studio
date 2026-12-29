@@ -204,7 +204,8 @@ test('the parts and their files have the new colours', async ({ page }) => {
 test('the brush: over the model it paints, beside it the model turns; a chosen colour; by keyboard', async ({ page }) => {
   await open(page, 'light');
   const undo = page.getByTestId('undo'), all = await yellow(page), at = await seen(page), look = () => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): { way: number[] } } } }).__charmStudio.splitter.lookingFrom().way.map((v) => +v.toFixed(6)));
-  await page.getByTestId('tool-touch').click();
+  await page.getByTestId('tile-prepare').click();
+  await page.getByTestId('touch-start').click();
   await page.getByTestId('touch-way-brush').click();
   await expect(page.getByTestId('touch-size')).toHaveValue('4');
   await page.getByTestId('touch-size').fill('6');

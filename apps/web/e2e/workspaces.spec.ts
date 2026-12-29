@@ -28,7 +28,7 @@ async function start(page: Page, tab: string, theme: 'light' | 'dark' = 'light')
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   await page.waitForFunction(() => !!(window as unknown as { __charmStudio?: Cs }).__charmStudio?.kernel);
-  await page.getByTestId(`tab-${tab}`).click();
+  if (tab === 'splitter') await toSplit(page); else await page.getByTestId(`tab-${tab}`).click();
 }
 const names = (page: Page) => page.evaluate(`(${cs})().docStore.project.rootIds.map((id) => (${cs})().docStore.project.nodes[id].name)`) as Promise<string[]>;
 const docs = (page: Page) => page.getByTestId('doc-name').allInnerTexts();

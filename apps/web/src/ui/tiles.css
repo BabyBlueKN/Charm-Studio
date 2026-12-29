@@ -1,11 +1,11 @@
 /* The tiles of the 3D Editor (W-82): a column at the left of every one of its views, with the tools of the open tile beside it. */
-.app.with-tiles {
-  --tiles-w: max(76px, var(--fs-xs) * 6.2); --docs-h: 36px;
+.app.app.with-tiles {
+  --tiles-w: max(76px, var(--fs-xs) * 6.2); --docs-h: 34px;
   grid-template-columns: var(--tiles-w) var(--rail-w) 0 minmax(0, 1fr) auto;
   grid-template-areas: 'top top top top top' 'docs docs docs docs docs' 'flow flow flow flow flow' 'tiles rail left center parts' 'status status status status status';
 }
-.app.with-tiles.add-docked { grid-template-columns: var(--tiles-w) var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
-.app.with-tiles .doc-tab { height: 33px; }
+.app.app.with-tiles.add-docked { grid-template-columns: var(--tiles-w) var(--rail-w) var(--lw) minmax(0, 1fr) auto; }
+.app.with-tiles .doc-tab { height: 31px; }
 .with-tiles > :is(.model-split:not(.tool-open), .welcome) { grid-column: 2 / -1; }
 .tiles { grid-area: tiles; z-index: 11; min-height: 0; padding: 4px; overflow-y: auto; scrollbar-width: thin; border-right: 1px solid var(--border); background: var(--panel); }
 .tiles [role='tablist'] { display: grid; gap: 4px; }
@@ -25,7 +25,7 @@
 /* The open tile, the model, and its parts at the right. */
 .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / clamp(280px, 23em, 330px) minmax(0, 1fr) auto; }
 .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { order: -1; border-right: 1px solid var(--border); border-left: 0; }
-.model-side.parts-side { width: clamp(276px, 18vw, 300px); }
+.model-side.parts-side { width: clamp(288px, 18vw, 300px); }
 /* Two lines: the name with its colours, and under them the size with what can be done to the part. */
 .parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 24px 28px; }
 .parts-side .model-parts li > * { grid-row: 2; z-index: 1; }
@@ -78,7 +78,7 @@
 }
 @media (max-height: 800px) { .tile { min-height: 54px; } }
 @media (max-width: 640px) {
-  .app.with-tiles { --tiles-w: 58px; }
+  .app.app.with-tiles { --tiles-w: 58px; }
   .tile { min-height: 48px; font-size: var(--fs-xs); }
   .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 2fr) auto minmax(0, 3fr) / minmax(0, 1fr); }
   .with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 1; }
@@ -88,3 +88,7 @@
   .side-step > .tool-rail-3d { display: grid; overflow: visible; }
   .side-step > .tool-rail-3d .tool-about { display: block; }
 }
+/* Nothing to look at yet, and the start card needs the room. */
+.with-tiles:has(.editor-start) .viewport > .six-views { display: none; }
+/* Beside the six views there is no room for the line about printing here: it stands above them. */
+@media (max-width: 900px) { .with-tiles .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }

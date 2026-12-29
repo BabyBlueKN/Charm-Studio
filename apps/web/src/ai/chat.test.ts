@@ -3,6 +3,7 @@ import { commands, createProject, designFromOutlines, DocumentStore } from '@cha
 import { designArtwork, rect } from '@charm-studio/contours';
 import { chatCommand, chatTurn } from '../../chatServer';
 import { chatContext } from './chatContext';
+import { EDITOR_NAME } from '../state/uiMode';
 
 it('shares selected sizes, step and view without artwork paths or source data', () => {
   const store = new DocumentStore(createProject());
@@ -18,7 +19,7 @@ it('shares selected sizes, step and view without artwork paths or source data', 
   expect(chatContext('editor', 'split', 'check', store.project, [], [], () => null)).toMatchObject({ view: 'split', parts: [], step: undefined });
   const split = { model: 'Ball', selected: null, parts: [], cuts: 2, pegs: false, turned: false, canCut: true };
   expect(chatContext('splitter', '2d', 'start', store.project, [stampId], [], () => null, undefined, split))
-    .toEqual({ workspace: '3D Editor, splitting', view: '3D', split });
+    .toEqual({ workspace: `${EDITOR_NAME}, splitting`, view: '3D', split });
 });
 
 it('starts ephemeral, restricted clients without inheriting credentials', () => {

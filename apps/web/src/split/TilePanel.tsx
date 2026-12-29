@@ -30,13 +30,19 @@ export function TileHead() {
   );
 }
 
+/** The tile Paint. Once the painting is open the step is the one from before, so that Done leads back there. */
+export function toPaint(): void {
+  goToStep('paint');
+  openPaint();
+  if (useInks.getState().panel) goToStep(before);
+}
+
 /** Opens the painting as soon as the model is there and rests; says why when it has no colours. */
 export function PaintWait() {
   const on = useSide((s) => s.step === 'paint' && !s.wish), painting = useInks((i) => i.panel), may = useModel((s) => canPaint(s)), rests = useModel((s) => s.phase === 'open' && !s.busy), coloured = useModel((s) => !!s.info?.coloured), cuts = useModel((s) => s.now.cuts.length > 0);
   useEffect(() => {
     if (!on || painting || !may || !rests) return;
-    openPaint();
-    if (useInks.getState().panel) goToStep(before);
+    toPaint();
   }, [on, painting, may, rests]);
   if (may || !rests) return <p className="hint">One moment…</p>;
   if (!coloured) return <>

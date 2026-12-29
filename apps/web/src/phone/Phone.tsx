@@ -30,6 +30,7 @@ import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
 import './phone.css';
+import { EDITOR_NAME } from '../state/uiMode';
 
 const preference = 'charm-studio:computer-layout';
 
@@ -127,7 +128,7 @@ export function Phone({ computer }: { computer: () => void }) {
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
-        { label: 'Computer layout', hint: 'With the 3D Editor and splitting', icon: Monitor, run: computer },
+        { label: 'Computer layout', hint: `With ${EDITOR_NAME}, for all 3D work`, icon: Monitor, run: computer },
       ]} />
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>

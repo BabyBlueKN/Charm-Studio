@@ -16,6 +16,7 @@ import { geometryFor, usePrinting } from '../printing/printing';
 import { fitsHow } from '../split/plates';
 import { useLengths, type Lengths } from '../state/units';
 import { NumberField } from './NumberField';
+import { EDITOR_NAME } from '../state/uiMode';
 
 /** The plate a new design starts with. */
 const usePlate = () => { const catalog = usePrinting((s) => s.catalog); return useMemo(() => geometryFor(createProject(), catalog), [catalog]); };
@@ -121,7 +122,7 @@ export function OpenShapes() {
     const stray = (e: DragEvent) => {
       if (e.defaultPrevented || !e.dataTransfer?.files.length) return;
       e.preventDefault();
-      toast('This file cannot be opened here. The 3D Editor opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.', 'warning');
+      toast(`This file cannot be opened here. ${EDITOR_NAME} opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.`, 'warning');
     };
     window.addEventListener('open-shapes', pick);
     window.addEventListener('dragover', dragOver, true);

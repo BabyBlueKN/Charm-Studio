@@ -4,6 +4,7 @@ import { split } from './balls';
 import { tile } from './places';
 import { side } from './side';
 import { openToy } from './toy';
+import { EDITOR_NAME } from '../src/state/uiMode';
 
 const id = (page: Page, name: string) => page.getByTestId(name);
 const open = (page: Page, name: string) => expect(id(page, `tile-${name}`)).toHaveAttribute('aria-selected', 'true');
@@ -15,7 +16,7 @@ const stl = { name: 'Corner.stl', mimeType: 'model/stl', buffer: Buffer.from(STL
 test('there is one tab, and what was stored as "splitter" opens in it at a tile for models', async ({ page }) => {
   await stored(page, { 'charm-studio:mode': 'splitter' });
   await page.goto('/');
-  await expect(page.locator('.app-tab')).toHaveText(['Cookie Cutter', '3D Editor', 'Print', 'Inventory']);
+  await expect(page.locator('.app-tab')).toHaveText(['Cookie Cutter', EDITOR_NAME, 'Print', 'Inventory']);
   await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
   await expect(id(page, 'split-start')).toBeVisible();
   await expect(id(page, 'tile-edit')).toHaveAttribute('aria-selected', 'false');

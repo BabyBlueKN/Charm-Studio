@@ -93,8 +93,8 @@ test('six sides by click and by key, beside everything else at every size', asyn
   for (const [width, height] of [[1440, 900], [1152, 720], [1024, 768], [819, 614], [768, 1024]] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
-    for (const step of ['ready', 'cut', 'join', 'save']) {
-      await id(page, `side-${step}`).click();
+    for (const step of ['ready', 'cut', 'join', 'save'] as const) {
+      await side(page, step);
       await apart(page, `${width} x ${height}, step ${step}`);
     }
     await id(page, 'tile-split').click();

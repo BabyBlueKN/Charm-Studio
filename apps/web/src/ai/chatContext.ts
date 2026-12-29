@@ -3,6 +3,7 @@ import type { WorkspaceView } from '../state/workspace';
 import type { WorkspaceId } from '../state/uiMode';
 import { designContext } from './designCommands';
 import { context } from './tools';
+import { EDITOR_NAME } from '../state/uiMode';
 
 interface SplitSnapshot {
   model: string;
@@ -14,7 +15,7 @@ interface SplitSnapshot {
 export function chatContext(workspace: WorkspaceId, view: WorkspaceView, step: string | undefined,
   project: Project, ids: string[], pieceIds: string[], bounds: (id: string) => unknown,
   region?: number, split?: SplitSnapshot) {
-  if (split) return { workspace: '3D Editor, splitting', view: '3D', split };
+  if (split) return { workspace: `${EDITOR_NAME}, splitting`, view: '3D', split };
   const parts = ids.flatMap(id => {
     const n = project.nodes[id];
     if (!n) return [];
@@ -26,7 +27,7 @@ export function chatContext(workspace: WorkspaceId, view: WorkspaceView, step: s
         selected: p.selected, locked: p.locked, holes: p.holes,
       })) }];
   });
-  return { workspace: { cookie: 'Cookie Cutter', editor: '3D Editor', splitter: '3D Editor, splitting' }[workspace],
+  return { workspace: { cookie: 'Cookie Cutter', editor: EDITOR_NAME, splitter: `${EDITOR_NAME}, splitting` }[workspace],
     view: workspace === 'splitter' ? '3D' : view === 'split' ? 'split' : view.toUpperCase(),
     step: workspace === 'cookie' ? step ?? 'start' : undefined, parts };
 }

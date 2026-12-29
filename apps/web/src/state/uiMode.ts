@@ -8,10 +8,13 @@
  */
 import { create } from 'zustand';
 
+/** What the tab for all 3D work is called (owner, 2026-12-28, for now). Every text takes it from here. */
+export const EDITOR_NAME = '3D Imagine';
+
 export const APP_TABS = [
   { id: 'cookie', label: 'Cookie Cutter', hint: 'Make cookie cutters and stamps' },
-  { id: 'editor', label: '3D Editor', hint: 'Build and change any 3D shape' },
-  { id: 'splitter', label: '3D Editor', hint: 'Cut a part into pieces' },
+  { id: 'editor', label: EDITOR_NAME, hint: 'Build and change any 3D shape' },
+  { id: 'splitter', label: EDITOR_NAME, hint: 'Cut a part into pieces' },
 ] as const;
 export type WorkspaceId = (typeof APP_TABS)[number]['id'];
 /** The two places of the 3D Editor are one to the person: one tab, one row of open designs. */

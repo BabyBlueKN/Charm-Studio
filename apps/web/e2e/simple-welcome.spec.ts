@@ -2,7 +2,7 @@
 import { openInEditor } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
-import { toEdit } from './places';
+import { toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 
@@ -171,7 +171,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     bad.push(...(await scan(page, 'help')));
     await page.keyboard.press('Escape');
     for (const tab of ['splitter', 'editor', 'sketch', 'cookie']) {
-      await page.getByTestId(`tab-${tab}`).click();
+      if (tab === 'splitter') await toSplit(page); else if (tab === 'editor') await toEdit(page); else await page.getByTestId(`tab-${tab}`).click();
       await expectBarsFit(page);
       bad.push(...(await scan(page, tab)));
     }

@@ -6,11 +6,12 @@ import { useEffect, useRef } from 'react';
 import { Bandage, Move3d, Printer, Puzzle, Scissors, SwatchBook, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useApp } from '../state/app';
 import { arrived, isModel } from '../state/sharedModel';
-import { useAppTab, useUiMode } from '../state/uiMode';
-import { closePaint, openPaint } from '../split/byHand';
+import { useAppTab, useUiMode, EDITOR_NAME } from '../state/uiMode';
+import { closePaint } from '../split/byHand';
 import { useInks } from '../split/inkChoice';
 import { modelInView, showModel, useModel } from '../split/model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from '../split/side';
+import { toPaint } from '../split/TilePanel';
 import { goToTab } from './AppTabs';
 import './tiles.css';
 
@@ -25,12 +26,8 @@ const TILES: readonly { id: Tile; test: string; name: string; about: string; ico
   { id: 'save', test: 'print', name: 'Print', about: about('save'), icon: Printer },
 ];
 
-/** Opens Paint when the model can be painted; else its tile says why not. */
-function toPaint(): void {
-  goToStep('paint');
-  openPaint();
-}
 export function goToTile(tile: Tile): void {
+  // Also from the Sketch page, which is in the same tile.
   if (tile === 'edit') return goToTab('editor');
   // A model that is only set aside for a design is what these tiles are about.
   if (useUiMode.getState().tab === 'splitter') {
@@ -61,7 +58,7 @@ export function TileRail({ inert }: { inert: boolean }) {
   const shown = TILES.filter((t) => t.id !== 'save' || model || mesh);
   useEffect(() => { row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [open]);
   return (
-    <nav className="tiles" aria-label="3D Editor" inert={inert} data-testid="tiles">
+    <nav className="tiles" aria-label={EDITOR_NAME} inert={inert} data-testid="tiles">
       <div role="tablist" aria-label="What to do" aria-orientation="vertical" ref={row} onKeyDown={(e) => {
         const can = shown.filter((t) => !why(t.id)), at = can.findIndex((t) => t.id === open), n = can.length;
         const to = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? (at + 1) % n : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? (at + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
@@ -73,7 +70,7 @@ export function TileRail({ inert }: { inert: boolean }) {
         row.current?.querySelector<HTMLElement>(`[data-testid="tile-${can[to]!.test}"]`)?.focus();
       }}>
         {shown.map(({ id, test, name, about: text, icon: Icon }) => (
-          <button key={id} type="button" role="tab" id={`side-tab-${id}`} aria-selected={open === id} tabIndex={open === id ? 0 : -1} disabled={!!why(id)} className="tile" title={why(id) ?? text} data-testid={`tile-${test}`} onClick={() => { if (open !== id) goToTile(id); }}>
+          <button key={id} type="button" role="tab" id={`side-tab-${id}`} aria-selected={open === id} tabIndex={open === id ? 0 : -1} disabled={!!why(id)} className="tile" title={why(id) ?? text} data-testid={`tile-${test}`} onClick={() => { if (open !== id || id === 'edit') goToTile(id); }}>
             <Icon aria-hidden /><span>{name}</span>{wrong === id && <TriangleAlert className="tile-warn" aria-label="Something to look at" />}
           </button>
         ))}

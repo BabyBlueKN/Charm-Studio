@@ -92,8 +92,11 @@ test('a 3D file opens from the tools, the start card, the list and Create, and b
   await expect(id(page, 'drop-3d')).toBeVisible();
   await drag(page, 'drop', 'second.stl', STL, '[data-testid="tool-rail"]');
   await expect(id(page, 'drop-3d')).toHaveCount(0);
-  await id(page, 'open-shapes').click();
+  // One model of triangles opens at Prepare, and what was there stays in its tab.
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'tile-prepare')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.doc-tab')).toHaveCount(2);
+  await page.getByTestId('doc-name').first().click();
   // A file it cannot use: it says so, and the app stays.
   await drag(page, 'drop', 'notes.txt', 'hello');
   await expect(page.getByText(/This file cannot be opened here/)).toBeVisible();
