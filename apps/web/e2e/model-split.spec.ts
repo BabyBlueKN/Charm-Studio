@@ -1055,7 +1055,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await fits(page);
     await page.getByTestId('stock-back').click();
     await expect(page.getByTestId('stock-row')).toHaveCount(1);
-    await toSplit(page);
+    await page.getByTestId('tab-editor').click();
     await expect(verdict).toContainText('2 of 3 colours are missing');
     await expect(ink.first()).toContainText(`You have ${name}`);
     await page.getByTestId('buy-copy').click();
