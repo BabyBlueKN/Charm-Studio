@@ -24,6 +24,9 @@ export function useNeeds(cost: PrintCost | undefined, subject: string, printers?
 const InView = createContext<Needs | null>(null);
 export const NeedsOf = ({ of, children }: { of: Needs | null; children: ReactNode }) => <InView value={of}>{children}</InView>;
 
+/** For the list of what to load (printers/LoadThese.tsx). */
+export const useNeedsHere = (): Needs | null => useContext(InView);
+
 interface Need { known: Known; name: string; hex: string; grams: number; most: number; level: Level | null }
 /** Each filament once, with what is left of it. */
 function useLevels(needs: Needs | null): Need[] {

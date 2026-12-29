@@ -15,6 +15,8 @@ export interface PrinterStatus {
   job: string;
   /** The printer shows a fault or a warning on its own screen. */
   fault: boolean;
+  /** Its number as the printer shows it, such as 0300-400C. */
+  faultCode?: string;
 }
 export interface Roll {
   /** The AMS, counted from 1, and its slot, counted from 1. Null: the roll outside. */
@@ -32,6 +34,8 @@ export interface Roll {
   hex: string | null;
   /** What is left, percent; null: not known. */
   left: number | null;
+  /** What a full one holds, grams, when the printer says so. */
+  full?: number;
 }
 export interface PrinterNow { status: PrinterStatus; rolls: Roll[] }
 
@@ -59,7 +63,7 @@ export class Reports {
   take(message: unknown): boolean {
     const p = plain(message) ? message.print : null;
     if (!plain(p) || (p.command !== undefined && p.command !== 'push_status')) return false;
-    for (const k of KEPT) if (p[k] !== undefined) this.now[k] = k === 'hms' ? Array.isArray(p[k]) && p[k].length > 0 : p[k];
+    for (const k of KEPT) if (p[k] !== undefined) this.now[k] = k === 'hms' ? Array.isArray(p[k]) && p[k].length > 0 && (hmsCode(p[k][0]) || true) : p[k];
     if (plain(p.ams)) {
       for (const u of Array.isArray(p.ams.ams) ? p.ams.ams : []) {
         const id = plain(u) ? num(u.id, 0, 255) : null;
@@ -97,7 +101,7 @@ export class Reports {
       status: {
         phase, percent: busy ? num(n.mc_percent, 0, 100) : null, minutesLeft: busy ? num(n.mc_remaining_time, 0, 60 * 24 * 60) : null,
         layer: busy ? num(n.layer_num, 0, 1e6) : null, layers: busy ? num(n.total_layer_num, 1, 1e6) : null,
-        job: phase && phase !== 'idle' ? text(n.subtask_name, 120) : '', fault: (num(n.print_error, 1, 2 ** 53) !== null) || n.hms === true,
+        job: phase && phase !== 'idle' ? text(n.subtask_name, 120) : '', ...faultOf(n.print_error, n.hms),
       },
       rolls,
     };
@@ -105,7 +109,14 @@ export class Reports {
 }
 
 const PHASES: Readonly<Record<string, Phase>> = { IDLE: 'idle', PREPARE: 'preparing', SLICING: 'preparing', RUNNING: 'printing', PAUSE: 'paused', FINISH: 'finished', FAILED: 'failed' };
-const FIELDS = ['tray_type', 'tray_sub_brands', 'tray_info_idx', 'tray_color', 'remain'] as const;
+const groups = (n: number): string => n.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})/, '$1-');
+/** One entry of its list of warnings: two numbers, which its screen shows as one. */
+const hmsCode = (x: unknown): string => { const a = plain(x) ? num(x.attr, 1, 2 ** 32 - 1) : null, b = plain(x) ? num(x.code, 1, 2 ** 32 - 1) : null; return a !== null && b !== null ? `${groups(a)}-${groups(b)}` : ''; };
+function faultOf(error: unknown, hms: unknown): Pick<PrinterStatus, 'fault' | 'faultCode'> {
+  const n = num(error, 1, 2 ** 53), code = n !== null && n < 2 ** 32 ? groups(n) : typeof hms === 'string' ? hms : '';
+  return { fault: n !== null || !!hms, ...(code && { faultCode: code }) };
+}
+const FIELDS = ['tray_type', 'tray_sub_brands', 'tray_info_idx', 'tray_color', 'remain', 'tray_weight'] as const;
 function put(into: Map<number, Tray>, t: unknown, most: number): void {
   const id = plain(t) ? num(t.id, 0, most) : null;
   if (id === null || !plain(t)) return;
@@ -113,10 +124,10 @@ function put(into: Map<number, Tray>, t: unknown, most: number): void {
   // Only its number, perhaps with a state: it is empty now.
   into.set(id, said.length ? { ...into.get(id), ...Object.fromEntries(said.map((f) => [f, t[f]])) } : {});
 }
-function rollOf(t: Tray, there: boolean | null): Pick<Roll, 'filled' | 'type' | 'line' | 'code' | 'hex' | 'left'> {
+function rollOf(t: Tray, there: boolean | null): Pick<Roll, 'filled' | 'type' | 'line' | 'code' | 'hex' | 'left' | 'full'> {
   const type = text(t.tray_type, 24), filled = there ?? type !== '', colour = /^([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(text(t.tray_color, 8));
   if (!filled) return { filled, type: '', line: '', code: '', hex: null, left: null };
-  const left = num(t.remain, 0, 100), line = text(t.tray_sub_brands, 40);
+  const left = num(t.remain, 0, 100), full = num(t.tray_weight, 100, 10_000), line = text(t.tray_sub_brands, 40);
   // Without a chip nothing is known of what is left, and the printer says 0.
-  return { filled, type, line, code: text(t.tray_info_idx, 16), hex: type && colour && colour[2] !== '00' ? `#${colour[1]!.toLowerCase()}` : null, left: line && left ? left : null };
+  return { filled, type, line, code: text(t.tray_info_idx, 16), hex: type && colour && colour[2] !== '00' ? `#${colour[1]!.toLowerCase()}` : null, left: line && left ? left : null, ...(line && full && { full }) };
 }

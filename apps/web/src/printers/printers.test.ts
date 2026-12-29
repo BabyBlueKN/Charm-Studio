@@ -10,7 +10,7 @@ const said = (print: object) => { const r = new Reports(); r.take({ print }); re
 
 describe('the state of a printer', () => {
   it('is read from what it says, and what is strange is left out', () => {
-    expect(said({ gcode_state: 'PAUSE', mc_percent: '12', mc_remaining_time: 5, subtask_name: 'A\u0000B', print_error: 50348044 }).status).toEqual({ phase: 'paused', percent: 12, minutesLeft: 5, layer: null, layers: null, job: 'AB', fault: true });
+    expect(said({ gcode_state: 'PAUSE', mc_percent: '12', mc_remaining_time: 5, subtask_name: 'A\u0000B', print_error: 50348044 }).status).toEqual({ phase: 'paused', percent: 12, minutesLeft: 5, layer: null, layers: null, job: 'AB', fault: true, faultCode: '0300-400C' });
     expect(said({ gcode_state: 'NEWWORD', mc_percent: 900, mc_remaining_time: -1 }).status).toMatchObject({ phase: null, percent: null, minutesLeft: null });
     // A finished print keeps its 100 %: it is not shown as if it still ran.
     expect(said({ gcode_state: 'FINISH', mc_percent: 100, mc_remaining_time: 0, subtask_name: 'Cat' }).status).toMatchObject({ phase: 'finished', percent: null, job: 'Cat' });
@@ -50,7 +50,7 @@ describe('what goes where, with what is in the printer', () => {
   it('what is there stays where it is; the other goes into the empty slot', () => {
     const rolls = [roll(1, 1, '#ffffff'), roll(1, 2), roll(1, 3, '#a3d8e1', 'PLA Matte'), roll(1, 4, '#000000')];
     expect(placeRows(rows(3), [MINT, RED, WHITE], rolls)).toEqual([
-      { filament: 1, at: 'Slot 3', there: true, out: null }, { filament: 2, at: 'Slot 2', there: false, out: null }, { filament: 3, at: 'Slot 1', there: true, out: null },
+      { filament: 1, at: 'Slot 3', there: true, out: null, roll: rolls[2] }, { filament: 2, at: 'Slot 2', there: false, out: null }, { filament: 3, at: 'Slot 1', there: true, out: null, roll: rolls[0] },
     ]);
   });
   it('with no empty slot one comes out that this plate does not need, never one that it does', () => {

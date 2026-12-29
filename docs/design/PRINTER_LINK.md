@@ -22,10 +22,22 @@ From away it is the same: the page asks the owner's own computer at home through
 ## Built: status and AMS slots
 
 - **On the Print page** (`apps/web/src/printers/`): one button with a line for each printer, such as "Printing 43 %, 1 h 20 min left"; opened, the name of the print, layers and what is in every slot. It is not there when no printer is set up.
-- **"What goes where"** takes over what is in the printer of the plate, by itself (`place.ts`): a filament that is in the printer gets the slot where it is; the others get an empty slot, and only then one that this plate does not need, with what has to come out. A roll of Bambu Lab with a chip has to be of the same line, another one only of the same material, and the two have to look the same (the limit for "very close"). The saved file stays as it was: Bambu Studio numbers its filaments in its own way, and the help says to check the slots in its window.
+- **On the phone** the same list is on the first page.
 - **On the computer** (`tools/printers.ts`, `tools/mqttListen.ts`): hears the printers and answers the page. It listens only while a page asks, and stops 90 s after.
 
-Not yet: choosing filaments for a figure from what is in the printer; one printer of a kind only where there are several (the first that answers).
+Not yet: one printer of a kind only where there are several (the first that answers).
+
+## Built: "Load these filaments"
+
+Owner, 2026-12-29: "perform filament matching when building print file and tell me which filaments i need to install". It takes the place of "What goes where" as soon as it is known what is in the printer (`LoadThese.tsx`, `load.ts`, `place.ts`).
+
+- **Matching:** a filament that is in the printer keeps the slot where it is. A roll of Bambu Lab with a chip has to be of the same line, another one of the same material, and both have to look the same (the limit for "very close"). The others get an empty slot, and only then one whose roll is not needed, with what comes out.
+- **Nearly the same:** a loaded roll of the same material up to the limit for "close" is shown beside it, with "a bit darker" and so on. "Use it" prints with that one; only for rolls that the printer names by their number. Never another material, and never by itself.
+- **From home or to buy:** as the list of filaments at home says.
+- **Several loads:** all orders of up to five different loads are tried, with more always the next that needs least; what a later plate needs comes out last.
+- **May run out:** the printer estimates what is left of a roll with a chip, in percent. A full one counts as 1000 g when it does not say how much it holds.
+- **Without a connection** the person says what is in each slot (`said.ts`, kept in this browser). What the printer says counts for more.
+- **The saved file stays as it was.** A project does not say which slot of the AMS a filament comes from: Bambu Studio asks that when the print is sent, and proposes the slots itself.
 
 ## Built: the camera picture of the A1
 

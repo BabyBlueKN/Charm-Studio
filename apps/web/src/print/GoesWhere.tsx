@@ -1,14 +1,12 @@
 /** Which slot of the AMS holds which filament, and what hangs outside, for each plate: the same numbers as in the saved file (W-65). */
 import { useMemo, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
 import type { Spool } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadLists, type PlateLoad } from '@charm-studio/bambu3mf/load';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { shortSpool } from './words';
-import { placeRows, rollName, type Placed } from '../printers/place';
-import { printerOf, useLivePrinters } from '../printers/printers';
+import { LoadThese, SayLoaded, useThere } from '../printers/LoadThese';
 
 /** One filament of the file, in the order of its numbers. */
 export interface Loaded { name: string; colour: string; hex: string; /** Null: there is no list of what is at home. */ have: boolean | null; near: { spool: Spool; words: string } | null }
@@ -19,7 +17,7 @@ export const platesInWords = (plates: readonly number[], names?: readonly string
   return n.length < 2 ? `Plate ${n[0]}` : run ? `Plates ${n[0]} to ${n.at(-1)}` : `Plates ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`;
 };
 
-export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, contactOnly, inside, parted, children }: {
+export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, onUse, contactOnly, inside, parted, children }: {
   printer: string;
   plates: readonly PlateLoad[];
   /** What the plates are called, where that is not "Plate 1" and so on. */
@@ -32,6 +30,8 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   disabled?: boolean;
   /** Takes the nearest one at home for each that is not there. */
   onUseNear?: () => void;
+  /** Prints a filament of the file, by its number, with another one instead. Null for one that cannot be changed here. */
+  onUse?: (filament: number) => ((spool: Spool) => void) | null;
   /** The roll outside prints only the contact of the support. */
   contactOnly?: boolean;
   /** In the group of its printer: the lists alone. */
@@ -42,23 +42,22 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   children?: ReactNode;
 }) {
   const slots = splitterDefaults.project.amsSlots, lists = useMemo(() => loadLists(plates, slots), [plates, slots]);
-  // What is in the printer now, when it is one that is heard at home: its own slots take the place of the numbers of the file.
-  const { list } = useLivePrinters(), live = printerOf(list, printer), rolls = live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? live.rolls : null;
+  // What is in the printer now, when it is known: then its own slots take the place of the numbers of the file.
+  const { rolls, from } = useThere(printer);
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
   const all = (
     <>
-      {lists.map(({ plates: on, rows }) => (
+      {rolls ? <LoadThese printer={printer} lists={lists} rolls={rolls} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} onUse={onUse} /> : lists.map(({ plates: on, rows }) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
           <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
           <tbody>
-            {(rolls ? placeRows(rows, filaments, rolls) : rows.map(() => null)).map((now, i) => {
-              const r = rows[i]!, f = filaments[r.filament - 1];
+            {rows.map((r) => {
+              const f = filaments[r.filament - 1];
               return (
                 <tr key={`${r.filament} ${r.slot}`} data-filament={r.filament}>
-                  <th scope="row">{now ? now.at ?? 'No slot left' : r.over ? 'No slot left' : r.slot === null ? 'Roll outside' : `Slot ${r.slot}`}</th>
+                  <th scope="row">{r.over ? 'No slot left' : r.slot === null ? 'Roll outside' : `Slot ${r.slot}`}</th>
                   <td>
                     <span className="goes-name"><i style={{ background: f?.hex }} aria-hidden /><span>{f ? shortSpool(f.name, f.colour) : 'Any filament'}{r.on && <span className="goes-note">{platesInWords(r.on, names).toLowerCase()}</span>}</span></span>
-                    {now?.at && <InThere row={now} />}
                     {f?.have === false && <span className="goes-note" data-testid="goes-missing"><strong>Not at home.</strong>{f.near && ` Nearest: ${shortSpool(f.near.spool.product, f.near.spool.colour)}, ${f.near.words}.`}</span>}
                   </td>
                 </tr>
@@ -68,28 +67,19 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
         </table>
       ))}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
-      {(rolls ? lists.some((l) => placeRows(l.rows, filaments, rolls).some((r) => r.over)) : lists.some((l) => l.rows.some((r) => r.over))) && <p className="print-hint">{rolls ? 'There are not enough slots for this plate.' : `One AMS has ${slots} slots.`} Join colours above, or use a second AMS.</p>}
+      {!rolls && lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">One AMS has {slots} slots. Join colours above, or use a second AMS.</p>}
       {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}
-      {lists.length > 1 && <p className="print-hint">Change the filaments between these plates.</p>}
+      {!rolls && lists.length > 1 && <p className="print-hint">Change the filaments between these plates.</p>}
+      {from !== 'printer' && <SayLoaded printer={printer} filaments={filaments} outside={outside} from={from} />}
       {children}
     </>
   );
   if (inside) return <div data-testid="goes-where">{all}</div>;
   return (
-    <Group title="What goes where" testId="goes-where" help={<HelpMark name="What goes where: what is this?">{helpLines(
-      rolls ? `These are the slots of your ${printer} and what is in them now. Bambu Studio numbers the filaments of a file in its own way: before you press Print there, check that each one gets the slot that is named here.` : `Put the filaments into the AMS of your ${printer} like this before you print. The numbers are those that Bambu Studio shows for this file.`,
+    <Group title={rolls ? 'Load these filaments' : 'What goes where'} testId="goes-where" help={<HelpMark name="What goes where: what is this?">{helpLines(
+      rolls ? `These are the slots of your ${printer} and what ${from === 'printer' ? 'it says' : 'you said'} is in them. Bambu Studio numbers the filaments of a file in its own way: before you press Print there, check that each one gets the slot that is named here.` : `Put the filaments into the AMS of your ${printer} like this before you print. The numbers are those that Bambu Studio shows for this file.`,
       outside && !contactOnly && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
       twoNozzles && 'Bambu Studio chooses the nozzles for this file when it slices.',
     )}</HelpMark>}>{all}</Group>
-  );
-}
-
-/** Whether it is in the printer already, or what has to come out first. */
-function InThere({ row }: { row: Placed }) {
-  if (row.there) return <span className="goes-note goes-there" data-testid="goes-there"><Check aria-hidden /> In the printer</span>;
-  return (
-    <span className="goes-note" data-testid="goes-put">
-      {row.out ? <>Put it in, take out <i style={{ background: row.out.hex ?? 'transparent' }} aria-hidden /> {rollName(row.out)}</> : row.unknown ? 'A roll is in there that the printer does not know. Look which it is.' : 'Put it in'}
-    </span>
   );
 }

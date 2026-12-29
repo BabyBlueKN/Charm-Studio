@@ -1,6 +1,7 @@
 /** The printers at home on the Print page (W-85), with a stand-in for the owner's server: no printer is needed or asked. The server itself: tools/printers.test.ts. SHOTS=<folder> saves pictures. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { split } from './balls';
+import { scan, unusable } from './phoneUse';
 import { axe, reach, settle } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -62,8 +63,8 @@ test('how the printers are, and what is in every slot; without printers nothing 
   // The open list lies over the page, as a menu does, but not over the tabs; the page under it is looked at when it is closed.
   expect((await reach(page)).filter((f) => f.kind !== 'covered' || f.what.startsWith('#tab-')).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   // A change comes by itself; a fault says where to look.
-  h.list = [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true } }, { id: 'p2', name: 'X2D', model: 'X2D', link: 'code' }];
-  await expect(id(page, 'printer-fault')).toHaveText('The printer reports something. Look at its screen.');
+  h.list = [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true, faultCode: '0300-400C' } }, { id: 'p2', name: 'X2D', model: 'X2D', link: 'code' }];
+  await expect(id(page, 'printer-fault')).toHaveText('The printer reports a problem (0300-400C). Look at its screen.');
   await expect(box).toContainText('The access code has changed.');
   await shot(page, 'printers-fault');
   // Without a picture for a while the old one goes: it would look like now.
@@ -95,6 +96,8 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await id(page, 'print-printer').first().selectOption('N2S');
   const list = id(page, 'goes-where-list').first(), rows = list.locator('tr');
   await expect(rows.first()).toBeVisible({ timeout: 120_000 });
+  const all = await rows.count(), sum = id(page, 'load-sum');
+  await expect(sum).toHaveText(`Put in ${all}.`);
   await expect(rows.locator('th').first()).toHaveText('Slot 1');
   await expect(id(page, 'goes-put').first()).toHaveText('Put it in');
   const first = await rows.first().evaluate((r) => { const [, a, b, c] = /(\d+), (\d+), (\d+)/.exec(getComputedStyle(r.querySelector('i')!).backgroundColor)!; return `#${[a, b, c].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`; });
@@ -104,6 +107,7 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await expect(rows.first()).toContainText('In the printer');
   await expect(rows.nth(1).locator('th')).toHaveText('Slot 3');
   await expect(rows.nth(1)).toContainText('Put it in');
+  await expect(sum).toHaveText(new RegExp(`^Put in ${all - 1}`));
   await id(page, 'goes-where').first().scrollIntoViewIfNeeded();
   await shot(page, 'slots-from-the-printer');
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
@@ -111,4 +115,44 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   h.list = [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'off' }];
   await expect(rows.first().locator('th')).toHaveText('Slot 1');
   await expect(id(page, 'goes-there')).toHaveCount(0);
+  await expect(sum).toHaveCount(0);
+  // Then the person can say what is in it: the first filament in slot 2.
+  await id(page, 'say-loaded').locator('summary').click();
+  const slot = id(page, 'say-slot');
+  await expect(slot).toHaveCount(4);
+  await slot.nth(1).selectOption({ index: 2 });
+  await expect(id(page, 'goes-there')).toHaveCount(1);
+  await expect(rows.filter({ has: page.getByTestId('goes-there') }).locator('th')).toHaveText('Slot 2');
+  await id(page, 'goes-where').first().scrollIntoViewIfNeeded();
+  await shot(page, 'said-by-the-person');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // What the printer says counts for more.
+  h.list = [{ ...A1, rolls: [roll(1, null), roll(2, null), roll(3, null), roll(4, null)] }];
+  await expect(sum).toHaveText(`Put in ${all}.`);
+  await expect(id(page, 'say-loaded')).toHaveCount(0);
+});
+
+test('on the phone the printers are on the first page, large enough for a finger', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await home(page, [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true, faultCode: '0300-400C' } }, X2D]);
+  await page.goto('/');
+  await expect(id(page, 'printer-line')).toHaveText(['WorkshopProblem. Paused 43 %, 1 h 20 min left', 'X2DReady']);
+  await shot(page, 'phone-start');
+  expect(await unusable(page)).toEqual([]);
+  await id(page, 'my-printers-open').click();
+  const box = id(page, 'printers-box');
+  await expect(box).toBeVisible();
+  await expect(id(page, 'printer-fault')).toContainText('0300-400C');
+  await expect.poll(() => id(page, 'printer-picture').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(320);
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
+    await shot(page, `phone-printers-${theme}`);
+    await scan(page);
+  }
+  const at = (await box.boundingBox())!;
+  expect(at.x >= 0 && at.x + at.width <= 375 && at.y + at.height <= 812).toBe(true);
+  // Gone with the first page: nobody looks at them any more.
+  await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
 });

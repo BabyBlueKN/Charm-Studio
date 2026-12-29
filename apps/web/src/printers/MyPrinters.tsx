@@ -22,10 +22,16 @@ export function MyPrinters() {
     });
   };
   return (
-    <div className="my-printers" data-testid="my-printers">
+    <div className="my-printers" data-testid="my-printers" onKeyDown={(e) => {
+      if (e.key !== 'Escape' || !open) return;
+      // Only the list closes: the shortcuts of the app would take the key for themselves.
+      e.preventDefault();
+      e.stopPropagation();
+      box.current!.hidePopover();
+    }}>
       <button ref={mark} type="button" className="btn my-printers-open" popoverTarget={id} aria-haspopup="dialog" data-testid="my-printers-open">
         <span className="my-printers-lines">
-          {list.map((p) => <span key={p.id} data-testid="printer-line"><i className="printer-dot" data-mood={mood(p)} aria-hidden /><strong>{p.name}</strong><span>{lost ? 'Computer not reachable' : stateWords(p)}</span></span>)}
+          {list.map((p) => <span key={p.id} data-testid="printer-line"><i className="printer-dot" data-mood={mood(p)} aria-hidden /><strong>{p.name}</strong><span>{!lost && p.link === 'on' && p.status?.fault && <b>Problem. </b>}{lost ? 'Computer not reachable' : stateWords(p)}</span></span>)}
         </span>
         <ChevronDown aria-hidden />
       </button>
@@ -46,7 +52,7 @@ function One({ printer: p, lost, open }: { printer: Printer; lost: boolean; open
       {s?.job && <p className="printer-job" title={s.job}>{s.job}</p>}
       {busy && <progress max={100} value={s.percent!} aria-label={`${p.name}: how far the print is`} />}
       {busy && s.layer !== null && s.layers !== null && <p className="printer-small">Layer {s.layer} of {s.layers}{s.minutesLeft ? `, ready in ${minutesWords(s.minutesLeft)}` : ''}</p>}
-      {s?.fault && <p className="printer-fault" data-testid="printer-fault">The printer reports something. Look at its screen.</p>}
+      {s?.fault && <p className="printer-fault" data-testid="printer-fault">The printer reports a problem{s.faultCode && ` (${s.faultCode})`}. Look at its screen.</p>}
       {open && !lost && p.link === 'on' && p.camera && <Camera id={p.id} name={p.name} />}
       {rolls.length > 0 && (
         <ul aria-label={`What is in ${p.name}`}>
