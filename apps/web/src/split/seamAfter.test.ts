@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
+import type { ModelPart } from './model';
 import { ballObj } from './testBall';
 
 const made = vi.hoisted(() => ({ api: null as unknown, beside: null as unknown, joined: [] as string[], said: [] as string[], wrap: {} as Record<string, (real: (...a: unknown[]) => unknown, a: unknown[]) => unknown> }));
@@ -145,32 +146,41 @@ it('a large piece that comes loose when the seam of a cut by hand is moved has a
   expect(made.said.some((t) => t.includes('it is named “Loose piece”'))).toBe(true);
 }, 300_000);
 
-it('a crumb that the cut took off as well is joined again with both parts, but not one that was named', async () => {
-  const real = await openBall(), part = keys()[0]!, whole = s().now.parts[0]!.volumeMm3, asked: unknown[][] = [];
-  made.wrap.rejoin = (rejoin, a) => { asked.push(a[2] as unknown[]); return rejoin(...a); };
-  // A plane that takes the tip off one knob and hardly touches a second one.
+/** Cuts the ball by a plane that takes the tip off one knob and, of all there are, hardly touches a second one, or cuts it by about so many mm2. */
+async function cutTips(real: Asked, aboutMm2 = 0): Promise<{ normal: Vec3; small: ModelPart }> {
+  const part = keys()[0]!;
   type Places = { id: number; areaMm2: number }[];
   let best: { plane: { normal: Vec3; point: Vec3 }; places: Places } | null = null;
-  const least = (l: Places): number => Math.min(...l.map((q) => q.areaMm2));
+  const off = (l: Places): number => Math.abs(Math.min(...l.map((q) => q.areaMm2)) - aboutMm2);
   for (let turn = 0; turn < 360; turn += 5) for (let tilt = -60; tilt <= 60; tilt += 5) {
     const [a, b] = [turn, tilt].map((v) => (v * Math.PI) / 180) as [number, number], normal = [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)] as Vec3, plane = { normal, point: [31 * normal[0], 31 * normal[1], 31 * normal[2] + 30] as Vec3 };
     const places = (await real.places!(part, plane)) as Places;
-    if (places.length === 2 && Math.max(...places.map((q) => q.areaMm2)) > 60 && (!best || least(places) < least(best.places))) best = { plane, places };
+    if (places.length === 2 && Math.max(...places.map((q) => q.areaMm2)) > 60 && (!best || off(places) < off(best.places))) best = { plane, places };
   }
   useModel.setState({ selected: part, plane: best!.plane, places: best!.places as never, kept: [] });
   await cutModel();
-  const sizes = [...s().now.parts].sort((a, b) => b.volumeMm3 - a.volumeMm3), small = sizes[2]!;
-  expect(sizes).toHaveLength(3);
-  expect(small.volumeMm3).toBeLessThan(splitterDefaults.strayPiece.leastMm3);
-  const move = async (): Promise<void> => {
-    await openSeam((await allSeamJoints()).find((j) => !j.hand!.two.includes(small.key))!);
-    await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
-    const d = s().dots!, n = best!.plane.normal, p = d.points[1]!, mid = d.points.reduce((a, q) => a.map((v, k) => v + q[k]! / d.points.length) as Vec3, [0, 0, 0] as Vec3), out = p.map((v, k) => v - mid[k]!), long = Math.hypot(...out), way = out.map((v) => -v / long) as Vec3;
-    dragDot(1, d.part!, p.map((v, k) => v - 100 * way[k]! - 1.5 * n[k]!) as Vec3, way, true, true);
-    await dotsDone();
-    await cutSeam();
-    expect(s()).toMatchObject({ problem: null, busy: null, plan: null });
-  };
+  expect(s().now.parts).toHaveLength(3);
+  return { normal: best!.plane.normal, small: [...s().now.parts].sort((a, b) => a.volumeMm3 - b.volumeMm3)[0]! };
+}
+/** Moves some points of the seam between the two others down along the cut's way, and cuts. */
+async function moveTip(small: string, n: Vec3, mm: number, which: (i: number) => boolean): Promise<void> {
+  await openSeam((await allSeamJoints()).find((j) => !j.hand!.two.includes(small))!);
+  await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
+  for (let i = 0; i < s().dots!.points.length; i++) {
+    if (!which(i)) continue;
+    const d = s().dots!, p = d.points[i]!, mid = d.points.reduce((a, q) => a.map((v, k) => v + q[k]! / d.points.length) as Vec3, [0, 0, 0] as Vec3), out = p.map((v, k) => v - mid[k]!), long = Math.hypot(...out), way = out.map((v) => -v / long) as Vec3;
+    dragDot(i, d.part!, p.map((v, k) => v - 100 * way[k]! - mm * n[k]!) as Vec3, way, true, true);
+  }
+  await dotsDone();
+  await cutSeam();
+  expect(s()).toMatchObject({ problem: null, busy: null, plan: null });
+}
+it('a crumb that the cut took off as well is joined again with both parts, but not one that was named', async () => {
+  const real = await openBall(), whole = s().now.parts[0]!.volumeMm3, asked: unknown[][] = [];
+  made.wrap.rejoin = (rejoin, a) => { asked.push(a[2] as unknown[]); return rejoin(...a); };
+  const { normal, small } = await cutTips(real);
+  expect(small.volumeMm3).toBeLessThan(splitterDefaults.seamDrag.crumbMm3);
+  const move = (): Promise<void> => moveTip(small.key, normal, 1.5, (i) => i === 1);
   await move();
   // Nothing is held back from the joining, and nothing of the figure is lost: the two sides lie against each other.
   expect(asked).toEqual([[]]);
@@ -216,4 +226,19 @@ it('says at once that a seam cannot be moved, and what to do, instead of after t
   await openSeam(joint);
   await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
   expect(s().problem).toBeNull();
+}, 300_000);
+it('a small part that the cut took off as well stays when the seam beside it is moved, and a crumb that does not come off again is told', async () => {
+  const real = await openBall(), { normal, small } = await cutTips(real, 60);
+  // Small, but a part that can be printed.
+  expect(small.volumeMm3).toBeGreaterThan(1);
+  expect(small.volumeMm3).toBeLessThan(splitterDefaults.strayPiece.leastMm3);
+  // All points moved: the new cut goes along the line and does not reach the small part.
+  await moveTip(small.key, normal, 1, () => true);
+  expect(s().now.parts).toHaveLength(3);
+  expect(s().now.parts.find((p) => p.key === small.key)!.volumeMm3).toBe(small.volumeMm3);
+  expect(made.said.join()).not.toContain('crumb');
+  const other = await openBall(), crumb = await cutTips(other);
+  await moveTip(crumb.small.key, crumb.normal, 1, () => true);
+  expect(s().now.parts).toHaveLength(2);
+  expect(made.said.at(-1)).toContain('A crumb too small to print is joined to the part beside it.');
 }, 300_000);

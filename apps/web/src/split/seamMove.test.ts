@@ -107,4 +107,5 @@ it('says which parts were cut again with a seam, and which come off for the firs
   expect(movedSeamWords('Arm', [], [])).toBe('The seam of “Arm” is moved. Undo brings both parts back.');
   expect(movedSeamWords('Face', ['Eye', 'Nose'], [])).toBe('The seam of “Face” is moved. Cut again with it: Eye, Nose. Undo takes all of it back.');
   expect(movedSeamWords('Arm', [], ['Hand'])).toBe('The seam of “Arm” is moved. Now cut off too: Hand. Undo takes all of it back.');
+  expect(movedSeamWords('Arm', [], [], 1)).toBe('The seam of “Arm” is moved. A crumb too small to print is joined to the part beside it. Undo takes all of it back.');
 });
