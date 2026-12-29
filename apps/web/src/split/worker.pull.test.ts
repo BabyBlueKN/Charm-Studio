@@ -178,14 +178,15 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
   expect(calls).toHaveLength(0);
 }, 120_000);
 
-it('only a whole part chosen by hand has the seam of its parts made even once more after the cut', async () => {
+it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the seam of its parts made even once more after the cut', async () => {
   live = (await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh')).cutPull as never;
   try {
-    for (const whole of [2, true, undefined] as const) {
+    for (const [whole, cleanup] of [[2, undefined], [2, 27], [true, undefined], [undefined, undefined]] as const) {
       evened.length = 0;
-      const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, ...(whole && { whole }) })!, false, undefined, 0);
+      const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk({ ...ask, ...(whole && { whole }) })!, ...(cleanup && { cleanup }) }, false, undefined, 0);
       expect(parts).toHaveLength(2);
-      expect(evened).toEqual(whole === 2 ? [splitterDefaults.byHand.seamAfter] : []);
+      // A split kept before cleanup 28 is made again as it was: its seam stays as the cut left it.
+      expect(evened).toEqual(whole === 2 && !cleanup ? [splitterDefaults.byHand.seamAfter] : []);
     }
   } finally {
     live = null;
