@@ -18,6 +18,8 @@ Asked for by the owner: a round hole can be cleaned, or made wider, with an ordi
 - **One pin that the part can turn on**, for an arm that is too thin for a ball: glued into that part only, which the list of what to print and the assembly sheet say. Its hole is not made wider later, so 0.84 mm of wall is enough, and a 2 mm hole fits in 3.7 mm.
 - **Walls are kept everywhere:** a cut beside a locked round pin, a second pin and a new magnet pocket all leave 1.2 mm also after the next bit. Pins of one width but with different room are counted, printed and listed apart.
 - The room of a round pin can be less than 0, as the tight pins of the test piece are.
+- Choosing another connector for all joints takes the magnets out too, also when only some joints have them: one step, which Undo takes back.
+- **Peg layout 14** goes with it. Splits kept with an older one stay as they were until a round pin is chosen in them, and then only that joint changes.
 - Small parts still get no pin by themselves.
 - The sliders of connectors were only 20 px long; they have room again.
 - NOT TESTED in print.

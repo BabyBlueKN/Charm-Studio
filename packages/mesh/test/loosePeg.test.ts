@@ -5,7 +5,7 @@ import { checkMesh, connect, cutAtPlane, cutPull, loadEngine, NEW_PEG_SHAPES, PE
 import type { Local } from '../src/cut';
 import { sphere } from './shapes';
 
-/** Peg layout 11 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
+/** Peg layout 13 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
 const sizes = splitterDefaults.pegs, L = sizes.loose;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -113,8 +113,8 @@ describe('a peg that is part of a part, or a loose one', () => {
     const moved = jointOf(block(), { ...standing, joints: () => ({ mode: 'on', loose: true, at: [6, 0] }) }).joint;
     expect(moved.place!.at[0]).toBeCloseTo(6, 0);
   });
-  it('comes out as before in a split kept with layout 10', () => {
-    const { joint } = jointOf(block(), { ...lying, layout: 10 });
+  it('comes out as before in a split kept with layout 12', () => {
+    const { joint } = jointOf(block(), { ...lying, layout: 12 });
     expect(joint.pegs).toEqual([]);
     expect(joint.posts).toHaveLength(1);
   });
@@ -364,8 +364,8 @@ describe('how tight a loose peg sits', () => {
     const [was, now] = [sizes, s].map((q) => pegParts(engine, bar(5.4, 5.4), q, [], standing).parts.map((p) => solidOf(p).volume()));
     expect(now).toEqual(was);
   });
-  it('touches nothing in a split kept with layout 10', () => {
-    const [was, now] = [sizes, fit(0.05, 0.1)].map((s) => pegParts(engine, block(), s, [], { ...lying, layout: 10 }).parts.map((p) => solidOf(p).volume()));
+  it('touches nothing in a split kept with layout 12', () => {
+    const [was, now] = [sizes, fit(0.05, 0.1)].map((s) => pegParts(engine, block(), s, [], { ...lying, layout: 12 }).parts.map((p) => solidOf(p).volume()));
     expect(now).toEqual(was);
   });
 });
@@ -395,4 +395,35 @@ describe('two or three loose pegs in one joint', () => {
     expect(joint.smaller).toMatchObject({ count: 3 });
   });
   it('is one when one was asked for', () => { expect(many(block(), 1).joint.pegs).toHaveLength(1); });
+});
+
+describe('one more cut in a split that was kept before', () => {
+  // A foot, and a smaller block on it that is then cut across: only the joint of its two pieces is new.
+  const foot = (): Local => cutOn(engine.Manifold.cube([40, 30, 100], true).translate([0, 0, -50]), level), top = (): Manifold => engine.Manifold.cube([40, 30, 80], true).translate([0, 0, 40]);
+  const cutTop = (): Local[] => [engine.Manifold.cube([40, 30, 40], true).translate([0, 0, 20]), engine.Manifold.cube([40, 30, 40], true).translate([0, 0, 60])].map((s) => cutOn(s, (p) => level(p) || Math.abs(p[2] - 40) < 1e-4));
+  const old = { is: (a: number, b: number): boolean => a === 0 || b === 0 }, of = (r: { joints: { parts: [number, number] }[] }, a: number, b: number) => r.joints.find((j) => j.parts.includes(a) && j.parts.includes(b)) as ReturnType<typeof pegParts>['joints'][number];
+  it('leaves the part that may be printed the very same, whatever layout its peg had, and gives the new joint the newest', () => {
+    for (const layout of [1, 2, 4, 5, 8, 12, 13]) {
+      const was = pegParts(engine, [foot(), cutOn(top(), level)], sizes, [], { ...lying, layout }), given = [foot(), ...cutTop()], now = pegParts(engine, given, sizes, [], { ...lying, older: { ...old, layout } }), plain = pegParts(engine, given, sizes, [], lying);
+      expect(now.parts[0]!.positions, `layout ${layout}`).toEqual(was.parts[0]!.positions);
+      expect(now.parts[0]!.indices).toEqual(was.parts[0]!.indices);
+      const before = of(was, 0, 1), after = of(now, 0, 1);
+      expect([after.pegs, after.posts, after.why]).toEqual([before.pegs, before.posts, before.why]);
+      expect(before.pegs.length + (before.posts?.length ?? 0)).toBeGreaterThan(0);
+      expect(of(now, 1, 2).pegs).toEqual(of(plain, 1, 2).pegs);
+      expect(of(now, 1, 2).pegs[0]).toMatchObject({ widthMm: 5, lengthMm: 10, sized: true });
+      for (const p of now.parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
+    }
+  });
+  it('gives nothing to a joint that had no pegs', () => {
+    const given = [foot(), ...cutTop()], now = pegParts(engine, given, sizes, [], { ...lying, older: old });
+    expect(now.parts[0]).toBe(given[0]);
+    expect(of(now, 0, 1)).toMatchObject({ pegs: [], why: 'off' });
+    expect(of(now, 1, 2).pegs).toHaveLength(1);
+  });
+  it('keeps what was chosen by hand for the joint from before', () => {
+    const joints = (a: number, b: number) => (old.is(a, b) ? { mode: 'pin' as const, on: 0 } : undefined), was = pegParts(engine, [foot(), cutOn(top(), level)], sizes, [], { ...lying, layout: 8, joints }), now = pegParts(engine, [foot(), ...cutTop()], sizes, [], { ...lying, joints, older: { ...old, layout: 8 } });
+    expect(of(was, 0, 1).pins!.length).toBeGreaterThan(0);
+    expect(now.parts[0]!.positions).toEqual(was.parts[0]!.positions);
+  });
 });

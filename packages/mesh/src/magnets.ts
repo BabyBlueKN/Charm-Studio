@@ -140,7 +140,7 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
       }
       if (m.parts.every((i) => i >= 0)) joints.push(m);
     }
-    // A split laid out before (layout 10 and older) is made again just as it was.
+    // A split laid out before (layout 13 and older) is made again just as it was.
     if (pegs && (layout ?? PEG_LAYOUT) >= BESIDE_FROM) for (const { into, solid } of keptBlocks(engine, own, beside, pegs)) if (into >= 0) {
       blocks[into]!.push(solid);
       taken[into]!.push(meshOf(solid));
@@ -257,7 +257,7 @@ function besides(kind: 'peg' | 'pin', pegs: PegSizes, sizes: MagnetSizes): { wid
   return !L || !R ? [] : R.ownMm.map((widthMm) => ({ widthMm, wide: nextDrill(widthMm, R) / 2, deepMm: sizes.peg.depthMm + R.endMm, wall: L.wallMm, over: { mode: 'dowel', count: 1, depthMm: sizes.peg.depthMm } }));
 }
 /** The peg layout from which pockets keep their wall from the connectors of locked parts. */
-const BESIDE_FROM = 11;
+const BESIDE_FROM = 14;
 const TURNS = 'A single magnet lets the parts turn on each other.';
 function textOf(hold: 'two' | 'peg' | 'pin' | 'one', ask: MagnetAsk, better?: Magnet): string {
   if (hold === 'two') return '';
@@ -270,7 +270,7 @@ function textOf(hold: 'two' | 'peg' | 'pin' | 'one', ask: MagnetAsk, better?: Ma
  * find their place round them. A joint whose magnet does not fit gets what it would have had without. `pegs` null: no pegs at all.
  */
 export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegSizes | null, magnets: MagnetSizes, asks: (a: number, b: number) => MagnetAsk | undefined, seated: readonly number[] = [], options: PegOptions = {}, kept: readonly MagnetJoint[] = []): { parts: Local[]; joints: PegJoint[]; magnets: MagnetJoint[] } {
-  const made = magnetParts(engine, parts, magnets, asks, pegs, options.layout, kept, options.closed, options.kept);
+  const made = magnetParts(engine, parts, magnets, asks, pegs, options.older?.layout ?? options.layout, kept, options.closed, options.kept);
   if (!pegs) return { parts: made.parts, joints: [], magnets: made.joints };
   const of = <J extends { parts: [number, number] }>(list: readonly J[], a: number, b: number): J | undefined => list.find(({ parts: [x, y] }) => (x === a && y === b) || (x === b && y === a));
   const over = (a: number, b: number): PegOverride | undefined => {

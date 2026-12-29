@@ -156,7 +156,7 @@ export const splitterDefaults = {
    * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
    */
   pegs: {
-    /** From layout 10 a part that is small at its printed size takes no peg or pin by itself: it is glued on flat. */
+    /** From layout 12 a part that is small at its printed size takes no peg or pin by itself: it is glued on flat. */
     glued: HELD_BY,
     /** Widths to choose from, the widest that fits first. */
     widthsMm: [6, 5, 4, 3] as const,
@@ -214,7 +214,7 @@ export const splitterDefaults = {
      * once more by the square outline of the peg, with `wallMm` round its hole and a shoulder of `footMm`, one and a half printed lines, round its foot, where there is no hole. NOT TESTED in print, nor how strong it is.
      */
     /**
-     * Pegs from layout 11 on (owner, 2026-12-27, from real prints: "small integrated connectors tend to get messed up", "if parts can be lay flat, print the
+     * Pegs from layout 13 on (owner, 2026-12-27, from real prints: "small integrated connectors tend to get messed up", "if parts can be lay flat, print the
      * connectors separately", "should not have pegs on the arms, should be separated pegs"). Built in by itself only on the largest part, at least `leastMm`
      * thick, no more than `uprightDeg` from straight up as that part lies on a flat face (`standsMm2` of it on the plate). All others are loose: the
      * largest of `sizes` (width and length) with `wallMm` round its hole in both parts, in the middle of the joint, larger on parts over `heldBy.growMm`.

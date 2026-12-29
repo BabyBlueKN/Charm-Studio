@@ -1,4 +1,4 @@
-/** Thin joints are held by cut pieces of filament (peg layout 11): what to cut, in one line. And round pins, with the drill bit for their holes. */
+/** Thin joints are held by cut pieces of filament (peg layout 13): what to cut, in one line. And round pins, with the drill bit for their holes. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { NoPeg } from '@charm-studio/mesh';
 import type { LoosePeg } from './assembly';

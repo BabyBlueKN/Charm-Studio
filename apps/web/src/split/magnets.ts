@@ -7,7 +7,7 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { partedBy, type BuiltIn, type PartThen } from './assembly';
-import { isMagnet, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
+import { isMagnet, isOlder, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
 
 /** A joint that magnets were chosen for, by the names of its parts; also when none fit (`hold` null, with `why` and `text`). */
 export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'peg'> {
@@ -105,16 +105,19 @@ export const gluedJoints = ({ between: [a, b], through }: GluedThrough): string[
 /* ------------------------------------------------------------------ choosing */
 
 /** The pegs as they are chosen with these joints changed (null: automatic), and what those joints were before, to take it back. */
-export function withJoints(pegs: PegChoice, change: Readonly<Record<string, JointChoice | null>>, layouts: { peg: number; magnet: number }): { pegs: PegChoice; was: Record<string, JointChoice | null> } {
+export function withJoints(pegs: PegChoice, change: Readonly<Record<string, JointChoice | null>>, layouts: { peg: number; magnet: number }, cuts: readonly CutStep[] = []): { pegs: PegChoice; was: Record<string, JointChoice | null> } {
   const joints = { ...pegs.joints }, was: Record<string, JointChoice | null> = {};
   for (const [key, to] of Object.entries(change)) {
     was[key] = joints[key] ?? null;
     if (to) joints[key] = to;
     else delete joints[key];
   }
-  const { joints: _, magnets, ...rest } = pegs, some = Object.values(joints).some(isMagnet);
+  const { joints: _, magnets, older: had, ...rest } = pegs, some = Object.values(joints).some(isMagnet);
+  // One joint chosen anew leaves the others as they are.
+  const at = had ?? (pegs.on && (pegs.layout ?? 1) < layouts.peg && cuts.length ? { layout: pegs.layout ?? 1, cuts: [...new Set(cuts.map((c) => c.part))] } : undefined), but = at && [...new Set([...(at.but ?? []).filter((k) => change[k] !== null), ...Object.keys(change).filter((k) => change[k] && isOlder(at, ...(k.split('|') as [string, string])))])];
+  const older = at && { ...(at.layout !== undefined && { layout: at.layout }), cuts: at.cuts, ...(but!.length > 0 && { but: but! }) };
   return {
-    pegs: { ...rest, ...(Object.keys(joints).length > 0 && { joints }), layout: layouts.peg, ...((some || magnets) && { magnets: { layout: layouts.magnet, roomMm: magnets?.roomMm ?? magnetDefaults.roomMm } }) },
+    pegs: { ...rest, ...(Object.keys(joints).length > 0 && { joints }), layout: layouts.peg, ...(older && { older }), ...((some || magnets) && { magnets: { layout: layouts.magnet, roomMm: magnets?.roomMm ?? magnetDefaults.roomMm } }) },
     was,
   };
 }

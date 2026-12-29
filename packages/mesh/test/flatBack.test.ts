@@ -167,10 +167,10 @@ describe('the connector of a joint, by how both parts print', () => {
     // A peg for all joints is what they get anyway, also where flat faces need it said (`PegOptions.loose`): a small part stays flat.
     expect(pegParts(engine, parts, D.pegs, [], { down: stand, kind: 'peg' }).joints[0]).toMatchObject({ why: 'small', pegs: [] });
     expect(joint.posts ?? joint.pins ?? joint.taper).toBeUndefined();
-    const chosen = pegParts(engine, parts, D.pegs, [], { layout: 10, down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
+    const chosen = pegParts(engine, parts, D.pegs, [], { layout: 12, down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
     expect(chosen).toMatchObject({ prints: 'up', size: { flat: true } });
     expect(chosen.posts?.[0]?.on).toBe(1 - small);
-    // From layout 11 it is a loose one, printed by itself; both parts lie flat.
+    // From layout 13 it is a loose one, printed by itself; both parts lie flat.
     const loose = pegParts(engine, parts, D.pegs, [], { down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
     expect(loose).toMatchObject({ prints: 'loose', size: { flat: true } });
     expect(loose.pegs[0]!.filament).toBeUndefined();
@@ -188,7 +188,7 @@ describe('the connector of a joint, by how both parts print', () => {
     const wide = (j: ReturnType<typeof at>): number => Math.max(0, ...[...(j.posts ?? []), ...(j.pins ?? []), ...j.pegs].map((p) => p.widthMm));
     const [ten, thirty] = [at(10), at(30)];
     expect(ten.size).toMatchObject({ flat: false, why: 'large' });
-    // The largest of the few sizes up to 100 mm wide, and in proportion past that (peg layout 11).
+    // The largest of the few sizes up to 100 mm wide, and in proportion past that (peg layout 13).
     expect(wide(ten)).toBe(D.pegs.loose.sizes[0]![0]);
     expect([ten.posts, ten.pegs.length]).toEqual([undefined, 1]);
     expect(wide(thirty)).toBeGreaterThan(1.5 * wide(ten));
@@ -197,13 +197,13 @@ describe('the connector of a joint, by how both parts print', () => {
   it('leaves the peg of a limb and of a head, and a model kept with layout 8 as they were', () => {
     const neck = engine.Manifold.cylinder(30, 5, 5, 48), head = engine.Manifold.union([engine.Manifold.cube([40, 30, 30], true), neck, engine.Manifold.sphere(12, 64).translate([0, 0, 36])]), arm = engine.Manifold.cube([40, 40, 40], true).add(engine.Manifold.cylinder(18, 4, 4, 48).translate([0, 0, 19]));
     for (const parts of [cutOff(head, 22), cutOff(arm, 20.5)]) {
-      const { joints: [now], parts: made } = pegParts(engine, parts, D.pegs, [], { down: stand, layout: 10 }), loose = pegParts(engine, parts, D.pegs, [], { down: stand }).joints[0]!, before = pegParts(engine, parts, D.pegs, [], { down: stand, layout: 8 });
+      const { joints: [now], parts: made } = pegParts(engine, parts, D.pegs, [], { down: stand, layout: 12 }), loose = pegParts(engine, parts, D.pegs, [], { down: stand }).joints[0]!, before = pegParts(engine, parts, D.pegs, [], { down: stand, layout: 8 });
       expect(now!.why).toBeNull();
       expect(now!.posts).toHaveLength(1);
       expect(now!.posts).toEqual(before.joints[0]!.posts);
       expect(now!.prints).toBeDefined();
       expect(before.joints[0]!.prints).toBeUndefined();
-      // From layout 11 both parts have holes instead.
+      // From layout 13 both parts have holes instead.
       expect(loose).toMatchObject({ why: null, prints: 'loose' });
       expect(loose.posts).toBeUndefined();
       expect(loose.pegs.length).toBeGreaterThan(0);
