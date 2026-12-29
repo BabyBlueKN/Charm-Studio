@@ -1,7 +1,7 @@
 /** The Print page for the model in the 3D Splitter. Saves with `saveSplit`, like "Colours and filaments" there. */
 import { useEffect, useMemo, useState } from 'react';
 import { filamentById, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
-import { planFigure, type PieceShape } from '@charm-studio/bambu3mf';
+import { planFigure, type Hold, type PieceShape } from '@charm-studio/bambu3mf';
 import { holdBy } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, lessChangingDefaults, printEstimateDefaults, secondNozzleDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
@@ -235,13 +235,15 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const bare = holdLimitFor({ ...here, brim: 'no' }, holdDefaults.lever.brimFrom), brimmed = holdLimitFor({ ...here, brim: 'yes' }, holdDefaults.lever.footFrom), strict = { brimFrom: bare.limit, footFrom: brimmed.limit };
   const goBack = (): void => { if (bare.looser !== null) backToUsual({ ...here, brim: 'no' }); if (brimmed.looser !== null) backToUsual({ ...here, brim: 'yes' }); };
   const stricter = bare.learned || brimmed.learned ? { loose: (bare.learned ? bare.loose : 0) + (brimmed.learned ? brimmed.loose : 0), back: bare.looser !== null || brimmed.looser !== null ? goBack : null } : null;
-  const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, part: String(plates.held.indexOf(key)), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine }; });
-  // What cannot stand while it prints, whatever support the slicer would make. What a joined foot puts right is said by the check of the plate.
-  const risky = printer && !plates.problem && !plates.working ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = plates.risks[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk }] : []; })) : [];
-  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = plates.cradles[plates.keys.indexOf(key)]; return said?.can && !said.asked && !said.small && !said.only ? () => changeOwn(subject, key, 'own_cradle', '1') : null; } };
-  const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   /** Ours was made for it, or the slicer supports it, where it may. */
   const supportOf = (key: string): SupportKind => (support === 'own' && oursFor(s, key) ? 'own' : alone ? 'none' : 'studio');
+  /** A part like it moved or came loose in a print of this person. */
+  const saidOf = (key: string, hold: Hold): boolean => !!saidBefore({ hold }, here, supportOf(key));
+  const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, part: String(plates.held.indexOf(key)), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine, stand: plates.stands[i], said: saidOf(key, hold) }; });
+  // What cannot stand while it prints, whatever support the slicer would make. What a joined foot puts right is said by the check of the plate.
+  const risky = printer && !plates.problem && !plates.working ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = plates.risks[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk, stand: p.stand, said: p.said }] : []; })) : [];
+  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = plates.cradles[plates.keys.indexOf(key)]; return said?.can && !said.asked && !said.small && !said.only ? () => changeOwn(subject, key, 'own_cradle', '1') : null; } };
+  const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   // What cannot stand while it prints says itself what became of parts like it, so no part is named by two warnings of that kind.
   const shaky = risky.filter((p) => !holdSaysIt(p.risk, holding.find((h) => h.key === p.key)?.hold)).map((p): ShakyPart => ({ ...p, before: saidBefore(holding.find((h) => h.key === p.key)!, here, supportOf(p.key)) }));
   const moved = movedHint(holding.filter((h) => !shaky.some((p) => p.key === h.key)), here, supportOf);

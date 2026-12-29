@@ -17,6 +17,7 @@
     ".": "./src/index.ts",
     "./version": "./src/version.ts",
     "./hold": "./src/hold.ts",
+    "./danger": "./src/danger.ts",
     "./layers": "./src/layers.ts",
     "./waste": "./src/waste.ts",
     "./labels": "./src/labels.ts",
