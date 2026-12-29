@@ -20,10 +20,10 @@ export interface Seat {
   way: Vec3 | null;
   out: Vec3 | null;
   /** Missing: this joint gets no room. It was made before there was any, or it is pressed in. */
-  room?: { withinMm?: number; keep?: KeptBox[]; /** The first layer of a part that is printed on a face of this joint is set back. */ plate?: true };
+  room?: { withinMm?: number; keep?: KeptBox[]; /** The first layer of a part that is printed on a face of this joint is set back. */ plate?: true; /** It has a taper and then a flat face: the room is on the taper. */ flat?: true };
 }
 /** The joints of a cut. `cleanup`: the number its step is kept with; below `ROOM_CLEANUP` they stay as they were. */
-export function seatsOf(of: string, parts: readonly { key: string; goes: boolean; out?: Vec3 | null }[], cleanup: number, { way = null, ...room }: { way?: Vec3 | null; withinMm?: number; keep?: KeptBox[] } = {}): Seat[] {
+export function seatsOf(of: string, parts: readonly { key: string; goes: boolean; out?: Vec3 | null }[], cleanup: number, { way = null, ...room }: { way?: Vec3 | null; withinMm?: number; keep?: KeptBox[]; flat?: true } = {}): Seat[] {
   return parts.filter((p) => p.goes).flatMap(({ key, out }) => parts.filter((p) => !p.goes).map((p): Seat => ({ of, goes: key, stays: p.key, way, out: way ?? out ?? null, ...(roomsIn(cleanup) && { room: { ...room, ...(platesIn(cleanup) && { plate: true as const }) } }) })));
 }
 const isOf = (key: string, from: string): boolean => key === from || key.startsWith(`${from}.`);
@@ -65,7 +65,7 @@ export interface RoomPart {
   solids?: TriMesh[];
 }
 /** One part that gives room, to which others, with what they were cut from; `foot`: its first layer is set back, as it is printed on one of its joints, but for these pegs. */
-export interface Gives { from: number; foot?: KeptBox[]; to: { part: number; way: Vec3 | null; before: string; withinMm?: number; keep?: KeptBox[] }[] }
+export interface Gives { from: number; foot?: KeptBox[]; to: { part: number; way: Vec3 | null; before: string; withinMm?: number; keep?: KeptBox[]; flat?: true }[] }
 /**
  * Which part gives the room at each joint. The one that stays, but never one that is printed on that very face: then the other one does. Where
  * both are, the joint stays as it was cut, and is counted.
@@ -101,8 +101,8 @@ const SUNK_MM = 0.005;
 export function giveRoom(engine: Engine, own: RoomPart, to: Gives['to'], part: (i: number) => SourcedMesh, before: (key: string) => TriMesh | undefined, foot?: Gives['foot']): { mesh: SourcedMesh; rooms: Rooms } {
   const rooms = noRooms(), lay = own.held?.lay, as = <M extends TriMesh>(m: M): M => (lay ? moved(m, lay) : m), down: Vec3 = lay ? [0, 0, -1] : own.down, plain = as(own.plain), solids = own.solids?.map(as);
   let mesh = own.held?.mesh ?? own.mesh;
-  for (const { part: i, way, before: from, withinMm, keep } of to) {
-    const was = before(from), r = withRoom(engine, mesh, as(part(i)), splitterDefaults.jointRoom, {
+  for (const { part: i, way, before: from, withinMm, keep, flat } of to) {
+    const was = before(from), r = withRoom(engine, mesh, as(part(i)), flat ? { ...splitterDefaults.jointRoom, ...splitterDefaults.jointRoom.flatBack } : splitterDefaults.jointRoom, {
       plain, ...(was && { before: as(was) }), ...(solids && { solids }), ...(withinMm !== undefined && { withinMm }), way: way && lay ? turned(way, lay) : way,
       ...(keep && { keep: lay ? keep.map((k) => ({ ...k, at: [0, 1, 2].map((c) => turned(k.at, lay)[c]! + lay.move[c]!) as Vec3, axes: k.axes.map((a) => turned(a, lay)) as [Vec3, Vec3, Vec3] })) : keep }),
     });

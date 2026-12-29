@@ -2,13 +2,21 @@
 import { create } from 'zustand';
 import type { ToolKind, ToolStep } from './cutTool';
 
-/** The switch beside a tool: the other parts too. */
-export const useOnlyPart = create<{ others: boolean }>(() => ({ others: false }));
-export const showOthers = (others: boolean): void => useOnlyPart.setState({ others });
+const KEY = 'charm-studio:splitter-hide-others';
+/** As it was chosen last in this browser: they are hidden until somebody says otherwise. */
+function usualOthers(): boolean {
+  try { return localStorage.getItem(KEY) === 'off'; } catch { return false; }
+}
+/** The switch "Hide other parts", in every tool that cuts by hand. `others`: they stay on the screen. */
+export const useOnlyPart = create<{ others: boolean }>(() => ({ others: usualOthers() }));
+export function showOthers(others: boolean): void {
+  useOnlyPart.setState({ others });
+  try { localStorage.setItem(KEY, others ? 'off' : 'on'); } catch { /* kept until the page is closed */ }
+}
 
 export interface AtWork {
   tool: { kind: ToolKind | null; step: ToolStep; part: string | null; made: { piece: string; body: string } | null };
-  /** The part that dots, a line across it or a plan are on. In the first step of a tool it goes before the tool's own: dots can be begun on another part. */
+  /** The part that an object is chosen on, or that dots, a line across it, a straight cut or a plan are on. In the first step of a tool it goes before the tool's own: dots can be begun on another part. */
   part: string | null;
   others: boolean;
 }

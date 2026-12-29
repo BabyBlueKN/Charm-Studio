@@ -46,6 +46,8 @@ export interface PullSizes {
   pegGapMm: number;
   /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
   pegBevelMm?: number;
+  /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
+  flat?: { rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
   wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
@@ -182,8 +184,8 @@ export function pullWays(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: 
 
 /** A grid with the way out along its third axis: `n` points each way, `step` apart. `solid`: inside the model. `skin`: what lies between a point and the next one up: seen from below in the lower two bits, from above in the upper two: 1 skin of the part, 2 of the rest. `rim`: how high the seam goes over a place, in steps; NaN where it does not, or at more than one height. */
 export interface Columns { n: Vec3; step: number; solid: Uint8Array; skin: Uint8Array; rim: Float32Array }
-/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. */
-export function sheetOf({ n, step, skin, rim }: Columns, sizes: PullSizes, swells = false): Float32Array {
+/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. `told.flat`: what share of the joint became flat. */
+export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes, swells = false, told: { flat?: number } = {}): Float32Array {
   const X = n[0], many = X * n[1], FAR = 1e6, low = new Float32Array(many).fill(-FAR), high = new Float32Array(many).fill(FAR), seen = new Uint8Array(many), under = new Uint8Array(many), events: number[] = [];
   for (let c = 0; c < many; c++) {
     events.length = 0;
@@ -257,7 +259,107 @@ export function sheetOf({ n, step, skin, rim }: Columns, sizes: PullSizes, swell
       sheet[c] = to;
     }
   }
+  if (sizes.flat && !swells) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
   return sheet;
+}
+
+/**
+ * The hidden face of each place where the two are joined as one flat face with a taper round it, in place of a film that follows the seam: from
+ * the seam it goes into the part as steeply as `rise` until it meets the plane, square to the way out or leaning with the seam, along which most
+ * of it is flat. Never the other way: a face behind the seam would leave the rest thin along its own skin. Where the part would become too thin
+ * the face stays lower, and where that is so for much of it there is no flat face.
+ */
+function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32Array, sizes: NonNullable<PullSizes['flat']>): number {
+  const X = n[0], many = X * n[1], of = new Int32Array(many).fill(-1), inside = Uint8Array.from({ length: many }, (_, c) => { const k = Math.round(sheet[c]!); return k >= 0 && k < n[2] ? solid[k * many + c]! : 0; });
+  // A narrow tongue of the joint stays as it is: raised, it would stand up as a thin blade.
+  const half = sizes.narrowMm / 2 / step, all = inside.reduce((sum, yes) => sum + yes, 0), deep = Float32Array.from(inside, (yes) => (yes ? 1e6 : 0));
+  farFrom([X, n[1], 1], deep);
+  const near = deep.map((d) => (d > half ? 0 : 1e6));
+  farFrom([X, n[1], 1], near);
+  const joined = (c: number): boolean => inside[c] === 1 && near[c]! <= half;
+  const beside = (c: number): number[] => { const h = c % X; return [h ? c - 1 : -1, h < X - 1 ? c + 1 : -1, c - X, c + X < many ? c + X : -1]; };
+  const ways = [[1, 0], [0, 1], [1, 1], [-1, 1], [2, 1], [-2, 1], [1, 2], [-1, 2]] as const, wall = sizes.wallMm / step;
+  let lies = 0;
+  for (let s = 0; s < many; s++) {
+    if (of[s]! >= 0 || !joined(s)) continue;
+    const cells = [s];
+    of[s] = s;
+    for (let i = 0; i < cells.length; i++) for (const o of beside(cells[i]!)) if (o >= 0 && of[o]! < 0 && joined(o)) { of[o] = s; cells.push(o); }
+    if (cells.length * step ** 2 < sizes.leastMm2) continue;
+    cells.sort((a, b) => a - b);
+    // No higher than `rise` from any place beside it, going over them forth and back until the furthest is reached.
+    const under = (high: Float32Array, least: Float32Array | null): void => {
+      for (let round = 0; round < 4; round++) for (const back of [false, true]) for (let i = 0; i < cells.length; i++) {
+        const c = cells[back ? cells.length - 1 - i : i]!, h = c % X;
+        for (const [a, b] of ways) {
+          const dh = back ? a : -a, dj = back ? b : -b, o = c + dj * X + dh;
+          if (h + dh < 0 || h + dh >= X || o < 0 || o >= many || of[o] !== s) continue;
+          high[c] = Math.max(least ? least[c]! : -Infinity, Math.min(high[c]!, high[o]! + sizes.rise * Math.hypot(a, b)));
+        }
+      }
+    };
+    const rim = cells.filter((c) => beside(c).some((o) => o < 0 || of[o] !== s)), top = new Float32Array(many).fill(Infinity);
+    for (const c of rim) top[c] = sheet[c]!;
+    under(top, null);
+    let last = 0;
+    for (const c of cells) last = Math.max(last, (top[c] = Math.max(sheet[c]!, Math.min(top[c]!, most[c]!, n[2] - 1))));
+    const cone = top.slice(), held = new Uint8Array(many);
+    // How far every point about it is from the air, and from the seam: seen from the seam the part keeps an edge of some angle, whichever way its skin runs there, until the wall is thick enough.
+    const pad = Math.ceil(wall) + 2, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, Math.min(n[2] - 1, Math.ceil(last) + pad)];
+    for (const c of cells) for (const [k, v] of [c % X, Math.floor(c / X), Math.floor(sheet[c]!)].entries()) { lo[k] = Math.max(0, Math.min(lo[k]!, v - pad)); if (k < 2) hi[k] = Math.min(n[k]! - 1, Math.max(hi[k]!, v + pad)); }
+    const m: Vec3 = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1], air = new Float32Array(m[0] * m[1] * m[2]).fill(1e6), off = air.slice();
+    const at = (c: number, k: number): number => ((k - lo[2]) * m[1] + Math.floor(c / X) - lo[1]) * m[0] + (c % X) - lo[0];
+    for (let k = 0, i = 0; k < m[2]; k++) for (let j = 0; j < m[1]; j++) for (let h = 0; h < m[0]; h++, i++) if (!solid[((k + lo[2]) * n[1] + j + lo[1]) * X + h + lo[0]]) air[i] = 0;
+    for (const c of rim) off[at(c, Math.round(sheet[c]!))] = 0;
+    farFrom(m, air);
+    farFrom(m, off);
+    for (const c of cells) {
+      let was = Math.round(sheet[c]!), k = was + 1;
+      // What is thin already may become thicker, not thinner.
+      for (; k <= top[c]!; was = k++) { const i = at(c, k); if (air[i]! < Math.min(wall, sizes.wedge * off[i]!) - 0.7 && air[i]! <= air[at(c, was)]!) { held[c] = Number(sizes.wedge * off[i]! >= wall); break; } }
+      if (k <= top[c]!) top[c] = Math.max(sheet[c]!, was);
+    }
+    // The plane the seam lies in, as well as that goes.
+    const mid = [0, 0, 0];
+    for (const c of rim) { mid[0]! += (c % X) / rim.length; mid[1]! += Math.floor(c / X) / rim.length; mid[2]! += sheet[c]! / rim.length; }
+    let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, high = 0;
+    for (const c of rim) { const a = (c % X) - mid[0]!, b = Math.floor(c / X) - mid[1]!, z = sheet[c]! - mid[2]!; xx += a * a; xy += a * b; yy += b * b; xz += a * z; yz += b * z; high = Math.max(high, z); }
+    const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!), leans = Math.min(1, Math.tan((sizes.mostLeanDeg * Math.PI) / 180) / (steep || 1));
+    const plane = (c: number, lean: number, by: number): number => mid[2]! + by + lean * leans * (slope[0]! * ((c % X) - mid[0]!) + slope[1]! * (Math.floor(c / X) - mid[1]!));
+    /** How much of it would end at the wall instead of the plane: a long lock beside a head would become a shell. */
+    const thins = (lean: number, by: number): number => cells.reduce((sum, c) => sum + Number(held[c]! && Math.min(cone[c]!, plane(c, lean, by)) > top[c]! + 0.5), 0) / cells.length;
+    let best = { score: 0, flat: 0, lean: 0, by: 0 };
+    for (const lean of [0, 0.5, 1]) for (let by = 0; by <= high + sizes.beyondMm / step; by++) {
+      if (rim.some((c) => plane(c, lean, by) < sheet[c]! - 0.5)) continue;
+      // What stands above the plane already stays there, so it is no part of the flat face.
+      const flat = cells.reduce((sum, c) => { const at = plane(c, lean, by); return sum + Number(top[c]! > at - 0.05 && sheet[c]! < at + 0.5); }, 0) / cells.length, score = flat - 0.02 * lean - 0.002 * by;
+      // As good as each other: the one that leans less, and lies nearer to the seam.
+      if (score > best.score && thins(lean, by) <= sizes.mostThin) best = { score, flat, lean, by };
+    }
+    if (best.flat < sizes.leastFlat) continue;
+    const start = sheet.slice();
+    for (const c of cells) sheet[c] = Math.max(start[c]!, Math.min(top[c]!, plane(c, best.lean, best.by)));
+    // Round a place where a wall held it back it comes down no steeper than at the seam.
+    under(sheet, start);
+    lies += best.flat * cells.length;
+  }
+  return lies / (all || 1);
+}
+
+/** How far each point of a grid is from the nearest one that has 0, in steps, near enough. */
+function farFrom([X, Y, Z]: Vec3, far: Float32Array): void {
+  const ways: [number, number, number, number][] = [];
+  for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) ways.push([a, b, c, Math.hypot(a, b, c)]);
+  for (const q of [1, -1]) for (let kk = 0; kk < Z; kk++) for (let jj = 0; jj < Y; jj++) for (let hh = 0; hh < X; hh++) {
+    const h = q > 0 ? hh : X - 1 - hh, j = q > 0 ? jj : Y - 1 - jj, k = q > 0 ? kk : Z - 1 - kk, i = (k * Y + j) * X + h;
+    if (!far[i]) continue;
+    for (const [a, b, c, d] of ways) {
+      const x = h + a * q, y = j + b * q, z = k + c * q;
+      if (x < 0 || x >= X || y < 0 || y >= Y || z < 0 || z >= Z) continue;
+      const o = far[(z * Y + y) * X + x]! + d;
+      if (o < far[i]!) far[i] = o;
+    }
+  }
 }
 
 /**
@@ -351,7 +453,7 @@ export function seamOf({ positions: p, indices: x }: TriMesh, on: Uint8Array): n
 /** Points beside the part that its grid has as well, in steps. */
 const BESIDE = 6;
 /** The part, turned so that the way out is up, on a grid: along every upright line, which skin it goes through. The whole model counts, not only what lies near. `belowMm`: so much of the rest under the part is on it at least, for a peg to stand in. */
-function columnsOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], most: number, belowMm: number, whole = false): { grid: Columns; from: Vec3 } {
+export function columnsOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], most: number, belowMm: number, whole = false): { grid: Columns; from: Vec3 } {
   const q = new Float32Array(p.length), lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) q[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
   on.forEach((yes, t) => { if (yes || whole) for (let i = 0; i < 9; i++) { const k = i % 3, a = q[3 * x[3 * t + Math.floor(i / 3)]! + k]!; lo[k] = Math.min(lo[k]!, a); hi[k] = Math.max(hi[k]!, a); } });
@@ -403,6 +505,8 @@ function columnsOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v,
 /** How a part comes straight off: the way, the sheet it is cut along and its pegs, all in mm in the turned model (`frame`: across, across, out). */
 export interface PullPlan {
   frame: [Vec3, Vec3, Vec3]; pegs: PullPeg[]; wrongMm2: number;
+  /** It has a flat face behind a taper. */
+  flat: boolean;
   /** The part lies in here, with a little room. */
   box: [Vec3, Vec3];
   /** The sheet is exact to about this, mm. */
@@ -412,12 +516,14 @@ export interface PullPlan {
   /** Whether a place lies in the model, to half a step of the grid. */
   inside(a: number, b: number, c: number): boolean;
 }
-/** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. `counts`: those that count in full when the ways are weighed, where that is others. */
+/** The ways for a part to come straight off, best first: of those that leave next to as little on the wrong side as any, the one with the widest peg, or with the largest flat face to print on. `seen`: triangles that show, and are no hidden face of a cut before; all when it is not given. `counts`: those that count in full when the ways are weighed, where that is others. */
 export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null, counts: Uint8Array | null = seen): ((along: boolean) => PullPlan | null)[] {
   const list: { score: number; make: (swells: boolean) => PullPlan }[] = [];
   for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, counts)) {
-    const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, peg = pegsOn(rough, sheetOf(rough, sizes), sizes)[0];
-    list.push({ score: cost / areaMm2 - sizes.pegWorth * Math.min(1, (peg?.widthMm ?? 0) / sizes.goodPegMm), make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
+    const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, told: { flat?: number } = {}, sheet = sheetOf(rough, sizes, false, told);
+    // With a flat face there is no peg on it: then it is worth how much of the joint lies flat, as both parts print lying on that.
+    const worth = sizes.flat && told.flat ? sizes.flat.worth * told.flat : sizes.pegWorth * Math.min(1, (pegsOn(rough, sheet, sizes)[0]?.widthMm ?? 0) / sizes.goodPegMm);
+    list.push({ score: cost / areaMm2 - worth, make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
   }
   // First what leaves the rest in one piece: flat, and else swollen. Then the same ways as they are, for the cut itself to tell.
   const best = list.sort((a, b) => a.score - b.score).slice(0, sizes.tries), once = <T,>(make: () => T): (() => T) => { let made: T | undefined; return () => (made ??= make()); };
@@ -488,7 +594,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
   return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
 function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), sheet = sheetOf(grid, sizes, swells), { n: [X, Y, Z], step } = grid, pegs = pegsOn(grid, sheet, sizes);
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);
@@ -496,6 +602,6 @@ function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wro
   };
   const inside = (a: number, b: number, c: number): boolean => { const i = Math.round((a - from[0]) / step), j = Math.round((b - from[1]) / step), k = Math.round((c - from[2]) / step); return i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z && grid.solid[(k * Y + j) * X + i] === 1; };
   const mm = (q: PullPeg): PullPeg => ({ ...q, at: [from[0] + q.at[0] * step, from[1] + q.at[1] * step], from: from[2] + q.from * step, to: from[2] + q.to * step });
-  return { frame, wrongMm2, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
+  return { frame, wrongMm2, flat: !!told.flat, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
 }
 
