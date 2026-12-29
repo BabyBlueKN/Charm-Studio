@@ -292,7 +292,7 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
   const { catchMm, catchLeastMm3, catchShare, givesMm3, givesSeenMm2, dropsSeenMm2, dropsOtherMm2 } = sizes;
   // What is only needed here is freed here, and the large ones at once: on a large figure the library has no room to keep them.
   return withSolids((mine) => {
-    const { inside, outside } = cuts ?? between(mine, whole), part = inside(cutter), left = outside(rest), moved = (m: Manifold, by: number): Manifold => m.translate([by * way[0], by * way[1], by * way[2]]);
+    const { inside, outside, loose: looseOutside } = cuts ?? between(mine, whole), part = inside(cutter), left = outside(rest), moved = (m: Manifold, by: number): Manifold => m.translate([by * way[0], by * way[1], by * way[2]]);
     const pieces = (m: Manifold): Manifold[] => m.decompose().filter((q) => (q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
     // Pieces by simple shapes, each drawn out between the two places that `ends` gives. Only the whole is kept, not the hundreds of shapes it is made of.
     const swept = (list: Manifold[], ends: (now: Own, shape: Manifold) => Manifold[]): Manifold => withSolids((now) => {
@@ -301,7 +301,10 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
       return all;
     });
     // What stands in the way, where it stands.
-    const before = catchMm.flatMap((s) => withSolids((now) => pieces(now(cutter.intersect(now(moved(left, -s)))))).map((q) => mine(moved(q, s))));
+    // Only what of the rest comes near the cutter, looked for once, and not nine times through a whole large figure.
+    const { min: lo, max: hi } = cutter.boundingBox(), out = way.map((v) => v * catchMm.at(-1)!), from = lo.map((v, k) => v + Math.min(0, out[k]!) - NEAR_MM) as Vec3, size = hi.map((v, k) => v + Math.max(0, out[k]!) + NEAR_MM - from[k]!) as Vec3;
+    const near = mine(left.intersect(mine(mine(engine.Manifold.cube(size)).translate(from))));
+    const before = catchMm.flatMap((s) => withSolids((now) => pieces(now(cutter.intersect(now(moved(near, -s)))))).map((q) => mine(moved(q, s))));
     if (!before.length && !givesMm3) return { off: null, gives: [], drops: [], scrapes: [] };
     // Everything behind that, as far back as the part goes: each piece by simple shapes, drawn out backwards. Its front lies a little inside what stands there, on no skin of the model.
     const { min, max } = part.boundingBox(), long = Math.hypot(...max.map((v, k) => v - min[k]!)), stands = before.length ? mine(engine.Manifold.union(before)).decompose().map(mine) : [];
@@ -338,13 +341,12 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
       const mayGo = (l: Looks | null, mm3: number): boolean => !!l && lost.otherMm2 + l.otherMm2 <= dropsOtherMm2 && lost.seenMm2 + l.seenMm2 <= dropsSeenMm2 && lost.mm3 + mm3 <= givesMm3;
       const goes = (l: Looks, mm3: number): void => { lost.otherMm2 += l.otherMm2; lost.seenMm2 += l.seenMm2; lost.mm3 += mm3; };
       // The large ones are freed at once here too: only what is loose is kept.
-      const loose = withSolids((now) => {
+      const loose = [...withSolids((now) => {
         // With the room the rest is cut with: what hangs on by a thread without it comes loose there, and would be on neither part. (`backShare`: splits saved before that stay as they are.)
-        const by = sizes.backShare === undefined ? cutter : rest, all = (off.length ? now(whole.subtract(now(by.subtract(now(engine.Manifold.union(off)))))) : outside(by)).decompose();
-        if (!all.length) return [];
-        const most1 = all.reduce((a, b) => (b.volume() > a.volume() ? b : a));
-        return all.filter((q) => (q !== most1 && q.volume() >= catchLeastMm3 ? !!mine(q) : (q.delete(), false)));
-      }).filter((q) => {
+        const by = sizes.backShare === undefined ? cutter : rest;
+        return off.length ? butLargest(mine, now(whole.subtract(now(by.subtract(now(engine.Manifold.union(off))))))) : looseOutside(by);
+      })].filter((q) => {
+        if (q.volume() < catchLeastMm3) return false;
         if (!sizes.own || q.volume() < sizes.ownMm3 || goesAlong(sizes, q.volume(), part.volume(), () => skinOf(q).seenMm2)) return true;
         // As large as a part of its own, but nearly all of its skin was chosen: it goes back to the part all the same.
         const l = skinOf(q), back = sizes.backShare !== undefined && l.seenMm2 - l.otherMm2 > sizes.backShare * l.seenMm2;
@@ -498,6 +500,8 @@ const goesAlong = ({ takeShare, own, ownTakeShare, ownSeenMm2 }: PullSizes, volu
 interface Gives { path: Manifold; from: number[] }
 /** So far the front of what is taken off lies inside what stands in the way, mm. */
 const FRONT_MM = 0.05;
+/** Room round the cutter in which it is looked for what stands in its way, mm: triangles nearer than that stay as they are. */
+const NEAR_MM = 2;
 /** A piece in simple shapes without a dent, which fill what they go round by at least `SWEPT_FULL`, or as near to that as so many halvings come. */
 const SWEPT_FULL = 0.7, SWEPT_HALVINGS = 5;
 function simple(own: Own, q: Manifold, halvings: number): Manifold[] {
@@ -507,26 +511,32 @@ function simple(own: Own, q: Manifold, halvings: number): Manifold[] {
   return q.splitByPlane(across, (min[long]! + max[long]!) / 2).map(own).flatMap((h) => (h.volume() > 0 ? simple(own, h, halvings - 1) : []));
 }
 /** What of a body lies inside a cutter, and what outside it: asked for by several, and worked out once. */
-interface Between { inside: (cutter: Manifold) => Manifold; outside: (cutter: Manifold) => Manifold }
+interface Between { inside: (cutter: Manifold) => Manifold; outside: (cutter: Manifold) => Manifold; /** The pieces of what is outside, but the largest: that one is nearly the whole body, and freed at once. */ loose: (cutter: Manifold) => readonly Manifold[] }
 function between(own: Own, whole: Manifold): Between {
-  const once = (cut: (cutter: Manifold) => Manifold): ((cutter: Manifold) => Manifold) => {
-    const made = new Map<Manifold, Manifold>();
+  const once = <T>(cut: (cutter: Manifold) => T): ((cutter: Manifold) => T) => {
+    const made = new Map<Manifold, T>();
     return (cutter) => {
-      const was = made.get(cutter) ?? own(cut(cutter));
-      made.set(cutter, was);
-      return was;
+      if (!made.has(cutter)) made.set(cutter, cut(cutter));
+      return made.get(cutter)!;
     };
-  };
-  return { inside: once((cutter) => whole.intersect(cutter)), outside: once((cutter) => whole.subtract(cutter)) };
+  }, outside = once((cutter) => own(whole.subtract(cutter)));
+  return { inside: once((cutter) => own(whole.intersect(cutter))), outside, loose: once((cutter) => butLargest(own, outside(cutter))) };
+}
+/** The pieces of a solid in their order, without the largest. */
+function butLargest(own: Own, solid: Manifold): Manifold[] {
+  const all = solid.decompose();
+  if (!all.length) return all;
+  const most = all.reduce((a, b) => (b.volume() > a.volume() ? b : a));
+  return all.filter((q) => (q === most ? (q.delete(), false) : !!own(q)));
 }
 /** Pieces of the rest that would hang on nothing more, small beside the part: they are cut off with it. */
 function looseOf(own: Own, cuts: Between, { cutter, rest }: { cutter: Manifold; rest: Manifold }, sizes: PullSizes, seenMm2: (m: Manifold) => number): Manifold[] {
-  const part = cuts.inside(cutter).volume(), pieces = cuts.outside(rest).decompose().map(own).sort((a, b) => b.volume() - a.volume());
-  return pieces.slice(1).filter((q) => q.volume() >= sizes.looseMm3 && goesAlong(sizes, q.volume(), part, () => seenMm2(q)));
+  const part = cuts.inside(cutter).volume(), pieces = [...cuts.loose(rest)].sort((a, b) => b.volume() - a.volume());
+  return pieces.filter((q) => q.volume() >= sizes.looseMm3 && goesAlong(sizes, q.volume(), part, () => seenMm2(q)));
 }
 /** Pieces of the rest that only come loose when it is cut with its room (`rest`), and that belong to the part or would go along with it. What is left out of both (`out`) is none of them. */
 export function looseWithRoom(own: Own, whole: Manifold, rest: Manifold, out: Manifold | undefined, { sizes, takes }: { sizes: PullSizes; takes: boolean }, partMm3: number, looks: (m: Manifold) => { seenMm2: number; otherMm2: number }, cuts = between(own, whole)): Manifold[] {
-  return cuts.outside(rest).decompose().map(own).sort((a, b) => b.volume() - a.volume()).slice(1).filter((q) => {
+  return [...cuts.loose(rest)].sort((a, b) => b.volume() - a.volume()).filter((q) => {
     if (q.volume() < sizes.catchLeastMm3 || (out && own(q.intersect(out)).volume() > q.volume() / 2)) return false;
     const { seenMm2, otherMm2 } = looks(q);
     return seenMm2 - otherMm2 > (sizes.backShare ?? 1) * seenMm2 || (takes && goesAlong(sizes, q.volume(), partMm3, () => seenMm2));
