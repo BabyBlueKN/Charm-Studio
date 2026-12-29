@@ -11,6 +11,7 @@ const parts = (page: Page, n: number) => expect(id(page, 'print-view')).toHaveAt
 
 test('the Cookie Cutter: its last step, with the open designs and the other steps above it', async ({ page }) => {
   await page.goto('/');
+  await id(page, 'tab-cookie').click();
   await expect(id(page, 'tab-print')).toHaveCount(0);
   await id(page, 'flow-print').click();
   await expect(id(page, 'print-nothing')).toContainText('Make something in Cookie Cutter first');
