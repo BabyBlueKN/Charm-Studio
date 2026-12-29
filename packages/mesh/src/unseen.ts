@@ -58,8 +58,11 @@ export function seenFrom({ positions: p, indices: x }: TriMesh, { from, gridMm, 
   return seen;
 }
 
-/** What was chosen with the unseen skin beside it and what hangs below it; null when there is none. The figure stands on the plane across the third axis. */
-export function withUnseen(mesh: TriMesh & { source?: Int32Array }, on: Uint8Array, sizes: UnseenSizes): Uint8Array | null {
+/**
+ * What was chosen with the unseen skin beside it and what hangs below it; null when there is none. The figure stands on the plane across the third axis.
+ * Without `below` only skin that nobody sees goes along: below the hair of a figure hangs the figure.
+ */
+export function withUnseen(mesh: TriMesh & { source?: Int32Array }, on: Uint8Array, sizes: UnseenSizes, below = true): Uint8Array | null {
   const { positions: p, indices: x, source } = mesh, n = on.length, { nearMm, columnMm } = sizes, all = Uint8Array.from(on), heights: number[] = [], stack: number[] = [], own: number[] = [];
   const mid = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, topOf = (t: number): number => Math.max(p[3 * x[3 * t]! + 2]!, p[3 * x[3 * t + 1]! + 2]!, p[3 * x[3 * t + 2]! + 2]!);
   for (let t = 0; t < n; t++) if (on[t]) {
@@ -102,6 +105,7 @@ export function withUnseen(mesh: TriMesh & { source?: Int32Array }, on: Uint8Arr
       stack.push(o);
     }
   }
+  if (!below) return more && all.includes(0) ? all : null;
   const column = (t: number): number => Math.round(mid(t, 0) / columnMm) * 4096 + Math.round(mid(t, 1) / columnMm), lies = new Map<number, number>();
   for (let t = 0; t < n; t++) if (all[t]) lies.set(column(t), Math.max(lies.get(column(t)) ?? -Infinity, mid(t, 2)));
   for (let t = 0; t < n; t++) if (!all[t] && triangleArea(p, x, t) > 0 && mid(t, 2) < (lies.get(column(t)) ?? -Infinity)) {

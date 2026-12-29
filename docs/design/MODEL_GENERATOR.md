@@ -23,7 +23,7 @@ Give sample pictures, dimensions and a few wishes; get back an accurate, coloure
 
 ## Place in the app
 
-A main tab of its own, **Generate**. It is a different job from editing: pictures go in, a model comes out. The result opens in the 3D Editor or the 3D Splitter with one click, on the shared 3D object (one file, no copies).
+A category of its own in the one 3D workspace, **Generate** (owner, 2026-12-28; before: a main tab; see ONE_3D_EDITOR.md). It is a different job from editing: pictures go in, a model comes out. The result opens in the 3D Editor or the 3D Splitter with one click, on the shared 3D object (one file, no copies).
 
 ## What the person does
 

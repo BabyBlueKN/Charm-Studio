@@ -308,6 +308,13 @@ export const splitterDefaults = {
    * explained; lengths for a figure of 150 mm). Chosen on two made-up dolls, NOT TESTED on prints.
    */
   /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-68). Beside an eye or a mouth, where small things are seen, only what is no longer than `speckMm`, about two lines of a 0.4 mm nozzle (from cleanup 18, NOT TESTED in print). */
+  /**
+   * Something large split off by hand (packages/mesh/src/bandsRound.ts and cutCrumbs.ts explain each): what goes round it and holds it goes
+   * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). Tried on six real figures. NOT TESTED in print.
+   */
+  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, splinterShare: 0.0005, backShare: 0.5, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
+  straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
   manyColours: {
     // Sleeve openings, NOT TESTED in print. Lengths scale from a 150 mm figure.
@@ -575,6 +582,13 @@ export const splitterDefaults = {
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,
+    /**
+     * The first layer of a part that is printed on a hidden flat face of its joint is set back by `backMm`, all of it up to `fullMm` above the
+     * plate and less and less up to `goneMm` (cleanup 23; 2026-12-28), but only where the face keeps `leastShare` of itself, and
+     * nothing within `clearMm` of what is seen. A printed head stood 0.5 to 1 mm out of its hair though the model had 0.24 mm of hidden
+     * room: a first layer 0.3 mm wider is enough to jam it in the model. That this was the cause is likely, not proven. NOT TESTED in print.
+     */
+    firstLayer: { backMm: 0.3, fullMm: 0.2, goneMm: 0.6, clearMm: 0.05, leastShare: 0.75 },
   },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
