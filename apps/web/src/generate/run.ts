@@ -1,7 +1,7 @@
 /** The steps of a run (W-74): one after the other, watched, stopped and taken up again. Without the app around it, so that all of it can be tested. */
 import { Fault, LimitReached, StillThere, Stopped, type Ask, type Cost, type Result, type Run, type Service, type Step, type StepId, type StepState, type Work } from './types';
 import { dollars } from './money';
-import type { Side } from './wishes';
+import { SIDES, type Side } from './wishes';
 
 export interface Changed { pictures: Partial<Record<Side, Uint8Array>>; wishes: boolean[]; unsure: string[] }
 export interface Kit {
@@ -12,8 +12,12 @@ export interface Kit {
   show(run: Run): void;
   /** Has the pictures changed by the wishes. */
   change(work: Work): Promise<Changed>;
-  /** Brings the model to one form and opens it. */
-  open(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal): Promise<{ result: Result; modelId: string | null }>;
+  /** Brings the model to one form and opens it. `seen`: pictures of it from its sides. */
+  open(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }>;
+  /** Proposes the parts of the model that is open, and gives back how many. */
+  split(run: Run, signal: AbortSignal): Promise<number>;
+  /** Has the finished model looked at for the wishes. */
+  look(work: Work, seen: Partial<Record<Side, Uint8Array>>): Promise<{ wishes: boolean[]; unsure: string[] }>;
   /** Whether the model may take the screen now, or waits until it is asked for. */
   mayOpen(): boolean;
   now(): number;
@@ -23,13 +27,16 @@ export interface Kit {
 /** The names of the files of a run: `front` as it was given, `new-front` as it was changed. */
 export const changedName = (side: Side): string => `new-${side}`;
 export const MODEL = 'model';
+/** A picture of the finished model from one side. */
+export const seenName = (side: Side): string => `seen-${side}`;
+/** What is done to a model that is open already. The run can go on without it. */
+export const AFTER: readonly StepId[] = ['split', 'check'];
+const wanted = (id: StepId, ask: Ask): boolean => (id === 'wishes' || id === 'check' ? ask.changePictures && ask.wishes.length > 0 : id !== 'split' || ask.split);
 
 export function newRun(id: string, ask: Ask, service: Service, now: number): Run {
-  const steps = service.steps.filter((s) => s !== 'wishes' || (ask.changePictures && ask.wishes.length > 0)).map((s): Step => ({ id: s, state: 'waiting', seconds: 0 }));
-  return { version: 1, id, madeAt: now, ask, state: 'stopped', steps, problem: null, atLimit: false, computerOn: false, spentUsd: null, needs: null, held: {}, wishes: ask.wishes.map(() => null), unsure: [], costs: [], result: null, modelId: null, endedAt: null };
+  const steps = service.steps.filter((s) => wanted(s, ask)).map((s): Step => ({ id: s, state: 'waiting', seconds: 0 }));
+  return { version: 1, id, madeAt: now, ask, state: 'stopped', steps, problem: null, atLimit: false, computerOn: false, spentUsd: null, needs: null, held: {}, wishes: ask.wishes.map(() => null), seen: ask.wishes.map(() => null), unsure: [], costs: [], result: null, modelId: null, parts: null, endedAt: null };
 }
-/** How tall the whole model has to be so that the place that was named is at the height that was asked for. */
-export const wholeHeight = ({ heightMm, upTo }: Pick<Ask, 'heightMm' | 'upTo'>): number => heightMm / upTo;
 export const paid = (run: Run): number => run.costs.reduce((n, c) => n + (c.usd ?? 0), 0);
 export const isRun = (v: unknown): v is Run => { const r = v as Run | null; return !!r && r.version === 1 && typeof r.id === 'string' && !!r.ask && Array.isArray(r.steps) && Array.isArray(r.costs); };
 /** A run as it was stored while the page was closed: nobody works on it now. */
@@ -91,10 +98,11 @@ export class Runner {
     // Without a model, a computer that was ended has to be there again.
     if (this.open('model') && this.run.steps.some((s) => s.id === 'end' && s.state !== 'waiting')) for (const id of ['computer', 'end'] as const) this.step(id, { state: 'waiting' });
     this.set({ state: 'running', problem: null, atLimit: false, endedAt: null });
+    let opened = false; // by this very call: then it is on the screen, and the page is closed
     try {
       for (const { id } of this.run.steps) {
         if (!this.open(id)) continue;
-        if (id === 'form' && !this.kit.mayOpen()) { this.set({ state: 'ready' }); return this.run; }
+        if ((id === 'form' || (id === 'split' && !opened)) && !this.kit.mayOpen()) { this.set({ state: 'ready' }); return this.run; }
         this.step(id, { state: 'running', beganAt: this.kit.now() });
         await this.keep();
         // Ending what costs money is never broken off.
@@ -106,6 +114,7 @@ export class Runner {
           return this.run;
         }
         this.finish(id, 'done');
+        opened ||= id === 'form';
         await this.keep();
       }
       this.set({ state: 'done', endedAt: this.kit.now() });
@@ -131,7 +140,7 @@ export class Runner {
     if (!there && (id === 'computer' || id === 'model')) await this.end(service);
     this.set({
       state: stopped ? 'stopped' : 'failed', atLimit: limit, endedAt: this.kit.now(),
-      problem: stopped ? null : e instanceof Fault ? e.message : id === 'form' ? 'The model could not be opened. It is still here.' : 'Something went wrong here. Nothing you gave is lost.',
+      problem: stopped ? null : e instanceof Fault ? e.message : id === 'form' ? 'The model could not be opened. It is still here.' : AFTER.includes(id) ? 'This did not work. The model is not changed by it.' : 'Something went wrong here. Nothing you gave is lost.',
     });
   }
   /** Ends the computer. Whether it is gone is in the receipt, and until that is known the run says that one may be running. */
@@ -155,7 +164,7 @@ export class Runner {
       const made = await this.kit.change(work);
       for (const [side, data] of Object.entries(made.pictures)) await this.kit.files.write(this.run.id, changedName(side as Side), data);
       this.set({ wishes: made.wishes, unsure: made.unsure });
-      this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'your own sign-in' });
+      this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'changed the pictures' });
     },
     computer: async (service, work) => { await service.computer?.(work); },
     model: async (service, work) => {
@@ -175,18 +184,28 @@ export class Runner {
     form: async (_, work) => {
       const data = await this.kit.files.read(this.run.id, MODEL), began = this.kit.now();
       if (!data) throw new Fault('The model is no longer on this computer. Start again with the same pictures.');
-      const { result, modelId } = await this.kit.open(this.run, data, this.run.held['fileName'] ?? this.run.ask.fileName ?? 'model.glb', work.signal);
+      const { result, modelId, seen } = await this.kit.open(this.run, data, this.run.held['fileName'] ?? this.run.ask.fileName ?? 'model.glb', work.signal);
       this.spent({ what: 'This computer', seconds: (this.kit.now() - began) / 1000, usd: null });
       this.set({ result, modelId });
+      for (const [side, picture] of Object.entries(seen)) await this.kit.files.write(this.run.id, seenName(side as Side), picture);
       // From here on the model is in Your 3D models, once is enough.
       if (modelId) await this.kit.files.drop(this.run.id, MODEL);
+    },
+    split: async (_, work) => { this.set({ parts: await this.kit.split(this.run, work.signal) }); },
+    check: async (_, work) => {
+      const began = this.kit.now(), seen: Partial<Record<Side, Uint8Array>> = {};
+      for (const side of SIDES) { const p = await this.kit.files.read(this.run.id, seenName(side)); if (p) seen[side] = p; }
+      if (!seen.front) throw new Fault('There are no pictures of the finished model to look at.');
+      const { wishes, unsure } = await this.kit.look(work, seen);
+      this.set({ seen: wishes, unsure: [...new Set([...this.run.unsure, ...unsure])] });
+      this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'looked at the model' });
     },
   };
 
   /** Ends the step it is at, and with it what costs money. */
   stop(): void { this.stopping.abort(); }
   /** Goes on without a step that is not needed. */
-  skip(id: 'wishes'): Promise<Run> {
+  skip(id: StepId): Promise<Run> {
     if (!this.working) this.step(id, { state: 'skipped' });
     return this.go();
   }

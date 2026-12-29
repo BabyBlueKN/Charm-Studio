@@ -1,7 +1,9 @@
 /** A run that makes a 3D model (W-74), and the shape of a service that can do it. Another service is one file with a `Service` and a line in `services.ts`. */
 import type { Side } from './wishes';
 
-export type StepId = 'wishes' | 'computer' | 'model' | 'end' | 'form';
+export type StepId = 'wishes' | 'computer' | 'model' | 'end' | 'form' | 'split' | 'check';
+/** Which size of the model was given. The others follow from its shape. */
+export type Measure = 'height' | 'width' | 'depth';
 export type StepState = 'waiting' | 'running' | 'done' | 'skipped' | 'failed' | 'stopped';
 export interface Step { id: StepId; state: StepState; /** All tries together. */ seconds: number; beganAt?: number; /** What it does just now, in words. */ note?: string }
 export interface Ask {
@@ -10,17 +12,20 @@ export interface Ask {
   pictures: { side: Side; type: 'image/png' | 'image/jpeg' }[];
   /** Where the model comes from when somebody has it already. */
   fileName: string | null;
-  heightMm: number;
-  /** The height goes up to this share of the figure, counted from its feet: 1 is its very top. */
+  measure: Measure;
+  sizeMm: number;
+  /** A height goes up to this share of the figure, counted from its feet: 1 is its very top. */
   upTo: number;
   wishes: string[];
-  /** The pictures are changed by the wishes first. */
+  /** ChatGPT changes the pictures by the wishes first, and looks for them on the finished model. */
   changePictures: boolean;
+  /** At the end the parts for printing are proposed. Nothing is cut. */
+  split: boolean;
   limitUsd: number;
 }
 /** A line of the receipt: measured, never estimated. `usd` null: no money, or a price that nobody told. */
 export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean }
-export interface Result { tallMm: number; size: [number, number, number]; triangles: number; closed: boolean; done: string[]; left: string | null }
+export interface Result { tallMm: number; size: [number, number, number]; triangles: number; closed: boolean; done: string[]; left: string | null; /** The width or depth that was asked for would have made it taller than the app takes. */ capped?: boolean }
 export interface Run {
   version: 1;
   id: string;
@@ -41,11 +46,15 @@ export interface Run {
   held: Record<string, string>;
   /** Whether each wish was carried out in the pictures; null: nobody looked. */
   wishes: (boolean | null)[];
+  /** Whether each can be seen on the finished model; null: nobody looked. */
+  seen: (boolean | null)[];
   unsure: string[];
   costs: Cost[];
   result: Result | null;
   /** The model in Your 3D models. */
   modelId: string | null;
+  /** How many parts were proposed; null: not asked for, or not yet. */
+  parts: number | null;
   endedAt: number | null;
 }
 

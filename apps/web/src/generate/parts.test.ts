@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateDefaults } from '@charm-studio/defaults';
 import { dollars, lasted, secondsLeft, spentUsd } from './money';
 import { figureIn, shareAt } from './pictures';
-import { wholeHeight } from './run';
+import { tallFor, wholeHeight } from './size';
 import { drawWishes, readWishes, wishesCheck } from './wishes';
 
 const start = '2026-12-28T10:00:00Z', at = (minutes: number) => Date.parse(start) + 60_000 * minutes;
@@ -41,8 +41,18 @@ describe('where the figure stands in a picture', () => {
     expect(figureIn(new Uint8ClampedArray(4 * 40 * 100).fill(255), 40, 100)).toBeNull();
   });
   it('makes the whole taller when the height ends below the top', () => {
-    expect(wholeHeight({ heightMm: 90, upTo: shareAt(0.1) })).toBeCloseTo(100);
-    expect(wholeHeight({ heightMm: 90, upTo: 1 })).toBe(90);
+    expect(wholeHeight({ measure: 'height', sizeMm: 90, upTo: shareAt(0.1) })).toBeCloseTo(100);
+    expect(wholeHeight({ measure: 'height', sizeMm: 90, upTo: 1 })).toBe(90);
+  });
+  it('works out the height from a width or a depth, whichever way the file lies, and keeps it below the most', () => {
+    const lying = { size: [1, 2, 0.5], up: 'y' as const }, standing = { size: [1, 0.5, 2], up: 'z' as const };
+    for (const file of [lying, standing]) {
+      expect(tallFor({ measure: 'width', sizeMm: 40, upTo: 1 }, file, 300)).toEqual({ tallMm: 80, capped: false });
+      expect(tallFor({ measure: 'depth', sizeMm: 40, upTo: 1 }, file, 300)).toEqual({ tallMm: 160, capped: false });
+      expect(tallFor({ measure: 'height', sizeMm: 40, upTo: 0.8 }, file, 300)).toEqual({ tallMm: 50, capped: false });
+      expect(tallFor({ measure: 'depth', sizeMm: 100, upTo: 1 }, file, 300)).toEqual({ tallMm: 300, capped: true });
+    }
+    expect(tallFor({ measure: 'depth', sizeMm: 40, upTo: 1 }, { size: [1, 2, 0], up: 'y' }, 300)).toBeNull();
   });
 });
 

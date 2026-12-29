@@ -1,6 +1,6 @@
 /** The run without the app: stopped, failed, taken up again, and never over its limit. The helper is played by `helper`, and the time by `now`. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { changedName, MODEL, newRun, paid, reopened, Runner, type Kit } from './run';
+import { changedName, MODEL, newRun, paid, reopened, Runner, seenName, type Kit } from './run';
 import { SERVICES, serviceOf } from './services';
 import { Fault, type Ask, type Run } from './types';
 
@@ -14,7 +14,7 @@ let now = 0, asked: string[] = [], files: Map<string, Uint8Array>, kept: Run | n
 /** The rented computer: 0.60 dollars an hour, ready after 10 minutes, a model takes 5. */
 let box: { startedAt: number; readyAt: number; job: string | null; doneAt: number; silent: boolean; staysOn: boolean; until: number | null } | null;
 let onAsk: (action: string) => void;
-let opened: { data: number[]; run: Run }[], openFault: Error | null;
+let opened: { data: number[]; run: Run }[], openFault: Error | null, splitFault: Error | null, lookFault: Error | null, splits = 0;
 
 const start = (): void => { box = { startedAt: now, readyAt: now + 600_000, job: null, doneAt: 0, silent: false, staysOn: false, until: null }; };
 const facts = () => ({ gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.startedAt).toISOString(), spentUsd: ((now - box!.startedAt) / 3_600_000) * 0.6 });
@@ -33,12 +33,14 @@ const kit: Kit = {
   save: async (r) => { kept = structuredClone(r); },
   show: () => undefined,
   change: async () => ({ pictures: { front: Uint8Array.of(9) }, wishes: [true, false], unsure: ['its back'] }),
-  open: async (run, data) => { if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
+  open: async (run, data) => { if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
+  split: async () => { if (splitFault) throw splitFault; splits++; return 5; },
+  look: async (_, seen) => { if (lookFault) throw lookFault; return { wishes: [true, seen.back![0] !== 4], unsure: ['its back', 'one hand'] }; },
   mayOpen: () => mayOpen,
   now: () => now,
   wait: async (ms) => { now += ms; },
 };
-const ask: Ask = { name: 'Figure', service: 'own-computer', pictures: [{ side: 'front', type: 'image/png' }, { side: 'back', type: 'image/png' }], fileName: null, heightMm: 100, upTo: 1, wishes: ['white shoes', 'no hat'], changePictures: false, limitUsd: 0.5 };
+const ask: Ask = { name: 'Figure', service: 'own-computer', pictures: [{ side: 'front', type: 'image/png' }, { side: 'back', type: 'image/png' }], fileName: null, measure: 'height', sizeMm: 100, upTo: 1, wishes: ['white shoes', 'no hat'], changePictures: false, split: false, limitUsd: 0.5 };
 const make = (change: Partial<Ask> = {}): Runner => {
   const a = { ...ask, ...change };
   files.set('r/front', Uint8Array.of(1)).set('r/back', Uint8Array.of(2));
@@ -49,7 +51,7 @@ const count = (action: string): number => asked.filter((a) => a === action).leng
 
 beforeEach(() => {
   now = Date.parse('2026-12-28T10:00:00Z');
-  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = null; mayOpen = true; onAsk = () => undefined;
+  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = splitFault = lookFault = null; splits = 0; mayOpen = true; onAsk = () => undefined;
   helper.ask = async (action, data) => { asked.push(action); onAsk(action); return answers[action]!(data); };
 });
 
@@ -83,7 +85,10 @@ describe('a run on the rented computer', () => {
     helper.ask = async (a, d) => { if (a === 'start') sent = d['pictures']; return before(a, d); };
     const r = await make({ changePictures: true }).go();
     expect(r.steps[0]).toMatchObject({ id: 'wishes', state: 'done' });
-    expect(r).toMatchObject({ state: 'done', wishes: [true, false], unsure: ['its back'] });
+    // Looked for on the finished model too, and what is unsure is said once.
+    expect(r).toMatchObject({ state: 'done', wishes: [true, false], seen: [true, false], unsure: ['its back', 'one hand'] });
+    expect(r.costs.filter((c) => c.what === 'ChatGPT').map((c) => c.about)).toEqual(['changed the pictures', 'looked at the model']);
+    expect(files.has(`r/${seenName('front')}`)).toBe(true);
     // The back was not changed: beside the new front it would be another figure.
     expect(sent).toEqual({ front: { data: '9', type: 'image/png' } });
     expect(files.has(`r/${changedName('front')}`)).toBe(true);
@@ -97,7 +102,7 @@ describe('a run on the rented computer', () => {
     expect(r).toMatchObject({ state: 'failed', problem: 'The ChatGPT allowance is used up for now.' });
     // Nothing was asked of the computer before that.
     expect(asked).toEqual([]);
-    expect(states(await failing.skip('wishes'))).toBe('wishes skipped, computer done, model done, end done, form done');
+    expect(states(await failing.skip('wishes'))).toBe('wishes skipped, computer done, model done, end done, form done, check done');
   });
 
   it('removes the computer when it is stopped, and starts with a new one when it is taken up again', async () => {
@@ -221,9 +226,47 @@ describe('a model that is there already', () => {
   });
 });
 
+describe('after the model is open', () => {
+  const own = (): Runner => { files.set(`r/${MODEL}`, Uint8Array.of(5)); const r = make({ service: 'own-file', pictures: [], fileName: 'mine.glb', wishes: [], split: true }); files.set(`r/${MODEL}`, Uint8Array.of(5)); return r; };
+  it('proposes the parts at once, although the page has closed for the model', async () => {
+    const r = own(), was = kit.open;
+    kit.open = async (...a) => { mayOpen = false; return was(...a); };
+    const done = await r.go().finally(() => { kit.open = was; });
+    expect(states(done)).toBe('form done, split done');
+    expect(done).toMatchObject({ state: 'done', parts: 5 });
+  });
+  it('keeps the model when the parts cannot be proposed, and goes on with only that, or without', async () => {
+    splitFault = new Fault('The model is not closed yet.');
+    const r = own(), failed = await r.go();
+    expect(failed).toMatchObject({ state: 'failed', modelId: 'm1', parts: null, problem: 'The model is not closed yet.' });
+    // Taken up later it waits until the screen is free, and the model is not opened a second time.
+    splitFault = null;
+    mayOpen = false;
+    expect((await r.go()).state).toBe('ready');
+    mayOpen = true;
+    expect(await r.go()).toMatchObject({ state: 'done', parts: 5 });
+    expect([opened.length, splits]).toEqual([1, 1]);
+    splitFault = new Fault('no');
+    const other = own();
+    await other.go();
+    expect(states(await other.skip('split'))).toBe('form done, split skipped');
+  });
+  it('rents no second computer when only the look at the model failed', async () => {
+    start();
+    lookFault = new Fault('The ChatGPT allowance is used up for now.');
+    const failed = await make({ changePictures: true, split: true }).go(), spent = paid(failed);
+    expect(failed).toMatchObject({ state: 'failed', modelId: 'm1', seen: [null, null], parts: 5, computerOn: false });
+    lookFault = null;
+    const again = await runner.go();
+    expect(again).toMatchObject({ state: 'done', seen: [true, false] });
+    expect(paid(again)).toBe(spent);
+    expect([count('start'), count('remove'), opened.length]).toEqual([1, 1, 1]);
+  });
+});
+
 it('every way to make a model says what it needs, costs and does with the pictures', () => {
   for (const s of SERVICES) {
-    expect(s.steps.at(-1)).toBe('form');
+    expect(s.steps).toEqual(expect.arrayContaining(['form', 'split']));
     // What rents a computer also ends it, and names a price and a licence.
     if (s.computer) expect([!!s.end, !!s.make, !!s.cost, !!s.terms, s.sendsTo.length > 0, s.steps.includes('end')]).toEqual(Array(6).fill(true));
   }

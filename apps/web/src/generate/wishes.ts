@@ -26,11 +26,20 @@ export const wishesSchema = {
   type: 'object', additionalProperties: false, required: ['fits', 'done', 'unsure'],
   properties: { fits: { type: 'array', items: { type: 'string', enum: [...SIDES] } }, done: { type: 'array', items: { type: 'boolean' } }, unsure: { type: 'array', items: { type: 'string' } } },
 };
+export const modelCheck = (given: readonly Side[], seen: readonly Side[], wishes: readonly string[]): string => `Attached are first the pictures a 3D model was made from (${given.join(', ')}), then pictures of the finished model (${seen.join(', ')}; left and right are its own).
+Its owner had these wishes:
+${listed(wishes)}
+${DATA}
+Do not make or change any picture. Answer only in the given form:
+- "done": for each wish, in their order, true only when it can clearly be seen carried out on the finished model.
+- "unsure": at most three short sentences in plain words about where the finished model differs from the pictures: a part that is missing or added, a wrong color, a face or a hand that came out badly. Empty when it agrees.`;
+export const modelSchema = { type: 'object', additionalProperties: false, required: ['done', 'unsure'], properties: { done: wishesSchema.properties.done, unsure: wishesSchema.properties.unsure } };
+
 export interface WishesFound { fits: Side[]; done: boolean[]; unsure: string[] }
 /** Null when the answer is not in the form that was asked for: then nothing counts as done. */
 export function readWishes(text: string, sides: readonly Side[], count: number): WishesFound | null {
   try {
-    const { fits, done, unsure } = JSON.parse(text) as Record<string, unknown>;
+    const { fits = [], done, unsure } = JSON.parse(text) as Record<string, unknown>;
     if (!Array.isArray(fits) || !Array.isArray(done) || done.length !== count || !Array.isArray(unsure)) return null;
     return { fits: sides.filter((s) => fits.includes(s)), done: done.map((d) => d === true), unsure: unsure.filter((u): u is string => typeof u === 'string').slice(0, 3).map((u) => u.slice(0, 200)) };
   } catch { return null; }

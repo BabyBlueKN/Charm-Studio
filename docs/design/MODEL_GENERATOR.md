@@ -1,8 +1,8 @@
 # 3D generator (W-74)
 
-Status 2026-12-28: step a is built and tested against a stand-in for the rented computer; no real run has been made with it. Owner's request of 2026-12-27.
+Status 2026-12-28: step a, and of step b what needs no real run, are built and tested against a stand-in for the rented computer; no real run has been made with it. Owner's request of 2026-12-27.
 
-## What step a is (2026-12-28)
+## What there is (2026-12-28)
 
 `apps/web/src/generate/`. `Generate` (in `GeneratePage.tsx`) is the whole page without a frame, for the category "Generate" of the one 3D workspace; until then it opens from "Make a 3D model from pictures" on the start pages.
 
@@ -12,7 +12,9 @@ Status 2026-12-28: step a is built and tested against a stand-in for the rented 
 - **The limit is kept three times**: by the page, by the gateway on the computer (`/until`), and by `stopAt` at RunPod.
 - **Wishes**: Codex draws the pictures again and compares them with the originals; pictures that show another figure are not used. Without Codex, or if the person prefers, the wishes stay a list to check by hand.
 - **One form**: the tools of "Get your model ready", as one step that can be undone, and then "Split it for me".
-- **Not in step a**: the figure is not described in words before the run, wishes are not checked on the finished model, only the height can be given, and the parts of the split are proposed but not cut by themselves (step b).
+- **After the model is open** (step b): the parts for printing are proposed, as "Split it for me" does, and nothing is cut before a look at them. ChatGPT looks at four pictures of the finished model beside those it was made from, and says which wishes can be seen on it and what differs. If either fails, the model stays open and the run can go on without it.
+- **One size is given**: height, width or depth. The others follow from the shape; nothing is stretched. A model that would be too tall for the app is made smaller, and that is said.
+- **Not yet**: the figure is not described in words before the run, and the parts are not cut by themselves. Whether a real generated model passes the Splitter's accuracy rules without work by hand, which is when step b is done, needs real runs.
 - To look at it without cost: `node tools/fixtures/image-to-3d-stand-in.mjs <model.glb> <settings.json>`, then start the app with `CHARM_I23D_SETTINGS` set to that file.
 
 ## Goal

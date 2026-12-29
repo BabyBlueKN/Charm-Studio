@@ -11,7 +11,7 @@ import { checkGateway, forgetJob, settingsFile } from '../../tools/image-to-3d.m
 import { readJson } from './mcpBridge.ts';
 import { codexCommand } from './redrawServer.ts';
 import { secondsLeft, spentUsd } from './src/generate/money.ts';
-import { drawWishes, readWishes, SIDES, wishesCheck, wishesSchema, type Side } from './src/generate/wishes.ts';
+import { drawWishes, modelCheck, modelSchema, readWishes, SIDES, wishesCheck, wishesSchema, type Side } from './src/generate/wishes.ts';
 
 /**
  * What the Generate page asks of this computer (W-74): the graphics computer that was started for it, and the pictures changed by the user's
@@ -51,6 +51,8 @@ const facts = (c: Computer) => ({ gpu: c.gpu, pricePerHour: c.pricePerHour, star
 const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
 
 type Pictures = Partial<Record<Side, Buffer>>;
+type Given = Partial<Record<Side, { data: Buffer; kind: string }>>;
+const whyNot = (err: string): string | null => (/usage limit|rate limit|quota/i.test(err) ? 'The ChatGPT allowance is used up for now.' : /log ?in|auth/i.test(err) ? 'Codex is not signed in on this computer.' : null);
 interface Drawing { child: ChildProcess | null; stopped: boolean; began: number; ended: number; done?: object; error?: string }
 
 export function generateBridge(secret: string, local: (req: IncomingMessage) => boolean, { goneMs = 45_000, everyMs = 2000 } = {}): Connect.NextHandleFunction {
@@ -73,7 +75,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     });
   }
   /** Each picture is drawn again with the wishes, then all are looked at beside the ones they came from. One that does not fit is left out, and all of them when the front does not. */
-  async function draw(d: Drawing, given: Partial<Record<Side, { data: Buffer; kind: string }>>, wishes: string[]): Promise<void> {
+  async function draw(d: Drawing, given: Given, wishes: string[]): Promise<void> {
     const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
     try {
       const sides = SIDES.filter((s) => given[s]), names: string[] = [], made: Pictures = {};
@@ -83,7 +85,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
         if (d.stopped) return;
         const file = join(dir, `new-${s}.png`), png = existsSync(file) ? await readFile(file) : null;
         if (r.code !== 0 || !png || !PNG.every((b, k) => png[k] === b)) {
-          if (s === 'front') throw new Say(/usage limit|rate limit|quota/i.test(r.err) ? 'The ChatGPT allowance is used up for now.' : /log ?in|auth/i.test(r.err) ? 'Codex is not signed in on this computer.' : 'The pictures could not be changed.');
+          if (s === 'front') throw new Say(whyNot(r.err) ?? 'The pictures could not be changed.');
           continue;
         }
         made[s] = png;
@@ -102,12 +104,43 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     }
   }
 
+  /** The finished model is looked at beside the pictures it was made from. Nothing is drawn. */
+  async function lookAt(d: Drawing, given: Given, model: Given, wishes: string[]): Promise<void> {
+    const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
+    try {
+      const names: string[] = [];
+      for (const [of, all] of [['', given], ['model-', model]] as const) for (const s of SIDES) if (all[s]) { names.push(`${of}${s}.${all[s].kind}`); await writeFile(join(dir, names.at(-1)!), all[s].data); }
+      await writeFile(join(dir, 'schema.json'), JSON.stringify(modelSchema));
+      const { err } = await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...names.flatMap((n) => ['-i', n])], modelCheck(SIDES.filter((s) => given[s]), SIDES.filter((s) => model[s]), wishes));
+      if (d.stopped) return;
+      const found = readWishes(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), [], wishes.length);
+      if (!found) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about the model.');
+      d.done = { wishes: found.done, unsure: found.unsure };
+    } catch (e) {
+      d.error = e instanceof Say ? e.message : 'The model could not be looked at.';
+    } finally {
+      d.ended = Date.now();
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+  /** Checks what is asked of Codex and begins it, one at a time. */
+  function begin(wishes: unknown, work: (d: Drawing, wishes: string[]) => Promise<void>): { drawing: string } {
+    if (!Array.isArray(wishes) || !wishes.length || wishes.length > generateDefaults.mostWishes || wishes.some((w) => typeof w !== 'string' || !w.trim() || w.length > generateDefaults.wishLetters)) throw new Say('Check the wishes.');
+    for (const [id, d] of drawings) if (d.ended && Date.now() - d.ended > 600_000) drawings.delete(id);
+    if ([...drawings.values()].some((d) => !d.ended)) throw new Say('ChatGPT is busy with other pictures.', 409);
+    if (!codexCommand()) throw new Say('Codex is not installed on this computer.', 503);
+    const id = randomUUID(), d: Drawing = { child: null, stopped: false, began: Date.now(), ended: 0 };
+    drawings.set(id, d);
+    void work(d, wishes as string[]);
+    return { drawing: id };
+  }
+
   const picture = (v: unknown): { data: Buffer; kind: string } => {
     const { data, type } = (v ?? {}) as { data?: unknown; type?: unknown }, kind = KINDS[String(type)], bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : null;
     if (!kind || !bytes?.length || bytes.length > generateDefaults.pictureBytes) throw new Say('Check the pictures: PNG or JPEG, at most 15 MB each.');
     return { data: bytes, kind };
   };
-  const pictures = (v: unknown): Partial<Record<Side, { data: Buffer; kind: string }>> => {
+  const pictures = (v: unknown): Given => {
     const of = Object.entries((v ?? {}) as object);
     if (!of.some(([s]) => s === 'front') || of.some(([s]) => !SIDES.includes(s as Side))) throw new Say('A picture of the front is needed.');
     return Object.fromEntries(of.map(([s, p]) => [s, picture(p)]));
@@ -170,14 +203,13 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       return { gone, computer };
     },
     async wishes({ pictures: given, wishes }) {
-      if (!Array.isArray(wishes) || !wishes.length || wishes.length > generateDefaults.mostWishes || wishes.some((w) => typeof w !== 'string' || !w.trim() || w.length > generateDefaults.wishLetters)) throw new Say('Check the wishes.');
-      for (const [id, d] of drawings) if (d.ended && Date.now() - d.ended > 600_000) drawings.delete(id);
-      if ([...drawings.values()].some((d) => !d.ended)) throw new Say('Pictures are being changed already.', 409);
-      const id = randomUUID(), d: Drawing = { child: null, stopped: false, began: Date.now(), ended: 0 }, all = pictures(given);
-      if (!codexCommand()) throw new Say('Codex is not installed on this computer.', 503);
-      drawings.set(id, d);
-      void draw(d, all, wishes as string[]);
-      return { drawing: id };
+      const all = pictures(given);
+      return begin(wishes, (d, w) => draw(d, all, w));
+    },
+    /** `model`: pictures of the finished model from its sides. */
+    async look({ pictures: given, model, wishes }) {
+      const all = pictures(given), made = pictures(model);
+      return begin(wishes, (d, w) => lookAt(d, all, made, w));
     },
     async drawn({ drawing, stop }) {
       const d = drawings.get(String(drawing));
@@ -192,7 +224,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     const end = (code: number, body: object) => { if (res.writableEnded) return; res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
     if (req.method !== 'POST' || !local(req) || req.headers.authorization !== 'Bearer ' + secret || req.headers['content-type'] !== 'application/json') return end(403, {});
     try {
-      const data = await readJson(req, SIDES.length * generateDefaults.pictureBytes * 1.4), run = data && Object.hasOwn(actions, String(data['action'])) ? actions[String(data['action'])] : null;
+      const data = await readJson(req, 2 * SIDES.length * generateDefaults.pictureBytes * 1.4), run = data && Object.hasOwn(actions, String(data['action'])) ? actions[String(data['action'])] : null;
       if (!data) return end(413, { error: 'The pictures are too large.' });
       if (!run) return end(400, { error: 'Unknown request.' });
       const out = await run(data);

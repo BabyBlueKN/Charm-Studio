@@ -59,9 +59,11 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   // Codex is played here: it would use the owner's allowance.
   await page.goto('/');
   const picture = await drawing(page), changed = await drawing(page, '#ffffff');
+  let played = '', looked: string[] = [];
   await page.route('**/__charm_generate', async (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
-    if (action === 'wishes') return route.fulfill({ json: { drawing: 'played' } });
+    if (action === 'wishes' || action === 'look') { played = action; if (action === 'look') looked = Object.keys((route.request().postDataJSON() as { model: object }).model); return route.fulfill({ json: { drawing: 'played' } }); }
+    if (action === 'drawn' && played === 'look') return route.fulfill({ json: { state: 'done', wishes: [true, false], unsure: ['One hand looks different'] } });
     if (action === 'drawn') return route.fulfill({ json: { state: 'done', pictures: { front: changed.toString('base64') }, wishes: [true, false], unsure: ['How the back of the shoes looks'] } });
     if (action !== 'status') return route.continue();
     const answer = await route.fetch();
@@ -122,8 +124,10 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await expect(page.getByTestId('generate-result')).toContainText('100 mm');
   await expect(page.getByTestId('generate-result')).toContainText('80 mm to your line');
   await expect(page.getByTestId('generate-result')).toContainText('Closed');
-  await expect(page.getByTestId('generate-wish-list').locator('li')).toHaveText([/White shoes.*In the pictures/, /No hat.*Not done/]);
-  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(5); // ChatGPT, two computers, this computer, the sum
+  await expect(page.getByTestId('generate-wish-list').locator('li')).toHaveText([/White shoes.*On the model/, /No hat.*Not on the model/]);
+  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(6); // ChatGPT twice, two computers, this computer, the sum
+  expect(looked).toEqual(['front', 'back', 'left', 'right']);
+  await expect(page.getByTestId('generate-parts')).toHaveText(/^[1-9]/);
   await look(page, 'done');
   await page.getByTestId('generate-split').click();
   await expect(page.getByTestId('generate-page')).toHaveCount(0);
@@ -131,17 +135,22 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   if (process.env.SHOTS) { await page.screenshot({ ...bare, path: `${process.env.SHOTS}/generate-split.png` }); }
 });
 
-test('brings a model that is there already to the asked height', async ({ page }) => {
+test('brings a model that is there already to the asked width', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-way-own-file').click();
   await page.getByTestId('generate-input-model').setInputFiles({ name: 'figure.glb', mimeType: 'model/gltf-binary', buffer: model });
+  await page.getByTestId('generate-by-width').click();
+  await page.getByTestId('generate-height').fill('60');
+  await page.getByTestId('generate-height').press('Enter');
+  await page.getByTestId('generate-propose').uncheck();
   await expect(page.getByTestId('generate-start')).toBeEnabled();
   await look(page, 'file');
   await page.getByTestId('generate-start').click();
   await expect(page.getByTestId('generate-page')).toHaveCount(0);
-  await expect(page.getByTestId('model-height')).toHaveValue(/^100/, { timeout: 60_000 });
   await page.getByRole('button', { name: 'Details' }).click({ timeout: 90_000 });
+  await expect(page.getByTestId('generate-result')).toContainText(/Width and depth(59\.\d|60)/);
+  await expect(page.getByTestId('generate-step-split')).toHaveCount(0);
   await expect(page.getByTestId('generate-total')).toHaveText('$0.00');
 });

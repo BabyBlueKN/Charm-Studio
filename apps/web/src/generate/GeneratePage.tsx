@@ -18,10 +18,11 @@ import { askHelper } from './helper';
 import { dollars, lasted } from './money';
 import { computerRequest } from './ownComputer';
 import { readPicture, shareAt, type Ready } from './pictures';
-import { paid, wholeHeight } from './run';
+import { AFTER, paid } from './run';
+import { wholeHeight } from './size';
 import { SERVICES, serviceOf } from './services';
 import { busyRun, endComputerOf, goOn, loadRuns, makeModel, removeRun, stopRun, useRuns } from './store';
-import { Fault, type Run, type Step, type StepId } from './types';
+import { Fault, type Measure, type Run, type Step, type StepId } from './types';
 import { SIDES, type Side } from './wishes';
 import './generate.css';
 
@@ -48,11 +49,12 @@ export function Generate() {
 
 /* ------------------------------------------------------------------ what is wanted */
 
+const MEASURES: readonly Measure[] = ['height', 'width', 'depth'], MEASURE_WORDS: Record<Measure, string> = { height: 'Height', width: 'Width', depth: 'Depth' };
 const SIDE_WORDS: Record<Side, string> = { front: 'Front', back: 'Back', left: 'Its left', right: 'Its right' };
 type Picture = Ready & { url: string; name: string };
 /** What was filled in stays while the app is open, also when the page is closed to look something up. */
-let draft: { service: string; pictures: Partial<Record<Side, Picture>>; file: File | null; heightMm: number; line: boolean; down: number; wishes: string; change: boolean; limitUsd: number } = {
-  service: SERVICES[0]!.id, pictures: {}, file: null, heightMm: generateDefaults.heightMm, line: false, down: 0, wishes: '', change: true, limitUsd: generateDefaults.limitUsd.start,
+let draft: { service: string; pictures: Partial<Record<Side, Picture>>; file: File | null; measure: Measure; sizeMm: number; split: boolean; line: boolean; down: number; wishes: string; change: boolean; limitUsd: number } = {
+  service: SERVICES[0]!.id, pictures: {}, file: null, measure: 'height', sizeMm: generateDefaults.heightMm, split: true, line: false, down: 0, wishes: '', change: true, limitUsd: generateDefaults.limitUsd.start,
 };
 export const wishesOf = (text: string): string[] => text.split('\n').map((w) => w.trim().slice(0, generateDefaults.wishLetters)).filter(Boolean).slice(0, generateDefaults.mostWishes);
 
@@ -92,15 +94,15 @@ function Wanted() {
     set({ file });
   };
 
-  const pictures = service.needs === 'pictures', upTo = pictures && d.line && front?.figure ? shareAt(d.down) : 1, whole = wholeHeight({ heightMm: d.heightMm, upTo }), changes = pictures && wishes.length > 0 && canChange && d.change;
+  const pictures = service.needs === 'pictures', byLine = pictures && d.measure === 'height', upTo = byLine && d.line && front?.figure ? shareAt(d.down) : 1, whole = wholeHeight({ measure: d.measure, sizeMm: d.sizeMm, upTo }), changes = pictures && wishes.length > 0 && canChange && d.change;
   const sends = [...service.sendsTo, ...(changes ? ['ChatGPT'] : [])], high = splitterDefaults.heightRangeMm[1];
-  const missing = why[service.id] ?? (busy ? `“${busy.ask.name}” is being made. One goes after the other.` : pictures && !front ? 'Add a picture of the front.' : !pictures && !d.file ? 'Choose the file.' : whole > high ? `With the line there the whole model would be over ${L.len(high)} tall.` : null);
+  const missing = why[service.id] ?? (busy ? `“${busy.ask.name}” is being made. One goes after the other.` : pictures && !front ? 'Add a picture of the front.' : !pictures && !d.file ? 'Choose the file.' : whole !== null && whole > high ? `With the line there the whole model would be over ${L.len(high)} tall.` : null);
   const start = async (): Promise<void> => {
     setStarting(true);
     try {
       const file = d.file, name = (pictures ? front!.name : file!.name).replace(/\.[^.]+$/, '').slice(0, 120) || 'Model';
       await makeModel({
-        name, service: service.id, heightMm: d.heightMm, upTo, wishes, changePictures: changes, limitUsd: service.cost ? d.limitUsd : 0, fileName: pictures ? null : file!.name,
+        name, service: service.id, measure: d.measure, sizeMm: d.sizeMm, upTo, wishes, changePictures: changes, split: d.split, limitUsd: service.cost ? d.limitUsd : 0, fileName: pictures ? null : file!.name,
         pictures: pictures ? SIDES.flatMap((side) => (d.pictures[side] ? [{ side, type: d.pictures[side].type }] : [])) : [],
       }, pictures ? Object.fromEntries(SIDES.flatMap((s) => (d.pictures[s] ? [[s, d.pictures[s].data]] : []))) : { model: new Uint8Array(await file!.arrayBuffer()) });
     } catch (e) {
@@ -122,26 +124,33 @@ function Wanted() {
             ))}
           </div>
           {pictures ? <div className="gen-pictures">
-            {SIDES.map((s) => <Slot key={s} side={s} picture={d.pictures[s]} onFile={(f) => void take(s, f)} onDrop={() => drop(s)} line={s === 'front' && d.line ? d.down : null} onLine={(down) => set({ down })} />)}
+            {SIDES.map((s) => <Slot key={s} side={s} picture={d.pictures[s]} onFile={(f) => void take(s, f)} onDrop={() => drop(s)} line={s === 'front' && byLine && d.line ? d.down : null} onLine={(down) => set({ down })} />)}
           </div> : <FileSlot file={d.file} onFile={takeModel} />}
         </div>
         <div className="gen-ask">
-          <NumberField label="Height" value={d.heightMm} min={splitterDefaults.heightRangeMm[0]} max={high} step={5} testId="generate-height" onCommit={(heightMm) => set({ heightMm })} />
-          {pictures && <div className="gen-row">
+          <div className="gen-row">
+            <span>Size given as <HelpMark name="Which size?">{helpLines('Give one size. The others follow from the shape of the model, so that nothing is stretched.', 'Width is from side to side, depth from front to back.')}</HelpMark></span>
+            <span className="segmented" role="radiogroup" aria-label="Size given as">
+              {MEASURES.map((m) => <button key={m} type="button" role="radio" aria-checked={d.measure === m} tabIndex={d.measure === m ? 0 : -1} className={d.measure === m ? 'on' : ''} onClick={() => set({ measure: m })} data-testid={`generate-by-${m}`}>{MEASURE_WORDS[m]}</button>)}
+            </span>
+          </div>
+          <NumberField label={MEASURE_WORDS[d.measure]} value={d.sizeMm} min={splitterDefaults.heightRangeMm[0]} max={high} step={5} testId="generate-height" onCommit={(sizeMm) => set({ sizeMm })} />
+          {byLine && <div className="gen-row">
             <span>Measured to <HelpMark name="Where is the height measured?" testId="generate-line-help">{helpLines('Without a crown or a bow, for example: choose “A line” and put the line in the picture of the front where the height ends.', 'The app works out how tall the whole model has to be, from the picture. The picture needs a plain ground for it.')}</HelpMark></span>
             <span className="segmented" role="radiogroup" aria-label="Measured to">
-              <button type="button" role="radio" aria-checked={!d.line} tabIndex={d.line ? -1 : 0} className={d.line ? '' : 'active'} onClick={() => set({ line: false })} data-testid="generate-to-top">Its top</button>
-              <button type="button" role="radio" aria-checked={d.line} tabIndex={d.line ? 0 : -1} className={d.line ? 'active' : ''} disabled={!front?.figure} title={front && !front.figure ? 'The picture of the front needs a plain ground for this.' : undefined} onClick={() => set({ line: true })} data-testid="generate-to-line">A line</button>
+              <button type="button" role="radio" aria-checked={!d.line} tabIndex={d.line ? -1 : 0} className={d.line ? '' : 'on'} onClick={() => set({ line: false })} data-testid="generate-to-top">Its top</button>
+              <button type="button" role="radio" aria-checked={d.line} tabIndex={d.line ? 0 : -1} className={d.line ? 'on' : ''} disabled={!front?.figure} title={front && !front.figure ? 'The picture of the front needs a plain ground for this.' : undefined} onClick={() => set({ line: true })} data-testid="generate-to-line">A line</button>
             </span>
           </div>}
-          {upTo < 1 && <p className="gen-whole" role="status" data-testid="generate-whole">The whole model is about {L.len(whole)} tall.</p>}
+          {upTo < 1 && whole !== null && <p className="gen-whole" role="status" data-testid="generate-whole">The whole model is about {L.len(whole)} tall.</p>}
           {pictures && <div className="gen-wishes">
             <label htmlFor="gen-wishes">Wishes, one on each line</label>
             <textarea id="gen-wishes" rows={3} value={d.wishes} maxLength={generateDefaults.mostWishes * (generateDefaults.wishLetters + 1)} placeholder={'Leave out the basket\nMake the shoes white'} onChange={(e) => set({ wishes: e.target.value })} data-testid="generate-wishes" />
             {wishes.length > 0 && (canChange
-              ? <label className="gen-check"><input type="checkbox" checked={d.change} onChange={(e) => set({ change: e.target.checked })} data-testid="generate-change" /> Let ChatGPT change the pictures <HelpMark name="What does ChatGPT do?">{helpLines('Your pictures are drawn again with your wishes, with your own ChatGPT sign-in on this computer. That uses your allowance, not money.', 'The new pictures are compared with yours. When they show another figure, yours are used.', 'Without this your wishes are kept as a list for you.')}</HelpMark></label>
+              ? <label className="gen-check"><input type="checkbox" checked={d.change} onChange={(e) => set({ change: e.target.checked })} data-testid="generate-change" /> Let ChatGPT carry them out <HelpMark name="What does ChatGPT do?">{helpLines('Your pictures are drawn again with your wishes, with your own ChatGPT sign-in on this computer. That uses your allowance, not money.', 'The new pictures are compared with yours. When they show another figure, yours are used.', 'At the end it gets pictures of the finished model and says which wishes can be seen on it.', 'Without this your wishes are kept as a list for you.')}</HelpMark></label>
               : <p className="gen-note" data-testid="generate-by-hand">Kept as a list for you: ChatGPT is not signed in here to carry them out.</p>)}
           </div>}
+          <label className="gen-check"><input type="checkbox" checked={d.split} onChange={(e) => set({ split: e.target.checked })} data-testid="generate-propose" /> Propose the parts for printing <HelpMark name="What is proposed?">{helpLines('When the model is open, the app proposes how to split it, as “Split it for me” does.', 'Nothing is cut before you have looked at it.')}</HelpMark></label>
           {service.cost && <>
             <div className="gen-limit"><label htmlFor="gen-limit">At most</label><input id="gen-limit" type="range" {...rangeOf} value={d.limitUsd} aria-valuetext={dollars(d.limitUsd)} onChange={(e) => set({ limitUsd: Number(e.target.value) })} data-testid="generate-limit" /><output htmlFor="gen-limit">{dollars(d.limitUsd)}</output></div>
             <dl className="gen-facts" data-testid="generate-facts">
@@ -155,7 +164,7 @@ function Wanted() {
       <Earlier />
       <div className="modal-actions finish-actions">
         <span className="hint" role="status" data-testid="generate-missing">{missing ?? (service.cost ? `By pressing the button you allow up to ${dollars(d.limitUsd)}.` : '')}</span>
-        <button type="button" className="btn btn-primary btn-main" disabled={!!missing || starting || !(service.id in why)} onClick={() => void start()} data-testid="generate-start"><WandSparkles aria-hidden /> {pictures ? 'Make the model' : 'Open it at this height'}</button>
+        <button type="button" className="btn btn-primary btn-main" disabled={!!missing || starting || !(service.id in why)} onClick={() => void start()} data-testid="generate-start"><WandSparkles aria-hidden /> {pictures ? 'Make the model' : 'Open it at this size'}</button>
       </div>
     </>
   );
@@ -206,7 +215,10 @@ function Earlier() {
 
 /* ------------------------------------------------------------------ the run */
 
-const STEP_WORDS: Record<StepId, string> = { wishes: 'Carry out the wishes in the pictures', computer: 'Get the graphics computer', model: 'Make the model', end: 'Remove the graphics computer', form: 'Upright, at its height, closed and with clean colors' };
+const STEP_WORDS: Record<StepId, string> = { wishes: 'Carry out the wishes in the pictures', computer: 'Get the graphics computer', model: 'Make the model', end: 'Remove the graphics computer', form: 'Upright, at its size, closed and with clean colors', split: 'Propose the parts for printing', check: 'Look for the wishes on the model' };
+const WITHOUT: Partial<Record<StepId, string>> = { wishes: 'Go on without the wishes', split: 'Go on without the parts', check: 'Go on without the check' };
+/** What became of a wish: on the model when somebody looked there, else in the pictures. */
+const wishState = (r: Run, i: number): [boolean, string] => (r.seen[i] !== null && r.seen[i] !== undefined ? [r.seen[i], r.seen[i] ? 'On the model' : 'Not on the model'] : r.wishes[i] ? [true, 'In the pictures'] : [false, r.wishes[i] === false ? 'Not done' : 'For you']);
 const SIGNS: Record<Step['state'], [ReactNode, string]> = {
   waiting: [<Circle key="w" />, 'To do'], running: [<LoaderCircle key="r" />, 'Going on'], done: [<Check key="d" />, 'Done'], skipped: [<Minus key="s" />, 'Left out'], failed: [<CircleAlert key="f" />, 'Did not work'], stopped: [<Square key="t" />, 'Stopped'],
 };
@@ -224,11 +236,11 @@ const took = (s: Step, now: number): number => s.seconds + (s.state === 'running
 
 function RunView({ run }: { run: Run }) {
   const L = useLengths(), on = run.state === 'running', now = useNow(on), [ending, setEnding] = useState(false), [limit, setLimit] = useState(run.ask.limitUsd), stopping = on && ending;
-  const { cost } = serviceOf(run.ask.service) ?? { cost: null }, wishesFailed = run.state === 'failed' && run.steps.some((s) => s.id === 'wishes' && s.state === 'failed'), least = run.atLimit ? Math.min(rangeOf.max, paid(run) + rangeOf.step) : rangeOf.min;
+  const { cost } = serviceOf(run.ask.service) ?? { cost: null }, without = run.state === 'failed' || run.state === 'stopped' ? run.steps.find((s) => (s.state === 'failed' || s.state === 'stopped') && WITHOUT[s.id])?.id : undefined, opened = !on && !!run.modelId, onlyAfter = run.steps.every((s) => AFTER.includes(s.id) || s.state === 'done' || s.state === 'skipped'), least = run.atLimit ? Math.min(rangeOf.max, paid(run) + rangeOf.step) : rangeOf.min;
   useEffect(() => { if (!on) setEnding(false); }, [on]);
   const copy = (): void => void navigator.clipboard.writeText(computerRequest(run.ask.limitUsd)).then(() => toast('Copied. Paste it to Claude Code or Codex.', 'success'), () => toast('It could not be copied. Select the text and copy it.', 'warning'));
   const remove = (): void => { if (confirm(`Delete “${run.ask.name}” from this list, with its pictures and its receipt? This cannot be undone.${run.modelId ? ' The model stays in Your 3D models.' : ''}`)) void removeRun(run.id); };
-  const show = async (split: boolean): Promise<void> => { if (split) await splitMade(run.modelId!, splitterDefaults.autoSplit.mostParts); else if (!(await showMade(run.modelId!))) toast('This model is no longer on this computer.', 'warning'); };
+  const show = async (split: boolean): Promise<void> => { if (split) await splitMade(run.modelId, run.ask.name).catch((e: unknown) => toast(e instanceof Fault ? e.message : 'The parts could not be proposed.', 'warning', 8000)); else if (!(await showMade(run.modelId!))) toast('This model is no longer on this computer.', 'warning'); };
   return (
     <>
       <div className="gen-body gen-run" data-testid="generate-run" data-state={run.state}>
@@ -254,14 +266,17 @@ function RunView({ run }: { run: Run }) {
           {cost && on && <dl className="gen-facts"><div><dt>So far</dt><dd data-testid="generate-spent">{dollars(paid(run) + (run.spentUsd ?? 0))} of at most {dollars(run.ask.limitUsd)}</dd></div></dl>}
           {run.result && <section data-testid="generate-result"><h3>The model</h3>
             <dl className="gen-facts">
-              <div><dt>Height</dt><dd>{L.len(run.result.tallMm)}{run.ask.upTo < 1 && `, ${L.len(run.ask.heightMm)} to your line`}</dd></div>
+              <div><dt>Height</dt><dd>{L.len(run.result.tallMm)}{run.ask.upTo < 1 && `, ${L.len(run.ask.sizeMm)} to your line`}</dd></div>
+              <div><dt>Width and depth</dt><dd>{L.len(run.result.size[0])}, {L.len(run.result.size[1])}</dd></div>
+              {run.parts !== null && <div><dt>Parts proposed</dt><dd data-testid="generate-parts">{run.parts || 'none'}</dd></div>}
               <div><dt>Surface</dt><dd>{run.result.closed ? 'Closed' : 'Not closed: it has to be repaired before it can be split'}</dd></div>
             </dl>
+            {run.result.capped && <p className="gen-note">With the {run.ask.measure} you asked for it would be too tall for the app, so it is smaller.</p>}
             {!!run.result.done.length && <ul className="gen-list">{run.result.done.map((l) => <li key={l}>{l}</li>)}</ul>}
             {run.result.left && <p className="gen-note">{run.result.left}</p>}
           </section>}
           {!!run.ask.wishes.length && <section><h3>Your wishes</h3>
-            <ul className="gen-list gen-checks" data-testid="generate-wish-list">{run.ask.wishes.map((w, i) => <li key={i} className={run.wishes[i] ? 'yes' : ''}>{run.wishes[i] ? <Check aria-hidden /> : <Circle aria-hidden />}<span>{w}</span><small>{run.wishes[i] ? 'In the pictures' : run.wishes[i] === false ? 'Not done' : 'For you'}</small></li>)}</ul>
+            <ul className="gen-list gen-checks" data-testid="generate-wish-list">{run.ask.wishes.map((w, i) => { const [yes, words] = wishState(run, i); return <li key={i} className={yes ? 'yes' : ''}>{yes ? <Check aria-hidden /> : <Circle aria-hidden />}<span>{w}</span><small>{words}</small></li>; })}</ul>
           </section>}
           {!!run.unsure.length && <section><h3>Not sure about</h3><ul className="gen-list">{run.unsure.map((u) => <li key={u}>{u}</li>)}</ul></section>}
           {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
@@ -278,10 +293,10 @@ function RunView({ run }: { run: Run }) {
         <span className="hint" role="status">{stopping ? 'Stopping, and removing what costs money…' : on ? 'You can close this page and work on. Keep the app open.' : ''}</span>
         {on && <button type="button" className="btn" disabled={stopping} onClick={() => { setEnding(true); stopRun(run.id); }} data-testid="generate-stop"><Square aria-hidden /> Stop</button>}
         {!on && run.computerOn && <button type="button" className="btn" disabled={ending} onClick={() => { setEnding(true); void endComputerOf(run.id).finally(() => setEnding(false)); }} data-testid="generate-end-computer">{ending ? 'Removing…' : 'Remove the computer'}</button>}
-        {wishesFailed && <button type="button" className="btn" onClick={() => void goOn(run.id, { without: 'wishes' })} data-testid="generate-without">Go on without the wishes</button>}
-        {(run.state === 'stopped' || run.state === 'failed') && <button type="button" className="btn btn-primary btn-main" disabled={ending} onClick={() => void goOn(run.id, run.atLimit ? { limitUsd: Math.max(limit, least) } : {})} data-testid="generate-go-on"><RotateCcw aria-hidden /> Take it up again</button>}
+        {without && <button type="button" className="btn" onClick={() => void goOn(run.id, { without })} data-testid="generate-without">{WITHOUT[without]}</button>}
+        {(run.state === 'stopped' || run.state === 'failed') && <button type="button" className={onlyAfter ? 'btn' : 'btn btn-primary btn-main'} disabled={ending} onClick={() => void goOn(run.id, run.atLimit ? { limitUsd: Math.max(limit, least) } : {})} data-testid="generate-go-on"><RotateCcw aria-hidden /> Take it up again</button>}
         {run.state === 'ready' && <button type="button" className="btn btn-primary btn-main" onClick={() => void goOn(run.id)} data-testid="generate-open-model"><Box aria-hidden /> Open it</button>}
-        {run.state === 'done' && run.modelId && <>
+        {opened && run.state !== 'ready' && <>
           <button type="button" className="btn" onClick={() => void show(true)} data-testid="generate-split"><WandSparkles aria-hidden /> Split it for me</button>
           <button type="button" className="btn btn-primary btn-main" onClick={() => void show(false)} data-testid="generate-show"><Box aria-hidden /> Show it</button>
         </>}

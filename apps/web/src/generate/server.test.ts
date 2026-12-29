@@ -116,6 +116,20 @@ it('has the pictures changed by the wishes and looked at, and uses only those th
   expect(await drawn(other.drawing)).toMatchObject({ state: 'done', pictures: {}, wishes: [false, false] });
 });
 
+it('has the finished model looked at beside the pictures, and draws nothing for it', async () => {
+  const seen = { data: png, type: 'image/jpeg' }, wishes = ['white shoes', 'no hat'];
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [true, false], unsure: ['One hand is missing'] });
+  const { drawing } = await ask('look', { pictures: { front }, model: { front: seen, back: seen }, wishes });
+  const answer = await drawn(drawing);
+  expect(answer).toMatchObject({ state: 'done', wishes: [true, false], unsure: ['One hand is missing'] });
+  expect(answer).not.toHaveProperty('pictures');
+  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ mode: 'read-only', pictures: ['front.png', 'model-front.jpg', 'model-back.jpg'] }]);
+  // No answer in the form that was asked for is said, and never counts as done.
+  process.env.CHARM_FAKE_CHECK = 'looks good';
+  expect(await drawn((await ask('look', { pictures: { front }, model: { front: seen }, wishes })).drawing)).toMatchObject({ state: 'failed' });
+  expect((await ask('look', { pictures: { front }, model: {}, wishes })).code).toBe(400);
+});
+
 it('says when the allowance is used up, and can be stopped', async () => {
   process.env.CHARM_FAKE_CHECK = 'limit';
   expect(await drawn((await ask('wishes', { pictures: { front }, wishes: ['no hat'] })).drawing)).toMatchObject({ state: 'failed', error: 'The ChatGPT allowance is used up for now.' });

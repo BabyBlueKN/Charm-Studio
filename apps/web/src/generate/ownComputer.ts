@@ -3,6 +3,7 @@ import { generateDefaults } from '@charm-studio/defaults/generate';
 import { askHelper, asText, fetchFromHelper, helperThere, NO_HELPER } from './helper';
 import { dollars, lasted, secondsLeft } from './money';
 import { Fault, LimitReached, StillThere, type Service, type Work } from './types';
+import { wholeHeight } from './size';
 import { SIDES } from './wishes';
 
 interface Facts { gpu: string | null; pricePerHour: number | null; startedAt: string; spentUsd: number | null }
@@ -35,7 +36,7 @@ export const ownComputer: Service = {
   sendsTo: ['RunPod'],
   cost: { usd: usual.usd, minutes: usual.minutes, how: `Measured on ${usual.measured} with an ${usual.gpu} at ${dollars(usual.pricePerHour)} an hour. Most of the time goes into getting the computer ready.` },
   terms: 'The models are TripoSG (MIT) and Hunyuan3D-2 (Tencent community licence). The second is not licensed in the European Union, the United Kingdom and South Korea: do not use it there.',
-  steps: ['wishes', 'computer', 'model', 'end', 'form'],
+  steps: ['wishes', 'computer', 'model', 'end', 'form', 'split', 'check'],
   why: async () => ((await helperThere()) ? null : NO_HELPER),
 
   async computer(work) {
@@ -63,7 +64,7 @@ export const ownComputer: Service = {
       const pictures: Record<string, { data: string; type: string }> = {};
       for (const s of SIDES) { const p = await work.picture(s); if (p) pictures[s] = { data: asText(p.data), type: p.type }; }
       work.say('Sending the pictures');
-      ({ job } = await askHelper<{ job: string }>('start', { pictures, heightMm: work.run.ask.heightMm / work.run.ask.upTo }, work.signal));
+      ({ job } = await askHelper<{ job: string }>('start', { pictures, heightMm: wholeHeight(work.run.ask) ?? work.run.ask.sizeMm }, work.signal));
       await work.know({ held: { job } });
     }
     let silent = work.now();
