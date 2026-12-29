@@ -1093,7 +1093,7 @@ function prism(engine: Engine, peg: Peg, wider: number, longer: number, mouth: n
 const ROUND_SIDES = 32;
 /** Where the flat of a D lies from its middle, and the flat a round peg lies on to print, times its radius. */
 const D_FLAT = 0.5, ROUND_FLAT = 0.7;
-/** The corners beside the flat of a half round one, and how far its ends are slanted, times its width. */
+/** The corners beside the flat of a half round one, and how far the ends of a loose one are slanted, times its width. */
 const HALF_EDGE = 0.15, HALF_TIP = 0.1;
 
 /**
@@ -1111,7 +1111,7 @@ function outline(shape: PegShape, widthMm: number, off: number, bare: boolean): 
     const round = clipBelow(Array.from({ length: n }, (_, i): [number, number] => [far * Math.cos((i + 0.5) * step), low + far * Math.sin((i + 0.5) * step)]), low - off);
     // The two corners, each turned down to where it can be cut level.
     const cut = [1, -1].reduce((list, s) => clipBelow(list.map(([u, v]): [number, number] => [v + s * u, v - s * u]), -corner).map(([p, q]): [number, number] => [(s * (p - q)) / 2, (p + q) / 2]), round);
-    return cut.length ? cut : [[0, low]];
+    return cut.length ? cut : [[0, 0]];
   }
   // A flat side facing straight down: its middle at 270 degrees.
   const from = (1.5 * Math.PI) % step, far = r / Math.cos(step / 2);
@@ -1139,6 +1139,21 @@ function shapeBox(shape: PegShape, widthMm: number): { across: number; low: numb
   const o = outline(shape, widthMm, 0, true);
   return { across: Math.max(...o.map((p) => p[0])) - Math.min(...o.map((p) => p[0])), low: Math.min(...o.map((p) => p[1])), top: Math.max(...o.map((p) => p[1])) };
 }
+/** A body along `way` with this section around it (counterclockwise, looking against `way`), both ends cut at 45 degrees along every side, from `from` off its middle on. */
+function slanted(body: Manifold, section: Vec3[], at: Vec3, way: Vec3, from: number): Manifold {
+  let out = body;
+  section.forEach((p, i) => {
+    const q = section[(i + 1) % section.length]!, off = cross(along(q, p, -1), way), size = Math.hypot(...off);
+    if (size < 1e-6) return;
+    for (const end of [1, -1]) {
+      // Room is left on the inside: away from the side, and back from the end.
+      const inward: Vec3 = [-off[0] / size - end * way[0], -off[1] / size - end * way[1], -off[2] / size - end * way[2]], next = out.trimByPlane(inward, (dot(inward, along(p, way, end * from))) / Math.SQRT2);
+      out.delete();
+      out = next;
+    }
+  });
+  return out;
+}
 /**
  * As `prism`, for a peg that is not square. Its slanted ends lean at 45 degrees on every side, to a point. A D, and a bare round peg with
  * the flat it lies on, are a round one cut flat along its length: so the slant stays 45 degrees next to the flat too.
@@ -1146,12 +1161,16 @@ function shapeBox(shape: PegShape, widthMm: number): { across: number; low: numb
 function shaped(engine: Engine, { at, way, side, widthMm, lengthMm, roofMm, shape = 'square', apartMm = 0 }: Peg, wider: number, longer: number, mouth: number, wall: number): Manifold {
   const third = cross(way, side), h = lengthMm / 2 + longer, bare = !wider && !longer, half = shape === 'half', flat = shape === 'd' ? D_FLAT : shape === 'round' && bare ? ROUND_FLAT : null;
   // The same slant for the peg and its holes, so they stay apart by the same gap there too: never past the middle of the bare peg.
-  const tip = Math.max(0, Math.min(roofMm ?? (bare ? 0.1 * widthMm : 0), half ? HALF_TIP * widthMm : widthMm / 2 - 0.02));
+  // A half round one, slanted on all its sides, comes to its point after a quarter of its width.
+  const most = half ? widthMm / 4 : widthMm / 2, tip = Math.max(0, Math.min(roofMm ?? (bare ? 0.1 * widthMm : 0), most - 0.02));
   const ring = (off: number, z: number, cut = true): Vec3[] => outline(cut || half ? shape : shape === 'hex' ? 'hex' : 'round', widthMm, off, cut && bare).map(([u, v]) => along(along(along(at, way, z), side, u), third, v));
   const hull = (points: Vec3[]): Manifold => engine.Manifold.hull(points);
   // Where the peg comes to a point, its holes do too: the same slant goes on a little further, so their roof has no flat top.
-  const end = wider > 0 && tip >= widthMm / 2 - 0.021 ? widthMm / 2 + wider - 0.01 : tip, far = h - tip + end;
-  const whole = hull(tip ? [...ring(wider - end, -far, false), ...ring(wider, tip - h, false), ...ring(wider, h - tip, false), ...ring(wider - end, far, false)] : [...ring(wider, -h, false), ...ring(wider, h, false)]);
+  const end = wider > 0 && tip >= most - 0.021 ? most + wider - 0.01 : tip;
+  const far = h - tip + end, long = half && tip > HALF_TIP * widthMm + 1e-6;
+  // The corners of a half round one move in faster than its sides do: a long slant is cut side by side, each at 45 degrees.
+  const whole = long ? slanted(hull([...ring(wider, -far), ...ring(wider, far)]), ring(wider, 0), at, way, h - tip)
+    : hull(tip ? [...ring(wider - end, -far, false), ...ring(wider, tip - h, false), ...ring(wider, h - tip, false), ...ring(wider - end, far, false)] : [...ring(wider, -h, false), ...ring(wider, h, false)]);
   let body = whole;
   if (flat !== null) {
     body = whole.trimByPlane(third, dot(at, third) - (flat * widthMm) / 2 - wider);
