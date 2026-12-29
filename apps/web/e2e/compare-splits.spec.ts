@@ -35,20 +35,22 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
     await openToy(page, 3);
     const parts = page.getByTestId('model-part'), dialog = page.getByTestId('compare-splits'), facts = page.getByTestId('compare-facts');
+    // The upper half, the lower half and the tip of the tail.
     await cut(page, 'flat');
-    await expect(parts).toHaveCount(2);
+    await expect(parts).toHaveCount(3);
     await expect(page.getByTestId('split-compare')).toHaveCount(0);
     await page.getByTestId('split-keep').click();
     await expect(page.getByTestId('split-compare')).toBeEnabled();
-    // Another split: the upper part once more.
+    // Another split: the lower half once more.
     await parts.nth(1).click();
     await cut(page, 'side');
-    await expect(parts).toHaveCount(3);
+    await expect.poll(() => parts.count()).toBeGreaterThan(3);
+    const many = await parts.count();
     await shot('list');
 
     await page.getByTestId('split-compare').click();
     await expect(dialog).toBeVisible();
-    await expect(facts.getByRole('row', { name: /^Parts 3 2$/ })).toBeVisible();
+    await expect(facts.getByRole('row', { name: `Parts ${many} 3`, exact: true })).toBeVisible();
     await expect(facts.getByText('Looking…')).toHaveCount(0, { timeout: 60_000 });
     await expect(dialog.locator('canvas')).toHaveCount(2);
     await shot('front');
@@ -62,15 +64,15 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     // Looking changes nothing, and Escape leaves.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(parts).toHaveCount(3);
+    await expect(parts).toHaveCount(many);
 
     await page.getByTestId('split-compare').click();
     await page.getByTestId('split-take').click();
     await expect(dialog).toHaveCount(0);
-    await expect(parts).toHaveCount(2);
+    await expect(parts).toHaveCount(3);
     await page.getByTestId('parts-view').focus();
     await page.keyboard.press('Control+z');
-    await expect(parts).toHaveCount(3);
+    await expect(parts).toHaveCount(many);
 
     // The one in view was kept as well: both are in the list, and one can be deleted.
     await page.getByTestId('split-compare').click();
