@@ -29,6 +29,7 @@ export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string
 export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'flake' | 'flat' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
   const part = name(f.part), other = f.other === undefined ? 'another part' : name(f.other);
   if (f.kind === 'ragged') return { tag: 'Ragged seam', tone: 'warn', title: part, what: 'The cut edge zigzags here.', fix: f.flat ? 'Undo the cut and move the plane a little, or draw a line along the edge.' : 'Undo the cut and draw a smoother line here.' };
+  if (f.kind === 'long-seam') return { tag: 'Seam not checked closely', tone: 'warn', title: part, what: 'This seam is too long to check closely. Ragged spots may have been missed.', fix: 'Turn the model and look along this edge before you print.' };
   if (f.kind === 'leftover') return { tag: 'Piece left behind', tone: 'warn', title: part, what: 'A tiny piece of another color may break off here.', fix: 'Undo the cut and move the line around this piece.' };
   if (f.kind === 'thin' && f.flake) {
     // Something to look at, not a fault: the part fits and prints without it.
@@ -69,7 +70,7 @@ export function checkSummary(faults: readonly Pick<PartsFault, 'kind' | 'flake'>
 /** Keep the worker's place ids. Start each row at the deepest clash, widest roof or thinnest wall. */
 export function groupedFaults(faults: readonly Pick<PartsFault, 'kind' | 'part' | 'flake' | 'mm'>[]): number[][] {
   const groups = new Map<string, number[]>();
-  const order = ['stuck', 'overlap', 'inside-first', 'pocket-wall', 'pocket-roof', 'thin', 'leftover', 'ragged', 'flake'];
+  const order = ['stuck', 'overlap', 'inside-first', 'pocket-wall', 'pocket-roof', 'thin', 'leftover', 'ragged', 'long-seam', 'flake'];
   const rank = (i: number) => order.indexOf(faults[i]!.flake ? 'flake' : faults[i]!.kind);
   const severity = (i: number) => {
     const f = faults[i]!;

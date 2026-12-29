@@ -52,7 +52,8 @@ export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** Its col
 export interface CheckedJoint { parts: readonly [number, number]; pegs: readonly Pick<Peg, 'way' | 'lengthMm' | 'apartMm'>[] }
 
 export interface PartsFinding {
-  kind: 'thin' | 'overlap' | 'stuck' | 'ragged' | 'leftover';
+  /** `long-seam`: too long to be looked at closely for ragged spots. */
+  kind: 'thin' | 'overlap' | 'stuck' | 'ragged' | 'leftover' | 'long-seam';
   part: number;
   /** The part that the place is on: with stuck also the one that is in the way. */
   on: number;
@@ -68,7 +69,7 @@ export interface PartsFinding {
   flat?: true;
   /** Stuck: the way in that was planned, or the best one there is. */
   way?: Vec3;
-  /** Thin: how thick it is there. Overlap: how deep. Stuck: how far something stands in the way. Mm. */
+  /** Thin: how thick it is there. Overlap: how deep. Stuck: how far something stands in the way. Long seam: how long. Mm. */
   mm: number;
   areaMm2: number;
   /** The place, as triangles in the coordinates of the parts, and its middle. */

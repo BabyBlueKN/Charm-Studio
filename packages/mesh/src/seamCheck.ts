@@ -8,7 +8,7 @@ import { after, at, corners, type Corners, cross, dot, length, middle, normal, p
 export interface SeamSizes {
   /** Steps of work between two pauses. */
   batch: number;
-  /** At most so many points along one seam: a longer one gets them further apart. */
+  /** At most so many points along one seam: a longer one gets them further apart, and is named as one that was not looked at closely. */
   sampleLimit: number;
   figureMm: number;
   windowMm: number;
@@ -17,6 +17,14 @@ export interface SeamSizes {
   stretchMm: number;
   oppositeCos: number;
   repeatTolerance: number;
+  /** A tooth turns by at least this, deg, within `turnMm` to either side of its tip. */
+  turnDeg: number;
+  turnMm: number;
+  /** So many sharp tips on each side of the seam make it ragged: a lock or a scallop is sharp on one side only, or on none. */
+  sharpTips: number;
+  /** A piece of another color left by the cut is looked for from this size, mm²... */
+  leftoverLeastMm2: number;
+  /** ...up to this one. */
   leftoverMm2: number;
   nearbyMm: number;
   /** The edge of a flat cut lies in one plane but for this, mm. */
@@ -73,11 +81,12 @@ function* inOnePlane(line: Vec3[], beside: Vec3[], { batch, flatMm }: SeamSizes)
   return false;
 }
 
-interface Peak { i: number; offset: Vec3; mm: number }
+interface Peak { i: number; offset: Vec3; mm: number; sharp: boolean }
 
 /** Equal distances along the loop give a moving average independent of triangle density.
  * Only successive excursions in opposite directions count. A corner turns just once.
- * Compare alternate peaks too, since the tips and troughs of scallops can differ. */
+ * Compare alternate peaks too, since the tips and troughs of scallops can differ.
+ * The tips on both sides have to turn sharply: locks of hair and lace go in and out as well, but smoothly. */
 function* ragged(mesh: TriMesh, loop: number[], sizes: SeamSizes, factor: number) {
   const point = (i: number) => at(mesh.positions, mesh.indices[loop[i % loop.length]!]!);
   const lengths = new Float64Array(loop.length);
@@ -91,6 +100,28 @@ function* ragged(mesh: TriMesh, loop: number[], sizes: SeamSizes, factor: number
   // Keep the physical averaging window even if a winding loop needs coarser spacing.
   const n = Math.min(sizes.sampleLimit, Math.ceil(perimeter / (sizes.stepMm * factor))), step = perimeter / n;
   const radius = Math.floor(sizes.windowMm * factor / (2 * step));
+  /** The skin along these edges, in a narrow strip: a side triangle may span the whole part. */
+  function* strip(begin: number, end: number, from: Vec3, to: Vec3) {
+    const faces: Corners[] = [], line: Vec3[] = [], beside: Vec3[] = [];
+    for (let j = begin; ; j = (j + 1) % loop.length) {
+      if (j && j % sizes.batch === 0) yield;
+      const e = loop[j]!, tip = at(mesh.positions, mesh.indices[after(after(e))]!);
+      const a = j === begin ? from : point(j);
+      const b = j === end ? to : point(j + 1);
+      const fraction = Math.min(1, sizes.deviationMm * factor / Math.max(length(sub(tip, a)), length(sub(tip, b))));
+      const c = plus(b, sub(tip, b), fraction), d = plus(a, sub(tip, a), fraction);
+      line.push(a, b);
+      beside.push(tip);
+      faces.push([a, b, c]);
+      if (fraction < 1) faces.push([a, c, d]);
+      if (j === end) return { faces, line, beside };
+    }
+  }
+  if (perimeter > sizes.sampleLimit * sizes.stepMm * factor) {
+    // Its start is enough to show which seam it is.
+    const end = Math.min(loop.length, sizes.batch) - 1;
+    yield { kind: 'long-seam' as const, mm: perimeter, strip: (yield* strip(0, end, point(0), point(end + 1))).faces, centre: point(0), flat: false };
+  }
   if (!radius) return;
   const samples = new Float64Array(3 * n), edges = new Uint32Array(n);
   for (let i = 0, j = 0, from = 0; i < n; i++) {
@@ -114,12 +145,21 @@ function* ragged(mesh: TriMesh, loop: number[], sizes: SeamSizes, factor: number
     size[i] = length(offset);
     sum = plus(sub(sum, sample(i - radius)), sample(i + radius + 1));
   }
+  const reach = Math.max(1, Math.round(sizes.turnMm * factor / step)), least = Math.cos(sizes.turnDeg * Math.PI / 180);
+  /** The tip itself may lie a little beside the point that is furthest from the average. */
+  const sharp = (i: number) => {
+    for (let j = i - reach; j <= i + reach; j++) {
+      const a = sub(sample(j), sample(j - reach)), b = sub(sample(j + reach), sample(j));
+      if (dot(a, b) <= least * length(a) * length(b)) return true;
+    }
+    return false;
+  };
   const peaks: Peak[] = [];
   for (let i = 0; i < n; i++) {
     if (i && i % sizes.batch === 0) yield;
     const mm = size[i]!;
     if (mm > sizes.deviationMm * factor && mm > size[(i + n - 1) % n]! && mm >= size[(i + 1) % n]!) {
-      peaks.push({ i, offset: at(offsets, i), mm });
+      peaks.push({ i, offset: at(offsets, i), mm, sharp: sharp(i) });
     }
   }
   if (peaks.length < 4) return;
@@ -149,27 +189,14 @@ function* ragged(mesh: TriMesh, loop: number[], sizes: SeamSizes, factor: number
         regular = similar(peak(j).mm, peak(j - 2).mm)
           && (j === i - trim || (similar(gap(j), gap(j - 2)) && similar(chord(j), chord(j + 1))));
       }
-      if (!regular) {
+      // Successive tips lie on opposite sides.
+      const tips = [0, 0];
+      for (let j = first; j <= i; j++) if (peak(j).sharp) tips[(j - first) % 2]!++;
+      if (!regular && Math.min(...tips) >= sizes.sharpTips) {
         let worst = peak(first);
         for (let j = first + 1; j <= i; j++) if (peak(j).mm > worst.mm) worst = peak(j);
-        const strip: Corners[] = [];
-        const begin = edges[peak(first).i]!, end = edges[peak(i).i]!;
-        const line: Vec3[] = [], beside: Vec3[] = [];
-        for (let j = begin; ; j = (j + 1) % loop.length) {
-          if (j && j % sizes.batch === 0) yield;
-          // Limit the highlight to the edge even if a side triangle spans the whole part.
-          const e = loop[j]!, tip = at(mesh.positions, mesh.indices[after(after(e))]!);
-          const a = j === begin ? sample(peak(first).i) : point(j);
-          const b = j === end ? sample(peak(i).i) : point(j + 1);
-          const fraction = Math.min(1, sizes.deviationMm * factor / Math.max(length(sub(tip, a)), length(sub(tip, b))));
-          const c = plus(b, sub(tip, b), fraction), d = plus(a, sub(tip, a), fraction);
-          line.push(a, b);
-          beside.push(tip);
-          strip.push([a, b, c]);
-          if (fraction < 1) strip.push([a, c, d]);
-          if (j === end) break;
-        }
-        yield { mm: worst.mm, strip, centre: sample(worst.i), flat: yield* inOnePlane(line, beside, sizes) };
+        const { faces, line, beside } = yield* strip(edges[peak(first).i]!, edges[peak(i).i]!, sample(peak(first).i), sample(peak(i).i));
+        yield { kind: 'ragged' as const, mm: worst.mm, strip: faces, centre: sample(worst.i), flat: yield* inOnePlane(line, beside, sizes) };
       }
     }
     first = i + 1;
@@ -222,7 +249,7 @@ function* leftovers(mesh: TriMesh, source: Int32Array, color: (t: number) => num
         }
       }
     }
-    if (!area || area > sizes.leftoverMm2 || neck >= nozzle) continue;
+    if (area < sizes.leftoverLeastMm2 || area > sizes.leftoverMm2 || neck >= nozzle) continue;
     if (!neck) {
       // No shared edge. Require nearby skin of another color on this same part.
       tree ??= new TriTree(p, x);
@@ -280,7 +307,7 @@ export function* checkSeams(mesh: TriMesh, palette: Uint8Array | undefined, size
     if (!loop) { yield; continue; }
     for (const hit of ragged(mesh, loop, sizes, span / sizes.figureMm)) {
       if (!hit) { yield; continue; }
-      yield { kind: 'ragged' as const, mm: hit.mm, ...(hit.flat && { flat: true as const }), ...yield* place(sizes.batch, hit.strip, hit.centre) };
+      yield { kind: hit.kind, mm: hit.mm, ...(hit.flat && { flat: true as const }), ...yield* place(sizes.batch, hit.strip, hit.centre) };
     }
   }
   if (!printed && !palette) return;

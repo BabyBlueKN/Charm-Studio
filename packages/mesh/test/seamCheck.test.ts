@@ -93,6 +93,53 @@ describe('cut edges', () => {
     }
     expect(find(rough, 500)).toEqual([]);
   });
+  it('names a seam that is too long to look at closely, or at all', () => {
+    // 100 points are 0.75 mm apart here; 10 are further apart than the window is wide.
+    for (const sampleLimit of [100, 10]) {
+      const found = checkSeams(prism(round(240)), undefined, { ...sizes, sampleLimit }, 100, 0.4);
+      expect(found.map(f => f.kind)).toEqual(['long-seam']);
+      expect(found[0]!.mm).toBeCloseTo(24 * Math.PI, 1);
+      expect(found[0]!.face.indices.length).toBeGreaterThan(0);
+    }
+    expect(checkSeams(prism(round(240)), undefined, { ...sizes, sampleLimit: 1000 }, 100, 0.4)).toEqual([]);
+  });
+});
+
+/** Waves of uneven length and depth, one after the other round a circle of 60 mm. The same ones in every run. */
+function waves(shape: (u: number) => number, long: Point, deep: Point, seed: number): Point[] {
+  let state = seed + 1;
+  const pick = ([a, b]: Point) => a + (b - a) * (state = state * 48271 % 2147483647) / 2147483647;
+  const about = 60 * Math.PI, lengths: number[] = [];
+  let sum = 0;
+  while (sum < about) { lengths.push(pick(long)); sum += lengths.at(-1)!; }
+  // Finely and coarsely divided models.
+  const step = [0.05, 0.1, 0.2, 0.3][seed % 4]!;
+  let turn = 0;
+  return lengths.flatMap(l => {
+    const width = 2 * Math.PI * l / sum, d = pick(deep), n = 10 * Math.max(1, Math.round(l / step / 10)), from = turn;
+    turn += width;
+    return Array.from({ length: n }, (_, i): Point => {
+      const a = from + width * i / n, r = 30 + d * shape(i / n);
+      return [r * Math.cos(a), r * Math.sin(a)];
+    });
+  });
+}
+const lock = (u: number) => (1 - Math.cos(2 * Math.PI * u)) / 2, arch = (u: number) => Math.sqrt(1 - (2 * u - 1) ** 2);
+const pointed = (u: number) => (1 - Math.abs(2 * u - 1)) ** 1.6, tooth = (u: number) => 1 - Math.abs(2 * u - 1), saw = (u: number) => u < 0.8 ? u / 0.8 : 5 * (1 - u);
+const marked = (shape: (u: number) => number, long: Point, deep: Point) =>
+  Array.from({ length: 25 }, (_, seed) => find(waves(shape, long, deep, seed)).length > 0).filter(Boolean).length;
+
+describe('waves that belong to the figure', () => {
+  it.each<[string, (u: number) => number, Point, Point]>([
+    ['long round locks', lock, [6, 18], [0.5, 1.5]], ['long deep round locks', lock, [6, 18], [1.5, 4]],
+    ['long pointed locks', pointed, [6, 18], [0.5, 1.5]], ['long deep pointed locks', pointed, [6, 18], [1.5, 4]],
+    ['scallops that differ a little', arch, [4.75, 5.25], [1.4, 1.6]],
+    ['round locks', lock, [4, 7], [0.5, 1.5]], ['fine round locks', lock, [3, 4.5], [0.5, 1.5]], ['pointed locks', pointed, [4, 7], [0.5, 1.5]],
+    ['a lace hem', arch, [3, 4.5], [0.5, 1.5]],
+  ])('leaves %s alone', (_, shape, long, deep) => { expect(marked(shape, long, deep)).toBe(0); });
+  it.each<[string, (u: number) => number, Point, Point]>([
+    ['fine teeth', tooth, [0.6, 1.5], [0.6, 1.5]], ['teeth', tooth, [1, 3], [0.8, 2]], ['large teeth', tooth, [2, 4], [1.2, 2.5]], ['a saw', saw, [1, 3], [0.8, 2]],
+  ])('still finds %s', (_, shape, long, deep) => { expect(marked(shape, long, deep)).toBe(25); });
 });
 
 /** Two skin triangles across the short edge of a tetrahedron. */
@@ -117,6 +164,10 @@ describe('skin left beside a cut', () => {
     expect(pieces(mesh, 0.25)).toEqual([]);
     expect(pieces(chip(0.5))).toEqual([]);
     expect(pieces(chip(0.25, 17))).toEqual([]);
+    // Too small to print or to see; a crumb of 1 mm is not.
+    expect(pieces(chip(0.2, 0.2))).toEqual([]);
+    expect(pieces(chip(0.25, 0.7))).toEqual([]);
+    expect(pieces(chip(0.39, 1))).toHaveLength(1);
     expect(pieces(chip(0.25, 16))).toHaveLength(1);
     expect(pieces({ ...mesh, shown: Int32Array.of(1, 1, -1, -1) })).toEqual([]);
     expect(pieces({ ...mesh, source: Int32Array.of(0, 1, 1, 1) })).toEqual([]);

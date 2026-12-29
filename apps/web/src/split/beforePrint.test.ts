@@ -58,6 +58,13 @@ describe('check before printing, in words', () => {
     expect(faultWords(faults[1], name, mm, 0.4)).toMatchObject({ tag: 'Piece left behind', title: 'Head', fix: expect.stringContaining('move the line') });
     expect(checkStage({ what: 'ragged', done: 0, of: 1 })).toContain('cut edges');
   });
+  it('says when a seam was too long to look at closely', () => {
+    const f = { kind: 'long-seam', part: '0.1', mm: 30_000 } as const;
+    expect(faultWords(f, name, mm, 0.4)).toMatchObject({ tag: 'Seam not checked closely', title: 'Head', what: expect.stringContaining('may have been missed') });
+    expect(verdictWords([f], 2).tone).toBe('warn');
+    expect(checkSummary([f])).toBe('1 place needs a look');
+    expect(groupedFaults([f, { kind: 'ragged', part: '0.1', mm: 1 }])).toEqual([[1], [0]]);
+  });
   it('mentions leftover colors only when checked', () => {
     expect(lookedFor(0.4)).not.toContain('another color');
     expect(lookedFor(0.4, false, true)).toContain('another color');

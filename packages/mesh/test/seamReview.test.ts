@@ -81,16 +81,18 @@ it('yields throughout a million triangles with one connected color and a winding
   const mesh = prism(ring, 9);
   expect(mesh.indices.length / 3).toBe(1_000_000);
   const start = performance.now();
-  let last = start, longest = 0, pauses = 0, findings = 0;
+  let last = start, longest = 0, pauses = 0;
+  const findings: (string | number)[] = [];
   for (const hit of checkSeams(mesh, palette, sizes, 100, 0.4)) {
     const now = performance.now();
     longest = Math.max(longest, now - last);
     last = now;
-    if (hit) findings++;
+    if (hit) findings.push(hit.kind, Math.round(hit.mm / 1000));
     else pauses++;
   }
   const end = performance.now();
   console.info('Million triangles, ms', (end - start).toFixed(1), 'longest step, ms', Math.max(longest, end - last).toFixed(1), 'pauses', pauses);
   expect(pauses).toBeGreaterThan(mesh.indices.length * 2 / sizes.batch);
-  expect(findings).toBe(0);
+  // Its waves are even, so it is not ragged. But it is 30 m long, which is more than the check looks at closely.
+  expect(findings).toEqual(['long-seam', 30]);
 });
