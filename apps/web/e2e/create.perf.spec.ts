@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openStudio } from './cookiePages';
 import { WITH_STEPS } from './ribbon';
+import { create } from './places';
 
 /**
  * Owner target (2026-12-15): a text stamp or a library shape shows in the 3D view within 10 s of
@@ -58,8 +59,7 @@ test.describe('text stamps', () => {
   // The 3D Editor offers a text stamp in an empty design only with the cookie cutter steps on.
   test.use({ storageState: WITH_STEPS });
   for (const text of ['Mia', 'Happy Birthday Emma'] as const) test(`text stamp "${text}" (Bút Lụa) shows in 3D within 10 s`, async ({ page }) => {
-    await page.getByTestId('new-menu').click();
-    await page.getByTestId('add-text').click();
+    await create(page, 'add-text');
     const t0 = Date.now();
     await page.getByTestId('text-content').fill(text);
     await expect(page.getByTestId('text-summary')).toContainText(/\d+ ms$/, { timeout: 30_000 });
@@ -94,8 +94,7 @@ test('a library shape and a text stamp added next to an existing jumpsuit set st
   console.log(`CREATE heart beside the jumpsuit: ${r.ms} ms (${r.kinds.length} parts)`);
   expect(r.errors).toEqual([]);
   expect(r.ms).toBeLessThan(LIMIT_MS);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   t0 = Date.now();
   await page.getByTestId('text-content').fill('Happy Birthday Emma');
   await expect(page.getByTestId('text-summary')).toContainText(/\d+ ms$/, { timeout: 30_000 });

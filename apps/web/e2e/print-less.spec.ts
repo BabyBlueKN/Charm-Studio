@@ -43,10 +43,11 @@ test('says that another way up saves changes of color, and lays the parts so wit
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
   // Each link stands on a line of its own, not run together with what is before it.
-  const bottom = async (l: Locator): Promise<number> => { const b = (await l.boundingBox())!; return b.y + b.height; };
+  // Both are measured at the same moment, as the page still moves while the plates are worked out.
+  const between = async (first: Locator, next: Locator): Promise<number> => next.evaluate((n, f) => n.getBoundingClientRect().top - f!.getBoundingClientRect().bottom, await first.elementHandle());
   for (const [first, next] of [[id(page, 'print-flat').locator('..'), id(page, 'print-to-sheet')], [id(page, 'print-fit'), id(page, 'print-let-go')]] as const) {
     await next.scrollIntoViewIfNeeded();
-    expect((await next.boundingBox())!.y).toBeGreaterThanOrEqual(await bottom(first) - 1);
+    expect(await between(first, next)).toBeGreaterThanOrEqual(-1);
   }
   if (process.env['CHARM_SHOTS']) { await id(page, 'print-to-sheet').evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: `${process.env['CHARM_SHOTS']}/less-3.png` }); await id(page, 'print-let-go').evaluate((e) => e.scrollIntoView({ block: 'center' })); await page.screenshot({ path: `${process.env['CHARM_SHOTS']}/less-4.png` }); }
   await id(page, 'print-order-layers').click();

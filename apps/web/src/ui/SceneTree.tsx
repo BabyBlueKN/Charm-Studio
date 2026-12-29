@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Cookie, Eye, EyeOff, FolderOpen, GripVertical, Image, MoreHorizontal, Layers, Scissors, Lock, LockOpen, PenTool, Plus, Shapes, Spline, Stamp, TextCursorInput, Trash2, Type } from 'lucide-react';
 import { commands, isEffectivelyLocked, isPiece, sideOf, type Project, type DesignEntity, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { docStore, toast, useApp } from '../state/app';
-import { resetWorkplane, setSelection, toggleSelection } from '../state/actions';
+import { deleteSelection, resetWorkplane, setSelection, toggleSelection } from '../state/actions';
 import { ArrangePieces } from './ArrangePieces';
+import { ChosenParts } from './ChosenParts';
 import { showMenu } from './ContextMenu';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
@@ -13,6 +14,7 @@ import { openPage } from '../state/pages';
 import { NumberField } from './NumberField';
 import { useOpenProject } from './Welcome';
 import { removePieces, setPiecesHeight, renamePiece, setPiecesHidden, setPiecesLocked, showStamp } from '../state/artwork';
+import { colourOf } from '../state/sameShape';
 import { useSimple } from '../state/uiMode';
 import { PiecePicture, partPicture } from './PartPicture';
 import { PieceRows } from './PieceRows';
@@ -68,6 +70,7 @@ export function SceneTree({ tools }: { /** Buttons at the end of its head. */ to
           <TreeRow key={id} id={id} depth={0} nodes={project.nodes} errors={results} first={id === rows[0]} />
         ))}
       </div>
+      {!simple && <ChosenParts />}
       {!simple && <ArrangePieces />}
       {!simple && idle && rows.length > 0 && <p className="hint parts-hint">Click a part to change it.</p>}
       {!simple && project.settings.workplane && <button type="button" className="btn" onClick={resetWorkplane}>Build on the plate again</button>}
@@ -108,7 +111,7 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
   // of its pieces is selected (in the 2D view, the panel or here).
   const [piecesOpen, setPiecesOpen] = useState(false);
   const piecesSelected = useWorkspace((s) => s.pieceSel.stampId === id && s.pieceSel.ids.length > 0);
-  const simple = useSimple();
+  const simple = useSimple(), locked = useApp((s) => isEffectivelyLocked(s.project, id));
   // What is chosen in the 3D view or elsewhere is always in sight here.
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => { if (tabStop && selected) row.current?.scrollIntoView({ block: 'nearest' }); }, [tabStop, selected]);
@@ -229,6 +232,10 @@ function TreeRow({ id, depth, nodes, errors, first = false }: { id: NodeId; dept
         >
           {n.visible ? <Eye size={13} /> : <EyeOff size={13} />}
         </button>
+        <button type="button" className="icon-btn tiny" title="Delete. Undo brings it back" aria-label={`Delete ${n.name}`} disabled={locked} data-testid={selected ? 'row-delete' : undefined}
+          onClick={(e) => { e.stopPropagation(); setSelection([id]); deleteSelection(); }}>
+          <Trash2 size={13} />
+        </button>
         </>}
       </div>
       {n.kind === 'group' && !whole && open && n.childIds.map((c) => <TreeRow key={c} id={c} depth={depth + 1} nodes={nodes} errors={errors} />)}
@@ -242,7 +249,7 @@ function NodePicture({ n, nodes, simple }: { n: SceneNode; nodes: Record<NodeId,
   const picture = simple ? partPicture(n, nodes, 22) : null;
   if (picture) return <span className="tree-icon picture" title={plainKind(n)}>{picture}</span>;
   return (
-      <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : n.color }}>
+      <span className="tree-icon" style={{ color: n.role === 'hole' ? '#8a94a6' : colourOf(n, docStore.project) }}>
         {n.kind === 'mesh' || n.kind === 'profile' ? <Shapes size={16} /> : n.kind === 'stamp' ? <Stamp size={16} /> : n.kind === 'cutter' ? <Cookie size={16} /> : n.kind === 'handle' ? <GripVertical size={16} /> : n.kind === 'text' ? <Type size={16} /> : n.kind === 'sketch' ? <PenTool size={16} /> : n.kind === 'loft' ? <Layers size={16} /> : n.kind === 'sweep' ? <Spline size={16} /> : n.kind === 'lockPart' ? <Lock size={16} /> : n.kind === 'group' ? <Scissors size={16} /> : n.kind === 'imported' ? <Shapes size={16} /> : n.kind === 'mechanical' ? <MechIcon kind={mechKind(n.part)} size={16} /> : <PrimitiveIcon kind={n.primitive} size={16} />}
       </span>
   );
