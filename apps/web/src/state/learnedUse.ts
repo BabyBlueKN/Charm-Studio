@@ -8,8 +8,8 @@ import { create } from 'zustand';
 import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, learnedAgain, photoKey, takeBackChange } from './learning';
 
 type New = Omit<Decision, 'when' | 'app'>;
-/** Words of the catalogue as a code: 'PLA Basic' is 'pla-basic'. */
-export const wordCode = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+/** Words of the catalogue as a code: 'PLA Basic' is 'pla-basic'. A plus is spelled out, as PLA Tough and PLA Tough+ are two filaments. */
+export const wordCode = (text: string): string => text.toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 
 // ---------------------------------------------------------------- for the Print tab and the estimates
 

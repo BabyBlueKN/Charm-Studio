@@ -107,6 +107,8 @@ A part with a joined foot, or a low one with a brim, no longer counts for the li
 
 The first real answers are two parts of the owner's on an X2D with tree support of the slicer (2026-12-29): a long one on a thin tip shifted near the top, and a bent one on two tips came loose at the smaller one. The tests hold both as made-up shapes, as their real sizes were not measured. They are not put in for the owner: that is one press each once those prints are asked about.
 
+In a code word a plus is spelled out (`bambu-pla-tough-plus`). Until 2026-12-29 it was left out, so PLA Tough and PLA Tough+, and PLA Silk and PLA Silk+, were one filament. An answer kept before that about one with a plus now counts for the one without; nothing can tell them apart afterwards.
+
 All numbers here (two prints, two thirds, 0.05 mm, 0.9, 0.7, a fifth, 5 times) are careful guesses. They were tried on made-up histories only. That lying lower helps is a guess too: neither part was printed again yet.
 
 ## Open

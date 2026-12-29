@@ -107,7 +107,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
 
 for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask for stands beside the connector, ${theme}`, async ({ page }) => {
   await page.goto('/');
-  await learned(page, [1, 2, 3, 4].map((n) => said(n, 'connector-fit', 'too-tight', { material: 'bambu-pla-tough', nozzle: 0.4, connector: 'pin', gapMm: 0.15, lying: n % 2 ? 'yes' : 'no' }, 'fits')));
+  await learned(page, [1, 2, 3, 4].map((n) => said(n, 'connector-fit', 'too-tight', { material: 'bambu-pla-tough-plus', nozzle: 0.4, connector: 'pin', gapMm: 0.15, lying: n % 2 ? 'yes' : 'no' }, 'fits')));
   await page.evaluate((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); localStorage.setItem('charm-studio:computer-layout', 'yes'); }, theme);
   await page.reload();
   await toSplit(page);

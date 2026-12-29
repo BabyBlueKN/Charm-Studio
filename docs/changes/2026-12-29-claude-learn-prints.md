@@ -8,6 +8,7 @@
 - Time and weight on Print: with three models or more whose real figures are known, and only while that comes nearer to them than the plain estimate, Print says by how much this printer is off. "Count that in" corrects the figures shown for that printer, and follows each new print. Files and the figures of the slicer stay as they are.
 - Print says when a part is like one that came off the plate before, with one button for the brim or foot that held since, and when support like this was hard to take off before, with the kind that came off well.
 - A part like one that moved higher up while it printed gets "Lay it lower", with one button where a lower way is known, and no longer a brim, which holds only at the plate.
+- PLA Tough and PLA Tough+, and PLA Silk and PLA Silk+, are told apart in what was learned. Answers kept before this about one with a plus count for the one without.
 - Nothing of this changes a shape, a file or the standard for cookie cutters, stamps, handles and locks.
 - The list of facts of saved files in the browser has a version now. The old list is read as it is; one of a newer app is left alone.
 
