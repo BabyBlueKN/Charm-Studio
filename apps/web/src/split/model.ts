@@ -3866,7 +3866,8 @@ function step(from: 'past' | 'future', anyway = false): void {
   }
   clearTimeout(looking);
   const past = [...s.past], future = [...s.future];
-  const back = from === 'past' ? past.pop()! : future.pop()!, to = back.of ?? back, whole = back.pegs?.here === s.pegs ? back.pegs.there : null, tidy = back.colours?.here === s.tidyColours ? back.colours.there : null;
+  const back = from === 'past' ? past.pop()! : future.pop()!, whole = back.pegs?.here === s.pegs ? back.pegs.there : null, tidy = back.colours?.here === s.tidyColours ? back.colours.there : null;
+  let to = back.of ?? back;
   if (back.locks) {
     (from === 'past' ? future : past).push({ ...s.now, locks: s.locks });
     set({ locks: back.locks, past, future, problem: null });
@@ -3917,7 +3918,11 @@ function step(from: 'past' | 'future', anyway = false): void {
   const other = from === 'past' ? future : past, left = other.at(-1);
   if (s.rest[0]?.withLast && left && !s.staged) other[other.length - 1] = { ...left, rest: s.rest };
   asked++;
-  set({ ...IDLE, ...(whole && { pegs: whole }), ...(tidy && { tidyColours: tidy }), staged: null, stagedSpared: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: back.rest ?? [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key });
+  // Back before the cut of a plan: the plan is there again, with all that was grouped, named and drawn in it, and with what was made smooth for it.
+  const planned = from === 'past' && !anyway ? planBefore(s.now, to) : null, cutThen = from === 'future' && s.plan ? cutsOf.get(to.parts) : undefined;
+  if (cutThen && s.plan!.part === cutThen.plan.part && !cutThen.hand && !cutThen.again) planLeft.set(cutThen, s.plan!);
+  if (planned && planned.now !== to) { past.push(to); to = planned.now; }
+  set({ ...IDLE, ...(whole && { pegs: whole }), ...(tidy && { tidyColours: tidy }), staged: null, stagedSpared: null, ...(s.spared && s.spared.cuts > to.cuts.length && { spared: null }), choosing: s.choosing, now: to, health: to.health ?? openedHealth, past, future, rest: back.rest ?? [], selected: to.parts.some((p) => p.key === s.selected) ? s.selected : to.parts.find((p) => p.key === (from === 'past' ? s.now.cuts.at(-1)?.part : `${to.cuts.at(-1)?.part}.1`))?.key ?? to.parts.find((p) => !s.now.parts.includes(p))?.key ?? to.parts[0]!.key , ...(planned && { selected: planned.plan.part, plan: planned.plan }) });
   keep();
 }
 /** While drawing dots, the steps are those of the dots. */
@@ -4599,6 +4604,8 @@ function boundFast(of: readonly PlanItem[]): string | null {
 function asPiece({ tune: _t, ownGap: _w, locked: _l, group: _g, own: _o, mine: _m, limited: _i, ...item }: PlanItem, name: string, object: string, suggested: PlanItemData['suggested'], plan: PlanState): PlanItem {
   return gapped({ ...asArea(item), id: planId(), name, given: name, connector: 'auto', object, suggested, mine: true, chosen: true, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 }, plan);
 }
+/** What is said of a separate rim that a group switched off. */
+const ringWords = (rings: readonly PlanItem[]): string => (rings.length ? ` ${rings.map((i) => `“${i.name || 'The rim'}”`).join(' and ')} ${rings.length === 1 ? 'is no part of its own any more and stays' : 'are no parts of their own any more and stay'} on, as ${rings.length === 1 ? 'it goes' : 'they go'} round a part of the group.` : '');
 /** The chosen parts become one, with the name and the colour of the largest. With the body among them they are not cut off. */
 export async function groupPlanItems(): Promise<void> {
   const plan = await planFree(), me = session;
@@ -4611,7 +4618,7 @@ export async function groupPlanItems(): Promise<void> {
   const { lit: _, chosen: _c, ...rest } = plan, off = (i: PlanItem): PlanItem => (rings.includes(i) ? { ...i, on: false } : i);
   if (ids.includes(BODY)) {
     set({ problem: null, plan: stepped(rest, plan.items.map((i) => (members.includes(i) ? { ...i, on: false } : off(i))), plan.items) });
-    toast(`${members.length === 1 ? `${members[0]!.name || 'This part'} is` : `${members.length} parts are`} not cut off any more. Tick ${members.length === 1 ? 'it' : 'them'} in the list to cut ${members.length === 1 ? 'it' : 'them'} off again.`, 'success', 8000);
+    toast(`${members.length === 1 ? `${members[0]!.name || 'This part'} is` : `${members.length} parts are`} not cut off any more. Tick ${members.length === 1 ? 'it' : 'them'} in the list to cut ${members.length === 1 ? 'it' : 'them'} off again.${ringWords(rings)}`, 'success', 8000);
     void showPlan();
     return levelsAgain();
   }
@@ -4626,6 +4633,7 @@ export async function groupPlanItems(): Promise<void> {
     const one: PlanItem = { ...asPiece(big, big.name, r.objects[r.at]!, r.suggested, plan), group: { was: members, order: plan.items.map((i) => i.id), beside, rings: rings.map((i) => i.id) } };
     const items = plan.items.flatMap((i, k): PlanItem[] => (k === r.at ? [one] : ids.includes(i.id) ? [] : beside.some((b) => b.id === i.id) ? [{ ...i, object: r.objects[k]! }] : [off(i)])), { lit: _l, chosen: _d, ...left } = now;
     set({ plan: { ...stepped(left, items, plan.items), chosen: [one.id] } });
+    if (rings.length) toast(`Grouped as “${one.name || 'one part'}”.${ringWords(rings)} Ungroup brings ${rings.length === 1 ? 'it' : 'them'} back.`, 'info', 8000);
     void showPlan();
     await levelsAgain();
   } catch (e) {
@@ -5099,7 +5107,8 @@ export const dropPlan = (): void => {
   if (plan.cut) { const cut = putBack(); if (cut?.hand) return; if (cut) { const { draft: _, ...rest } = cut; cutsOf.set(get().now.parts, rest); return; } }
   showing++;
   set({ plan: null, problem: null, finding: null });
-  if (plan.after && get().now === plan.after) unsmooth();
+  // With a cut that Redo can make again, the smoothing stays: that cut was made on it.
+  if (plan.after && get().now === plan.after && !get().future.length) unsmooth();
 };
 /** Takes back the smoothing made for a plan, leaving nothing to redo: there was nothing before it either. After a choice made since, that is the last step, and both stay. */
 function unsmooth(): void {
@@ -5195,7 +5204,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
   };
   /** After a cut: too many parts, and it is taken back. */
   let cuts = 0;
-  const tooMany = (name: string): boolean => {
+  const tooMany = (item: PlanItem): boolean => {
     // A cut that shatters the figure is taken back all the same.
     if (counted() <= limit && get().now.parts.length <= 2 * limit) {
       cuts++;
@@ -5204,7 +5213,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     // Taken back for good: it cannot be redone, and nothing else can, as the worker has the parts of this cut under the keys a redo would use.
     takeBack();
     set({ future: [] });
-    over.push(name);
+    over.push(item.name || 'a part');
+    leave(item, 'limit');
     return true;
   };
   // One that has to wait goes behind the others, before the cut through what is left; and once more when something else came off since.
@@ -5327,7 +5337,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           if (!at || (await cutNow({ part: at, plane: item.plane!, at: null }, 0))) throw new Error('The cut does not go through as planned.');
           if (gone()) return null;
           done(at, true);
-          if (tooMany(name)) continue;
+          if (tooMany(item)) continue;
           const [piece] = get().now.parts.filter((p) => !was.has(p.key)).sort((a, b) => a.volumeMm3 - b.volumeMm3);
           if (piece) hold(item, piece.key, was);
           logged(stepOf(item, at, was, piece ? [piece.key] : []));
@@ -5351,7 +5361,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           }
           if (gone()) return null;
           done(at, true);
-          if (tooMany(name)) continue;
+          if (tooMany(item)) continue;
           const fresh = get().now.parts.filter((p) => !was.has(p.key)), off = (p: ModelPart, k: 0 | 1): number => Math.hypot(...midOf(p).map((v, i) => v - mids[k][i]!));
           const piece = fresh.reduce((a, b) => (off(b, 0) - off(b, 1) < off(a, 0) - off(a, 1) ? b : a)), rest = fresh.filter((p) => p !== piece).reduce<ModelPart | null>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), null);
           if (names[0]) renamePart(piece.key, names[0]);
@@ -5377,7 +5387,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           await cutNow({ part: at, band: { points: item.band.loop, way: item.band.way } }, 0);
           if (gone()) return null;
           done(at, true);
-          if (tooMany(name)) continue;
+          if (tooMany(item)) continue;
           const fresh = get().now.parts.map((p) => p.key).filter((k) => !was.has(k)), ring = await ask((a) => a.locate(item.object, fresh));
           if (gone()) return null;
           const middle = fresh.find((k) => k !== ring);
@@ -5419,7 +5429,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
             if (gone()) return null;
           }
           done(at, true);
-          if (tooMany(name)) continue;
+          if (tooMany(item)) continue;
           // The new part with most of the limb in it is the limb.
           const fresh = get().now.parts.map((p) => p.key).filter((k) => !was.has(k)), limb = await ask((a) => a.locate(item.object, fresh));
           if (gone()) return null;
@@ -5503,7 +5513,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           continue;
         }
         if (!cut) throw last ?? new Error('It could not be cut.');
-        if (tooMany(name)) continue;
+        if (tooMany(item)) continue;
         if (item.name) renamePart(`${at}.1`, item.name);
         // Pins need a flat face: where there is none, the joint says so.
         if (item.connector === 'pin' || item.connector === 'none') hold(item, `${at}.1`, was);
@@ -5584,6 +5594,19 @@ export interface PlanCut { plan: PlanState; before: Shown; steps: PlanCutStep[];
 const cutsOf = new WeakMap<Shown['parts'], PlanCut>();
 const coloured = (items: readonly PlanItem[]): string[] => items.filter((i) => i.on && i.object).map((i) => i.id);
 const stepOf = (item: PlanItem, at: string, was: ReadonlySet<string>, pieces: string[]): PlanCutStep => ({ id: item.id, at, pieces, left: get().now.parts.map((p) => p.key).filter((k) => !was.has(k) && !pieces.includes(k)) });
+/** The plan that was there when its cut was made again with Redo: what was changed in it meanwhile is there after the next Undo. */
+const planLeft = new WeakMap<PlanCut, PlanState>();
+/**
+ * The plan that `now` was cut by when a step back goes to before that cut (`to`), and the model it was made for: that one has rough places made
+ * smooth, which was part of the step, and the plan fits no other. Not from the second half of a cut that was finished later.
+ */
+function planBefore(now: Shown, to: Shown): { now: Shown; plan: PlanState } | null {
+  const cut = cutsOf.get(now.parts);
+  if (!cut || cut.hand || cut.again || cutsOf.has(cut.before.parts) || !cut.before.parts.some((p) => p.key === cut.plan.part)) return null;
+  if (to.parts !== cut.before.parts && !(cut.plan.after === cut.before && to.cuts.length === cut.before.cuts.length - 1)) return null;
+  const { walk: _w, cut: _c, ...plan } = planLeft.get(cut) ?? cut.plan;
+  return { now: cut.before, plan };
+}
 /** The plan the parts now were cut by, to go over them; null when there is none, or something else was changed since. */
 export const cutPlanOf = (n: Pick<ModelState, 'now' | 'plan' | 'busy'>): PlanCut | null => (n.plan || n.busy ? null : (cutsOf.get(n.now.parts) ?? null));
 
