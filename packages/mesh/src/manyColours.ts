@@ -399,25 +399,35 @@ function evenLabels({ indices: x }: TriMesh, label: Int32Array, area: Float64Arr
   // Each label only where it can get to: near its own border.
   const starts = new Map<number, number[]>(), mark = new Int32Array(m).fill(-1);
   for (let i = 0; i < m && depth[i] === 0; i++) { const l = label[todo[i]!]!; let list = starts.get(l); if (!list) starts.set(l, (list = [])); list.push(i); }
-  let v = new Float32Array(m), w = new Float32Array(m), turn = 0;
+  const place = new Int32Array(m);
+  let turn = 0;
   for (const [l, first] of starts) {
     const list = first.slice(), id = turn++;
     let from = 0;
     for (const i of list) mark[i] = id;
     for (let d = 0; d < wide; d++) { const to = list.length; for (; from < to; from++) for (let k = 0; k < 3; k++) { const j = beside[3 * list[from]! + k]!; if (j >= 0 && mark[j] !== id) { mark[j] = id; list.push(j); } } }
     // Beyond what is reached a label is as it was, all or nothing.
-    const still = (t: number): number => (label[t] === l ? 1 : 0), edgeOf: number[] = [];
-    for (const i of list) { v[i] = w[i] = still(todo[i]!); for (let k = 0; k < 3; k++) { const j = beside[3 * i + k]!; if (j >= 0 && mark[j] !== id) edgeOf.push(j); } }
-    for (const j of edgeOf) v[j] = w[j] = still(todo[j]!);
-    for (let s = 0; s < steps; s++) {
-      for (const i of list) {
-        let sum = area[todo[i]!]! * v[i]!;
-        for (let k = 0; k < 3; k++) { const j = beside[3 * i + k]!; if (j !== -2) sum += weight[3 * i + k]! * (j >= 0 ? v[j]! : still(todo[i]!)); }
-        w[i] = sum / total[i]!;
+    const still = (t: number): number => (label[t] === l ? 1 : 0), count = list.length;
+    // Everything a step needs, in the order it is gone through; after the triangles of the list one that is and one that is not of the label.
+    const near3 = new Int32Array(3 * count), share = new Float32Array(3 * count), own = new Float64Array(count), sum = new Float32Array(count);
+    let v = new Float32Array(count + 2), w = new Float32Array(count + 2);
+    v[count] = w[count] = 1;
+    list.forEach((i, q) => { place[i] = q; });
+    list.forEach((i, q) => {
+      own[q] = area[todo[i]!]!;
+      sum[q] = total[i]!;
+      v[q] = still(todo[i]!);
+      for (let k = 0; k < 3; k++) {
+        const j = beside[3 * i + k]!;
+        near3[3 * q + k] = j >= 0 && mark[j] === id ? place[j]! : still(todo[j >= 0 ? j : i]!) ? count : count + 1;
+        share[3 * q + k] = weight[3 * i + k]!; // 0 where there is no neighbour
       }
+    });
+    for (let s = 0; s < steps; s++) {
+      for (let q = 0, e = 0; q < count; q++, e += 3) w[q] = (own[q]! * v[q]! + share[e]! * v[near3[e]!]! + share[e + 1]! * v[near3[e + 1]!]! + share[e + 2]! * v[near3[e + 2]!]!) / sum[q]!;
       [v, w] = [w, v];
     }
-    for (const i of list) if (v[i]! > best[i]!) { best[i] = v[i]!; take[i] = l; }
+    list.forEach((i, q) => { if (v[q]! > best[i]!) { best[i] = v[q]!; take[i] = l; } });
   }
   todo.forEach((t, i) => { label[t] = take[i]!; });
 }

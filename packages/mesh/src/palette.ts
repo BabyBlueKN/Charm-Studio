@@ -124,6 +124,8 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
   };
+  // Every round adds them up again.
+  const areas = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t));
   // The smallest go first, so that specks beside each other end in the colour around all of them.
   for (let round = 0; round < 8; round++) {
     const seen = new Uint8Array(n), small: { area: number; list: number[] }[] = [];
@@ -133,7 +135,7 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
       let area = 0, perimeter = 0;
       seen[t] = 1;
       for (let i = 0; i < list.length; i++) {
-        area += triangleArea(p, x, list[i]!);
+        area += areas[list[i]!]!;
         for (let k = 0; k < 3; k++) {
           const o = near[3 * list[i]! + k]!;
           if (widthMm && o >= 0 && paint[o] !== paint[t]) perimeter += side(3 * list[i]! + k);
