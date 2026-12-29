@@ -5,7 +5,7 @@ A figure is cut, and one seam runs a little beside the color line. Until now tha
 ## What the person does
 
 1. In Split, once there are parts: **Move a seam**, then the name of the part. The one that is chosen on the model is marked. The two parts are shown together, with the seam and its points on them.
-2. Drag a point. It keeps to the surface and jumps to the groove or the color line beside it, and the line beside the point goes along that edge as in Draw around it. Hold Alt, or turn off **Snap to edges**, to put the point just where the pointer is. The new line is there at once; nothing is cut while dragging.
+2. Drag a point. It keeps to the surface and jumps to the groove or the color line beside it, and the line beside the point goes along that edge for as long as the edge goes on beside it. The line always goes through the point. Hold Alt, or turn off **Snap to edges**, to put the point just where the pointer is. The new line is there at once; nothing is cut while dragging.
 3. Let go. After a short moment (1.2 s, `splitterDefaults.seamDrag`), in which another point can be taken hold of, the joint is cut again. **Cut now** does not wait. Both parts come back. One Undo brings back both as they were.
 
 Escape or Cancel leaves everything as it is. **Take point N away** is for the point that is chosen. The numbered list of all points, for the keyboard, waits behind **Points**.

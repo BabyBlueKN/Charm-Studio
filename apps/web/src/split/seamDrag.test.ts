@@ -196,9 +196,14 @@ it('goes along the edge beside a dragged point, and not where Alt was held or Sn
     await openSeam(joint);
     await vi.waitFor(() => expect(s().dots?.seam?.closed).toBe(true), { timeout: 20_000 });
     expect(s().dots!.snap).toBe(on);
-    // The point nearest to a knob, moved 1 mm along the skin.
-    const d = s().dots!, radius = (p: Vec3): number => Math.hypot(p[0], p[1], p[2] - 30), i = d.points.reduce((b, p, k) => (radius(p) > radius(d.points[b]!) ? k : b), 0), [x, y] = d.points[i]!, r = Math.hypot(x, y), way = [-x / r, -y / r, 0] as Vec3;
-    dragDot(i, d.part!, [-200 * way[0], -200 * way[1], 33.5], way, true, free);
+    // The point nearest to a knob, dragged to where the groove round that is less than 1.5 mm beside the pointer.
+    const d = s().dots!, radius = (p: Vec3): number => Math.hypot(p[0], p[1], p[2] - 30), i = d.points.reduce((b, p, k) => (radius(p) > radius(d.points[b]!) ? k : b), 0), turn = Math.atan2(d.points[i]![1], d.points[i]![0]);
+    let aim: [Vec3, Vec3] | null = null;
+    for (let deg = 5; deg < 30 && !aim; deg++) for (const z of [33.5, 34.5]) {
+      const way = [-Math.cos(turn + (deg * Math.PI) / 180), -Math.sin(turn + (deg * Math.PI) / 180), 0] as Vec3, from = [-200 * way[0], -200 * way[1], z] as Vec3, edge = (await a.edgeDot!(part, from, way)) as Vec3 | null, plain = (await a.seamDot!(part, from, way, false)) as Vec3 | null;
+      if (edge && plain && Math.hypot(...edge.map((v, k) => v - plain[k]!)) > 0.6) { aim = [from, way]; break; }
+    }
+    dragDot(i, d.part!, ...aim!, true, free);
     await dotsDone();
     await vi.waitFor(() => expect((s().dots!.seam!.line.length)).toBeGreaterThan(30));
     const line = s().dots!.seam!.line, points = s().dots!.points;
@@ -211,6 +216,9 @@ it('goes along the edge beside a dragged point, and not where Alt was held or Sn
   const apart = (p: Float32Array, q: Float32Array): number => Math.max(...Array.from({ length: p.length / 3 }, (_, i) => offOf([p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!], q)));
   expect(apart(snapped.line, free.line)).toBeGreaterThan(0.4);
   expect(apart(off.line, free.line)).toBeLessThan(0.05);
+  // Along the edge too it goes through the point that was dragged.
+  expect(offOf(snapped.points[snapped.i]!, snapped.line)).toBeLessThan(0.05);
+  expect(apart(snapped.line, free.line)).toBeLessThan(3);
   // Left off the edge, it goes through the point as it was put.
   expect(offOf(free.points[free.i]!, free.line)).toBeLessThan(0.2);
   // Beside the points that stayed, it is the same line.
