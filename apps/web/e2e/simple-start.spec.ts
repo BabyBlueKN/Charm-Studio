@@ -421,7 +421,7 @@ test('photo SVG filter rejects active, external, broken and oversized content', 
       '<a href="x"><path d="M1 2"/></a>', '<path href="x" d="M1 2"/>', '<title><script/></title>', '<path d="M1 2" mask="url(#m)"/>',
       '<path d="M1 2" stroke="#777"/>', '<path d="M1 2" stroke="rgb(200,0,0)"/>', '<path d="M1 2" opacity="0.3"/>', '<path d="M1 2" stroke-width="2mm"/>', '&own;',
       '<path d="M1 2" paint-order="stroke"/>', '<g transform-box="fill-box"/>', '<g transform-origin="1e99 0"/>', '<g transform-origin="calc(1px) 0"/>',
-      '<g color="red"><path d="M1 2" fill="currentColor"/></g>', '<path d="M1 2" systemLanguage="fr"/>',
+      '<g color="red"><path d="M1 2" fill="currentColor"/></g>', '<g fill="currentColor"><path d="M1 2" color="red"/></g>', '<path d="M1 2" systemLanguage="fr"/>',
     ];
     return bad.filter(part => {
       try { cleanDrawing('<svg viewBox="0 0 100 100"><circle r="2"/>' + part + '</svg>'); return true; }
@@ -488,6 +488,7 @@ test('photo SVG filter draws what is turned, mirrored or in the current color as
       'white from the group': `<rect width="100" height="100"/><g color="white">${bar} fill="currentColor"/></g>`,
       'black nearer than white': `<g color="white"><g color="#000">${bar} fill="currentColor"/></g></g>`,
       'white as the group has it': `<rect width="100" height="100"/><g color="white">${bar} color="inherit" fill="currentColor"/></g>`,
+      'white on a part, the current color on its group': `<rect width="100" height="100"/><g fill="currentColor" stroke="currentColor" stroke-width="3"><circle cx="75" cy="75" r="15" color="black" stroke="white"/>${bar} color="white"/></g>`,
       'a color that nothing uses': `<g color="red">${bar}/></g>`,
     };
     const points = async (svg: Blob) => {

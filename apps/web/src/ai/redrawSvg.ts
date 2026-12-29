@@ -40,18 +40,19 @@ function numbers(value: string, commands = false) {
   return values;
 }
 
-/** Black, white or nothing, however it is written. Grey and color are refused: a line is either there or not. `node`: what it is written on. */
-function ink(value: string, node: Element | null): string {
+/** What counts for a part: its own value, or that of the nearest group round it. `passed`: values that leave it to the group. */
+function nearest(node: Element | null, name: string, passed = /^$/): string | undefined {
+  for (let up = node; up; up = up.parentElement) {
+    const value = up.getAttribute(name)?.trim().toLowerCase();
+    if (value && !passed.test(value)) return value;
+  }
+}
+
+/** Black, white or nothing, however it is written. Grey and color are refused: a line is either there or not. */
+function ink(value: string): string {
   const v = value.trim().toLowerCase();
   if (v === 'none' || v === 'transparent') return 'none';
   if (v === 'black' || v === 'white') return v;
-  if (v === 'currentcolor') {
-    for (let up = node; up; up = up.parentElement) {
-      const color = up.getAttribute('color')?.trim();
-      if (color && !/^(inherit|currentcolor)$/i.test(color)) return ink(color, null);
-    }
-    return 'black';
-  }
   const hex = /^#(?:([\da-f])([\da-f])([\da-f])|([\da-f]{2})([\da-f]{2})([\da-f]{2}))$/.exec(v);
   const rgb = /^rgb\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*\)$/.exec(v);
   const parts = hex ? hex.slice(1).filter(Boolean).map(x => parseInt(x.length === 1 ? x + x : x, 16)) : rgb?.slice(1).map(Number);
@@ -113,8 +114,10 @@ export function cleanDrawing(reply: string) {
       } else if (node === root && name === 'viewBox') {
         const box = numbers(value);
         if (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0) reject();
-      } else if (name === 'fill' || name === 'stroke') value = ink(value, node);
-      else if (choices.has(name)) {
+      } else if (name === 'fill' || name === 'stroke') {
+        if (value.toLowerCase() === 'currentcolor') continue;
+        value = ink(value);
+      } else if (choices.has(name)) {
         if (!choices.get(name)!.test(value)) reject();
       } else {
         // Whatever acts, links or changes the look is refused; the rest draws nothing and is left out.
@@ -122,6 +125,10 @@ export function cleanDrawing(reply: string) {
         continue;
       }
       clean.setAttribute(name, value);
+    }
+    // The current color is the one round the part that is drawn, not the one where "current color" is written.
+    if (shapes.has(tag)) for (const name of ['fill', 'stroke']) {
+      if (nearest(node, name) === 'currentcolor') clean.setAttribute(name, ink(nearest(node, 'color', /^(inherit|currentcolor|none)$/) ?? 'black'));
     }
     for (const child of node.childNodes) {
       if (child instanceof Element && ['title', 'desc'].includes(child.tagName) && !child.childElementCount) continue;
