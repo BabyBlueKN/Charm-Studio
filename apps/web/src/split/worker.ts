@@ -960,7 +960,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
     try {
       const first = once({}, how > 2 ? undefined : failed[i]);
       if (!first) continue;
-      const { cut, parts, even } = whole2 ? weighedCut(first, once, from) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
+      const { cut, parts, even } = whole2 ? weighedCut(first, once, from, seen) : { ...first, even: first.parts }, [peg] = cut.pegs, { endGapMm } = pull;
       const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
       // By hand the seam of each part is made even once more, the cutter left teeth as wide as its mesh; what is said of the parts is counted before that, since it slides skin a little along itself.
       return { from, parts: even, way: cut.way, ...(cut.flat && { flat: true as const }), keep: pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } };
@@ -979,13 +979,13 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
 interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
  * The cut of a whole part taken off by hand, weighed against others (`weighed`): each is measured with the seam of its parts made even, which is
- * how they are kept. A way that cannot be cut, or does not pass, is no loss: what is there stays.
+ * how they are kept; skin on the wrong side counts where it shows (`seen`). A way that cannot be cut, or does not pass, is no loss: what is there stays.
  */
-function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }): Made & { even: PullCut['parts'] } {
+function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null): Made & { even: PullCut['parts'] } {
   const { rough, seamAfter } = splitterDefaults.byHand;
   const judge = (made: Made) => {
     const even = trueSeams(made.parts, from.mesh, seamAfter), seams = even.map((q) => seamRough(q.mesh, rough)), long = seams.reduce((sum, q) => sum + q.longMm, 0), smooth = seams.reduce((sum, q) => sum + q.smoothMm, 0);
-    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, wrongMm2: wrongSkin(from.mesh, from.on, even), toothMm: Math.max(0, ...seams.map((q) => q.toothMm)), share: long / (smooth || 1) };
+    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, wrongMm2: wrongSkin(from.mesh, from.on, even, seen), toothMm: Math.max(0, ...seams.map((q) => q.toothMm)), share: long / (smooth || 1) };
   };
   return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand);
 }
@@ -1076,6 +1076,8 @@ async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promis
   const own = await ownSides(list.map((p) => (tidyIn(fix) ? asSaved(p.mesh) : p.mesh)), fix);
   return { list: list.map((p, i) => ({ ...p, mesh: own.list[i]! })), seams: { even: false, fixedMm2: own.fixedMm2 } };
 }
+/** The sizes of the even line of a cut. From the cleanup that evens the seams of parts a small ring, an eye or a dot, gets a softer line of its own (`evenRing`): before, one too short stayed in teeth, and one a little longer was drawn in. */
+const lineSizes = (cleanup: number, more?: Partial<Parameters<typeof evenSeam>[2]>): Parameters<typeof evenSeam>[2] => ({ ...splitterDefaults.evenSeam, ...more, ...(seamsIn(cleanup) && splitterDefaults.evenRing) });
 /** What is chosen with its edge made one even line, and the surface divided on it (`evenSeam`). `end`: a plane it ends at, where its colour goes on. As it was when there is nothing to make even. */
 async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters<typeof evenSeam>[2] = splitterDefaults.evenSeam): Promise<{ mesh: Mesh; on: Uint8Array; even: boolean }> {
   const rgb = end ? await (triangleColours ??= coloursByTriangle()) : null, model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)), sum = [0, 0, 0, 0];
@@ -1111,7 +1113,7 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
   };
   // Along the even line, or along the triangles where that cannot be cut or leaves a part open.
   const straight = alongLine(), mesh = straight ? line!.mesh : whole, even = !!straight;
-  const cut = straight ?? (Array.isArray(object) ? { parts: cutColours(engine, whole, object, onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null), blocked: false } : cutObject(engine, whole, unpackChoice(whole, object), onStage, deeper));
+  const cut = straight ?? (Array.isArray(object) ? { parts: cutColours(engine, whole, object, onStage, skipped, smoothSeam, fix && smoothSeam ? lineSizes(fix, { speckMm2: splitterDefaults.seamColour.crumbMm2 }) : null), blocked: false } : cutObject(engine, whole, unpackChoice(whole, object), onStage, deeper));
   // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
   const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
   const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
@@ -1432,10 +1434,10 @@ const api = {
     const row = !!clean?.stand && isRow(clean.stand) && tidyIn(clean.cleanup), fix = seamsToo || (clean && evenIn(clean.cleanup) ? clean.cleanup : 0), one = !!clean && !Array.isArray(object) && !deeper, straight = one && pullsIn(clean.cleanup) && !clean.stand && !clean.end;
     // From cleanup 16 a taper asked for is that same seat on something small, and a peg asked for goes in the way the part comes off.
     const seats = one && (clean.kind === 'auto' || (clean.kind === 'plug' && pullsIn(clean.cleanup))), mark = seats && straight ? await wholeOf(mesh, unpackChoice(mesh, object)) : null;
-    const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, mark ? { ...splitterDefaults.evenSeam, ...splitterDefaults.wholeMark.line } : undefined) : null;
+    const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, lineSizes(fix || 0, mark ? splitterDefaults.wholeMark.line : undefined)) : null;
     const inlay = seats && inlaysIn(clean.cleanup) ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end) : null;
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
-    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
+    const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string), undefined, lineSizes(fix || 0)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
     const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null) : null;
     // With no flat face it comes with a peg built on, which nobody asked for with none: then it is cut as before.

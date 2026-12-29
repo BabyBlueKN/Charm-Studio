@@ -66,6 +66,30 @@ describe('an edge of colour made even', () => {
     expect(area(even.mesh, wrong.map((v, t) => Number(v && !even.on[t])))).toBe(0);
   });
 
+  it('gives a small ring, an eye or a dot, a softer line of its own: one too short for the usual line stays in teeth no longer, and one a little longer is not drawn in', () => {
+    const mesh = connect(sphere(R, 200)), ring = { ...D.evenSeam, ...D.evenRing };
+    // Where the edge of a round patch of this radius lies: how far its points are apart across it, and how far out they lie on average.
+    const round = (mm: number, sizes: typeof D.evenSeam): { spread: number; mean: number; mm2: number } => {
+      const on = pick(mesh, (c) => R * turnOf(c) < mm), even = evenSeam(mesh, on, sizes)!, d = edge(even.mesh, even.on).map((c) => R * turnOf(c));
+      return { spread: Math.max(...d) - Math.min(...d), mean: d.reduce((a, b) => a + b, 0) / d.length, mm2: area(even.mesh, even.on) };
+    };
+    // 3 mm across: too short for the usual line, which leaves it in the teeth of its triangles.
+    const small = round(1.5, D.evenSeam), smallNow = round(1.5, ring);
+    expect(small.spread).toBeGreaterThan(0.35);
+    expect(smallNow.spread).toBeLessThan(0.15);
+    expect(smallNow.mean).toBeCloseTo(1.5, 1);
+    expect(smallNow.mm2 / small.mm2).toBeGreaterThan(0.97);
+    // 5 mm across: the usual line is stiff over more than its radius and draws it in by a tenth of a mm all round.
+    const eye = round(2.5, D.evenSeam), eyeNow = round(2.5, ring);
+    expect(eye.mean).toBeLessThan(2.42);
+    expect(eyeNow.mean).toBeGreaterThan(2.47);
+    expect(eyeNow.spread).toBeLessThan(0.15);
+    expect(eyeNow.mm2 / eye.mm2).toBeGreaterThan(1.07);
+    // 18 mm across is no small ring: the same line as ever. And a dot of 0.7 mm across is too small for any line and stays as it is.
+    expect(round(9, ring)).toEqual(round(9, D.evenSeam));
+    expect(round(0.35, ring)).toEqual(round(0.35, D.evenSeam));
+  }, 120_000);
+
   it('gives nothing to even where nothing ends on the skin', () => {
     const mesh = ball();
     expect(evenSeam(mesh, new Uint8Array(mesh.source.length).fill(1), D.evenSeam)).toBeNull();

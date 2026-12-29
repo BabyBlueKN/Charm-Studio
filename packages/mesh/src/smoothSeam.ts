@@ -36,6 +36,11 @@ export interface EvenSeamSizes {
   /** A ring too short for `evenMm` is made even with a line as stiff as it can bear, down to this, mm; 0 or none: it stays as it is. */
   leastEvenMm?: number;
   /**
+   * A ring is bent all the way round, and a stiff line draws it in: one of 5 mm across lost 0.12 mm all round to `evenMm` 3. With this, the line of a
+   * ring is no stiffer than this share of the ring's length over 2 pi, its steps and corners as much finer; none: as stiff as it can bear.
+   */
+  ringShare?: number;
+  /**
    * The line is laid on the skin where a curtain through it meets the skin: the curtain hangs the way the skin faces on average within
    * this of the line, mm, as a knife held to the line would cut. None: every point of the skin says by its own facing how far beside the
    * line it lies, and on skin with relief (strands of hair) the points do not agree: the edge then lies up to 0.6 mm beside the line,
@@ -106,6 +111,8 @@ const FOLD_MM = 1.5;
 const PULL = 4, PULLS = 8;
 /** An edge shorter than this many times `evenMm` goes round too little to be made even: it stays as it is. */
 const SHORT = 2;
+/** A ring with a softer line of its own (`ringShare`): so many steps to the length its line is stiff over, and its corners looked for over this share of that. */
+const RING_STEPS = 5, RING_CORNER = 0.75;
 
 /** The edge of what is chosen on the skin, its area on the left: closed rings, and stretches that end at faces made by earlier cuts. */
 export function edgesOf({ indices: x, source }: Local, on: Uint8Array, near: Int32Array): { corners: number[]; closed: boolean }[] {
@@ -205,7 +212,8 @@ function offLine(q: Vec3, line: readonly Vec3[], closed: boolean, i: number, rea
 /** `folds`: for each point of the edge, whether the surface folds along it there. */
 function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes, folds: readonly boolean[]): EvenLine {
   const long = edge.reduce((s, q, i) => s + (closed || i ? far(q, edge[(i + edge.length - 1) % edge.length]!) : 0), 0), bears = long / (SHORT * Math.PI);
-  const sizes = closed && wanted.leastEvenMm && bears >= wanted.leastEvenMm && bears < wanted.evenMm ? { ...wanted, evenMm: bears, mostMm: Math.min(wanted.mostMm, bears / 2) } : wanted;
+  const soft = (wanted.ringShare ?? 1) * bears;
+  const sizes = closed && wanted.leastEvenMm && soft >= wanted.leastEvenMm && soft < wanted.evenMm ? { ...wanted, evenMm: soft, mostMm: Math.min(wanted.mostMm, soft / 2), ...(wanted.ringShare && { stepMm: Math.min(wanted.stepMm, soft / RING_STEPS), cornerMm: Math.min(wanted.cornerMm, RING_CORNER * soft) }) } : wanted;
   if (long < SHORT * Math.PI * sizes.evenMm && closed) return { points: [...edge], closed, corners: [], offMm: 0 };
   const raw = inSteps(edge, closed, sizes.stepMm), n = raw.length, ones = new Float64Array(n).fill(1), none = new Set<number>(), stiffness = (mm: number): number => (mm / (2 * sizes.stepMm)) ** 4;
   // Corners: where the line without its teeth turns sharply, each at the sharpest place of its turn.

@@ -20,10 +20,11 @@ export function lostSkin(mesh: Sourced, parts: readonly { mesh: Sourced }[], see
 /**
  * How much skin of `mesh` a cut put on the wrong side, mm2: of what was chosen (`on`), what is not on a chosen part, and of the rest, what is
  * not on a part of the rest. So skin that lies on the other part counts, and skin that is on none. Told by the triangles of the file, as above.
+ * Only of what `seen` has, when it is given: skin that nobody sees is on the wrong side for nobody, and a cut may be asked to take all of it along.
  */
-export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[]): number {
+export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[], seen?: Uint8Array | null): number {
   const mine = new Map<number, number>(), other = new Map<number, number>();
-  mesh.source.forEach((s, t) => { if (s < 0) return; const had = on[t] ? mine : other; had.set(s, (had.get(s) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
+  mesh.source.forEach((s, t) => { if (s < 0 || (seen && !seen[t])) return; const had = on[t] ? mine : other; had.set(s, (had.get(s) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
   for (const { chosen, mesh: { positions, indices, source } } of parts) {
     const had = chosen ? mine : other;
     source.forEach((s, t) => { const was = s < 0 ? undefined : had.get(s); if (was !== undefined) had.set(s, was - triangleArea(positions, indices, t)); });

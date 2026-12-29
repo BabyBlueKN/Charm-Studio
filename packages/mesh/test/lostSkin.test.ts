@@ -44,4 +44,8 @@ it('counts skin on the wrong side: what was chosen and lies on the rest, what wa
   expect(wrongSkin(m, on, [part(true, (t) => t < 5), part(false, (t) => t >= 7)])).toBeCloseTo(100, 6);
   // Skin that is there twice makes up for none that is missing.
   expect(wrongSkin(m, on, [part(true, (t) => t < 6), part(true, (t) => t < 2), part(false, (t) => t >= 6)])).toBe(0);
+  // Skin that nobody sees is on the wrong side for nobody: two triangles of each side wrong, one of each seen.
+  const seen = Uint8Array.from(m.source, (_, t) => Number(t !== 4 && t !== 7));
+  expect(wrongSkin(m, on, [part(true, (t) => t < 4), part(false, (t) => t >= 8)], seen)).toBeCloseTo(100, 6);
+  expect(wrongSkin(m, on, [part(true, (t) => t < 4), part(false, (t) => t >= 8)])).toBeCloseTo(200, 6);
 });
