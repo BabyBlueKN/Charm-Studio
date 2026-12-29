@@ -1,6 +1,7 @@
 /** "Position for me" on made-up shapes like those that failed and those that came out (owner, 2026-12-29). Nothing here is proven by a print. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { connect, loadEngine, type Engine, type Manifold } from '@charm-studio/mesh';
+import type { Manifold } from 'manifold-3d';
+import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
 import { better, positionOf, standsAs, tooTall, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
