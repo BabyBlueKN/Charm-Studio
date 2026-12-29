@@ -5,11 +5,11 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
-import { isModel, tabOfModel, toSplitter, useShared } from '../state/sharedModel';
-import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
+import { isModel, tabOfModel, useShared } from '../state/sharedModel';
+import { closeTab, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
-import { goToTab } from './AppTabs';
+import { bringModel, goToTab, showOpenModel } from './AppTabs';
 import { showMenu } from './ContextMenu';
 
 export function DocTabs() {
@@ -34,7 +34,16 @@ export function DocTabs() {
     // A tab is a design, so its place in this workspace makes way for it.
     goToTab(space);
     // A 3D model that was only in Edit so far comes to the tile that is open.
-    void showTab(key).then(() => { if (space === 'splitter' && useTabs.getState().active === key && isModel()) void toSplitter(null); });
+    void showTab(key).then(() => { if (space === 'splitter' && useTabs.getState().active === key && isModel()) bringModel('splitter', null); });
+  };
+  /** Both go, or the other one would come up in its place. */
+  const closeModelToo = () => {
+    closeModel();
+    if (pair !== null && useModel.getState().phase === 'none') void closeTab(pair);
+  };
+  const closeDesign = async (key: number): Promise<void> => {
+    await closeTab(key);
+    if (key === pair && !useTabs.getState().tabs.some((t) => t.key === key)) closeModel();
   };
   const rename = (key: number) => {
     void showTab(key).then(() => { if (useTabs.getState().active === key) setRenaming(true); });
@@ -48,7 +57,7 @@ export function DocTabs() {
       'separator',
       ...APP_TABS.filter((w) => !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? `Split it in ${w.label}` : w.id === 'cookie' ? `Open in the ${w.label}` : `Open in ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
       'separator',
-      { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeTab(t.key) },
+      { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeDesign(t.key) },
       others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
     ]);
   };
@@ -58,7 +67,7 @@ export function DocTabs() {
     showMenu(e.clientX, e.clientY, modelName, [
       space === 'splitter' && { label: 'Change its shape in Edit', testId: 'model-menu-editor', run: () => { closePages(); showModel(); goToTab('editor'); } },
       space === 'splitter' && 'separator',
-      { label: 'Close', hint: 'It stays in Your 3D models', icon: X, testId: 'model-menu-close', run: closeModel },
+      { label: 'Close', hint: 'It stays in Your 3D models', icon: X, testId: 'model-menu-close', run: closeModelToo },
     ]);
   };
 
@@ -68,7 +77,7 @@ export function DocTabs() {
         {row.map((t) => {
           const on = t.key === active && !modelOn;
           return (
-            <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeTab(t.key); } }}>
+            <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeDesign(t.key); } }}>
               {on && renaming ? (
                 <input className="project-name" aria-label="Project name" autoFocus defaultValue={name} onFocus={(e) => e.target.select()}
                   onBlur={(e) => { A.renameProject(e.target.value); setRenaming(false); }}
@@ -86,14 +95,14 @@ export function DocTabs() {
               )}
               {on && !simple && dirty && <span className="dirty-dot" title="Changed since it was last saved as a file. It is kept in My designs." />}
               {on && !renaming && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
-              {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeTab(t.key)}><X aria-hidden /></button>}
+              {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeDesign(t.key)}><X aria-hidden /></button>}
             </li>
           );
         })}
         {model && (
-          <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModel(); } }}>
-            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { closePages(); goToPlace('splitter'); showModel(); }}>{modelName}</button>
-            <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModel}><X aria-hidden /></button>
+          <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModelToo(); } }}>
+            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={showOpenModel}>{modelName}</button>
+            <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModelToo}><X aria-hidden /></button>
           </li>
         )}
       </ul>

@@ -634,10 +634,10 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
   }
 }
 
-/** A new design in a tab of its own; an empty tab is used again. */
 /** What is new or comes from a file as shapes is in the tile Edit of the 3D Editor. */
 const toEdit = (): void => { if (useUiMode.getState().tab === 'splitter') goToPlace('editor'); };
 
+/** A new design in a tab of its own; an empty tab is used again. */
 export function newProject(): void {
   closePages();
   leaveModel();

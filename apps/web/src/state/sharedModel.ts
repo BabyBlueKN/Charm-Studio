@@ -28,7 +28,7 @@ import { withDetails } from './wording';
 
 /** What is shared, said while it takes a moment; and the question when a split would be lost. `cut`: the model has steps; else only its size was changed. */
 /** `links`: counts what is new about which design shows which model. */
-export const useShared = create<{ links: number; busy: string | null; ask: { name: string; parts: number; cut: boolean; answer: (use: boolean) => void } | null }>(() => ({ links: 0, busy: null, ask: null }));
+export const useShared = create<{ links: number; busy: string | null; ask: { name: string; parts: number; cut: boolean; /** Hidden parts that come along. */ hidden: number; answer: (use: boolean) => void } | null }>(() => ({ links: 0, busy: null, ask: null }));
 
 /** What both sides had when one went from one to the other: a few letters and numbers, no triangles and no pictures. */
 interface Both {
@@ -350,12 +350,16 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
 /** Whether the design on screen is a 3D model that the 3D Splitter can take: opened triangles, perhaps with exact shapes on them. */
 export const isModel = (p: Project = docStore.project): boolean => p.rootIds.some((id) => p.nodes[id]!.kind === 'mesh' && p.nodes[id]!.visible);
 
-/** What goes along: what one sees of the design. Holes and hidden parts stay where they are. */
-const shownIn = (p: Project) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible && n.role !== 'hole');
+/** Every part that was in the model on both sides, also in the states Undo leads back to. */
+const partsOf = (link: Link | null): ReadonlySet<string> => new Set(link ? [link, ...link.earlier].flatMap((b) => b.sent.map((x) => x.id)) : []);
+/** What goes along: what one sees of the design, and the parts of the model that are only hidden, which would be missing from it. Holes, and hidden shapes that were never in it, stay where they are. */
+const shownIn = (p: Project, own: ReadonlySet<string>) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => (n.visible || own.has(n.id)) && n.role !== 'hole');
 /** The parts of the design with their colours, as they stand. Exact shapes are worked out for it, as finely as for a file: what is on screen may be from before the last change. */
-async function given(p: Project): Promise<Given[]> {
-  const shown = shownIn(p), exact = shown.filter((n) => n.kind !== 'mesh'), inkOf = (n: SceneNode): string | null => n.filamentId ?? null;
-  const made = exact.length ? await kernel.exportMeshes(p, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
+async function given(p: Project, own: ReadonlySet<string>): Promise<Given[]> {
+  const shown = shownIn(p, own), exact = shown.filter((n) => n.kind !== 'mesh'), inkOf = (n: SceneNode): string | null => n.filamentId ?? null;
+  // The kernel makes nothing that is hidden.
+  const seen: Project = { ...p, nodes: { ...p.nodes, ...Object.fromEntries(exact.map((n) => [n.id, { ...n, visible: true }])) } };
+  const made = exact.length ? await kernel.exportMeshes(seen, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
   if (none) throw new Error(`“${none.name}” could not be made.`);
   return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), filamentId: inkOf(n), node: n }]
     : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), filamentId: inkOf(n), positions: m.positions, indices: m.indices }))));
@@ -382,21 +386,21 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
   return go('splitter', p.name, 'The model could not be shown here. It is still in Edit.', async (mine) => {
     let link = (await known()).find((l) => l.project === p.id) ?? null;
     if (!mine()) return;
-    const was = link, source = files.get(p.id), first = (sent: readonly Sent[]): CameraView | null => beside(seen, sent[0], p, true);
+    const was = link, own = partsOf(link), source = files.get(p.id), first = (sent: readonly Sent[]): CameraView | null => beside(seen, sent[0], p, true);
     /** Both are the same from here on, unless another model was opened meanwhile. */
     const synced = (opening: number | null, sent: Sent[], parts = false): void => {
       if (opening === null || opening !== openingNow() || useModel.getState().phase !== 'open') return;
       const { steps } = stepsNow();
       same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sent, parts, paint: paintMark(steps) }, was);
     };
-    const fresh = (): Sent[] => shownIn(p).map((n) => sentOf('0', n, p));
+    const fresh = (): Sent[] => shownIn(p, own).map((n) => sentOf('0', n, p));
     /** Opens a file as a new model; the one before stays in the list. */
     const open = (fileName: string, data: ArrayBuffer, unit: number): Promise<number | null> =>
       openWith(fileName, p.name, data, ({ size, up }) => ({ version: 1, tallMm: size[up === 'y' ? 1 : 2] * unit, turns: up === 'y' ? 1 : 0, cuts: [], names: {} }));
     /** What the design was painted with when it came from the 3D Splitter. */
     let paint: Paint | null = null;
     const fromScratch = async (): Promise<void> => {
-      const parts = await given(p);
+      const parts = await given(p, own);
       if (!mine()) return;
       const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
       if (!mine()) return;
@@ -437,7 +441,7 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
       const cut = s.now.cuts.length + waiting > 0, then = base === link ? null : base.steps;
       if (cut || stamp !== link.stamp) {
         useShared.setState({ busy: null });
-        const use = await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, answer } }));
+        const use = await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, hidden: shownIn(p, own).filter((n) => !n.visible).length, answer } }));
         useShared.setState({ ask: null });
         if (!mine()) return;
         if (!use) { link.left = new WeakRef(p); return remember(link); }
@@ -463,14 +467,14 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
       return;
     }
     ownTab('splitter');
-    const own = source ? changeOf(p, source.sent, false) : 'other';
-    if (!source || own === 'other' || (own !== 'none' && !isPose(own.pose))) return await fromScratch();
+    const since = source ? changeOf(p, source.sent, false) : 'other';
+    if (!source || since === 'other' || (since !== 'none' && !isPose(since.pose))) return await fromScratch();
     const data = await source.file.arrayBuffer();
     if (!mine()) return;
     const opening = await open(source.file.name, data, source.unit);
-    if (opening === null || (own !== 'none' && !(await reshape(own.pose)))) return;
+    if (opening === null || (since !== 'none' && !(await reshape(since.pose)))) return;
     synced(opening, fresh());
-    const view = own === 'none' ? first(source.sent) : null;
+    const view = since === 'none' ? first(source.sent) : null;
     if (view && mine()) lookAgain(view);
   });
 }

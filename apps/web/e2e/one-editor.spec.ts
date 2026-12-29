@@ -85,6 +85,62 @@ test('the chosen part, the hidden part and the side one looks from stay when the
   await expect(page.locator('.doc-tab')).toHaveCount(1);
 });
 
+/** A box beside the parts, as the key for it does; then the parts are all there are plus one. */
+const addBox = async (page: Page, rows: number) => {
+  await page.evaluate(() => { const w = window as unknown as { __charmStudio: { commands: { addPrimitive(s: unknown, kind: string, o: object): void }; docStore: unknown } }; w.__charmStudio.commands.addPrimitive(w.__charmStudio.docStore, 'box', {}); });
+  await expect(page.locator('.tree-row')).toHaveCount(rows);
+};
+
+test('a hidden part comes along in the changed shape, and the question says so', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/');
+  await split(page);
+  await page.locator('.model-parts li').nth(0).getByRole('button', { name: /^Hide/ }).click();
+  await tile(page, 'edit');
+  await expect(page.locator('.tree-row')).toHaveCount(2, { timeout: 60_000 });
+  const parts = await page.evaluate(() => { const { docStore: d } = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { visible: boolean }> } } } }).__charmStudio; return d.project.rootIds.map((i) => d.project.nodes[i]!.visible); });
+  expect(parts).toEqual([false, true]);
+  await addBox(page, 3);
+  await tile(page, 'join');
+  await expect(id(page, 'shared-ask')).toContainText('The hidden part comes along', { timeout: 60_000 });
+  await expect(id(page, 'shared-ask')).toContainText('the cuts and connectors are gone');
+  await id(page, 'shared-use').click();
+  await expect(id(page, 'join-why')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'join-split').click();
+  await open(page, 'split');
+  // As tall as both halves together, not as the one that was in view.
+  await side(page, 'ready', 'model-size');
+  expect(Number(await id(page, 'model-height').inputValue())).toBeGreaterThan(35);
+  // In Edit it is hidden as it was.
+  await tile(page, 'edit');
+  await expect(page.locator('.tree-row').nth(0).getByRole('button', { name: /show/i })).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('.tree-row')).toHaveCount(3);
+});
+
+test('the one entry of a model shows what was done last, in Edit and in the other tiles, and closes both', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto('/');
+  await split(page);
+  await tile(page, 'edit');
+  await expect(page.locator('.tree-row')).toHaveCount(2, { timeout: 60_000 });
+  await addBox(page, 3);
+  await id(page, 'doc-new').click();
+  await expect(page.locator('.doc-tab')).toHaveCount(2);
+  // In Edit: the design with the box, and nothing is asked.
+  await id(page, 'model-tab').locator('.doc-name').click();
+  await expect(page.locator('.tree-row')).toHaveCount(3, { timeout: 60_000 });
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+  // From another tile: the design first, then the question, as when the tile is changed.
+  await id(page, 'doc-new').click();
+  await tile(page, 'split');
+  await id(page, 'model-tab').locator('.doc-name').click();
+  await expect(id(page, 'shared-ask')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'shared-keep').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await id(page, 'model-close').click();
+  await expect(page.locator('.doc-tab').filter({ hasNotText: 'New design' })).toHaveCount(0);
+});
+
 test('a split with its tiles is there again after a reload, from the start page too', async ({ page }) => {
   await page.goto('/');
   await split(page);

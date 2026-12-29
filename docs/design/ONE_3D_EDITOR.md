@@ -63,5 +63,6 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 - **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Create, "Open a 3D file in Edit" does that with every file.
 - **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
 - **One row of open designs.** A model and its design from Edit are one entry (`tabOfModel`).
-- **What is chosen and hidden** goes along (`state/chosenParts.ts`).
+- **What is chosen and hidden** goes along (`state/chosenParts.ts`). When the changed shape is taken over, the parts that are only hidden are in it as well: it is one piece then, so they show there, and stay hidden in Edit.
+- **One entry for a model and its design** in the row of open designs. A click shows what was done last (`showOpenModel`), closing closes both.
 - **A design of exact shapes** has Edit and Split. The others are off and say why.
