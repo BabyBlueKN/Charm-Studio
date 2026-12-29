@@ -44,6 +44,12 @@ test('only the part that is cut is on the screen, from the side too, and the swi
 
   await side(page, 'cut', 'model-object');
   await id(page, 'model-choose').click();
+  // An object may be on any part: they all stay until one is chosen.
+  await shown(2);
+  await look(page, 'front');
+  const on = await spot(page, 0.7, 0.45);
+  await page.mouse.click(on.x, on.y);
+  await expect(id(page, 'choice')).toHaveCount(1, { timeout: 60_000 });
   await shown(1);
   await id(page, 'choose-stop').click();
   await shown(2);
