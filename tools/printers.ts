@@ -6,8 +6,9 @@
  * an error. A page cannot name an address: it gets the printers of the file or nothing. While no page asks, nobody listens.
  */
 import { randomBytes } from 'node:crypto';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIPv4 } from 'node:net';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Reports, type PrinterNow } from '../apps/web/src/printers/status';
@@ -31,8 +32,9 @@ export interface PrinterSaid extends Partial<PrinterNow> { id: string; name: str
 
 /** The address of a device at home, so that a slip in the file cannot send the access code out of the house. */
 export function homeAddress(a: string): boolean {
-  const p = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(a)?.slice(1).map(Number);
-  return !!p && p.every((n) => n < 256) && (p[0] === 10 || (p[0] === 172 && p[1]! >= 16 && p[1]! < 32) || (p[0] === 192 && p[1] === 168));
+  // Not 192.168.001.020: no computer finds that one.
+  const p = isIPv4(a) && a.split('.').map(Number);
+  return !!p && (p[0] === 10 || (p[0] === 172 && p[1]! >= 16 && p[1]! < 32) || (p[0] === 192 && p[1] === 168));
 }
 
 /** Throws in words, without the values. */
@@ -62,6 +64,15 @@ export function printersSettings(env: Record<string, string | undefined>, reposi
   return { file: set.main, login: set.login, site: set.site };
 }
 
+/** The certificate that belongs to a printer. `saved` says true only when it is in the file. */
+interface Certificate {
+  /** Kept since the first report. */
+  known(): string | null;
+  /** Seen, before the access code is sent: so that nothing is sent when it cannot be kept. Another one may still take its place. */
+  meet(print: string): Promise<boolean>;
+  /** The printer has taken the code and has said how it is: from now on only this one. */
+  keep(print: string): Promise<boolean>;
+}
 /** One printer: listens while somebody asks. */
 class Link {
   private stop: (() => void) | null = null;
@@ -69,28 +80,38 @@ class Link {
   private tries = 0;
   private reports = new Reports();
   private state: LinkState = 'connecting';
-  constructor(readonly id: string, private readonly entry: PrinterEntry, private readonly port: number, private readonly limits: Limits, private readonly known: () => string | null, private readonly learn: (print: string) => void) {}
+  /** This time of listening: what comes later of an earlier one is not for it. */
+  private turn: object | null = null;
+  constructor(readonly id: string, private readonly entry: PrinterEntry, private readonly port: number, private readonly limits: Limits, private readonly certificate: Certificate) {}
 
   want(): void {
     if (this.stop || this.timer) return;
-    const { address, serial, code } = this.entry;
+    const { address, serial, code } = this.entry, turn = this.turn = {};
+    let shown = '', keeping = false;
     this.reports = new Reports();
     this.stop = listen({
-      address, serial, code, port: this.port, known: this.known(), onCertificate: this.learn,
-      onReady: () => { this.tries = 0; },
-      onReport: (m) => { if (this.reports.take(m)) this.state = 'on'; },
-      onLost: (why) => {
-        this.stop = null;
-        this.state = why;
-        const wait = why === 'off' ? this.limits.again[Math.min(this.tries++, this.limits.again.length - 1)]! : this.limits.wrong;
-        this.timer = setTimeout(() => { this.timer = undefined; }, wait);
-        this.timer.unref();
+      address, serial, code, port: this.port, known: this.certificate.known(), onLost: (why) => this.lost(why),
+      onCertificate: (print) => { shown = print; return this.certificate.meet(print); },
+      onReport: (m) => {
+        if (!this.reports.take(m) || keeping || this.state === 'on') return;
+        if (this.certificate.known() !== null) return this.heard();
+        keeping = true;
+        // Shown only when its certificate is kept: else any other would be taken after the next start.
+        void this.certificate.keep(shown).then((saved) => { if (this.turn !== turn) return; if (saved) this.heard(); else { this.stop?.(); this.lost('unsaved'); } });
       },
     });
   }
+  private heard(): void { this.state = 'on'; this.tries = 0; }
+  private lost(why: LostWhy): void {
+    this.stop = this.turn = null;
+    this.state = why;
+    const wait = why === 'off' || why === 'unsaved' ? this.limits.again[Math.min(this.tries++, this.limits.again.length - 1)]! : this.limits.wrong;
+    this.timer = setTimeout(() => { this.timer = undefined; }, wait);
+    this.timer.unref();
+  }
   rest(): void {
     this.stop?.();
-    this.stop = null;
+    this.stop = this.turn = null;
     clearTimeout(this.timer);
     this.timer = undefined;
     this.tries = 0;
@@ -101,7 +122,7 @@ class Link {
   }
 }
 
-export interface PrintersParts { limits?: Limits; /** Only for tests: a pretended printer is on this computer. */ port?: number; address?: (a: string) => boolean }
+export interface PrintersParts { limits?: Limits; /** Only for tests: a pretended printer is on this computer. */ port?: number; address?: (a: string) => boolean; /** To the window of the server. */ say?: (text: string) => void }
 export interface PrinterRequests { isOwner: OwnerOnly['isOwner']; answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<void>; close(): void }
 
 export async function printerRequests(settings: PrintersSettings, parts: PrintersParts = {}): Promise<PrinterRequests> {
@@ -115,12 +136,35 @@ export async function printerRequests(settings: PrintersSettings, parts: Printer
     // Never taken for "nothing known yet": then anyone could take the place of a printer.
     try { for (const [k, v] of Object.entries(JSON.parse(old) as Record<string, unknown>)) { if (typeof v !== 'string') throw new Error(); seen.set(k, v); } } catch { throw new Error('the certificates of the printers cannot be read'); }
   }
-  let writing = Promise.resolve();
-  const learn = (serial: string, print: string): void => {
-    seen.set(serial, print);
-    writing = writing.then(async () => { const tmp = `${seenFile}.${randomBytes(4).toString('hex')}.tmp`; await writeFile(tmp, JSON.stringify(Object.fromEntries(seen), null, 1), { mode: 0o600 }); await rename(tmp, seenFile); }).catch(() => undefined);
+  // One that has not said anything yet is there with this before it.
+  const FIRST = 'first:', told = new Set<number>(), say = parts.say ?? ((text: string) => { console.error(text); });
+  let writing: Promise<unknown> = Promise.resolve();
+  const save = (k: number, serial: string, value: string): Promise<boolean> => {
+    const saved = writing.then(async () => {
+      if (seen.get(serial) === value) return true;
+      const tmp = `${seenFile}.${randomBytes(4).toString('hex')}.tmp`;
+      try {
+        await writeFile(tmp, JSON.stringify(Object.fromEntries(new Map(seen).set(serial, value)), null, 1), { mode: 0o600 });
+        await rename(tmp, seenFile);
+      } catch (e) {
+        await rm(tmp, { force: true }).catch(() => undefined);
+        // Once, until it works again. Without address, serial number and code.
+        if (!told.has(k)) say(`Printer ${k + 1} is NOT read: its certificate cannot be saved beside the file of the printers (${(e as NodeJS.ErrnoException).code ?? 'unknown'}). It is tried again while somebody looks.`);
+        told.add(k);
+        return false;
+      }
+      seen.set(serial, value);
+      told.delete(k);
+      return true;
+    });
+    writing = saved;
+    return saved;
   };
-  const links = entries.map((e, k) => new Link(`p${k + 1}`, e, parts.port ?? 8883, limits, () => seen.get(e.serial) ?? null, (print) => learn(e.serial, print)));
+  const certificate = (k: number, serial: string): Certificate => ({
+    known: () => { const s = seen.get(serial); return s === undefined || s.startsWith(FIRST) ? null : s; },
+    meet: (print) => save(k, serial, FIRST + print), keep: (print) => save(k, serial, print),
+  });
+  const links = entries.map((e, k) => new Link(`p${k + 1}`, e, parts.port ?? 8883, limits, certificate(k, e.serial)));
   let quiet: NodeJS.Timeout | undefined;
   const rest = (): void => { clearTimeout(quiet); for (const l of links) l.rest(); };
   return {
