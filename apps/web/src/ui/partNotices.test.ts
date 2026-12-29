@@ -23,6 +23,12 @@ describe('plain notices', () => {
     expect(list[1]!.detail).toBe('First place. Second place.');
   });
 
+  it('two cookies in one picture: says what happened and offers to take them apart', () => {
+    const n = plainNotice({ severity: 'info', code: 'separate-cookies', message: 'The picture has 2 separate outlines.' });
+    expect(n).toMatchObject({ fix: 'apart', detail: 'The picture has 2 separate outlines.' });
+    expect(n.text).not.toMatch(/outline|blade|backing|plate/i);
+  });
+
   it('reports a failed part that has no notes of its own', () => {
     expect(partNotices({ error: 'boom' })).toMatchObject([{ severity: 'error', detail: 'boom', fix: 'undo' }]);
     expect(partNotices(undefined)).toEqual([]);

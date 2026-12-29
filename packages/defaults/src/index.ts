@@ -1464,6 +1464,12 @@ export const doughAdvice = {
   armLengthFactor: 1.5,
 } as const;
 
+/**
+ * When the shapes of one picture are cookies of their own (advice, not a manufacturing value): at least this wide and
+ * deep, and at least this share of the largest one. Smaller ones, such as a heart beside a bear, belong to a cookie.
+ */
+export const separateCookieAdvice = { minSideMm: 20, minShare: 0.25 } as const;
+
 export const contourDefaults = {
   /** Longest side of the imported artwork's footprint (transparent margins ignored). */
   targetLongestMm: 65,

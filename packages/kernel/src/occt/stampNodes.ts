@@ -9,7 +9,7 @@ import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cutterBore, cutterContours, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -117,6 +117,13 @@ const lockIssue = <T>(work: () => T, info: Record<string, number>): T => {
   }
 };
 
+/** Said when the picture shows separate cookies: they share one plate, so one cutter cuts them as one. */
+function separateNote({ artwork, settings }: StampNode): Issue[] {
+  if (settings.backing.shape !== 'auto' || (artwork.text && !artwork.design)) return [];
+  const n = cookieShapes(artwork.silhouette).length;
+  return n < 2 ? [] : [{ severity: 'info', code: 'separate-cookies', message: `The picture has ${n} separate outlines, each large enough for a cookie of its own. They share one plate and one cutter.` }];
+}
+
 export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<typeof debossStamp>[3]): NodeBuild {
   const p = stampParams(n.settings, n.artwork);
   if (cache) {
@@ -133,6 +140,8 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
   }
   const r = debossStamp(n.artwork.detail, n.artwork.silhouette, p, cache);
   cache?.relief?.forEach(registerRelief);
+  const apart = separateNote(n);
+  if (apart.length) r.issues = [...r.issues.filter((i) => i.code !== 'backing-bridged'), ...apart];
   const info: Record<string, number> = {
     widthMm: r.sizeMm.width,
     depthMm: r.sizeMm.depth,
@@ -262,6 +271,7 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     const span = (v: number[]) => v.reduce((m, x) => Math.max(m, x), -Infinity) - v.reduce((m, x) => Math.min(m, x), Infinity);
     Object.assign(r.sizeMm, { width: span(xs), depth: span(ys) });
   }
+  r.issues = [...r.issues, ...separateNote(st)];
   const cookie = r.inner;
   const thin = thinDough(cookie);
   if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });

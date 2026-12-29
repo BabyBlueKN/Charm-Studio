@@ -163,9 +163,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     L: lip.find((l) => contains(l.outer, I.outer[0]!))!,
   }));
   const tooClose = () =>
-    new Error(
-      `Two parts of the outline are too close for separate cutting blades and too far apart for one shared blade. Move them about ${BLADE_GAP_MM} mm closer together or further apart, or join them in the design.`,
-    );
+    new Error('Two parts of this cookie are too close together for two cutters and too far apart for one. Join them in the picture, or move them further apart.');
   const [bladeSlope, lipSlope] = slim ? slopes.map(({ from, fromMm }) => distances(from, fromMm, p.baseWallMm)) : [];
   const bladeZ = slim ? p.lipHeightMm : zf;
   const solids = lip.map((L) => {
