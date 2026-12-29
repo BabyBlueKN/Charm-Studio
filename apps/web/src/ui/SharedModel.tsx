@@ -11,7 +11,7 @@ export function SharedModel() {
       {busy && <div className="shared-busy" role="status" data-testid="shared-busy"><span className="spinner" aria-hidden />{busy}</div>}
       {ask && (
         <dialog ref={dialog} className="shared-ask" aria-labelledby="shared-ask-title" data-testid="shared-ask" onCancel={(e) => { e.preventDefault(); ask.answer(false); }}>
-          <h2 id="shared-ask-title">The shape was changed in the 3D Editor</h2>
+          <h2 id="shared-ask-title">The shape was changed in Edit</h2>
           <p>{ask.parts > 1 ? `“${ask.name}” is split into ${ask.parts} parts here. The changed shape has to be split again.` : ask.cut ? `“${ask.name}” was worked on here. That has to be done again on the changed shape.` : `“${ask.name}” was changed here too.`} What you have now stays in Your 3D models.</p>
           <footer>
             <button type="button" className="btn" data-testid="shared-keep" onClick={() => ask.answer(false)}>{ask.parts > 1 ? 'Keep my split' : 'Keep this one'}</button>

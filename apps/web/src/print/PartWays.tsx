@@ -11,7 +11,7 @@ import { Group, Pick, Segments } from './parts';
 export function PartWay({ part: key, disabled }: { part: string; disabled: boolean }) {
   const s = useModel(), { lay } = s, p = s.now.parts.find((q) => q.key === key), way = lay.hand?.[key], goal = lay.on ? lay.goal ?? null : null;
   if (!p) return null;
-  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal || way === 'own' ? [{ id: 'own' as const, name: 'As in 3D Splitter' }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
+  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal || way === 'own' ? [{ id: 'own' as const, name: 'As in the 3D Editor' }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
   return (
     <div data-testid="print-part-way">
       <Pick label="How it lies" value={way ?? 'all'} options={ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => setPartWay(key, id === 'all' ? null : id)} />

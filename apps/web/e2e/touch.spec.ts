@@ -6,6 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
 import { side } from './side';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -33,7 +34,7 @@ async function open(page: Page, theme: 'light' | 'dark', letters = false, paint 
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   if (letters) await page.addStyleTag({ content: '* { font-family: Verdana, sans-serif !important; }' });
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'patched ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(paint) });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('touch-start')).toBeEnabled({ timeout: 60_000 });
@@ -114,7 +115,7 @@ for (const theme of ['light', 'dark'] as const) test(`two patches are healed by 
   // Opened again the same, and still undone one by one.
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });
   await quiet(page);

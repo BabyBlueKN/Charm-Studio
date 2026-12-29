@@ -175,7 +175,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
           if (result.tool !== 'splitter_step' || modelNow(current) !== modelNow(snapshot) || current.now !== snapshot.now ||
               current.selected !== snapshot.selected || current.choice !== snapshot.choice || current.busy) throw new Error('The model changed. Ask again.');
           const outcome = await answer(result.tool, result.args);
-          append({ by: 'Charm', text: outcome.ok ? 'Step sent to the Splitter. Check the model or use Undo.' : outcome.text });
+          append({ by: 'Charm', text: outcome.ok ? 'Step sent to the 3D Editor. Check the model or use Undo.' : outcome.text });
           return;
         }
         if (!((id && result.tool === 'set_dimensions') || (pieces && result.tool === 'edit_design') || (creating && result.tool === COOKIE_TOOL) || (modelling && result.tool === MODEL_TOOL)) || !result.args) throw new Error('This edit is unavailable.');
@@ -228,7 +228,7 @@ export function Assistant({ id, designId = '', region, workspace, view, split, t
   const shownView = workspace === 'splitter' ? '3D' : view === 'split' ? 'split' : view.toUpperCase();
   if (!connection.available) return <div className="chat-start">{checking ? 'Checking this computer...' : <StartHelper />}</div>;
   return <>
-    <p className="hint">Sees: {sees || (workspace === 'cookie' ? 'Cookie Cutter' : workspace === 'editor' ? '3D Editor' : '3D Splitter')}, {shownView} view</p>
+    <p className="hint">Sees: {sees || (workspace === 'cookie' ? 'Cookie Cutter' : '3D Editor')}, {shownView} view</p>
     {pieces && <p className="hint">{pieces.pieces.length} {pieces.pieces.length === 1 ? 'piece' : 'pieces'}
       {pieces.designSize && ' · ' + pieces.designSize.join(' × ') + ' mm'} · {pieces.pieces.filter(p => p.selected).length} selected</p>}
     {connection.chat && <>

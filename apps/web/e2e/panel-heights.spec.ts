@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { split } from './balls';
 import { side } from './side';
+import { toEdit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -86,7 +87,7 @@ test('words, and a box in the 3D Editor', async ({ page }) => {
   await expect(id(page, 'words-content')).toHaveValue('Mia', { timeout: 30_000 });
   await choose(page, 'stamp');
   await within(page, 'cookie: words', '.props', true);
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await page.evaluate(() => (window as unknown as { __charmStudio: Hook }).__charmStudio.actions.addPrimitive('box'));
   await choose(page, 'primitive');
   await within(page, 'editor: a box', '.props');

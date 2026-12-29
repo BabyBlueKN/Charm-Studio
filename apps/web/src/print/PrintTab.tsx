@@ -42,7 +42,7 @@ export function PrintTab({ inert }: { inert: boolean }) {
       <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
         {model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <Nothing title="There is nothing to print yet" go={name} onGo={() => goToTab(space)}>
-            {space === 'splitter' ? 'Open a model in 3D Splitter first, then come back here.' : `Make something in ${name} first, then come back here.`}
+            {space === 'splitter' ? 'Open a model in the 3D Editor first, then come back here.' : `Make something in ${name} first, then come back here.`}
           </Nothing>
         )}
       </section>

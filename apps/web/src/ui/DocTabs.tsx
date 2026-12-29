@@ -5,8 +5,9 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
-import { closeTab, openIn, showTab, tabsIn, useTabs, type DocTab } from '../state/tabs';
-import { APP_TABS, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
+import { isModel, tabOfModel, toSplitter, useShared } from '../state/sharedModel';
+import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
+import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { goToTab } from './AppTabs';
 import { showMenu } from './ContextMenu';
@@ -16,20 +17,24 @@ export function DocTabs() {
   const all = useTabs((s) => s.tabs), active = useTabs((s) => s.active);
   const name = useApp((s) => s.project.name), dirty = useApp((s) => s.dirty);
   const [renaming, setRenaming] = useState(false);
-  // A 3D model is open beside the designs of the Splitter, in a tab of its own.
+  // A 3D model is open beside the designs of the 3D Editor. With its design from the tile Edit it is one entry: the design while that is on screen.
   const opened = useModel((s) => s.phase !== 'none'), modelName = useModel((s) => s.name), inView = useModel((s) => s.inView);
-  const model = opened && space === 'splitter', modelOn = model && inView;
-  const row = tabsIn(all, space);
+  useShared((s) => s.links);
+  const pair = opened ? tabOfModel() : null, modelOn = opened && inView && space === 'splitter', paired = space === 'editor' && pair !== null && pair === active;
+  const model = opened && inEditor(space) && !paired;
+  // Under a model lies an empty design, which is nothing to go to.
+  const row = rowOfTabs(all, space).filter((t) => (t.key !== pair || paired) && !(t.empty && !t.spaces.includes('editor') && !t.spaces.includes('cookie') && (modelOn || t.key !== active)));
   const host = useRef<HTMLUListElement>(null);
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 
   const show = (key: number) => {
     if (key === active) leaveDrawing();
     closePages();
-    leaveModel();
+    if (space !== 'cookie') leaveModel();
     // A tab is a design, so its place in this workspace makes way for it.
     goToTab(space);
-    void showTab(key);
+    // A 3D model that was only in Edit so far comes to the tile that is open.
+    void showTab(key).then(() => { if (space === 'splitter' && useTabs.getState().active === key && isModel()) void toSplitter(null); });
   };
   const rename = (key: number) => {
     void showTab(key).then(() => { if (useTabs.getState().active === key) setRenaming(true); });
@@ -41,7 +46,7 @@ export function DocTabs() {
     showMenu(e.clientX, e.clientY, labelOf(t), [
       { label: 'Change the name', icon: Pencil, testId: 'doc-menu-rename', run: () => rename(t.key) },
       'separator',
-      ...APP_TABS.filter((w) => w.id !== space).map((w) => ({ label: `Open in the ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
+      ...APP_TABS.filter((w) => !sameTab(w.id, space)).map((w) => ({ label: w.id === 'splitter' ? 'Split it in the 3D Editor' : `Open in the ${w.label}`, testId: `doc-menu-${w.id}`, why: t.empty && 'Nothing in it yet', run: () => { closePages(); void showTab(t.key).then(() => { if (useTabs.getState().active === t.key) openIn(w.id); }); } })),
       'separator',
       { label: 'Close', hint: 'It stays in My designs', icon: X, testId: 'doc-menu-close', run: () => void closeTab(t.key) },
       others.length > 0 && { label: 'Close the others', testId: 'doc-menu-others', run: () => void (async () => { for (const o of others) await closeTab(o.key); })() },
@@ -51,8 +56,8 @@ export function DocTabs() {
   const modelMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     showMenu(e.clientX, e.clientY, modelName, [
-      { label: 'Open in the 3D Editor', hint: 'The same model, to change its shape', testId: 'model-menu-editor', run: () => { closePages(); showModel(); goToTab('editor'); } },
-      'separator',
+      space === 'splitter' && { label: 'Change its shape in Edit', testId: 'model-menu-editor', run: () => { closePages(); showModel(); goToTab('editor'); } },
+      space === 'splitter' && 'separator',
       { label: 'Close', hint: 'It stays in Your 3D models', icon: X, testId: 'model-menu-close', run: closeModel },
     ]);
   };
@@ -87,12 +92,12 @@ export function DocTabs() {
         })}
         {model && (
           <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModel(); } }}>
-            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { closePages(); showModel(); }}>{modelName}</button>
+            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { closePages(); goToPlace('splitter'); showModel(); }}>{modelName}</button>
             <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModel}><X aria-hidden /></button>
           </li>
         )}
       </ul>
-      <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
+      <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { if (!inEditor(space)) goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
     </nav>
   );
 }

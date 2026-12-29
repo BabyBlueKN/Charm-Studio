@@ -86,7 +86,7 @@ test('six sides by click and by key, beside everything else at every size', asyn
   await id(page, 'tool-finish').click();
 
   // The panel comes back at the step the tools belong to.
-  await expect(id(page, 'side-cut')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'tile-split')).toHaveAttribute('aria-selected', 'true');
 
   // Two parts: the whole bar is there. 1152 and 819 are what 125 % leaves of 1440 and 1024.
   await expect(id(page, 'by-part')).toBeVisible();
@@ -97,7 +97,7 @@ test('six sides by click and by key, beside everything else at every size', asyn
       await id(page, `side-${step}`).click();
       await apart(page, `${width} x ${height}, step ${step}`);
     }
-    await id(page, 'side-cut').click();
+    await id(page, 'tile-split').click();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/six-views-${process.env.FONT ? `${process.env.FONT}-` : ''}${width}.png` });
   }
   // While a line is drawn across it with the pointer, the tools are not in its way.

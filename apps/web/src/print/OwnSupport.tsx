@@ -18,7 +18,7 @@ export function comesOff({ asked, made, small }: CradleSaid): string {
   ].join(' ');
 }
 /** For small pieces that need none: one line for all of them. */
-const flatWords = (flat: readonly AidedPart[]): string => `${flat.length === 1 ? flat[0]!.name : `${flat.length} small parts`} can lie flat without support. Turn ${flat.length === 1 ? 'it' : 'them'} in 3D Splitter.`;
+const flatWords = (flat: readonly AidedPart[]): string => `${flat.length === 1 ? flat[0]!.name : `${flat.length} small parts`} can lie flat without support. Turn ${flat.length === 1 ? 'it' : 'them'} in the 3D Editor, under Prepare.`;
 export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly AidedPart[]; disabled: boolean; onSet: (keys: readonly string[], on: boolean) => void; /** Saves the test piece for how support holds. */ onTest: () => void }) {
   const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.on && !p.said.small);
   const flat = parts.filter((p) => p.said.flat);

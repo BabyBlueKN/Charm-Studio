@@ -1,31 +1,27 @@
 /**
  * The welcome screen (W-16a): what people see while the project is empty. Picture cards for each way
- * to start, the ready-made shapes, and a saved project. In simple mode it fills the workspace. In the
- * 3D Editor it is a small card over the plate: open a 3D file, or start with a basic shape. It steps
- * aside while something is dragged in or carried.
+ * to start, the ready-made shapes, and a saved project. That of the 3D Editor is `EditorStart`.
  */
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { FolderOpen, PenTool, Type } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import type { PrimitiveKind } from '@charm-studio/document';
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
-import { COMPANION_FILE, EDITOR_ACCEPT, MODEL_ACCEPT, SHAPE_FILE } from '../state/fileKinds';
+import { EDITOR_ACCEPT } from '../state/fileKinds';
 import { GO_ON, useWaiting } from '../state/drawings';
-import { closePages, openImport, openPage, usePage } from '../state/pages';
-import { openModelFile } from '../split/model';
+import { openImport, openPage, usePage } from '../state/pages';
 import { openCookieDrawing } from '../sketch/SketchDialog';
-import { useCarry } from '../state/carry';
-import { useAppTab, useSimple } from '../state/uiMode';
+import { inEditor, useAppTab } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
 import { goToTab } from './AppTabs';
-import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
+import { openFiles } from './openFiles';
 import { DesignPictureView, useDesigns } from './MyDesigns';
 
 /** `booted`: the last design has been looked for, so the project really is empty. `leftFor`: the project whose welcome was closed. */
@@ -41,7 +37,7 @@ export function useWelcome(): boolean {
   return usePage() === null && empty && !left && !adding;
 }
 
-/** The 3D Splitter has nothing to add parts with, so its start shows whenever there is nothing to cut. */
+/** The tiles that work on a model have nothing to add parts with, so the start shows whenever nothing is open there. */
 export function useSplitStart(): boolean {
   const empty = useApp((s) => s.project.rootIds.length === 0);
   const splitter = useAppTab() === 'splitter';
@@ -71,24 +67,21 @@ export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'na
 /** A hidden file field for saved projects, and for 3D models where they can be used, and the function that opens it. */
 export function useOpenProject(testId: string): [React.ReactNode, () => void] {
   const input = useRef<HTMLInputElement>(null);
-  const place = useAppTab(), editor = place === 'editor', splitter = place === 'splitter';
+  const editor = inEditor(useAppTab());
   return [
     <input
       key="open-project"
       ref={input}
       type="file"
-      accept={editor ? EDITOR_ACCEPT : splitter ? `${MODEL_ACCEPT},.wcad,application/json` : '.wcad,application/json'}
+      accept={editor ? EDITOR_ACCEPT : '.wcad,application/json'}
       hidden
       multiple={editor}
       data-testid={testId}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);
-        const f = files.find(x => SHAPE_FILE.test(x.name) || /\.(wcad|json)$/i.test(x.name)) ?? files[0];
-        if (editor && f && (SHAPE_FILE.test(f.name) || COMPANION_FILE.test(f.name))) window.dispatchEvent(new CustomEvent('open-shapes', { detail: files }));
-        else if (splitter && f && SHAPE_FILE.test(f.name)) {
-          closePages();
-          void openModelFile(f);
-        } else if (f) void A.openProjectFile(f);
+        // Create, "3D file as a shape": a model too goes to Edit at once, with its unit asked.
+        if (editor && files.length) openFiles(files, testId === 'open-input');
+        else if (files[0]) void A.openProjectFile(files[0]);
         e.target.value = '';
       }}
     />,
@@ -197,53 +190,15 @@ const SHOWN = 8;
 /** And as many of the user's own, newest first. */
 const MINE = 2;
 
+export const leaveWelcome = () => useWelcomeState.setState({ leftFor: useApp.getState().project.id });
+export const useBooted = (): boolean => useWelcomeState((s) => s.booted);
+
 export function Welcome() {
-  const simple = useSimple();
   const booted = useWelcomeState((s) => s.booted);
-  const [over, setOver] = useState(false), carried = useCarry((s) => s.item !== null);
+  const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
   const cards = useDesigns(booted);
   const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
-
-  // With all tools the 3D view takes drops, so the card is out of the way during any drag.
-  useEffect(() => {
-    if (simple) return;
-    const on = () => setOver(true);
-    const off = (e: DragEvent) => { if (e.type !== 'dragleave' || !e.relatedTarget) setOver(false); };
-    window.addEventListener('dragenter', on, true);
-    window.addEventListener('dragleave', off, true);
-    window.addEventListener('dragend', off, true);
-    window.addEventListener('drop', off, true);
-    return () => {
-      window.removeEventListener('dragenter', on, true);
-      window.removeEventListener('dragleave', off, true);
-      window.removeEventListener('dragend', off, true);
-      window.removeEventListener('drop', off, true);
-    };
-  }, [simple]);
-
-  const leave = () => useWelcomeState.setState({ leftFor: useApp.getState().project.id });
-
-  if (!simple) {
-    if (!booted || over || carried) return null;
-    return (
-      <section className="welcome-card" aria-labelledby="editor-start" data-testid="welcome">
-        <h1 id="editor-start">What would you like to make?</h1>
-        <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
-        <p>STL, OBJ, GLB, 3MF or STEP. You can also drop it anywhere here.</p>
-        <h2>Or start with a shape</h2>
-        <div className="welcome-quick">
-          {BASICS.map((s) => <button key={s.kind} type="button" className="welcome-mini" data-testid={`start-${s.kind}`} onClick={() => void A.addPrimitive(s.kind)}><PrimitiveIcon kind={s.kind} size={30} /><span>{s.word}</span></button>)}
-          <button type="button" className="welcome-mini" data-testid="start-text" onClick={() => openPage('text')}><Type aria-hidden /><span>Text</span></button>
-          <button type="button" className="welcome-mini" data-testid="start-sketch" onClick={() => goToTab('sketch')}><PenTool aria-hidden /><span>Sketch</span></button>
-        </div>
-        {input}
-        <div className="welcome-links">
-          <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty plate</button>
-        </div>
-      </section>
-    );
-  }
 
   const drop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -285,7 +240,7 @@ export function Welcome() {
             <section aria-labelledby="welcome-ready">
               <div className="welcome-head">
                 <h2 id="welcome-ready">Ready-made cookies</h2>
-                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => { leave(); openAddPanel(); }}>See all {libraryShapes.length}</button>}
+                {more && <button type="button" className="link-btn" data-testid="welcome-all" onClick={() => { leaveWelcome(); openAddPanel(); }}>See all {libraryShapes.length}</button>}
               </div>
               <div className={`welcome-shapes${libraryShapes.length <= 3 ? ' few' : ''}`}>
                 {featuredShapes.slice(0, SHOWN).map((s: LibraryShape) => (
@@ -316,7 +271,7 @@ export function Welcome() {
               {input}
               <a className="link-btn" href="?stickers" target="_blank" rel="noopener">Photo &amp; Stickers</a>
               <button type="button" className="link-btn" data-testid="welcome-handles" onClick={() => goToTab('handles')}>Make handles only</button>
-              <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty workspace</button>
+              <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leaveWelcome}>Start with an empty workspace</button>
             </section>
           </div>
         </div>

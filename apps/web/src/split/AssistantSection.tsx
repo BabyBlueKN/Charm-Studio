@@ -8,7 +8,7 @@ import { useModel } from './model';
 
 /** What to ask for the whole way from a file to parts that can be printed. */
 export const ASK = [
-  'Use the charm_studio tools. Prepare the model that is open in the 3D Splitter for printing, with as little work for me as possible.',
+  'Use the charm_studio tools. Prepare the model that is open in the 3D Editor for printing, with as little work for me as possible.',
   '1. Read splitter_state, then look at it from all sides with splitter_views.',
   '2. Split off the things that print better on their own, such as hair, arms, things held in the hands and large eyes. Check each choice in its picture before you split it off, and name each part. Undo what went wrong.',
   '3. If much support is left or a part is too big for my printer, use split_by_itself. Turn the parts for printing.',

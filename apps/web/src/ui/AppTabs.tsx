@@ -1,12 +1,13 @@
-/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter, 3D Editor, 3D Splitter, each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
+/** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
 import { useLayoutEffect, useRef } from 'react';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { viewportRef } from '../state/app';
+import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { isModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, useTabs } from '../state/tabs';
 import { modelInView, viewOfModel } from '../split/model';
-import { APP_TABS, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
+import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
 const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
@@ -25,22 +26,27 @@ export function goToTab(tab: AppTab): void {
   if (workspaceOf(from) === workspaceOf(tab)) leaveDrawing();
   closePages();
   const was = workspaceOf(from), space = workspaceOf(tab);
-  // A 3D model goes along between the 3D Editor and the 3D Splitter, with where one looks from.
+  // A 3D model goes along between the tile Edit and the others of the 3D Editor, with where one looks from.
   const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
   const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
   goToPlace(tab);
-  if (along) void toEditor(seen);
-  else if (bring) void toSplitter(seen);
-  // A design of exact shapes is in the 3D Editor and the 3D Splitter alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
+  if (along) void toEditor(seen).then(() => { if (useUiMode.getState().tab === 'editor') chosenToEdit(); });
+  else if (bring) {
+    const then = chosenFromEdit();
+    void toSplitter(seen).then(() => { if (useUiMode.getState().tab === 'splitter') then(); });
+  }
+  // A design of exact shapes is in all tiles of the 3D Editor alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
   else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
 }
 
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */
 let keepFocus = false;
-const TABS = [...APP_TABS, PRINT_TAB, INVENTORY_TAB];
+const TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), PRINT_TAB, INVENTORY_TAB];
+/** The tab 3D Editor leads back to the tile that was open. */
+const press = (id: (typeof TABS)[number]['id']): void => goToTab(id === 'editor' ? editorPlace() : id);
 
 export function AppTabs() {
-  const place = useAppTab(), workspace = useWorkspaceId(), space = isBeside(place) ? place : workspace;
+  const place = useAppTab(), workspace = useWorkspaceId(), space = isBeside(place) ? place : inEditor(workspace) ? 'editor' : workspace;
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (keepFocus) host.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
@@ -56,10 +62,10 @@ export function AppTabs() {
         e.preventDefault();
         e.stopPropagation();
         keepFocus = TABS[to]!.id !== space;
-        goToTab(TABS[to]!.id);
+        press(TABS[to]!.id);
       }}>
       {TABS.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; goToTab(t.id); }}>
+        <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { if (t.id === space) return; keepFocus = true; press(t.id); }}>
           {t.label}
         </button>
       ))}

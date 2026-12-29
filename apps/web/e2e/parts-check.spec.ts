@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(150_000);
@@ -37,7 +38,7 @@ const sails = () => objOf(engine.Manifold.cube([30, 30, 40]).add(engine.Manifold
 async function start(page: Page, theme: 'light' | 'dark') {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
 }
 async function open(page: Page, name: string, text: string) {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });

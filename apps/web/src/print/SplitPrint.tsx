@@ -122,8 +122,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const sharing = useSharing({ catalog, plan: plates.problem ? null : plan, printer, subject, lookKey: plates.key, stamp: of, parts: sharedParts, places: plates.places, printers });
   // Saving takes the place of the files for these printers alone; one that waits for another printer still needs its filament.
   const needs = useNeeds(sharing.on ? sharing.takes : costs[wayId(row, way.strategy)], subject, sharing.on ? sharing.to : printer ? [printer] : []);
-  if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
-  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
+  if (health && !health.ready) return <Nothing title="This model needs repair first" go="the 3D Editor" onGo={back}>It has faults that would spoil the print. Repair it in the 3D Editor, under Prepare.</Nothing>;
+  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="the 3D Editor" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in the 3D Editor.</Nothing>;
 
   const tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]), support: Support = noSupportNow(noSupport, lay) ? 'none' : lay.on && (lay.props || tilts.length) ? 'own' : 'studio';
   const setSupport = (to: Support): void => {

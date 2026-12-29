@@ -4,6 +4,7 @@ import AxeBuilder from './axe';
 import { right, sleeve, wrongly } from '../../../packages/mesh/test/sleeve';
 import { bare } from './bare';
 import { side } from './side';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -33,7 +34,7 @@ async function row(page: Page, at: number): Promise<string> {
 
 test('a click fills a stripe up to its grooves; the slider, undo, and kept', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'sleeve.obj', mimeType: 'application/octet-stream', buffer: file() });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('touch-start')).toBeEnabled({ timeout: 60_000 });
@@ -79,7 +80,7 @@ test('a click fills a stripe up to its grooves; the slider, undo, and kept', asy
   await expect.poll(() => row(page, 0.45)).toBe(now[0]);
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(undo).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('view-front').click();

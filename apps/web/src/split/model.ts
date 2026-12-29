@@ -383,7 +383,7 @@ let closedSaid = false;
 export function closedWhileWorking(): string | null {
   if (closedOn === null || closedSaid) return null;
   closedSaid = true;
-  return `The page was closed or reloaded while the Splitter was working on “${closedOn}”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.`;
+  return `The page was closed or reloaded while the app was working on “${closedOn}”. If the browser ran out of memory, try cutting it straight into smaller parts first, or use a simpler copy of the model with less detail. Everything before that step is kept.`;
 }
 /** The cutting library trapped (out of memory, or a fault of its own) or the worker is gone: nothing more can be done with it. */
 // The same as isFatal in packages/mesh/src/engine.ts (not loaded here: it brings the library with it).
@@ -2927,7 +2927,7 @@ async function holdsReady(keys: readonly string[], gone = (): boolean => false):
   const s = get(), bad = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && !goalOf(s, p.key) && holdsNow(s)[p.key]?.[domeOf(s, p.key) ?? 'tilt']?.problem && s.lay.tilt?.[p.key]);
   if (bad) throw new Error(`The support of ${partNamed(s, bad)} could not be worked out. Under “On the plate”, choose the usual way up for it.`);
   const lost = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && goalOf(s, p.key) && holdsNow(s)[p.key]?.goals === null);
-  if (lost) throw new Error(`How ${partNamed(s, lost)} should lie could not be worked out. Under “How should the parts lie?”, choose “As in 3D Splitter” for this part.`);
+  if (lost) throw new Error(`How ${partNamed(s, lost)} should lie could not be worked out. Under “How should the parts lie?”, choose “As in the 3D Editor” for this part.`);
   const unsure = s.now.parts.find((p) => keys.includes(p.key) && s.lay.props && standsNow(s, p.key)?.problem);
   if (unsure) throw new Error(`Whether ${partNamed(s, unsure)} stands while it prints could not be worked out. Under “On the plate”, switch off “Keep parts from falling over” to save without that.`);
   return true;

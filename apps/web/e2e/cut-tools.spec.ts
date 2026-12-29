@@ -5,6 +5,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { look, openToy, spot } from './toy';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -184,7 +185,7 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   const names = await id(page, 'model-part').allInnerTexts();
   await page.waitForTimeout(1500);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await page.locator('.kept-model button').first().click();
   await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0);

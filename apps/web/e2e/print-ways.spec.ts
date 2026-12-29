@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
+import { toSplit } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const SHOTS = process.env.PRINT_SHOTS;
@@ -59,7 +60,7 @@ function pebble(): string {
   return [...out, ...f].join('\n');
 }
 async function split(page: Page) {
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'pebble.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(pebble()) });
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await id(page, 'model-height').fill('22');
@@ -140,7 +141,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   // Kept with the split, and the same file after it was opened again.
   await page.waitForTimeout(3000);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
   // The printer is remembered.
