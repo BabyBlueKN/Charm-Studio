@@ -33,6 +33,7 @@ const answers: Record<string, (d: Record<string, unknown>) => unknown> = {
   check: ({ job }) => (!box || (box.job !== job && !box.silent) ? { state: 'gone' } : box.silent ? { ...facts(), state: 'away' } : { ...facts(), state: now >= box.doneAt ? 'done' : 'working' }),
   model: () => Uint8Array.of(7, 7),
   drop: () => ({ dropped: true }),
+  request: ({ run, limitUsd }) => ({ approval: box ? null : `${String(run)} ${String(limitUsd)}` }),
   remove: (d) => { if (!its(d)) return { gone: true, computer: null }; const c = facts(), on = !!box?.staysOn || !!box?.silent; if (!on) box = null; return { gone: !on, computer: c }; },
 };
 const stopLater = new Fault('stopped while it was made ready');
@@ -179,7 +180,8 @@ describe('a run on the rented computer', () => {
   it('stops while it waits for a computer, and nothing was paid', async () => {
     onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); };
     const r = await make().go();
-    expect(r).toMatchObject({ state: 'stopped', costs: [], computerOn: false, needs: null });
+    // One that is connected for it all the same is not wanted any more.
+    expect(r).toMatchObject({ state: 'stopped', costs: [], computerOn: false, needs: null, approval: null, unwanted: true });
     expect(now - r.madeAt).toBeLessThan(60_000);
   });
 
@@ -227,6 +229,36 @@ describe('a run on the rented computer', () => {
     const starts = count('start'), r = await new Runner(back, kit).go();
     expect(r.state).toBe('done');
     expect(count('start')).toBe(starts);
+  });
+
+  it('uses the model that is here already when the page was closed before that was noted, and asks for no other one', async () => {
+    start();
+    let half: Run | null = null;
+    // The model is stored, and the computer has just been told to forget it.
+    onAsk = (a) => { if (a === 'drop') half = structuredClone(kept); };
+    await make().go();
+    expect(half!.steps.find((s) => s.id === 'model')!.state).toBe('running');
+    files.set(`r/${MODEL}`, Uint8Array.of(7, 7));
+    start();
+    opened = [];
+    asked = [];
+    const r = await new Runner(reopened(half!), kit).go();
+    expect(r).toMatchObject({ state: 'done', computerOn: false, modelId: 'm1' });
+    expect(opened.map((o) => o.data)).toEqual([[7, 7]]);
+    expect([count('start'), count('check'), count('request'), count('remove'), box]).toEqual([0, 0, 0, 1, null]);
+    // Also when the computer is long gone: nothing is left of the amount, and nothing is needed.
+    files.set(`r/${MODEL}`, Uint8Array.of(7, 7));
+    asked = [];
+    expect(await new Runner({ ...reopened(half!), ask: { ...ask, limitUsd: 0.01 } }, kit).go()).toMatchObject({ state: 'done', modelId: 'm1' });
+    expect(count('request')).toBe(0);
+  });
+
+  it('gives its request a number, another one for another amount, and none once it goes on', async () => {
+    const numbers: (string | null | undefined)[] = [];
+    onAsk = (a) => { if (a === 'status' && !box) { numbers.push(runner.now.approval); if (count('status') === 4) start(); } };
+    const r = await make().go();
+    expect(numbers).toEqual([undefined, 'r 0.5', 'r 0.5', 'r 0.5']);
+    expect(r).toMatchObject({ state: 'done', approval: null });
   });
 
   it('says so when the computer is not known to be gone, opens the model all the same, and has it removed later', async () => {
@@ -481,9 +513,10 @@ describe('what was named is never spent twice', () => {
     expect(limit).toBeCloseTo(0.5 - had);
   });
   it('says the amount, the price and the most hours in the request, and that the price is read again before the start', () => {
-    const text = computerRequest(0.2049, 'gen_1');
+    const text = computerRequest(0.2049, 'gen_1', 'abcdefabcdef');
     // Only the run that asks for it uses it.
-    expect(text).toContain('--for gen_1.');
+    expect(text).toContain('--for gen_1 --approval abcdefabcdef.');
+    expect(text).toMatch(/counts once.*ask me again/);
     expect(text).toContain('at most $0.20 in all');
     expect(text).toContain('--limit 0.20');
     expect(text).toMatch(/price per hour, the most hours/);

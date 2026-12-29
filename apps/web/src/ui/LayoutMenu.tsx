@@ -9,7 +9,8 @@ import { useHasStamp } from '../state/shownView';
 
 const PANELS = [{ key: 'leftOpen', label: 'Object list' }, { key: 'rightOpen', label: 'Properties' }, { key: 'stepsOpen', label: 'Cookie cutter steps' }] as const;
 
-export function LayoutMenu() {
+/** `done`: a layout was chosen, so the View menu it is in folds too, or it would lie over the list of parts. */
+export function LayoutMenu({ done }: { done: () => void }) {
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -32,11 +33,18 @@ export function LayoutMenu() {
     const r = trigger.current!.getBoundingClientRect();
     setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), top: r.bottom + 6 });
   };
+  const chosen = (l: SavedLayout) => {
+    applyLayout(l);
+    // The keyboard goes on at the button of the View menu.
+    trigger.current?.closest('.tb-dropdown')?.parentElement?.querySelector('button')?.focus();
+    close(false);
+    done();
+  };
   const replaces = saved.some((l) => l.name.toLowerCase() === name.trim().toLowerCase());
   const row = (l: SavedLayout, keys?: string) => {
     const on = matchesLayout(now, l);
     return (
-      <button type="button" className="menu-btn menu-row" aria-pressed={on} data-testid={`layout-${l.name}`} onClick={() => { applyLayout(l); close(); }}>
+      <button type="button" className="menu-btn menu-row" aria-pressed={on} data-testid={`layout-${l.name}`} onClick={() => chosen(l)}>
         <span className="layout-tick">{on && <Check size={14} aria-hidden />}</span>
         <span className="layout-name">{l.name}</span>
         {keys && <kbd>{keys}</kbd>}

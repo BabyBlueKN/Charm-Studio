@@ -5,6 +5,7 @@
  * come from `state/ribbon.ts`; a hidden group is one button at the end. Only tools that exist are here. What changes
  * only the view is one button in the top bar.
  */
+import { toggleInside, useInside } from './LookInside';
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, ChevronRight, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Move, PenTool, Plus, Rotate3d, Ruler, Scaling, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Trash, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
@@ -57,6 +58,7 @@ function Tool({ icon, word, title, why, onClick, on, testId, keys, className = '
 /** The tools of one group. `done` closes the popover when the group is folded. */
 function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }) {
   const { tip, key } = useKeyLabels();
+  const inside = useInside();
   const editable = useApp((s) => s.selection.filter((i) => s.project.nodes[i] && !isEffectivelyLocked(s.project, i)).length);
   const one = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
@@ -129,12 +131,13 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
       const mode = RENDER_MODES.find((m) => m.mode === renderMode)!;
       return (
         <>
+          {inside.ready && <Tool icon={<Eye />} word="Look inside" title="Look inside" testId="look-inside" on={inside.open} onClick={run(toggleInside)} />}
           <Tool icon={<Maximize />} word="Show all" title={tip('Show everything', 'fitAll')} testId="rb-fit" onClick={run(A.fitAll)} />
           <MenuButton className="rb-btn" title="Look from a side" menu="Look from" testId="view-menu" label={<><Compass /><span>Look from</span></>} entries={lookEntries} />
           <MenuButton className="rb-btn" title={`Picture quality: ${mode.label}`} menu="Picture quality" testId="render-mode" label={<><mode.icon /><span>Quality</span></>}
             entries={() => RENDER_MODES.map((m) => ({ label: m.label, hint: m.hint, icon: m.icon, checked: renderMode === m.mode, testId: `render-${m.mode}`, run: run(() => A.setRenderMode(m.mode)) }))} />
           <Tool icon={<SlidersHorizontal />} word="Details" title="What the view shows: sizes, grid, arrows" on={detailOpen} testId="detail-level" onClick={run(() => useApp.setState((s) => ({ detailOpen: !s.detailOpen })))} />
-          <LayoutMenu />
+          <LayoutMenu done={done} />
         </>
       );
     }

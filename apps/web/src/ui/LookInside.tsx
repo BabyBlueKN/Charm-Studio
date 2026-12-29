@@ -1,0 +1,77 @@
+import { useEffect, useState } from 'react';
+import { ChevronDown, Eye, ScanEye, X } from 'lucide-react';
+import { create } from 'zustand';
+import { insideDirection, type InsideRange, type InsideSettings, type PartsView, type Viewport } from '@charm-studio/render';
+import { MenuButton } from './ContextMenu';
+import './lookInside.css';
+
+type View = PartsView | Viewport;
+export const useInside = create<{ open: boolean; ready: boolean }>(() => ({ open: false, ready: false }));
+export const toggleInside = () => useInside.setState(({ open }) => ({ open: !open }));
+const close = () => useInside.setState({ open: false });
+
+export function InsideMenu() {
+  const { ready, open } = useInside();
+  return ready && <MenuButton title="View" menu="View" testId="rb-fold-view" label={<><Eye /><span>View</span><ChevronDown /></>}
+    entries={() => [{ label: 'Look inside', icon: ScanEye, checked: open, testId: 'look-inside', run: toggleInside }]} />;
+}
+
+export function InsidePanel({ view }: { view: { current: View | null } }) {
+  const open = useInside((s) => s.open);
+  useEffect(() => {
+    useInside.setState({ ready: true });
+    return () => useInside.setState({ ready: false, open: false });
+  }, []);
+  return open && <Controls view={view} />;
+}
+
+function Controls({ view }: { view: { current: View | null } }) {
+  const [settings, set] = useState<InsideSettings>({ axis: 'y', reverse: false, share: 0.5 });
+  const [range, report] = useState<InsideRange | null>(null);
+  const { axis, reverse, share } = settings;
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    const before = v.cameraView();
+    const stillMounted = () => view.current === v;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      close();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      window.removeEventListener('keydown', escape, true);
+      v.inside.set(null, () => {});
+      if (stillMounted()) v.setCameraView(before);
+    };
+  }, [view]);
+  useEffect(() => {
+    view.current?.lookTo(insideDirection({ axis, reverse, share: 0.5 }), false);
+  }, [view, axis, reverse]);
+  useEffect(() => {
+    view.current?.inside.set(settings, (next) => {
+      if (!next) return close();
+      report((old) => old?.mm === next.mm && old.min === next.min && old.max === next.max ? old : next);
+    });
+  }, [view, settings]);
+  return (
+    <section className="inside-panel" aria-label="Look inside" onPointerDown={(e) => e.stopPropagation()}>
+      <div><strong>Look inside</strong>
+        <button className="btn" type="button" onClick={() => set({ ...settings, reverse: !reverse })}>Turn round</button>
+        <button className="btn" type="button" title="Close" aria-label="Close" onClick={close}><X size={16} /></button>
+      </div>
+      <div className="segmented">
+        {(['x', 'y', 'z'] as const).map((a, i) => <button type="button" key={a} aria-pressed={axis === a} className={axis === a ? 'on' : ''}
+          onClick={() => set({ axis: a, share: 0.5, reverse: false })} title={['From the side', 'From the front', 'From above'][i]}>{['Side', 'Front', 'Above'][i]}</button>)}
+      </div>
+      <div>
+        <input type="range" aria-label="Look inside" min={0} max={10000} step={1} value={Math.round(share * 10000)}
+          aria-valuetext={range ? range.mm.toFixed(2) + ' mm' : undefined}
+          onChange={(e) => set({ ...settings, share: e.target.valueAsNumber / 10000 })} />
+        <output>{range && range.mm.toFixed(2) + ' mm'}</output>
+      </div>
+    </section>
+  );
+}

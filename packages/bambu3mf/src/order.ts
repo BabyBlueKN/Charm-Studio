@@ -16,6 +16,7 @@ import type { Slopes } from './shapeLayers';
 import type { Stood } from './turns';
 import { boundsOf, type Hold, type JoinedFoot } from './hold';
 import type { Risk } from './safe';
+import type { Stand } from './danger';
 import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
 import type { ColourPlate } from './byColour';
@@ -78,6 +79,8 @@ export interface Ordered {
   holds?: Hold[];
   /** What speaks against each part standing while it prints, in the same order; the slicer's support is not counted. Only with `layoutOnly`. */
   risks?: (Risk | null)[];
+  /** How each part stands, measured for the order of danger. With `layoutOnly` only for those that `holds` or `risks` say something of; null: not measured. */
+  stands?: (Stand | null)[];
   /** Support of our own for each part, in the same order. */
   cradles?: CradleSaid[];
   /** The colours of each part that are mostly tiny loops, with the filaments as they were given. */

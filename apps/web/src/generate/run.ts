@@ -70,7 +70,7 @@ export const isRun = (v: unknown): v is Run => { const r = v as Run | null; retu
 /** A run as it was stored while the page was closed: nobody works on it now. */
 export function reopened(run: Run): Run {
   if (run.state !== 'running') return run;
-  return { ...run, state: 'stopped', needs: null, problem: 'The page was closed while this was going on.', steps: run.steps.map((s) => (s.state === 'running' ? { id: s.id, state: 'stopped', seconds: s.seconds } : s)) };
+  return { ...run, state: 'stopped', needs: null, approval: null, problem: 'The page was closed while this was going on.', steps: run.steps.map((s) => (s.state === 'running' ? { id: s.id, state: 'stopped', seconds: s.seconds } : s)) };
 }
 
 export class Runner {
@@ -127,10 +127,11 @@ export class Runner {
     if (!service) { this.set({ state: 'failed', problem: 'This way of making a model is not in this version of the app.' }); return this.run; }
     this.working = true;
     this.over = false;
+    await this.modelIsHere();
     const { signal } = (this.stopping = new AbortController());
     // Without a model, a computer that was ended has to be there again.
     if (this.open('model') && this.run.steps.some((s) => s.id === 'end' && s.state !== 'waiting')) for (const id of ['computer', 'end'] as const) this.step(id, { state: 'waiting' });
-    this.set({ state: 'running', problem: null, atLimit: false, endedAt: null });
+    this.set({ state: 'running', problem: null, atLimit: false, endedAt: null, unwanted: false });
     let opened = false; // by this very call: then it is on the screen, and the page is closed
     try {
       if (service.cost && this.open('model')) {
@@ -165,10 +166,16 @@ export class Runner {
       await this.keep().catch(() => undefined);
     }
   }
+  /** The page can be closed right after the model was stored, before that step was noted as done: the model that is paid for is used, and no other one is asked for. */
+  private async modelIsHere(): Promise<void> {
+    if (!this.open('model') || !(await this.kit.files.read(this.run.id, MODEL).catch(() => null))) return;
+    const { steps } = this.run, at = steps.findIndex((s) => s.id === 'model');
+    this.set({ needs: null, steps: steps.map((s, i) => (i === at ? { ...s, state: 'done' as const } : i < at && s.state !== 'done' ? { ...s, state: 'skipped' as const } : s)) });
+  }
   private open(id: StepId): boolean { return this.run.steps.some((s) => s.id === id && s.state !== 'done' && s.state !== 'skipped'); }
   private finish(id: StepId, state: StepState): void {
     const s = this.run.steps.find((x) => x.id === id)!;
-    this.set({ needs: null, steps: this.run.steps.map((x) => (x.id === id ? { id, state, seconds: s.seconds + (s.beganAt === undefined ? 0 : (this.kit.now() - s.beganAt) / 1000) } : x)) });
+    this.set({ needs: null, approval: null, steps: this.run.steps.map((x) => (x.id === id ? { id, state, seconds: s.seconds + (s.beganAt === undefined ? 0 : (this.kit.now() - s.beganAt) / 1000) } : x)) });
   }
   private async look(service: Service, work: Work): Promise<boolean> {
     const { on, told } = await service.look!(work, this.told);
@@ -222,6 +229,8 @@ export class Runner {
     let on = this.run.computerOn || !service.look ? this.run.computerOn : uses || BEFORE.includes(id) ? await this.sure(service) : false;
     // What costs money ends first, before anything is said.
     if (!there && (uses || (on && (stopped || this.over)))) { await this.end(service); on = this.run.computerOn; }
+    // One may be on its way all the same, asked for a moment ago: when it comes it is removed (store.ts).
+    if (!there && id === 'computer' && service.look) this.set({ unwanted: true });
     // It should be gone, but nobody could be asked, or it could not be removed: the app goes on trying (store.ts), also after it was opened anew.
     if (service.look && !there && on !== false && (uses || stopped || this.over)) this.set({ mustEnd: true });
     this.set({
@@ -361,7 +370,7 @@ export class Runner {
   async handOver(): Promise<Partial<Run> | null> {
     const { computerOn, since, spentUsd, spentAt, computerId, heardAt, connected = null, pricePerHour = null, stopAt = null, earlier, mustEnd, steps } = this.run;
     if (!this.mayGive || (!computerOn && !earlier && !mustEnd)) return null;
-    this.set({ ...noComputer, mustEnd: false, earlier: null, steps: steps.map((s) => (s.id === 'end' && s.state === 'failed' ? { ...s, state: 'waiting' as const } : s)) });
+    this.set({ ...noComputer, mustEnd: false, unwanted: false, earlier: null, steps: steps.map((s) => (s.id === 'end' && s.state === 'failed' ? { ...s, state: 'waiting' as const } : s)) });
     await this.keep();
     return { ...(computerOn && { computerOn, since, spentUsd, spentAt, computerId, heardAt, connected, pricePerHour, stopAt }), ...(earlier && { earlier }), ...(mustEnd && { mustEnd }) };
   }
