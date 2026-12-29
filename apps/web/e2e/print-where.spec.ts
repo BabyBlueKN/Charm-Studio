@@ -92,6 +92,8 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await expect(warning).toContainText('may come off the plate', { timeout: 90_000 });
   await expect(warning).toHaveCount(1);
   await expect(page.getByText('may come off the plate')).toHaveCount(1);
+  // Its foot of 6 by 6 mm is small too: that brim comes by itself.
+  await expect(id(page, 'small-brim')).toContainText('it gets a brim that touches it');
   await id(page, 'hold-why').click();
   await expect(id(page, 'help-text')).toContainText('60 mm tall, on about 6 mm of width');
   await page.keyboard.press('Escape');

@@ -24,10 +24,21 @@ export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'na
   return `${name}: ${Math.round(heightMm)} mm tall, ${wide < 1.5 ? 'and its weight is not over what it stands on' : `on about ${Math.round(wide)} mm of width under its weight`}.`;
 };
 
-export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away. */ onRemove: (keys: readonly string[]) => void }) {
+/** Those that got a brim by themselves; with a joined foot that is said instead. */
+export const smallOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => p.hold.has.small && !p.hold.has.foot);
+export const smallWords = (small: readonly Pick<HeldPart, 'name'>[]): string => `${listed(small.map((p) => p.name))} ${small.length > 1 ? 'stand on little: each gets a brim that touches it' : 'stands on little: it gets a brim that touches it'}.`;
+
+export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away; `none`: they had their brim by itself, and get none from now on. */ onRemove: (keys: readonly string[], none?: boolean) => void }) {
   const show = useContext(ShowPart), [last, setLast] = useState<string | null>(null);
-  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok');
-  if (weak.length) return (
+  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, small = smallOf(parts), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok' && !small.includes(p));
+  const ringed = small.length > 0 && <p data-testid="small-brim">{smallWords(small)} <button type="button" className="link-btn" disabled={disabled} data-testid="small-brim-off" onClick={() => onRemove(small.map((p) => p.key), true)}>Leave {small.length > 1 ? 'them' : 'it'} out</button>{' '}<HelpMark name="Why a brim?">{helpLines(
+    'A small foot can come off the plate. The brim is one thin layer that touches the part all the way round. Peel it off after printing.',
+    ...(small.length > 1 ? ['For one part only: choose the part under “For one part only” and set Brim to None.'] : []),
+    ...(small.some((p) => p.hold.has.small === 'inside') ? ['Where only the inside of a ring is hidden later, the brim is in there.'] : []),
+    'Printed by color, all parts of one color get the same brim.',
+    'How wide it is comes from the size of the foot and the height of the part. Not yet proven by a print.',
+  )}</HelpMark></p>;
+  if (weak.length) return (<>{ringed}
     <Problem severity="warning" testId="hold-warning" message={weakWords(weak)}>
       {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
       {/* With several, each press goes to the next one. */}
@@ -39,10 +50,10 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
         'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
         'The limits come from one real print that came off and are careful guesses. Not yet proven by a print.',
       )}</HelpMark>
-    </Problem>
+    </Problem></>
   );
-  if (!helped.length) return null;
-  return <p data-testid="hold-fine">{listed(helped.map((p) => p.name))} {helped.length > 1 ? 'are' : 'is'} held by a {helped.some((p) => p.hold.has.foot) ? 'joined foot' : 'brim'}. <button type="button" className="link-btn" disabled={disabled} data-testid="hold-remove" onClick={() => onRemove(helped.map((p) => p.key))}>Remove</button></p>;
+  if (!helped.length) return ringed || null;
+  return <>{ringed}<p data-testid="hold-fine">{listed(helped.map((p) => p.name))} {helped.length > 1 ? 'are' : 'is'} held by a {helped.some((p) => p.hold.has.foot) ? 'joined foot' : 'brim'}. <button type="button" className="link-btn" disabled={disabled} data-testid="hold-remove" onClick={() => onRemove(helped.map((p) => p.key))}>Remove</button></p></>;
 }
 
 /** Colours of a part in many tiny loops: better as pieces of their own. */
