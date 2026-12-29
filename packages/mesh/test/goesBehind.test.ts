@@ -53,6 +53,13 @@ describe('a line that goes behind something grown together with the part', () =>
     expect(all).toBe(1728);
     expect(some).toBeLessThan(0.01 * all);
   });
+  it('leaves alone what hangs before the part with air between: that is looked behind', () => {
+    const M = engine.Manifold, bar = (y: number) => { const ball = (z: number) => M.sphere(ARM, 32).translate([0, y, z]), g = M.union([M.cylinder(100, R - 1.5, R - 1.5, 96), M.hull([ball(20), ball(88)])]).refineToLength(1.5).getMesh(); return new TriTree(Float32Array.from(g.vertProperties), Uint32Array.from(g.triVerts)); };
+    // The dots stand 1.5 mm out, as on the folds of a skirt, so that the bend between them runs through the air before its hollows.
+    const over = (y: number) => climbsOver(bar(y), on(-25, 50), on(25, 50), out(on(-25, 0)), out(on(25, 0)), S);
+    expect(over(AT - 6)).toBeNull();
+    expect(over(AT)).not.toBeNull();
+  });
   it('takes the folds of a skirt for skin of the part itself', () => {
     // Folds 3 mm deep, twelve round the post: between two dots in the hollows a fold stands out, but rises slowly.
     const M = engine.Manifold, g = M.extrude([Array.from({ length: 360 }, (_, i): [number, number] => { const a = (i * Math.PI) / 180, r = R - 1.5 * Math.cos(12 * a); return [r * Math.cos(a), r * Math.sin(a)]; })], 100).refineToLength(1.5).getMesh();
