@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aboutGrams, aboutTime, costNote, moreNote, moreTime } from './costs';
+import { aboutGrams, aboutTime, changeNote, costNote, moreNote, moreTime } from './costs';
 
 describe('what a way to print takes', () => {
   it('is rounded as far as an estimate goes, and told as one', () => {
@@ -20,5 +20,25 @@ describe('what a way to print takes', () => {
   it('says what a pot or a stand takes more than the block', () => {
     const c = (min: number, grams: number) => ({ seconds: 60 * min, grams, binGrams: 0, changes: 0, plates: 1, about: true, uses: [] });
     expect([moreNote(c(110, 53), c(100, 50)), moreNote(c(101, 53), c(100, 50)), moreNote(c(100, 50.2), c(100, 50)), moreNote(undefined, c(100, 50))]).toEqual(['≈ 10 min, 3 g more', '≈ 3 g more', 'hardly any more', null]);
+  });
+  it('gives the difference of the two figures that stand beside it', () => {
+    const c = (min: number, grams: number, about = true) => ({ seconds: 60 * min, grams, about, binGrams: 0, changes: 0, plates: 1, uses: [] });
+    // 26 and 48.4 minutes are shown as 25 and 50: 25 more, not 20.
+    expect([costNote(c(26, 10)), costNote(c(48.4, 13.4)), changeNote(c(48.4, 13.4), c(26, 10))]).toEqual(['≈ 25 min, 10 g', '≈ 50 min, 13 g', '≈ 25 min and 3 g more']);
+    // Both sides of an hour, less time and more weight, and figures of the slicer.
+    expect(changeNote(c(268, 72), c(171, 46))).toBe('≈ 1 h 40 min and 26 g more');
+    expect(changeNote(c(26, 12), c(48.4, 10))).toBe('≈ 25 min less, 2 g more');
+    expect(changeNote(c(52.4, 9.94, false), c(46.6, 9.5, false))).toBe('5 min and 0.4 g more');
+    // What is shown as the same is the same.
+    expect(changeNote(c(27.4, 10.4), c(23, 9.6))).toBe('about the same');
+    expect(changeNote(undefined, c(1, 1))).toBeNull();
+    // For any two: what was before and the difference make what is now.
+    const read = (t: string | undefined): number[] => { const m = /(?:(\d+) h ?)?(?:(\d+) min)?, (\d+) g/.exec(t!)!; return [60 * Number(m[1] ?? 0) + Number(m[2] ?? 0), Number(m[3])]; };
+    for (let i = 0; i < 400; i++) {
+      const a = c(5 + 1.7 * i, 1 + 0.83 * i), b = c(5 + ((i * 97) % 700), 1 + ((i * 41) % 300)), [t0, g0] = read(costNote(a)), [t1, g1] = read(costNote(b)), said = changeNote(b, a)!;
+      const h = /(\d+) h/.exec(said), m = /(\d+) min/.exec(said), g = /([\d.]+) g/.exec(said);
+      expect(60 * Number(h?.[1] ?? 0) + Number(m?.[1] ?? 0)).toBe(Math.abs(t1! - t0!));
+      expect(Number(g?.[1] ?? 0)).toBe(Math.abs(g1! - g0!));
+    }
   });
 });
