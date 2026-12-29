@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { outOfTheWay, type AtWork } from './onlyPart';
 
 const at = (tool: Partial<AtWork['tool']>, more: Partial<AtWork> = {}): AtWork => ({ tool: { kind: null, step: 'choose', part: null, made: null, ...tool }, part: null, others: false, ...more });
@@ -21,4 +21,17 @@ describe('what is out of the way while a part is cut', () => {
     expect(outOfTheWay(PARTS, at({ kind: 'draw', step: 'check', part: 'arm' }, { part: 'body' }))).toEqual(['body', 'head']);
   });
   it('does the same for a plan or a line on one part', () => expect(outOfTheWay(PARTS, at({}, { part: 'body' }))).toEqual(['arm', 'head']));
+});
+
+it('hides the others until somebody says otherwise, and remembers that', async () => {
+  const store: Record<string, string> = {};
+  vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; } });
+  const opened = async (): Promise<typeof import('./onlyPart')> => { vi.resetModules(); return import('./onlyPart'); };
+  const first = await opened();
+  expect(first.useOnlyPart.getState().others).toBe(false);
+  first.showOthers(true);
+  expect((await opened()).useOnlyPart.getState().others).toBe(true);
+  (await opened()).showOthers(false);
+  expect((await opened()).useOnlyPart.getState().others).toBe(false);
+  vi.unstubAllGlobals();
 });
