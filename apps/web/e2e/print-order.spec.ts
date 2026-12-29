@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
+import { toEdit } from './places';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { name: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 /** A figure with two legs and two arms held up, in three colours, as a GLB file. */
@@ -87,7 +88,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.getByTestId('purge-off').click();
   await expect(page.getByTestId('print-purge-none')).toBeVisible();
   await expect(page.getByTestId('purge-card')).toHaveCount(0);
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   await openSave();
   await expect(page.getByTestId('editor-purge')).toHaveValue('bare');
   await page.getByTestId('editor-order').selectOption({ label: 'All parts together' });

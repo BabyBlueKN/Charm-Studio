@@ -17,7 +17,7 @@ import { jointWays } from '../split/jointWays';
 import { HARD_TO_CLEAN, ownWay, tooSmallForOurs } from '../split/holdWords';
 import { withOurs } from '../split/recipe';
 import { SmallKept, StillOurs } from '../split/StillOurs';
-import { chooseHold, domesOfOurs, holdsNow, layFlat, layForPrint, noSupportNow, partNamed, useModel } from '../split/model';
+import { chooseHold, domesOfOurs, holdsNow, layFlat, layForPrint, noSupportNow, partNamed, setPartsDown, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
 import { useOwnedData } from '../ui/MyFilaments';
@@ -37,9 +37,12 @@ import { PartsToPrint } from './PartsToPrint';
 import { addHeld } from './sheet';
 import { aboutTime, costNote, moreTime, postNote, useCosts } from './costs';
 import { DESIGN_QUALITIES } from './designChoices';
-import { isTurns, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } from './PrintOrders';
+import { isTurns, ORDER_NAMES, PrintOrders, PurgeChoice, turnsFrom, turnsId, type OrderId } from './PrintOrders';
 import { SHAPE_WORDS } from './pieceShapes';
 import { AlikeShades } from './AlikeShades';
+import { LessChanging, type LessRow } from './LessChanging';
+import { bestSaving, savedBy } from './savings';
+import { useWaysUp } from './useWaysUp';
 import { alikeOffers, alikeSaving, insteadOf, LESS, type AlikeOffer, type Meets } from './alike';
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
@@ -68,6 +71,7 @@ import { PostRows } from './PostRows';
 import { contactOf, contactOn, contactRolls, rinseStops } from '../printing/contact';
 import { ContactSaid, SupportContact } from './SupportContact';
 import { shortSpool } from './words';
+import { EDITOR_NAME } from '../state/uiMode';
 
 const NOTHING_MEETS: Meets = { colours: [], parts: [] };
 type Support = 'own' | 'studio' | 'none';
@@ -110,10 +114,13 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const shadesIn = useMemo(() => (plan && found?.inks && found.of === now ? { ...spoolsToPrint(plan, left), hexes: plan.map((p) => p.hex), share: found.inks.map((i) => i.share), left, mains: many > 1 && !painted ? mainInks(found.inks, plan, now.parts, left) : null } : null), [plan, found, now, left, many, painted]);
   const offersFor = (meets: Meets): AlikeOffer[] => (shadesIn ? alikeOffers({ ...shadesIn, have: (f) => !!plan?.some((p, i) => p.has && shadesIn.to[i] === f), meets }) : []), meets = useMeeting(offersFor(NOTHING_MEETS).length > 0), alikes = meets ? offersFor(meets) : [];
   if (alikes.length) ways.push(...['-', ...alikes.map((o) => `${o.from}>${o.into}`)].map((id) => `${wayId(row, way.strategy)} alike ${id}`));
+  // Parts whose colors would lie above each other another way up, against how they lie now: both worked out here.
+  const waysUp = useWaysUp({ on: painted && phase === 'open' && !busy, key: plates.key, held: plates.held, layerMm: known.plan?.structuralLayerMm ?? 0.2 });
+  if (waysUp.length) ways.push(...['-', ...waysUp.map((w) => w.id)].map((id) => `${wayId(row, way.strategy)} turn ${id}`));
   if (tips.length) ways.splice(1, 0, ...['-', ...tips].map((id) => `${wayId(row, way.strategy)} post ${id}`));
   const costs = useCosts({ basis: [...plates.basis, plates.roll], ways, now: wayId(row, way.strategy), of, ready: !!plates.key && !busy, cost: async (id) => {
-    const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' || what === 'alike' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
-    return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.held), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }), ...(what === 'alike' && tip !== '-' && { as: insteadOf(job.filaments.length, ...(tip!.split('>').map(Number) as [number, number])) }) });
+    const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' || what === 'alike' || what === 'turn' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
+    return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.held), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }), ...(what === 'turn' && tip !== '-' && { turned: waysUp.find((w) => w.id === tip)?.parts ?? [] }), ...(what === 'alike' && tip !== '-' && { as: insteadOf(job.filaments.length, ...(tip!.split('>').map(Number) as [number, number])) }) });
   } });
   // The prime tower and the purge pieces have outside walls too.
   const more = printEstimateDefaults.gloss[painted ? 'painted' : 'plain'];
@@ -123,6 +130,14 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     return mine && 'problem' in mine ? { none: mine.problem } : note === null ? null : { label: 'Add a thin post', note, run: () => changeOwn(subject, key, 'thin_post', '1') };
   };
   const chooseRow = (o: OrderId): void => { if (o !== 'plain') chooseOrder(o === 'normal' && inTurn ? order : o); setInks({ painted: o !== 'plain' }); };
+  // What would save changes of color: the best other order, and the best other way up.
+  const orderCost = (o: OrderId): PrintCost | undefined => costs[wayId(o, way.strategy)], turnCost = (id: string): PrintCost | undefined => costs[`${wayId(row, way.strategy)} turn ${id}`];
+  const otherOrder = row === 'plain' ? null : bestSaving(orders.filter((o) => o !== row && o !== 'plain').map((o) => ({ o, saved: savedBy(orderCost(row), orderCost(o)) }))), otherWay = bestSaving(waysUp.map((w) => ({ w, saved: savedBy(turnCost('-'), turnCost(w.id)) })));
+  const turning = otherWay?.w.parts ?? [], named = now.parts.filter((p) => turning.some((w) => w.key === p.key)).map((p) => partNamed(s, p)), lessName = named.length > 2 ? `${named.length} parts` : named.join(' and '), them = named.length > 1;
+  const less: LessRow[] = [
+    ...(otherOrder ? [{ id: 'order', title: `${ORDER_NAMES[otherOrder.o]}.`, saved: otherOrder.saved, button: 'Use it', label: `Use it: ${ORDER_NAMES[otherOrder.o]}`, help: 'An estimate made here for the same parts and colors in the other order.', use: () => chooseRow(otherOrder.o) }] : []),
+    ...(otherWay && lessName ? [{ id: 'turn', title: `Lay ${lessName} another way up.`, saved: otherWay.saved, button: them ? 'Turn them' : 'Turn it', label: `${them ? 'Turn them' : 'Turn it'}: ${lessName}, for fewer changes of color`, help: `${named.length > 2 ? `${named.join(', ')}. ` : ''}The colors of ${them ? 'each part' : 'the part'} then lie above each other, so fewer layers need a change. ${them ? 'Each has' : 'It has'} a flat side down and needs no more support than now, by an estimate made here. Look at ${them ? 'them' : 'it'} on the plate. You can undo it. Not tested in print yet.`, use: () => setPartsDown(Object.fromEntries(turning.map((w) => [w.key, w.down]))) }] : []),
+  ];
   const joined = useInks(joinedNow), to = useMemo(() => (plan ? spoolsToPrint(plan, left) : null), [plan, left]);
   // The rolls at home that Bambu Studio's support can touch the parts with.
   const rolls = useMemo(() => (to && catalog ? contactRolls(owned, to.spools, catalog) : []), [to, owned, catalog]), contact = to && catalog ? contactOf(wanted, owned, to.spools, catalog) : null;
@@ -148,8 +163,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   // Saving takes the place of the files for these printers alone; one that waits for another printer still needs its filament.
   const needs = useNeeds(sharing.on ? sharing.takes : costs[wayId(row, way.strategy)], subject, sharing.on ? sharing.to : printer ? [printer] : []);
   const paint = useSplitPaint({ catalog, plan, subject, parts: now.parts.flatMap((p) => (aside.done.includes(p.key) ? [] : [{ key: p.key, name: partNamed(s, p) }])), plates, disabled: !!busy || saving || phase !== 'open' });
-  if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
-  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
+  if (health && !health.ready) return <Nothing title="This model needs repair first" go={EDITOR_NAME} onGo={back}>It has faults that would spoil the print. Repair it in {EDITOR_NAME}, under Prepare.</Nothing>;
+  if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go={EDITOR_NAME} onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in {EDITOR_NAME}.</Nothing>;
 
   const tilts = domesOfOurs(s), support: Support = noSupportNow(noSupport, lay) ? 'none' : lay.on && (withOurs(lay.props) || tilts.length) ? 'own' : 'studio';
   const setSupport = (to: Support): void => {
@@ -207,7 +222,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, part: String(plates.held.indexOf(key)), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine }; });
   const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
   /** The filaments by their numbers in the file, with what is known of each at home. */
-  const loadedOf = (given: readonly number[], more: readonly MoreFilament[] = plates.more): Loaded[] => given.flatMap((g): Loaded[] => { const theirs = to ? more[g - 1 - to.spools.length - (contact ? 1 : 0)] : undefined; if (theirs) return [{ ...theirs, have: null, near: null }]; const extra = !!to && g === to.spools.length + 1 ? contact : null; if (extra) return [{ name: extra.product, colour: extra.colour, hex: extra.hex, have: true, near: null }]; const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null }] : []; }), loaded = loadedOf(plates.given);
+  const loadedOf = (given: readonly number[], more: readonly MoreFilament[] = plates.more): Loaded[] => given.flatMap((g): Loaded[] => { const theirs = to ? more[g - 1 - to.spools.length - (contact ? 1 : 0)] : undefined; if (theirs) return [{ ...theirs, have: null, near: null }]; const extra = !!to && g === to.spools.length + 1 ? contact : null; if (extra) return [{ name: extra.product, colour: extra.colour, hex: extra.hex, have: true, near: null }]; const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null, ...(own.length && { use: ({ productId, colour }) => give(own.map((c) => c.key), { productId, colour }) }) }] : []; }), loaded = loadedOf(plates.given);
   /** The number of the contact filament in the file; 0: no part needs it. */
   const contactNo = contact && to ? plates.given.indexOf(to.spools.length + 1) + 1 : 0, withContact = plates.shown?.plates.filter((p) => p.uses?.includes(contactNo)) ?? [];
   const stops = plates.shown && to ? rinseStops(plates.shown.plates, (n) => { const g = plates.given[n - 1]; return g === to.spools.length + 1 ? contact?.type : to.spools[(g ?? 0) - 1]?.type; }) : null;
@@ -279,6 +294,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
       <Group title="Order and support">
         <StillOurs disabled={off} />
         {orders.length > 0 ? <PrintOrders ids={orders} value={row} costs={Object.fromEntries(orders.map((o) => [o, costs[wayId(o, way.strategy)]]))} disabled={fixed} onChoose={chooseRow} /> : many > 1 && <Fact label="Print the parts">By colour, no changes</Fact>}
+        <LessChanging rows={less} disabled={off} />
         {several && inTurn && <PurgeChoice value={order} shape={shape} pieces={plates.working ? null : plates.shown?.plates.flatMap((p) => p.pieces ?? []) ?? null} costs={Object.fromEntries(SHAPE_WORDS.map((w) => [w.id, costs[shapeId(w.id)]]))} headMm={plates.shown?.headMm} disabled={fixed} onChoose={chooseOrder} />}
         {printer && painted && !!plan && neededOf(plan, left).length > 1 && <ChangeRows h={host} tower={!several || !inTurn} stops={stops} />}
         <Pick<Support> label="Support" value={support} options={[{ id: 'studio', name: 'From Bambu Studio' }, ...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours, hard to take off' }] : []), { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />

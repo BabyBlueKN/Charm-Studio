@@ -1,5 +1,6 @@
 /** The box round one part with its width, depth and height written along it, over the model. */
 import * as THREE from 'three';
+import { viewColours } from '@charm-studio/defaults';
 import { dimensionLines } from './dimensions';
 
 type V3 = [number, number, number];
@@ -10,11 +11,10 @@ const HIGH_PX = 22, SHARP = 3;
 
 export class SizeBox {
   readonly group = new THREE.Group();
-  private ink = '#1d2433';
-  private paper = '#ffffff';
+  private look = viewColours.light;
   private shown: SizeShown | null = null;
   setTheme(theme: 'light' | 'dark'): void {
-    [this.ink, this.paper] = theme === 'dark' ? ['#f3f4f4', '#1b1d1e'] : ['#1d2433', '#ffffff'];
+    this.look = viewColours[theme];
     this.set(this.shown);
   }
   set(shown: SizeShown | null): void {
@@ -25,7 +25,7 @@ export class SizeBox {
     // The box itself: from each corner along each side to the next.
     for (let c = 0; c < 8; c++) for (let k = 0; k < 3; k++) if (!(c & (1 << k))) for (const e of [c, c | (1 << k)]) for (let i = 0; i < 3; i++) at.push(e & (1 << i) ? max[i]! : min[i]!);
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: this.ink, transparent: true, opacity: 0.75, depthTest: false, depthWrite: false }));
+    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: this.look.ink, transparent: true, opacity: 0.75, depthTest: false, depthWrite: false }));
     lines.renderOrder = 9;
     this.group.add(lines);
     for (const { axis, at } of labels) {
@@ -45,11 +45,11 @@ export class SizeBox {
     c.width = Math.ceil(g.measureText(text).width + 12 * SHARP);
     c.height = HIGH_PX * SHARP;
     g.font = font; // a canvas forgets it with its size
-    g.fillStyle = this.paper;
+    g.fillStyle = this.look.paper;
     g.beginPath();
     g.roundRect(0, 0, c.width, c.height, 5 * SHARP);
     g.fill();
-    g.fillStyle = this.ink;
+    g.fillStyle = this.look.ink;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(text, c.width / 2, c.height / 2 + SHARP);

@@ -10,7 +10,7 @@
  *
  * Every face is returned counter-clockwise seen from outside the solid (holes the other way).
  */
-import { bounds, difference, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
+import { bounds, difference, fillPockets, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
 import { backingDefaults, stampDefaults } from '@charm-studio/defaults';
 import { bridgePoints, joinTouching } from './seams';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
@@ -301,6 +301,9 @@ export interface StampBackingResult {
   /** Shaped backings: the smallest size of that shape that holds the design. */
   minWidthMm: number | null;
   minHeightMm: number | null;
+  /** Open space of the design that the plate covers, since its edge closes the neck in front of it, and its area (mm²). */
+  closed: Region[];
+  closedMm2: number;
   issues: Issue[];
 }
 
@@ -353,20 +356,27 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // separately against an overlapping neighbour never finished.
   const detail = mergeOverlaps(mirror(detailIn));
   // The area the backing must cover: the design grown by the detail's full flare and the edge clearance.
-  const need = offset(union(mirror(silhouetteIn), detail), backingMarginMm(p), 0.005);
+  const design = union(mirror(silhouetteIn), detail);
+  const need = offset(design, backingMarginMm(p), 0.005);
   if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
   const issues: Issue[] = [];
   const shape = p.backingShape;
   // What the backing must make room for: the 2D recess, else a mount cut later in 3D.
   const room = p.recess ?? p.mount ?? null;
   let backing: Region[];
-  let minW: number | null = null, minH: number | null = null;
+  let minW: number | null = null, minH: number | null = null, closed: Region[] = [];
   if (!shape || shape.shape === 'auto') {
     // One connected piece: separate words or details are bridged.
     const c = connectBacking(need);
     if (c.bridgedMm > 0)
       issues.push({ severity: 'info', code: 'backing-bridged', message: `Separate parts of the design were joined into one backing (gaps bridged with a ${c.bridgedMm.toFixed(1)} mm closing).` });
-    backing = c.backing;
+    // A bay sealed by the backing margin must not leave a hole in the plate.
+    // Preserve holes already drawn in the design, including their islands.
+    const drawn = design.flatMap((g) => g.holes);
+    closed = need.flatMap((g) => g.holes).filter((h) => !drawn.some((r) => pointInRing(h[0]!, r))).map((h) => ({ outer: [...h].reverse(), holes: [] }));
+    backing = drawn.length ? c.backing.map((g) => ({
+      outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))),
+    })) : fillPockets(c.backing);
     // Pockets enclosed between a pad and the design (a C-shaped design around the pad) are filled:
     // holes the backing did not have before would leave thin, useless rims.
     const before = backing;
@@ -417,7 +427,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
   backing = simplify(backing, 0.001);
   const b = bounds(backing)!;
-  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, issues };
+  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), issues };
 }
 
 /** Index of the smallest ring (among `rings`) containing p, or -1. */

@@ -1,6 +1,7 @@
 /** A made-up figure for the tests of the splitting tools: a round body with a head, ears, arms, legs, a tail, eyes and claws, about 120 mm tall, each colour on its own triangles. */
 import { expect, type Page } from '@playwright/test';
 import Module from 'manifold-3d';
+import { toSplit } from './places';
 
 type P = [number, number, number];
 const SKIN = '0.95 0.62 0.25', DARK = '0.1 0.1 0.12', PALE = '0.97 0.95 0.88';
@@ -24,7 +25,7 @@ export async function toy(edge = 1.6): Promise<string> {
 export async function openToy(page: Page, edge?: number): Promise<void> {
   const file = await toy(edge);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'Toy.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
   await expect(page.getByTestId('model-height')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);

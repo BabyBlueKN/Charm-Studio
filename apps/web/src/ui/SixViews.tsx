@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { Vec3 } from '@charm-studio/core';
 import { keyOverrides } from '../state/keyBindings';
 import { keysFor, resolveKey, type ActionId } from '../state/shortcutRegistry';
+import { useShownTheme } from './theme';
 
 /** A little from above or in front, so that the model keeps its upright. `side`: which sides of the small cube are filled until there is a picture. */
 const SIDES: readonly { key: ActionId; name: string; way: Vec3; side: string; seen: boolean }[] = [
@@ -36,12 +37,12 @@ function Cube({ side, seen }: { side: string; seen: boolean }) {
  * numbers mean something else here.
  */
 export function SixViews({ of, pictures: make, look, within }: { of: readonly unknown[]; pictures: (ways: readonly Vec3[], sizePx: number) => string[]; look: (way: Vec3) => void; within: string | null }) {
-  const [pictures, setPictures] = useState<string[]>([]);
+  const [pictures, setPictures] = useState<string[]>([]), theme = useShownTheme();
   useEffect(() => {
     // Not while the page is still busy putting the parts there.
     const wait = setTimeout(() => setPictures(make(SIX_WAYS, PICTURE_PX)), 120);
     return () => clearTimeout(wait);
-  }, of); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [...of, theme]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!within) return;
     const key = (e: KeyboardEvent): void => {

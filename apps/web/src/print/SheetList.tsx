@@ -3,6 +3,7 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Brush, Plus } from 'lucide-react';
 import { sheetDefaults } from '@charm-studio/defaults';
 import type { PartHow, SheetPartSaid } from '../export/sheetParts';
+import { EDITOR_NAME } from '../state/uiMode';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { howWords, lastHow, WALLS } from './partHow';
@@ -84,7 +85,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
             {hand && <label className="check"><input type="checkbox" checked={at.held} data-testid="sheet-hold" onChange={(e) => onHold(p.id, e.target.checked)} /> Hold it here</label>}
             {p.flat !== null && <label className="check"><input type="checkbox" checked={p.flat} disabled={disabled} data-testid="sheet-flat" onChange={(e) => void turnPart(p.id, e.target.checked)} /> Best way up</label>}
             <HowRow p={p} how={sheet.hows[p.id]} disabled={disabled} onPaint={() => onPaint(p.id)} />
-            <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ' It has many colours and prints in its main one. Cut it by colour in 3D Splitter to print more of them.' : p.painted ? ' It prints in several colours, so it gets its place by itself.' : ''}</p>
+            <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ` It has many colors and prints in its main one. Cut it by color in ${EDITOR_NAME} to print more of them.` : p.painted ? ' It prints in several colours, so it gets its place by itself.' : ''}</p>
           </div>
         )}
       </li>
