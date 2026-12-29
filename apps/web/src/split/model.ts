@@ -5,6 +5,7 @@ import { HandBroke, HandStopped, RefusedCut, type HandRequest, handStage, runHan
  */
 import { colourAsk, rememberTidy, usualTidy, type ColourAsk, type TidyColours } from './colourAsk';
 import { inOneColour } from './partColour';
+import { roomAhead } from './ahead';
 import { BODY_TINT, goFor, partTints, planTints, rgbOf } from './apart';
 import { goToStep } from './side';
 import { poseInFile, type Pose } from './pose';
@@ -341,17 +342,30 @@ class Lost extends Error {}
 function newDesk(name: 'model' | 'hand-cut' = 'model'): Desk {
   const worker = name === 'model' ? new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'model' })
     : new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'hand-cut' });
-  let fails!: (e: Error) => void;
+  let fails!: (e: Error) => void, second: Worker | null = null;
   const lost = new Promise<never>((_, reject) => { fails = reject; });
   lost.catch(() => undefined);
-  const end = (why: Error = new Lost('This model was closed.')): void => {
+  const endSecond = (): void => { second?.terminate(); second = null; }, end = (why: Error = new Lost('This model was closed.')): void => {
+    endSecond();
     worker.terminate();
     fails(why);
   };
   // A worker the browser stopped, or an answer it could not hand on: either way the model ends in words, not in waiting (CX-35g).
   worker.onerror = () => end(new Lost('This model stopped, perhaps because it needs more memory than this browser gives. Close it and open it again.'));
   worker.onmessageerror = () => end(new Lost('This model stopped: an answer of it could not be read. Close it and open it again.'));
-  return { api: Comlink.wrap<ModelWorkerApi>(worker), lost, end };
+  const api = Comlink.wrap<ModelWorkerApi>(worker);
+  // Its cuts have the next try worked out ahead in a second worker (`Ahead`), started and ended here: this page is never busy for long.
+  if (name === 'model' && roomAhead(0, 0)) void api.aheadBy(Comlink.proxy({
+    start: async () => {
+      endSecond();
+      const mine = (second = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'ahead' })), { port1, port2 } = new MessageChannel();
+      mine.onerror = (e) => { e.preventDefault(); if (second !== mine) return; endSecond(); void api.aheadLost(); };
+      await Comlink.wrap<ModelWorkerApi>(mine).listen(Comlink.transfer(port1, [port1]));
+      return Comlink.transfer(port2, [port2]);
+    },
+    end: endSecond,
+  })).catch(() => undefined);
+  return { api, lost, end };
 }
 /** For tests only: a worker given as it is, in place of one started for a file, so that what the app does with its answers can be tested. */
 export function workerForTest(api: Partial<ModelWorkerApi>): void {

@@ -10,6 +10,7 @@ import { contactTestDefaults, looseHoldDefaults, magnetDefaults, propDefaults, s
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
+import { Ahead, roomAhead, type Starter } from './ahead';
 import { codeVersion } from './codeVersion';
 import { keptResults, type Finished } from './keptResults';
 import { sumOf } from '@charm-studio/persistence/results';
@@ -889,50 +890,87 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     return null;
   }
 }
+type Line = { mesh: Mesh; on: Uint8Array };
+interface Pulled { from: Line; parts: PullCut['parts']; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true }
+/** What the tries along one line are made from. `whole`: the part that is cut. */
+interface PullAsk { whole: Mesh; line: Line; gapMm: number; cleanup: number | undefined; byHand: true | 2 | false; paint: Uint8Array | null }
+/** What a try gave: the cut, or why there is none ('open': a part stayed open, or lost too much). Null when it had no reason to be made. */
+type PullSaid = { cut: Pulled } | { why: MeshError['code'] | 'open' } | null;
+const pullSizes = (cleanup: number | undefined, byHand: true | 2 | false) => ({ ...splitterDefaults.pull, ...(!lastTriesIn(cleanup) && { givesMm3: 0 }), ...(byHand && { mostWrong: splitterDefaults.pull.handWrong }), ...(byHand === 2 && { backShare: splitterDefaults.byHand.backShare, lumpMm2: splitterDefaults.byHand.lumpMm2, leans: splitterDefaults.byHand.leans, seamFineMm: splitterDefaults.byHand.seamFineMm }) });
+/** The tries along one line, one after the other: up to 2 each only goes by what those before it found along the same line, so that they can be made ahead (`Ahead`). */
+class PullLine {
+  /** Which ways failed, and whether something came loose. */
+  known = { failed: [] as number[], loose: false };
+  private seen: Uint8Array | null = null;
+  constructor(private readonly engine: Engine, private readonly ask: PullAsk) {}
+  try(how: number, onStage?: (stage: ObjectStage, attempt: number) => void): PullSaid {
+    const { engine, ask: { whole, line, gapMm, cleanup, byHand, paint } } = this, { unseen, cutCrumbs: crumbs, jointRoom: room } = splitterDefaults, pull = pullSizes(cleanup, byHand), along = how > 0;
+    if (how <= 2 && along && !this.known.loose) return null;
+    const banded = how >= 4 && paint ? withBands(line.mesh, line.on, paint, splitterDefaults.byHand.bands) : null, wide = how === 2.5 ? line.on : how === 3 ? withUnseen(line.mesh, line.on, unseen, !byHand) : how === 5 && banded ? withUnseen(line.mesh, banded, unseen, false) : banded, from = wide ? { mesh: line.mesh, on: wide } : line;
+    if (how > 2 && !wide) return null;
+    // What is left of a cut without its crumbs, or null when a part is open. By hand a hole in either part is worse than another way of cutting.
+    const seen = byHand === 2 ? (this.seen ??= shownFrom(line.mesh, pull.sight)) : null;
+    const kept = (cut: PullCut): PullCut['parts'] | null => {
+      const closed = closedParts(whole, cut.parts), crumb = closed && cutCrumbs(closed, byHand === 2 ? { ...crumbs, chosenShare: splitterDefaults.byHand.splinterShare } : crumbs), parts = closed && closed.filter((_, k) => !crumb![k]);
+      return parts && seen && lostSkin(line.mesh, parts, seen) > splitterDefaults.byHand.mostLostMm2 ? null : parts;
+    };
+    const failed = new Set(this.known.failed);
+    let parts: PullCut['parts'] | null = null;
+    try {
+      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: splitterDefaults.pullFlat }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }) }, onStage, along, how > 2 ? undefined : failed, seen ? (made) => (parts = kept(made)) !== null : undefined), [peg] = cut.pegs, { endGapMm } = pull;
+      parts ??= kept(cut);
+      if (!parts) return { why: 'open' };
+      const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
+      return { cut: { from, parts, way: cut.way, ...(cut.flat && { flat: true as const }), keep: pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } } };
+    } catch (e) {
+      if (!(e instanceof MeshError) || isFatal(e)) throw e;
+      if (e.code === 'falls-apart') this.known.loose = true;
+      return { why: e.code };
+    } finally {
+      this.known.failed = [...failed];
+    }
+  }
+}
 /**
  * What is chosen cut so that it comes straight off, with square pegs along that way (`cutPull`; from cleanup 16): along the even line, or
  * along its triangles where that cannot be cut or leaves a part open. Null when it has no such way: then it is cut along its own edge as before.
  * `mayWait`: throws `WAITS` instead where only something that hangs on it is in the way, and `HELD` where something lies in front of it. When
  * it may not wait any more, or with 'along', a small piece that hangs on nothing else goes along with it. With 'last' it throws `STAYS` for
  * something tiny that has no such way. `paint`: the colours of the first of `tries`, for a band that goes round it. `cleanup`: made as that one does.
+ * `ahead`: gives what a second worker made of the last line; undefined where it did not.
  */
-function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, byHand: true | 2 | false = false, paint: Uint8Array | null = null): { from: { mesh: Mesh; on: Uint8Array }; parts: PullCut['parts']; way: Vec3; clean: PartClean; keep: KeptBox[]; flat?: true } | null {
-  const { unseen, cutCrumbs: crumbs, jointRoom: room } = splitterDefaults, newest = lastTriesIn(cleanup), of = splitterDefaults.pull, pull = { ...of, ...(!newest && { givesMm3: 0 }), ...(byHand && { mostWrong: of.handWrong }), ...(byHand === 2 && { backShare: splitterDefaults.byHand.backShare, lumpMm2: splitterDefaults.byHand.lumpMm2, leans: splitterDefaults.byHand.leans, seamFineMm: splitterDefaults.byHand.seamFineMm }) };
-  const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pull.stayMm2;
+async function pullOf(engine: Engine, whole: Mesh, tries: readonly Line[], gapMm: number, cleanup: number | undefined, mayWait: MayWait, onStage?: (stage: ObjectStage, attempt: number) => void, byHand: true | 2 | false = false, paint: Uint8Array | null = null, ahead?: (how: number) => Promise<LineAhead | undefined>): Promise<Pulled | null> {
+  const { mesh: { positions, indices }, on } = tries.at(-1)!, tiny = on.reduce((s, yes, t) => s + (yes ? triangleArea(positions, indices, t) : 0), 0) < pullSizes(cleanup, byHand).stayMm2;
   let waits = false, held = false;
-  const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false), shows: Uint8Array[] = [];
+  const lines = tries.map((line) => new PullLine(engine, { whole, line, gapMm, cleanup, byHand, paint }));
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
   // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
   // 2.5: held, with what nobody sees counting less, so that a lock behind an ear does not hold all of the hair. 3: with all of that skin. 4: held by a band that goes round it, with that band; 5: with both.
-  for (const how of mayWait === true ? [0] : !newest || byHand === true ? [0, 1] : byHand ? [0, 1, 2.5, 3, 4, 5] : mayWait === 'along' ? [0, 1, 3] : [0, 1, 2, 3]) for (const [i, line] of tries.entries()) {
-    const along = how > 0;
-    if (how > 2 ? (how <= 3 ? waits || !held : !waits && !held) || tiny || i > 0 : along && !loose[i]) continue;
-    const banded = how >= 4 && paint ? withBands(line.mesh, line.on, paint, splitterDefaults.byHand.bands) : null, wide = how === 2.5 ? line.on : how === 3 ? withUnseen(line.mesh, line.on, unseen, !byHand) : how === 5 && banded ? withUnseen(line.mesh, banded, unseen, false) : banded, from = wide ? { mesh: line.mesh, on: wide } : line;
-    if (how > 2 && !wide) continue;
-    // What is left of a cut without its crumbs, or null when a part is open. By hand a hole in either part is worse than another way of cutting.
-    const seen = byHand === 2 ? (shows[i] ??= shownFrom(line.mesh, pull.sight)) : null;
-    const kept = (cut: PullCut): PullCut['parts'] | null => {
-      const closed = closedParts(whole, cut.parts), crumb = closed && cutCrumbs(closed, byHand === 2 ? { ...crumbs, chosenShare: splitterDefaults.byHand.splinterShare } : crumbs), parts = closed && closed.filter((_, k) => !crumb![k]);
-      return parts && seen && lostSkin(line.mesh, parts, seen) > splitterDefaults.byHand.mostLostMm2 ? null : parts;
-    };
-    let parts: PullCut['parts'] | null = null;
-    try {
-      const cut = cutPull(engine, from.mesh, from.on, { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: splitterDefaults.pullFlat }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }) }, onStage, along, how > 2 ? undefined : failed[i], seen ? (made) => (parts = kept(made)) !== null : undefined), [peg] = cut.pegs, { endGapMm } = pull;
-      parts ??= kept(cut);
-      if (!parts) continue;
-      const connectors: PartClean['connectors'] = peg ? [{ kind: 'peg', areaMm2: peg.widthMm ** 2, depthMm: peg.deepMm, holeMm: peg.deepMm + endGapMm, share: 0, placed: cut.pegs.length }] : [];
-      return { from, parts, way: cut.way, ...(cut.flat && { flat: true as const }), keep: pegBoxes(cut, gapMm, endGapMm), clean: { filled: false, connectors, why: peg ? null : cut.flat ? 'apart' : 'no-room', ...(!peg && cut.flat && { way: cut.way }), supportMm3: null, down: null, ...(seen && leftOn(line, parts, seen)), ...(seen && banded && tookOn(line, banded, seen)) } };
-    } catch (e) {
-      if (!(e instanceof MeshError) || isFatal(e)) throw e;
-      if (e.code === 'falls-apart') waits = loose[i] = true;
-      if (e.code === 'held') held = true;
-    }
+  for (const how of mayWait === true ? [0] : !lastTriesIn(cleanup) || byHand === true ? [0, 1] : byHand ? [0, 1, 2.5, 3, 4, 5] : mayWait === 'along' ? [0, 1, 3] : [0, 1, 2, 3]) for (const [i, line] of lines.entries()) {
+    if (how > 2 && ((how <= 3 ? waits || !held : !waits && !held) || tiny || i > 0)) continue;
+    const there = i && i === lines.length - 1 ? await ahead?.(how) : undefined;
+    if (there) line.known = there.known;
+    const said = there ? there.said && ('cut' in there.said ? { cut: { ...there.said.cut, from: tries[i]! } } : there.said) : line.try(how, onStage);
+    if (!said) continue;
+    if ('cut' in said) return said.cut;
+    if (said.why === 'falls-apart') waits = true;
+    if (said.why === 'held') held = true;
   }
   if (mayWait === 'last') {
     if (tiny && !waits) throw new Error(STAYS);
   } else if ((waits || held || tiny) && mayWait) throw new Error(waits ? WAITS : HELD);
   return null;
 }
+/** A try made ahead, with what the next one goes by. Its cut goes without the mesh it was made from: that is here. */
+interface LineAhead { said: { cut: Omit<Pulled, 'from'> } | { why: MeshError['code'] | 'open' } | null; known: PullLine['known'] }
+/** What the second worker is given at the start of a cut: the part, its lines, and how it is cut along its edge when it does not come straight off. */
+interface AheadAsk { pull: PullAsk; edge: EdgeAhead | null }
+/** `even`: the line is still to be made even, as `before` in `cutOut` does it. */
+type EdgeAhead = Omit<EdgeAsk, 'line' | 'on'> & { line: EdgeAsk['line'] | 'even'; on: Uint8Array };
+let aheadHeld: { line: PullLine; edge: EdgeAhead | null } | null = null;
+/** The second worker of this one (`Ahead`), once the page can start one. */
+interface AheadApi { aheadHold(ask: AheadAsk): Promise<void>; aheadLine(how: number): Promise<LineAhead>; aheadEdge(): Promise<EdgeCut> }
+let ahead: Ahead<AheadApi> | null = null;
 /**
  * What was chosen and lies on another part after all, where that is enough to be seen. The parts say of each triangle which one of the
  * file it was, as the mesh that was cut does; one that the line itself divides belongs to both sides and is not counted.
@@ -1039,9 +1077,11 @@ async function wholeOf(mesh: Mesh, on: Uint8Array): Promise<{ on: Uint8Array; is
   // All other skin that comes off with it, too: between two lashes, and under one that hangs over.
   return mark && { on: mark.on, isMargin: (s) => !its.has(s), isStray: (s) => stray.has(s) || its.has(s) };
 }
-/** The split of `cutOut`, once there is room for it. */
-async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { mesh: Mesh; /** What is chosen with its edge made even, and the surface divided on it. */ line: { mesh: Mesh; on: Uint8Array } | null }, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage: ((stage: ObjectStage, attempt: number) => void) | undefined, fix: number): Promise<ObjectCutData> {
-  const skipped: { index: number; why: string }[] = [];
+/** What a cut along the edge is made from. `on`: what is chosen, null when it is asked for by colours. `line`: with its edge made even, and the surface divided on it. */
+interface EdgeAsk { whole: Mesh; line: Line | null; on: Uint8Array | null; deeper: Deeper | null; clean: CleanAsk | null; rgb: Uint8Array | null }
+interface EdgeCut { even: boolean; parts: (Omit<ObjectCut['parts'][number], 'mesh'> & { mesh: Mesh })[]; blocked: boolean; c: CleanSplit | null }
+/** A part cut along its own edge, and tidied. It goes by nothing but what it is given, so that it can be made ahead. */
+function edgeCut(engine: Engine, { whole, line, on, deeper, clean, rgb }: EdgeAsk, onStage?: (stage: ObjectStage, attempt: number) => void, byColours?: () => { parts: ObjectCut['parts']; blocked: boolean }): EdgeCut {
   const alongLine = (): ObjectCut | null => {
     if (!line) return null;
     try {
@@ -1053,12 +1093,18 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
     }
   };
   // Along the even line, or along the triangles where that cannot be cut or leaves a part open.
-  const straight = alongLine(), mesh = straight ? line!.mesh : whole, even = !!straight;
-  const cut = straight ?? (Array.isArray(object) ? { parts: cutColours(engine, whole, object, onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null), blocked: false } : cutObject(engine, whole, unpackChoice(whole, object), onStage, deeper));
+  const straight = alongLine(), mesh = straight ? line!.mesh : whole, cut = straight ?? (on ? cutObject(engine, whole, on, onStage, deeper) : byColours!());
   // From here the parts are what is kept and shown: each triangle counts as what it is shown as (after a smooth seam).
-  const r = { ...cut, parts: cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) })) };
+  const parts = cut.parts.map((p) => ({ ...p, mesh: painted(p.mesh) }));
   const { repair: { aroundMm }, pegs: { widthsMm, endGapMm }, wayUp: { overhangDeg } } = splitterDefaults;
-  let c = clean && cleanSplit(engine, mesh, r.parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, countDeg: splitterDefaults.layWay.overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, await (triangleColours ??= coloursByTriangle()));
+  const c = clean && cleanSplit(engine, mesh, parts, { fill: clean.fill, kind: clean.kind, gapMm: clean.gapMm, cleanup: clean.cleanup, endGapMm, aroundMm, widthsMm, overhangDeg, countDeg: splitterDefaults.layWay.overhangDeg, ...splitterDefaults.clean.sizes, ...(clean.seatMm && { seat: true, seatMm: clean.seatMm }) }, rgb);
+  return { even: !!straight, parts, blocked: cut.blocked, c };
+}
+/** The split of `cutOut`, once there is room for it. */
+async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { mesh: Mesh; /** What is chosen with its edge made even, and the surface divided on it. */ line: Line | null }, object: string | string[], deeper: Deeper | null, limit: number | undefined, clean: CleanAsk | null, smoothSeam: boolean, onStage: ((stage: ObjectStage, attempt: number) => void) | undefined, fix: number, made?: () => Promise<EdgeCut | undefined>): Promise<ObjectCutData> {
+  const skipped: { index: number; why: string }[] = [], ask: EdgeAsk = { whole, line, on: Array.isArray(object) ? null : unpackChoice(whole, object), deeper, clean, rgb: clean ? await (triangleColours ??= coloursByTriangle()) : null };
+  const { even, blocked, ...r } = (await made?.()) ?? edgeCut(engine, ask, onStage, () => ({ parts: cutColours(engine, whole, object as string[], onStage, skipped, smoothSeam, fix && smoothSeam ? { ...splitterDefaults.evenSeam, speckMm2: splitterDefaults.seamColour.crumbMm2 } : null), blocked: false }));
+  let { c } = r;
   // No crumb becomes a part, also where it is cut without filling: such a cut goes by the number its seams are kept with.
   if (crumbsIn(clean ? clean.cleanup : fix) && !Array.isArray(object)) {
     const crumb = cutCrumbs(r.parts.map((p, i) => c?.parts[i] ?? p), splitterDefaults.cutCrumbs), stays = <T,>(list: readonly T[]): T[] => list.filter((_, i) => !crumb[i]);
@@ -1066,10 +1112,10 @@ async function splitPart(engine: Engine, key: string, { mesh: whole, line }: { m
     if (c) c = { ...c, parts: stays(c.parts) };
   }
   if (limit && r.parts.length > limit) throw new Error('This would make too many parts. Take away an object or raise the part limit.');
-  const done = c?.parts ?? r.parts, from = straight ? line! : Array.isArray(object) ? null : { mesh: whole, on: unpackChoice(whole, object) }, own = fix ? await ownSides(done.map((p) => p.mesh), fix, from && { ...from, rest: done.map((p) => !p.chosen) }) : null;
-  const made = handOn(key, own ? done.map((p, i) => ({ ...p, mesh: own.list[i]! })) : done, c), seats = seatsOf(key, made.map((p) => ({ ...p, goes: p.chosen })), fix, { withinMm: TOUCHING_MM });
+  const done = c?.parts ?? r.parts, from = even ? line! : ask.on && { mesh: whole, on: ask.on }, own = fix ? await ownSides(done.map((p) => p.mesh), fix, from && { ...from, rest: done.map((p) => !p.chosen) }) : null;
+  const list = handOn(key, own ? done.map((p, i) => ({ ...p, mesh: own.list[i]! })) : done, c), seats = seatsOf(key, list.map((p) => ({ ...p, goes: p.chosen })), fix, { withinMm: TOUCHING_MM });
   // A colour that stays with the rest is named, in the page, by the colour the list showed for it: the numbers of the parts change.
-  return Comlink.transfer({ seats, parts: made, blocked: r.blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: even || (Array.isArray(object) && smoothSeam), fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
+  return Comlink.transfer({ seats, parts: list, blocked, ...(c && { unfilled: c.unfilled, seated: c.seated, failed: c.failed, safer: c.safer }), ...(skipped.length && { skipped }), ...(own && { seams: { even: even || (Array.isArray(object) && smoothSeam), fixedMm2: own.fixedMm2 } }) }, list.flatMap(buffersOf));
 }
 
 /** The cut of an eye without the specks it leaves beside it, too small to be printed. One kept with an older cleanup keeps them, as they were counted then. */
@@ -1359,6 +1405,24 @@ const api = {
     return chosenBy(await objectsOf(key), picks).text;
   },
 
+  /** The page can start a second worker for this one, and end it (`Ahead`). */
+  aheadBy(starter: Starter): void { ahead = new Ahead(starter); },
+  /** That worker broke. */
+  aheadLost(): void { ahead?.lost(); },
+  /** As that second worker: listens to the model's own one. */
+  listen(port: MessagePort): void { Comlink.expose(api, port); },
+  /** As that second worker: what to work on, and one after the other what is asked of it. */
+  async aheadHold({ pull, edge }: AheadAsk): Promise<void> { aheadHeld = { line: new PullLine(await ready(), pull), edge }; },
+  async aheadLine(how: number): Promise<LineAhead> {
+    const { line } = aheadHeld!, said = line.try(how);
+    if (!said || !('cut' in said)) return { said, known: line.known };
+    const { from: _, ...cut } = said.cut;
+    return { said: { cut }, known: line.known };
+  },
+  async aheadEdge(): Promise<EdgeCut> {
+    const engine = await ready(), { line, ...ask } = aheadHeld!.edge!, own = line === 'even' ? await evened(ask.whole, ask.on) : null;
+    return edgeCut(engine, { ...ask, line: line === 'even' ? (own!.even ? own : null) : line });
+  },
   /** Splits off what was chosen along its own edge. The new parts are called like those of a straight cut: what was chosen first. */
   /** `clean`: after the split, fill what was hidden and give each object a connector; null for the parts as they were cut. */
   /** `smoothSeam`: of a split by colour, the seams follow a smooth line through each painted edge, as kept with the step. */
@@ -1379,12 +1443,17 @@ const api = {
     // The ways from before cut what was chosen as it is: only the new ones give the margin round all of an eye its colour.
     const before = async (): Promise<{ mesh: Mesh; line: { mesh: Mesh; on: Uint8Array } | null }> => { const line = mark ? await evened(mesh, unpackChoice(mesh, object as string)) : even; return { mesh, line: line?.even ? line : null }; };
     // From cleanup 16 a natural part comes straight off, with a peg that way; from 24 on flat, with none, so also when none was asked for.
-    const off = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))) ? pullOf(engine, mesh, [...(even?.even ? [even] : []), { mesh, on: chosen() }], clean.gapMm, clean.cleanup, mayWait, onStage, clean.whole, clean.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null) : null;
+    const pulls = !inlay && straight && (clean.kind === 'auto' || clean.kind === 'peg' || (clean.kind === 'none' && flatJointIn(clean.cleanup))), lines = pulls ? [...(even?.even ? [even] : []), { mesh, on: chosen() }] : [];
+    // Meanwhile a second worker makes what comes next when this one is refused: the other line for a part that may wait, and the cut along its edge for one that may not.
+    const rgb = pulls ? await (triangleColours ??= coloursByTriangle()) : null, waiting = mayWait === true || mayWait === 'along', next = pulls && roomAhead(mesh.indices.length / 3, engineBytes(engine)) && (!waiting || lines.length > 1) && (await ahead?.begin()) ? ahead : null;
+    if (next) await next.ask((a) => a.aheadHold({ pull: { whole: mesh, line: lines.at(-1)!, gapMm: clean!.gapMm, cleanup: clean!.cleanup, byHand: clean!.whole ?? false, paint: null }, edge: waiting ? null : { whole: mesh, line: mark ? 'even' : even?.even ? even : null, on: unpackChoice(mesh, object as string), deeper, clean, rgb } }));
+    const others = next && waiting ? (mayWait === true ? [0] : [0, 1]).map((how) => next.ask((a) => a.aheadLine(how))) : [], edge = next && !waiting ? next.ask((a) => a.aheadEdge()) : undefined;
+    const off = pulls ? await pullOf(engine, mesh, lines, clean!.gapMm, clean!.cleanup, mayWait, onStage, clean!.whole, clean!.whole === 2 ? await paintOn(even?.even ? even.mesh : mesh) : null, async (how) => others[how]) : null;
     // With no flat face it comes with a peg built on, which nobody asked for with none: then it is cut as before.
     const pulled = off && clean!.kind === 'none' && off.clean.why !== 'apart' ? null : off, whole = inlay ? bareInlay(inlay, clean!.cleanup) : pulled;
     // Without room for a peg that way, the cut along its own edge as before, when that one gets a connector.
-    if (pulled && !pulled.clean.connectors.length && pulled.clean.why !== 'apart') {
-      const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
+    if (!pulled || pulled.clean.connectors.length || pulled.clean.why === 'apart') { if (pulled) next?.rest(); } else {
+      const was = await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix, edge && (() => edge)).catch((e: unknown) => { if (isFatal(e)) throw e; return null; });
       if (was?.parts.some((p) => p.chosen && p.clean?.connectors.length)) return was;
       for (const p of was?.parts ?? []) parts.delete(p.key);
     }
@@ -1401,7 +1470,7 @@ const api = {
       const seats = seatsOf(key, made.map((p) => ({ key: p.key, goes: p.chosen })), inlay && (smallOn(from.mesh, from.on) || clean!.stand) ? 0 : clean!.cleanup, { way: whole.way, keep: pulled?.keep ?? [], ...(pulled?.flat && { flat: true as const }) });
       return Comlink.transfer({ seats, parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: !!even?.even, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }
-    return splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix);
+    return splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix, edge && (() => edge));
   },
 
   /**
@@ -2688,6 +2757,7 @@ Comlink.expose(resting(keptResults(api, {
   setHealth: (mesh, h) => { checked.set(mesh, h); found = new Map(h.issues.map((i) => [i.kind, i.at])); },
   coloursRead: async () => !missing && (!look || !triangleColours || !!(await triangleColours)),
 }, codeVersion), () => {
+  ahead?.rest();
   if (!loaded || engineBytes(loaded) <= splitterDefaults.memory.restBytes) return;
   dropCutter();
   engine = loaded = null;

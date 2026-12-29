@@ -890,6 +890,12 @@ export const splitterDefaults = {
     /** A library that holds more than this once nothing runs is let go, and the next step loads a new one (W-12). A figure of 393,778 triangles in 12 parts left 1,047 MiB of it, and the tab at 2,040 MiB. */
     restBytes: 384 * 2 ** 20 },
   /**
+   * The next try of a cut is worked out ahead in a second worker (2026-12-29), where the computer has room for it: it needs as much memory as
+   * the first. `leastGb`: what the browser says the computer has. `mostHeldBytes`: held by the cutting library of the first already.
+   * `startMs`: so long a cut waits for that worker to answer, then it goes on alone. `idleMs`: so long it stays for the next cut.
+   */
+  ahead: { leastGb: 8, leastCores: 6, mostTriangles: 1_000_000, mostHeldBytes: 1.5 * 2 ** 30, startMs: 2000, idleMs: 15_000 },
+  /**
    * What the steps of a split made, kept in the browser so that a large figure opens again quickly (W-12). It is only a shortcut and never holds
    * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result. `leaveBytes`: so much of
    * what the browser gives this page stays free for designs, whatever is kept. `mostOf`: for one file, the last few of what changes
