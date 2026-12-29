@@ -94,4 +94,8 @@
 /* Beside the six views there is no room for the line about printing here: it stands above them. */
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
 /* The word about the quick preview keeps to the room between the tools and the view cube, which the tiles made narrower. */
-@media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, calc(100% - 252px)); } }
+@media (max-width: 1000px) {
+  .with-tiles .quick-note { max-width: min(200px, calc(100% - 276px)); }
+  /* In Split the tools are in the panel, so their room is free. */
+  .with-tiles .model-view:not(:has(> .tool-rail-3d)) .quick-note { max-width: min(200px, calc(100% - 158px)); margin-left: 0; }
+}
