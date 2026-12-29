@@ -189,6 +189,8 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
   await expect(fixes).toHaveCount(2);
   await expect(page.getByTestId('stray-says')).toBeFocused();
   await expect(undo).toBeDisabled();
+  await page.getByTestId('touch-done').click();
+  await page.getByTestId('touch-start').click();
   await page.getByTestId('stray-find').click();
   await expect(page.getByTestId('stray-says')).toContainText('2 places look wrong', { timeout: 30_000 });
   // Changed by hand, a place is no longer on the list, and there may be others: it can be looked over once more.
