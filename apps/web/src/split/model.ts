@@ -3232,14 +3232,20 @@ async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Pr
   // Beside everything else it says nothing, and is stopped by whoever does not wait for it any more.
   const watch = gone && window.setInterval(() => { if (gone()) void ask((a) => a.noRooms()).catch(() => undefined); }, 500);
   if (!gone) { stopping = mine; set({ busy: 'Making room behind the seams…', stoppable: true }); }
+  let r: Rooms | null;
   try {
-    const r = await ask((a) => a.rooms(list, ...roomAsk(s), pegs, gone ? undefined : Comlink.proxy((stage: RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); })));
-    return me === session && (gone || stopping === mine) ? r : null;
+    r = await ask((a) => a.rooms(list, ...roomAsk(s), pegs, gone ? undefined : Comlink.proxy((stage: RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); })));
+    if (me !== session || (!gone && stopping !== mine)) r = null;
   } finally {
     window.clearInterval(watch);
     if (stopping === mine) stopping = null;
     if (me === session && !gone) set({ busy: stopping ? get().busy : busy, stoppable: false });
   }
+  if (r || !gone) return r;
+  // There is one at a time: a check of the parts, or the end of an older one, stopped this one. Whoever still waits for it would wait for ever.
+  const waits = (): boolean => !gone() && me === session && get().now === now;
+  do await new Promise((go) => setTimeout(go, 200)); while (waits() && get().busy);
+  return waits() ? roomsNow(pegs, gone, job) : null;
 }
 /** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile, or it was stopped. */
 async function readyToSave(only?: string, gone?: () => boolean, job?: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms } | null> {

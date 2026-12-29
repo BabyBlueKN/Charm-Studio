@@ -15,11 +15,12 @@ import type { RoomPart, Rooms } from './rooms';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model';
-const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, gave: [] as string[], stuck: false, asked: null as unknown[] | null }));
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, gave: [] as string[], stuck: false, ended: 0, asked: null as unknown[] | null }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
   wrap: (worker: { of: Of }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => {
     if (job === 'room') run.gave.push(`${(args[0] as RoomPart).key}${(args[0] as RoomPart).held ? ' joined' : ''}`);
+    if (job === 'room' && run.ended > 0) { run.ended--; run.model['noRooms']!(); }
     if (job === 'painted') run.asked = args;
     return structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))));
   }) }),
@@ -162,4 +163,20 @@ it('keeps the filaments it was painted with, in the project too, however it is h
     // As much of it as without room, but for the hair of skin that goes right at the seam.
     expect(Math.abs(now.painted / snug.painted - 1)).toBeLessThan(0.01);
   }
+}, 400_000);
+
+it('is made after all when something else ended it halfway, as long as it is waited for', async () => {
+  await open(19);
+  const inks = (await inksOfModel(8))!, job = { catalog: null, printerId: '', filaments: [], most: 8, to: inks.map((_, i) => i + 1), colours: inks.map((i) => i.hex), painted: false } as never;
+  let gone = false;
+  run.ended = 2;
+  const r = await partsToPrint(job, () => gone);
+  expect([run.ended, r?.rooms.made]).toEqual([0, 1]);
+  // Nobody waits for it any more: it ends, and does not begin again.
+  await open(19);
+  run.gave.length = 0;
+  run.ended = 1;
+  gone = true;
+  expect(await partsToPrint(job, () => gone)).toBeNull();
+  run.ended = 0;
 }, 400_000);
