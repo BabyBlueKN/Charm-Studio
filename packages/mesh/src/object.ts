@@ -1053,8 +1053,12 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       split ||= torn[o] === 1;
     }
     if (!some) return -1;
-    // The grid carries a steep taper on in waves of a tenth of a millimetre or more: where it is of the sheet alone, the sheet itself counts.
-    if (evenly && !split && [0, 1, X, X + 1, Y, Y + 1, Y + X, Y + X + 1].every((o) => solid[i + o])) sum = Math.max(-cap, Math.min(cap, pull!.above(v[0], v[1], v[2])));
+    // The grid carries a steep taper on in waves of a tenth of a millimetre. So from one and a half to two and a half steps of the sheet away from
+    // the skin on, the sheet itself counts more and more; nearer it has steps of its own, from the seam, and the grid evens those.
+    if (evenly && !split && Math.abs(sum) < 1.5 * step) {
+      const reach = 2.5 * pull!.sheetMm, off = Math.min(reach, own.nearest(v[0], v[1], v[2], reach), other.nearest(v[0], v[1], v[2], reach)), t = Math.max(0, off / pull!.sheetMm - 1.5);
+      if (t) sum += t * (Math.max(-cap, Math.min(cap, pull!.above(v[0], v[1], v[2]))) - sum);
+    }
     if (all) return sum + (pull?.roomMm ?? 0);
     if (split) {
       // Skin runs between the points around this one: only those on the same side of it count.
