@@ -11,9 +11,12 @@
  * and never promised beyond that. Nothing here has been printed.
  */
 import type { Manifold, Mat4 } from 'manifold-3d';
+import type { KeptBall } from './ballEye';
+import { keyBox, keyHole, keyLong, keySolid, keySpring, type BallKey, type KeySizes } from './ballKey';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
 import { withSolids, type Engine } from './engine';
+import { strokes } from './fitPiece';
 import type { PegOverride } from './pegs';
 import { volume } from './topology';
 import { TriTree } from './tree';
@@ -50,6 +53,12 @@ export interface BallSizes {
   flat: number;
   nearMm: number;
   crumbMm3: number;
+  /**
+   * The ball is a loose piece that springs itself (`ballKey.ts`), and its socket a plain hollow: then `lipMm` is the wall round that, `slots`
+   * is 0, and `besideMm` what has to be left of a part round the wall. Missing: a ball made on its part, and a socket with lips.
+   */
+  key?: KeySizes;
+  besideMm?: number;
 }
 export interface BallFilament {
   /** How much a lip may stretch, printed standing (bent across the layers) and lying. */
@@ -63,18 +72,18 @@ export interface BallFilament {
  * that gets the socket; missing: the thicker one where it fits. `openMm`: how wide the seam may be opened to make room for tipping,
  * which shows as a gap round the joint; missing: `grooveMm` of the sizes, which is hardly seen.
  */
-export interface BallAsk { ballMm?: number; turnDeg?: number; socket?: number; openMm?: number }
+export interface BallAsk { ballMm?: number; turnDeg?: number; socket?: number; openMm?: number; /** Of a loose piece: which of `KeySizes.tightsMm`; missing: the middle one. */ tight?: number }
 /**
  * `filament` by part. `keepOff`: spaces that stay as they are, such as pockets for magnets and the holes of pegs. `up`: which way a
  * part is printed, where that is known.
  */
-export interface BallOptions { filament: (part: number) => BallFilament; keepOff?: readonly TriMesh[]; up?: (part: number) => Vec3 | undefined }
+export interface BallOptions { filament: (part: number) => BallFilament; /** Parts that are locked, and the ball joints they had then: these are made again as they were, before all others, and a locked part gets no others and gives nothing up for them. */ kept?: readonly { part: number; balls?: readonly KeptBall[] }[]; keepOff?: readonly TriMesh[]; up?: (part: number) => Vec3 | undefined }
 /**
  * Why no ball: the parts do not meet in a cut face, or not in a flat enough one; a third part lies where the socket or the neck would
  * go; the face is too small; a part is too thin beside or behind the socket, or for the neck; the hole of another connector is in the
- * way; or it could not turn.
+ * way; it could not turn; or a part is locked.
  */
-export type NoBall = 'apart' | 'not-flat' | 'three-parts' | 'small-face' | 'thin-beside' | 'thin-behind' | 'thin-ball' | 'cut-near' | 'no-turn';
+export type NoBall = 'locked' | 'apart' | 'not-flat' | 'three-parts' | 'small-face' | 'thin-beside' | 'thin-behind' | 'thin-ball' | 'cut-near' | 'no-turn';
 /**
  * How the lips of a socket bend. `gripDeg`: how far they reach round the ball, past its widest place. `undercutMm`: how far they
  * reach in over the ball, on each side, which is how far each has to bend out. `strain`: the greatest stretch in a lip then.
@@ -114,6 +123,13 @@ export interface BallJoint {
   printing: string[];
   /** What the joint takes up, for `keepOff` of the next ones. */
   spaces: TriMesh[];
+  /** Third parts that gave up some material, for it to turn. */
+  takes: number[];
+  /** For a lock, when it is made. */
+  keep?: KeptBall;
+  /** The loose piece, and the way across its slit. */
+  key?: BallKey;
+  side?: Vec3;
 }
 /** One size in the list to choose from. `tips`: there is room for the joint to tip to the side as well, not only to turn on the spot. */
 export interface BallChoice { ballMm: number; fits: boolean; tips: boolean; socket: number | null; why: NoBall | null; text: string }
@@ -197,11 +213,15 @@ export function ballLip(ballMm: number, f: BallFilament, sizes: BallSizes, lying
 
 type Flat2 = [number, number];
 interface Shape { r: number; R: number; lip: BallLip; /** Where the lips are narrowest, and the top of the cup. */ rim: number; top: number; outer: number; pit: number; deep: number; neck: number }
+/** The room that is made for the cup: a free one stands in a pit, a plain one is part of its part, and overlaps it by a hair. */
+const pitOf = (R: number, { lipMm, freeMm, key }: BallSizes): number => R + lipMm + (key ? -0.02 : freeMm);
+/** What has to be left of a part round that. */
+const besideOf = ({ besideMm }: BallSizes, else_: number): number => besideMm ?? else_;
 function shapeOf(ballMm: number, lip: BallLip, roomMm: number, turnDeg: number, sizes: BallSizes): Shape {
   const r = ballMm / 2, R = r + roomMm, rim = R * Math.sin(lip.gripDeg * RAD), top = rim + sizes.leadMm, across = R * Math.cos(lip.gripDeg * RAD);
   // As thick as it can be without touching the lips, or the slanted edge above them, when it leans over as far as it may.
   const clear = (x: number, z: number): number => Math.hypot(x, z) * Math.sin(Math.atan2(x, z) - turnDeg * RAD) - sizes.gapMm;
-  return { r, R, lip, rim, top, outer: R + sizes.lipMm, pit: R + sizes.lipMm + sizes.freeMm, deep: sizes.slotDeep * r, neck: Math.min(sizes.neck * r, clear(across, rim), clear(across + sizes.leadMm, top)) };
+  return { r, R, lip, rim, top, outer: R + sizes.lipMm, pit: pitOf(R, sizes), deep: sizes.slotDeep * r, neck: Math.min(sizes.neck * r, clear(across, rim), clear(across + sizes.leadMm, top)) };
 }
 const arc = (r: number, from: number, to: number): Flat2[] => Array.from({ length: ARC + 1 }, (_, i) => { const a = (from + ((to - from) * i) / ARC) * RAD; return [Math.max(0, r * Math.cos(a)), r * Math.sin(a)]; });
 const rect = (x0: number, z0: number, x1: number, z1: number): Flat2[] => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
@@ -460,6 +480,7 @@ interface Side { ball: number; socket: number; limbUp: 1 | -1; frame: Frame; low
 interface No { why: NoBall; text: string }
 interface Place { u: number; v: number; /** The height of the middle of the ball. */ raise: number; /** How far the cup stands out of its part into the other one. */ out: number }
 
+const LOCKED: No = { why: 'locked', text: 'One of these parts is locked, so they stay as they are.' }, SHUT: No = { why: 'locked', text: 'A part beside this joint is locked, and the room for turning would be taken out of it.' };
 const HOLE = 'A hole, a seat or another connector is in the way of a ball joint here.', THIRD = 'A third part meets these two where the ball joint would go.';
 /** A cup that stands in a hollow of the other part needs room there for its lips to open when the ball goes in. */
 const hollowOf = ({ outer, lip }: Shape): number => outer + lip.undercutMm;
@@ -485,9 +506,9 @@ function placeFor(side: Side, s: Shape, turnDeg: number, level: number, lift: bo
 function placeAt({ limbUp, low, high, seam, radius, blocks }: Side, s: Shape, turnDeg: number, level: number, lift: boolean, sizes: BallSizes, name: string): Place | No {
   const inside = lift ? radius.most * Math.tan((turnDeg * RAD) / 2) : 0, out = limbUp > 0 && inside > 0 ? inside + s.top + sizes.gapMm : 0;
   if (lift && !(out < s.deep - 2 && inside > (limbUp > 0 ? 0 : sizes.gapMm + s.top))) return { why: 'no-turn', text: `There is no room for ${name} to lie further inside the part that turns.` };
-  const { wallMm, rimMm, leastMm, gapMm } = sizes, need = s.pit + wallMm, narrow = `The part with the socket is too narrow for ${name}: ${mm(2 * need)} are needed for the socket and the wall round it.`;
+  const { wallMm, rimMm, leastMm, gapMm } = sizes, need = s.pit + besideOf(sizes, wallMm), narrow = `The part with the socket is too narrow for ${name}: ${mm(2 * need)} are needed for the socket and the wall round it.`;
   // The limb is as wide as the seam: its skin starts there. The other part goes on beyond it.
-  const wide = limbUp > 0 ? Math.max(s.pit + leastMm, cupReach(out ? { outer: hollowOf(s), top: s.top } : s, turnDeg, gapMm) + rimMm) : need;
+  const wide = limbUp > 0 ? Math.max(s.pit + besideOf(sizes, leastMm), cupReach(out ? { outer: hollowOf(s), top: s.top } : s, turnDeg, gapMm) + rimMm) : need;
   let first: No | null = null;
   const no = (at: { kind: Kind }, why: NoBall, text: string): void => { first ??= at.kind === 'hole' ? { why: 'cut-near', text: HOLE } : at.kind === 'third' ? { why: 'three-parts', text: THIRD } : { why, text }; };
   const spots: Flat2[] = [[0, 0]];
@@ -506,7 +527,7 @@ function placeAt({ limbUp, low, high, seam, radius, blocks }: Side, s: Shape, tu
     if (by) { no(by, 'thin-beside', narrow); continue; }
     const under = room(blocks.socket, u, v, foot - 2 * wallMm, foot, s.pit);
     if (under) { no(under, 'thin-behind', `The part with the socket is too thin for ${name}: the socket goes ${mm(Math.max(low, high) - foot + wallMm)} deep, and less than ${mm(wallMm)} would be left behind it.`); continue; }
-    const root = Math.max(high, raise + cupRise(s, turnDeg, gapMm)), hold = room(blocks.ball, u, v, root, root + ROOT_MM, s.neck + wallMm);
+    const root = Math.max(high, raise + cupRise(s, turnDeg, gapMm)), hold = room(blocks.ball, u, v, root, sizes.key ? raise + keyLong(s.r, keySpring(2 * s.r, s.neck, sizes.key).slitTo, root - raise, sizes.key) + wallMm : root + ROOT_MM, s.neck + wallMm);
     if (hold) { no(hold, 'thin-ball', `The part with the ball is too thin for ${name}: its neck is ${mm(2 * s.neck)} thick and needs a wall round its foot.`); continue; }
     return { u, v, raise, out: Math.max(0, raise + s.top + gapMm - level) * (out ? 1 : 0) };
   }
@@ -549,8 +570,8 @@ function sidesNew(parts: readonly Local[], a: number, b: number, sizes: BallSize
 /** How high the top of the cup may come: half way up a seam that rises and falls, so that it swings out least on both sides, or level with its lowest place. */
 const levelsOf = ({ low, high }: Side): number[] => (high - low > 0.5 ? [(low + high) / 2, low] : [low]);
 const lipFor = (side: Side, ballMm: number, sizes: BallSizes, options: BallOptions): { f: BallFilament; lying: boolean; lip: BallLip } => {
-  const f = options.filament(side.socket), lying = lyingAt(side.frame.w, options.up?.(side.socket));
-  return { f, lying, lip: ballLip(ballMm, f, sizes, lying) };
+  const f = sizes.key ? { ...options.filament(side.socket), roomMm: 0 } : options.filament(side.socket), lying = lyingAt(side.frame.w, options.up?.(side.socket));
+  return { f, lying, lip: sizes.key ? keySpring(ballMm, sizes.neck * (ballMm / 2), sizes.key) : ballLip(ballMm, f, sizes, lying) };
 };
 /** The sides on which this ball fits, the thicker part with the socket first; or why it fits on neither. By measuring only. */
 function fitting(parts: readonly Local[], sides: readonly Side[], ballMm: number, turnDeg: number, sizes: BallSizes, options: BallOptions): Side[] | No {
@@ -599,17 +620,22 @@ export function ballChoices(parts: readonly Local[], a: number, b: number, sizes
 export function connectWithBall(engine: Engine, given: readonly Local[], sizes: BallSizes, asks: (a: number, b: number) => BallAsk | undefined, options: BallOptions): { parts: Local[]; joints: BallJoint[] } {
   let parts = given;
   const joints: BallJoint[] = [], spaces: TriMesh[] = [];
-  for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
-    const ask = asks(a, b);
-    if (!ask) continue;
+  const kept = options.kept ?? [], list = given.flatMap((_, a) => given.slice(a + 1).flatMap((__, k) => { const b = a + 1 + k, ask = asks(a, b); return ask ? [{ a, b, ask, held: kept.length ? heldAt(given, a, b, sizes, options) : undefined }] : []; }));
+  for (const { a, b, ask, held } of [...list.filter((q) => q.held), ...list.filter((q) => !q.held)]) {
     if (ask.ballMm !== undefined) check(ask.ballMm, sizes);
-    const made = withSolids((own) => makeOne(engine, own, parts, a, b, sizes, ask, spaces.length ? { ...options, keepOff: [...(options.keepOff ?? []), ...spaces] } : options));
+    const made = withSolids((own) => makeOne(engine, own, parts, a, b, sizes, held?.ball ? { ...ask, ballMm: held.ball.ballMm, turnDeg: held.ball.turnDeg } : ask, spaces.length ? { ...options, keepOff: [...(options.keepOff ?? []), ...spaces] } : options, held));
     parts = made.parts;
     joints.push(made.joint);
     spaces.push(...made.joint.spaces);
   }
-  return { parts: [...parts], joints };
+  return { parts: [...parts], joints: joints.sort((p, q) => p.parts[0] - q.parts[0] || p.parts[1] - q.parts[1]) };
 }
+/** The joint that a locked part keeps where these two meet. */
+function heldAt(parts: readonly Local[], a: number, b: number, sizes: BallSizes, options: BallOptions): KeptBall | undefined {
+  const found = sidesOf(parts, a, b, sizes, options, Math.max(...sizes.ballsMm));
+  return isNo(found) ? undefined : keptIn(options.kept!, found.seam.centre);
+}
+const SAME_MM = 0.05, keptIn = (kept: readonly { balls?: readonly KeptBall[] }[], at: Vec3): KeptBall | undefined => kept.flatMap((k) => k.balls ?? []).find((q) => q.ball && Math.hypot(...along(q.at, at, -1)) < SAME_MM);
 /** The choices by hand for `pegParts` afterwards: no pegs where there is a ball joint. */
 export const ballOver = (joints: readonly BallJoint[], or?: (a: number, b: number) => PegOverride | undefined) => (a: number, b: number): PegOverride | undefined => (joints.some((j) => j.made && j.parts.includes(a) && j.parts.includes(b)) ? { mode: 'off' } : or?.(a, b));
 
@@ -679,15 +705,17 @@ class Hollow {
  */
 interface Plan { side: Side; ballMm: number; lying: boolean; frame: Frame; shape: Shape; turnDeg: number; out: number; /** Within this of the middle of the ball all the room for turning is there. */ near: number; bowl: Manifold; ballTools: Manifold[]; socketTools: Manifold[]; root: number; /** How far from the seam skin of the parts that stay is gone or too thin to print. */ openMm: number }
 
-function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b: number, sizes: BallSizes, ask: BallAsk, options: BallOptions): { parts: readonly Local[]; joint: BallJoint } {
+function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b: number, sizes: BallSizes, ask: BallAsk, options: BallOptions, held?: KeptBall): { parts: readonly Local[]; joint: BallJoint } {
   const M = engine.Manifold, groove = Math.max(0, ask.openMm ?? sizes.grooveMm);
   const none = ({ why, text }: No, ballMm = ask.ballMm ?? 0, largest?: number, at: Vec3 = [0, 0, 0]): { parts: readonly Local[]; joint: BallJoint } => ({
     parts,
-    joint: { parts: [a, b], ball: null, socket: null, moves: null, ballMm, at, way: [0, 0, 1], why, text: text + (largest ? ` The largest common size that fits is ${mm(largest)}.` : ask.ballMm !== undefined && why !== 'apart' && why !== 'not-flat' ? ' None of the common sizes fits.' : ''), ...(largest && { largest }), turnDeg: 0, turns: [], twistDeg: [0, 0], grooveMm: 0, neckMm: 0, made: false, printing: [], spaces: [] },
+    joint: { parts: [a, b], ball: null, socket: null, moves: null, ballMm, at, way: [0, 0, 1], why, text: text + (largest ? ` The largest common size that fits is ${mm(largest)}.` : ask.ballMm !== undefined && why !== 'apart' && why !== 'not-flat' ? ' None of the common sizes fits.' : ''), ...(largest && { largest }), turnDeg: 0, turns: [], twistDeg: [0, 0], grooveMm: 0, neckMm: 0, made: false, printing: [], spaces: [], takes: [] },
   });
+  const kept = options.kept ?? [];
   const trees = lazily((i: number) => cutTree(parts[i]!)), found = sidesOf(parts, a, b, sizes, options, Math.max(ask.ballMm ?? 0, ...sizes.ballsMm), trees);
   if (isNo(found)) return none(found);
-  const { seam } = found, { limb } = seam, sides = found.sides.filter((s) => ask.socket === undefined || s.socket === ask.socket), bodies = lazily((i: number) => prepare(engine, parts[i]!, own)), riders = ridersOf(parts, seam, trees, sizes.nearMm);
+  if (!held && kept.some((k) => k.part === a || k.part === b)) return none(LOCKED, ask.ballMm, undefined, found.seam.centre);
+  const { seam } = found, { limb } = seam, sides = found.sides.filter((s) => (ask.socket === undefined || s.socket === ask.socket) && (!held?.ball || dot(s.frame.w, held.ball.way) > 0)), bodies = lazily((i: number) => prepare(engine, parts[i]!, own)), riders = ridersOf(parts, seam, trees, sizes.nearMm);
   const most = Math.min(MOST_DEG, ask.turnDeg ?? Infinity), turns = [...(ask.turnDeg !== undefined ? [most] : []), ...sizes.turnsDeg.filter((d) => d < most || (ask.turnDeg === undefined && d <= most))];
   if (!sides.length || !turns.length) return none(APART);
 
@@ -747,6 +775,8 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
       return turnDeg > 0 ? { why: 'no-turn', text: `To tip ${turnDeg}° to every side, the seam round ${name} would have to be opened more than ${mm(groove)} wide.` } : BLUNT;
     }
     const bowl = own(round([...outline, ...mine]).intersect(zone)), hollow = new Hollow(bowl);
+    // What a locked part had given up when it was locked is part of it; it gives up nothing else.
+    if (still.some((i) => i !== a && i !== b && kept.some((k) => k.part === i && !keptIn([k], seam.centre)) && common(bowl, crop(i)) > 1e-3)) return SHUT;
 
     const ballTools = [cupRoom, ...(limbHasBall ? (plug ? [plug] : []) : [bowl])], socketTools = [pit, neckRoom, ...(limbHasBall ? [bowl] : plug ? [plug] : [])];
     if (keep.some((k) => [bowl, pit, cupRoom, neckRoom].some((t) => common(t, k) > 1e-3))) return { why: 'cut-near', text: HOLE };
@@ -767,7 +797,7 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
     // The two parts themselves, and what their own hollows leave of their skin.
     const hollows: [number, Manifold[], number, No][] = [
       [side.ball, [cupRoom], rimMm - 0.1, { why: 'thin-ball', text: `The part with the ball is too thin for ${name}: the hollow that the socket needs in its face would come through its skin.` }],
-      [side.socket, [pit, neckRoom], (limbHasBall ? leastMm : wallMm) - 0.1, { why: 'thin-beside', text: `The part with the socket is too narrow for ${name}: the pit round the socket would come through its skin.` }],
+      [side.socket, [pit, neckRoom], besideOf(sizes, limbHasBall ? leastMm : wallMm) - 0.1, { why: 'thin-beside', text: `The part with the socket is too narrow for ${name}: the pit round the socket would come through its skin.` }],
     ];
     for (const [i, tools, least, no] of hollows) for (const tool of tools) {
       const spots = skin(i), hollow = new Hollow(tool), gone = hollow.holds(spots);
@@ -779,7 +809,7 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
     const ballLeft = own(crop(side.ball).subtract(own(M.union(ballTools)))), socketLeft = own(crop(side.socket).subtract(own(M.union(socketTools))));
     const foot = own(own(roundSolid(engine, shape.outer, -shape.deep - wallMm, -shape.deep - 0.05)).transform(at));
     if (common(foot, socketLeft) < 0.99 * foot.volume()) return { why: 'thin-behind', text: `The part with the socket is too thin for ${name}: under the room for turning there is nothing left for the socket to stand on.` };
-    const root = rootOf(engine, own, crop(side.ball), ballLeft, frame, shape, sizes);
+    const root = sizes.key ? keyRoot(engine, own, crop(side.ball), ballLeft, frame, shape, turnDeg, sizes) : rootOf(engine, own, crop(side.ball), ballLeft, frame, shape, sizes);
     if (root === null) return { why: 'thin-ball', text: `The part with the ball is too thin for ${name}: its neck finds no hold behind the hollow it needs to turn.` };
     return { side, ballMm, lying, frame, shape, turnDeg, out: place.out, near: farOf(...(seenFrom(from, frame.at).slice(0, 2) as [number, number])) - Math.abs(seenFrom(from, frame.at)[2]) - 0.5, bowl, ballTools, socketTools, root, openMm };
   };
@@ -820,7 +850,7 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
       if (isNo(plan)) { say(plan, ballMm); if (!spins) return none(BLUNT, ask.ballMm, undefined, seam.centre); continue; }
       // A smaller ball than was asked for is not made: it is named.
       if (ask.ballMm !== undefined && ballMm !== ask.ballMm) return none(no!, ask.ballMm, ballMm, seam.centre);
-      const done = finish(engine, own, parts, bodies, whole, plan, seam, riders, still, sizes, options, [a, b]);
+      const done = finish(engine, own, parts, bodies, whole, plan, seam, riders, still, sizes, { ...options, ...(ask.tight !== undefined && { tight: ask.tight }) }, [a, b]);
       if (!isNo(done)) return done;
       say(done, ballMm);
     }
@@ -863,6 +893,17 @@ function rootOf(engine: Engine, own: Own, whole: Manifold, left: Manifold, frame
   }
   return null;
 }
+/** The same for the loose piece: how far its peg goes, all of it in its part, with a wall round and behind it. */
+function keyRoot(engine: Engine, own: Own, whole: Manifold, left: Manifold, frame: Frame, shape: Shape, turnDeg: number, sizes: BallSizes): number | null {
+  const key = sizes.key!, { r, neck } = shape, at = placed(frame), spring = keySpring(2 * r, neck, key), post = (radius: number, from: number, to: number): Manifold => own(own(roundSolid(engine, radius, from, to)).transform(at));
+  for (let from = cupRise(shape, turnDeg, sizes.gapMm); from < LONG * r + 4; from += 0.5) {
+    const slim = post(neck, from, from + 0.3);
+    if (common(slim, left) < slim.volume() * 0.99) continue;
+    const longTo = keyLong(r, spring.slitTo, from, key), wall = post(neck + key.gapMm + sizes.wallMm, from + 0.3, longTo + key.endMm + sizes.wallMm);
+    return common(wall, whole) >= wall.volume() * 0.99 ? longTo : null;
+  }
+  return null;
+}
 const farFrom = ({ positions: p }: TriMesh, at: Vec3): number => { let most = 0; for (let i = 0; i < p.length; i += 3) most = Math.max(most, (p[i]! - at[0]) ** 2 + (p[i + 1]! - at[1]) ** 2 + (p[i + 2]! - at[2]) ** 2); return Math.sqrt(most); };
 
 /** The lines between skin and cut faces. */
@@ -886,23 +927,25 @@ function openedBy(before: Local, after: Local, { edge }: Seam): number {
 }
 
 /** Makes the joint in the whole parts, checks them, and measures how far it turns. */
-function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: number) => ReturnType<typeof prepare>, whole: (i: number) => Manifold, plan: Plan, seam: Seam, riders: readonly number[], still: readonly number[], sizes: BallSizes, options: BallOptions, pair: [number, number]): { parts: Local[]; joint: BallJoint } | No {
+function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: number) => ReturnType<typeof prepare>, whole: (i: number) => Manifold, plan: Plan, seam: Seam, riders: readonly number[], still: readonly number[], sizes: BallSizes, options: BallOptions & { tight?: number }, pair: [number, number]): { parts: Local[]; joint: BallJoint } | No {
   const M = engine.Manifold, { side: { ball, socket }, ballMm, frame, shape, turnDeg, bowl, root } = plan, { limb } = seam, at = placed(frame);
-  const cup = own(cupSolid(engine, own, shape, sizes, sizes.wallMm).transform(at)), neck = own(own(ballSolid(engine, shape.r, shape.neck, root)).transform(at));
+  const cup = own(cupSolid(engine, own, shape, sizes, sizes.wallMm).transform(at)), key = sizes.key && keyFor(sizes, shape, root, options.tight);
+  // A loose piece needs a hole in its part, and is no part of it.
+  const neck = key ? null : own(own(ballSolid(engine, shape.r, shape.neck, root)).transform(at)), hole = key ? own(keyHole(engine, own, key, sizes.key!).transform(at)) : null;
   const near = (p: TriMesh, s: Manifold): boolean => { const q = boxOf(p), { min, max } = s.boundingBox(); return [0, 1, 2].every((k) => q[k]! <= max[k]! && min[k]! <= q[k + 3]!); };
   // Where the neck and the foot of the cup stand: the body of a part that they are joined to.
   const holds = { ball: own(own(roundSolid(engine, shape.neck, root - ROOT_MM, root)).transform(at)), socket: own(own(roundSolid(engine, shape.outer, -shape.deep - sizes.wallMm, -shape.deep)).transform(at)) };
   const solids = new Map<number, Manifold[]>(), made: Local[] = [];
   for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!, take = i === ball ? plan.ballTools : i === socket ? plan.socketTools : still.includes(i) ? [bowl] : [], add = i === ball ? neck : i === socket ? cup : null;
+    const part = parts[i]!, take = i === ball ? (hole ? [...plan.ballTools, hole] : plan.ballTools) : i === socket ? plan.socketTools : still.includes(i) ? [bowl] : [], add = i === ball ? neck : i === socket ? cup : null;
     if (!take.length) { made.push(part); continue; }
-    const { bodies: list, originalId } = bodies(i), tool = own(M.union(take)), hold = i === ball ? holds.ball : holds.socket, main = add ? list.map((q, k) => ({ k, v: common(q.solid(), hold) })).sort((x, y) => y.v - x.v)[0]!.k : -1;
+    const { bodies: list, originalId } = bodies(i), tool = own(M.union(take)), hold = i === ball ? holds.ball : holds.socket, main = add || i === ball ? list.map((q, k) => ({ k, v: common(q.solid(), hold) })).sort((x, y) => y.v - x.v)[0]!.k : -1;
     let changed = false;
     const done: { mesh: Local; solid: Manifold }[] = [];
     for (let k = 0; k < list.length; k++) {
       const q = list[k]!;
       if (!near(q.part, tool) && main !== k) { done.push({ mesh: q.part, solid: q.solid() }); continue; }
-      const cut = own(q.solid().subtract(tool)), out = main === k ? own(cut.add(add!)) : cut;
+      const cut = own(q.solid().subtract(tool)), out = main === k ? add ? own(cut.add(add)) : cut : cut;
       if (Math.abs(out.volume() - q.volume) < 1e-6) { done.push({ mesh: q.part, solid: q.solid() }); continue; }
       changed = true;
       // What comes loose inside is left out; skin must not come loose.
@@ -958,12 +1001,31 @@ function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: n
   const joint: BallJoint = {
     parts: pair, ball, socket, moves: limb, ballMm, at: frame.at, way: frame.w, why: null, lip: shape.lip, turnDeg, turns, twistDeg, grooveMm, neckMm: 2 * shape.neck, made: true,
     text: `It ${high < 1 ? 'does not tip to the side' : `tips ${low === high ? `${low}°` : `${low}° to ${high}°`} to the side`}, and ${spin >= 180 ? 'turns all the way round' : `turns ${twistDeg[0] === twistDeg[1] ? `${spin}°` : `${twistDeg[0]}° one way and ${twistDeg[1]}° the other`} on the spot`}.${grooveMm > sizes.gapMm + 0.1 ? ` The seam is open by up to ${mm(Math.ceil(10 * grooveMm) / 10)}.` : ''}`,
-    printing: printingOf(plan, options),
+    printing: key ? KEY_PRINTING : printingOf(plan, options),
+    ...(key && { key, side: frame.u }),
     spaces: [meshOf(own(own(roundSolid(engine, shape.pit, -shape.deep - 2 * sizes.wallMm, root)).transform(at)))],
+    takes: made.flatMap((m, i) => (m !== parts[i] && !pair.includes(i) ? [i] : [])), keep: keepOf(plan, seam, sizes, grooveMm),
   };
   return { parts: made, joint };
 }
 
+/** For a lock: the socket, the pit and the hole for the loose piece with the walls round them, and all of the seam, where the room for turning is. */
+function keepOf({ frame, shape, ballMm, turnDeg, root }: Plan, seam: Seam, sizes: BallSizes, grooveMm: number): KeptBall {
+  const from = frameAt(seam.centre, seam.way), loop = seam.points.map((c) => seenFrom(from, c)), heights = loop.map((q) => q[2]);
+  return {
+    at: seam.centre, ball: { ballMm, turnDeg, way: frame.w },
+    round: [
+      { at: frame.at, way: frame.w, radiusMm: shape.pit + sizes.wallMm, fromMm: -shape.deep - 2 * sizes.wallMm, toMm: root + sizes.wallMm },
+      { at: seam.centre, way: seam.way, radiusMm: Math.max(...loop.map((q) => Math.hypot(q[0], q[1]))) + grooveMm + 0.1, fromMm: Math.min(...heights) - 1, toMm: Math.max(...heights) + 1 },
+    ],
+  };
+}
+/** The loose piece for a joint: which of its widths, the middle one where none was chosen. */
+function keyFor({ key }: BallSizes, { r, neck }: Shape, longTo: number, tight = Math.floor(key!.tightsMm.length / 2)): BallKey {
+  const k = key!;
+  return { r, tightMm: k.tightsMm[tight] ?? k.tightsMm[Math.floor(k.tightsMm.length / 2)]!, neckMm: neck, flatMm: k.flat * neck, slitMm: k.slitMm, slitTo: keySpring(2 * r, neck, k).slitTo, longTo };
+}
+const KEY_PRINTING = ['The ball is a loose piece. It is printed lying on its flat side, with its layers along the neck, and needs no support. Print it solid: 10 walls and a filling of 100 %. PLA Tough+ bends best; do not use matte PLA, it can break.', 'Glue its peg into the part that turns, and let it dry. Then push the ball into its socket.', 'When the joint gets loose, print the next tighter piece.'];
 /**
  * How to print the two. The cup prints with its mouth up or down without support (`cupSolid`). The ball prints without support only
  * when it stands on its neck: the neck is thick enough for the underside of the ball to rise at 30 degrees at least, and at 40 where
@@ -988,7 +1050,7 @@ function printingOf({ side: { ball, socket }, frame, lying }: Plan, options: Bal
 /** Which of the seven bars of a figure are drawn: top, upper right, lower right, bottom, lower left, upper left, middle. */
 const BARS: Record<string, string> = { 0: '1111110', 1: '0110000', 2: '1101101', 3: '1111001', 4: '0110011', 5: '1011011', 6: '1011111', 7: '1110000', 8: '1111111', 9: '1111011' };
 /** A number in raised bars, its middle at (x, 0) and its foot on y: figures 3 mm wide and 5 mm high, which a 0.4 mm nozzle prints clearly. */
-function numberSolids(engine: Engine, own: Own, text: string, x: number, y: number, z: number, high: number): Manifold[] {
+export function numberSolids(engine: Engine, own: Own, text: string, x: number, y: number, z: number, high: number): Manifold[] {
   const bar = 0.9, wide = 3, tall = 5, gap = 0.9, mid = (tall - bar) / 2, long = mid + bar, right = wide - bar, step = (c: string): number => (c === '.' ? bar : wide) + gap;
   const boxes = [[0, tall - bar, wide, bar], [right, mid, bar, long], [right, 0, bar, long], [0, 0, wide, bar], [0, 0, bar, long], [0, mid, bar, long], [0, mid, wide, bar]] as const, out: Manifold[] = [];
   let at = x - ([...text].reduce((n, c) => n + step(c), 0) - gap) / 2;
@@ -1014,5 +1076,69 @@ export function ballTestPiece(engine: Engine, f: BallFilament, test: { ballMm: n
     const foot = 2, long = 1.6 * r + 6, ball: Vec3 = [wide / 2, -r - 6, foot + long - 1], stick = own(own(own(ballSolid(engine, r, sizes.neck * r, long)).rotate([180, 0, 0])).translate(ball)), disc = own(own(M.cylinder(foot, r + 3, r + 3, SIDES)).translate([ball[0], ball[1], 0]));
     const all = [own(M.union(solids)), own(stick.add(disc))].map((s): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; });
     return { mesh: concat(all), sockets, ball };
+  });
+}
+export interface BallKeyTest {
+  ballsMm: readonly number[];
+  /** Which of the widths (`tightsMm`), and how many of each piece there are besides the one for its arm. */
+  tights: readonly number[];
+  spares: number;
+  /** The arms: how long, and the least they are wide and high. */
+  armMm: number;
+  leastArmMm: number;
+  /** The number pressed into the flat side of a peg: its width, a share of that side; its height; its lines, a share of its width but at least so wide; how deep; and the room to the line under a 6 or a 9, and at both ends. */
+  digit: { wideShare: number; tallMm: number; lineShare: number; lineMm: number; deepMm: number; underMm: number; edgeMm: number };
+}
+/** `at`: the middle of its ball. `mark`: the number it bears. */
+export interface BallKeyPiece { ballMm: number; tight: number; mark: number; at: Vec3 }
+/** Upside down these read as each other, so they have a line under them. */
+const TURNS = [6, 9];
+/**
+ * For joints with a loose piece, all of it lying: a block with a socket for each ball; and a row for each ball and each width: a small arm with
+ * a hole for the peg, the piece that is glued into it, and its spares. Every piece has a number, since it looks like the next one: 1 for the
+ * smallest and loosest, and so on. An arm and what goes into it have the same, and in front of a socket stand those that go into it. `arms`:
+ * where the middle of the ball is once the piece sits in the arm.
+ */
+export function ballKeyTestPiece(engine: Engine, test: BallKeyTest, sizes: BallSizes): { mesh: TriMesh; /** The same in two: what can be printed as usual, and the loose pieces, which have to be solid. */ base: TriMesh; loose: TriMesh; sockets: { ballMm: number; marks: number[]; at: Vec3 }[]; pieces: BallKeyPiece[]; arms: BallKeyPiece[] } {
+  const k = sizes.key!, D = test.digit, many = test.tights.length, front = 9, gap = 3, side = Math.max(...test.ballsMm) + 2 * sizes.lipMm + 4;
+  const shapes = test.ballsMm.map((ballMm) => shapeOf(ballMm, keySpring(ballMm, (sizes.neck * ballMm) / 2, k), 0, 0, sizes)), high = Math.max(...shapes.map((s) => s.deep + s.top)) + 1.2;
+  return withSolids((own) => {
+    const M = engine.Manifold, solids: Manifold[] = [], keys: Manifold[] = [], sockets: { ballMm: number; marks: number[]; at: Vec3 }[] = [], pieces: BallKeyPiece[] = [], arms: BallKeyPiece[] = [];
+    /** Raised, 5 mm high from y on, with its line under it. */
+    const raised = (mark: number, x: number, y: number, z: number): Manifold[] => [...numberSolids(engine, own, String(mark), x, y, z, 0.8), ...(TURNS.includes(mark) ? [own(own(M.cube([3, 0.9, 0.8])).translate([x - 1.5, y - 1.5, z]))] : [])];
+    let block = own(M.cube([side * shapes.length, front + side, high]));
+    shapes.forEach((s, i) => {
+      const at: Vec3 = [(i + 0.5) * side, front + side / 2, high - s.top], pit = own(own(roundSolid(engine, s.pit, -s.deep, s.top + 1)).translate(at));
+      block = own(own(block.subtract(pit)).add(own(cupSolid(engine, own, s, sizes, 0.5).translate(at))));
+      const marks = test.tights.map((_, n) => i * many + n + 1);
+      block = own(M.union([block, ...marks.flatMap((mark, n) => raised(mark, at[0] + ((n + 0.5) / many - 0.5) * (side - 1), 2.4, high - 0.2))]));
+      sockets.push({ ballMm: test.ballsMm[i]!, marks, at });
+    });
+    solids.push(block);
+    let y = front + side + 2 * gap;
+    shapes.forEach((s, i) => {
+      const ballMm = test.ballsMm[i]!, { slitTo } = keySpring(2 * s.r, s.neck, k), face = slitTo + 0.5, flat = k.flat * s.neck, digit = D.wideShare * 2 * Math.sqrt(s.neck ** 2 - flat ** 2), line = Math.max(D.lineMm, D.lineShare * digit), row = 2 * D.edgeMm + D.tallMm + D.underMm + line;
+      for (const [n, tight] of test.tights.entries()) {
+        const mark = i * many + n + 1;
+        const key = keyFor(sizes, s, Math.max(keyLong(s.r, slitTo, face, k), face + row), tight), wall = 2 * (sizes.wallMm + k.gapMm), across = Math.max(test.leastArmMm, 2 * key.neckMm + wall), thick = Math.max(0.7 * test.leastArmMm, 2 * key.flatMm + wall), wide = Math.max(across, keyBox(key).across), mid = y + wide / 2;
+        // Its flat sides lie level, in the arm as on the plate.
+        const lying = (m: Manifold, x: number, z: number): Manifold => own(m.transform([0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, x, mid, z, 1]));
+        // Pressed in, its head toward the ball: `x` is where its head is.
+        const pressed = (x: number): Manifold[] => [...strokes(String(mark), { wideMm: digit, tallMm: D.tallMm, lineMm: line, apartMm: line, deepMm: D.deepMm }).map(([u, v, w, t]) => [x + D.tallMm / 2 - v - t, u, t, w] as const), ...(TURNS.includes(mark) ? [[x + D.tallMm + D.underMm, -digit / 2, line, digit] as const] : [])]
+          .map(([from, side, long, wide]) => own(own(M.cube([long, wide, D.deepMm + 1])).translate([from, mid + side, 2 * key.flatMm - D.deepMm])));
+        const arm = own(own(own(M.cube([test.armMm, across, thick])).translate([0, mid - across / 2, 0])).subtract(lying(keyHole(engine, own, key, k), -face, thick / 2)));
+        solids.push(own(M.union([arm, ...raised(mark, test.armMm - 4, mid - (TURNS.includes(mark) ? 1.75 : 2.5), thick - 0.2)])));
+        arms.push({ ballMm, tight, mark, at: [-face, mid, thick / 2] });
+        const { long } = keyBox(key);
+        for (let spare = 0; spare <= test.spares; spare++) {
+          const x = test.armMm + 2 * gap + spare * (long + gap) + key.r + key.tightMm;
+          keys.push(own(lying(keySolid(engine, own, key), x, key.flatMm).subtract(own(M.union(pressed(x + face + D.edgeMm))))));
+          pieces.push({ ballMm, tight, mark, at: [x, mid, key.flatMm] });
+        }
+        y += wide + gap;
+      }
+    });
+    const all = (list: Manifold[]): Local => concat(list.map((s): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; })), base = all(solids), loose = all(keys);
+    return { mesh: concat([base, loose]), base, loose, sockets, pieces, arms };
   });
 }

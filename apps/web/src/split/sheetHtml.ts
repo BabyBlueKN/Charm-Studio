@@ -53,6 +53,7 @@ const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;'
 /** Text as it is, whatever is in it: what a person typed never becomes a part of the page. */
 export const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 const SHAPES: Record<PegShape, string> = { square: 'square', round: 'round', hex: 'six-sided', d: 'D-shaped' };
+const pegName = (p: Pick<LoosePeg, 'shape' | 'ball'>): string => (p.ball ? 'ball joint piece' : `${SHAPES[p.shape]} peg`);
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 const many = (n: number): string => COUNTS[n] ?? String(n);
 const mm = (v: number): string => (v >= 20 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, ''));
@@ -66,7 +67,7 @@ export function holdWords(h: Hold, part: string, onto: string, name: Named): str
   switch (h.kind) {
     case 'pegs': {
       const kinds = new Map<string, number>();
-      for (const p of h.pegs) { const k = `${SHAPES[p.shape]} peg|${mm(p.widthMm)} mm wide and ${mm(p.lengthMm)} mm long`; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
+      for (const p of h.pegs) { const k = `${pegName(p)}|${mm(p.widthMm)} mm wide and ${mm(p.lengthMm)} mm long`; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
       const said = [...kinds].map(([k, n]) => { const [what, size] = k.split('|'); return `${many(n)} loose ${what}${n > 1 ? 's' : ''}, ${size}`; });
       return `${start(list(said))}.`;
     }
@@ -167,7 +168,7 @@ export function sheetHtml(c: SheetContent): string {
   ];
   const partItem = (p: SheetPart): string => `<li data-part="${p.number}"><div class="shots">${p.pictures.map((s) => `<img src="${escaped(s.src)}" width="224" height="224" alt="${escaped(s.about)}">`).join('')}</div><div class="says">${tick(`Part ${p.number} is here`)}<h3>${badge(p)} ${escaped(p.name)}</h3>
 <p>${sizeText(lengths(), p.size)}</p><p>How many: 1${p.pieces > 1 ? `, in ${many(p.pieces)} loose pieces` : ''}</p>${p.filaments?.length ? `<div>${p.filaments.map(ink).join('')}</div>` : ''}</div></li>`;
-  const pegItem = (p: SheetContent['pegs'][number]): string => `<li data-peg><div class="shots"><img src="${escaped(p.src)}" width="224" height="224" alt="A loose peg"></div><div class="says">${tick('These pegs are here')}<h3>Loose ${SHAPES[p.shape]} ${p.count > 1 ? 'pegs' : 'peg'}</h3>
+  const pegItem = (p: SheetContent['pegs'][number]): string => `<li data-peg><div class="shots"><img src="${escaped(p.src)}" width="224" height="224" alt="A loose peg"></div><div class="says">${tick('These pegs are here')}<h3>Loose ${pegName(p)}${p.count > 1 ? 's' : ''}</h3>
 <p>${mm(p.widthMm)} mm wide, ${mm(p.lengthMm)} mm long</p><p>How many: ${p.count}</p><p>For ${p.steps.length > 1 ? 'steps' : 'step'} ${list(p.steps.map((n) => String(n + 1)))}</p>${c.pegFilament ? ink(c.pegFilament) : ''}</div></li>`;
   const magnetItem = ({ magnet, count, src }: SheetMagnets['buy'][number]): string => `<li data-magnet><div class="shots"><img src="${escaped(src)}" width="224" height="224" alt="A round magnet"></div><div class="says">${tick('These magnets are here')}<h3>Round magnets, ${magnetName(magnet)}</h3>
 <p>${mm(magnet.diameterMm)} mm across, ${mm(magnet.thickMm)} mm thick</p><p>How many: ${count}</p><p>To buy: they are not printed.</p></div></li>`;

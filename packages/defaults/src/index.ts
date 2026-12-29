@@ -2166,6 +2166,63 @@ export const magnetDefaults = {
 } as const;
 
 /**
+ * The eye of a split figure as a ball that is pressed in from the front, and the rounded edge of an eye socket (packages/mesh/src/ballEye.ts;
+ * owner, 2026-12-26: a rounded edge of about 0.5 mm, and round eyes that pop into their sockets and can be turned). Flat eyes stay what
+ * a split makes; these are chosen eye by eye.
+ *
+ * NOT TESTED: nothing has been printed with these numbers. How firmly a ball holds has to be found with the test plate (`eyeTestPiece`).
+ */
+export const eyeDefaults = {
+  /** How round the edge of a socket is (owner, 2026-12-26: "probably around 0.5 mm"). */
+  rimMm: 0.5,
+  /** Under 6 mm a lip that PLA can take without a crack holds by less than 0.05 mm, and the socket has no room for a lip and enough head over it. */
+  ballsMm: [6, 20],
+  /** Of the circle round it. A square eye fills 0.64 of it, an oval of 5 by 4 fills 0.8; a round one, cut along a painted line, fills about 0.85 on a coarse model and more than 0.9 on a fine one. */
+  roundShare: 0.82,
+  /**
+   * How much narrower than the ball its lip is, on each side, in shares of the ball's radius: loose, middle, tight. The lip is a closed ring,
+   * which stretches by about as much, and PLA allows about 2 % (`mostStretch`), so the tightest stays right under that at every size.
+   */
+  gripShares: [0.01, 0.015, 0.0195],
+  mostStretch: 0.02,
+  /** Round the ball behind its lip, as `ballDefaults` has it for PLA; round it in the well in front of the lip; round the back of a fixed one, as round a peg; and under that. */
+  roomMm: 0.05,
+  wellMm: 0.1,
+  postMm: 0.12,
+  endMm: 0.3,
+  /** The lip is two lines of a 0.4 mm nozzle, and one line is free behind it, so that a slicer keeps the two apart. */
+  lipMm: 0.9,
+  freeMm: 0.42,
+  landMm: 0.1,
+  leadMm: 0.4,
+  leadShare: 0.1,
+  lipDeep: 0.3,
+  /** Two lines beside the socket, and four layers or more behind it. */
+  wallMm: 0.84,
+  behindMm: 1,
+  /** Three layers of 0.2 mm, also at the inner end, where the edge above is rounded off. */
+  coverMm: 0.6,
+  outShare: 0.45,
+  /** Less than the round of the edge, so that a small ball still looks out of its socket. */
+  sunkMm: 0.4,
+  backShare: 0.5,
+  backMm: 1.5,
+  flatShare: 0.6,
+  /** Its flat back is met at 45 degrees, so that it prints on it without support. */
+  roundDeg: 135,
+  /** As the hand-made eyes of 2026-12-26 had it: narrower than 1.1 mm is a lash. */
+  lashMm: 0.55,
+  touchMm: 0.25,
+  easyMm: 0.1,
+  insetMm: 0.3,
+  fineMm: 0.12,
+  /** "Same for the other eye": it is at least so much as large as the first one, and no more than that much larger. */
+  alikeShare: 0.6,
+  /** The size of ball the test plate starts from, mm. */
+  testBallMm: 8,
+} as const;
+
+/**
  * Ball joints between two parts of a split figure, so that an arm or a head can be turned and posed (CX-46). A ball on a short neck
  * snaps into a socket in the thicker part: a cup with slots that stands free in a pit, so that its lips can bend out when the ball goes
  * in. NOT TESTED: nothing has been printed with these numbers. Every one of them is a starting value; the room between ball and socket
@@ -2232,6 +2289,66 @@ export const ballDefaults = {
    * arms of figures about 12 cm high turned out to have room for.
    */
   test: { ballMm: 10, roomsMm: [0, 0.05, 0.1] },
+} as const;
+
+/**
+ * Ball joints with a loose piece (CX-46, owner, 2026-12-29: "robust and can be printed in small scale"): a ball with a slit, on a neck that is
+ * glued in as a peg (packages/mesh/src/ballKey.ts). NOT TESTED: every number is a starting value, from `ballDefaults`, from what makers write
+ * (up to 0.1 mm of play is firm, more is loose; a mouth over the ball by a hundredth of its width went in and stayed) and from the sums in
+ * `keySpring`. The test plate finds which of the three widths holds.
+ */
+export const ballKeyDefaults = {
+  sizes: {
+    ...ballDefaults.sizes,
+    /** Under 5 mm the piece holds hardly more than a bare arm weighs, and its neck gets thinner than 2 mm. */
+    ballsMm: [10, 8, 6, 5],
+    customMm: [5, 12],
+    /** So that two lines of a 0.4 mm nozzle stand round the socket also at the very edge of its mouth, where `leadMm` is slanted off. */
+    lipMm: 1.14,
+    wallMm: 0.84,
+    besideMm: 0,
+    slots: 0,
+    /** Where the slanted floor of the socket comes to a point, times the radius of the ball. */
+    slotDeep: Math.SQRT2,
+    leadMm: 0.3,
+    key: {
+      gripShare: 0.012,
+      leastGripMm: 0.05,
+      tightsMm: [0.02, 0.05, 0.09],
+      /** One line and a little, so that a slicer never closes it. */
+      slitMm: 0.5,
+      slitInto: [0.4, 1.2],
+      /** Bent along its layers: as `ballDefaults.filaments.PLA.strain.lying`. The stiffness is that of common PLA. */
+      mostStrain: 0.02,
+      stiffNmm2: 2800,
+      /** At this height the round of the neck rises at 45 degrees, so that it prints on its flat side without support. */
+      flat: 0.71,
+      peg: 1.2,
+      leastPegMm: 3.5,
+      gapMm: 0.1,
+      looseMm: 0.25,
+      endMm: 0.4,
+    },
+  },
+  /** How wide a seam may open where a part is to tip further: at 1 mm an arm 15 mm thick on a body as thick does not tip at all, at 2 mm by 15 to 30 degrees. */
+  tipOpenMm: 2,
+  /** PLA on PLA slides at 0.12 to 0.38 of the force between them (inclined plane, printed parts); what is said to people is worked out with the low end. */
+  friction: 0.12,
+  /**
+   * What the loose piece can be printed in: how far it may bend once, and how stiff it is, N/mm2. The stiffness is the bending modulus along the
+   * layers in the data sheets of Bambu Lab. The strain starts at 2 % for PLA Basic (`ballDefaults.filaments`) and goes with bending strength over
+   * bending modulus: 76 / 2750 for Basic, 53 / 2360 for Matte, 65 / 2140 for Tough+. The tightest piece needs 1.98 %: too much for Matte. So it is
+   * Tough+, which has the most to spare, though it holds about a quarter less than Basic with the same width. NOT TESTED in print.
+   */
+  plastics: { 'PLA Basic': { strain: 0.02, stiffNmm2: 2750 }, 'PLA Matte': { strain: 0.016, stiffNmm2: 2360 }, 'PLA Tough+': { strain: 0.022, stiffNmm2: 2140 } },
+  printIn: 'PLA Tough+',
+  /**
+   * How the loose piece is printed: solid, its lines along the neck. The sums take it as solid, and with the usual 2 walls and 15 % a slicer
+   * leaves a ball of 8 mm or more partly hollow (seen in the layers, 2026-12-29). Walls of changing width leave fewer hair-thin lines beside the slit.
+   */
+  printAs: { wall_loops: '10', sparse_infill_density: '100%', wall_generator: 'arachne' },
+  /** The test plate: a socket for each of three balls, and for each ball the pieces of three widths, one spare of each, with an arm to glue it into. All have a number (`digit`). */
+  test: { ballsMm: [6, 8, 10], tights: [0, 1, 2], spares: 1, armMm: 20, leastArmMm: 7, digit: { wideShare: 0.72, tallMm: 4.2, lineShare: 0.24, lineMm: 0.6, deepMm: 0.6, underMm: 0.5, edgeMm: 0.6 } },
 } as const;
 
 /**

@@ -3,13 +3,14 @@
  * app answers: only the steps the buttons also do, each of which can be undone. It cannot open, save or delete anything.
  */
 import { create } from 'zustand';
-import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { ballKeyDefaults, magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { magnetsToBuy } from '@charm-studio/mesh';
 import type { Vec3 } from '@charm-studio/core';
 import type { Sight } from '@charm-studio/render';
 import { pairingCode } from '../ai/pairing';
 import { checkArgs, LIMITS, shopLink, type Advice, type Answer, type Side, type Step, type Views } from '../ai/splitContract';
 import { loadCatalog, loadVendorCatalog } from '../printing/printing';
+import type { BallMade } from './ballWork';
 import { useOwned } from '../printing/ownedFilaments';
 import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
@@ -108,7 +109,7 @@ async function state(): Promise<object> {
         ...(w && { supportCm3: { asItStands: round(w.now.supportMm3 / 1000), bestWayUp: round(w.best.supportMm3 / 1000) }, supportOnWhatShowsCm2: { asItStands: round(w.now.skinTouchedMm2 / 100), bestWayUp: round(w.best.skinTouchedMm2 / 100) }, staysAsItStands: stays, onPlateMm: size!.map((v) => round(v)), fitsPrinter: fitsHow(size!, plate) !== null }),
       };
     }),
-    printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints.map(({ made, ...j }) => ({ ...j, ...(made && made.ask.kind !== 'none' && { numbers: made.ask }) })) }), ...(s.joined?.magnets.length && { magnets: magnetsNow(s, s.joined) }), ...(s.pegProblem && { problem: s.pegProblem }) },
+    printer: plate, turnedForPrinting: s.lay.on, pegs: { on: s.pegs.on, gapMm: s.pegs.gapMm, ...(s.joined && { joints: s.joined.joints.map(({ made, ball, ...j }) => ({ ...j, ...(ball && { ball: ballSaid(ball) }), ...(made && made.ask.kind !== 'none' && { numbers: made.ask }) })) }), ...(s.joined?.magnets.length && { magnets: magnetsNow(s, s.joined) }), ...(s.pegProblem && { problem: s.pegProblem }) },
     ...(s.choice && { choice: await choiceNow() }),
     ...(s.dots?.plan && { planWaits: 'The user is changing the cut line of a planned part by its dots. The plan is there again when they choose Use this line or Back to the plan: do not plan or cut until then.' }),
     ...(s.plan && { plan: { onPart: s.plan.part, parts: s.plan.items.map((i, n) => ({ object: n + 1, name: i.name, take: i.on, recommended: i.chosen, kind: i.kind, ...(i.seam && { seam: i.seam }), connector: i.connector === 'auto' ? (joinKnown(i) ? `auto (${planJoin(i, s.pegs.all)})` : 'auto (a peg where there is room, else a taper or none)') : planJoin(i), ...(seamOf(i) && { shellSeam: { now: seamOf(i), choices: seamOptions(i).map((o) => ({ shellSeam: o.seam, means: `${o.name}. ${seamHint(o)}` })) } }), canAdjust: changeable(i), why: planWhy(i) })), mostParts: s.plan.most, notes: 'Each part of the plan that is taken is drawn in its own colour on the model. recommended: false means it does not pay on its own, or (see why) that it was left out for the part limit; take it only if the user wants it. seam: flat = cut flat along one plane, which every limb and a shell is; the plane is turned at the joint so that the part prints standing on that face with as little support as can be (see why), and limbs are cut before the shell. Flat cuts share one connector: peg or none. shellSeam: the seam of a shell can lie in two places; plan_change sets it, and it is for the user to choose. Only areas of colour that are taken can be adjusted. Nothing is cut until plan_cut.' } }),
@@ -161,15 +162,19 @@ const wantPart = (key: string | undefined): ModelPart => {
   selectPart(p.key);
   return p;
 };
+/** A ball joint in words: always with that it is not proven. */
+export const ballSaid = ({ made, ballMm, text, largest }: Pick<BallMade, 'made' | 'ballMm' | 'text' | 'largest'>): string => (made ? `a ball joint, ${Number(ballMm.toFixed(1))} mm. ${text} Not proven yet: no ball joint of ours has been printed, so print the test plate first.` : `no ball joint. ${text}${largest === undefined ? '' : ` The largest that fits is ${largest} mm.`}`);
 /** What holds two parts together, or all of them. */
 async function join(a: Step): Promise<void> {
   const s = get(), { connector } = a, [across, thick] = [magnetDefaults.customMm.diameter, magnetDefaults.customMm.thick], size = useMagnets.getState().size;
   const magnet = { diameterMm: within(a.acrossMm ?? size.diameterMm, across, 'acrossMm'), thickMm: within(a.thickMm ?? size.thickMm, thick, 'thickMm') };
   if (!s.pegs.on) stop('Nothing joins the parts now. Turn pegs on first: pins, tapers and magnets are made with them.');
   if (!s.joined?.joints.length) stop('There is no joint between parts here.');
-  if (connector !== 'magnet' && connector !== 'peg' && connector !== 'none' && connector !== 'auto' && connector !== 'pin' && connector !== 'taper') return stop('A joint takes a "connector": peg, pin, taper, magnet, none or auto.');
+  if (connector !== 'magnet' && connector !== 'peg' && connector !== 'none' && connector !== 'auto' && connector !== 'pin' && connector !== 'taper' && connector !== 'ball') return stop('A joint takes a "connector": peg, pin, taper, magnet, ball, none or auto.');
+  const sizeMm = a.ballMm === undefined ? undefined : within(a.ballMm, ballKeyDefaults.sizes.customMm, 'ballMm');
   if (a.part === undefined && a.to === undefined) {
-    if (connector === 'magnet') await magnetsEverywhere(magnet, { smaller: true, seats: false });
+    if (connector === 'ball') stop('A ball joint is chosen for one joint at a time: give "part" and "to".');
+    else if (connector === 'magnet') await magnetsEverywhere(magnet, { smaller: true, seats: false });
     else if (connector === 'none') stop('For all joints choose magnet, or peg to take the magnets back. Give "part" and "to" for one joint, or turn pegs off for none anywhere.');
     else if (connector === 'pin' || connector === 'taper') setAllJoints(connector);
     else pegsEverywhere();
@@ -183,11 +188,13 @@ async function join(a: Step): Promise<void> {
   const key = jointKey(partOf(a.part).key, partOf(a.to).key), joint = (): NonNullable<ModelState['joined']>['joints'][number] | undefined => get().joined?.joints.find((j) => jointKey(...j.between) === key);
   if (!joint()) stop(`Those two parts do not meet. The joints are ${s.joined!.joints.map((j) => j.between.join(' and ')).join('; ')}.`);
   if (connector === 'magnet') chooseMagnet(key, magnet, a.magnets);
+  else if (connector === 'ball') chooseJoints({ [key]: { mode: 'ball', ...(sizeMm !== undefined && { ballMm: sizeMm }), ...(a.tight !== undefined && { tight: a.tight - 1 }) } });
   else chooseJoints({ [key]: connector === 'auto' ? null : choiceFor(connector) });
   await quiet();
   const named = (k: string): string => partNamed(get(), get().now.parts.find((p) => p.key === k)!);
   // What came of it, not what was asked: a magnet or a peg may have no room.
   const made = get().joined?.magnets.find((m) => jointKey(...m.between) === key), now = joint();
+  if (connector === 'ball') { const { problem } = get(); if (problem || !now?.ball) return stop(problem ?? 'No ball joint was made there.'); return say(`${jointName(get(), key)}: ${ballSaid(now.ball)}`); }
   say(`${jointName(get(), key)}: ${made ? magnetLine(made, now?.pegs || (now?.built?.count ?? 0), now?.why ?? null) : connector === 'auto' ? 'back to automatic' : connector === 'none' ? 'no peg' : now?.built ? (now.built.kind === 'taper' ? 'a taper' : `${now.built.count === 1 ? 'one' : now.built.count} ${now.built.kind === 'pin' ? 'round pin' : 'square peg'}${now.built.count === 1 ? '' : 's'} on ${named(now.built.on)}`) : now?.pegs ? 'a glued peg' : 'there is no room for one'}.`);
 }
 async function step(a: Step): Promise<Answer> {
@@ -243,8 +250,8 @@ async function step(a: Step): Promise<Answer> {
     }
     case 'plan_change': {
       const plan = get().plan ?? stop('There is no plan. Use plan_parts first.'), i = within(a.object ?? stop('Say which "object".'), [1, plan.items.length], 'object') - 1;
-      if (a.connector === 'magnet') stop('Magnets are chosen once the parts are cut, with "join".');
-      setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector as Exclude<Step['connector'], 'magnet' | undefined> }), ...(a.shellSeam && { shellSeam: a.shellSeam }) });
+      if (a.connector === 'magnet' || a.connector === 'ball') stop(`${a.connector === 'ball' ? 'Ball joints' : 'Magnets'} are chosen once the parts are cut, with "join".`);
+      setPlanItem(i, { ...(a.on !== undefined && { on: a.on }), ...(a.name !== undefined && { name: a.name }), ...(a.connector && { connector: a.connector as Exclude<Step['connector'], 'magnet' | 'ball' | undefined> }), ...(a.shellSeam && { shellSeam: a.shellSeam }) });
       await quiet();
       missed();
       break;

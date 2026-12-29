@@ -430,6 +430,23 @@ it('keeps the magnets of a joint, and refuses what it does not know of them', ()
   expect(readRecipe(structuredClone(before))).toEqual(before);
 });
 
+// So is a ball joint.
+it('keeps a ball joint with its size and how tight it is, and refuses one that cannot be made', () => {
+  const joints = { 'a|b': { mode: 'ball' }, 'a|c': { mode: 'ball', ballMm: 6.5, tight: 0, tips: true } } as const, pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints }, r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs };
+  expect(recipeVersion(pegs)).toBe(2);
+  expect(readRecipe(structuredClone(r) as unknown)).toEqual(r);
+  for (const bad of [{ ballMm: 4 }, { ballMm: 13 }, { ballMm: '6' }, { ballMm: NaN }, { tight: 3 }, { tight: -1 }, { tight: 0.5 }, { tips: 2 }]) expect(readRecipe({ ...r, pegs: { ...pegs, joints: { 'a|b': { mode: 'ball', ...bad } } } }), JSON.stringify(bad)).toBeNull();
+});
+
+// An eye other than as it was cut is a mode that builds before refuse, as magnets are.
+it('keeps what an eye is, and refuses what it does not know of it', () => {
+  const joints = { 'a|b': { mode: 'eye', eye: 'turn', tight: 2 }, 'a|c': { mode: 'eye', eye: 'fixed' }, 'a|d': { mode: 'eye', eye: 'flat' } } as const, pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints }, r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs };
+  expect(recipeVersion(pegs)).toBe(2);
+  expect(readRecipe(structuredClone(r) as unknown)).toEqual(r);
+  expect(readRecipe({ ...r, pegs: { ...pegs, joints: { 'a|b': { mode: 'eye', eye: 'fixed', widthMm: 9 } } } })!.pegs!.joints).toEqual({ 'a|b': { mode: 'eye', eye: 'fixed' } });
+  for (const bad of [{ mode: 'eye' }, { mode: 'eye', eye: 'square' }, { mode: 'eye', eye: 'turn', tight: 3 }, { mode: 'eye', eye: 'turn', tight: -1 }, { mode: 'eye', eye: 'turn', tight: 0.5 }, { mode: 'eye', eye: 'flat', tight: 1 }]) expect(readRecipe({ ...r, pegs: { ...pegs, joints: { 'a|b': bad } } })).toBeNull();
+});
+
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };

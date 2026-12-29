@@ -3,7 +3,7 @@
  * it. The shape is safe as long as no step works on the part itself. The connectors and the colors are worked out again from all parts after every
  * change, so a lock holds what they were. For the page and the worker: no state here.
  */
-import type { KeptJoints, MagnetJoint, PegJoint } from '@charm-studio/mesh';
+import type { KeptBall, KeptJoints, MagnetJoint, PegJoint } from '@charm-studio/mesh';
 
 /**
  * What a part showed when it was locked, as far as that is not simply how it was cut. `triangles`: of the part, to tell that it is the same.
@@ -22,18 +22,19 @@ const listed = (names: readonly string[]): string => names.map((n) => `â€œ${n}â€
 export const lockedWords = {
   self: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked, so nothing was changed.`,
   joint: (names: readonly string[]): string => `This cut goes through a connector of ${listed(names)}, or too close to it, and ${names.length === 1 ? 'that part is' : 'those parts are'} locked. Cut somewhere else, or unlock.`,
+  ball: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked, and a ball in it belongs to this part, so this part stays. Unlock first to delete it.`,
   undo: (names: readonly string[]): string => `This would take ${listed(names)} away, and ${names.length === 1 ? 'it is' : 'they are'} locked.`,
   pegs: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked with connectors, so they stay on.`,
   size: 'Parts are locked, so the size stays as it is.',
 };
 
-const has = (l: KeptJoints): boolean => l.joints.length > 0 || !!l.magnets?.length;
+const has = (l: KeptJoints): boolean => l.joints.length > 0 || !!l.magnets?.length || !!l.balls?.length;
 /** The locked ones of these parts. */
 export const lockedOf = (locks: Locks, keys: readonly string[]): string[] => keys.filter((k) => k in locks);
 /** What the worker has to know of the locks to lay the connectors out; undefined without any. */
 export function keptFor(locks: Locks, keys: readonly string[]): Record<string, KeptJoints> | undefined {
   const mine = lockedOf(locks, keys);
-  return mine.length ? Object.fromEntries(mine.map((k) => { const { joints, magnets } = locks[k]!; return [k, { joints, ...(magnets && { magnets }) }]; })) : undefined;
+  return mine.length ? Object.fromEntries(mine.map((k) => { const { joints, magnets, balls } = locks[k]!; return [k, { joints, ...(magnets && { magnets }), ...(balls && { balls }) }]; })) : undefined;
 }
 /** Those that have connectors. */
 export const heldFast = (locks: Locks, keys: readonly string[]): string[] => lockedOf(locks, keys).filter((k) => has(locks[k]!));
@@ -78,11 +79,12 @@ const built = (q: Record<string, unknown>): boolean => pair([q.on, q.into]) && v
 const joint = (j: Record<string, unknown>): boolean => pair(j.parts) && vec(j.centre) && num(j.gapMm) && Array.isArray(j.pegs) && all(j.pegs, (p) => vec(p.at) && vec(p.way) && vec(p.side) && (p.widthMm as number) > 0 && (p.lengthMm as number) > 0)
   && all(j.posts, (p) => rod(p) && vec(p.side)) && all(j.pins, rod) && (j.taper === undefined || (obj(j.taper) && built(j.taper) && obj(j.taper.shape) && obj(j.taper.face) && Array.isArray(j.taper.face.outline) && vec(j.taper.face.at)));
 const magnet = (m: Record<string, unknown>): boolean => pair(m.parts) && vec(m.centre) && obj(m.magnet) && Array.isArray(m.pairs) && all(m.pairs, (p) => obj(p.magnet) && Array.isArray(p.pockets) && p.pockets.length === 2 && all(p.pockets, (q) => side(q.part) && vec(q.at) && vec(q.way) && vec(q.magnetAt) && (q.diameterMm as number) > 0 && (q.depthMm as number) > 0));
+const ball = (b: Record<string, unknown>): boolean => vec(b.at) && Array.isArray(b.round) && b.round.length > 0 && all(b.round, (r) => vec(r.at) && vec(r.way) && (r.radiusMm as number) > 0 && num(r.fromMm) && (r.toMm as number) > r.fromMm) && (b.ball === undefined || (obj(b.ball) && (b.ball.ballMm as number) > 0 && num(b.ball.turnDeg) && vec(b.ball.way)));
 const look = (l: unknown): l is LockedLook => obj(l) && Number.isInteger(l.triangles) && (l.one === undefined || Number.isInteger(l.one)) && (l.runs === undefined || (Array.isArray(l.runs) && l.runs.length % 3 === 0 && l.runs.every(Number.isInteger)));
 /** A lock that is damaged is left out: that part is not locked then, and nothing else is lost. */
 export function readLocks(raw: unknown): Locks | undefined {
   if (!obj(raw)) return undefined;
-  const out = Object.entries(raw).flatMap(([key, l]): [string, PartLock][] => (/^\d+(\.\d+)*$/.test(key) && obj(l) && sound(l) && Array.isArray(l.joints) && all(l.joints, joint) && all(l.magnets, magnet) && (l.look === undefined || look(l.look))
-    ? [[key, { joints: l.joints as PegJoint[], ...(l.magnets !== undefined && { magnets: l.magnets as MagnetJoint[] }), ...(look(l.look) && { look: l.look }) }]] : []));
+  const out = Object.entries(raw).flatMap(([key, l]): [string, PartLock][] => (/^\d+(\.\d+)*$/.test(key) && obj(l) && sound(l) && Array.isArray(l.joints) && all(l.joints, joint) && all(l.magnets, magnet) && all(l.balls, ball) && (l.look === undefined || look(l.look))
+    ? [[key, { joints: l.joints as PegJoint[], ...(l.magnets !== undefined && { magnets: l.magnets as MagnetJoint[] }), ...(l.balls !== undefined && { balls: l.balls as KeptBall[] }), ...(look(l.look) && { look: l.look }) }]] : []));
   return out.length ? Object.fromEntries(out) : undefined;
 }

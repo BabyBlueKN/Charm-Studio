@@ -1,43 +1,56 @@
 /** Finishes the parts beside the model's own worker, so that the next cut does not have to wait: first pockets for magnets, then pegs, then rooms inside. Ended when the parts change. */
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, builtMeshes, connectParts, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { ballKeyDefaults, eyeDefaults, magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { bestWayUp, builtMeshes, connectParts, eyeParts, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type EyeAsk, type EyeJoint, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import type { Goal } from './goals';
 import { giveRoom, whoGives, type Gives, type Pair, type RoomPart, type Rooms } from './rooms';
-import type { MagnetChoice } from './recipe';
+import { ballJoints, type BallMade } from './ballWork';
+import type { BallChoice, EyeChoice, MagnetChoice } from './recipe';
 
-const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice => o?.mode === 'magnet';
+type Chosen = PegOverride | MagnetChoice | EyeChoice | BallChoice;
+const isMagnet = (o: Chosen | undefined): o is MagnetChoice => o?.mode === 'magnet', isEye = (o: Chosen | undefined): o is EyeChoice => o?.mode === 'eye', isBall = (o: Chosen | undefined): o is BallChoice => o?.mode === 'ball';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
 export type JoinAll = 'peg' | 'pin' | 'taper';
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: JoinAll; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null][]; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[]; seats?: [number, number][] }
+export interface ByHand { shape?: PegShape; joints: [number, number, Chosen][]; layout?: number; roomMm?: number; all?: JoinAll; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null][]; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[]; seats?: [number, number][] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
  * `holed`: the parts with holes for pegs and pockets, as they look. `parts`: these with the rooms inside. `roomsMm3`: for each part, 0 without a room, null when it failed and the part is still solid.
  * `magnets`: every joint that magnets were chosen for, also where none fit. `pulls`: how hard the magnets of each pull, about, in newton: worked out, not measured.
  */
-export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; /** Pegs, pins and tapers that are part of `on`, by joint: only to be seen through it. */ built: { joint: number; on: number; shape: TriMesh }[]; /** The holes for pegs, pins and tapers, to be seen in the same way, and each joint in the numbers of its sliders. */ holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { /** Leaning, it hangs over where its part is printed. */ props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
+export interface Finished { holed: Mesh[]; parts: Mesh[]; joints: PegJoint[]; shapes: TriMesh[]; /** Pegs, pins and tapers that are part of `on`, by joint: only to be seen through it. */ built: { joint: number; on: number; shape: TriMesh }[]; /** The holes for pegs, pins and tapers, to be seen in the same way, and each joint in the numbers of its sliders. */ holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { /** Leaning, it hangs over where its part is printed. */ props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; /** The eyes that something was chosen for, also where a ball could not be made. */ eyes: EyeJoint[]; /** The ball joints that were asked for, also where none fits. */ balls: BallMade[] }
 
 /** Faces across the room a cut left count as meeting, as they do for pegs (`pegParts`). */
 const NEARER_MM = 0.05;
 export const magnetSizesFor = ({ gapMm, endGapMm }: PegSizes, roomMm: number = magnetDefaults.roomMm): MagnetSizes => ({ ...magnetDefaults, roomMm, nearMm: Math.max(magnetDefaults.nearMm, gapMm + NEARER_MM, endGapMm + NEARER_MM) });
 const chosenIn = <T>(list: readonly (readonly [number, number, T])[]) => (a: number, b: number): T | undefined => list.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2];
 
+/** Without the loose piece of a ball joint, which is no peg to be moved or drawn as one. */
+const plain = (j: PegJoint): PegJoint => (j.pegs.some((p) => p.ball) ? { ...j, pegs: [] } : j);
 /** The way down of a part as it is laid to print, so that no peg stands on the face it lies on: as `ways` in worker.ts finds it. */
 const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
-  async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
-    const engine = await loadEngine(wasmUrl), kept = pegs && hand.locked?.length ? keptNow(engine, given, pegs, hand.locked) : null;
-    const byHand = chosenIn(hand.joints), options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.seats && { seats: hand.seats }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.loose?.length && { loose: (a: number, b: number): boolean | Vec3 => { const one = hand.loose!.find(([i, k]) => (i === a && k === b) || (i === b && k === a)); return one ? one[2] ?? true : false; } }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+  async make(cut: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seats: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
+    const engine = await loadEngine(wasmUrl), byHand = chosenIn(hand.joints);
+    // Eyes first: what holds the other parts goes round their sockets.
+    const eyeAsk = (a: number, b: number): EyeAsk | undefined => { const o = byHand(a, b); return isEye(o) ? { eye: o.eye, ...(o.tight !== undefined && { tight: o.tight }) } : undefined; };
+    const { parts: eyed, eyes } = pegs && hand.joints.some(([, , o]) => isEye(o)) ? eyeParts(engine, cut, eyeDefaults, eyeAsk, hand.locked) : { parts: cut, eyes: [] as EyeJoint[] }, seated = [...new Set([...seats, ...eyes.filter((e) => e.made).map((e) => e.eye)])];
+    // Then ball joints. Where one was asked for there are no pegs, also when it does not fit.
+    const { parts: given, balls, joints: balled } = pegs && hand.joints.some(([, , o]) => isBall(o)) ? ballJoints(engine, eyed, (a, b) => { const o = byHand(a, b); return isBall(o) ? { ...(o.ballMm !== undefined && { ballMm: o.ballMm }), ...(o.tight !== undefined && { tight: o.tight }), ...(o.tips && { openMm: ballKeyDefaults.tipOpenMm }) } : undefined; }, hand.locked) : { parts: eyed, balls: [] as BallMade[], joints: [] };
+    const kept = pegs && hand.locked?.length ? keptNow(engine, given, pegs, hand.locked) : null;
+    const options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.seats && { seats: [...hand.seats, ...eyes.filter((e) => e.made).map((e): [number, number] => e.parts)] }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.loose?.length && { loose: (a: number, b: number): boolean | Vec3 => { const one = hand.loose!.find(([i, k]) => (i === a && k === b) || (i === b && k === a)); return one ? one[2] ?? true : false; } }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) || isEye(o) ? undefined : isBall(o) ? { mode: 'off' } : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
     // Without magnets just as before there were any.
-    const { parts: holed, joints, magnets = [] }: { parts: Mesh[]; joints: PegJoint[]; magnets?: MagnetJoint[] } = !pegs ? { parts: given, joints: [] }
+    const { parts: holed, joints: pegged, magnets = [] }: { parts: Mesh[]; joints: PegJoint[]; magnets?: MagnetJoint[] } = !pegs ? { parts: given, joints: [] }
       : hand.joints.some(([, , o]) => isMagnet(o)) || kept?.magnets.length ? connectParts(engine, given, pegs, magnetSizesFor(pegs, hand.roomMm), asked, seated, options, kept?.magnets) : pegParts(engine, given, pegs, seated, options);
+    const joints = balled.length ? [...pegged.filter((j) => !balled.some((b) => b.parts.every((k) => j.parts.includes(k)))), ...balled] : pegged;
+    // A ball fills its socket, and is always a joint to choose again.
+    for (const e of eyes) if (!joints.some((j) => e.parts.every((k) => j.parts.includes(k)))) joints.push({ parts: e.parts, centre: e.at, areaMm2: 0, pegs: [], why: 'seated' });
     // One part that cannot be made hollow does not stop the others.
     const made = holed.map((p, i) => {
       try {
@@ -51,8 +64,8 @@ const api = {
       holed, joints, parts: holed.map((p, i) => made[i]!.room?.mesh ?? p), roomsMm3: made.map((m) => (m.failed ? null : m.room?.hollowMm3 ?? 0)),
       shapes: pegs ? joints.flatMap((j) => j.pegs.map((p) => pegMesh(engine, p, pegs))) : [],
       built: pegs ? joints.flatMap((j, joint) => builtMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [],
-      holes: pegs ? joints.flatMap((j, joint) => holeMeshes(engine, j, pegs).map((m) => ({ joint, ...m }))) : [], made: pegs ? joints.map((j) => ({ ...joinMade(j, pegs), ...(slantHangs(j, options.down, splitterDefaults.wayUp.overhangDeg) && { props: true as const }) })) : [],
-      magnets, pulls: magnets.map((m) => m.pairs.reduce((sum, { magnet, gapMm }) => sum + magnetHold(magnet, gapMm, magnetDefaults.remanenceT), 0)),
+      holes: pegs ? joints.flatMap((j, joint) => holeMeshes(engine, plain(j), pegs).map((m) => ({ joint, ...m }))) : [], made: pegs ? joints.map((j) => ({ ...joinMade(plain(j), pegs), ...(slantHangs(j, options.down, splitterDefaults.wayUp.overhangDeg) && { props: true as const }) })) : [],
+      eyes, balls, magnets, pulls: magnets.map((m) => m.pairs.reduce((sum, { magnet, gapMm }) => sum + magnetHold(magnet, gapMm, magnetDefaults.remanenceT), 0)),
       discs: magnets.flatMap((m, joint) => { const marks = magnetMarks(engine, m, magnetDefaults.mark.share), parts = m.pairs.flatMap((p) => p.pockets.map((q) => q.part)); return magnetMeshes(engine, m).map((shape, i) => ({ joint, part: parts[i]!, shape, mark: marks[i]! })); }),
     };
   },

@@ -11,7 +11,7 @@ import type { PartClean } from './worker';
 /** A part as it was at some time while the model was split: the last way it had, and what filling and connecting gave it. */
 export interface PartThen { key: string; way: Vec3; clean?: PartClean }
 export interface AssemblyPart extends PartThen { volumeMm3: number; size: Vec3 }
-export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number }
+export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number; /** The loose piece of a ball joint. */ ball?: true }
 /** Pegs, pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
 export interface BuiltIn { kind: 'peg' | 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
 /** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
@@ -176,8 +176,8 @@ function inPairs(order: readonly Joining[], size: ReadonlyMap<string, Vec3>): Jo
 export function pegList(steps: readonly (readonly Joining[])[]): (LoosePeg & { count: number; steps: number[] })[] {
   const out = new Map<string, LoosePeg & { count: number; steps: number[] }>();
   steps.forEach((step, i) => step.flatMap((j) => [j, ...j.also]).flatMap((j) => j.holds).forEach((h) => {
-    if (h.kind === 'pegs') for (const { shape, widthMm, lengthMm } of h.pegs) {
-      const key = `${shape} ${widthMm.toFixed(1)} ${lengthMm.toFixed(1)}`, p = out.get(key) ?? { shape, widthMm, lengthMm, count: 0, steps: [] };
+    if (h.kind === 'pegs') for (const { shape, widthMm, lengthMm, ball } of h.pegs) {
+      const key = `${ball ? 'ball' : shape} ${widthMm.toFixed(1)} ${lengthMm.toFixed(1)}`, p = out.get(key) ?? { shape, widthMm, lengthMm, ...(ball && { ball }), count: 0, steps: [] };
       p.count++;
       if (!p.steps.includes(i + 1)) p.steps.push(i + 1);
       out.set(key, p);

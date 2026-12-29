@@ -18,7 +18,7 @@ import type { TouchSizes } from './recipe';
 import type { Held, ModelWorkerApi, PartData, PartWay, PegData } from './worker';
 
 export type Mesh = TriMesh & { source: Int32Array };
-export interface Finished { parts: Map<string, Mesh>; joints: PegData['joints']; magnets: PegData['magnets']; /** With pegs and pockets, before the rooms inside: as they look. */ holed: Mesh[] }
+export interface Finished { parts: Map<string, Mesh>; joints: PegData['joints']; magnets: PegData['magnets']; eyes: PegData['eyes']; balls: PegData['balls']; /** With pegs and pockets, before the rooms inside: as they look. */ holed: Mesh[] }
 /** What the worker holds, as far as a result has to be put back into it. */
 export interface Desk {
   parts: Map<string, Mesh>;
@@ -272,7 +272,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
       if (mine !== turn) return null;
       if (kept && [...kept.parts, ...kept.holed].every((m) => !m || closedMesh(m)) && keys.every((k, i) => desk.parts.get(k) === before[i])) {
         const parts = keys.map((_, i): Mesh => kept.parts[i] ?? { ...before[i]! });
-        known = { kept, finished: { parts: new Map(keys.map((k, i) => [k, parts[i]!])), holed: parts.map((p, i) => kept.holed[i] ?? p), joints: kept.answer.joints, magnets: kept.answer.magnets } };
+        known = { kept, finished: { parts: new Map(keys.map((k, i) => [k, parts[i]!])), holed: parts.map((p, i) => kept.holed[i] ?? p), joints: kept.answer.joints, magnets: kept.answer.magnets, eyes: kept.answer.eyes ?? [], balls: kept.answer.balls ?? [] } };
         nameFinished(key, keys, known.finished, kept);
         recent.set(key, known, sizeOf(kept));
       }
