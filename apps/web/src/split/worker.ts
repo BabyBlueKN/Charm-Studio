@@ -2269,12 +2269,13 @@ const api = {
     // An area on a limb: a hand in the colour of its arm goes with the arm; a glove, a boot or the end of a tail in another colour is offered,
     // and comes off where that pays. Compared with the limb without that area: a boot can cover more than half of a leg.
     const onLimb = new Set<Uint8Array>(), midLimb = new Set<Uint8Array>(), hueOf = (on: (t: number) => boolean): number => { const by = new Map<number, number>(); for (let t = 0; t < n; t++) if (on(t) && paint![t] !== 255) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
-    // Two socks that meet under the body are one area on two legs: each leg has its own.
+    // Two socks that meet under the body are one area on two legs: each leg has its own. Not one that lies on an arm and a leg, as a long glove that touches the hip.
     if (paint && !many) for (let k = candidates.length - 1; k >= 0; k--) {
       const c = candidates[k]!;
       if (c.own || c.flat) continue;
-      const on = joints.filter((o) => !o.stays && /^(arm|leg)$/.test(o.kind)).map((o) => c.triangles.map((v, t) => (v && o.triangles[t] && paint![t] === c.slivers?.colour ? 1 : 0))).filter((q) => areaOf(q) >= D.partPlan.leastAreaMm2);
-      if (on.length > 1 && on.reduce((s, q) => s + areaOf(q), 0) >= D.partNames.limbSame * areaOf(c.triangles.map((v, t) => (v && paint![t] === c.slivers?.colour ? 1 : 0)))) candidates.splice(k, 1, ...on.map((triangles): PartCandidate => ({ kind: 'colour', name: '', triangles })));
+      const own = c.triangles.map((v, t) => (v && paint[t] === c.slivers?.colour ? 1 : 0)), pair = (['leg', 'arm'] as const).map((kind) => joints.filter((o) => !o.stays && o.kind === kind).map((o) => own.map((v, t) => (v && o.triangles[t] ? 1 : 0))).filter((q) => areaOf(q) >= D.partPlan.leastAreaMm2))
+        .find((on) => on.length > 1 && on.reduce((sum, q) => sum + areaOf(q), 0) >= D.partNames.limbSame * areaOf(own));
+      if (pair) candidates.splice(k, 1, ...pair.map((triangles): PartCandidate => ({ kind: 'colour', name: '', triangles })));
     }
     if (paint && !many) for (let k = candidates.length - 1; k >= 0; k--) {
       const c = candidates[k]!, mm2 = areaOf(c.triangles);
