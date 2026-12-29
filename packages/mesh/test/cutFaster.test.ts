@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { connect, cutPull, loadEngine, MeshError, type Engine, type TriMesh, type Vec3 } from '../src';
+import { Pairs } from '../src/pairs';
 import * as pull from '../src/pull';
 import { edges } from '../src/topology';
 
@@ -112,6 +113,16 @@ describe('a thin leaf of the rest that hangs on the part alone', () => {
     expect(small.says).toBe('2 parts');
     expect(small.stages.has('checking')).toBe(true);
   }, 120_000);
+});
+
+it('a number for each pair is what a Map keeps, also when it grows and when numbers are taken away', () => {
+  let seed = 7;
+  const next = (n: number): number => Math.floor(((seed = (seed * 48271) % 2147483647) / 2147483647) * n), pairs = new Pairs(), map = new Map<string, number>();
+  for (let i = 0; i < 40_000; i++) {
+    const [a, b] = [next(150), next(3) ? next(150) : 2_000_000_000 + next(9)];
+    expect(pairs.get(a, b)).toBe(map.get(`${a},${b}`) ?? -1);
+    if (next(4)) { pairs.set(a, b, i); map.set(`${a},${b}`, i); } else { pairs.set(a, b, -1); map.delete(`${a},${b}`); }
+  }
 });
 
 describe('the edges of a mesh', () => {
