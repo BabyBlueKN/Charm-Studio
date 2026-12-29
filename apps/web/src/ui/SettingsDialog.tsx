@@ -67,7 +67,7 @@ const GROUP_TEXT: Record<RibbonGroup, string> = {
   combine: 'Join shapes, or cut one out of another.',
   copies: 'Flip a shape, or repeat it.',
   edges: 'Round the edges, or make a shape hollow.',
-  mechanical: 'Holes for screws, nuts and metal inserts.',
+  mechanical: 'Holes for screws and metal inserts, and bolts, nuts and washers.',
   arrange: 'Line shapes up, or space them evenly.',
   measure: 'Find out a distance or an angle.',
 };

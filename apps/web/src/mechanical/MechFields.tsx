@@ -11,7 +11,7 @@ import { addPart, changePart, partner, pick } from './parts';
 import './mechanical.css';
 
 const HELP: Record<MechanicalPart['type'], string> = {
-  bolt: `Its thread stands back a little, so that it turns after printing. With the nut made here both together leave ${2 * 125 / 1000} mm on each side. That is a first value, not proven in a print yet. Sizes: ${BOLT_SOURCES.bolt}.`,
+  bolt: `Its thread stands back a little, so that it turns after printing. With the nut made here both together leave ${D.print.boltRoomMm + D.print.nutRoomMm} mm on each side. That is a first value, not proven in a print yet. Sizes: ${BOLT_SOURCES.bolt}.`,
   nut: `Its thread stands back a little, so that a printed bolt or one of metal goes in. Sizes: ${BOLT_SOURCES.nut}.`,
   washer: `Sizes: ${BOLT_SOURCES.washer}.`,
 };

@@ -1,9 +1,9 @@
-/** Bolts, nuts, washers and rods (W-86): each one sound solid, its thread as wide as it says, and a pair that goes together with the room it was given. */
+/** Bolts, nuts, washers and rods (W-86): each one sound solid, its thread as wide as it says. Whether a pair goes together: tools/mech-fit.test.ts. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Shape3D } from 'replicad';
 import { BOLT_SIZES, boltDefaults as D, THREAD_SIZES } from '@charm-studio/defaults';
 import { boltOf, HEADS, mechPoints, NUT_SHAPES, nutOf, threadArea, threadShape, washerOf, type BoltHead, type MechanicalPart, type NutShape } from '@charm-studio/document';
-import { isSound, joined, volumeOf } from '../src/occt/joining';
+import { isSound, volumeOf } from '../src/occt/joining';
 import { buildMechanical, threadSolid } from '../src/occt/mechParts';
 import { setupOCCT } from './helpers';
 
@@ -58,17 +58,4 @@ describe('mechanical parts', () => {
   it('washers of every size', () => {
     for (const size of BOLT_SIZES) { const w = washerOf(size); expect(look(w, size)).toBeCloseTo((Math.PI * (w.outerMm ** 2 - w.innerMm ** 2) * w.highMm) / 4, 4); }
   });
-  it('a nut goes on its bolt with exactly the room of both, and no more', () => {
-    for (const size of ['M6', 'M12'] as const) {
-      const n = nutOf(size, 'hex'), b = boltOf(size, 'none', { lengthMm: 30, lying: false }), pitch = D.pitch[size], bolt = threadSolid(threadShape(b.wideMm, pitch, -b.roomMm), pitch, -10, 20), nut = buildMechanical(n);
-      // Moved along by what the room leaves (square to the flank, so more along the bolt), it just does not touch; a little more and it does.
-      const free = (b.roomMm + n.roomMm) / Math.cos(Math.PI / 6);
-      const meets = (up: number): number => { const s = bolt.clone().translate([0, 0, up]) as Shape3D, c = joined(s, nut, 'common', false), v = volumeOf(c); s.delete(); c.delete(); return v; };
-      expect(meets(0), size).toBeCloseTo(0, 6);
-      expect(meets(free - 0.02), size).toBeCloseTo(0, 4);
-      expect(meets(-free + 0.02), size).toBeCloseTo(0, 4);
-      expect(meets(free + 0.03), size).toBeGreaterThan(0.01);
-      bolt.delete(); nut.delete();
-    }
-  }, 60_000);
 });

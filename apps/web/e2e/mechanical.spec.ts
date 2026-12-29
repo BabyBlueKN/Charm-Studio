@@ -132,3 +132,41 @@ test('an opened 3D model takes holes too, keeps them when saved, and is whole ag
   await page.keyboard.press('Control+z');
   await expect.poll(async () => (await holes(page)).length).toBe(1);
 });
+
+test('a bolt lands on the plate, gets another head and size, and the nut that fits comes with it', async ({ page }) => {
+  test.setTimeout(150_000);
+  type Part = { type: string; size: string | null; head?: string; wideMm?: number; lengthMm?: number; lying?: boolean };
+  const parts = () => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).filter((n) => (n.kind as string) === 'mechanical').map((n) => ({ name: n.name, ...(n as unknown as { part: object }).part }))) as Promise<(Part & { name: string })[]>;
+  const built = () => page.evaluate(() => { const s = (window.__charmStudio!.useApp as unknown as { getState: () => { project: unknown; resultsProject: unknown; results: Map<string, { volume: number | null; error?: string }> } }).getState(); return s.resultsProject === s.project ? [...s.results.values()].filter((r) => (r.volume ?? 0) > 0 && !r.error).length : -1; });
+  await ribbonTool(page, 'mechanical', 'rb-mech-bolt');
+  await expect.poll(built, { timeout: 40_000 }).toBe(1);
+  expect(await parts()).toMatchObject([{ name: 'Bolt M8 x 20', head: 'hex', lying: true }]);
+  await id(page, 'mech-head-button').click();
+  await id(page, 'mech-size-M10').click();
+  await id(page, 'mech-length').fill('16'); await id(page, 'mech-length').press('Enter');
+  await expect.poll(parts).toMatchObject([{ name: 'Bolt M10 x 16', size: 'M10', head: 'button', lengthMm: 16 }]);
+  await sound(page, 'bolt panel');
+  // Numbers that cannot be made are said in words, and the bolt stays as it was.
+  await id(page, 'mech-own').click();
+  await id(page, 'mech-head-wide').fill('9'); await id(page, 'mech-head-wide').press('Enter');
+  await expect(id(page, 'mech-wrong')).toContainText('wider than the bolt');
+  expect((await parts())[0]!.size).toBe('M10');
+  await sound(page, 'own numbers');
+  await id(page, 'mech-partner').click();
+  await expect.poll(async () => (await parts()).map((p) => p.name)).toEqual(['Bolt M10 x 16', 'Nut M10']);
+  await expect.poll(built, { timeout: 40_000 }).toBe(2);
+  await page.screenshot({ path: test.info().outputPath('6-bolt-and-nut.png') });
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await parts()).length).toBe(1);
+});
+
+test('a threaded hole goes into a block', async ({ page }) => {
+  await block(page);
+  await ribbonTool(page, 'mechanical', 'rb-hole-threaded');
+  await page.mouse.click(...await seen(page, [0, 0, 20]));
+  await expect.poll(() => holes(page)).toMatchObject([{ type: 'threaded', size: 'M8' }]);
+  await expect(id(page, 'hole-error')).toHaveCount(0);
+  await expect.poll(() => volume(page), { timeout: 40_000 }).toBeLessThan(31_500);
+  expect(await volume(page)).toBeGreaterThan(30_000);
+  await sound(page, 'threaded hole panel');
+});
