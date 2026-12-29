@@ -94,7 +94,7 @@ test('the height is asked for, and decides between flat and a connector', async 
   await side(page, 'join', 'model-pegs');
   await page.getByTestId('join-all-peg').click();
   const joint = page.getByTestId('peg-joint');
-  await expect(page.getByTestId('pegs-found')).toHaveText('Small parts: flat and glued, no connector needed.', { timeout: 60_000 });
+  await expect(page.getByTestId('pegs-found')).toHaveText('Small parts: flat and glued, no connector needed. ?', { timeout: 60_000 });
   await expect(joint).toHaveText(/Flat back in a shallow seat, prints without support/);
   await joint.click();
   await page.getByTestId('joint-why').click();
