@@ -4,7 +4,7 @@ import type { PartClean, Seams } from './worker';
 
 /** The words for what a cut made: a plug and a seat are both a taper on the screen (owner, 2026-12-23: too many kinds). */
 export const CONNECTOR_NAMES: Record<ConnectorChoice | 'seat', string> = { auto: 'Automatic', plug: 'Taper', bars: 'Raised bars', peg: 'Peg', seat: 'Taper', none: 'None' };
-const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely' } as const;
+const NO_CONNECTOR = { small: 'too small for one', 'no-room': 'no room behind it', held: 'held from all around', off: 'none was chosen', unsafe: 'it could not be made safely', apart: 'its cut face is flat. Glue it, or add holes for 1, 2 or 3 loose pegs under Connectors' } as const;
 const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (k.placed ?? 0), 0);
 /**
  * Whether a part needs no loose peg anywhere: an eye or a mouth sits in its tapered seat (owner, 2026-12-21), and pegs of its own hold a
@@ -30,6 +30,7 @@ export function connectorLine(c: PartClean): string {
   if (c.tookMm2) return `What goes round it came off with it, such as a band or a ribbon (about ${(c.tookMm2 / 100).toFixed(1)} cm²). You can split it off afterwards · ${connectorLine({ ...c, tookMm2: undefined })}`;
   const back = flatBackWords(c);
   if (back) return `${back} · ${supportWords(c.supportMm3)}`;
+  if (!c.connectors.length && c.why === 'apart') return 'Flat face, no peg: glue it, or add holes for loose pegs under Connectors';
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
   if (c.connectors.some((k) => k.places)) return 'Held by a peg, see Join';
   // Pegs put where the body has room hold it in its place: it is not made to stand on them.

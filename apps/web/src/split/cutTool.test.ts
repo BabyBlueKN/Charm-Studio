@@ -9,6 +9,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { CLEANUP } from './recipe';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
@@ -23,7 +24,6 @@ vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof imp
 vi.stubGlobal('window', globalThis);
 const terminated = vi.fn();
 vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : String(url).includes('pick.worker') ? 'pick' : 'model'; } terminate(): void { terminated(this.of); } });
-const { CLEANUP } = await import('./recipe');
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');

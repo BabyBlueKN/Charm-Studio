@@ -147,7 +147,7 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
         </div>
       )}
       {rowsOf(ask, hand).map(row)}
-      <TestGap kind={kind} value={ask.kind === 'taper' ? ask.shape.gapMm : ask.kind === 'none' ? 0 : ask.gapMm} usual={gapMm} disabled={disabled} onChoose={(v) => keep(kind === 'taper' ? { taper: v === null ? less(hand.taper) : { ...hand.taper, gapMm: v } } : { gapMm: v ?? undefined })} />
+      <TestGap of={of} kind={kind} value={ask.kind === 'taper' ? ask.shape.gapMm : ask.kind === 'none' ? 0 : ask.gapMm} usual={gapMm} disabled={disabled} onChoose={(v) => keep(kind === 'taper' ? { taper: v === null ? less(hand.taper) : { ...hand.taper, gapMm: v } } : { gapMm: v ?? undefined })} />
       {fold(<>
       {slant.map(row)}
       {!!tilt && <p className="hint">The parts go together along the connector.</p>}
@@ -166,11 +166,11 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
   );
 }
 /** What was asked for and did not fit, in words. */
-export function SmallerNote({ smaller, ask }: { smaller: Smaller; ask: JoinAsk }) {
+export function SmallerNote({ smaller, ask, found = 1 }: { smaller: Smaller; ask: JoinAsk; /** How many there are. */ found?: number }) {
   const L = useLengths();
   if (ask.kind === 'none') return null;
   const wide = ask.kind === 'taper' ? 0 : ask.widthMm, long = ask.kind === 'taper' ? ask.shape.heightMm : ask.lengthMm, lines = [
-    smaller.count !== undefined && 'Two do not fit here, so there is one.',
+    smaller.count !== undefined && `${smaller.count === 3 ? 'Three' : 'Two'} do not fit here, so there ${found > 1 ? 'are two' : 'is one'}.`,
     smaller.widthMm !== undefined && `${L.len(smaller.widthMm, 1)} wide does not fit here, so it is ${L.len(wide, 1)}: the widest that fits.`,
     smaller.coverShare !== undefined && ask.kind === 'taper' && `A size of ${Math.round(100 * smaller.coverShare)} % does not fit here, so it is ${Math.round(100 * ask.shape.coverShare)} %.`,
     smaller.depthMm !== undefined && `It cannot go ${L.len(smaller.depthMm, 1)} deep, so it goes ${L.len(long, 1)}: the deepest that fits.`,

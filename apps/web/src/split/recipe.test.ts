@@ -552,9 +552,9 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 26, and reads one kept with 4, 5, 6, 8, 9 or 11 to 20 back with its own number', () => {
+it('keeps a new split with cleanup 26, and reads one kept with 4, 5, 6, 8, 9 11 to 20, 23, 24 or 25 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
@@ -629,6 +629,9 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   // The gap, turn, count, distance and place and the slant that the sliders set.
   const tuned = { mode: 'pin', widthMm: 5, gapMm: 0.2, turnDeg: -20, count: 2, betweenMm: 14, at: [3, -2.5], tiltDeg: 20, towardDeg: 270 };
   expect(joint(tuned)!.pegs!.joints).toEqual({ 'a|b': tuned });
+  // Three are for loose pegs only.
+  expect(joint({ mode: 'on', count: 3 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'on', count: 3 } });
+  expect(read({ ...pegs, all: 'peg' })!.pegs!.all).toBe('peg');
   for (const bad of [{ gapMm: 5 }, { gapMm: '0.1' }, { turnDeg: 60 }, { count: 3 }, { betweenMm: 0 }, { betweenMm: 500 }, { at: [1] }, { at: [1, NaN] }, { at: 'middle' }, { tiltDeg: 50 }, { tiltDeg: -5 }, { towardDeg: 400 }]) expect(joint({ mode: 'pin', ...bad })).toBeNull();
   expect(testGapsFor(0.15)).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3]);
   expect(testGapsFor(0)).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25]);

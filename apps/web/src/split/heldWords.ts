@@ -12,6 +12,7 @@ export function whyHeld(j: Joint, len: (mm: number, digits?: number) => string, 
   if (!s) return null;
   const is = `${len(s.acrossMm, 0)} wide, ${weight(s.grams)}`, held = j.built ? (j.built.kind === 'taper' ? 'a taper' : j.built.count > 1 ? `${j.built.count} pins` : j.built.kind === 'pin' ? 'a pin' : 'a peg') : j.pegs ? (j.pegs > 1 ? `${j.pegs} pegs` : 'a peg') : own === 'taper' ? 'a taper of its own' : null;
   if (s.flat) return held ? `${is}: small enough to glue, and it has ${held}.` : `${is}: flat and glued.`;
+  if (j.why === 'plain' && !held) return `${is}: a flat face, glued. Holes for loose pegs can be added.`;
   const why = { large: 'too wide for glue alone', heavy: 'too heavy for glue alone', 'stands-out': 'it stands out far for its width', 'little-face': 'little of it touches the other part', much: 'a large share of the model' }[s.why as 'large'];
   return held ? `${is}: ${why}, so it has ${held}.` : own === 'flat' ? `${is}: flat and glued.` : `${is}: ${why}, but it has no connector of its own here.`;
 }
@@ -19,7 +20,7 @@ export function whyHeld(j: Joint, len: (mm: number, digits?: number) => string, 
 export function heldOtherwise(joints: readonly Joint[], k: number, hand: (j: Joint) => boolean = () => false): { part: string; flat: boolean }[] {
   const out = new Map<string, boolean>();
   for (const j of joints) {
-    if (!j.size || hand(j)) continue;
+    if (!j.size || j.why === 'plain' || hand(j)) continue;
     const then = howHeld(sizedBy(j.size, k), splitterDefaults.heldBy).flat;
     if (then !== j.size.flat) out.set(j.size.key, then);
   }

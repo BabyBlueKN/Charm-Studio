@@ -1,3 +1,4 @@
+import { useSplitPrinter } from './plates';
 import { HELD, STAYS, WAITS } from './recipe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { HEIGHT_FIRST, slantBack, sayHeight, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { HEIGHT_FIRST, slantBack, sayHeight, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -383,6 +384,54 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(await run(['Dot', 'Hair'], 'Hair')).toEqual(['Hair', 'Dot']);
     expect(await run(['Hair', 'Dot'], 'Hair')).toEqual(['Hair', 'Dot']);
     expect(await run(['Dot', 'Spot', 'Mark'], null)).toEqual([]);
+  });
+  it('chooses gaps separately for upright and sideways holes, including after changing kind', () => {
+    open();
+    const side: PlanItem = { ...item, edge: { ...item.edge!, way: [1, 0, 0] } };
+    useModel.setState({ plan: { ...now().plan!, items: [item, side] } });
+    setPlanGaps({ pin: 0.1, peg: 0.16, lying: { pin: 0.25 } });
+    expect(now().plan!.items.map((p) => p.tune?.gapMm)).toEqual([0.1, 0.1]);
+    setPlanItem(1, { connector: 'peg', tune: {} });
+    expect(now().plan!.items[1]!.tune?.gapMm).toBe(0.16);
+    setPlanGaps(null);
+    expect(now().plan!.items[1]!.tune?.gapMm).toBeUndefined();
+  });
+  it('uses the manual cut preview before a joint exists', () => {
+    open();
+    const of = 'tool cut';
+    const joinShown = { of, live: true, near: ['a'], on: { face: { way: [1, 0, 0] } }, ask: { kind: 'peg' } } as never;
+    expect(lyingJoint({ ...now(), joinShown }, of)).toBe(true);
+  });
+  it('uses the tilted plan axis for both the offer and the applied gap', () => {
+    open();
+    const tilted: PlanItem = { ...item, connector: 'peg', plane: { ...item.plane!, normal: [0.5, 0, Math.sqrt(3) / 2] }, edge: { ...item.edge!, way: [0.5, 0, Math.sqrt(3) / 2] }, tune: { tiltDeg: 30, towardDeg: 90 } };
+    useModel.setState({ plan: { ...now().plan!, items: [tilted] } });
+    setPlanGaps({ peg: 0.1, lying: { peg: 0.2 } });
+    expect(lyingJoint(now(), 0)).toBe(true);
+    expect(now().plan!.items[0]!.tune?.gapMm).toBe(0.2);
+  });
+  it('drops the selected test when switching printers before a connector change', () => {
+    open();
+    const before = useSplitPrinter.getState();
+    try {
+      useSplitPrinter.setState({ id: 'A' });
+      setPlanGaps({ peg: 0.18, pin: 0.2 });
+      useSplitPrinter.setState({ id: 'B' });
+      setPlanItem(0, { connector: 'peg', tune: {} });
+      expect(now().plan!.items[0]!.tune?.gapMm).toBeUndefined();
+      expect(now().plan!.gaps).toBeUndefined();
+    } finally { useSplitPrinter.setState(before); }
+  });
+  it('uses the receiving part print direction and the actual tilted axis', () => {
+    const s = now(), made = { into: 'b', on: 'a', way: [0, 0, 1], axis: [1, 0, 0] };
+    const joined = { now: s.now, joints: [{ between: ['a', 'b'], made, loose: [] }] };
+    const state = { ...s, joined, lay: { on: false, stay: [] } } as unknown as typeof s;
+    expect(lyingJoint(state, 'a|b')).toBe(true);
+    made.axis = [0, 0, 1];
+    expect(lyingJoint(state, 'a|b')).toBe(false);
+    state.lay.on = true;
+    state.ways = { now: s.now, joined, flat: false, parts: { b: { best: { down: [1, 0, 0] }, now: { down: [1, 0, 0] } } } } as never;
+    expect(lyingJoint(state, 'a|b')).toBe(true);
   });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();

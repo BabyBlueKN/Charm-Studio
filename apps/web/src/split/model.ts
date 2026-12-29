@@ -31,19 +31,20 @@ import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
 import { deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layKept, layOpen, withOurs, type DomeWay, type Props, type ByHandWay, type PartLooks } from './recipe';
+import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
+import { axisOf } from '@charm-studio/mesh';
 import type { FoldSizes, Held, PartSize, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, Prints, PartsCheckStage, PegJoint, PegPlace, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
-import { fitsHow, type PlateSize } from './plates';
+import { fitsHow, useSplitPrinter, useSplitWay, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg, type PartThen } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
-import type { FitGaps } from '../state/joinLists';
+import { testedGap, type FitGaps } from '../state/joinLists';
 import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { cutList } from './filamentPins';
@@ -78,6 +79,8 @@ export interface ModelPart {
   clean?: PartClean;
   /** Which way of it is down on the flat back it was given (cleanup 25), also of what was cut from it later: it is laid on that. */
   flatDown?: Vec3;
+  /** The cuts it comes from that left a flat face with nothing on it: the part that was cut, and the way the piece came off. Handed on to all that is cut from it. */
+  flats?: readonly FlatCut[];
 }
 export interface Joined {
   /** The parts they belong to. */
@@ -1803,6 +1806,13 @@ export async function splitOff(depthMm = 0, clean?: { fill: boolean; connector: 
       if (!get().pegs.on) set((n) => ({ pegs: { ...n.pegs, on: true } }));
       keep();
     }
+    // A peg that was asked for is a loose one where the part has a flat face.
+    const flat = join === 'peg' ? get().now.parts.filter((p) => !was.has(p.key) && liesFlat(p)) : [];
+    if (flat.length) {
+      for (const p of flat) holdWith(p.key, was, { mode: 'on', count: 1 });
+      if (!get().pegs.on) set((n) => ({ pegs: { ...n.pegs, on: true } }));
+      keep();
+    }
     // The next click is answered sooner when the objects on the rest are known.
     const rest = get().selected;
     if (get().choosing && rest) inLine(rest, (a) => a.prepare(rest));
@@ -2677,7 +2687,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = [partOf(r.part, old.way, old.number)];
     for (const { from: key, part } of r.room) {
       const was = from.parts.find((p) => p.key === key)!;
-      also.set(key, partOf(part, was.way, was.number));
+      also.set(key, { ...partOf(part, was.way, was.number), ...(was.flats && { flats: was.flats }) });
     }
     said = `The part is whole again: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'less' : 'more'} than before.${also.size ? ` ${also.size === 1 ? 'One other part' : `${also.size} other parts`} made room for it.` : ''}`;
   } else {
@@ -2697,6 +2707,9 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
   }
   // A part with a flat back is laid on it, and so is what is left of it when its middle is taken out.
   made = made.map((p) => { const down = p.clean?.down && p.clean.connectors.some((c) => c.flat) ? p.clean.down : old.flatDown; return down ? { ...p, flatDown: down } : p; });
+  // A flat face stays one for both sides, whatever is cut from them later.
+  const plain = made.find(liesFlat), flats: readonly FlatCut[] = [...(old.flats ?? []), ...(plain ? [{ cut: old.key, way: plain.clean!.way ?? null }] : [])];
+  if (flats.length) made = made.map((p) => ({ ...p, flats }));
   // Kept with what it made, so that it shows when it comes out otherwise another day.
   const volumes = made.map((p) => p.volumeMm3), again = remaking === me;
   cameOutOtherwise = again && madeOtherwise(step, volumes, safer, checkedBefore);
@@ -2840,9 +2853,11 @@ export const choiceFor = (kind: JoinKind, on?: string, tune?: Tune): HandChoice 
 /** The connector a joint is chosen to have; null where none was. */
 export const kindOf = (o: JointChoice | undefined): JoinKind | null => (!o || isMagnet(o) ? null : o.mode === 'off' ? 'none' : o.mode === 'pin' || o.mode === 'taper' || o.mode === 'filament' ? o.mode : 'peg');
 /** One connector for all joints, in place of what was chosen for each but magnets: one step to undo. */
+/** It came off with a flat face, and nothing on that. */
+export const liesFlat = (p: ModelPart): boolean => p.clean?.why === 'apart';
 export function setAllJoints(kind: JoinKind): void {
   const s = get(), { all: _, shape: __, joints, ...rest } = s.pegs;
-  const kept = Object.entries(joints ?? {}).filter(([, o]) => isMagnet(o)), pegs: PegChoice = kind === 'none' ? { ...s.pegs, on: false } : { ...rest, on: true, layout: PEG_LAYOUT, ...(kept.length > 0 && { joints: Object.fromEntries(kept) }), ...(kind !== 'peg' && { all: kind }) };
+  const kept = Object.entries(joints ?? {}).filter(([, o]) => isMagnet(o)), pegs: PegChoice = kind === 'none' ? { ...s.pegs, on: false } : { ...rest, on: true, layout: PEG_LAYOUT, ...(kept.length > 0 && { joints: Object.fromEntries(kept) }), ...((kind !== 'peg' || s.now.parts.some((p) => p.flats)) && { all: kind }) };
   if (JSON.stringify(pegs) === JSON.stringify(s.pegs)) return;
   dropFuture();
   set({ pegs, past: [...s.past, { ...s.now, choices: kind === 'none' ? {} : Object.fromEntries(Object.entries(joints ?? {}).filter(([, o]) => !isMagnet(o))), pegs: { there: s.pegs, here: pegs } }], future: [] });
@@ -2949,7 +2964,7 @@ function place(): Promise<void> {
   return (placing = (async () => {
     try {
       const keys = now.parts.map((p) => p.key), inside = keys.map((k) => hollowOf(hollow, k)), seated = now.parts.filter((p) => holdsItself(p.clean)).map((p) => p.key), places = placesIn(now.parts);
-      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h, i) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm, behindMm: behindOf(keys[i]!, now.seats) } : null)), seated, { ...((pegs.layout ?? 1) >= PLACED_FROM && { ...(places.length > 0 && { places }), ways: cutWays([...get().past, now], keys) }), ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
+      const r = await ask((a) => a.pegs(keys, pegs.on && keys.length > 1 ? pegs.gapMm : null, inside.map((h, i) => (h.on ? { wallMm: h.wallMm, solidMm: h.solidMm, behindMm: behindOf(keys[i]!, now.seats) } : null)), seated, { ...((pegs.layout ?? 1) >= PLACED_FROM && { ...(places.length > 0 && { places }), ways: cutWays([...get().past, now], keys) }), ...(pegs.shape && { shape: pegs.shape }), ...(pegs.joints && { joints: pegs.joints }), layout: pegs.layout ?? 1, loose: [...new Map(now.parts.flatMap((p) => (p.flats ?? []).map((f): [string, Vec3 | null] => [f.cut, f.way])))], ...(pegs.all && { all: pegs.all }), ...(pegs.magnets && { roomMm: pegs.magnets.roomMm }) }));
       if (!r || !still()) return;
       const names = (two: readonly number[]): [string, string] => two.map((i) => keys[i]!) as [string, string], between = r.joints.map((j) => names(j.parts)), of = r.joints.flatMap((j, i) => j.pegs.map(() => between[i]!));
       const loose = (s: TriMesh): PartShape => ({ ...s, normals: new Float32Array(s.positions.length), cut: { positions: new Float32Array(0), indices: new Uint32Array(0) } });
@@ -3971,22 +3986,67 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (rims.length) return void set({ problem: `“${rims[0]!.name || 'A part'}” is locked and goes with this part. Unlock it first.` });
   const all = get().pegs.all, next = { ...item, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
   // Another connector gets the gap that was asked for that kind.
-  if (plan.gaps && (change.connector !== undefined || planJoin(next, all) !== planJoin(item, all))) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps);
+  if (plan.gaps && (change.connector !== undefined || planJoin(next, all) !== planJoin(item, all))) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps, plannedSide(next, downOf(get(), plan.part).down));
   set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? next : taken !== null && !it.band && it.object === taken ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
 }
+/** The roof belongs to the part receiving the connector. A loose peg has two receivers.
+ * Before cutting, use the planned cut direction in the body's print coordinates. */
+function sideHole(axis: Vec3 | undefined, down: Vec3 = [0, 0, -1]): boolean {
+  if (!axis) return false;
+  const dot = axis[0] * down[0] + axis[1] * down[1] + axis[2] * down[2];
+  return Math.abs(dot) < splitterDefaults.fitTest.lying.maxVertical * Math.hypot(...axis) * Math.hypot(...down);
+}
+function tilted(way: Vec3, tune?: Pick<Tune, 'tiltDeg' | 'towardDeg'>): Vec3 {
+  return axisOf({ way, tilt: tune?.tiltDeg ? { deg: tune.tiltDeg, toward: tune.towardDeg ?? 0 } : undefined });
+}
+export function plannedSide(item: PlanItem, down?: Vec3): boolean {
+  const way = item.edge?.way ?? item.band?.way ?? item.plane?.normal;
+  if (!way) return false;
+  // The preview face points out of the part carrying the connector (worker.planFace).
+  const normal = item.plane?.normal ?? way;
+  const axis = item.tune?.tiltDeg ? tilted(ownPins(item) ? [-normal[0], -normal[1], -normal[2]] : normal, item.tune) : way;
+  return sideHole(axis, down);
+}
+export function lyingJoint(s: ModelState, of: string | number | undefined): boolean {
+  if (typeof of === 'number') {
+    const item = s.plan?.items[of];
+    return !!item && plannedSide(item, downOf(s, s.plan!.part).down);
+  }
+  const view = s.joinShown;
+  if (of && view?.of === of && view.live && view.on && view.near.length === 1) {
+    const way = view.on.face.way;
+    return sideHole(view.ask.kind === 'none' ? way : tilted(way, view.ask), downOf(s, view.near[0]!).down);
+  }
+  if (!of || s.joined?.now !== s.now) return false;
+  const joint = s.joined.joints.find((j) => jointKey(...j.between) === of), made = joint?.made;
+  if (!made) return false;
+  const receivers = joint.loose.length ? joint.between : [made.into];
+  return receivers.some((key) => sideHole(made.axis ?? made.way, downOf(s, key).down));
+}
+
 /** The numbers of a connector with the gap of a test for that kind; without one, with the usual gap. */
-function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefined): Tune {
-  const { gapMm: _, taper, ...rest } = tune ?? {}, { gapMm: __, ...shape } = taper ?? {}, gapMm = kind === 'none' || kind === 'filament' ? undefined : gaps?.[kind], leans = { ...shape, ...(kind === 'taper' && gapMm !== undefined && { gapMm }) };
+function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefined, lying: boolean): Tune {
+  const { gapMm: _, taper, ...rest } = tune ?? {}, { gapMm: __, ...shape } = taper ?? {}, gapMm = kind === 'none' || kind === 'filament' || !gaps ? undefined : testedGap(gaps, kind, lying), leans = { ...shape, ...(kind === 'taper' && gapMm !== undefined && { gapMm }) };
   return { ...rest, ...(Object.keys(leans).length > 0 && { taper: leans }), ...(kind !== 'taper' && gapMm !== undefined && { gapMm }) };
 }
 /** All connectors of the plan get the gaps of a fit test, or the usual one again (null). Only when asked for. */
 export function setPlanGaps(gaps: FitGaps | null): void {
   const s = get(), { plan } = s;
   if (!plan || plan.edit || s.busy) return;
-  const { gaps: _, ...rest } = plan;
-  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => (it.locked ? it : { ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined) })) } });
+  const { gaps: _, ...rest } = plan, down = downOf(s, plan.part).down;
+  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => (it.locked ? it : { ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined, plannedSide(it, down)) })) } });
 }
+// Keep dimensions already chosen, but stop applying or marking a test selected for another setup.
+function forgetPlanTest(): void {
+  const plan = get().plan;
+  if (!plan?.gaps) return;
+  const { gaps: _, ...rest } = plan;
+  set({ plan: rest });
+}
+useSplitPrinter.subscribe((next, prev) => { if (next.id !== prev.id) forgetPlanTest(); });
+useSplitWay.subscribe((next, prev) => { if (next.nozzleMm !== prev.nozzleMm) forgetPlanTest(); });
+
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
 export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && planJoin(i) === 'taper' && i.connector !== 'plug' && i.connector !== 'bars';
 /** How wide and how deep the plugs behind eyes and mouths are, for all of the plan. */
@@ -4472,7 +4532,10 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         if (fresh.some((p) => p.clean?.torn)) torn.push(name);
         logged(stepOf(item, at, was, off));
         // What the cut itself gave nothing to hold it by gets a peg once all are cut, as one cut flat does (owner, 2026-12-25).
-        if ((item.connector === 'auto' || item.connector === 'peg') && fresh.some((p) => p !== rest && p.clean && (!p.clean.connectors.length || p.clean.connectors.some((c) => c.places)))) pegged = true;
+        // One with a flat face stays plain, but where a peg was chosen for it: then it is a loose one.
+        const cutOff = item.connector === 'auto' || item.connector === 'peg' ? fresh.filter((p) => p !== rest && p.clean) : [], bare = cutOff.filter((p) => !p.clean!.connectors.length);
+        if (item.connector === 'peg') for (const p of bare.filter(liesFlat)) holdWith(p.key, was, { mode: 'on', count: 1 });
+        if (bare.some((p) => item.connector === 'peg' || !liesFlat(p)) || cutOff.some((p) => p.clean!.connectors.some((c) => c.places))) pegged = true;
       } catch (e) {
         if (gone()) return null;
         if (stops(e)) throw e;

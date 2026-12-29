@@ -14,6 +14,7 @@ describe('why a part is held as it is', () => {
     expect(whyHeld(joint(flower, { why: 'seated' }), len, 'taper')).toBe('12 mm wide, light: small enough to glue, and it has a taper of its own.');
     expect(whyHeld(joint(large, { built: { kind: 'peg', count: 1 } }), len)).toBe('120 mm wide, 220 g: too wide for glue alone, so it has a peg.');
     expect(whyHeld(joint(large, { why: 'no-room' }), len)).toBe('120 mm wide, 220 g: too wide for glue alone, but it has no connector of its own here.');
+    expect(whyHeld(joint(large, { why: 'plain' }), len)).toBe('120 mm wide, 220 g: a flat face, glued. Holes for loose pegs can be added.');
     expect(whyHeld({ ...joint(flower), size: undefined } as never, len)).toBeNull();
   });
   it('names the parts that another height holds in another way, and leaves out what was chosen by hand', () => {
