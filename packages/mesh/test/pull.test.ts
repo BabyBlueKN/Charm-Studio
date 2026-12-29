@@ -6,7 +6,7 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { planPulls, pullWays, sheetOf } from '../src/pull';
+import { columnsOf, frameOf, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
 import { looseWithRoom, lumpOf } from '../src/object';
@@ -81,7 +81,8 @@ describe('a part that comes straight off', () => {
   it('stays on the seam where a flat face would leave a long lock as a shell, and a peg is built as before where nothing became flat', () => {
     // Hair on a head of 40 mm, with a wide lock far down one side.
     const m = connect(sphere(20, 48)), hair = pick(m, ([x, y, z]) => z > 9 || (x > 0 && Math.abs(y) < 14 && z > -10));
-    const volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume(), film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), careless = cutPull(engine, m, hair, { ...sizes, flat: { ...splitterDefaults.pullFlat, wallMm: 1.2, mostThin: 1 } });
+    // Keep the original thin-shell counterexample fixed. The new fitter penalizes dents even when mostThin is disabled.
+    const volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume(), film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), careless = cutPull(engine, m, hair, { ...sizes, flat: { ...splitterDefaults.pullFlat24, wallMm: 1.2, mostThin: 1 } });
     expect(careless.flat).toBe(true);
     expect(volume(careless)).toBeLessThan(0.75 * volume(film));
     expect(volume(cut)).toBeGreaterThan(0.9 * volume(film));
@@ -131,6 +132,20 @@ describe('a part that comes straight off', () => {
       for (const p of made.pegs) expect(Math.abs(p.way.reduce((q, v, k) => q + v * way[k]!, 0))).toBeGreaterThan(0.999);
     }
   });
+  it('fits the sloping wavy hairline of a ball with an ear and a thin neck without moving any seam sample', () => {
+    const { Manifold: M } = engine;
+    const q = M.union([M.sphere(18, 64), M.sphere(4, 32).translate([17, 0, 0]), M.cylinder(16, 3, 3, 32).rotate([90, 0, 0]).translate([0, -15, 0])]).refineToLength(1).getMesh();
+    const m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const hair = pick(m, ([x, y, z]) => z > 0.9 * y + 1.5 * Math.sin(3 * Math.atan2(y, x)));
+    const { grid } = columnsOf(m, hair, frameOf([0, 0, 1]), 96, sizes.rootMm);
+    const film = sheetOf(grid, sizes), old: { flat?: number } = {}, now: { flat?: number } = {};
+    sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat24 }, false, old);
+    const flat = sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat }, false, now);
+    expect(now.flat).toBeGreaterThan(old.flat ?? 0);
+    expect(grid.rim.some(Number.isFinite)).toBe(true);
+    grid.rim.forEach((z, c) => { if (Number.isFinite(z)) expect(flat[c]).toBe(film[c]); });
+  });
+
   it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
     // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.
     const n: Vec3 = [70, 41, 60], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 20, j - 20) < 16 || (h >= 20 && h < 64 && Math.abs(j - 20) <= 1), solid = new Uint8Array(many * n[2]), rim = new Float32Array(many).fill(NaN);

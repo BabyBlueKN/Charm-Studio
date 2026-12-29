@@ -112,7 +112,10 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3 }
+export interface PegOptions {
+  /** Cleanup 28. Fit explicitly requested loose pegs before passive seats join the groups. */
+  pullFirst?: (a: number, b: number) => boolean;
+  /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3 }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
@@ -238,7 +241,10 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
   // Those that sit so are held first, and what they have in common with a third part is looked at last (layout 4).
   const sits = new Set<number>();
   if (layout >= 4) for (const c of contacts) if (walled(c)) sits.add(volumeOf(parts[c.parts[0]]!) < volumeOf(parts[c.parts[1]]!) ? c.parts[0] : c.parts[1]);
-  const rank = (c: Contact): number => (walled(c) ? 0 : c.parts.some((i) => sits.has(i)) ? 2 : 1);
+  // A seat unites its two groups without putting a peg in placed. If it goes first, comesApart
+  // tests the unpegged neighbours as if they all stayed on the first side of the pull.
+  const priority = (a: number, b: number): boolean => !!options.pullFirst?.(a, b) && options.joints?.(a, b)?.mode === 'on' && typeof options.loose?.(a, b) === 'object';
+  const rank = (c: Contact): number => (priority(...c.parts) ? -1 : walled(c) ? 0 : c.parts.some((i) => sits.has(i)) ? 2 : 1);
   const order = layout >= 4 ? contacts.map((c) => ({ c, r: rank(c) })).sort((a, b) => a.r - b.r).map(({ c }) => c) : contacts;
 
   return withSolids((own) => {
@@ -405,7 +411,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
       const upright = layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top, lies = options.loose?.(a, b) ?? false, stands = Math.hypot(...upright.way) >= 0.5 && !against(faces, upright.way);
       // A flat face may lean from the way its part comes off: the walls round it then stand in the way of pegs square to it.
-      const comes = !stands && typeof lies === 'object' ? [lies, back(lies)].find((w) => !against(faces, w)) : undefined, main = comes ? { ...upright, way: comes } : upright;
+      const comes = (!stands || priority(a, b)) && typeof lies === 'object' ? [lies, back(lies)].find((w) => !against(faces, w)) : undefined, main = comes ? { ...upright, way: comes } : upright;
       if (!forced && (seated.includes(a) || seated.includes(b) || walled(contact))) {
         if (layout >= 4 && walled(contact)) join(a, b);
         return { ...joint, why: 'seated' };
@@ -463,7 +469,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       // A flat face, where a plane cut the two apart: one large peg in its middle. Else small ones, where the face has room. Two
       // parts that meet in several faces, the halves of a ring, get one for each.
       const big = sizes.big;
-      for (const f of faces.slice(0, want.count ? 1 : 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want, touchMm, layout >= 5 ? sizes.plain : undefined));
+      for (const f of faces.slice(0, want.count ? 1 : 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want, touchMm, layout >= 5 ? sizes.plain : undefined, !!comes && priority(a, b)));
       // From layout 5 on a peg is part of one of the two, but beside a magnet, where the parts come apart again.
       const merge = layout >= 5 && !lies && !(over?.count && over.count > 1) && !!sizes.post && want.shape === 'square' && !(options.held ?? []).some((h) => h.includes(a) && h.includes(b)), on = merge ? over?.on ?? carrier(a, b, main.way) : null;
       let tight = false, snug = false;
@@ -955,7 +961,7 @@ const MANY_MM = 5;
 const down = (from: number, least: number): number[] => Array.from({ length: Math.max(1, Math.floor((from - least) / HAND_STEP_MM + 1e-9) + 1) }, (_, i) => from - i * HAND_STEP_MM);
 
 /** One or two pegs for one face, all the same way. `fits` has the last word on each, and keeps the place for it; `drop` gives it back. */
-function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg, floor?: Vec3) => boolean, drop: (p: Peg) => void, large = false, want: Want = { shape: 'square' }, touchMm = TOUCH_MM, plain?: PegSizes['plain']): Peg[] {
+function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: TriTree; taken: readonly Peg[] }[], { widthsMm: small, deep: smallDeep, gapMm, endGapMm, wallMm, mouthMm, edge, big }: PegSizes, fits: (p: Peg, floor?: Vec3) => boolean, drop: (p: Peg) => void, large = false, want: Want = { shape: 'square' }, touchMm = TOUCH_MM, plain?: PegSizes['plain'], pulled = false): Peg[] {
   // One large peg: every width from the widest down, and how deep each goes.
   const mostWide = plain ? Math.min(plain.mostMm, plain.share * narrowOf(face, way)) : Infinity;
   const one = large && big ? (plain ? { ...big, mostMm: Math.max(big.leastMm, Math.floor(2 * mostWide) / 2), deep: plain.deep, mostDeepMm: plain.mostDeepMm } : big) : null, deep = one ? one.deep : smallDeep, { shape } = want, shapeOf = shape === 'square' ? {} : { shape };
@@ -1000,7 +1006,8 @@ function pegsIn(face: Face, way: Vec3, sides: readonly { part: Local; other: Tri
   const steps = Math.ceil(most / step), tight = cornerOf(Math.min(...widthsMm), gapMm + wallMm, edge, shape), wide = (one ? 1 : 1.5) * cornerOf(Math.max(...widthsMm), gapMm + wallMm + mouthMm, edge, shape) + 0.1;
   // How wide the room around the axis of a peg is, down to each depth, in both parts. More than plenty, or too little for any peg, is not measured.
   // `gap`: how far the second part lies from the first there, across the room of a recess; its depths count from its own face.
-  const rooms = face.spots.filter((s) => dot(s.normal, way) > 0.8).map(({ at, normal }) => {
+  // A pulled plane can lean more than 37 degrees. The solid fit check still applies to every hole.
+  const rooms = face.spots.filter((s) => dot(s.normal, way) > (pulled ? 0.6 : 0.8)).map(({ at, normal }) => {
     const room = new Float32Array(steps + 1), gap = touchMm > TOUCH_MM ? Math.round(1e4 * Math.max(0, across(sides[0]!.other, at, normal, touchMm))) / 1e4 : 0;
     let least = wide;
     for (let i = 0; i <= steps && (one || least >= tight); i++) {

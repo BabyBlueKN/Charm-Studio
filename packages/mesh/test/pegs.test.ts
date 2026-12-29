@@ -22,6 +22,34 @@ const pegged = (parts: Local[], with_: typeof small = sizes): { parts: Local[]; 
 const gap = (peg: TriMesh, part: TriMesh): number => solidOf(peg).minGap(solidOf(part), 2);
 
 describe('pegs', () => {
+  it('drills a leaning flat joint along its known pull even when its normal is 45 degrees away', () => {
+    const parts = halves(engine.Manifold.cube([48, 48, 48], true), 0);
+    const way = Math.SQRT1_2;
+    const made = pegParts(engine, parts, sizes, [], { loose: () => [way, 0, way], pullFirst: () => true, joints: () => ({ mode: 'on', count: 2 }) });
+    expect(made.joints[0]!.pegs).toHaveLength(2);
+    for (const peg of made.joints[0]!.pegs) expect(Math.abs(peg.way[0])).toBeCloseTo(way, 6);
+    for (const [i, m] of made.parts.entries()) expect(volume(m)).toBeLessThan(volume(parts[i]!));
+  });
+
+  it('fits requested loose pegs before the unpegged seats on the far sides of both halves', () => {
+    const { Manifold: M } = engine;
+    const local = (q: Manifold): Local => {
+      const m = meshOf(q);
+      return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) };
+    };
+    const pair = [-1, 1].map((side) => {
+      const box = (width: number, height: number, z: number): Manifold => M.cube([width, width, height], true).translate([0, 0, side * z]);
+      return [local(box(44, 24, 12).subtract(box(28.3, 12.8, 20))), local(box(28, 10, 19).add(box(40, 6, 27)))];
+    });
+    const parts = [pair[0]![0]!, pair[1]![0]!, pair[0]![1]!, pair[1]![1]!];
+    const joint = (pullFirst: boolean, count: 1 | 2 | 3) => pegParts(engine, parts, sizes, [], {
+      loose: () => [0, 0, 1], pullFirst: () => pullFirst,
+      joints: (a, b) => a + b === 1 ? { mode: 'on', count } : undefined,
+    }).joints.find((j) => j.parts[0] + j.parts[1] === 1)!;
+    expect(joint(false, 2).why).toBe('lock');
+    for (const count of [1, 2, 3] as const) expect(joint(true, count).pegs).toHaveLength(count);
+  });
+
   it('counts parts cut apart with room between them as joined only when asked to look that far (a part in its seat)', () => {
     const [lower, upper] = halves(engine.Manifold.cube([40, 30, 40], true), 2);
     // The upper part 0.3 mm higher: room as under a part in its seat (the end gap is 0.4 mm).
