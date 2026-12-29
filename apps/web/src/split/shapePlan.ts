@@ -4,7 +4,7 @@
  * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
  * without the worker around them.
  */
-import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
+import { faceParts, goesOn, type GoesOnSizes, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
 import { nameParts, type PartFacts } from './figure';
 
 const NONE = new Uint8Array();
@@ -24,6 +24,8 @@ export interface ShapePlanSizes {
   onSmall: number;
   /** Thin bits of a part that reach over another one: up to this half width, mm, and this skin, mm2, with this much of their border there. */
   stray: { halfMm: number; mostMm2: number; border: number };
+  /** What goes on over another part without a fold between them, the back stripes of a sleeve, the lining of a ribbon, belongs to that part. Never skin, hair or what a face has. */
+  goesOn: GoesOnSizes;
   /** Two tones of one colour that meet in a groove are two things: each with this share of the part and of the figure, and this much of the line in the groove. */
   tones: { share: number; ofAll: number; fold: number };
   /** So many small things of one colour on the same part, none so many times as large as another, are its trim, and worth this. */
@@ -177,6 +179,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     if (flat && q.mm2 >= many.leastMm2 * mm * mm && compact >= sizes.painted.gem[0] && sunk[i]! >= sizes.painted.gem[1] * sides[i]!) { const its: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) its.push(t); gems.set(i, its); }
     if ((flat && (strip || l > sizes.painted.border * all)) || (l > sizes.painted.border * all && !/^Hair/.test(names[on]!) && now[on]!.mm2 < sizes.onSmall * q.mm2)) { into(i, on); now = measure(mesh, near, of, paint, names.length, front); }
   }
+  goesOn(mesh, near, groove, of, paint, new Set(names.flatMap((v, i) => (eyes.includes(i) || /^Face|^Hair( \d+)?$|^Mouth$|arms?$/i.test(v) ? [i] : []))), sizes.goesOn, sizes.shape.seamFold, mm);
   const extra: { name: string; id: number }[] = [];
   if (face >= 0 && eyes.every((i) => i >= 0)) {
     const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, eyes.map(listOf), own, left, sizes.face, mm);
@@ -278,11 +281,11 @@ export function rootsAt(f: ShapeFigure, count: number): number[] {
 }
 /** The order of the cuts with each sleeve after the arms. The sleeve waits, and not the arms go first: what the hands hold, a flower, comes off before them.
  * With both arms in one part it waits for the hair too: cut before it, sleeves under long hair took the room for the connector of the hair. The bodice they sit on
- * comes after them. */
+ * comes after them. A band round both shoulders, a collar, counts as the sleeves then. */
 export function sleevesLast(order: readonly number[], names: readonly string[]): number[] {
   const is = (i: number, what: RegExp): boolean => what.test(names[i]!), joined = order.some((i) => names[i] === 'Arms');
   const last = order.reduce((m, i, k) => (is(i, /( arm|Arms|arms)$/) || (joined && names[i] === 'Hair') ? k : m), -1), head = order.slice(0, last + 1), tail = order.slice(last + 1);
-  const sleeves = head.filter((i) => is(i, / sleeve$/)), bodice = joined && sleeves.length ? head.filter((i) => names[i] === 'Bodice') : [];
+  const sleeves = head.filter((i) => is(i, joined ? / sleeve$|^Collar$/ : / sleeve$/)), bodice = joined && sleeves.length ? head.filter((i) => names[i] === 'Bodice') : [];
   return [...head.filter((i) => !sleeves.includes(i) && !bodice.includes(i)), ...sleeves, ...bodice, ...tail];
 }
 
