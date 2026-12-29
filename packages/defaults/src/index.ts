@@ -1719,16 +1719,23 @@ export const holdDefaults = {
   foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
 } as const;
 
+/**
+ * A brim by itself for a part with a small foot (packages/bambu3mf/src/smallBrim.ts), after small parts came off a real plate because the brim did not touch them (2026-12-27).
+ * `gripMPa`, `knockN`: those of `standDefaults` for PLA. `slide`: a flat part goes without from 102 mm² on, about the 100 mm² that were the limit before. `tip`: twice what is asked
+ * there, as they did come off: a cube goes without from 13 mm on. The brim is `leastMm` to `mostMm` wide, as narrow as will do. `hangDeg`: skin nearer to flat than this
+ * looks down and may need support; the slicer itself counts from 30. ALL CAREFUL GUESSES, NOT PROVEN BY A PRINT.
+ */
+export const smallBrimDefaults = { gripMPa: standDefaults.filaments.PLA.gripMPa, knockN: standDefaults.sizes.knockN, slide: 8, tip: 4, leastMm: 2, mostMm: 6, seenShare: 0.1, hangDeg: 45 } as const;
+
 /** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
 /** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
 export const secondNozzleDefaults = { smallPartMm: 15 } as const;
 /**
  * Plates printed one colour after another, all parts of a colour as one object (packages/bambu3mf/src/byColour.ts, owner, 2026-12-28). `gapMm`: between two parts of a colour, as on the
- * plates made by hand that day. `smallFootMm2`: a part that touches the plate with less gets a brim of `brimMm`, without a gap and without a drawn-in first layer: small parts came off
- * a real print where the brim kept its usual gap (2026-12-27). The area itself is a careful guess. The other numbers only say how hard the program looks for room.
+ * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. The other numbers only say how hard the program looks for room.
  */
-export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, smallFootMm2: 100, brimMm: 4 } as const;
+export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 
