@@ -238,11 +238,15 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   const cut = await now(), cutPaint = s().paint, steps = s().past.length;
   expect(cut.keys.length).toBeGreaterThan(3);
   only(cut);
-  // One step with what was made smooth for it.
+  // Undo shows the plan again, on the model that was made smooth for it; one more step back is the model as it was.
   while (keys().length > 1) await undoModel();
+  expect(s().plan).not.toBeNull();
+  expect(await now()).toEqual(whole);
+  await undoModel();
   expect(await now()).toEqual(bare);
   while (s().future.length) await redoModel();
-  expect(s().past.length).toBe(steps);
+  // The smoothing is a step of its own by now.
+  expect(s().past.length).toBe(steps + 1);
   expect(await now()).toEqual(cut);
 
   // Cut again: stopped, then to the end.
