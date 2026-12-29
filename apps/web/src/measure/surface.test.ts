@@ -43,6 +43,17 @@ test('slanted edges are not walls: a handle with sloped sides, and a stamp with 
   // One with a wall of 0.6 mm is still found.
   const wall = turned([[0, 0], [24, 0], [25, 1], [25, 3], [16.4, 3], [16.3, 6], [15.7, 6], [15.6, 3], [0, 3]]);
   expect(wall.scan(0.8).thin.length).toBeGreaterThan(0);
+  // A pointed corner of 32 degrees, as inside a heart, is no wall. A fold of the mesh, far smaller than a print shows, is none either.
+  const tip = new CylinderGeometry(1, 1, 17, 60), at = tip.getAttribute('position'), half = 6 * Math.tan(16 * Math.PI / 180), corners = [[0, 4], [half, -2], [-half, -2]];
+  for (let i = 0; i < at.count; i++) {
+    const x = at.getX(i), z = at.getZ(i), k = Math.round((Math.atan2(x, z) / (2 * Math.PI) + 1) * 60) % 60, [u, v] = corners[Math.floor(k / 20)]!, [q, r] = corners[(Math.floor(k / 20) + 1) % 3]!, share = (k % 20) / 20;
+    if (Math.hypot(x, z) > 0.5) at.setXYZ(i, u! + share * (q! - u!), at.getY(i), v! + share * (r! - v!));
+  }
+  const corner = new Surface(shape(tip)).scan(0.8);
+  expect([corner.thin.length, corner.missed]).toEqual([0, 0]);
+  const fold = shape(new BoxGeometry(12, 11, 5), new BoxGeometry(0.005, 0.005, 0.002).translate(0, 0, 4));
+  fold.indices.subarray(36).reverse();
+  expect(new Surface(fold).scan(0.8).thin.length).toBe(0);
   // As thick as the limit is not thinner.
   expect(new Surface(shape(new BoxGeometry(12, 11, 0.8).rotateX(0.58))).scan(0.8).thin.length).toBe(0);
 });
@@ -64,9 +75,10 @@ test('pin cap and side, including a rotated pin', () => {
 test('300,000 triangles including index construction', () => {
   const source = shape(new SphereGeometry(10, 500, 301));
   expect(source.indices.length).toBe(900000);
-  const start = performance.now();
+  // Computing time, not the clock: a busy computer is not a slow check.
+  const start = process.cpuUsage();
   const scan = new Surface(source).scan(0.8);
-  const ms = performance.now() - start;
+  const { user, system } = process.cpuUsage(start), ms = (user + system) / 1000;
   console.log('300k scan ms', ms);
   expect(scan.missed).toBe(0);
   expect(scan.thin.length).toBe(0);

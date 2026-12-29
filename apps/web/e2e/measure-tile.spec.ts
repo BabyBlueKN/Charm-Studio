@@ -34,6 +34,13 @@ test('A new exact box in Edit', async ({ page }) => {
   await expect(desk).toContainText('20 mm');
   await desk.getByText('Show thin places').click();
   await expect(desk).toContainText('No thin places found');
+  // In inches when they are chosen: the limit, and what is found.
+  await page.evaluate(async () => (await import('/src/state/workspace.ts' as string)).useWorkspace.setState({ units: 'in' }));
+  await desk.getByText('Wall thickness').click();
+  await expect(desk.getByRole('spinbutton')).toHaveValue('0.0315');
+  await desk.getByText('Show thin places').click();
+  await expect(desk).toContainText('≈ 0.787 in');
+  await page.evaluate(async () => (await import('/src/state/workspace.ts' as string)).useWorkspace.setState({ units: 'mm' }));
   await page.keyboard.press('Escape');
   await expect(desk).toHaveCount(0);
 });

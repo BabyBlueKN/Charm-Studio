@@ -6,6 +6,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, R
 import { vec3, type Vec3 } from '@charm-studio/core';
 import { smallGapDefaults } from '@charm-studio/defaults';
 import { kernel, onShownSide, useApp, viewportRef } from '../state/app';
+import { seenSpan } from '@charm-studio/render';
 import { arrived } from '../state/sharedModel';
 import { useAppTab } from '../state/uiMode';
 import { shownStep, toStored, useLengths } from '../state/units';
@@ -99,7 +100,11 @@ function Panel() {
       try {
         const box = vp.renderer.domElement.getBoundingClientRect(), caster = new Raycaster();
         caster.setFromCamera(new Vector2((ev.clientX - box.left) * 2 / box.width - 1, 1 - (ev.clientY - box.top) * 2 / box.height), vp.camera);
-        const r = await api.pick(hit?.id ?? null, caster.ray.origin.toArray(), caster.ray.direction.toArray(), hit ? vp.mmPerPixel(hit.point) * 8 : 0, wall);
+        // Looked inside: from the cut on, as what is cut away is not clicked. On the cut itself there is no side.
+        const { origin, direction } = caster.ray, span = seenSpan(vp.inside.cut, origin, direction);
+        if (hit?.inner || !span) { setError('Click a side of the part, not where it is cut open.'); return; }
+        if (span.near) origin.addScaledVector(direction, span.near - 0.0001);
+        const r = await api.pick(hit?.id ?? null, origin.toArray(), direction.toArray(), hit ? vp.mmPerPixel(hit.point) * 8 : 0, wall);
         if (!alive) return;
         if (!r && !hit) return;
         if (!r) { setError(wall ? 'No wall straight across here. Click another place.' : 'Click closer to the middle of a side.'); return; }

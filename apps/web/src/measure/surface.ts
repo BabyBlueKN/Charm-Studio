@@ -10,10 +10,12 @@ export interface Scan { min?: Reading; thin: Float32Array; missed: number }
 const vector = (p: Vec3) => new Vector3(...p);
 const spot = (p: Vector3, n: Vector3, kind: Spot['kind'] = 'Face'): Spot => ({ point: p.toArray(), normal: n.toArray(), kind });
 const epsilon = 0.00001;
-/** Two sides make a wall when they face each other, up to about 37 degrees off. At a slanted edge the line leaves through the side next to it: that is no wall. */
-const FACING = -0.8;
+/** Two sides make a wall when they face each other, up to about 25 degrees off. At a slanted edge or a pointed corner the line leaves through the side next to it: that is no wall. */
+const FACING = -0.9;
 /** A wall just as thick as the limit is not thinner, whatever is rounded, mm. */
 const SAME = 0.001;
+/** A triangle smaller than this (mm²) with its other side nearer than this (mm) is a fold of the mesh, as rounded edges leave them, and no wall. */
+const FOLD = { area: 0.0001, mm: 0.01 };
 
 export function gap(a: Spot, b: Spot) {
   const d = vector(b.point).sub(vector(a.point)), n = vector(a.normal);
@@ -156,7 +158,7 @@ export class Surface {
       tri.getNormal(n);
       const hit = this.exit(p, n);
       if (!hit) { missed++; continue; }
-      if (!hit.across) continue;
+      if (!hit.across || (hit.distance < FOLD.mm && tri.getArea() < FOLD.area)) continue;
       if (hit.distance < least) {
         least = hit.distance;
         min = { id, a: spot(p, n), b: spot(hit.point, hit.normal) };
