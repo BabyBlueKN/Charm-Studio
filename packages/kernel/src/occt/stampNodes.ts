@@ -289,14 +289,13 @@ export interface CookiePreviewRegions {
   thin: Region[];
 }
 
-export function cookiePreviewRegions(stamp: StampNode, settings: number | CutterSettings): CookiePreviewRegions {
+/** `withCutter`: also the outer contours of the cutter, which take longer. */
+export function cookiePreviewRegions(stamp: StampNode, settings: CutterSettings, withCutter = false): CookiePreviewRegions {
   const p = stampParams(stamp.settings, stamp.artwork);
   const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
   const backing = stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p);
-  const plan = typeof settings === 'number'
-    ? { ...cutterBore(backing, settings), edge: null, lip: null }
-    : cutterContours(backing, settings);
+  const plan = withCutter ? cutterContours(backing, settings) : { ...cutterBore(backing, settings), edge: null, lip: null };
   const outline = unmirror(plan.inner);
   const art = union(stamp.artwork.detail, []);
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
@@ -306,8 +305,8 @@ export function cookiePreviewRegions(stamp: StampNode, settings: number | Cutter
 }
 
 /** The shape this stamp's cookie should follow (reading orientation) so that no part of it is too thin to cut. */
-export function widenedCookieShape(stamp: StampNode, clearanceMm: number): Region[] {
+export function widenedCookieShape(stamp: StampNode, settings: CutterSettings): Region[] {
   const p = stampParams(stamp.settings, stamp.artwork);
-  const { outline } = cookiePreviewRegions(stamp, clearanceMm);
-  return widenDough(stamp.artwork.silhouette, outline, backingMarginMm(p) + clearanceMm);
+  const { outline } = cookiePreviewRegions(stamp, settings);
+  return widenDough(stamp.artwork.silhouette, outline, backingMarginMm(p) + settings.clearanceMm);
 }

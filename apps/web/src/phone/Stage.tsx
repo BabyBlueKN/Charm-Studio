@@ -75,7 +75,7 @@ export function View3D({ hidden, n, busy, chips }: { hidden: boolean; n: StampNo
     let live = true;
     const cookies = Object.values(project.nodes).flatMap((c) => {
       const stamp = c.kind === 'cutter' && c.visible && c.stampId ? project.nodes[c.stampId] : undefined;
-      return c.kind === 'cutter' && stamp?.kind === 'stamp' ? [regionsFor(stamp, c.settings.clearanceMm)] : [];
+      return c.kind === 'cutter' && stamp?.kind === 'stamp' ? [regionsFor(stamp, c.settings)] : [];
     });
     if (cookies.length) void Promise.allSettled(cookies).then(() => setTimeout(() => { if (live) showAll(); }));
     return () => { live = false; };
