@@ -159,6 +159,33 @@ const letGo = (page: Page, name: string, type: string, text: string) => page.eva
   for (const what of ['dragover', 'drop']) (document.querySelector('[data-testid="welcome"]') ?? document.body).dispatchEvent(new DragEvent(what, { dataTransfer, bubbles: true, cancelable: true }));
 }, [name, type, text]);
 
+test('every page stands beside the tiles of a cookie, not behind them', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await joined(page, true);
+  await heart(page);
+  const open = (name: string) => page.evaluate(async (name) => {
+    const at = '/src/state/pages.ts', { nodes } = (window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { id: string; kind: string }> } } } }).__charmStudio.docStore.project;
+    ((await import(at)) as { openPage(p: string, a: string | null): void }).openPage(name, name === 'sizes' ? Object.values(nodes).find((n) => n.kind === 'stamp')!.id : null);
+  }, name);
+  for (const width of [1440, 1024, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of ['export', 'printing', 'designs', 'text', 'sizes', 'studio', 'picture']) {
+      await open(name);
+      const sheet = page.locator('.modal-backdrop.page');
+      await expect(sheet, name).toHaveCount(1);
+      const tiles = (await id(page, 'flowbar').boundingBox())!, box = (await sheet.boundingBox())!;
+      expect([name, width, Math.round(box.x), Math.round(box.x + box.width)]).toEqual([name, width, Math.round(tiles.x + tiles.width), width]);
+      // Its title can be read from the first letter on.
+      const seen = await sheet.locator('h2').first().evaluate((h) => {
+        const b = h.getBoundingClientRect(), top = document.elementFromPoint(b.left + 3, b.top + b.height / 2);
+        return !!top && h.contains(top);
+      });
+      expect([name, width, seen]).toEqual([name, width, true]);
+    }
+  }
+});
+
 test('a file let go on the first page of a cookie opens as what it is', async ({ page }) => {
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
   await page.goto('/');

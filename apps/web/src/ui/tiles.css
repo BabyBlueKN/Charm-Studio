@@ -26,6 +26,8 @@
 .flow-tiles { position: relative; overflow: visible; z-index: 30; }
 .flow-tiles > ol { display: grid; gap: 4px; max-height: 100%; margin: 0; padding: 0; overflow-y: auto; scrollbar-width: thin; list-style: none; }
 .flow-tiles .tile { width: 100%; }
+/* They can be pressed while a page is open, so it stands beside them. */
+.with-tiles:has(> .flow-tiles) .modal-backdrop.page { left: var(--tiles-w); }
 .flow-tiles .tile.next { border-color: var(--accent); }
 .flow-tiles .tile > .flow-mark { position: absolute; top: 4px; right: 8px; width: 16px; height: 16px; }
 .tile.is-done > .flow-mark { background: var(--ok); color: var(--on-mark); }
