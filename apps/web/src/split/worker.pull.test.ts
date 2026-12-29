@@ -8,6 +8,7 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
+type Mesh = TriMesh & { source: Int32Array };
 const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; worth: number; mostWrong: number; less: boolean; lumps: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
@@ -84,8 +85,8 @@ it('with loose pegs, room for a peg counts for little beside skin on the wrong p
     await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false);
     return [...new Set(calls.map((c) => c.worth))];
   };
-  expect(await worths(20)).toEqual([splitterDefaults.pull.pegWorth]);
-  expect(await worths(21)).toEqual([splitterDefaults.loosePull.pegWorth]);
+  expect(await worths(25)).toEqual([splitterDefaults.pull.pegWorth]);
+  expect(await worths(26)).toEqual([splitterDefaults.loosePull.pegWorth]);
   expect(splitterDefaults.loosePull.pegWorth).toBeLessThan(splitterDefaults.pull.pegWorth / 2);
 }, 120_000);
 
@@ -179,7 +180,7 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
 }, 120_000);
 
 it('a cut that leaves a patch of what is seen on the wrong part is not made by a plan: it waits, and stays on when nothing helps', async () => {
-  const made = (mayWait: MayWait, cleanup = 21) => { calls.length = 0; return api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, mayWait); };
+  const made = (mayWait: MayWait, cleanup = 26) => { calls.length = 0; return api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, mayWait); };
   try {
     wider = 0;
     expect((await made('last')).parts.length).toBe(2);
@@ -193,7 +194,7 @@ it('a cut that leaves a patch of what is seen on the wrong part is not made by a
     expect((await made(false)).parts.find((p) => p.chosen)?.clean?.torn).toBe(true);
     cleanSplitMade = true;
     expect(calls.length).toBeGreaterThan(1);
-    expect((await made('last', 20)).parts).toHaveLength(2);
+    expect((await made('last', 25)).parts).toHaveLength(2);
   } finally {
     wider = null;
   }
