@@ -95,7 +95,7 @@ export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, ty
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
 export { keyBox, keyHold, keyMesh, keySpring, type BallKey, type KeySizes, type KeySpring } from './ballKey';
 export { ballChoices, type BallKeyPiece, type BallKeyTest, ballKeyTestPiece, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
-export { eyeParts, eyeShape, eyeTestPiece, type EyeAsk, type EyeJoint, type EyeShape, type EyeSizes, type NoEye } from './ballEye';
+export { eyeParts, eyeShape, eyeTestPiece, type EyeAsk, type EyeJoint, type EyeShape, type EyeSizes, type KeptBall, type NoEye } from './ballEye';
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes } from './planFix';
 export { TriTree } from './tree';

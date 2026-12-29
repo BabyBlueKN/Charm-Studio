@@ -2,7 +2,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { eyeDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, checkParts, connect, cutInlay, eyeParts, eyeShape, eyeTestPiece, loadEngine, pegParts, volume, wayOf, type Engine, type EyeAsk, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, connect, cutAtPlane, cutInlay, eyeParts, eyeShape, eyeTestPiece, loadEngine, pegParts, volume, wayOf, type Engine, type EyeAsk, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { TriTree } from '../src/tree';
 import { likeOf } from '../src/types';
@@ -38,14 +38,17 @@ const asked = (parts: Local[], ...asks: EyeAsk[]) => { const done = make(parts, 
 const upright = (s: Manifold, at: Vec3): Manifold => s.translate([-at[0], -at[1], -at[2]]).rotate([-90, 0, 0]);
 
 describe('an eye as a ball', () => {
-  it.each([['fixed', 2.2], ['fixed', 5], ['turn', 2.2], ['turn', 9]] as const)('%s, an eye of radius %f mm: closed, clear of each other, thick enough, and it goes in', (eye, r) => {
+  it.each([['fixed', 3], ['fixed', 5], ['turn', 3], ['turn', 9]] as const)('%s, an eye of radius %f mm: closed, clear of each other, thick enough, and it goes in', (eye, r) => {
     const { parts } = headWith(skull(), round(r)), { j, head, eye: ball, parts: made } = asked(parts, { eye });
     expect(j).toMatchObject({ made: true, why: null, eye: 1, parts: [0, 1], asked: eye });
     expect(j.ballMm! / 2).toBeGreaterThan(r);
     expect(j.ballMm! / 2).toBeLessThan(1.12 * r + 0.2);
     made.forEach(whole);
-    // It looks out of the face; only a small one lies a little behind its edge.
-    expect(j.outMm!).toBeGreaterThan(r < 3 ? -E.sunkMm : 0.5);
+    // It looks out of the face; a small one lies about level with its edge.
+    expect(j.outMm!).toBeGreaterThan(r < 4 ? -E.sunkMm : 0.5);
+    // The head goes on over the room behind the lip, as thick as asked for also at the opening, where its edge is rounded off.
+    const s = eyeShape(j.ballMm!, { eye }, E), cover = engine.Manifold.cylinder(E.coverMm - 0.06, s.ring + E.freeMm - 0.02, s.ring + E.freeMm - 0.02, 96).subtract(engine.Manifold.cylinder(9, s.well + 0.06, s.well + 0.06, 96, true)).translate([0, 0, s.roof + 0.02]), up = upright(head, j.at);
+    expect(cover.subtract(up).volume()).toBeLessThan(1e-3);
     expect(shared(head, ball)).toBeLessThan(1e-3);
 
     // Pressed in from the front, step by step: nothing but the lip is touched, and one as wide as its opening goes through freely.
@@ -123,7 +126,12 @@ describe('an eye as a ball', () => {
 
   it('holds more or less firmly, by the tightness asked for, never so much that the check before printing calls it stuck', () => {
     for (const tight of [0, 1, 2]) expect(eyeShape(E.ballsMm[1], { eye: 'turn', tight }, E).grip).toBeLessThan(D.partsCheck.snagMm);
-    const { parts } = headWith(skull(), round(4)), grips = [0, 1, 2].map((tight) => asked(parts, { eye: 'fixed', tight }).j.gripMm!);
+    // PLA stretches by 2 % before it cracks, and the lip is a closed ring: at no size and no tightness more than that.
+    for (let ballMm: number = E.ballsMm[0]; ballMm <= E.ballsMm[1]; ballMm++) for (const tight of [0, 1, 2]) { const { r, grip } = eyeShape(ballMm, { eye: 'fixed', tight }, E); expect(grip / (r - grip)).toBeLessThanOrEqual(E.mostStretch); }
+    const { parts } = headWith(skull(), round(4)), all = [0, 1, 2].map((tight) => asked(parts, { eye: 'fixed', tight }).j), grips = all.map((j) => j.gripMm!);
+    for (const j of all) expect(j.stretch!).toBeLessThanOrEqual(E.mostStretch);
+    // The ball is the same for each: only its socket is another.
+    expect(new Set(all.map((j) => j.ballMm)).size).toBe(1);
     expect(grips[0]!).toBeLessThan(grips[1]!);
     expect(grips[1]!).toBeLessThan(grips[2]!);
     expect(asked(parts, { eye: 'fixed' }).j.gripMm).toBe(grips[1]);
@@ -132,8 +140,9 @@ describe('an eye as a ball', () => {
 
 describe('the check before printing', () => {
   it('finds nothing wrong with either kind: nothing too thin, no part in another, no ragged color line', () => {
-    const { parts } = headWith(skull(), round(4.5, -9, 3), round(4.5, 9, 3)), look = (list: Local[]): string[] => {
-      const work = checkParts(list.map((mesh, i) => ({ mesh, ways: [i ? [0, -1, 0] : [0, 1, 0]] as Vec3[] })), [], { ...D.partsCheck, thinMm: 0.4, thinReachMm: 0.4 * D.partsCheck.thinReachNozzles, flakeMm: 0.4 * D.partsCheck.flakeNozzles, flakeReachMm: 0.4 * D.partsCheck.flakeReachNozzles });
+    const { parts } = headWith(skull(), round(4.5, -9, 3), round(4.5, 9, 3)), look = (list: Local[], out: Vec3[] = []): string[] => {
+      // A ball comes out straight away from its socket.
+      const work = checkParts(list.map((mesh, i) => ({ mesh, ways: [out[i] ?? (i ? [0, -1, 0] : [0, 1, 0])] as Vec3[] })), [], { ...D.partsCheck, thinMm: 0.4, thinReachMm: 0.4 * D.partsCheck.thinReachNozzles, flakeMm: 0.4 * D.partsCheck.flakeNozzles, flakeReachMm: 0.4 * D.partsCheck.flakeReachNozzles });
       let r = work.next();
       while (!r.done) r = work.next();
       return r.value.map((f) => `${f.kind} ${f.part}`);
@@ -142,7 +151,7 @@ describe('the check before printing', () => {
     for (const eye of ['flat', 'fixed', 'turn'] as const) {
       const done = make(parts, { eye }, { eye });
       expect(done.eyes.map((e) => e.made)).toEqual([true, true]);
-      expect(look(done.parts), eye).toEqual([]);
+      expect(look(done.parts, eye === 'flat' ? [] : [[0, 1, 0], ...done.eyes.map((e) => e.way)]), eye).toEqual([]);
       // A joint that needs no peg, as before.
       expect(pegParts(engine, done.parts, D.pegs, [1, 2]).joints.flatMap((j) => j.pegs)).toEqual([]);
     }
@@ -160,8 +169,8 @@ describe('where a ball cannot be', () => {
   };
   it('an eye that is not round, too small or too large', () => {
     stays(headWith(skull(), (x, z) => Math.hypot(x / 3, z / 5) < 1).parts, 'not-round', /not round \(\d/, { eye: 'fixed' });
-    stays(headWith(skull(), round(1.5)).parts, 'size', /from 4 to 20 mm/, { eye: 'turn' });
-    stays(headWith(skull(60), round(12)).parts, 'size', /from 4 to 20 mm/, { eye: 'turn' });
+    stays(headWith(skull(), round(2.5)).parts, 'size', /from 6 to 20 mm/, { eye: 'turn' });
+    stays(headWith(skull(60), round(12)).parts, 'size', /from 6 to 20 mm/, { eye: 'turn' });
   });
   it('a head too thin behind or beside it', () => {
     stays(headWith(engine.Manifold.cube([40, 5.5, 40], true), round(4)).parts, 'thin-behind', /too thin behind/, { eye: 'turn' });
@@ -173,6 +182,30 @@ describe('where a ball cannot be', () => {
     expect(make(parts, ...asks).eyes.map((e) => e.why)).toEqual(['two-meet', 'two-meet']);
     // Smaller, or further apart, both are made.
     expect(make(headWith(engine.Manifold.cube([40, 30, 40], true), round(4, -7), round(4, 7)).parts, ...asks).eyes.map((e) => e.made)).toEqual([true, true]);
+  });
+  it('one that can be no ball takes no room from the eye beside it', () => {
+    const { parts } = headWith(engine.Manifold.cube([40, 30, 40], true), round(4, -5.5), (x, z) => Math.hypot((x - 5.5) / 4, z / 3) < 1), { eyes } = make(parts, { eye: 'turn' }, { eye: 'turn' });
+    expect(eyes.map((e) => [e.made, e.why])).toEqual([[true, null], [false, 'not-round']]);
+  });
+  it('a head cut in two: only the half with the eye in it has a line for it', () => {
+    const { parts } = headWith(skull(), round(4)), [front, back] = cutAtPlane(engine, parts[0]!, { normal: [0, -1, 0], point: [0, 5, 0] }).parts.map((p) => p.mesh as Local).sort((a, b) => a.positions.reduce((s, v, i) => (i % 3 === 1 ? Math.min(s, v) : s), 99) - b.positions.reduce((s, v, i) => (i % 3 === 1 ? Math.min(s, v) : s), 99)) as [Local, Local];
+    for (const [list, head] of [[[front, back, parts[1]!], 0], [[back, front, parts[1]!], 1]] as const) {
+      const { eyes } = eyeParts(engine, list, E, (_, b) => (b === 2 ? { eye: 'turn' } : undefined));
+      expect(eyes).toHaveLength(1);
+      expect(eyes[0]).toMatchObject({ made: true, eye: 2, parts: [head, 2] });
+    }
+  });
+  it('a locked part keeps the balls it has, and gets no others', () => {
+    const { parts } = headWith(engine.Manifold.cube([40, 30, 40], true), round(4, -6), round(4, 6)), turn: EyeAsk = { eye: 'turn' }, only = make(parts, undefined, turn), balls = [only.eyes[0]!.keep!];
+    expect(only.eyes[0]!.made).toBe(true);
+    // The other eye is chosen as a ball as well, which would meet this one: the one of a locked eye stays, and that comes first.
+    const both = eyeParts(engine, parts, E, () => turn, [{ part: 2, balls }]);
+    expect(both.eyes.filter((e) => e.parts[0] === 0).map((e) => [e.made, e.why])).toEqual([[false, 'two-meet'], [true, null]]);
+    expect(both.parts[2]).toEqual(only.parts[2]);
+    // A head that was locked with flat eyes stays as it is.
+    const locked = eyeParts(engine, parts, E, (a, b) => (a === 0 && b === 2 ? turn : undefined), [{ part: 0 }]);
+    expect(locked.eyes).toMatchObject([{ made: false, why: 'locked' }]);
+    expect(locked.parts).toEqual(parts);
   });
   it.each(['fixed', 'turn'] as const)('a part of its own in the way, such as a strand of hair in front of it: %s', (eye) => {
     // It lies 0.25 mm in front of the upper half of the eye, which goes free of it; a ball would stand 1.4 mm out.
@@ -187,9 +220,12 @@ describe('where a ball cannot be', () => {
   });
   it('two parts that are no eye and head stay as they are', () => {
     const { parts } = headWith(skull(), round(4)), far = { ...parts[1]!, positions: parts[1]!.positions.map((v, i) => (i % 3 === 1 ? v - 30 : v)) } as Local, done = make([parts[0]!, far], { eye: 'turn' });
-    expect(done.eyes[0]).toMatchObject({ made: false, why: 'apart' });
+    expect(done).toMatchObject({ eyes: [] });
     expect(done.parts[0]).toBe(parts[0]);
+    const ball = partOf(engine.Manifold.sphere(3, 32).translate([0, 0, 27.9])), beside = make([parts[0]!, { ...ball, source: ball.source.fill(-1) }], { eye: 'turn' });
+    expect(beside.eyes[0]).toMatchObject({ made: false, why: 'apart' });
     // What was not asked for is not touched.
+    // Two that touch, but not as an eye and its head do, are told so; two that are far apart have nothing to do with each other.
     expect(make(parts, undefined)).toEqual({ parts, eyes: [] });
   });
 });
@@ -239,5 +275,12 @@ describe('the test plate', () => {
     expect(pieces).toHaveLength(5);
     for (const q of pieces) expect(q.boundingBox().min[2]).toBeCloseTo(0, 4);
     expect(volume(mesh)).toBeLessThan(12000);
+    // Every ball goes all the way into every socket: it touches nothing there, and has room under it.
+    const [plate, ball] = [...pieces].sort((a, b) => b.volume() - a.volume()) as [Manifold, Manifold], b = ball.boundingBox(), mine = balls.find((q) => q[0] > b.min[0] && q[0] < b.max[0])!;
+    for (const { at } of sockets) {
+      const in_ = ball.translate([at[0] - mine[0], at[1] - mine[1], at[2] - mine[2]]);
+      expect(shared(in_, plate)).toBeLessThan(1e-3);
+      expect(shared(in_.translate([0, 0, -0.03]), plate)).toBeLessThan(1e-3);
+    }
   });
 });

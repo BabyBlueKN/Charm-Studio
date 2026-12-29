@@ -232,8 +232,9 @@ const ROOM_LANES = (({ hardwareConcurrency: n = 1, deviceMemory: gb = 8 }: { har
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
 /** The joints of cuts, but for those that a ball eye or a ball joint took the place of: its socket has the room it needs. */
 const pairsHere = (keys: readonly string[], seats: readonly Seat[]): Pair[] => { const at = [...(pegged?.parts.keys() ?? [])], balls = [...(pegged?.eyes ?? []), ...(pegged?.balls ?? [])].filter((e) => e.made && e.ballMm).map((e) => e.parts.map((i) => at[i]!)); return pairsNow(keys, seats).filter((p) => !balls.some((two) => two.includes(keys[p.goes]!) && two.includes(keys[p.stays]!))); };
-/** An eye that became a ball. */
-const isBall = (key: string): boolean => { const at = [...(pegged?.parts.keys() ?? [])]; return (pegged?.eyes ?? []).some((e) => e.made && !!e.ballMm && at[e.eye] === key); };
+/** An eye that became a ball: the way it comes out, straight away from its socket. */
+const ballWay = (key: string): Vec3 | undefined => { const at = [...(pegged?.parts.keys() ?? [])]; return (pegged?.eyes ?? []).find((e) => e.made && !!e.ballMm && at[e.eye] === key)?.way; };
+const isBall = (key: string): boolean => !!ballWay(key);
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
 /** The clean colours of the parts (`partPaint.ts`): asked for with whatever shows or saves them, and never put into the parts. */
 const partPaint = new PartPaint((key) => part(key), async () => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && { rgb, mixed: mixedTriangles }; });
@@ -1659,7 +1660,7 @@ const api = {
     if (checking !== mine) return null;
     // Tiny patches stay: the cleanup of a saved project (`filamentsOn`) would erase the evidence.
     const inkOf = (key: string): Uint8Array | null => { if (!palette) return null; const w = was(key), saved = shown(key, w.mesh); return inkOn(saved, inks ? inks(key, shapeOf(key, pegs), w) : { palette, filamentOf: palette.colours.map((_, i) => i + 1) }); };
-    const work = checkParts(list.map(({ key, ways }) => { const printed = inkOf(key); return { mesh: lies(key), ways, ...(printed && { printed }) }; }), joints, checkSizes());
+    const work = checkParts(list.map(({ key, ways }) => { const printed = inkOf(key), out = pegs ? ballWay(key) : undefined; return { mesh: lies(key), ways: out ? [out] : ways, ...(printed && { printed }) }; }), joints, checkSizes());
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
         // Then the pockets for magnets: what is round and over them, on the finished parts.
@@ -2142,7 +2143,7 @@ const api = {
   /** What a part keeps when it is locked: its connectors as they are, and the colors it shows (`lockParts.ts`). */
   async lockOf(key: string, gapMm: number, clean: ColourAsk | null): Promise<PartLock> {
     const i = pegged ? [...pegged.parts.keys()].indexOf(key) : -1, look = await partPaint.lookNow(clean, key);
-    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm)), ...(look && { look }) };
+    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm, pegged!.eyes)), ...(look && { look }) };
   },
   /** The locked parts with a connector that this step goes through: `before`, the parts that it changed, had the material round it, and none of `after` has all of it. */
   async hurts(before: string[], after: string[], locks: Record<string, KeptJoints>, gapMm: number): Promise<string[]> {

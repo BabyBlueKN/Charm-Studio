@@ -39,7 +39,7 @@ const api = {
     const engine = await loadEngine(wasmUrl), byHand = chosenIn(hand.joints);
     // Eyes first: what holds the other parts goes round their sockets.
     const eyeAsk = (a: number, b: number): EyeAsk | undefined => { const o = byHand(a, b); return isEye(o) ? { eye: o.eye, ...(o.tight !== undefined && { tight: o.tight }) } : undefined; };
-    const { parts: eyed, eyes } = pegs && hand.joints.some(([, , o]) => isEye(o)) ? eyeParts(engine, cut, eyeDefaults, eyeAsk) : { parts: cut, eyes: [] as EyeJoint[] }, seated = [...new Set([...seats, ...eyes.filter((e) => e.made).map((e) => e.eye)])];
+    const { parts: eyed, eyes } = pegs && hand.joints.some(([, , o]) => isEye(o)) ? eyeParts(engine, cut, eyeDefaults, eyeAsk, hand.locked) : { parts: cut, eyes: [] as EyeJoint[] }, seated = [...new Set([...seats, ...eyes.filter((e) => e.made).map((e) => e.eye)])];
     // Then ball joints. Where one was asked for there are no pegs, also when it does not fit.
     const { parts: given, balls, joints: balled } = pegs && hand.joints.some(([, , o]) => isBall(o)) ? ballJoints(engine, eyed, (a, b) => { const o = byHand(a, b); return isBall(o) ? { ...(o.ballMm !== undefined && { ballMm: o.ballMm }), ...(o.tight !== undefined && { tight: o.tight }), ...(o.tips && { openMm: ballKeyDefaults.tipOpenMm }) } : undefined; }) : { parts: eyed, balls: [] as BallMade[], joints: [] };
     const kept = pegs && hand.locked?.length ? keptNow(engine, given, pegs, hand.locked) : null;

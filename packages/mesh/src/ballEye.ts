@@ -32,10 +32,8 @@ export interface EyeSizes {
   ballsMm: readonly [number, number];
   /** An eye is round enough when it fills this share of the circle round it. */
   roundShare: number;
-  /** How much narrower than the ball the lip is, on each side, for each tightness: a share of the ball's radius, and at least so much. */
+  /** How much narrower than the ball the lip is, on each side, for each tightness: a share of the ball's radius. */
   gripShares: readonly number[];
-  leastGripsMm: readonly number[];
-  mostGripMm: number;
   /** Room round the ball behind the lip, room round it in the well, round the straight back of a fixed one, and under that. */
   roomMm: number;
   wellMm: number;
@@ -53,7 +51,7 @@ export interface EyeSizes {
   /** Material that stays beside the socket, and behind it. */
   wallMm: number;
   behindMm: number;
-  /** What covers the room behind the lip from the front. */
+  /** What covers the room behind the lip from the front, also where the edge of the socket is rounded. */
   coverMm: number;
   /** At most this share of what a ball can stand out of its lip stands out of the face; more only where the eye did so before. */
   outShare: number;
@@ -80,9 +78,13 @@ export interface EyeSizes {
 export interface EyeAsk { eye: 'flat' | 'fixed' | 'turn'; tight?: number }
 /**
  * Why the eye stays as it was cut: the parts do not meet as an eye and its socket do; it is not round; too small or too large for a ball; the head is too
- * thin behind or beside it; the face bends away too much; two sockets would meet; something is in front of it; or it is all lashes.
+ * thin behind or beside it; the face bends away too much; two sockets would meet; something is in front of it; it is all lashes; or a part of it was locked as it was cut.
  */
-export type NoEye = 'apart' | 'not-round' | 'size' | 'thin-behind' | 'thin-beside' | 'bent' | 'two-meet' | 'in-the-way' | 'narrow';
+export type NoEye = 'locked' | 'apart' | 'not-round' | 'size' | 'thin-behind' | 'thin-beside' | 'bent' | 'two-meet' | 'in-the-way' | 'narrow';
+/** A round piece of space, `fromMm` to `toMm` along its way from `at`. */
+export interface Round { at: Vec3; way: Vec3; radiusMm: number; fromMm: number; toMm: number }
+/** What a locked part keeps of a ball: where the two meet as they were cut, by which it is known again, and the space round it that a cut has to leave alone. */
+export interface KeptBall { at: Vec3; round: Round[] }
 export interface EyeJoint {
   parts: [number, number];
   /** Which of them is the eye. */
@@ -96,6 +98,8 @@ export interface EyeJoint {
   at: Vec3;
   way: Vec3;
   ballMm?: number;
+  /** For a lock, when it is made. */
+  keep?: KeptBall;
   /** How much narrower than the ball its lip is, on each side, and how much that stretches the lip (a share). */
   gripMm?: number;
   stretch?: number;
@@ -122,9 +126,9 @@ const mean = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0
 /** The measures of a ball and its socket, from the middle of the ball: `lip` the height of the narrowest place, `top` that of the lip's upper edge. */
 export interface EyeShape { r: number; grip: number; lip: number; top: number; well: number; ring: number; deep: number; back: number; low: number; roof: number }
 export function eyeShape(ballMm: number, { eye, tight }: EyeAsk, s: EyeSizes): EyeShape {
-  const r = ballMm / 2, k = tight ?? Math.floor(s.gripShares.length / 2), grip = Math.min(s.mostGripMm, Math.max(s.gripShares[k]! * r, s.leastGripsMm[k]!)), room = r + s.roomMm, a = r - grip, lip = Math.sqrt(room * room - a * a), top = lip + s.landMm + Math.min(s.leadMm, s.leadShare * r);
-  // A fixed ball is straight from where it is as narrow as the lip again, with a little to spare.
-  const back = a - s.wellMm, low = Math.sqrt(r * r - back * back), deep = eye === 'fixed' ? Math.max(s.backShare * r, s.backMm, low + KEY_STEEP * (1 - s.flatShare) * back + 0.4) : r;
+  const r = ballMm / 2, grip = s.gripShares[tight ?? Math.floor(s.gripShares.length / 2)]! * r, room = r + s.roomMm, a = r - grip, lip = Math.sqrt(room * room - a * a), top = lip + s.landMm + Math.min(s.leadMm, s.leadShare * r);
+  // A fixed ball is straight from where it is as narrow as the tightest lip again, with a little to spare: one ball goes into the socket of every tightness.
+  const back = r * (1 - Math.max(...s.gripShares)) - s.wellMm, low = Math.sqrt(r * r - back * back), deep = eye === 'fixed' ? Math.max(s.backShare * r, s.backMm, low + KEY_STEEP * (1 - s.flatShare) * back + 0.4) : r;
   return { r, grip, lip, top, well: r + s.wellMm, ring: room + s.lipMm, deep, back, low, roof: top + s.freeMm };
 }
 /** The narrow part behind a fixed ball: everything below it on one side is taken away, up to a slant steep enough to print without support. */
@@ -267,8 +271,8 @@ const bodyFor = ({ head, eye }: Work): number => head.bodies.map((b, k) => ({ k,
 /** The bodies of the head that nothing is done to. */
 const othersOf = ({ head }: Work, k: number): Local[] => head.bodies.filter((_, i) => i !== k).map(({ part }) => ({ ...part, source: Int32Array.from(part.source, (t) => head.mesh.source[t]!) }));
 
-function roundEdge(work: Work): { eye: Local; head: Local } | No {
-  const { engine, own, s, seat: { frame, line, high }, eye, head, skinAt } = work, { CrossSection } = engine, used: { delete(): void }[] = [], keep = <C extends { delete(): void }>(c: C): C => { used.push(c); return c; };
+function roundEdge(work: Work): { eye: Local; head: Local; joint: Partial<EyeJoint> } | No {
+  const { engine, own, s, seat: { frame, line, high, radius, edge }, eye, head, skinAt } = work, { CrossSection } = engine, used: { delete(): void }[] = [], keep = <C extends { delete(): void }>(c: C): C => { used.push(c); return c; };
   try {
     // Without its lashes, and with no notch too narrow for the round.
     const open = keep(keep(keep(new CrossSection([line.map((p): Flat2 => [p[0], p[1]])])).offset(-s.lashMm, 'Round', 2, 64)).offset(s.lashMm, 'Round', 2, 64)), eased = keep(keep(open.offset(s.rimMm, 'Round', 2, 64)).offset(-s.rimMm, 'Round', 2, 64));
@@ -290,7 +294,8 @@ function roundEdge(work: Work): { eye: Local; head: Local } | No {
     const nearest = (of: 'eye' | 'head') => { const list = even.flatMap((p, i) => { const a = even[(i + even.length - 1) % even.length]!, b = even[(i + 1) % even.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; for (const d of of === 'head' ? [s.rimMm + 0.15, s.rimMm + 0.5, 0.1] : [-0.15, -0.4, -0.8]) { const q = skinAt(p[0] + (d * (b[1] - a[1])) / l, p[1] - (d * (b[0] - a[0])) / l); if (q && q.eye === (of === 'eye')) return [{ p, z: calm[i]![0], source: like(q.source) }]; } return []; });
       return ([x, y, z]: Vec3, out: Vec3): number => { let best = Infinity, is = -1; for (const q of list) { const d = (q.p[0] - x) ** 2 + (q.p[1] - y) ** 2; if (d < best) [best, is] = [d, d < 1 && (of === 'eye' ? z > q.z - s.rimMm - s.touchMm - 0.02 && out[2] > -0.5 : z > q.z - s.rimMm - SHOWN_MM) ? q.source : -1]; } return is; }; };
     const others = othersOf(work, k);
-    return { eye: sound(engine, readBack(fuller, eye, frame, nearest('eye'))), head: sound(engine, concat([readBack(rounded, head, frame, nearest('head')), ...others])) };
+    return { eye: sound(engine, readBack(fuller, eye, frame, nearest('eye'))), head: sound(engine, concat([readBack(rounded, head, frame, nearest('head')), ...others])),
+      joint: { keep: { at: outOf(frame, [0, 0, edge]), round: [{ at: outOf(frame, [0, 0, edge]), way: frame.w, radiusMm: radius + s.rimMm + 0.5, fromMm: -s.rimMm - 0.5, toMm: 0 }] } } };
   } finally {
     for (const c of used) c.delete();
   }
@@ -303,30 +308,35 @@ function evenly(q: readonly Flat2[], step: number): Flat2[] {
 }
 const smooth = (list: Flat2[], rounds: number): Flat2[] => { for (let r = 0; r < rounds; r++) list = list.map((q, i) => { const a = list[(i + list.length - 1) % list.length]!, b = list[(i + 1) % list.length]!; return [(a[0] + 2 * q[0] + b[0]) / 4, (a[1] + 2 * q[1] + b[1]) / 4]; }); return list; };
 
-/** The ball for an eye: the narrowest place of its lip shows all of the picture. */
-const ballFor = (radius: number, ask: EyeAsk, s: EyeSizes): number => { let ballMm = 2 * radius; for (let k = 0; k < 4; k++) ballMm = 2 * (radius + eyeShape(ballMm, ask, s).grip); return ballMm; };
+/** The ball for an eye: the narrowest place of the tightest lip shows all of the picture. The same for every tightness, which is only a matter of the socket. */
+const ballFor = (radius: number, s: EyeSizes): number => (2 * radius) / (1 - Math.max(...s.gripShares));
+/** Why there is no ball for an eye like this, whatever is round it. */
+function noBall({ radius, fills, size }: Seat, s: EyeSizes): No | null {
+  const [least, most] = s.ballsMm, ballMm = ballFor(radius, s);
+  if (fills < s.roundShare) return { why: 'not-round', text: `This eye is not round (${size.map((v) => v.toFixed(1)).join(' by ')} mm, or it has lashes), and a ball needs a round one. It stays flat.` };
+  return ballMm < least - 0.05 || ballMm > most + 0.05 ? { why: 'size', text: `This eye needs a ball of ${mm(ballMm)}. Balls are made from ${least} to ${most} mm. It stays flat.` } : null;
+}
 /** How far a socket and the wall beside it reach round the upper end of it, before anything is made: two sockets that reach each other would meet. */
 interface Reach { at: Vec3; out: number }
 function reachOf({ frame, edge, radius }: Seat, ask: EyeAsk, s: EyeSizes): Reach {
-  const shape = eyeShape(ballFor(radius, ask, s), ask, s);
+  const shape = eyeShape(ballFor(radius, s), ask, s);
   return { at: outOf(frame, [0, 0, edge - s.coverMm - shape.roof]), out: shape.ring + s.freeMm + s.wallMm };
 }
 /** Where a ball of the size of this eye goes, or why there is none. */
 function planBall({ s, seat, skinAt }: Work, ask: EyeAsk, others: readonly Reach[]): { shape: EyeShape; ballMm: number; z: number; rim: number } | No {
-  const { radius, fills, size, high } = seat, [least, most] = s.ballsMm, wide = size.map((v) => v.toFixed(1)).join(' by ');
-  if (fills < s.roundShare) return { why: 'not-round', text: `This eye is not round (${wide} mm, or it has lashes), and a ball needs a round one. It stays flat.` };
-  const ballMm = ballFor(radius, ask, s);
-  if (ballMm < least - 0.05 || ballMm > most + 0.05) return { why: 'size', text: `This eye needs a ball of ${mm(ballMm)}. Balls are made from ${least} to ${most} mm. It stays flat.` };
+  const { high } = seat, no = noBall(seat, s), ballMm = ballFor(seat.radius, s);
+  if (no) return no;
   const shape = eyeShape(ballMm, ask, s), over = shape.ring + s.freeMm, edge: number[] = [];
   const mine = reachOf(seat, ask, s);
   if (others.some((q) => Math.hypot(q.at[0] - mine.at[0], q.at[1] - mine.at[1], q.at[2] - mine.at[2]) < mine.out + q.out)) return { why: 'two-meet', text: `The sockets of two eyes would meet inside the head with a ball of ${mm(ballMm)}. It stays flat.` };
   // As high as the skin over the room behind the lip, and over the wall beside it, allows.
   let top = Infinity;
-  for (let i = 0; i < 48; i++) for (const d of [shape.well + s.rimMm, (shape.well + over) / 2, over, over + s.wallMm]) {
+  for (let i = 0; i < 48; i++) for (const d of [shape.well + 0.05, shape.well + s.rimMm, (shape.well + over) / 2, over, over + s.wallMm]) {
     const a = (i * Math.PI) / 24, q = skinAt(d * Math.cos(a), d * Math.sin(a));
     if (!q) return { why: 'thin-beside', text: `There is too little head beside this eye for the socket of a ball of ${mm(ballMm)}. It stays flat.` };
     if (d === shape.well + s.rimMm) edge.push(q.z);
-    top = Math.min(top, q.z - shape.roof - (d > over ? 0 : s.coverMm));
+    // At the opening the round of the edge takes away from the cover.
+    top = Math.min(top, q.z - shape.roof - (d > over ? 0 : s.coverMm) - (d < shape.well + s.rimMm ? s.rimMm : 0));
   }
   const rim = mean(edge), z = Math.min(top, rim + Math.max(high - rim, s.outShare * (shape.r - shape.lip)) - shape.r);
   if (z + shape.r < rim - s.sunkMm) return { why: 'bent', text: `The face bends away too much round this eye: a ball of ${mm(ballMm)} would sink in. It stays flat.` };
@@ -357,10 +367,12 @@ function asBall(work: Work, ask: EyeAsk, others: readonly Reach[]): { eye: Local
   const ball = own(ballSolid(engine, own, shape, ask.eye, s).transform(at)), seenTo = ask.eye === 'turn' ? Math.cos((s.roundDeg * Math.PI) / 180) : shape.lip / shape.r - 0.25;
   const made = sound(engine, readBack(ball, null, frame, ([x, y, h], out) => (Math.hypot(x, y, h) > 0.98 * shape.r && h / shape.r > seenTo && out[0] * x + out[1] * y + out[2] * h > 0.9 * shape.r ? looks(x, y) : -1)));
   const cut = readBack(left, head, frame, ([x, y, h]) => (h > shape.lip - 0.01 && Math.hypot(x, y) < shape.ring + s.freeMm + s.rimMm ? around[Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * SIDES) % SIDES]! : -1));
+  // All of the socket with its walls, and the eye as it was cut.
+  const low = Math.min(...seat.line.map((p) => p[2])) - z, keep: Round[] = [{ at: frame.at, way: frame.w, radiusMm: shape.ring + s.freeMm + s.wallMm + 0.1, fromMm: -(shape.deep + (ask.eye === 'fixed' ? s.endMm : s.roomMm) + s.behindMm), toMm: shape.roof }, { at: frame.at, way: frame.w, radiusMm: seat.radius, fromMm: low - 1, toMm: low }];
   const turnDeg = ask.eye === 'turn' ? Math.floor(s.roundDeg - (Math.acos(shape.lip / (shape.r + s.roomMm)) * 180) / Math.PI) : 0, outMm = z + shape.r - rim;
   return {
     eye: made, head: sound(engine, concat([cut, ...othersOf(work, k)])),
-    joint: { at: frame.at, ballMm, gripMm: shape.grip, stretch: shape.grip / (shape.r - shape.grip), outMm, turnDeg, text: ask.eye === 'turn' ? `A ball of ${mm(ballMm)}. It can be turned by up to ${turnDeg}° to every side.` : `A ball of ${mm(ballMm)}. Its flat side goes down, so it goes in one way only.` },
+    joint: { at: frame.at, keep: { at: outOf(seat.frame, [0, 0, seat.edge]), round: keep }, ballMm, gripMm: shape.grip, stretch: shape.grip / (shape.r - shape.grip), outMm, turnDeg, text: ask.eye === 'turn' ? `A ball of ${mm(ballMm)}. It can be turned by up to ${turnDeg}° to every side.` : `A ball of ${mm(ballMm)}. Its flat side goes down, so it goes in one way only.` },
   };
 }
 
@@ -373,37 +385,59 @@ function runsInto(engine: Engine, own: Own, ball: Local, eye: Local, other: Loca
   return inOthers(ball) > inOthers(eye) + INTO_MM3;
 }
 
+/** Whether these two touch, or nearly. */
+function meet(engine: Engine, own: Own, a: Local, b: Local): boolean {
+  const [p, q] = [a, b].map((m) => prepare(engine, painted(m) as Local, own).bodies.map((k) => k.solid())) as [Manifold[], Manifold[]];
+  return p.some((x) => q.some((y) => x.minGap(y, 1) <= NEAR_MM));
+}
+/** How far apart an eye and its head may be, and how near two places are that are the same one. */
+const NEAR_MM = 0.5, SAME_MM = 0.02;
+const near = (a: Vec3, b: Vec3): boolean => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < SAME_MM;
+
 /**
  * Makes the eyes that are asked for, joint by joint in the order of the parts. `asks`: by the numbers of two parts, the lower first. An
- * eye that cannot be made as asked stays as it was cut, and says why.
+ * eye that cannot be made as asked stays as it was cut, and says why. `kept`: parts that are locked, and the eyes made in them when they
+ * were: these come first and stay as they are, and a locked part gets no others.
  */
-export function eyeParts(engine: Engine, given: readonly Local[], sizes: EyeSizes, asks: (a: number, b: number) => EyeAsk | undefined): { parts: Local[]; eyes: EyeJoint[] } {
+export function eyeParts(engine: Engine, given: readonly Local[], sizes: EyeSizes, asks: (a: number, b: number) => EyeAsk | undefined, kept: readonly { part: number; balls?: readonly KeptBall[] }[] = []): { parts: Local[]; eyes: EyeJoint[] } {
   return withSolids((own) => {
-    const parts = [...given], eyes: EyeJoint[] = [], small = given.map((p) => Math.abs(volume(p))), reaches = new Map<number, Reach>(), list: { a: number; b: number; eye: number; ask: EyeAsk }[] = [];
+    interface One { a: number; b: number; eye: number; ask: EyeAsk; held: boolean; barred: boolean; joint: EyeJoint }
+    const parts = [...given], small = given.map((p) => Math.abs(volume(p))), reaches = new Map<One, Reach>(), list: One[] = [], apart = new Set<One>();
     for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
       const ask = asks(a, b);
       if (!ask) continue;
-      const eye = small[a]! < small[b]! ? a : b, seat = ask.eye === 'flat' ? null : seatOf(painted(parts[eye]!) as Local);
-      list.push({ a, b, eye, ask });
-      if (seat) reaches.set(eye, reachOf(seat, ask, sizes));
+      const eye = small[a]! < small[b]! ? a : b, seat = seatOf(painted(parts[eye]!) as Local), at: Vec3 = seat ? outOf(seat.frame, [0, 0, seat.edge]) : [0, 0, 0], locks = kept.filter((k) => k.part === a || k.part === b), held = locks.some((k) => k.balls?.some((q) => near(q.at, at)));
+      const one: One = { a, b, eye, ask, held, barred: locks.length > 0 && !held, joint: { parts: [a, b], eye, asked: ask.eye, made: false, why: 'apart', text: 'These two parts do not meet as an eye and its socket do. They stay as they were cut.', at, way: seat?.frame.w ?? [0, 0, 1] } };
+      list.push(one);
+      // One that can be no ball takes no room from the others.
+      if (seat && ask.eye !== 'flat' && !one.barred && !noBall(seat, sizes)) reaches.set(one, reachOf(seat, ask, sizes));
     }
-    for (const { a, b, eye, ask } of list) {
-      const headAt = eye === a ? b : a, eyeMesh = painted(parts[eye]!) as Local, headMesh = painted(parts[headAt]!) as Local, seat = seatOf(eyeMesh);
-      const joint: EyeJoint = { parts: [a, b], eye, asked: ask.eye, made: false, why: 'apart', text: 'These two parts do not meet as an eye and its socket do. They stay as they were cut.', at: seat ? outOf(seat.frame, [0, 0, seat.edge]) : [0, 0, 0], way: seat?.frame.w ?? [0, 0, 1] };
-      eyes.push(joint);
-      const work = seat && workOf(engine, own, headMesh, eyeMesh, seat, sizes);
-      if (!work || work.head.bodies[bodyFor(work)]!.solid().minGap(work.eye.solid, 1) > 0.5) continue;
-      const done: { eye: Local; head: Local; joint?: Partial<EyeJoint> } | No = ask.eye === 'flat' ? roundEdge(work) : asBall(work, ask, [...reaches].flatMap(([k, q]) => (k === eye ? [] : [q])));
-      if (isNo(done)) { Object.assign(joint, done); continue; }
-      // A ball stands out further than the eye did, so it can reach a part that only lay beside or in front of that, such as a strand of hair.
-      if (ask.eye !== 'flat' && parts.some((p, i) => i !== eye && i !== headAt && runsInto(engine, own, done.eye, eyeMesh, p))) {
-        Object.assign(joint, { why: 'in-the-way', text: `Another part is in the way of a ball of ${mm(done.joint!.ballMm!)} here. It stays flat.` });
-        continue;
+    const make = (one: One): void => {
+      const { a, b, eye, ask, joint } = one, headAt = eye === a ? b : a, eyeMesh = painted(parts[eye]!) as Local, headMesh = painted(parts[headAt]!) as Local, seat = seatOf(eyeMesh), work = seat && workOf(engine, own, headMesh, eyeMesh, seat, sizes);
+      if (!work || work.head.bodies[bodyFor(work)]!.solid().minGap(work.eye.solid, 1) > NEAR_MM) {
+        // Chosen for an eye and its head, and the head was cut in two: the half that the eye is not in has nothing to do with it.
+        if (work || !meet(engine, own, parts[a]!, parts[b]!)) apart.add(one);
+        return;
       }
+      // The head was cut through its socket, and the other half has it.
+      if (list.some((q) => q !== one && q.eye === eye && q.joint.made && q.ask.eye !== 'flat')) return void apart.add(one);
+      if (one.barred) return void Object.assign(joint, { why: 'locked', text: 'One of these parts is locked, so they stay as they are.' });
+      const done = ask.eye === 'flat' ? roundEdge(work) : asBall(work, ask, one.held ? [] : [...reaches].flatMap(([k, q]) => (k.eye === eye ? [] : [q])));
+      if (isNo(done)) return void Object.assign(joint, done);
+      // A ball stands out further than the eye did, so it can reach a part that only lay beside or in front of that, such as a strand of hair.
+      if (ask.eye !== 'flat' && parts.some((p, i) => i !== eye && i !== headAt && runsInto(engine, own, done.eye, eyeMesh, p))) return void Object.assign(joint, { why: 'in-the-way', text: `Another part is in the way of a ball of ${mm(done.joint.ballMm!)} here. It stays flat.` });
       parts[eye] = done.eye;
       parts[headAt] = done.head;
       Object.assign(joint, { made: true, why: null, text: `The edge round it is rounded by ${mm(sizes.rimMm)}.` }, done.joint);
+    };
+    let freed = false;
+    for (const one of [...list.filter((q) => q.held), ...list.filter((q) => !q.held)]) {
+      make(one);
+      // Two sockets that would meet both stay flat; one that is no ball for another reason is in nobody's way.
+      if (!one.joint.made && one.joint.why !== 'two-meet' && reaches.delete(one)) freed = true;
     }
+    if (freed) for (const one of list) if (one.joint.why === 'two-meet') make(one);
+    const eyes = list.filter((q) => !apart.has(q)).map((q) => q.joint);
     return { parts, eyes };
   });
 }
@@ -416,7 +450,7 @@ const APART_MM = 3, NUMBER_MM = 7;
  */
 export function eyeTestPiece(engine: Engine, ballMm: number, eye: 'fixed' | 'turn', s: EyeSizes): { mesh: TriMesh; sockets: { gripMm: number; at: Vec3 }[]; balls: Vec3[] } {
   return withSolids((own) => {
-    const M = engine.Manifold, shapes = s.gripShares.map((_, tight) => eyeShape(ballMm, { eye, tight }, s)), one = shapes.at(-1)!, wide = 2 * (one.ring + s.freeMm + s.wallMm) + 1, foot = one.deep + (eye === 'fixed' ? s.endMm : s.roomMm) + s.behindMm, high = foot + one.roof + s.coverMm;
+    const M = engine.Manifold, shapes = s.gripShares.map((_, tight) => eyeShape(ballMm, { eye, tight }, s)), one = shapes.at(-1)!, wide = 2 * (one.ring + s.freeMm + s.wallMm) + 1, foot = one.deep + (eye === 'fixed' ? s.endMm : s.roomMm) + s.behindMm, high = foot + one.roof + s.coverMm + s.rimMm;
     const holes: Manifold[] = [], sockets = shapes.map((shape, i) => {
       const at: Vec3 = [(i + 0.5) * wide, NUMBER_MM + wide / 2, foot], up = high - foot, ring = Array.from({ length: SIDES }, (_, q): Flat2 => [shape.well * Math.cos((2 * Math.PI * q) / SIDES), shape.well * Math.sin((2 * Math.PI * q) / SIDES)]);
       holes.push(own(own(socketSolid(engine, own, shape, eye, s, up + 1).add(bandSolid(engine, own, ring, () => roundSection(() => up, s.rimMm, up + 1, 0.05)))).translate(at)));

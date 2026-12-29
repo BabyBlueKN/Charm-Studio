@@ -7,7 +7,7 @@ import { sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -217,7 +217,7 @@ test('pressed as soon as the model is there, it does just what it does later', a
     await expect(report).toContainText('1 colour line made even', { timeout: 90_000 });
     await expect(busy).toHaveCount(0);
     said.push((await report.textContent())!);
-    const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+    const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
     files.push(readFileSync((await file.path())!));
     await page.getByTestId('model-close').click();
   }
