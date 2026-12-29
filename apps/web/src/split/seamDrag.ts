@@ -77,7 +77,7 @@ export async function openSeam(joint: SeamJoint, edge = 0): Promise<void> {
     useModel.setState({ finding: 'Finding the seam…', problem: null });
     of = await handPlan(joint.hand);
   } catch (e) { of = undefined; if (useModel.getState().now === now) useModel.setState({ problem: e instanceof Error ? e.message : String(e) }); } finally { useModel.setState({ finding: null }); }
-  if (useModel.getState().now !== now || (joint.hand && !of) || !reopenPlan(of)) return set(CLOSED);
+  if (useModel.getState().now !== now || (joint.hand && !of) || !reopenPlan(of, true)) return set(CLOSED);
   const index = of ? 0 : useModel.getState().plan!.items.findIndex((i) => i.id === joint.id);
   try { await editPlanLine(index, edge, true); } catch (e) { useModel.setState({ problem: e instanceof Error ? e.message : String(e) }); }
   if (dragged()) return void (!useSeamSnap.getState().on && snapToEdges(false));

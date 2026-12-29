@@ -4,13 +4,13 @@
  * there is named here in one line, so nothing that matters is hidden (docs/design/FRIENDLY_UI.md).
  */
 import { handleSizes, isGluedMount, takesPlateHandle } from '@charm-studio/defaults';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StampTypePicker } from './StampTypePicker';
 import { commands, cutPieceOfSet, isEffectivelyLocked, isPiece, primitiveDefs, profileSize, setPartsOf, sharedCutterOf, sharedHandleOf, type CutterNode, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { Copy, PenLine, Ruler, Trash2 } from 'lucide-react';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
-import { editDesign, resizeDesign, setPieceHeight } from '../state/design';
+import { editDesign, setPieceHeight } from '../state/design';
 import { designOf } from '../state/designOf';
 import { slotOf } from '../printing/printing';
 import { openPage } from '../state/pages';
@@ -47,10 +47,12 @@ import { Taper } from './Taper';
 import { HANDLE_OWN, HANDLES_WHERE, handleNote, handleShort, holeNote } from './handleWords';
 import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
-import { artworkLongest, changedSettings, pictureDepth } from './simpleParts';
+import { changedSettings, pictureDepth } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
 import { fmt } from './expr';
 import { useLengths } from '../state/units';
+import { useCookieSize } from './cookieSize';
+import { DoughSection } from './Dough';
 
 const tryCommit = (fn: () => void): string | void => {
   try {
@@ -237,6 +239,7 @@ function CookiePart({ n }: { n: Extract<SceneNode, { kind: 'stamp' | 'cutter' | 
       {n.kind === 'cutter' && !stamp && <p className="hint">Its stamp was deleted, so this cutter keeps the shape it had.</p>}
       <Colour ids={[n.id]} />
       {stamp && <SetRows stamp={stamp} locked={stampLocked} />}
+      {stamp && n.kind !== 'handle' && <DoughSection key={`dough-${stamp.id}`} stamp={stamp} locked={stampLocked} />}
       <Changed n={n} />
       <HistorySection n={n} locked={locked} />
       <Issues result={result} stamp={stamp} only="notes" short />
@@ -303,33 +306,11 @@ function StampLines({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   return ids.length ? <LineSettings stamp={stamp} d={d} ids={ids} disabled={locked} plain /> : null;
 }
 
-/**
- * The cookie's longest side, as the stamp comes out. The stamp adds a little around the picture;
- * that part stays the same when the size changes, so the typed size is the size you get.
- */
+/** The cookie's longest side, as the stamp comes out. */
 function CookieSize({ stamp, locked }: { stamp: StampNode; locked: boolean }) {
   const L = useLengths();
-  const info = useApp((s) => (s.resultsProject === s.project ? s.results.get(stamp.id)?.info : undefined));
-  const own = artworkLongest(stamp);
+  const { mm: size, measuring, fixed, resize } = useCookieSize(stamp);
   const hasCutter = useApp((s) => partsValue(s.project, stamp).cutter);
-  // The last built size, kept while the next one is being built so the number never blinks.
-  const [built, setBuilt] = useState<{ around: number; w: number; d: number } | null>(null);
-  if (info?.widthMm !== undefined && info.depthMm !== undefined && (built?.w !== info.widthMm || built.d !== info.depthMm || Math.abs(built.around - (Math.max(info.widthMm, info.depthMm) - own)) > 1e-9)) {
-    setBuilt({ w: info.widthMm, d: info.depthMm, around: Math.max(info.widthMm, info.depthMm) - own });
-  }
-  // Before the first build the part around the picture is not known: a number shown or typed now would be wrong.
-  const measuring = useApp((s) => s.resultsProject !== s.project) && !built;
-  const around = built?.around ?? 0;
-  const size = Math.round((own + around) * 100) / 100;
-  // Words get their size from the letters, and a stamp with a shape of its own from that shape.
-  const fixed = stamp.artwork.text && !stamp.artwork.design ? 'words' : stamp.settings.backing.shape !== 'auto' && !stamp.artwork.design ? 'shape' : null;
-  const resize = (v: number) => {
-    const k = (v - around) / own;
-    if (!(k > 0) || !Number.isFinite(k)) return 'Type a bigger size';
-    if (!stamp.artwork.design) return tryCommit(() => commands.resize(docStore, stamp.id, [k, k, 1]));
-    const r = editDesign(stamp, `Cookie size ${fmt(v)} mm`, (d) => resizeDesign(d, v - around));
-    return r.ok ? undefined : r.message;
-  };
   return (
     <div className="simple-setting">
       {measuring

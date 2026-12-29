@@ -17,6 +17,7 @@ import {
   totalArea,
   tracePixels,
   sizeRaster,
+  thinLines,
   usualFair,
   widen,
   type Alternative,
@@ -133,6 +134,11 @@ const api = {
     const d = structuredClone(design);
     applyLineMarks(d, marks);
     return d;
+  },
+
+  /** Whether a picture has lines thinner than this (the dough helper). */
+  hasLinesUnder(regions: Region[], widthMm: number): boolean {
+    return thinLines(regions, widthMm).length > 0;
   },
 
   /** Lines closer together than the standard's minimum gap. */

@@ -30,6 +30,10 @@ Nothing new cuts. The pieces are those of "Go over the parts" (`reopenPlan`, `re
 
 **Any other line goes through the points as they were put.** One that bends away from one plane by more than 0.2 mm is not cut straight. Behind it goes the flat floor for a peg, as for any line. Round a thick body such a floor does not always fit; then the cut is one smooth face through the line (`loopPlug`), which has no flat floor. When fewer connectors fit after the move than before, the page says so.
 
+**How the two parts were laid by hand** goes with them: the side that lies down, what a part is laid for, and how a dome is held (`carryOver`, also for Go over the parts). A side stays when the part still stands on at least half of what it stood on (`restsOn.ts`, `splitterDefaults.seamDrag.rest`). One that would now stand on a bump is laid like the others, and the page says so. “Printed already” does not go with them: the new parts are not printed yet.
+
+**Only looked at.** When the model goes to another tab while the points are shown, the parts come back and nothing waits. A point that was moved and not cut yet is let go, and the page says so.
+
 ## Cuts that have no plan
 
 A cut made by hand, and any cut of a file that was closed and opened again, has no plan in memory. For those the plan is read from the steps of the file (`seamPlan.ts`): the cut that parted the two, and the later cuts beside it, which stay. The same cut is made again with the new line: an object with its area changed, a line with its points moved, a straight cut with its face going to the moved line.
