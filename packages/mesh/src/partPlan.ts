@@ -39,6 +39,12 @@ export interface PlanSizes extends SplitSizes {
   /** An area whose faces turn more than this between two groups, each at least `turnShare` of it, is cut in two where it turns, degrees. */
   turnDeg: number;
   turnShare: number;
+  /** Only where one of the two faces straight down or up, at least this much (1 is straight), and the other sideways: */
+  turnFlat: number;
+  /** at most this much down or up. */
+  turnSide: number;
+  /** An area that turns this much across the line as over it, 1 for a ball, is round, and stays whole. */
+  turnRound: number;
   /** A small area (under `smallShare` of the part) takes in what lies within this of its edge in a hue unlike the hue around it, such as the silver rim of an eye, mm. */
   rimMm: number;
   /** How unlike: distance between hues (colour over brightness), 0 to about 0.8. */
@@ -76,8 +82,12 @@ export interface PartCandidate {
   pair?: string;
   /** The pieces of one area cut in two where it turns (`wrapped`) share this. */
   whole?: number;
+  /** An area that bends round without a corner to cut it at: a knob, or the back of a shell. */
+  round?: boolean;
   /** One of the parts the figure is made of, whatever else is: a thing of its own colour on a figure whose body stays in one piece (`oneBody`). */
   own?: boolean;
+  /** An area on a limb in another colour than the rest of it, such as a glove, a boot or the light end of a tail: in the plan only when it pays. */
+  pays?: boolean;
   /** A limb of the colour of the body: it is offered, but the plan leaves it on (`oneBody`). */
   stays?: boolean;
 }
@@ -147,7 +157,7 @@ export function colourChanges({ positions: p, indices: x }: TriMesh, paint: Uint
  * largest. Each outline is smoothed (`outlineMm`); the slivers that leaves, under `leastPatchMm2`, take the colour around them when the parts
  * are saved, and are given with it so that the plan counts them so.
  */
-export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
+export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'turnFlat' | 'turnSide' | 'turnRound' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   let all = 0;
   for (let t = 0; t < n; t++) all += triangleArea(p, x, t);
@@ -188,21 +198,20 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
     function mask(t: number): boolean { return !!whole[t]; }
     // An area that wraps round a corner, such as the yellow of a belly that goes on under a tail, is two parts, met where it turns: one
     // piece would print with support on its finished face (owner, 2026-12-21).
-    const pieces = wrapped(mesh, whole, sizes, near), id = wholes++;
+    // A small one never is: an eye, a mouth or the end of a tail is one part.
+    const turn = area < sizes.smallShare * all ? null : facings(mesh, whole, sizes), pieces = turn ? wrapped(mesh, whole, sizes, near, turn) : [whole], id = wholes++;
     return pieces.map((on) => {
       // Taken with it, of the main colour: what is small takes the colour of this piece. Left on the rest: only what is beside this piece.
       const toPiece = small(mesh, near, (t) => !!on[t] && paint[t] === main, sizes.leastPatchMm2), mine = pieces.length > 1 ? mainColour(mesh, paint, on, main) : colour;
       const left = pieces.length > 1 ? touching(near, toMain, on, whole) : toMain;
-      return { kind: 'colour' as const, name: '', triangles: on, ...(pieces.length > 1 && { whole: id }), ...(mine >= 0 && { slivers: { toMain: left, toPiece, colour: mine } }) };
+      return { kind: 'colour' as const, name: '', triangles: on, ...(pieces.length > 1 && { whole: id }), ...(turn && pieces.length < 2 && { round: true }), ...(mine >= 0 && { slivers: { toMain: left, toPiece, colour: mine } }) };
     });
   });
 }
 
-/**
- * An area as one piece, or as two when it wraps round a corner: its faces fall in two groups by the way they face, more than `turnDeg` apart,
- * each with at least `turnShare` of the area. The line between them is smoothed as an outline is.
- */
-export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3)): Uint8Array[] {
+type Facings = { ts: number[]; group: Uint8Array; ends: [Vec3, Vec3]; total: number; /** How much the faces turn across the line between the groups, against how much they turn over it: 0 for a plain edge, 1 for a ball. */ round: number };
+/** The two groups the faces of an area fall in by the way they face; null when they are not more than `turnDeg` apart, or one has under `turnShare` of the area. */
+function facings({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare'>): Facings | null {
   const ts: number[] = [], normals: Vec3[] = [], areas: number[] = [];
   on.forEach((v, t) => {
     if (!v) return;
@@ -214,7 +223,7 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
     normals.push(m.map((q) => q / l) as Vec3);
     areas.push(l / 2);
   });
-  if (ts.length < 8) return [on];
+  if (ts.length < 8) return null;
   const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   // Two groups by the way they face: start from the two that face most apart, then settle.
   let big = 0;
@@ -233,7 +242,26 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
   }
   const total = areas.reduce((s, a) => s + a, 0), share = [0, 0];
   group.forEach((g, i) => { share[g]! += areas[i]!; });
-  if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(share[0]!, share[1]!) < sizes.turnShare * total) return [on];
+  if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(share[0]!, share[1]!) < sizes.turnShare * total) return null;
+  const [e, f] = ends, spread = (way: Vec3): number => {
+    const s = normals.map((n) => dot(n, way) / (Math.hypot(...way) || 1)), mean = s.reduce((sum, v, i) => sum + v * areas[i]!, 0) / total;
+    return Math.sqrt(s.reduce((sum, v, i) => sum + areas[i]! * (v - mean) ** 2, 0) / total);
+  };
+  return { ts, group, ends, total, round: spread([e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]) / (spread([f[0] - e[0], f[1] - e[1], f[2] - e[2]]) || 1) };
+}
+
+/**
+ * An area as one piece, or as two when it wraps round a corner: its faces fall in two groups by the way they face, more than `turnDeg` apart,
+ * each with at least `turnShare` of the area, one of them straight down or up (`turnFlat`) and the other sideways (`turnSide`), as a belly that goes on
+ * underneath. A back round from left to right, a knob or a boot is one part, and a cut down its middle would only be seen. The line between them is smoothed as an outline is.
+ */
+export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'turnFlat' | 'turnSide' | 'turnRound' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3), turn = facings({ positions: p, indices: x }, on, sizes)): Uint8Array[] {
+  if (!turn) return [on];
+  const { ts, group, ends, total, round } = turn;
+  // A corner is where the area goes over to an underside or a top. Halves of a round thing, a knob or a boot, both lie aslant: it stays whole.
+  const steep = ends.map((v) => Math.abs(v[2])).sort((a, b) => a - b) as [number, number];
+  // A knob that points slanted down has one half below and one to the side, but it turns as much across the line as over it.
+  if (steep[0] > sizes.turnSide || steep[1] < sizes.turnFlat || round > sizes.turnRound) return [on];
   const one = new Uint8Array(on.length);
   group.forEach((g, i) => { if (g) one[ts[i]!] = 1; });
   // Smoothed, and kept within the area.
@@ -294,6 +322,7 @@ export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[]
   candidates.forEach((c, i) => { if (c.kind === 'colour' && c.flat) out.add(i); });
   for (const i of order) {
     const c = candidates[i]!, area = areas[i]!;
+    if (c.pays) continue;
     if (area < sizes.smallShare * all) {
       if (limbs.some((l) => share(c.triangles, candidates[l]!.triangles, area) >= sizes.inlayShare)) out.add(i);
       continue;

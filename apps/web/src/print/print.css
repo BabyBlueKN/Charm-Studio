@@ -69,6 +69,7 @@
 .alike-row p { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .alike-row .print-dots { flex: none; margin: 0; }
 .alike-row .print-dots i { width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.less-more > summary { min-height: 32px; line-height: 32px; cursor: pointer; }
 .alike-row > button { flex: none; min-height: 32px; }
 .print-missing { padding: 6px 0; border-bottom: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; overflow-wrap: anywhere; }
 .print-missing strong { color: var(--warn-text); }
@@ -81,6 +82,7 @@
 .print-fact strong { color: var(--text); }
 .print-problems { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .print-problems:empty { display: none; }
+.hand-said { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); align-self: stretch; margin: 0; }
 .print-problems > .problem { align-self: stretch; margin: 0; }
 .print-more > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-3); min-height: 36px; font-weight: 600; cursor: pointer; }
 .print-more > summary::before { content: '▸' / ''; }

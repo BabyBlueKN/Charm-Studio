@@ -7,7 +7,7 @@ import { setTheme } from './theme';
 test.setTimeout(240_000);
 const undo = (page: Page) => page.evaluate(async () => (await import('/src/split/model.ts' as string)).useModel.getState().past.length);
 
-async function fixture(page: Page, kind: 'wall' | 'gap' | 'large') {
+async function fixture(page: Page, kind: 'wall' | 'gap' | 'stack' | 'many' | 'large') {
   return page.evaluate(async (kind) => {
     const { viewOfModel } = await import('/src/split/model.ts' as string);
     const v = viewOfModel.view;
@@ -30,10 +30,11 @@ async function fixture(page: Page, kind: 'wall' | 'gap' | 'large') {
     };
     const items = kind === 'wall' ? [part('wall', '#ff0000', [[-4, 0, 5, 2, 4, 10], [4, 0, 5, 2, 4, 10], [0, 0, 1, 6, 4, 2], [0, 0, 9, 6, 4, 2]])]
       : kind === 'gap' ? [part('red', '#ff0000', [[-2.125, 0, 5, 4, 4, 10]]), part('blue', '#0000ff', [[2.125, 0, 5, 4, 4, 10]])]
-      : Array.from({ length: 40 }, (_, i) => part(String(i), '#ffa040', [[i % 8 * 12 - 42, 0, Math.floor(i / 8) * 12 + 5, 10, 10, 10]], 50));
+      : kind === 'stack' ? [part('lower', '#ff0000', [[0, 0, 2, 8, 8, 4]]), part('upper', '#0000ff', [[0, 0, 7.5, 8, 8, 5]])]
+      : Array.from({ length: 40 }, (_, i) => part(String(i), '#ffa040', [[i % 8 * 12 - 42, 0, Math.floor(i / 8) * 12 + 5, 10, 10, 10]], kind === 'large' ? 50 : 3));
     v.setParts(items);
     v.select(null);
-    v.setCameraView({ target: kind === 'large' ? [0, 0, 29] : [0, 0, 5], direction: [0, -1, 0], half: kind === 'large' ? 36 : 6 });
+    v.setCameraView({ target: kind === 'large' || kind === 'many' ? [0, 0, 29] : [0, 0, 5], direction: kind === 'stack' ? [0, -0.001, 1] : [0, -1, 0], half: kind === 'large' || kind === 'many' ? 36 : 6 });
     return items.reduce((n, p) => n + p.shape.indices.length / 3, 0);
   }, kind);
 }
@@ -87,26 +88,67 @@ test('solid walls, empty hollow, quarter millimetre gap and no edit', async ({ p
   expect(await undo(page)).toBe(before);
 });
 
-test('40 parts, 1.2 million triangles', async ({ page }) => {
+test('what is cut away is not clicked or brushed: what is seen is', async ({ page }) => {
   await openToy(page, 4);
-  expect(await fixture(page, 'large')).toBe(1_200_000);
-  const measure = () => page.evaluate(async () => {
-    const v = (await import('/src/split/model.ts' as string)).viewOfModel.view;
-    const times = [];
-    let then = performance.now();
-    for (let i = 0; i < 70; i++) {
-      v.orbitBy(i % 2 ? 1 : -1, 0);
-      const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
-      if (i >= 10) times.push(now - then);
-      then = now;
-    }
-    times.sort((a, b) => a - b);
-    const gl = v.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info');
-    return { median: times[30], p95: times[56], mean: times.reduce((a, b) => a + b) / times.length, size: [gl.drawingBufferWidth, gl.drawingBufferHeight], gpu: info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL) };
-  });
-  console.log('Off', await measure());
+  await fixture(page, 'stack');
+  // What the view tells of a click, a brush and a pointer at one place, first whole, then cut open.
+  const at = (x: number) => page.evaluate(async (x) => {
+    const v = (await import('/src/split/model.ts' as string)).viewOfModel.view, rect = v.renderer.domElement.getBoundingClientRect(), e = v.events, was = { ...e }, told: Record<string, unknown> = {};
+    v.render();
+    const xy = [rect.width / 2 + x * rect.height / 12, rect.height / 2], ev = (type: string) => new PointerEvent(type, { clientX: rect.left + xy[0]!, clientY: rect.top + xy[1]!, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 1, bubbles: true });
+    // A synthetic pointer cannot be captured.
+    const { setPointerCapture } = v.renderer.domElement;
+    v.renderer.domElement.setPointerCapture = () => {};
+    Object.assign(e, { onPart: (id: string | null) => { told.part = id; }, onSpot: (id: string, from: number[]) => { told.spot = [id, from[2]]; }, onBrush: (id: string, _: unknown, ways: unknown[], cut?: number[]) => { told.brush = [id, ways.length > 0, cut?.map((q) => Math.round(q * 100) / 100 + 0)]; } });
+    try {
+      const press = () => { v.renderer.domElement.dispatchEvent(ev('pointerdown')); v.renderer.domElement.dispatchEvent(ev('pointerup')); };
+      press();
+      v.setChoosing(true); press(); v.setChoosing(false);
+      v.setBrush(1); press(); v.endBrush(); v.setBrush(null);
+    } finally { Object.assign(e, was); v.renderer.domElement.setPointerCapture = setPointerCapture; }
+    return told;
+  }, x);
+  expect(await at(0)).toMatchObject({ part: 'upper', spot: ['upper', expect.any(Number)], brush: ['upper', true, undefined] });
+  await open(page, true);
+  // Between the two parts: the lower one ends at 4 mm, the upper one begins at 5.
+  await page.locator('.inside-panel input').fill('4500');
+  await expect(page.locator('.inside-panel output')).toHaveText('4.50 mm');
+  const seen = await at(0);
+  expect(seen).toMatchObject({ part: 'lower', spot: ['lower', expect.any(Number)], brush: ['lower', true, [0, 0, -1, 4.5]] });
+  expect((seen.spot as [string, number])[1]).toBeCloseTo(4.5, 2);
+  // Through the lower part itself: a click on the cut chooses it, but there is no skin there to take or to brush.
+  await page.locator('.inside-panel input').fill('2000');
+  await expect(page.locator('.inside-panel output')).toHaveText('2.00 mm');
+  expect(await at(0)).toEqual({ part: 'lower' });
+  await expect(page.getByText('Look inside', { exact: true })).toBeVisible();
+});
+
+test('the size in inches, no minus before nothing, and Above the way the Top button shows it', async ({ page }) => {
+  await openToy(page, 4);
+  await fixture(page, 'wall');
   await open(page);
-  console.log('On', await measure());
+  await page.evaluate(async () => (await import('/src/state/workspace.ts' as string)).useWorkspace.setState({ units: 'in' }));
+  await expect(page.locator('.inside-panel output')).toHaveText('0.000 in');
+  await page.evaluate(async () => (await import('/src/state/workspace.ts' as string)).useWorkspace.setState({ units: 'mm' }));
+  await page.locator('.inside-panel input').fill('5004');
+  await expect(page.locator('.inside-panel output')).toHaveText(/^0\.00 mm$/);
+  await page.locator('.inside-panel input').fill('4996');
+  await expect(page.locator('.inside-panel output')).toHaveText(/^0\.00 mm$/);
+  await page.locator('.inside-panel').getByText('Above', { exact: true }).click();
+  // Right on the screen is right on the model, as from the front.
+  const right = () => page.evaluate(async () => { const v = (await import('/src/split/model.ts' as string)).viewOfModel.view; v.camera.updateMatrixWorld(); return Math.round(v.camera.matrixWorld.elements[0] * 100) / 100; });
+  expect(await right()).toBe(1);
+});
+
+test('forty parts at once', async ({ page }) => {
+  // 4,320 triangles: GitHub has no graphics card. 1.2 million are measured by hand, see docs/changes.
+  await openToy(page, 4);
+  expect(await fixture(page, 'many')).toBe(4_320);
+  await open(page);
+  const seen = await pixels(page);
+  expect(seen.some((q) => q[0]! > 150 && q[2]! < 80)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.inside-panel')).toHaveCount(0);
 });
 
 test('painted split model keeps all six pictures', async ({ page }) => {
@@ -132,6 +174,13 @@ test('Edit and Print keep the plate picture', async ({ page }) => {
   await open(page, true);
   const panel = page.locator('.inside-panel');
   await expect(panel.locator('output')).toHaveText('10.00 mm');
+  // A click on the cut chooses the box; to put something there it is no surface.
+  const picked = () => page.evaluate(async () => {
+    const vp = (await import('/src/state/app.ts' as string)).viewportRef.current, r = vp.renderer.domElement.getBoundingClientRect(), at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    const hit = vp.pick(at);
+    return { z: hit && Math.round(hit.point[2] * 100) / 100, inner: hit?.inner, surface: vp.pick(at, false)?.point[2] ?? null, all: vp.pickAll(at).map((h: { point: number[] }) => Math.round(h.point[2]!) + 0) };
+  });
+  expect(await picked()).toEqual({ z: 10, inner: true, surface: null, all: [0] });
   await page.keyboard.press('Escape');
   await toPrint(page);
   await expect(page.getByTestId('print-stage-note')).toBeHidden({ timeout: 90_000 });

@@ -23,6 +23,21 @@ export interface PlateEstimate {
   swaps: number;
   /** What all changes take together: cutting, loading and flushing, and what is laid on the prime tower after them. */
   changeSeconds: number;
+  /** All that the plate takes only because it has several filaments, tower and purge pieces included: what a person is told that the changes cost. The grams are in `binGrams` too. */
+  waste: { seconds: number; grams: number };
+  /** Where that comes from: for each object that needs a change, by whole mm above its plate. What the changes on a layer take is shared by the objects by how much each adds to the filaments that the layer needs (`shares`). */
+  causes: ChangeCause[];
+}
+/** `object`: its place among all objects. `ofMm`: how high it is. */
+export interface ChangeCause { object: number; mm: number; ofMm: number; changes: number; seconds: number }
+/**
+ * What each object has to do with the changes on a layer, 1 together. `who`: the filaments of each as bits. A layer needs one change less than it has filaments, so a filament counts for
+ * those that have it in equal parts, and the one that is there anyway is taken off all of them: an object whose one filament the others need too adds nothing, and two that are alike add the same.
+ */
+export function shares(who: readonly number[]): number[] {
+  const at = who.map((u) => bits(u).reduce((n, f) => n + 1 / who.filter((w) => w & (1 << f)).length, 0) - 1 / who.length), sum = at.reduce((n, v) => n + Math.max(0, v), 0);
+  // One filament on the whole layer: the change is to it.
+  return at.map((v) => (sum > 1e-9 ? Math.max(0, v) / sum : 1 / who.length));
 }
 export interface EstimateFilament { hex: string; gramsPerCm3: number; /** The most it can flow, mm³/s. */ flow: number; /** The same with the second nozzle, where that is another: a quarter with 0.2 mm on an X2D. */ secondFlow?: number; /** A layer that takes less is slowed down, s. */ coolSeconds: number; /** Goes onto the prime tower after a change, mm³. */ primeMm3: number }
 export interface EstimateInput {
@@ -419,7 +434,10 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
   const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0';
   return plates.map((plate): PlateEstimate => {
     const here = plate.objects.map((i) => works[i]!), turns = plate.printSequence === 'by object';
-    const each = filaments.map(() => 0);
+    const each = filaments.map(() => 0), causes = new Map<string, ChangeCause>();
+    /** `by`: the objects that share it, as places in `here`, and how much of it each has. */
+    const blame = (by: readonly (readonly [number, number])[], z: number, took: number, n: number): void => { for (const [i, share] of by) { if (!share) continue; const object = plate.objects[i]!, mm = Math.floor(z), key = `${object} ${mm}`, c = causes.get(key) ?? { object, mm, ofMm: here[i]!.part.tops.at(-1) ?? 0, changes: 0, seconds: 0 }; c.changes += n * share; c.seconds += took * share; causes.set(key, c); } };
+    let only = 0, support = 0;
     const kind = two ? 'two' : 'one'; let seconds = E.readySeconds[kind], grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
     const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
     const flush = flushFrom(settings, filaments, two);
@@ -436,8 +454,9 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       return { s: of(w.seconds), a: of(w.starts), b: w.between[k]! };
     };
     /** The filaments of one layer: what is in the nozzle goes first. */
-    const change = (u: number): { n: number; cool: number; primes: [number, number][] } => {
+    const change = (u: number): { n: number; cool: number; primes: [number, number][]; took: number } => {
       const { all, turns: list } = printer.layer(u), cool = Math.max(0, ...all.map((f) => filaments[f - 1]?.coolSeconds ?? 0)), primes: [number, number][] = [];
+      let spent = 0;
       for (const { f, first: start, over, from, mm3, inIt } of list) {
         if (start) continue;
         primes.push([f, (filaments[f - 1]?.primeMm3 ?? 30) * E.primeShare]);
@@ -455,9 +474,11 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         }
         seconds += took;
         changing += took;
+        only += took;
+        spent += took;
       }
       changes += primes.length;
-      return { n: primes.length, cool, primes };
+      return { n: primes.length, cool, primes, took: spent };
     };
     for (const { part, piece } of here) {
       for (let f = 1; f <= count; f++) add(gram(part.byFilament[f]!, f) + gram(piece?.byFilament[f] ?? 0, f), f);
@@ -465,26 +486,29 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
       const held = part.supportMm3 + part.supportMm2, f = bits(part.uses[0] ?? 0)[0] ?? 1;
       add(gram(held, f), f);
       bin += gram(held, f);
+      support += gram(held, f);
       seconds += held / E.support.flow;
     }
     if (turns) {
-      here.forEach(({ part, piece }) => {
+      here.forEach(({ part, piece }, i) => {
         printer.begin();
         for (let k = 0; k < part.tops.length; k++) {
-          const { cool } = change(part.uses[k]!), t = time(part, k), more = time(piece, k);
-          seconds += layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b });
+          const { n, cool, took } = change(part.uses[k]!), t = time(part, k), more = time(piece, k), all = layer(cool, { s: t.s + more.s, a: t.a + more.a, b: t.b + more.b }), beside = piece ? all - layer(cool, t) : 0;
+          seconds += all;
+          only += beside;
+          if (beside || n) blame([[i, 1]], part.tops[k]!, took + beside, n);
         }
       });
     } else {
       // Together: every height once, with all parts that have a layer there.
-      const heights = new Map<number, { u: number } & Took>();
-      for (const { part, piece } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, s: 0, a: 0, b: 0 }; l.u |= part.uses[k]!; for (const w of [part, piece]) { const { s, a, b } = time(w, k); l.s += s; l.a += a; l.b += b; } heights.set(key, l); });
+      const heights = new Map<number, { u: number; who: [object: number, uses: number][] } & Took>();
+      here.forEach(({ part, piece }, i) => part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, who: [], s: 0, a: 0, b: 0 }; l.u |= part.uses[k]!; l.who.push([i, part.uses[k]!]); for (const w of [part, piece]) { const { s, a, b } = time(w, k); l.s += s; l.a += a; l.b += b; } heights.set(key, l); }));
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       let last = -1;
       list.forEach(([, l], k) => { if (bits(l.u).length > 1 || (k && l.u !== list[k - 1]![1].u)) last = k; });
       const several = new Set(list.flatMap(([, l]) => bits(l.u))).size > 1;
       list.forEach(([z, l], k) => {
-        const { n, cool, primes } = change(l.u), h = (z - (list[k - 1]?.[0] ?? 0)) / 1000;
+        const { n, cool, primes, took } = change(l.u), h = (z - (list[k - 1]?.[0] ?? 0)) / 1000;
         let more = 0;
         if (tower && several && k <= Math.max(last, 0)) {
           const primed = primes.reduce((sum, [, mm3]) => sum + mm3, 0), built = Math.max(primed, E.towerMm2[kind] * h);
@@ -494,8 +518,10 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
           for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
         }
         seconds += layer(cool, { ...l, s: l.s + more });
+        only += more;
+        if (n) { const by = shares(l.who.map(([, has]) => has)); blame(l.who.map(([i], j) => [i, by[j]!]), z / 1000, took + more, n); }
       });
     }
-    return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, each, support: here.reduce((n, { part }) => n + part.supportMm3, 0) >= E.leastSupportMm3 };
+    return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, waste: { seconds: only, grams: bin - support }, causes: [...causes.values()], each, support: here.reduce((n, { part }) => n + part.supportMm3, 0) >= E.leastSupportMm3 };
   });
 }

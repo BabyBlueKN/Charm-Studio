@@ -207,7 +207,7 @@ export function textPick(hit: PickHit | null): boolean {
   const s = get();
   cancel('pick');
   if (s.placing) {
-    if (!hit) { toast('Click on a part, at the place for the text.', 'info'); return true; }
+    if (!hit || hit.inner) { toast('Click on a part, at the place for the text.', 'info'); return true; }
     const id = rootOf(docStore.project, hit.id), why = whyNoText(docStore.project, id);
     if (why) toast(why, 'info', 6000); else void placeAt(id, hit);
     return true;

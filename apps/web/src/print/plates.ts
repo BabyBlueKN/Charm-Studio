@@ -3,7 +3,7 @@ import type { Vec3 } from '@charm-studio/core';
 import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartPlaces, PartShape } from '@charm-studio/render';
-import { pieceSpot, type Slopes, type HeadRoom, type Stood, type PieceBlock, type PieceShape, type PostBlock } from '@charm-studio/bambu3mf';
+import { pieceSpot, type PartPlace, type Slopes, type HeadRoom, type Stood, type PieceBlock, type PieceShape, type PostBlock } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { shownPart, type BambuDense } from '../export/shownPart';
 import type { LookPart } from '../printing/lookFor';
@@ -30,6 +30,13 @@ export interface PrintPlate { key: string; /** On another printer than the rest:
 /** What a plate takes. `about`: worked out here, not by the slicer. */
 export interface PlateTakes { seconds: number; grams: number; about: boolean }
 export interface PlatesShown { widthMm: number; depthMm: number; plates: PrintPlate[]; /** Room for the print head between parts that are printed one after another, mm. */ headMm?: number; /** The same with the room under the rod and the lid. */ room?: HeadRoom }
+/** Where a part is on its plate, as `Stay` in packages/bambu3mf is told it. Its shape is already turned. */
+export function spotNow({ mid, by, spin = 0, shape: { positions: p } }: PartPlace & { shape: Pick<PartShape, 'positions'> }): { x: number; y: number; spin: number } {
+  if (mid) return { x: mid[0], y: mid[1], spin };
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let k = 0; k < p.length; k += 3) { const x = p[k]!, y = p[k + 1]!; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return { x: (x0 + x1) / 2 + by[0], y: (y0 + y1) / 2 + by[1], spin };
+}
 /** The parts of a plate for `lookFor`, from its front left corner. */
 export const lookParts = (parts: readonly PlatePart[], { widthMm, depthMm }: Pick<PlatesShown, 'widthMm' | 'depthMm'>): LookPart[] =>
   parts.map(({ id, name, shape, at, hidden, ringMm }) => ({ id, name, positions: shape.positions, indices: shape.indices, by: [at[0] + widthMm / 2, at[1] + depthMm / 2, at[2]], ...(hidden && { hidden }), ...(ringMm && { ringMm }) }));

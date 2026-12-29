@@ -14,6 +14,7 @@ const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
 const { leaveOut } = await import('../printing/printedAlready');
 const { useFigureSet } = await import('../print/figureSet');
+const { setAway } = await import('../printing/colorAway');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
   const first = { '#111111': { productId: 'a', colour: 'Red' } };
@@ -129,6 +130,24 @@ it('takes a roll of another material for the contact of the support, and none th
   chooseSecondNozzle('N6', false);
   expect(only()).toBe(true);
   setInks({ contact: null, painted: null });
+});
+it('gives the parts of one color plates of their own only while all is printed together and painted, and only for this model', () => {
+  const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, spools = [0, 1].map((i) => ({ productId: pla.id, colour: pla.colours[i]!.name }));
+  const plan: InkPlan[] = spools.map((s, i) => ({ hex: ['#ffffff', '#ff0000'][i]!, own: null, has: false, buy: [{ distance: 0, spool: { ...s, vendor: '', product: '', type: 'PLA', finish: 'Basic', code: '', hex: '#ffffff' } }] }));
+  const away = (other: Parameters<typeof splitJob>[2] = {}) => splitJob(bambuCatalog, plan, { order: 'layers', ...other })!.away;
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: [], painted: true });
+  expect(away()).toBeUndefined();
+  setAway('model m', spools[1]!);
+  expect([away(), away({ order: 'plates' }), away({ order: 'normal' }), away({ painted: false })]).toEqual([2, undefined, undefined, undefined]);
+  // Printed in another filament since: nothing is set apart for one that is gone.
+  setAway('model m', { productId: pla.id, colour: 'No such color' });
+  expect(away()).toBeFalsy();
+  setAway('model m', null);
+  setAway('model other', spools[1]!);
+  expect(away()).toBeUndefined();
+  setAway('model other', null);
+  setInks({ painted: null });
 });
 it('is not stopped by colours that were left out and are not on the model any more', () => {
   const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }];

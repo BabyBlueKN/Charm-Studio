@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { colourByCode, filamentById, printerById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
 import { tinyFileDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
-import type { Clash } from '@charm-studio/bambu3mf';
 import { sheetCostInWorker, sheetLookInWorker } from '../export/client';
 import type { ArrangeBy, FileOf, SheetStay } from '../export/sheetRuns';
 import type { PrintCost } from '../export/shownPart';
@@ -12,7 +11,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type InkPlan } from '../printing/spools';
 import { plateOf, useSplitPrinter, useSplitWay, splitWayFor } from '../split/plates';
 import { useCosts } from './costs';
-import type { PlatesShown } from './plates';
+import { spotNow, type PlatesShown } from './plates';
 import { hexesOf, itemKey, itemsOf, runNames, useSheet, waysFor, type Sheet } from './sheet';
 import { platesOf } from './useSplitPlates';
 
@@ -21,15 +20,9 @@ export function placesNow({ runs }: Pick<SheetLook, 'runs'>, items: readonly She
   return Object.fromEntries(runs.flatMap(({ look, file, items: of }) => (!look.ok ? [] : look.parts.flatMap((p, i) => {
     const item = items[of[i]!];
     if (!item || p.filaments.length > 1) return [];
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (let k = 0; k < p.shape.positions.length; k += 3) { const x = p.shape.positions[k]!, y = p.shape.positions[k + 1]!; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    return [[itemKey(item), { plate: p.plate, at: { x: (x0 + x1) / 2 + p.by[0], y: (y0 + y1) / 2 + p.by[1], spin: p.spin ?? 0 }, ...(file && { file }) }]];
+    return [[itemKey(item), { plate: p.plate, at: spotNow(p), ...(file && { file }) }]];
   }))));
 }
-/** What is wrong, in words. `nameOf`: of a part by its place among those on the plates. */
-export const clashWords = ({ parts: [a, b], why }: Clash, nameOf: (i: number) => string): string =>
-  why === 'room' ? `${nameOf(a)} has no room on that plate. It got another one.` : why === 'load' ? 'A plate has more filaments than can be loaded at once. Move a part to another plate.' : why === 'tall' ? `${nameOf(a)} and ${nameOf(b)} are both tall: the printer would hit one while it prints the other. Move one to another plate.` : `${nameOf(a)} and ${nameOf(b)} are too close to each other. Move one of them.`;
-
 interface Known { of: readonly unknown[]; items: readonly SheetItem[]; hexes: readonly string[]; seen: SheetLook }
 /** One file, as it is named on the page. */
 export interface SheetSide { name: string; printerId: string; cost: PrintCost; file: FileOf; /** Its first plate among all of them, and how many it has. */ first: number; count: number }
