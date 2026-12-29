@@ -24,7 +24,7 @@ export function GearFields({ n, p, locked }: { n: MechanicalNode; p: GearPart; l
     setWrong(changePart(n, next, key));
   };
   const wheel = p.form === 'wheel', shaft = shaftOf(p), fits = (f: GearForm): boolean => wheel || f === 'wheel', form = fits(second) ? second : 'wheel';
-  const teeth = many ?? (form === 'ring' ? Math.max(48, 2 * p.teeth + 8) : form === 'rack' ? 12 : p.form === 'ring' ? Math.min(20, p.teeth - G.ringMore) : 2 * p.teeth), other = gearFor(p, form, teeth), bad = validateGear(other), pair = bad ?? gearPair(p, other);
+  const teeth = many ?? (form === 'ring' ? Math.max(36, 2 * p.teeth) : form === 'rack' ? 12 : p.form === 'ring' ? Math.min(20, p.teeth - G.ringMore) : 2 * p.teeth), other = gearFor(p, form, teeth), bad = validateGear(other), pair = bad ?? gearPair(p, other);
   const add = (): void => { if (runs) setWrong(addBeside(n, other)); else void addPart(other); };
   const mirrored = p.slant !== 'straight' && n.transform.mirror.filter(Boolean).length % 2 === 1;
   return (

@@ -63,7 +63,7 @@ export function hubFor(p: GearPart, on: boolean): Pick<GearPart, 'hubMm' | 'hubH
 }
 
 export function gearOf(form: GearForm = 'wheel', keep: Partial<Omit<GearPart, 'type' | 'form'>> = {}): GearPart {
-  const teeth = keep.teeth ?? (form === 'ring' ? 48 : form === 'rack' ? 12 : G.teeth);
+  const teeth = keep.teeth ?? (form === 'ring' ? 40 : form === 'rack' ? 12 : G.teeth);
   return {
     type: 'gear', form, moduleMm: G.module, teeth, angleDeg: G.rack.angleDeg, shift: form === 'wheel' ? shiftFor(teeth) : 0, wideMm: G.wideMm, slant: 'straight', slantDeg: G.slantDeg.slanted, lean: 1, roomMm: G.print.roomMm,
     ...(form === 'wheel' ? holeFor('round', G.shaft satisfies Shaft) : { hole: 'none', holeMm: round(G.shaft + G.print.holeRoomMm), flatMm: 0, keyMm: 0, keyDeepMm: 0 }), hubMm: 0, hubHighMm: 0, screwMm: 0, rimMm: G.rimMm, ...keep,
