@@ -106,4 +106,13 @@ describe('a part that moved while it printed', () => {
     expect(movedBefore([still('shifted', 9, 72), still('firm', 9, 72)], like)).toBeNull();
     expect(movedBefore([still('shifted', 9, 72), still('firm', 9, 20), still('firm', 1, 72)], like)).toMatchObject({ prints: 1 });
   });
+  it('several parts of one print: each that moved is known by itself, and one that stood still beside them is let be', () => {
+    // Made up after a real plate: a long part on its tip, a small one on two tips, and two that stood on little too and came out.
+    const plate = [['shifted', 100, 100], ['off-support', 23, 23], ['firm', 66, 66], ['firm', 36, 36]].map(([kept, lever, tall], i) => ({ ...still(String(kept), Number(lever), Number(tall), { case: 'plate' }), of: `plate-${i}` })), at = (tall: number) => movedBefore(plate, { ...like, lever: tall, heightMm: tall });
+    expect([at(100), at(23), at(66), at(36)]).toEqual([{ prints: 1, how: 'shifted' }, { prints: 1, how: 'off-support' }, null, null]);
+    // Whatever the order they were kept in.
+    expect(movedBefore([...plate].reverse(), { ...like, lever: 100, heightMm: 100 })).toEqual({ prints: 1, how: 'shifted' });
+    const loose = [5, 3].map((lever, i) => said(HELD, 'came-loose', { case: 'two', lever, brim: 'no' }, { of: `two-${i}` }));
+    for (const all of [loose, [...loose].reverse()]) expect(cameOff(all, { printer: 'one', material: 'pla', lever: 3, holder: 'nothing' })).toMatchObject({ prints: 1 });
+  });
 });

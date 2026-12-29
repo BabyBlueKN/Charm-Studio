@@ -219,11 +219,24 @@ export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'> & Partia
   // Of several kinds of connector nobody said which one it was.
   return [held, ...about.map((p, i) => { const its = p ? alike(p.joints ?? []) : joints; return one(FIT, 'fits', a, joint(p, its.length === 1 ? its[0] : undefined), i); })];
 }
-/** Keeps the answer. `which`: the parts it is about. The key its photo goes under, or null when it could not be stored. */
-export function answerPrint(a: Answer, which: readonly number[] = []): string | null {
+/** One thing that went wrong, and the parts it is about. */
+export interface Said { a: Answer; which: readonly number[] }
+/** So many of the parts that came out well are kept, those that are the tallest for what they stand on. */
+const MOST_FIRM = 4;
+/** Everything that was said of one print. `rest`: all other parts came out well, which is kept for how they stood on their support. */
+export function entriesOfAll(ask: Parameters<typeof entriesOf>[0], said: readonly Said[], rest = false): New[] {
+  const named = new Set(said.flatMap((s) => s.which)), moved = said.some(({ a }) => a === 'came-loose' || a === 'off-support' || a === 'shifted'), nth = new Map<string, number>();
+  const others = rest && named.size ? (ask.facts?.parts ?? []).flatMap((p, i) => (!named.has(i) && p.support && p.support !== 'none' && good(p.lever) ? [{ i, lever: p.lever }] : [])).sort((x, y) => y.lever - x.lever).slice(0, MOST_FIRM) : [];
+  const all = [...said.flatMap(({ a, which }) => entriesOf(ask, a, which)), ...entriesOf(ask, 'shifted', others.map((o) => o.i)).slice(0, others.length).map((e): New => ({ ...e, kept: 'firm' }))];
+  // What moved says nothing of the plate, and that all of it held is one entry only.
+  let held = false;
+  return all.filter((e) => { if (e.about !== HELD || e.kept !== 'held') return true; const first = !held && !moved; held = true; return first; }).map((e) => { const n = nth.get(e.about) ?? 0; nth.set(e.about, n + 1); return { ...e, of: answerCode(ask.of, n) }; });
+}
+/** Keeps the answer. `which`: the parts it is about; `more`: what was said of the same print before, and whether the rest came out well. The key its photo goes under, or null when it could not be stored. */
+export function answerPrint(a: Answer, which: readonly number[] = [], more: { before?: readonly Said[]; rest?: boolean } = {}): string | null {
   const { ask } = usePrintAsk.getState();
   if (!ask) return null;
-  const done = keepIn(answered, ask.of, entriesOf(ask, a, which));
+  const done = keepIn(answered, ask.of, entriesOfAll(ask, [...(more.before ?? []), { a, which }], more.rest));
   return done && photoKey(done.made.at(-1)!);
 }
 

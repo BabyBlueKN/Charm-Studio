@@ -116,6 +116,28 @@ describe('a part that moved higher up', () => {
     expect(decisionsKept().map((d) => entryWords(d, String)).sort()).toEqual(['While printing: came loose from its support', 'While printing: shifted near the top']);
     expect(usedLines(decisionsKept())).toMatchObject([{ title: 'Standing still while it prints', text: 'Came loose from its support 1, shifted near the top 1, stood still 0. Print says so for a part like it.' }]);
   });
+  it('takes both of one print, and that the rest came out well; another answer and Undo take all of it', () => {
+    print('plate', 1, [tall('Secret Tail', 100, 100), tall('Secret Curl', 23, 23), tall('Secret Cap', 66, 66), tall('Secret Bun', 36, 36), { ...tall('Secret Tile', 0.2, 4), support: 'none' as never }]);
+    const first = { a: 'shifted' as const, which: [0] };
+    answerPrint('off-support', [1], { before: [first], rest: true });
+    const all = decisionsKept(), of = ask().of;
+    expect(all.map((d) => `${String(d.kept)} ${String(d.situation.lever)}`).sort()).toEqual(['firm 36', 'firm 66', 'off-support 23', 'shifted 100']);
+    expect([new Set(all.map((d) => d.of)).size, new Set(all.map((d) => d.situation.case)).size]).toEqual([4, 1]);
+    const at = (lever: number) => movedInPrint({ ...here, lever, heightMm: lever })?.how;
+    expect([100, 23, 66, 36].map(at)).toEqual(['shifted', 'off-support', undefined, undefined]);
+    // The rest was not all well after all.
+    answerPrint('off-support', [1], { before: [first] });
+    expect(decisionsKept().map((d) => d.kept).sort()).toEqual(['off-support', 'shifted']);
+    takeBack(of);
+    expect(decisionsKept()).toEqual([]);
+  });
+  it('with something that moved nothing is said of how all of it held on the plate', () => {
+    print('mixed', 1, [tall('Secret Tail', 14, 80), tall('Secret Curl', 7, 45)]);
+    answerPrint('support-hard', [1], { before: [{ a: 'shifted', which: [0] }] });
+    expect(words().sort()).toEqual(['stood-still shifted', 'support-removal hard']);
+    answerPrint('support-hard', [1], { before: [{ a: { rough: 'on-top' }, which: [0] }] });
+    expect(words().filter((w) => w.startsWith('held-on-plate'))).toHaveLength(1);
+  });
 });
 
 describe('what it really took', () => {

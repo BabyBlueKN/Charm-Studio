@@ -2999,7 +2999,7 @@ export function setLay(on: boolean): void {
 /** Leaves one part as it stands, or turns it after all. */
 export function setStay(key: string, stays: boolean): void {
   const { lay } = get(), stay = [...lay.stay.filter((k) => k !== key), ...(stays ? [key] : [])];
-  if (lay.goal || lay.hand) return holdStep({ stay, hand: { ...lay.hand, [key]: 'own' }, ...(lay.down?.[key] && { down: withoutDown(lay, key) }) });
+  if (lay.goal || lay.hand) return holdStep({ stay, hand: { ...lay.hand, [key]: 'own' }, ...(lay.down?.[key] && { down: withoutDown(lay, [key]) }) });
   set({ lay: { ...lay, stay } });
   keep();
 }
@@ -3305,12 +3305,14 @@ export function setGoal(goal: Goal): void {
   holdStep({ goal, props: lay.props ?? 'steady', ...(!lay.on && { on: true }), ...(hand && { hand }) });
 }
 /** Lays one part otherwise than all, by hand; null gives it back. */
-export function setPartWay(key: string, way: ByHandWay | null): void {
-  const { lay } = get(), { [key]: was, ...others } = lay.hand ?? {};
-  if ((was ?? null) === way && !lay.down?.[key]) return;
-  holdStep({ hand: way ? { ...others, [key]: way } : others, ...(lay.down?.[key] && { down: withoutDown(lay, key) }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
+export const setPartWay = (key: string, way: ByHandWay | null): void => setPartsWay([key], way);
+/** The same for several parts: one step to undo. */
+export function setPartsWay(all: readonly string[], way: ByHandWay | null): void {
+  const { lay } = get(), keys = all.filter((k) => (lay.hand?.[k] ?? null) !== way || lay.down?.[k]), others = Object.fromEntries(Object.entries(lay.hand ?? {}).filter(([k]) => !keys.includes(k)));
+  if (!keys.length) return;
+  holdStep({ hand: way ? { ...others, ...Object.fromEntries(keys.map((k) => [k, way] as const)) } : others, ...(keys.some((k) => lay.down?.[k]) && { down: withoutDown(lay, keys) }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
 }
-const withoutDown = ({ down = {} }: LayChoice, key: string): LayChoice['down'] => { const { [key]: _, ...rest } = down; return Object.keys(rest).length ? rest : undefined; };
+const withoutDown = ({ down = {} }: LayChoice, keys: readonly string[]): LayChoice['down'] => { const rest = Object.entries(down).filter(([k]) => !keys.includes(k)); return rest.length ? Object.fromEntries(rest) : undefined; };
 /** Lays parts with these sides down, by hand, whatever they would lie like: one step to undo. */
 export function setPartsDown(down: Readonly<Record<string, Vec3>>): void {
   const { lay } = get(), others = Object.entries(lay.tilt ?? {}).filter(([k]) => !down[k]);

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Camera, Clock, X } from 'lucide-react';
 import { HelpMark, helpLines } from '../ui/HelpMark';
-import { answerPrint, canSayTook, noteTook, partsFor, stopAsking, usePrintAsk, type Answer, type Ask, type Rough } from '../state/learnedUse';
+import { answerPrint, canSayTook, noteTook, partsFor, stopAsking, usePrintAsk, type Answer, type Ask, type Rough, type Said } from '../state/learnedUse';
 import { evaluateExpression } from '../ui/expr';
 import { aboutGrams, aboutTime } from '../print/costs';
 import { keepPhoto } from '../state/printPhotos';
@@ -23,16 +23,20 @@ export function HowItCameOut() {
   const ask = usePrintAsk((s) => s.ask);
   return ask && <Question key={ask.of} ask={ask} />;
 }
-const HEAD = { how: 'How did it come out?', where: 'Where is it rough?', moved: 'What happened?', thanks: 'Thank you, that is kept.', failed: 'This browser could not store that.' } as const;
+const HEAD = { how: 'How did it come out?', more: 'What else happened?', where: 'Where is it rough?', moved: 'What happened?', thanks: 'Thank you, that is kept.', failed: 'This browser could not store that.' } as const;
 /** Only spans: it is also shown inside a paragraph. */
 function Question({ ask }: { ask: Ask }) {
-  const [step, setStep] = useState<keyof typeof HEAD>('how'), [photo, setPhoto] = useState<'none' | 'kept' | 'failed'>('none'), [said, setSaid] = useState<Answer | null>(null), [which, setWhich] = useState<readonly number[]>([]), [took, setTook] = useState<'no' | 'asked' | 'kept'>('no');
+  const [step, setStep] = useState<keyof typeof HEAD>('how'), [photo, setPhoto] = useState<'none' | 'kept' | 'failed'>('none'), [said, setSaid] = useState<Answer | null>(null), [which, setWhich] = useState<readonly number[]>([]), [took, setTook] = useState<'no' | 'asked' | 'kept'>('no'), [before, setBefore] = useState<readonly Said[]>([]), [rest, setRest] = useState(false);
   const of = useRef<string | null>(null), file = useRef<HTMLInputElement>(null), box = useRef<HTMLSpanElement>(null), parts = said ? partsFor(ask, said) : [];
   // The button that was pressed is gone, so the keyboard goes on with what came in its place.
   useEffect(() => { if (step !== 'how') box.current?.querySelector<HTMLElement>('.print-ask-ways button')?.focus(); }, [step]);
-  const say = (a: Answer): void => { of.current = answerPrint(a); setSaid(a); setStep(of.current ? 'thanks' : 'failed'); };
+  const say = (a: Answer): void => { of.current = answerPrint(a, [], { before }); setSaid(a); setStep(of.current ? 'thanks' : 'failed'); };
   // The answer is kept already; with its parts it takes the place of the one before.
-  const choose = (i: number): void => { const next = which.includes(i) ? which.filter((k) => k !== i) : [...which, i], key = said && answerPrint(said, next); if (key) { of.current = key; setWhich(next); } else setStep('failed'); };
+  const keep = (next: readonly number[], well: boolean): void => { const key = said && answerPrint(said, next, { before, rest: well }); if (key) { of.current = key; setWhich(next); setRest(well); } else setStep('failed'); };
+  const choose = (i: number): void => { const next = which.includes(i) ? which.filter((k) => k !== i) : [...which, i]; keep(next, rest && next.length > 0); };
+  // Another part of the same print can have done something else.
+  const another = (): void => { setBefore([...before, { a: said!, which }]); setSaid(null); setWhich([]); setRest(false); setStep('more'); };
+  const left = (ask.facts.parts?.length ?? 0) > new Set([...before.flatMap((b) => b.which), ...which]).size;
   return (
     <span className="print-ask" role="group" aria-label={`How did it come out? ${ask.name}`} data-testid="print-ask" ref={box}>
       <span className="print-ask-head">
@@ -40,7 +44,7 @@ function Question({ ask }: { ask: Ask }) {
         <HelpMark name="What is this for?">{helpLines('It teaches the app, so that later it can warn better before a print, and offer a better gap for connectors.', 'It stays on your own devices, a photo only on this one. You can remove it in Settings, What I learned.')}</HelpMark>
         <button type="button" className="icon-btn" title="Close" aria-label="Close the question" onClick={stopAsking} data-testid="print-ask-close"><X aria-hidden /></button>
       </span>
-      {step === 'how' && <span className="print-ask-ways">{ANSWERS.map((a) => <button key={a.id} type="button" className="btn" data-testid={`print-ask-${a.id}`} onClick={() => (a.answer === 'rough' ? setStep('where') : a.answer === 'moved' ? setStep('moved') : say(a.answer))}>{a.label}</button>)}</span>}
+      {(step === 'how' || step === 'more') && <span className="print-ask-ways">{ANSWERS.filter((a) => step === 'how' || a.id !== 'well').map((a) => <button key={a.id} type="button" className="btn" data-testid={`print-ask-${a.id}`} onClick={() => (a.answer === 'rough' ? setStep('where') : a.answer === 'moved' ? setStep('moved') : say(a.answer))}>{a.label}</button>)}</span>}
       {step === 'where' && <span className="print-ask-ways">{WHERE.map((w) => <button key={w.id} type="button" className="btn" data-testid={`print-ask-${w.id}`} onClick={() => say({ rough: w.id })}>{w.label}</button>)}</span>}
       {step === 'moved' && <span className="print-ask-ways">{MOVED.map((m) => <button key={m.id} type="button" className="btn" data-testid={`print-ask-${m.id}`} onClick={() => say(m.answer)}>{m.label}</button>)}</span>}
       {step === 'thanks' && (photo !== 'kept' || (canSayTook(ask) && took === 'no')) && (
@@ -55,6 +59,15 @@ function Question({ ask }: { ask: Ask }) {
         <span className="print-ask-more" role="group" aria-label="Which part was it?" data-testid="print-ask-parts">
           <span>Which part was it?</span>
           <span className="print-ask-ways">{parts.map((i) => <button key={i} type="button" className={`btn${which.includes(i) ? ' on' : ''}`} aria-pressed={which.includes(i)} onClick={() => choose(i)}>{ask.facts.parts![i]!.name}</button>)}</span>
+        </span>
+      )}
+      {step === 'thanks' && photo !== 'kept' && which.length > 0 && left && (
+        <span className="print-ask-more" role="group" aria-label="And the rest?" data-testid="print-ask-rest">
+          <span>And the rest?</span>
+          <span className="print-ask-ways">
+            <button type="button" className={`btn${rest ? ' on' : ''}`} aria-pressed={rest} onClick={() => keep(which, !rest)} data-testid="print-ask-rest-well">Came out well</button>
+            <button type="button" className="btn" onClick={another} data-testid="print-ask-another">Something else happened</button>
+          </span>
         </span>
       )}
       {step === 'thanks' && took === 'asked' && <Took ask={ask} onKept={() => setTook('kept')} />}

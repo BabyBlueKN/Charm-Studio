@@ -47,6 +47,16 @@ for (const theme of ['light', 'dark'] as const) for (const phone of [false, true
     await shot(page, `${at}-2`, box);
     await id(page, 'print-ask-shifted').click();
     await page.getByRole('button', { name: 'Long tail' }).click();
+    // Another part of the same print did something else, and the rest came out.
+    await fits(page, 'the rest', own);
+    await shot(page, `${at}-rest`, box);
+    await id(page, 'print-ask-another').click();
+    await expect(id(page, 'print-ask-well')).toHaveCount(0);
+    await id(page, 'print-ask-moved').click();
+    await id(page, 'print-ask-off-support').click();
+    await page.getByRole('button', { name: 'Curl with two tips' }).click();
+    await id(page, 'print-ask-rest-well').click();
+    await expect(id(page, 'print-ask-rest-well')).toHaveAttribute('aria-pressed', 'true');
     await id(page, 'print-ask-took').click();
     await id(page, 'print-took-hours').fill('90');
     await id(page, 'print-took-keep').click();
@@ -54,14 +64,16 @@ for (const theme of ['light', 'dark'] as const) for (const phone of [false, true
     await fits(page, 'thanks', own);
     await shot(page, `${at}-3`, box);
     const kept = await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:learning')!) as { decisions: { about: string; kept: string; situation: object }[] }).decisions);
-    expect(kept).toMatchObject([{ about: 'stood-still', kept: 'shifted', situation: { lever: 14, heightMm: 70, support: 'studio' } }]);
+    expect(kept.every((d) => d.about === 'stood-still')).toBe(true);
+    expect(kept.find((d) => d.kept === 'shifted')).toMatchObject({ situation: { lever: 14, heightMm: 70, support: 'studio' } });
+    expect(kept.map((d) => d.kept).sort()).toEqual(['firm', 'firm', 'firm', 'off-support', 'shifted']);
     expect(JSON.stringify(kept)).not.toContain('tail');
   });
 });
 
 /** A post of 8 x 8 x 70 mm. */
 const POST = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 8 : 0} ${i & 4 ? 70 : 0} ${i & 2 ? 0 : 8} 0.2 0.3 0.8`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
-for (const theme of ['light', 'dark'] as const) test(`a part like one that moved is to lie lower, not to get another brim, ${theme}`, async ({ page }) => {
+for (const theme of ['light', 'dark'] as const) test(`a part like one that moved is to lie lower, in one step, and is still warned of at the plate, ${theme}`, async ({ page }) => {
   await page.goto('/');
   const e = await estimate(page), took = (n: number) => said(n, 'print-minutes', 125, { colours: 'one', estimate: e.estimate }, 100);
   // Neither the filament nor the shape is that of a real print.
@@ -83,10 +95,11 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   const flat = id(page, 'print-flat');
   await expect(flat).toBeVisible({ timeout: 60_000 });
   if (await flat.isChecked()) await flat.uncheck();
-  const moved = id(page, 'moved-before'), own = /moved|by-prints|hard-support|came-off/;
+  const moved = id(page, 'moved-before'), own = /moved|by-prints|hard-support|came-off|hold-/;
   await expect(moved).toContainText('a part like this shifted near the top once before.', { timeout: 90_000 });
-  // The line that offers brims does not speak of the same parts.
-  await expect(id(page, 'hold-warning')).toHaveCount(0);
+  // Whether they hold on the plate is another question: that warning stays, with its button.
+  await expect(id(page, 'hold-warning')).toContainText('may come off the plate');
+  await expect(id(page, 'hold-fix')).toBeVisible();
   await expect(id(page, 'by-prints')).toContainText('Your A1 took', { timeout: 90_000 });
   await expect(id(page, 'hard-support-before')).toBeVisible();
   await expect(id(page, 'moved-lower')).toBeVisible({ timeout: 60_000 });
@@ -101,8 +114,12 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   await expect(id(page, 'by-prints')).toContainText('Counted in');
   await id(page, 'by-prints-set').click();
   await expect(id(page, 'by-prints')).toHaveText(before);
+  await expect(id(page, 'moved-lower')).toHaveText('Lay them lower');
   await id(page, 'moved-lower').click();
   await expect(moved).toHaveCount(0, { timeout: 60_000 });
+  // Both parts in one step: one Undo, and both stand again.
+  await page.keyboard.press('Control+z');
+  await expect(moved).toContainText('Part 1 and Part 2', { timeout: 60_000 });
 });
 
 for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask for stands beside the connector, ${theme}`, async ({ page }) => {

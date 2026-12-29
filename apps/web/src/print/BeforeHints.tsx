@@ -1,10 +1,10 @@
-/** Parts like one that came off the plate before, and support that was hard to take off, with what helped then (W-72g). Only said: the warnings and the file stay as they are. */
+/** Parts like one that came off the plate before, and support that was hard to take off, with what helped then (W-72g). Only said: the file stays as it is, and so does the warning about the plate, also for a part that moved higher up. */
 import { useLearning } from '../state/learning';
 import { cameOffBefore, hardSupportBefore, movedInPrint, type SupportKind } from '../state/learnedUse';
 import { HOLDERS, holderOf } from '@charm-studio/learning';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
-import { listed, type HeldPart } from './HoldCheck';
+import { HoldCheck, listed, type HeldPart, type Stricter } from './HoldCheck';
 
 interface Here { printer?: string; material?: string }
 const HELD_BY = { brim: 'a brim', foot: 'a joined foot' } as const;
@@ -12,7 +12,7 @@ const KINDS: Readonly<Record<string, string>> = { studio: 'Bambu Studio’s', co
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 export interface MovedHint { names: string[]; keys: string[]; prints: number; how: 'off-support' | 'shifted' | 'both' }
-/** The parts like one that moved while it printed. A brim does not help these, so they are not asked to have one. */
+/** The parts like one that moved while it printed. */
 export function movedHint(parts: readonly HeldPart[], here: Here, supportOf: (key: string) => SupportKind): MovedHint | null {
   const all = parts.flatMap((p) => { const said = movedInPrint({ ...here, lever: p.hold.lever, heightMm: p.hold.heightMm, support: supportOf(p.key) }); return said ? [{ p, said }] : []; });
   if (!all.length) return null;
@@ -26,7 +26,7 @@ export function MovedBeforeWarning({ hint, lower, disabled, onLower }: { hint: M
     <Problem severity="warning" testId="moved-before" message={`${listed(hint.names)}: a part like this ${did} ${times(hint.prints)} before.${lower.length ? '' : ` Lay ${hint.names.length > 1 ? 'them' : 'it'} lower.`}`}>
       {lower.length > 0 && <button type="button" className="btn" disabled={disabled} data-testid="moved-lower" onClick={() => onLower(lower)}>Lay {lower.length > 1 ? 'them' : 'it'} lower</button>}{' '}
       <HelpMark name="Why lower?">{helpLines(
-        'It is tall for the little it stands on, as the one that moved. A brim holds only at the plate, so it does not stop the upper end from moving.',
+        'It is tall for the little it stands on, as the one that moved. A brim or a foot holds it at the plate, but does not stop the upper end from moving.',
         lower.length > 0 ? 'The button lays it as with Simple, which is lower. You can undo it.' : 'Turn it under “For one part only”, How it lies, or cut it into two lower parts.',
         'From what you said after your prints on this printer. A careful guess, not proven by a print.',
       )}</HelpMark>
@@ -62,4 +62,13 @@ export function HardSupportBefore({ here, support }: { here: Here; support: Excl
   if (!said) return null;
   const better = said.better && KINDS[said.better];
   return <p className="print-fact" data-testid="hard-support-before">Hard to take off in {said.hard === said.of ? said.of : `${said.hard} of ${said.of}`} {said.of === 1 ? 'print' : 'prints'}.{better && ` ${better} came off well.`}</p>;
+}
+
+/** All that is said of how the parts stand, by the button that saves. One like a part that moved higher up is still warned of when it may come off the plate; only the hint about earlier prints that came off, which offers a brim or foot too, leaves it out. */
+export function HoldSays({ parts, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { parts: readonly HeldPart[]; moved: MovedHint | null; stricter: Stricter | null; here: Here; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
+  return <>
+    {moved && <MovedBeforeWarning hint={moved} lower={lower} disabled={disabled} onLower={onLower} />}
+    <CameOffBefore parts={parts.filter((p) => !moved?.keys.includes(p.key))} here={here} disabled={disabled} onHelp={onHelp} />
+    <HoldCheck parts={parts} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />
+  </>;
 }
