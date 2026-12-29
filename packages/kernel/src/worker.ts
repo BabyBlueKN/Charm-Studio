@@ -79,12 +79,12 @@ const api = {
     return Comlink.transfer(bytes, [bytes.buffer]);
   },
   /** Display-only cookie outlines for a stamp (2D; never part of an export). */
-  cookiePreview(stamp: StampNode, settings: number | CutterSettings): CookiePreviewRegions {
-    return cookiePreviewRegions(stamp, settings);
+  cookiePreview(stamp: StampNode, settings: CutterSettings, withCutter?: boolean): CookiePreviewRegions {
+    return cookiePreviewRegions(stamp, settings, withCutter);
   },
   /** The shape the cookie should follow so that the dough holds together (2D). */
-  widenCookie(stamp: StampNode, clearanceMm: number): Region[] {
-    return widenedCookieShape(stamp, clearanceMm);
+  widenCookie(stamp: StampNode, settings: CutterSettings): Region[] {
+    return widenedCookieShape(stamp, settings);
   },
   /** A STEP file as parts for the document (in a worker of its own, see stepReader.ts). */
   readStep(bytes: ArrayBuffer, fileName: string) {
