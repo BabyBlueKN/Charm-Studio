@@ -11,7 +11,7 @@ import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab }
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { bringModel, goToTab, showOpenModel } from './AppTabs';
-import { CookieView, EditView } from './EditorBar';
+import { CookieView, EditView, PrintView } from './EditorBar';
 import { showMenu } from './ContextMenu';
 import { PrintHalves } from './PrintPlace';
 import { modelToPrint } from './TileRail';
@@ -116,6 +116,7 @@ export function DocTabs() {
       <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { if (!inEditor(space) || printing) goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
       {place === 'editor' && <EditView />}
       {joined && place === 'cookie' && !welcome && !drawing && <CookieView />}
+      {printing && (joined || inEditor(space)) && <PrintView />}
       <PrintHalves />
     </nav>
   );
