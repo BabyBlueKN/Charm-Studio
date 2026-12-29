@@ -75,7 +75,10 @@ async function saved(page: Page): Promise<Record<string, number>> {
   }));
 }
 
-test('a ball joint is made, sized, tightened, saved with its loose piece, taken back, and there again when opened again', async ({ page }) => {
+/** The names stay the same; the loose piece is the smallest. */
+const volumes = (o: Record<string, number>) => Object.values(o).sort((a, b) => a - b);
+
+test('a ball joint is made, tips once its seam may open, gets another size, and is saved with its loose piece', async ({ page }) => {
   await cutPost(page, 16);
   const line = id(page, 'peg-joint'), found = id(page, 'ball-found');
   // Not among the simple choices.
@@ -104,11 +107,24 @@ test('a ball joint is made, sized, tightened, saved with its loose piece, taken 
   expect(names).toEqual(Object.keys(large));
   expect(names).toHaveLength(3);
   // The loose piece is far smaller, and the two parts together keep more: which of them gives the room to tip depends on the size.
-  const volumes = (o: Record<string, number>) => Object.values(o).sort((a, b) => a - b);
   expect(volumes(small)[0]!).toBeLessThan(0.7 * volumes(large)[0]!);
   const both = (o: Record<string, number>) => volumes(o)[1]! + volumes(o)[2]!;
   expect(both(small)).toBeGreaterThan(both(large) + 500);
+});
 
+test('a ball joint gets a tighter piece, has a test plate, is there again when opened again, and is taken back', async ({ page }) => {
+  await cutPost(page, 16);
+  const line = id(page, 'peg-joint');
+  await id(page, 'joint-more').click();
+  await id(page, 'joint-ball').click();
+  await ready(page);
+  await id(page, 'ball-tips').check();
+  await ready(page);
+  await id(page, 'ball-size').fill('6');
+  await id(page, 'ball-size').press('Enter');
+  await ready(page);
+  await expect(line).toContainText('Ball joint, 6 mm. Not proven yet');
+  const small = await saved(page);
   await expect(id(page, 'ball-tight-2')).toHaveAttribute('aria-pressed', 'true');
   await id(page, 'ball-tight-3').click();
   await ready(page);
