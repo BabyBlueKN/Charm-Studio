@@ -47,6 +47,8 @@
 
 ## Failed or rejected approaches
 
+- **Rounding the scale of a picture so that its lines can always be kept for the next size** (29 December 2026): moved lines of the jumpsuit by up to 0.09 mm, because the drawing can go either way at some places. `sizeRaster` keeps them for the exact scale only.
+
 - Mesh-only modeling (cannot meet exact/STEP requirements). Manifold (not needed).
 - Sewing faces for large faceted solids (too slow) → shared-edge shell.
 - Simplifying the whole thickened outline each step (broke a drafted teddy solid).

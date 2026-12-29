@@ -106,11 +106,12 @@ export function toOptions(s: ArtworkSettings): ContourOptions {
 }
 
 /** The steps of an import, in their order. */
-export type ImportStep = 'read' | 'trace' | WidenStep | 'size' | 'fit';
+export type ImportStep = 'read' | 'trace' | 'lines' | WidenStep | 'size' | 'fit';
 /** The same in a few plain words: they stand beside a button, on one line. */
 export const STEP_WORDS: Record<ImportStep, string> = {
   read: 'Reading your picture',
   trace: 'Finding the outline',
+  lines: 'Drawing the lines',
   widen: 'Making thin lines wider',
   gaps: 'Keeping lines apart',
   edges: 'Smoothing the edges',
@@ -130,6 +131,8 @@ export interface ProcessArtwork {
   basis?: 'stamp' | 'bore';
   /** False once a newer request took over; the work then stops and null is returned. */
   live: () => boolean;
+  /** The outer edge of a picture (not of an SVG), as soon as it is known. */
+  onOutline?: (outline: Region[]) => void;
   /** The plain trace, within about a second, before thickening and sizing. */
   onQuick?: (r: ProcessResult) => void;
   /** What is being done now, for whoever waits. */
@@ -152,7 +155,7 @@ export function rescaled(r: ProcessResult, k: number): ProcessResult {
   };
 }
 
-export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onQuick, onStep, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
+export async function processArtwork({ client, signal, settings: s, edits = [], stampSettings, cutterSettings, basis = s.basis, live, onOutline, onQuick, onStep, onTrial }: ProcessArtwork): Promise<{ result: ProcessResult; size: FinishedSize | null } | null> {
   // Only the size that is kept has its widths checked: that takes a sixth of the time.
   const trace = (longestMm: number, traceOnly = false, worker = client, hint?: MessagePort, trial = false) => worker.process({ ...toOptions({ ...s, longestMm }), edits }, {
     minFeatureWidthMm: s.minFeatureWidthMm,
@@ -164,7 +167,11 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     traceOnly,
     lines: s.use === 'detail',
     trial,
-  }, hint, worker === client && firstPending ? onStep : undefined);
+  }, hint, worker === client && firstPending ? onStep : undefined, traceOnly && onOutline ? (outline) => {
+    if (!live()) return;
+    onOutline(outline);
+    onStep?.('lines');
+  } : undefined);
   let firstPending = true;
   onStep?.('trace');
   // Thickening a detailed picture takes seconds (twice when the size is solved): show the

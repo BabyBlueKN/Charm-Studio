@@ -15,6 +15,7 @@ import {
   removeThinParts,
   settleFootprint,
   totalArea,
+  traceOutline,
   tracePixels,
   sizeRaster,
   usualFair,
@@ -53,8 +54,8 @@ export interface WidthOptions {
   removeThin?: boolean;
 }
 
-/** Sent beside the replies while a picture is worked on. */
-export interface StepMessage { step: WidenStep }
+/** Sent beside the replies while a picture is worked on. `outline`: its outer edge, long before the lines are drawn. */
+export interface StepMessage { step?: WidenStep; outline?: Region[] }
 
 /** What the check of the finished lines finds. */
 export type Checked = Pick<ProcessResult, 'thin' | 'narrowGaps' | 'minWidthMm' | 'minGapMm' | 'alternatives' | 'issues'>;
@@ -218,6 +219,7 @@ const api = {
       if (pixels?.key !== pixelKey) {
         if (!file?.raster) throw new Error('No matching picture trace.');
         pixels = { key: pixelKey, rings: tracePixels(file.raster, options) };
+        if (w.traceOnly) (self as DedicatedWorkerGlobalScope).postMessage({ outline: traceOutline(pixels.rings, options) } satisfies StepMessage);
       }
       artwork = sizeRaster(pixels.rings, options);
     }
