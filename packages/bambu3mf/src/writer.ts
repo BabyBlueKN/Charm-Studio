@@ -69,6 +69,8 @@ export interface PartInput {
   kind?: string;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
   strip?: boolean;
+  /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %: only the estimate asks. */
+  fills?: { mm3: number; over: number };
 }
 
 export interface PlateInput {

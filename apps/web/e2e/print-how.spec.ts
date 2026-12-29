@@ -69,3 +69,85 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await expect(one.locator('option').nth(1)).toContainText('its own');
   await shots(page, 'layers-one');
 });
+
+test('filling that changes: a level, and a place of one’s own in the part that was clicked', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await split(page);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
+  await laid(page);
+  const modifiers = (cfg: string): string[] => cfg.split('<part ').slice(1).filter((p) => p.includes('subtype="modifier_part"')).map((p) => /key="sparse_infill_density" value="([^"]*)"/.exec(p)![1]!);
+  await id(page, 'how-fill-strong').click();
+  await expect(id(page, 'how-fill-words')).toContainText('70 %');
+  await expect(id(page, 'how-legend')).toContainText('25 %');
+  const cost = page.locator('[data-testid=how-cost][data-known=true]');
+  await expect(cost).toContainText('more', { timeout: 90_000 });
+  await laid(page);
+  await shots(page, 'filling-all');
+  // A number by hand takes the place of the level.
+  expect((await saved(page))['model_settings.config']).toContain('key="sparse_infill_density" value="25%"');
+  await id(page, 'how-fill-even').click();
+  // A place of one's own asks for a part: a click on the plate chooses it.
+  await id(page, 'how-more').locator('summary').click();
+  await expect(id(page, 'how-more')).toContainText('Choose one part first');
+  await laid(page);
+  const view = (await page.locator('.print-view canvas').boundingBox())!;
+  await expect(async () => {
+    for (const x of [0.35, 0.4, 0.45, 0.3]) { await page.mouse.click(view.x + x * view.width, view.y + 0.52 * view.height); if ((await id(page, 'how-part').inputValue()) !== '') return; }
+    throw new Error('no part was chosen');
+  }).toPass({ timeout: 20_000 });
+  await id(page, 'how-place-add').click();
+  await expect(id(page, 'how-place-full-words')).toHaveText('50 %');
+  await id(page, 'how-place-full').focus();
+  await page.keyboard.press('End');
+  await expect(id(page, 'how-place-full-words')).toHaveText('100 %');
+  await laid(page);
+  await expect(cost).toContainText('more', { timeout: 90_000 });
+  await shots(page, 'filling-place');
+  await clean(page);
+  expect(modifiers((await saved(page))['model_settings.config']!)).toEqual(['100%']);
+  await id(page, 'how-place-remove').click();
+  await expect(id(page, 'how-cost')).toHaveCount(0);
+  await laid(page);
+  expect(modifiers((await saved(page))['model_settings.config']!)).toEqual([]);
+});
+
+test('print order: numbers on the parts, moved with the keys or dragged, and one press back', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await split(page);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
+  await laid(page);
+  // One color is one object: there is no order to choose.
+  await expect(id(page, 'how-order')).toHaveCount(0);
+  await id(page, 'print-order-normal').click();
+  await laid(page);
+  await id(page, 'how-order').locator('summary').click();
+  const rows = id(page, 'how-order-list').locator('li'), tags = page.locator('.parts-tag');
+  await expect(rows).toHaveCount(2, { timeout: 90_000 });
+  await expect(tags).toHaveText(['1', '2']);
+  const order = async (): Promise<string[]> => [...((await saved(page))['model_settings.config']!).matchAll(/<object [^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => m[1]!);
+  const names = await rows.locator('span').allTextContents(), usual = await order();
+  expect(usual).toEqual(names);
+  await id(page, 'how-grip').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.locator('span')).toHaveText([...names].reverse());
+  await laid(page);
+  await expect(rows.locator('span')).toHaveText([...names].reverse());
+  expect(await order()).toEqual([...names].reverse());
+  await shots(page, 'order');
+  await clean(page);
+  // Dragged back by its handle.
+  const from = (await id(page, 'how-grip').nth(1).boundingBox())!, to = (await rows.first().boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + to.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(rows.locator('span')).toHaveText(names);
+  await laid(page);
+  expect(await order()).toEqual(usual);
+});

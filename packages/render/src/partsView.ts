@@ -365,6 +365,19 @@ export class PartsView implements TurnedView {
     this.restyle();
   }
 
+  private tags: { el: HTMLElement; at: THREE.Vector3 }[] = [];
+  /** Small signs over places of the plates, such as the turn of each part. They have the class `parts-tag`, and `data-wrong` where something is wrong. */
+  setTags(list: readonly { at: Vec3; text: string; wrong?: boolean }[]): void {
+    while (this.tags.length > list.length) this.tags.pop()!.el.remove();
+    while (this.tags.length < list.length) { const el = document.createElement('span'); el.className = 'parts-tag'; el.setAttribute('aria-hidden', 'true'); this.host.appendChild(el); this.tags.push({ el, at: new THREE.Vector3() }); }
+    list.forEach(({ at, text, wrong }, i) => { const t = this.tags[i]!; t.at.set(...at); if (t.el.textContent !== text) t.el.textContent = text; t.el.toggleAttribute('data-wrong', !!wrong); });
+    this.draw();
+  }
+  private placeTags(): void {
+    const { clientWidth: w, clientHeight: h } = this.host, v = new THREE.Vector3();
+    for (const { el, at } of this.tags) { v.copy(at).project(this.camera); el.hidden = Math.abs(v.z) > 1; el.style.transform = `translate(${(((v.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - v.y) / 2) * h).toFixed(1)}px) translate(-50%, -100%)`; }
+  }
+
   /** Shows the parts as they lie on the plates; null: in their own places again. */
   setLaid(laid: LaidOut | null): void {
     if (laid === this.laid) return;
@@ -1026,6 +1039,7 @@ export class PartsView implements TurnedView {
 
   dispose(): void {
     this.gone = true;
+    this.setTags([]);
     this.sizes.drop();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.tipping);
@@ -1266,6 +1280,7 @@ export class PartsView implements TurnedView {
     PULL.value = halfAt(this.camera.fov) / halfAt(ANGLE);
     this.sizes.fit(this.camera, this.host.clientHeight);
     this.renderer.render(this.scene, this.camera);
+    if (this.tags.length) this.placeTags();
     this.tellTurned();
   }
 

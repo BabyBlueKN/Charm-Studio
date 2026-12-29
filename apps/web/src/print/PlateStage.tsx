@@ -14,10 +14,10 @@ const nothing = (): void => {};
 const AID = '#e8890c';
 /** How strongly the part that was asked for glows, and how much of the plate is seen round it. */
 const MARK = 0.35, NEAR = 0.2;
-const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [];
+const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [], NO_TAGS: ReturnType<HowShown['tags']> = [];
 
 /** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. `onLost`: this browser draws nothing. */
-export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost }: { /** What is chosen for single parts: a click chooses one. */ how?: Pick<HowShown, 'picked' | 'onPart'> | undefined; shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; /** Parts that can be moved by hand. */ hand?: Pick<ByHand, 'pick' | 'movable' | 'disabled' | 'move'>; seen?: { part: string } | null; onLost?: () => void }) {
+export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost }: { /** What is chosen for single parts: a click chooses one. */ how?: Pick<HowShown, 'picked' | 'onPart' | 'tags'> | undefined; shown: PlatesShown; plate: PrintPlate; purge?: PurgeHost | undefined; /** Parts that can be moved by hand. */ hand?: Pick<ByHand, 'pick' | 'movable' | 'disabled' | 'move'>; seen?: { part: string } | null; onLost?: () => void }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false);
   const { widthMm, depthMm } = shown, { key, parts, pieces = NO_PIECES, posts = NO_POSTS, feet = NO_POSTS } = plate;
   /** A piece that is dragged, or was and waits for the plates to be laid out with it. */
@@ -65,6 +65,8 @@ export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost
   useEffect(() => setDrawn(null), [parts]);
   const pick = (hand ? hand.pick : how?.picked) ?? null, picking = !!hand || !!how;
   useEffect(() => { if (picking) view.current?.select(pick === null ? null : `${key} ${pick}`, MARK); }, [picking, pick, key, parts]);
+  const tags = how?.tags(plate) ?? NO_TAGS, said = JSON.stringify(tags);
+  useEffect(() => view.current?.setTags(tags), [said]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setHeld(null), [pieces]);
   // Another plate or printer, or one more part on it: from the front again. A new colour or place leaves the view as it was turned.
   const on = `${parts.map((p) => p.id).join()} ${pieces.length} ${posts.length}`;

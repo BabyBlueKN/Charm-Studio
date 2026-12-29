@@ -49,10 +49,9 @@ function slice(name: string, { parts, printerId, ...way }: Print): { plates: Sli
 const facts = (plates: readonly SlicedPlate[]): string => `${plates.reduce((n, p) => n + p.seconds / 60, 0).toFixed(0)} min, ${plates.reduce((n, p) => n + p.slicerGrams, 0).toFixed(1)} g`;
 /** Thinnest and thickest layer between two heights. */
 const thick = (p: SlicedPlate, from: number, to: number): string => { const h = p.layers.map((l, i) => ({ z: l.z, h: l.z - (p.layers[i - 1]?.z ?? 0) })).filter((l) => l.z > from && l.z < to && l.h > 0).map((l) => l.h); return h.length ? `${Math.min(...h).toFixed(2)} to ${Math.max(...h).toFixed(2)}` : 'none'; };
-const FILL = LINE_KINDS.indexOf('infill');
+const FILL = LINE_KINDS.indexOf('filling');
 /** Filling between two heights, mm of line for each mm of height. */
 const filled = (p: SlicedPlate, from: number, to: number): number => { let mm = 0; for (const l of p.layers) if (l.z > from && l.z <= to) for (let i = l.from; i < l.to; i++) if (p.kind[i] === FILL) mm += Math.hypot(p.x1[i]! - p.x0[i]!, p.y1[i]! - p.y0[i]!); return mm / (to - from); };
-void filled;
 
 const one = (own?: FigurePart['own']): FigurePart => ({ name: 'Lamp', filament: 1, support: false, ...lamp(), ...(own && { own }) });
 if (only.includes('layers')) {
@@ -63,4 +62,23 @@ if (only.includes('layers')) {
   }
   const two = slice('layers one color', { printerId: 'N2S', byColour: true, parts: [one({ follow_layers: '1' }), { name: 'Pillar', filament: 1, support: false, ...pillar(8, 40) }, { name: 'Other', filament: 2, support: false, ...pillar(8, 20) }] });
   console.log(`  one part of a color follows, the other two do not: ${facts(two.plates)} (estimate ${two.about}), neck ${two.plates[0] ? thick(two.plates[0], 21, 29) : '?'} mm; ${two.said}`);
+}
+if (only.includes('filling')) {
+  console.log('Filling, mm of line for each mm of height: in the foot low down (2 to 9 mm) and under its flat top (11 to 13.5 mm), in the neck (18 to 28 mm), in the ball (38 to 48 mm):');
+  const say = (name: string, p: Print): void => { const { plates, said, about } = slice(`filling ${name}`, p), f = (a: number, b: number): string => plates.reduce((n, l) => n + filled(l, a, b), 0).toFixed(0); console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}); foot ${f(2, 9)}, under its top ${f(11, 13.5)}, neck ${f(18, 28)}, ball ${f(38, 48)}` : 'no layers'}; ${said}`); };
+  for (const [name, own] of [['even', undefined], ['light', { fill_places: 'light' }], ['normal', { fill_places: 'normal' }], ['strong', { fill_places: 'strong' }], ['a place from 40 to 46 mm', { fill_range: '40-46:80%' }], ['a place of 100 %', { fill_range: '40-46:100%' }]] as const) say(name, { printerId: 'N2S', parts: [one(own)] });
+  const small: FigurePart = { name: 'Pillar', filament: 1, support: false, ...pillar(12, 14) };
+  say('alone, even, with a pillar of its color', { printerId: 'N2S', byColour: true, parts: [one(), small] });
+  say('strong, with an even pillar of its color', { printerId: 'N2S', byColour: true, parts: [one({ fill_places: 'strong' }), small] });
+  say('a strong pillar, with an even lamp', { printerId: 'N2S', byColour: true, parts: [one(), { ...small, own: { fill_places: 'strong' } }] });
+}
+if (only.includes('order')) {
+  console.log('Order on a plate, read from the G-code: the highest point of each part, in the order they are printed:');
+  const turn = (n: number) => ({ print_turn: String(n) }), three = (turns: readonly [number, number, number] | null): FigurePart[] => [['Low', 6], ['Middle', 12], ['High', 20]].map(([name, h], i) => ({ name: name as string, filament: i + 1, support: false as const, ...pillar(8, h as number), ...(turns && { own: turn(turns[i]!) }) }));
+  for (const [name, turns] of [['usual', null], ['highest first', [3, 2, 1]], ['middle first', [2, 1, 3]]] as const) {
+    const { plates, said, about } = slice(`order ${name}`, { printerId: 'N2S', byColour: true, parts: three(turns) });
+    // Each object starts at the plate again.
+    const tops: number[] = []; for (const p of plates) { let last = Infinity; for (const l of p.layers) { if (l.z < last) tops.push(l.z); else tops[tops.length - 1] = l.z; last = l.z; } }
+    console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}), ${plates.length} plate, up to ${tops.map((t) => t.toFixed(1)).join(', then ')} mm` : 'no layers'}; ${said}`);
+  }
 }

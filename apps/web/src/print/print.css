@@ -276,3 +276,23 @@
 .how-cost strong { font-weight: 600; white-space: nowrap; }
 .how-legend { position: absolute; left: 50%; bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); max-width: 94%; margin: 0; padding: 6px 12px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; pointer-events: none; }
 .how-legend > i { flex: none; width: 90px; height: 12px; border-radius: 6px; }
+.how-legend > span { display: flex; align-items: center; gap: 6px; }
+.how-legend i[data-one] { display: inline-block; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 4px; }
+.how-more > summary { min-height: 34px; padding: 7px 0; color: var(--accent-text, var(--accent)); font-size: var(--fs-sm); cursor: pointer; }
+.how-more .how-fine > label { min-width: 6em; }
+.how-more .how-fine > strong { min-width: 4.5em; }
+.how-place { height: auto; min-height: 32px; margin-bottom: var(--sp-1); font-size: var(--fs-sm); }
+.parts-tag { position: absolute; top: 0; left: 0; min-width: 26px; height: 26px; padding: 0 6px; border: 2px solid #fff; border-radius: 13px; background: #1c2333; color: #fff; font-size: 13px; font-weight: 700; line-height: 22px; text-align: center; pointer-events: none; }
+.parts-tag[data-wrong] { background: #b42318; }
+.how-order { margin: 0; padding: 0; list-style: none; }
+.how-order li { display: flex; align-items: center; gap: var(--sp-2); min-height: 38px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.how-order b { flex: none; min-width: 24px; height: 24px; border-radius: 12px; background: #1c2333; color: #fff; line-height: 24px; text-align: center; }
+.how-order li[data-wrong] b { background: #b42318; }
+.how-order i { flex: none; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.how-order span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.how-order small { flex: none; color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; }
+.how-grip { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-2); cursor: grab; touch-action: none; }
+.how-grip > svg { width: 18px; height: 18px; }
+.how-more h4 { margin: var(--sp-2) 0 0; font-size: var(--fs-sm); font-weight: 600; }
+.how-wrong { margin: var(--sp-2) 0 0; padding: 8px 10px; border: 1px solid var(--danger, #b42318); border-radius: var(--radius); font-size: var(--fs-sm); line-height: 1.45; }
+.how-wrong p { margin: 0 0 6px; }

@@ -1723,6 +1723,16 @@ export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 
  * Lead choices; how the ends look has not been seen on a print.
  */
 export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
+/**
+ * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
+ * have. Lead choices: how much stronger a part gets has not been measured.
+ */
+export const fillPlaceDefaults = {
+  levels: { light: { base: 10, dense: 25 }, normal: { base: 15, dense: 40 }, strong: { base: 25, dense: 70 } },
+  find: { cellMm: 1, mostCells: 96, thinMm2: 80, longMm: 3, rootMm: 2, flatNz: 0.97, topMm2: 60, leastMm: 4, topMm: 3, shellMm: 1, most: 12, inOther: 0.8 },
+  /** A place of one's own: how full at first, its steps, and the least height, mm. */
+  own: { percent: 50, stepMm: 0.5, leastMm: 1 },
+} as const;
 
 /**
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.

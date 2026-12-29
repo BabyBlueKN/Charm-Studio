@@ -246,6 +246,17 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     const own = reader(o.settings, settings); let high = 0;
     for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
     const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'));
+    // Places with a filling of their own: what they take more or less, spread over their layers.
+    for (const { mesh: { positions: q }, fills, settings: s } of o.extra ?? []) {
+      if (!fills) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 2; i < q.length; i += 3) { lo = Math.min(lo, q[i]!); hi = Math.max(hi, q[i]!); }
+      const more = (fills.mm3 * (num(s.sparse_infill_density, fills.over) - fills.over)) / 100, on = layers.flatMap((l, k) => (l.top > lo && l.top - l.h < hi ? [k] : [])), high = on.reduce((n, k) => n + layers[k]!.h, 0);
+      for (const k of on) {
+        const { h, of } = layers[k]!, mm3 = (more * h) / high, flow = Math.min(filaments[o.filament - 1]?.flow ?? 12, of('sparse_infill_line_width', 0.45) * h * of('sparse_infill_speed', 270));
+        part.mm3[k]! += mm3; part.seconds[k]! += mm3 / flow; part.byFilament[o.filament]! += mm3;
+      }
+    }
     // Purge pieces are many small blocks; together they are one more part of the object.
     const extra = (o.extra ?? []).filter((e) => !e.kind).map((e) => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, false, e.strip));
     if (!extra.length) return { part, piece: null };

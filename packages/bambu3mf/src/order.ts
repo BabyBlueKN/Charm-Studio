@@ -12,6 +12,7 @@ import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExpo
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
 import type { PieceShape } from './pieceShape';
 import { lastTop } from './finalJob';
+import type { Stood } from './turns';
 import { boundsOf, type Hold, type JoinedFoot } from './hold';
 import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
@@ -83,8 +84,13 @@ export interface Ordered {
   even?: number[];
   /** The layers of each part, as the list of heights of the object it is in; null: even ones. Only with `layoutOnly`, and only where some are not even. */
   layering?: (string | null)[];
-  /** Printed by colour: the objects as they are printed, each with its plate and its parts, in the order the parts were given. Only with `layoutOnly`. */
-  objects?: { plate: number; parts: number[] }[];
+  /** Where the filling is denser, in the coordinates of each part as it lies, and how full each is elsewhere, %. Only with `layoutOnly`, and only where there is such a place or a level. */
+  dense?: { lo: [number, number, number]; hi: [number, number, number]; percent: number; /** A place by hand. */ own?: true }[][];
+  full?: number[];
+  /** Where one object is finished before the next: the objects as they are printed, each with its plate and its parts, and how it stands there. Only with `layoutOnly`. */
+  objects?: (Stood & { plate: number; parts: number[] })[];
+  /** The room that the head, the rod and the lid need. */
+  room?: HeadRoom;
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */
   headMm?: number;
 }

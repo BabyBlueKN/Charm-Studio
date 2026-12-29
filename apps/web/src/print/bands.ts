@@ -58,6 +58,8 @@ export function rampAt(share: number): Rgb {
   const s = Math.max(0, Math.min(1, share)) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(s)), a = RAMP[i]!, b = RAMP[i + 1]!;
   return [0, 1, 2].map((k) => Math.round(a[k]! + (s - i) * (b[k]! - a[k]!))) as unknown as Rgb;
 }
+/** How full, %: from pale to deep. */
+export const fullAt = (percent: number): Rgb => { const s = Math.sqrt(Math.max(0, Math.min(100, percent)) / 100), from = [236, 230, 244], to = [84, 24, 140]; return from.map((v, k) => Math.round(v + s * (to[k]! - v))) as unknown as Rgb; };
 export const css = ([r, g, b]: Rgb): string => `rgb(${r} ${g} ${b})`;
 export const rampCss = `linear-gradient(90deg, ${RAMP.map(css).join(', ')})`;
 

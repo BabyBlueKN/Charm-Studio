@@ -1,24 +1,25 @@
 /**
- * How each part prints (W-83 c), right at the part: for all parts, or for the one that was clicked on the plate, how its layers change with its shape, shown in colors on the part, and
- * what that takes before and after. What it writes: `ownChanges.ts`; what the file gets: `figure.ts`.
+ * How each part prints (W-83 c), right at the part: for all parts, or for the one that was clicked on the plate, how its layers change with its shape and where its filling is denser, shown in colors on
+ * the part, and what that takes before and after; and which is printed first. What it writes: `ownChanges.ts`; what the file gets: `figure.ts`.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { evenProfile, finestOf, rulesAt, shapeLayers, thickAt } from '@charm-studio/bambu3mf';
-import { shapeLayerDefaults, shapeLayerEnds } from '@charm-studio/defaults';
-import { HOW_KEYS } from '@charm-studio/printopt';
+import { GripHorizontal } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { evenProfile, finestOf, rulesAt, shapeLayers, thickAt, turnClashes, type TurnClash } from '@charm-studio/bambu3mf';
+import { fillPlaceDefaults, shapeLayerDefaults, shapeLayerEnds } from '@charm-studio/defaults';
+import { fillRange, HOW_KEYS, withoutKeys, type OwnValues } from '@charm-studio/printopt';
 import type { PartShape } from '@charm-studio/render';
 import type { PrintCost } from '../export/shownPart';
 import { listed } from '../split/goals';
 import { HelpMark, helpLines } from '../ui/HelpMark';
-import { css, inPlaces, layerBands, rampCss } from './bands';
+import { css, fullAt, inPlaces, layerBands, rampCss } from './bands';
 import { changeNote, costNote } from './costs';
 import { Group, Pick, Segments } from './parts';
 import type { PlatePart, PlatesShown, PrintPlate } from './plates';
 import { Row, startOf, valueOf, type SettingsHost } from './SettingRows';
 
-export type HowView = 'colors' | 'layers';
+export type HowView = 'colors' | 'layers' | 'filling';
 /** What the plate shows, for `PrintPage`. */
-export interface HowShown { plate: (p: PrintPlate) => PrintPlate; legend: ReactNode; /** The chosen part, by its id on the plates. */ picked: string | null; onPart: (id: string | null) => void }
+export interface HowShown { plate: (p: PrintPlate) => PrintPlate; legend: ReactNode; /** The chosen part, by its id on the plates. */ picked: string | null; onPart: (id: string | null) => void; /** The turn of each object, over it. */ tags: (p: PrintPlate) => { at: [number, number, number]; text: string; wrong?: boolean }[] }
 /** Whether anything here was changed: only then there is a before and an after. */
 export const howChanged = ({ all, parts }: SettingsHost['own']): boolean => [all, ...Object.values(parts)].some((v) => HOW_KEYS.some((k) => v[k] !== undefined));
 
@@ -33,67 +34,178 @@ function listOf(p: PlatePart, fine: number, firstMm: number, h: SettingsHost): s
 }
 const heightOf = ({ shape: { positions: p } }: PlatePart): { low: number; high: number } => { let low = Infinity, high = -Infinity; for (let i = 2; i < p.length; i += 3) { low = Math.min(low, p[i]!); high = Math.max(high, p[i]!); } return { low, high: high - low }; };
 
+const middleOf = ({ shape: { positions: p } }: PlatePart): [number, number] => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (let i = 0; i < p.length; i += 3) for (const a of [0, 1]) { lo[a] = Math.min(lo[a]!, p[i + a]!); hi[a] = Math.max(hi[a]!, p[i + a]!); } return [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2]; };
+interface PlateOrder { key: string; name: string; /** The objects by their places in the order of the plates. */ now: number[]; list: { id: string; high: number; parts: PlatePart[]; keys: string[] }[]; clashes: TurnClash[]; /** It was chosen, not the usual one. */ chosen: boolean }
+
 /** `keyOf`: the key of a part, by its id on the plates. */
-export function useHow({ h, shown, keyOf }: { h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
-  const [part, setPart] = useState<string | null>(null), [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null);
+export function useHow({ h, shown, keyOf, byHeight }: { /** The usual print order is by height: parts of one color each. */ byHeight: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
+  const [part, setPart] = useState<string | null>(null), [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
   const plates = shown?.plates, all = useMemo(() => plates?.flatMap((p) => p.parts) ?? [], [plates]), picked = part === null ? null : all.find((p) => keyOf(p.id) === part)?.id ?? null;
   // What was dragged counts until the plates are laid out with it.
-  useEffect(() => setDrag(null), [shown]);
+  useEffect(() => { setDrag(null); setRange(null); setMove(null); }, [shown]);
   const even = Number(valueOf(h, 'layer_height') ?? 0), first = Number(valueOf(h, 'initial_layer_print_height') ?? even), ends = h.plan?.machinePreset.layerHeightMm;
+  const id = picked ?? (all.length === 1 ? all[0]!.id : null), seen: HowView = view === 'filling' || (view === 'layers' && even > 0 && ends) ? view : 'colors';
   /** The other parts of its object: one color is one object, with one set of layers. */
-  const withIt = (id: string): string[] => plates?.flatMap((p) => p.objects ?? []).find((o) => o.includes(id)) ?? [id];
+  const withIt = (id: string): string[] => plates?.flatMap((p) => p.objects ?? []).find((o) => o.ids.includes(id))?.ids ?? [id];
   const own = (id: string) => { const mine = h.own.parts[keyOf(id) ?? ''] ?? {}; return { follows: (mine.follow_layers ?? h.own.all.follow_layers) === '1', fine: Number(drag !== null && (part === null ? mine.follow_fine === undefined : keyOf(id) === part) ? drag : mine.follow_fine ?? h.own.all.follow_fine ?? shapeLayerEnds.usual) }; };
   const layersOf = (p: PlatePart): string | null => {
     if (drag === null || !p.layers) return p.layers ?? null;
     return finestOf(withIt(p.id).flatMap((id) => { const q = all.find((o) => o.id === id); if (!q) return []; const { follows, fine } = own(id); return [follows ? listOf(q, fine, first, h) : evenProfile(first, even, heightOf(q).high)]; }));
   };
+  /** Its places from the last one on, since that one counts, and how full it is elsewhere. */
+  const fullOf = (p: PlatePart) => {
+    const now = id === p.id ? fillRange(range ?? undefined) : null, low = now ? heightOf(p).low : 0, own = now ? [{ lo: [-Infinity, -Infinity, low + now.from] as const, hi: [Infinity, Infinity, low + now.to] as const, percent: now.percent }] : [];
+    return { places: [...own, ...(p.dense ?? []).filter((d) => !now || !d.own).reverse()], full: p.full ?? Number.parseFloat(valueOf(h, 'sparse_infill_density', keyOf(p.id) ?? null) ?? '15') };
+  };
   const paint = (p: PlatePart): PlatePart => {
+    if (seen === 'filling') {
+      const { places, full } = fullOf(p), of = `filling ${full} ${JSON.stringify(places)}`, had = painted.get(p.shape), rest = fullAt(full), shape = had?.of === of ? had.shape : inPlaces(p.shape, places.map((d) => ({ lo: d.lo, hi: d.hi, color: fullAt(d.percent) })), rest);
+      painted.set(p.shape, { of, shape });
+      return { ...p, shape, tint: css(rest) };
+    }
     const layers = layersOf(p), of = `layers ${layers ?? even}`, had = painted.get(p.shape);
     if (had?.of === of) return { ...p, shape: had.shape };
     const list = layers?.split(';').map(Number), { low, high } = heightOf(p), { places, rest } = layerBands((z) => (list ? thickAt(list, z) : even), high, low, ends!), shape = inPlaces(p.shape, places, rest);
     painted.set(p.shape, { of, shape });
     return { ...p, shape, tint: css(rest) };
   };
-  const seen = view === 'layers' && even > 0 && ends ? view : 'colors';
+  const legend = (all: readonly PlatePart[]): ReactNode => { const list = [...new Set(all.flatMap((p) => { const { places, full } = fullOf(p); return [full, ...places.map((d) => d.percent)]; }))].sort((a, b) => a - b); return <p className="how-legend" data-testid="how-legend"><span>Filling</span>{list.map((v) => <span key={v}><i data-one style={{ background: css(fullAt(v)) }} aria-hidden /> {v} %</span>)}</p>; };
   const look: HowShown = {
-    picked, onPart: (id) => setPart(id === null ? null : keyOf(id) ?? null),
+    tags: () => [], picked, onPart: (id) => setPart(id === null ? null : keyOf(id) ?? null),
     plate: (p) => (seen === 'colors' ? p : { ...p, parts: p.parts.map(paint) }),
-    legend: seen === 'colors' ? null : <p className="how-legend" data-testid="how-legend"><span>Thin, {ends!.min} mm</span><i style={{ background: rampCss }} aria-hidden /><span>Thick, {ends!.max} mm</span></p>,
+    legend: seen === 'colors' ? null : seen === 'filling' ? legend(all) : <p className="how-legend" data-testid="how-legend"><span>Thin, {ends!.min} mm</span><i style={{ background: rampCss }} aria-hidden /><span>Thick, {ends!.max} mm</span></p>,
+  };
+  const { room } = shown ?? {};
+  /** The plates whose objects are printed one after another, in the order that is dragged now, with what it would run into. */
+  const orders = (plates ?? []).flatMap((p): PlateOrder[] => {
+    if (!room || (p.objects?.length ?? 0) < 2) return [];
+    const now = move?.plate === p.key ? move.order : p.objects!.map((_, i) => i), list = now.map((i) => p.objects![i]!), of = list.map((o) => o.ids.flatMap((id) => p.parts.find((q) => q.id === id) ?? []));
+    return [{ key: p.key, name: p.name, now, clashes: turnClashes(list, room), list: list.map((o, i) => ({ id: o.ids[0]!, high: o.high, parts: of[i]!, keys: o.ids.flatMap((id) => keyOf(id) ?? []) })), chosen: p.parts.some((q) => h.own.parts[keyOf(q.id) ?? '']?.print_turn !== undefined) }];
+  });
+  look.tags = (p) => {
+    const o = orders.find((q) => q.key === p.key);
+    if (!o || (!turning && !o.clashes.length)) return [];
+    return o.list.map((one, i) => { const top = one.parts.reduce((a, b) => (heightOf(b).high > heightOf(a).high ? b : a)), m = middleOf(top); return { at: [m[0] + top.at[0], m[1] + top.at[1], heightOf(top).high + 2] as [number, number, number], text: String(i + 1), ...(o.clashes.some((c) => c.first === i) && { wrong: true }) }; });
   };
   const others = picked === null ? [] : withIt(picked).filter((id) => id !== picked).flatMap((id) => all.find((p) => p.id === id)?.name ?? []);
-  return { part, setPart, view: seen as HowView, setView, drag, setDrag, look, others };
+  const one = all.find((p) => p.id === id);
+  return { part, setPart, view: seen, setView, drag, setDrag, range, setRange, look, others: one?.layers ? others : [], high: one ? heightOf(one).high : 0, orders, move, setMove, turning, setTurning, byHeight };
 }
 
+/** A slider that shows its value while it is dragged, and is chosen when it is let go. */
+function Slide({ label, end, value, min, max, step, words, spoken, disabled, testId, onDrag, onDone }: { label: string; end?: string; value: number; min: number; max: number; step: number; words: string; spoken?: string; disabled: boolean; testId: string; onDrag: (v: number) => void; onDone: () => void }) {
+  const id = useId(), moved = useRef(false), done = (): void => { if (!moved.current) return; moved.current = false; onDone(); };
+  return (
+    <div className="how-fine">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="range" min={min} max={max} step={step} value={value} disabled={disabled} aria-valuetext={spoken ?? words} data-testid={testId} onChange={(e) => { moved.current = true; onDrag(Number(e.target.value)); }} onPointerUp={done} onKeyUp={done} onBlur={done} />
+      {end && <span aria-hidden>{end}</span>}<strong data-testid={`${testId}-words`}>{words}</strong>
+    </div>
+  );
+}
 /** From finer to faster. Its words are the thinnest and the thickest layer it may make. */
 function FineRow({ h, part, drag, onDrag }: { h: SettingsHost; part: string | null; drag: number | null; onDrag: (v: number | null) => void }) {
-  const id = useId(), k = 'follow_fine' as const, start = startOf(h, k, part), now = Number(valueOf(h, k, part) ?? shapeLayerEnds.usual), at = drag ?? now, moved = useRef(false);
+  const k = 'follow_fine' as const, start = startOf(h, k, part), now = Number(valueOf(h, k, part) ?? shapeLayerEnds.usual), at = drag ?? now;
   if (!h.plan) return null;
   const { nozzleMm, layerHeightMm: e } = h.plan.machinePreset, r = rulesAt(at, shapeLayerDefaults, shapeLayerEnds), two = (v: number): string => String(Number(v.toFixed(2))), words = `${two(Math.max(e.min, r.thin * nozzleMm))} to ${two(Math.min(e.max, r.thick * nozzleMm))} mm`;
-  const commit = (): void => { if (!moved.current) return; moved.current = false; const to = String(at); if (at === now) return onDrag(null); h.change(part, k, to === start ? null : to); };
   return (
     <Row h={h} k={k} part={part} start={start}>
-      <div className="how-fine">
-        <label htmlFor={id}>Finer</label>
-        <input id={id} type="range" min={0} max={100} step={shapeLayerEnds.step} value={at} disabled={h.disabled} aria-label="Finer or faster" aria-valuetext={`Layers of ${words}`} data-testid="how-fine" onChange={(e) => { moved.current = true; onDrag(Number(e.target.value)); }} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-        <span aria-hidden>Faster</span><strong data-testid="how-fine-words">{words}</strong>
-      </div>
+      <Slide label="Finer" end="Faster" value={at} min={0} max={100} step={shapeLayerEnds.step} words={words} spoken={`Layers of ${words}`} disabled={h.disabled} testId="how-fine" onDrag={onDrag} onDone={() => { if (at === now) return onDrag(null); h.change(part, k, String(at) === start ? null : String(at)); }} />
     </Row>
   );
 }
-
-const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'By itself' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }] as const satisfies readonly { id: HowView; name: string }[];
-/** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
-export function HowParts({ h, how, parts, before, after, even, whyEven }: { h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
-  const { part: chosen, setPart, view, setView, drag, setDrag, others } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
-  if (!h.base || !h.plan) return null;
-  const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), what = part === null ? 'all parts' : 'it';
+/** From one height to another, as full as one likes. */
+function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: string; high: number; drag: string | null; onDrag: (v: string) => void }) {
+  const D = fillPlaceDefaults.own, kept = h.own.parts[part]?.fill_range, now = fillRange(drag ?? kept), top = Math.floor(high / D.stepMm) * D.stepMm, on = (v: number): number => Math.round(v / D.stepMm) * D.stepMm, change = (v: string | null): void => h.change(part, 'fill_range', v);
+  if (!now) return top < 3 * D.leastMm ? <p className="print-hint">This part is too low for that.</p> : <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-place-add" onClick={() => change(`${on(top / 3)}-${on((2 * top) / 3)}:${D.percent}%`)}>Add a place</button>;
+  const to = (v: Partial<typeof now>): void => { const n = { ...now, ...v }, from = v.from === undefined ? n.from : Math.min(n.from, n.to - D.leastMm), end = Math.max(n.to, from + D.leastMm); onDrag(`${from}-${end}:${n.percent}%`); }, done = (): void => { if (drag !== null && drag !== kept) change(drag); }, more = { disabled: h.disabled, onDone: done };
   return (
-    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Layers by themselves: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster.', 'In Bambu Studio: the tool Variable layer height.', 'Times and grams are estimates made here. How it looks was not tested in print yet.')}</HelpMark>}>
+    <>
+      <Slide {...more} label="From" value={now.from} min={0} max={Math.max(D.leastMm, top - D.leastMm)} step={D.stepMm} words={`${now.from} mm`} testId="how-place-from" onDrag={(from) => to({ from })} />
+      <Slide {...more} label="To" value={now.to} min={D.leastMm} max={Math.max(top, now.to)} step={D.stepMm} words={`${now.to} mm`} testId="how-place-to" onDrag={(end) => to({ to: end })} />
+      <Slide {...more} label="Filling there" value={now.percent} min={0} max={100} step={5} words={`${now.percent} %`} testId="how-place-full" onDrag={(percent) => to({ percent })} />
+      <p className="print-hint">Heights are counted from the plate. <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-place-remove" onClick={() => change(null)}>Remove</button></p>
+    </>
+  );
+}
+
+const mm = (v: number): string => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`;
+/** What is printed first on each plate: dragged by its handle, or moved with the arrow keys. */
+function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<typeof useHow>; colorOf: (hex: string) => string | null }) {
+  const { orders, move, setMove, setTurning, byHeight } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
+  if (!orders.length) return null;
+  const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
+  const without = (o: PlateOrder): Record<string, OwnValues> => { const mine = new Set(o.list.flatMap((q) => q.keys)); return Object.fromEntries(Object.entries(h.own.parts).map(([k, v]) => [k, mine.has(k) ? withoutKeys(v, ['print_turn']) : v] as const).filter(([, v]) => Object.keys(v).length)); };
+  /** Without turns the lowest is first; but painted parts stand in rows, where the usual order goes by the row. */
+  const usual = (o: PlateOrder): void => { setMove(null); if (byHeight) h.setAll({ ...h.own, parts: without(o) }); else keep(o, [...o.now].sort((a, b) => o.list[o.now.indexOf(a)]!.high - o.list[o.now.indexOf(b)]!.high)); };
+  /** Kept as a turn for each part. */
+  const keep = (o: PlateOrder, order: readonly number[]): void => {
+    const list = order.map((i) => o.list[o.now.indexOf(i)]!);
+    const parts = without(o);
+    list.forEach((q, i) => { for (const k of q.keys) parts[k] = { ...parts[k], print_turn: String(i + 1) }; });
+    h.setAll({ ...h.own, parts });
+  };
+  const moved = (order: readonly number[], from: number, to: number): number[] => { const next = [...order]; next.splice(to, 0, ...next.splice(from, 1)); return next; };
+  return (
+    <>
+      <details className="how-more" data-testid="how-order" onToggle={(e) => setTurning(e.currentTarget.open)}>
+        <summary>Print order</summary>
+        {orders.map((o) => (
+          <div key={o.key}>
+            {orders.length > 1 && <h4>{o.name}</h4>}
+            <ol className="how-order" aria-label={`Print order of ${o.name}`} data-testid="how-order-list">
+              {o.list.map((one, i) => {
+                const at = `${o.key} ${one.id}`, name = nameOf(one), key = (e: KeyboardEvent): void => { const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1; if (to < 0 || to >= o.list.length) return; e.preventDefault(); const next = moved(o.now, i, to); setMove({ plate: o.key, order: next }); keep(o, next); };
+                return (
+                  <li key={at} ref={(el) => { rows.current.set(at, el); }} data-wrong={o.clashes.some((c) => c.first === i) || undefined}>
+                    <b>{i + 1}</b><i style={{ background: one.parts[0]?.tint }} aria-hidden /><span>{name}</span><small>{mm(one.high)} high</small>
+                    <button type="button" className="how-grip" disabled={h.disabled} aria-label={`${name}, printed as number ${i + 1} of ${o.list.length}. Move it with the arrow keys up and down`} data-testid="how-grip" onKeyDown={key}
+                      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setMove({ plate: o.key, order: o.now }); }}
+                      onPointerMove={(e) => {
+                        if (move?.plate !== o.key || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
+                        const to = o.list.findIndex((q) => { const r = rows.current.get(`${o.key} ${q.id}`)?.getBoundingClientRect(); return !!r && e.clientY >= r.top && e.clientY < r.bottom; });
+                        if (to >= 0 && to !== i) setMove({ plate: o.key, order: moved(o.now, i, to) });
+                      }}
+                      onPointerUp={() => { if (move?.plate === o.key) keep(o, move.order); }} onPointerCancel={() => setMove(null)}><GripHorizontal aria-hidden /></button>
+                  </li>
+                );
+              })}
+            </ol>
+            {o.chosen && !o.clashes.length && o.list.some((q, i) => i > 0 && o.list[i - 1]!.high > q.high + 1e-6) && <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-order-usual" onClick={() => usual(o)}>Lowest first, tallest last</button>}
+          </div>
+        ))}
+      </details>
+      {tooHigh.length > 0 && <div className="how-wrong" role="alert" data-testid="how-wrong">
+        {tooHigh.map(({ o, c, a, b }) => <p key={`${o.key} ${c.first}`}>{orders.length > 1 && `${o.name}: `}{nameOf(a)} is {mm(a.high)} high. {c.why === 'rod' ? 'The rod of the print head' : 'The top of the printer'} would hit it while {nameOf(b)} is printed.</p>)}
+        <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-order-usual" onClick={() => { for (const o of new Set(tooHigh.map((t) => t.o))) usual(o); }}>Lowest first, tallest last</button>
+      </div>}
+    </>
+  );
+}
+
+const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'By itself' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
+type Level = keyof typeof fillPlaceDefaults.levels;
+/** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
+export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf }: { /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
+  const { part: chosen, setPart, view, setView, drag, setDrag, range, setRange, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
+  if (!h.base || !h.plan) return null;
+  const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
+  return (
+    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Layers by themselves: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster.', 'Filling: light, normal or strong, and in each of them denser where a part is weak: in pegs and thin necks, and under flat tops. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. The lowest first and the tallest last keeps the print head clear of what is done.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
       {parts.length > 1 && <Pick label="For" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
       <Row h={h} k="follow_layers" part={part} start={start}>
         <div className="print-row"><span>Layers</span><Segments label={`Layers of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v === '1') setView('layers'); }} /></div>
       </Row>
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
+      <Row h={h} k="fill_places" part={part} start={startOf(h, 'fill_places', part)}>
+        <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={(v) => { h.change(part, 'fill_places', v === startOf(h, 'fill_places', part) ? null : v); if (v !== 'even') setView('filling'); }} /></div>
+      </Row>
+      {fills !== 'even' && <p className="print-hint" data-testid="how-fill-words">{fillPlaceDefaults.levels[fills as Level].base} % full, and {fillPlaceDefaults.levels[fills as Level].dense} % in pegs, thin necks and under flat tops.</p>}
+      <details className="how-more" data-testid="how-more" onToggle={(e) => { if (e.currentTarget.open && place) setView('filling'); }}>
+        <summary>More: a place of your own</summary>
+        {place ? <OwnPlace key={place} h={h} part={place} high={high} drag={range} onDrag={(v) => { setRange(v); setView('filling'); }} /> : <p className="print-hint">Choose one part first: click it on the plate, or choose it above.</p>}
+      </details>
+      <PrintTurns h={h} how={how} colorOf={colorOf} />
       {others.length > 0 && <p className="print-hint" data-testid="how-others">{listed(others)} {others.length === 1 ? 'has' : 'have'} the same color, so {others.length === 1 ? 'both' : 'all of them'} print as one object with one set of layers. Where they differ, the finer one counts.</p>}
       {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: parts of several colors that share a tower need the same ones.`}</p>}
       {changed && <p className="how-cost" role="status" data-testid="how-cost" data-known={!!before && !!after}>{before && 'problem' in before || after && 'problem' in after ? 'What it takes could not be worked out.' : before && after ? <><span>Before <strong>{costNote(before)}</strong></span><span>Now <strong>{costNote(after)}</strong></span><span>{changeNote(after, before)}</span></> : 'Working out what it takes…'}</p>}

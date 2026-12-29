@@ -222,6 +222,6 @@ export function joinedColour(list: readonly Joining[], ofPart: (key: string) => 
   const off = (p: Joining): boolean => p.settings.enable_support === '0', some = list.some(off) && !list.every(off), meshOf = (p: Joining): PartMesh => (some && off(p) ? noSupport(p.mesh) : p.mesh);
   return {
     mesh: meshOf(list[0]!), settings, partSettings: of(list[0]!),
-    extra: list.flatMap((p, k) => [...(k ? [{ name: p.name, filament: p.filament, settings: of(p), mesh: meshOf(p) }] : []), ...(some && off(p) ? p.extra.map((e) => ({ ...e, mesh: noSupport(e.mesh as PartMesh) })) : p.extra)]),
+    extra: list.flatMap((p, k) => [...(k ? [{ name: p.name, filament: p.filament, settings: of(p), mesh: meshOf(p) }] : []), ...(some && off(p) ? p.extra.map((e) => (e.kind === 'modifier_part' ? e : { ...e, mesh: noSupport(e.mesh as PartMesh) })) : p.extra)]),
   };
 }
