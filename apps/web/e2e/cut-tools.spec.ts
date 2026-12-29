@@ -458,8 +458,12 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
   for (const escape of [false, true]) {
     await id(page, 'tool-go').click();
     await expect(id(page, 'hand-cut-working')).toContainText('Cutting through the part');
-    if (escape) await page.keyboard.press('Escape');
-    else await id(page, 'hand-cut-stop').click();
+    if (escape) {
+      // In the first second the key is for the tool that has just closed: the cut goes on.
+      await page.keyboard.press('Escape');
+      await expect(id(page, 'hand-cut-working')).toContainText('2 s so far');
+      await page.keyboard.press('Escape');
+    } else await id(page, 'hand-cut-stop').click();
     await expect(id(page, 'tool-go')).toBeEnabled({ timeout: 2000 });
     await expect(id(page, 'hand-cut-stop')).toHaveCount(0);
     await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');

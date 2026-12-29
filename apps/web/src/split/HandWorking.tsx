@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { useHandCut } from './handCut';
 
-const { secondMs, minuteSeconds } = splitterDefaults.handCutTime;
+const { secondMs, minuteSeconds, escapeAfterMs } = splitterDefaults.handCutTime;
 
 export function HandWorking() {
   const active = useHandCut((s) => s.active), [, tick] = useState(0);
-  const stop = active?.stop;
+  const stop = active?.stop, since = active?.since ?? 0;
   useEffect(() => {
     if (!stop) return;
     const timer = setInterval(() => tick((n) => n + 1), secondMs);
@@ -14,11 +14,12 @@ export function HandWorking() {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       event.stopPropagation();
-      stop();
+      // A key pressed twice, or meant for the tool that has just closed, does not throw a cut away that has only begun.
+      if (performance.now() - since >= escapeAfterMs) stop();
     };
     window.addEventListener('keydown', escape, true);
     return () => { clearInterval(timer); window.removeEventListener('keydown', escape, true); };
-  }, [stop]);
+  }, [stop, since]);
   if (!active) return null;
   const seconds = Math.floor((performance.now() - active.since) / secondMs);
   return <span className="model-busy" data-testid="hand-cut-working">
