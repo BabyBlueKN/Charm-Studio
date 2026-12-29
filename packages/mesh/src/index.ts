@@ -108,6 +108,7 @@ export { plateAt, groovesOf, platesOf, shapesOf, heldShare, type Grooves, type P
 export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
+export { brushArea, SoftMover, type SoftMoveSizes } from './softMove';
 export type { BrushSkin, Halved } from './brushSkin';
 export { fittedTo, fromStretches, pointsOf, Protection, samePaint, stretches, type Pieces } from './protect';
 export { LookPlaces } from './lookPlaces';
