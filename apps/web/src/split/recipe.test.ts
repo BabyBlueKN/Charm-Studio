@@ -669,3 +669,10 @@ it('says in a few letters what a model looks like: the same after it was kept, o
   expect(readRecipe({ ...one, cuts: one.cuts.map((c) => ({ ...c, withLast: 'yes' })) })!.cuts.some((c) => 'withLast' in c)).toBe(false);
   for (const other of [{ ...r, tallMm: 90 }, { ...r, turns: 1 }, { ...r, cuts: [] }, { ...r, cuts: [...r.cuts, { ...cut, part: '0.1' }] }, { ...r, pose: [0, -1, 0, 1, 0, 0, 0, 0, 1] }]) expect(stampOf(other)).not.toBe(stampOf(r));
 });
+it('reads back wide surfaces made even (CX-82), before a split only as the whole model, and refuses damaged ones', () => {
+  const even = { share: 0.6, sizes: { ...splitterDefaults.evenWide }, folds: { ...splitterDefaults.folds } }, r = { version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', even }], names: {} };
+  expect(readRecipe(r)!.cuts).toEqual(r.cuts);
+  expect(uncutSteps(readRecipe(r)!.cuts)).toBe(true);
+  const { waveMm: _, ...less } = even.sizes;
+  for (const bad of [null, {}, { ...even, share: 0 }, { ...even, share: 1.1 }, { ...even, share: '1' }, { ...even, sizes: less }, { ...even, sizes: { ...even.sizes, turnCos: 2 } }, { ...even, folds: null }, { ...even, protect: 5 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', even: bad }] })).toBeNull();
+});

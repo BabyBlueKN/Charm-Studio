@@ -40,6 +40,8 @@ import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool } from './cutTool';
 import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
+import { useEven } from './even';
+import { useEvenView } from './EvenPanel';
 import { sculptStroke, useSculpt } from './sculpt';
 import { useSculptView } from './SculptPanel';
 import { touchHover, touchSpot, touchStroke, useTouch } from './touch';
@@ -153,7 +155,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), aside = useRef<string[]>([]), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brushed = useSculpt((t) => (t.was ? null : t.shape)), painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brush = useSculpt((t) => (t.was ? null : t.shape)), evenShape = useEven((t) => t.shape), brushed = brush ?? evenShape, painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
   // The height goes up to a point: a line round the part that is there.
   const heightPick = useHeightPoint(), heightOn = useModel((s) => heightPick.on && !s.plan && !otherTool(s, 'size')), heightAt = useModel((s) => { const p = pointNow(s, heightPick); return p ? lineAt(s, p.share) : null; });
   const lineZ = heightOn ? heightAt : null, linePart = lineZ === null ? null : (now.parts.find((p) => p.key === selected && p.min[2] < lineZ && p.max[2] > lineZ) ?? now.parts.find((p) => p.min[2] < lineZ && p.max[2] > lineZ))?.key ?? null;
@@ -326,6 +328,7 @@ function View() {
   usePaintView(view);
   useFreeView(view);
   useSculptView(view);
+  useEvenView(view);
   useWalkView(view);
   const inPaint = useInks((i) => i.panel);
   useSizesView(view, !!dots || !!plane || !!tool || touching || !!dividing || drawing || !!plan?.edit || inPaint);
