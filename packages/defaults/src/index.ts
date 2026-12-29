@@ -238,6 +238,8 @@ export const splitterDefaults = {
         inches: [['1/16', 1.5875], ['5/64', 1.984375], ['3/32', 2.38125], ['1/8', 3.175], ['5/32', 3.96875], ['3/16', 4.7625], ['1/4', 6.35]] as readonly (readonly [string, number])[],
         ownMm: [4, 3, 2.5, 2] as readonly number[], deep: [2, 1.5, 1] as readonly number[], leastDeepMm: 2, mostDeepMm: 8,
         fit: { roomMm: 0.05, smallerMm: 0 }, glueMm: 0.1, footMm: 0.2, tip: 0.15, endMm: 0.5, reachMm: 30, asideMm: 0.25,
+        /** The test piece: as tight as chosen, and two steps tighter, mm on each side. */
+        testStepsMm: [0, -0.05, -0.1] as readonly number[],
       },
     },
     post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },

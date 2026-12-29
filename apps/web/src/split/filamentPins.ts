@@ -1,4 +1,5 @@
-/** Thin joints are held by cut pieces of filament (peg layout 11): what to cut, in one line. */
+/** Thin joints are held by cut pieces of filament (peg layout 11): what to cut, in one line. And round pins, with the drill bit for their holes. */
+import { splitterDefaults } from '@charm-studio/defaults';
 import type { NoPeg } from '@charm-studio/mesh';
 import type { LoosePeg } from './assembly';
 
@@ -16,6 +17,16 @@ export function cutLine(pegs: readonly LoosePeg[]): string | null {
 export function cutList(joints: readonly { between: readonly [string, string]; loose: readonly LoosePeg[] }[], parts: readonly string[], name: (key: string) => string): string | null {
   const here = joints.filter((j) => j.between.some((k) => parts.includes(k))), all = cutLine(here.flatMap((j) => j.loose));
   return all && [all, ...here.flatMap((j) => { const line = cutLine(j.loose); return line ? [`${name(j.between[0])} and ${name(j.between[1])}: ${line.replace(/^Cut /, '').replace(/ of [\d.]+ mm filament/, '')}`] : []; })].join('\n');
+}
+const inBit = (widthMm: number): string => { const { inches } = splitterDefaults.pegs.loose.round, [name, wide] = inches.reduce((best, b) => (Math.abs(b[1] - widthMm) < Math.abs(best[1] - widthMm) ? b : best)), off = wide - widthMm; return `${name} inch, ${mm(Math.abs(off))} mm ${off < 0 ? 'narrower' : 'wider'}`; };
+/** "Clean the holes with a 3 mm drill bit (nearest inch bit: 1/8 inch, 0.18 mm wider)." */
+export const bitWords = (widthMm: number): string => `Clean the holes with a ${mm(widthMm)} mm drill bit (nearest inch bit: ${inBit(widthMm)}).`;
+/** "2 round pins of 3 mm, each in two halves. Clean with a 3 mm drill bit."; the thickest first. Null: none. */
+export function drillLine(pegs: readonly LoosePeg[]): string | null {
+  const by = new Map<number, number>();
+  for (const p of pegs) if (p.drill) by.set(p.widthMm, (by.get(p.widthMm) ?? 0) + 1);
+  const all = [...by].sort(([a], [b]) => b - a);
+  return all.length ? `${all.map(([w, n]) => `${n} round ${n === 1 ? 'pin' : 'pins'} of ${mm(w)} mm`).join(', ')}, each in two halves. ${all.length === 1 ? `Clean with a ${mm(all[0]![0])} mm drill bit` : `Clean each hole with the drill bit of its size: ${all.map(([w]) => `${mm(w)} mm`).join(', ')}`}.` : null;
 }
 /** The pegs that are printed. */
 export const printedOf = <P extends { filament?: unknown }>(pegs: readonly P[]): P[] => pegs.filter((p) => !p.filament);

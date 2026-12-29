@@ -117,7 +117,7 @@ export interface SmoothStep { part: string; smooth: { /** What was protected. */
  */
 /** `layout`: how the pegs are laid out (`PEG_LAYOUT` in packages/mesh); missing in recipes from before 2026-12-21: 1. */
 /** `magnets`: how the pockets for magnets are laid out, and the room round a magnet on each side; there as soon as a joint has magnets. */
-export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; magnets?: { layout: number; roomMm: number }; /** What joints not chosen by hand get (CX-57); missing: a peg, but none on a flat face made to print on, which has one only when pegs were asked for. */ all?: 'peg' | 'pin' | 'taper' | 'filament' }
+export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; magnets?: { layout: number; roomMm: number }; /** What joints not chosen by hand get (CX-57); missing: a peg, but none on a flat face made to print on, which has one only when pegs were asked for. */ all?: Exclude<JoinKind, 'none'> }
 /**
  * Magnets for a joint, not a peg (CX-47). Kept as a `mode` that no build before knows: `readOverride` there gives null for it, so the
  * recipe is refused as one of a newer version, never read as a joint with a peg.
@@ -126,8 +126,8 @@ export interface MagnetChoice extends MagnetAsk { mode: 'magnet' }
 /** What holds two parts, chosen by hand. `on`: the part that has the pins or the taper, by its key; what is cut from it later goes on with it. */
 export interface HandChoice extends Omit<PegOverride, 'on'> { on?: string }
 export type JointChoice = HandChoice | MagnetChoice;
-/** The connectors, the same everywhere (owner, 2026-12-23; filament: 2026-12-27), and none. */
-export type JoinKind = 'peg' | 'pin' | 'taper' | 'filament' | 'none';
+/** The connectors, the same everywhere (owner, 2026-12-23; filament: 2026-12-27; dowel, a round pin of its own in holes of drill sizes: 2026-12-29), and none. `pin`: round pins that are part of one part. */
+export type JoinKind = 'peg' | 'pin' | 'taper' | 'filament' | 'dowel' | 'none';
 /** Those with numbers of their own; a cut piece of filament has one size, and goes where the app finds room. */
 export type TunedKind = Exclude<JoinKind, 'none' | 'filament'>;
 /** The ends of the four sliders of a taper. A recipe with other numbers is refused. */
@@ -169,11 +169,11 @@ export function readOverride(o: unknown): JointChoice | null {
   if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.loose === undefined || typeof r.loose === 'boolean') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
   return { ...(r.mode && { mode: r.mode }), ...(typeof r.loose === 'boolean' && { loose: r.loose }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
-const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper', 'filament'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
+const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper', 'filament', 'dowel'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
 /** The gap, turn, count and place of a connector: each missing, or one its sliders can set. */
 function tuned({ mode, gapMm, turnDeg, count, at, tiltDeg, towardDeg }: HandChoice): boolean {
   const { gapRangeMm, hand } = splitterDefaults.pegs, within = (v: unknown, [least, most]: readonly [number, number]): boolean => v === undefined || (typeof v === 'number' && v >= least && v <= most);
-  return within(gapMm, gapRangeMm) && within(turnDeg, hand.turnDeg) && within(tiltDeg, hand.tiltDeg) && within(towardDeg, hand.towardDeg) && (count === undefined || count === 1 || count === 2 || (count === 3 && mode === 'on')) && (at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= TUNE_MOST.atMm)));
+  return within(gapMm, gapRangeMm) && within(turnDeg, hand.turnDeg) && within(tiltDeg, hand.tiltDeg) && within(towardDeg, hand.towardDeg) && (count === undefined || count === 1 || count === 2 || (count === 3 && (mode === 'on' || mode === 'dowel'))) && (at === undefined || (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Math.abs(v) <= TUNE_MOST.atMm)));
 }
 const HOLDS = ['two', 'peg', 'one'] as const;
 /** A magnet of a size that can be made (`magnetDefaults.customMm`), and which hold. Nothing is guessed: one that cannot be understood is refused. */
@@ -628,7 +628,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, lightest))) || r.cuts.filter(light).length > 1) return null;
   // It is made ready before it is cut, too.
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, r.cuts.map((c) => 'ready' in c || 'free' in c).lastIndexOf(true))).filter((c) => !('lighten' in c)))) return null;
-  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'peg' || r.pegs.all === 'pin' || r.pegs.all === 'taper' || r.pegs.all === 'filament') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'peg' || r.pegs.all === 'pin' || r.pegs.all === 'taper' || r.pegs.all === 'filament' || r.pegs.all === 'dowel') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
   if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string') && (r.lay.tilt === undefined || (!!r.lay.tilt && typeof r.lay.tilt === 'object' && !Array.isArray(r.lay.tilt) && Object.values(r.lay.tilt).every((v) => typeof v === 'boolean' || v === 'brace' || v === 'best'))) && (r.lay.props === undefined || typeof r.lay.props === 'boolean' || r.lay.props === 'steady' || r.lay.props === 'large') && (r.lay.goal === undefined || isGoal(r.lay.goal)) && (r.lay.flat === undefined || r.lay.flat === true) && (r.lay.hand === undefined || (!!r.lay.hand && typeof r.lay.hand === 'object' && !Array.isArray(r.lay.hand) && Object.values(r.lay.hand).every((v) => v === 'own' || isGoal(v)))) && (r.lay.necks === undefined || r.lay.necks === true))) return null;
   if (r.checked !== undefined && r.checked !== 1) return null;

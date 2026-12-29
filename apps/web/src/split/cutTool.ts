@@ -7,7 +7,7 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
-import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
+import { hideJoin, isOf, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
 import type { PickName, PickShape, PickShown } from './pickJob';
 import { loopStep, outlineSizes, planTries, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
@@ -398,7 +398,7 @@ async function jointFits(face: CutLine['on']['body'], join: ToolJoin): Promise<b
     }
     const { kind } = join;
     const start = await askModel((a) => a.joinStart(face.face, kind, model().pegs.gapMm) as Promise<JoinAsk>);
-    if (start.kind !== join.kind) return false;
+    if (!isOf(start, join.kind)) return false;
     const shown = await askModel((a) => a.joinShown(face.face, withTune(start, join.tune), 0, null) as Promise<JoinShown>);
     return shown.fits && !!shown.plug;
   } catch { return false; }
@@ -415,7 +415,7 @@ async function showAbout(face: CutLine['on']['body'], join: ToolJoin, mine: numb
     if (join.kind === 'filament') return void (await showJoin(of, FILAMENT_ASK));
     const { kind } = join;
     const start = await askModel((a) => a.joinStart(face.face, kind, model().pegs.gapMm) as Promise<JoinAsk>);
-    if (mine !== asked || start.kind !== join.kind) return;
+    if (mine !== asked || !isOf(start, join.kind)) return;
     await showJoin(of, withTune(start, join.tune), start);
     // Its sliders may have asked once more meanwhile: until that one is there as well.
     for (const from = Date.now(); mine === asked && model().joinShown?.of !== of && Date.now() - from < ABOUT_WAIT_MS;) await new Promise((r) => setTimeout(r, 20));
@@ -432,7 +432,7 @@ async function jointOr(cut: CutLine, join: ToolJoin, mine: number): Promise<bool
   if (fits && join.kind === 'filament' && toolCut.of) await showJoin(toolCut.of, FILAMENT_ASK, null);
   if (fits) return mine === asked;
   if (!join.by) { set({ join: { ...join, kind: 'none' } }); await preview(mine); return false; }
-  set({ plug: null, smaller: false, working: null, problem: { text: `${join.kind === 'filament' ? 'Filament' : `A ${join.kind === 'pin' ? 'round pin' : join.kind}`} has no room here. Choose another connector, or None.` } });
+  set({ plug: null, smaller: false, working: null, problem: { text: `${join.kind === 'filament' ? 'Filament' : `A ${join.kind === 'pin' || join.kind === 'dowel' ? 'round pin' : join.kind}`} has no room here. Choose another connector, or None.` } });
   return false;
 }
 /** Shows the cut face and the connector through the model. Those of a joint are shown by their sliders. */

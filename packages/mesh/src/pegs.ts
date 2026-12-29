@@ -613,7 +613,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     };
     const leaning = (contact: Contact, make: () => PegJoint): PegJoint => {
       const over = layout >= 6 ? options.joints?.(...contact.parts) : undefined;
-      if (!over?.tiltDeg) return make();
+      // A bit goes straight in: round pins do not lean.
+      if (!over?.tiltDeg || over.mode === 'dowel') return make();
       const had = holes.map((h) => new Set<unknown>(h)), joint = make(), was = parts.map((_, i) => holes[i]!.filter((h) => !had[i]!.has(h)));
       leans.push(() => done.set(contact, lean(contact, joint, was, over, sizesFor(over.gapMm))));
       return joint;
@@ -1091,6 +1092,26 @@ export function pegTestPiece(engine: Engine, gapsMm: readonly number[], sizes: P
   });
 }
 
+/**
+ * What to print to find out how tight round pins are to be: a block with a row of holes for each width, all as wide as the bit, one for each
+ * `roomsMm`, marked with one dot more each time, and a pin for each hole, in its two halves beside the block. The pins of one row differ in
+ * length by `TEST_LONGER_MM`, the first the shortest, so that they can be told apart.
+ */
+export const TEST_LONGER_MM = 2;
+export function roundPinTest(engine: Engine, widthsMm: readonly number[], roomsMm: readonly number[], sizes: PegSizes): TriMesh {
+  const L = sizes.loose!, R = L.round!, deepMm = 9, high = deepMm + 2, apart = Math.max(...widthsMm) + 7, rows = widthsMm.map((w) => w + 7), backs = rows.map((_, i) => rows.slice(0, i).reduce((s, v) => s + v, 0));
+  return withSolids((own) => {
+    const tools = widthsMm.flatMap((widthMm, k) => roomsMm.flatMap((_, i) => {
+      const x = (i + 0.5) * apart, y = backs[k]! + widthMm / 2 + 1.6;
+      return [own(roundOf(engine, [x, y, high - deepMm], [0, 0, 1], [1, 0, 0], widthMm / 2, 0, deepMm + 1)), ...Array.from({ length: i + 1 }, (_, d) => own(own(engine.Manifold.cylinder(2, 0.6, 0.6, 24)).translate([x + (d - i / 2) * 2, y + widthMm / 2 + 2.6, high - 0.6])))];
+    }));
+    const block = meshOf(own(own(engine.Manifold.cube([apart * roomsMm.length, rows.reduce((s, v) => s + v, 0), high])).subtract(own(engine.Manifold.union(tools)))));
+    const pegs = pegsToPrint(engine, widthsMm.flatMap((widthMm) => roomsMm.map((roomMm, i): Peg => ({ at: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0], widthMm, lengthMm: deepMm + 3 + i * TEST_LONGER_MM, shape: 'round', drill: { nextMm: nextDrill(widthMm, R), endMm: R.endMm }, roomMm }))), sizes);
+    const back = boxOf(pegs, pegs.indices)[4]! + 5;
+    return concat([block, { positions: pegs.positions.map((v, i) => (i % 3 === 1 ? v - back : v)), indices: pegs.indices }].map((m) => ({ ...m, source: new Int32Array(m.indices.length / 3).fill(-1) })));
+  });
+}
+
 /** The hole for a peg that is part of its part, as it is made: on both sides of the face. */
 export const postHole = (engine: Engine, { at, way, side, widthMm, lengthMm, apartMm, pointed }: Post, { gapMm, endGapMm, mouthMm, edge }: PegSizes): Manifold =>
   prism(engine, { at: along(at, way, apartMm / 2), way, side, widthMm, lengthMm: 2 * lengthMm + apartMm, ...(pointed && { pointed }), ...(apartMm && { apartMm }) }, gapMm, endGapMm, mouthMm, edge);
@@ -1104,6 +1125,11 @@ function meshOf(s: Manifold): TriMesh {
 export const halfSolids = (engine: Engine, own: <T extends Manifold>(m: T) => T, p: Pick<Peg, 'at' | 'way' | 'side' | 'widthMm' | 'lengthMm' | 'apartMm'>, { gapMm, endGapMm, mouthMm, edge }: PegSizes): { add: Manifold; hole: Manifold } => {
   const peg: Peg = { ...p, shape: 'half', roofMm: HALF_TIP * p.widthMm };
   return { add: own(prism(engine, peg, 0, 0, 0, edge)), hole: own(prism(engine, peg, gapMm, endGapMm, mouthMm, edge)) };
+};
+/** A round pin as it is shown before it is made, both halves, and its hole in both parts. */
+export const drillSolids = (engine: Engine, own: <T extends Manifold>(m: T) => T, p: Pick<Peg, 'at' | 'way' | 'side' | 'widthMm' | 'lengthMm' | 'apartMm' | 'roomMm'>, sizes: PegSizes): { add: Manifold; hole: Manifold } => {
+  const R = sizes.loose!.round!, peg: Peg = { ...p, shape: 'round', drill: { nextMm: nextDrill(p.widthMm, R), endMm: R.endMm } };
+  return { add: own(engine.Manifold.union(([1, -1] as const).map((up) => own(pinHalf(engine, peg, R, up))))), hole: own(prism(engine, peg, 0, R.endMm, 0, sizes.edge)) };
 };
 /** A half round one seen from its end, its flat side down. */
 export const halfOutline = (widthMm: number): [number, number][] => outline('half', widthMm, 0, false);

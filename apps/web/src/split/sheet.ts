@@ -116,7 +116,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
   }
 }
 
-const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
+const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && !!a.drill === !!b.drill && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
 /** What to buy, and for each joint with magnets the two faces, a little from the side where that hides nothing. Null without magnets. */
 async function magnetsShown(input: SheetInput, pictures: PartPictures, then: ReadonlyMap<string, PartThen>, name: (key: string) => string, px: (n: number) => number): Promise<SheetMagnets | null> {
   const made = input.magnets.filter((m) => m.pairs.length), side = Math.max(200, px(360));

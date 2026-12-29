@@ -12,8 +12,8 @@ import type { PartClean } from './worker';
 /** A part as it was at some time while the model was split: the last way it had, and what filling and connecting gave it. */
 export interface PartThen { key: string; way: Vec3; clean?: PartClean }
 export interface AssemblyPart extends PartThen { volumeMm3: number; size: Vec3 }
-/** `sized`: of one of the few sizes, printed with a spare. `filament`: a cut piece of filament, not printed. `turns`: it alone does not keep the part from turning. */
-export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number; sized?: true; filament?: true; turns?: true }
+/** `sized`: of one of the few sizes, printed with a spare. `filament`: a cut piece of filament, not printed. `drill`: a round pin in two halves, in a hole of the drill size `widthMm`. `turns`: it alone does not keep the part from turning. */
+export interface LoosePeg { shape: PegShape; widthMm: number; lengthMm: number; sized?: true; filament?: true; drill?: true; turns?: true }
 /** Pegs, pins or a taper that are part of `on`, with holes in the other part. `lengthMm`: how far they go in. */
 export interface BuiltIn { kind: 'peg' | 'pin' | 'taper'; on: string; count: number; widthMm: number; lengthMm: number }
 /** Where two parts meet, the largest place first in a list of them. `pegs`: loose ones. `why`: pegs were asked for, and this place got none. `magnets`: where there are some. */
@@ -179,8 +179,8 @@ function inPairs(order: readonly Joining[], size: ReadonlyMap<string, Vec3>): Jo
 export function pegList(steps: readonly (readonly Joining[])[]): (LoosePeg & { count: number; steps: number[] })[] {
   const out = new Map<string, LoosePeg & { count: number; steps: number[] }>();
   steps.forEach((step, i) => step.flatMap((j) => [j, ...j.also]).flatMap((j) => j.holds).forEach((h) => {
-    if (h.kind === 'pegs') for (const { shape, widthMm, lengthMm, sized, filament } of h.pegs) {
-      const key = `${shape} ${widthMm.toFixed(1)} ${lengthMm.toFixed(1)}`, p = out.get(key) ?? { shape, widthMm, lengthMm, ...(sized && { sized }), ...(filament && { filament }), count: 0, steps: [] };
+    if (h.kind === 'pegs') for (const { shape, widthMm, lengthMm, sized, filament, drill } of h.pegs) {
+      const key = `${shape} ${widthMm.toFixed(1)} ${lengthMm.toFixed(1)}${drill ? ' drill' : ''}`, p = out.get(key) ?? { shape, widthMm, lengthMm, ...(sized && { sized }), ...(filament && { filament }), ...(drill && { drill }), count: 0, steps: [] };
       p.count++;
       if (!p.steps.includes(i + 1)) p.steps.push(i + 1);
       out.set(key, p);

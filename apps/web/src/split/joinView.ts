@@ -98,9 +98,13 @@ function drawMade(of: string, joint: Joined['joints'][number], joined: Joined, c
     ...magnets.flatMap((m) => m.pairs.flatMap((p, i) => p.pockets.map((q, k) => shapeOf('hole', [m.parts[i]![k]!], drum(q.at, q.way, q.diameterMm / 2, q.depthMm))))),
   ].filter((f) => f.indices.length);
   const slides = !(ask.kind === 'peg' && ask.also);
-  set({ joinShown: { of, near, shapes, ask, live: false, stopped: false, on: cut?.shown ?? null, ...(way && slides && ask.kind !== 'none' && !isMagnet(s.pegs.joints?.[of]) && { grab: { at: joint.at, way }, ...(reach && { handle: { ...reach, parts: ask.kind === 'peg' && ask.loose ? between : [joint.made.on] } }) }) } });
+  set({ joinShown: { of, near, shapes, ask, live: false, stopped: false, on: cut?.shown ?? null, ...(way && slides && ask.kind !== 'none' && !isMagnet(s.pegs.joints?.[of]) && { grab: { at: joint.at, way }, ...(reach && !drilled(ask) && { handle: { ...reach, parts: ask.kind === 'peg' && ask.loose ? between : [joint.made.on] } }) }) } });
 }
 
+/** A round pin of its own: it goes straight in, as its bit does. */
+const drilled = (ask: JoinAsk): boolean => ask.kind === 'peg' && !!ask.drill;
+/** Whether the numbers are those of a connector of this kind. */
+export const isOf = (ask: JoinAsk, kind: JoinKind): boolean => (kind === 'dowel' ? drilled(ask) : ask.kind === kind && !drilled(ask));
 let waits: { of: string | number; ask: JoinAsk; known: JoinAsk | null; done: ((v: JoinView | null) => void)[] } | null = null, running = false;
 /** Shows a joint, or a cut of the plan, with these numbers. While one is worked out only the last one asked for waits. `known`: numbers that fit. */
 export function showJoin(of: string | number, ask: JoinAsk, known: JoinAsk | null = null): Promise<JoinView | null> {
@@ -120,7 +124,7 @@ async function run(): Promise<void> {
       const cut = await cutOf(of), on = cut?.shown;
       if (cut && on) {
         const r = await askModel((a) => a.joinShown(on.face, ask, cut.apartMm, known)), loose = ask.kind === 'peg' && !!ask.loose && !!cut.into, both = cut.into ? [cut.on, cut.into] : [cut.on];
-        view = { of, near: both, ask: r.got, live: true, stopped: r.stopped, on, ...(r.plug && !(ask.kind === 'peg' && ask.also) && { grab: { at: on.face.middle, way: on.face.way }, ...(r.reach && { handle: { ...r.reach, parts: loose ? both : [cut.on] } }) }), shapes: [
+        view = { of, near: both, ask: r.got, live: true, stopped: r.stopped, on, ...(r.plug && !(ask.kind === 'peg' && ask.also) && { grab: { at: on.face.middle, way: on.face.way }, ...(r.reach && !drilled(ask) && { handle: { ...r.reach, parts: loose ? both : [cut.on] } }) }), shapes: [
           ...(cut.faces ? facesOf(cut) : [shapeOf('face', [cut.on], r.face)]), ...(r.hole ? [shapeOf('hole', [loose ? cut.on : (cut.into ?? cut.on)], r.hole)] : []), ...(r.plug ? [shapeOf('plug', loose ? both : [cut.on], r.plug)] : []),
         ] };
         // Not once something else was asked for, or the joint was left.
@@ -202,5 +206,5 @@ export function dragJoin(by: Vec3, done: boolean): void {
   from = null;
   // A press that did not move it changes nothing.
   if (Math.hypot(...by) < 0.05) return;
-  void shown.then((v) => { if (v && ask.kind !== 'none') keepTune(of, ask.kind, { at: [round2(v.ask.at[0]), round2(v.ask.at[1])] }); });
+  void shown.then((v) => { if (v && ask.kind !== 'none') keepTune(of, drilled(ask) ? 'dowel' : ask.kind, { at: [round2(v.ask.at[0]), round2(v.ask.at[1])] }); });
 }
