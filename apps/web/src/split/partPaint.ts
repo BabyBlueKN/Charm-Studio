@@ -2,6 +2,7 @@
 import { splitterDefaults } from '@charm-studio/defaults';
 import { carryColours, cleaningColours, type CleanedPart, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { ColourAsk } from './colourAsk';
+import { lookAgain, lookOf, type LockedLook } from './lockParts';
 import { shownPart } from './partColour';
 
 type Mesh = TriMesh & { source: Int32Array };
@@ -54,6 +55,21 @@ export class PartPaint {
 
   /** Gives each of these meshes as it is to be shown. Of a part nothing is changed on: the mesh itself. `moved`: it does not lie where the part does. */
   async over(ask: ColourAsk | null | undefined): Promise<(key: string, mesh: Mesh, moved?: boolean) => Mesh> {
+    const plain = await this.cleaned(ask && (ask.on || ask.one.length) ? ask : null), locked = ask?.locked;
+    if (!locked || !(await this.colours())) return plain;
+    return (key, mesh, moved = false) => {
+      const as = locked[key], from = as && this.part(key), look = as && lookAgain(from!.source, as);
+      if (!as || !look) return plain(key, mesh, moved);
+      return look === from!.source ? mesh : as.one !== undefined ? shownPart(mesh, as.one, () => mesh) : { ...mesh, source: from === mesh ? look : carryColours(from!, look, mesh, moved) };
+    };
+  }
+  /** What a part shows now, to be kept with its lock. Null without colours. */
+  async lookNow(ask: ColourAsk | null, key: string): Promise<LockedLook | null> {
+    if (!(await this.colours())) return null;
+    const mesh = this.part(key);
+    return lookOf(mesh.source, (await this.over(ask))(key, mesh).source);
+  }
+  private async cleaned(ask: ColourAsk | null): Promise<(key: string, mesh: Mesh, moved?: boolean) => Mesh> {
     const made = ask && (await this.sure(ask));
     if (!made) return (_, mesh) => mesh;
     const { found, meshes } = made;
@@ -74,7 +90,7 @@ export class PartPaint {
     const found = (await this.found(ask))?.found;
     return found ? Object.fromEntries(ask.keys.map((k, i) => {
       const f = found[i]!;
-      return [k, { colours: f.colours.map((c) => ({ hex: hexOf(c.rgb), share: c.share })), one: f.one, recolouredMm2: f.recolouredMm2, left: f.raised.map((r) => ({ hex: hexOf(r.rgb), areaMm2: r.areaMm2, at: r.at, way: r.way })) }];
+      return [k, { colours: f.colours.map((c) => ({ hex: hexOf(c.rgb), share: c.share })), one: f.one, recolouredMm2: f.recolouredMm2, left: ask.locked?.[k] ? [] : f.raised.map((r) => ({ hex: hexOf(r.rgb), areaMm2: r.areaMm2, at: r.at, way: r.way })) }];
     })) : null;
   }
   forget(): void { this.last = null; this.stop(); }
