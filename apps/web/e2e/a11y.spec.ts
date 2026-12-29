@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
+import { openStudio } from './cookiePages';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 async function scan(page: Page, label: string) {
@@ -35,14 +36,23 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
   await page.getByTestId('render-mode').click();
   await page.getByTestId('render-photoreal').click();
   all.push(...(await scan(page, 'photoreal')));
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   all.push(...(await scan(page, 'import dialog')));
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('import-summary')).toHaveCount(0);
   await page.getByTestId('new-menu').click();
   await page.getByTestId('add-text').click();
+  all.push(...(await scan(page, '3D text dialog')));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    const w = window.__charmStudio as unknown as { docStore: unknown; commands: { addCookieSet: (...a: unknown[]) => unknown } };
+    const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
+    w.commands.addCookieSet(w.docStore, { name: 'Bar', artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } });
+  });
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('add-text').click();
+  await expect(page.getByTestId('text-create')).toBeVisible();
   all.push(...(await scan(page, 'text dialog')));
   await page.keyboard.press('Escape');
   await page.getByTestId('export-menu').click();

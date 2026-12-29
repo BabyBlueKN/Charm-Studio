@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { openStudio } from './cookiePages';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 const errors: string[] = [];
@@ -952,8 +953,7 @@ test('text and pictures: typed text and a dropped picture become pieces where th
 
 test('jumpsuit in the 2D view: box-select and delete the bear face, drop a cow face there, size it, fill a button', async ({ page }) => {
   test.setTimeout(15 * 60_000);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });

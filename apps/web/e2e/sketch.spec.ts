@@ -328,7 +328,21 @@ test('Wide and High: evenly with typed sizes, one side only, the chosen shape on
   expect(await line(page, 'l1')).toEqual(close(0, 0, 30, 0));
 });
 
-test('from the 3D Editor a drawing becomes a cookie cutter in the open design', async ({ page }) => {
+test('from the 3D Editor a drawing becomes a cookie cutter in an open cookie design', async ({ page }) => {
+  // Without a stamp a drawing there becomes a 3D model only.
+  await openSketch(page, 'sketch');
+  await page.getByTestId('sk-tool-circle').click();
+  await click(page, [20, 10], [30, 10]);
+  await expect(page.getByTestId('sketch-save')).toBeEnabled();
+  await expect(page.getByTestId('sketch-to-cookie')).toHaveCount(0);
+  await page.getByTestId('sketch-clear').click();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('tab-editor').click();
+  await page.evaluate(() => {
+    const w = window.__charmStudio as unknown as { docStore: unknown; commands: { addCookieSet: (...a: unknown[]) => unknown } };
+    const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
+    w.commands.addCookieSet(w.docStore, { name: 'Bar', cutter: true, handle: false, artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } });
+  });
   await openSketch(page, 'sketch');
   await page.getByTestId('sk-tool-circle').click();
   await click(page, [20, 10], [30, 10]);
@@ -336,7 +350,7 @@ test('from the 3D Editor a drawing becomes a cookie cutter in the open design', 
   await expect(page.getByTestId('studio-drawn')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('studio-create').click();
   await expect(page.getByTestId('studio-create')).toHaveCount(0);
-  expect((await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'stamp']);
+  expect((await nodes(page)).map((n) => n.kind).sort()).toEqual(['cutter', 'cutter', 'stamp', 'stamp']);
   await expect(page.getByTestId('sketch-start')).toHaveCount(0);
   await expect(page.getByTestId('tab-editor')).toHaveAttribute('aria-selected', 'true');
 });

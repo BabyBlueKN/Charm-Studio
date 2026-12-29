@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openSketch } from './ribbon';
 import { setTheme } from './theme';
+import { openStudio } from './cookiePages';
 
 const goat = fileURLToPath(new URL('../../../fixtures/artwork/goat.png', import.meta.url));
 
@@ -33,8 +34,11 @@ async function expectFits(page: Page) {
 test('dark theme: pages are legible, fit 1024 px and pass WCAG contrast', async ({ page }) => {
   test.setTimeout(180_000);
   const bad: string[] = [];
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  // With the cookie cutter steps on, the text page has every choice of the 3D Editor.
+  await page.evaluate(() => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: 'dark', stepsOpen: true })));
+  await page.reload();
+  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
+  await openStudio(page);
   await expect(page.getByTestId('studio-create')).toBeEnabled();
   await expectFits(page);
   bad.push(...(await scan(page, 'shape')));
