@@ -35,6 +35,13 @@ export interface EvenSeamSizes {
   speckMm2: number;
   /** A ring too short for `evenMm` is made even with a line as stiff as it can bear, down to this, mm; 0 or none: it stays as it is. */
   leastEvenMm?: number;
+  /**
+   * The line is laid on the skin where a curtain through it meets the skin: the curtain hangs the way the skin faces on average within
+   * this of the line, mm, as a knife held to the line would cut. None: every point of the skin says by its own facing how far beside the
+   * line it lies, and on skin with relief (strands of hair) the points do not agree: the edge then lies up to 0.6 mm beside the line,
+   * with loops and slivers.
+   */
+  curtainMm?: number;
 }
 export interface SeamColourSizes {
   /** A sliver of the other side's colour is recoloured when it lies within this of the seam, mm. */
@@ -250,8 +257,13 @@ class Stretches {
   /** The way a line runs at the start and at the end of each stretch: the mean of the two that meet there. */
   readonly from: Vec3[] = [];
   readonly to: Vec3[] = [];
-  constructor(lines: readonly EvenLine[], private readonly cell: number) {
-    for (const { points, closed } of lines) {
+  /** The way out of the skin at the start and at the end of each stretch, where the line hangs a curtain (`curtainMm`). */
+  readonly upFrom: (Vec3 | null)[] = [];
+  readonly upTo: (Vec3 | null)[] = [];
+  /** How far the nearest line was from the place last asked for with `side`, whichever way. */
+  least = 0;
+  constructor(lines: readonly EvenLine[], private readonly cell: number, ups: readonly (readonly (Vec3 | null)[])[] | null = null) {
+    for (const [l, { points, closed }] of lines.entries()) {
       const n = points.length, count = closed ? n : n - 1, way = Array.from({ length: count }, (_, i) => unit(sub(points[(i + 1) % n]!, points[i]!)));
       const at = (i: number): Vec3 => { const u = way[closed ? (i + count - 1) % count : Math.max(0, i - 1)]!, v = way[closed ? i % count : Math.min(count - 1, i)]!; return unit([u[0] + v[0], u[1] + v[1], u[2] + v[2]]); };
       for (let i = 0; i < count; i++) {
@@ -260,6 +272,8 @@ class Stretches {
         this.b.push(b);
         this.from.push(at(i));
         this.to.push(at(i + 1));
+        this.upFrom.push(ups?.[l]![i] ?? null);
+        this.upTo.push(ups?.[l]![(i + 1) % n] ?? null);
         const lo = a.map((v, k) => Math.floor(Math.min(v, b[k]!) / cell)), hi = a.map((v, k) => Math.floor(Math.max(v, b[k]!) / cell));
         for (let u = lo[0]!; u <= hi[0]!; u++) for (let v = lo[1]!; v <= hi[1]!; v++) for (let w = lo[2]!; w <= hi[2]!; w++) {
           const key = `${u},${v},${w}`, list = this.cells.get(key);
@@ -278,11 +292,46 @@ class Stretches {
       if (l < least) [best, least, where, foot] = [i, l, f, at];
     }
     if (best < 0 || least > this.cell) return null;
-    const way = where <= 0 ? this.from[best]! : where >= 1 ? this.to[best]! : unit(sub(this.b[best]!, this.a[best]!)), off = sub(q, foot), left = dot(cross(normal, way), off);
+    this.least = least;
+    const way = where <= 0 ? this.from[best]! : where >= 1 ? this.to[best]! : unit(sub(this.b[best]!, this.a[best]!)), off = sub(q, foot), up = this.upFrom[best], to = this.upTo[best];
+    // Beside the curtain that hangs from the line: the same for every point, whichever way the skin faces at it.
+    if (up && to) return dot(cross(unit([up[0] + where * (to[0] - up[0]), up[1] + where * (to[1] - up[1]), up[2] + where * (to[2] - up[2])]), way), off);
+    const left = dot(cross(normal, way), off);
     // How far along the surface: what the line lies above or below it does not count.
     const flat = Math.sqrt(Math.max(0, least * least - dot(off, normal) ** 2));
     return left >= 0 ? flat : -flat;
   }
+}
+
+/**
+ * The way the skin faces along each line, for the curtain that hangs from it (`curtainMm`): at every point of a line the mean of the skin
+ * within `within` of it, by area, and that made even along the line over `along` to both sides. Null where there is no skin so near.
+ */
+function facing(lines: readonly EvenLine[], p: Float32Array, normal: Float64Array, at: Float64Array, within: number, along: number, step: number): (Vec3 | null)[][] {
+  const cells = new Map<string, number[]>(), key = (a: number, b: number, c: number): string => `${Math.floor(a / within)},${Math.floor(b / within)},${Math.floor(c / within)}`;
+  for (let v = 0; v < at.length; v++) if (at[v]! < Infinity) { const k = key(p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!), list = cells.get(k); if (list) list.push(v); else cells.set(k, [v]); }
+  return lines.map(({ points, closed }) => {
+    const n = points.length, raw = points.map((q): Vec3 => {
+      const sum: Vec3 = [0, 0, 0];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const v of cells.get(key(q[0] + a * within, q[1] + b * within, q[2] + c * within)) ?? []) {
+        if (Math.hypot(p[3 * v]! - q[0], p[3 * v + 1]! - q[1], p[3 * v + 2]! - q[2]) > within) continue;
+        for (let k = 0; k < 3; k++) sum[k]! += normal[3 * v + k]!;
+      }
+      return sum;
+    });
+    // Along the line: a line of points 0.25 mm apart would else turn its curtain with every strand it crosses.
+    const half = Math.max(1, Math.round(along / step));
+    return raw.map((_, i): Vec3 | null => {
+      const sum: Vec3 = [0, 0, 0];
+      for (let j = -half; j <= half; j++) {
+        const o = closed ? (((i + j) % n) + n) % n : i + j;
+        if (o < 0 || o >= n) continue;
+        const w = half + 1 - Math.abs(j);
+        for (let k = 0; k < 3; k++) sum[k]! += w * raw[o]![k]!;
+      }
+      return Math.hypot(...sum) > 1e-12 ? unit(sum) : null;
+    });
+  });
 }
 
 /**
@@ -422,7 +471,7 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     }
     return dot(unit(sides[0]), unit(middles[1])) + dot(unit(sides[1]), unit(middles[0])) > 0 && dot(unit(sides[0]), unit(sides[1])) < Math.cos((sizes.foldDeg * Math.PI) / 180) && Math.hypot(...sides[0]) > 0 && Math.hypot(...sides[1]) > 0;
   };
-  const lines = edges.map(({ corners, closed }) => evenLine(corners.map(corner), closed, sizes, corners.map(folds))), reach = sizes.mostMm + BAND_MM, stretches = new Stretches(lines, reach + sizes.mostMm);
+  const lines = edges.map(({ corners, closed }) => evenLine(corners.map(corner), closed, sizes, corners.map(folds))), reach = sizes.mostMm + BAND_MM;
   // The skin around the edge: what lies within reach of it over the surface.
   const band = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), todo: number[] = [];
   for (const { corners } of edges) for (const v of corners) if (at[v] !== 0) { at[v] = 0; todo.push(v); }
@@ -449,11 +498,13 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     const [a, b, c] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], q = cross(sub(corner(b), corner(a)), sub(corner(c), corner(a)));
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) normal[3 * v + k]! += q[k]!;
   }
+  const stretches = new Stretches(lines, reach + sizes.mostMm, sizes.curtainMm ? facing(lines, p, normal, at, sizes.curtainMm, sizes.evenMm / 2, sizes.stepMm) : null);
   for (let t = 0; t < n; t++) if (band[t]) for (let k = 0; k < 3; k++) {
     const v = x[3 * t + k]!;
     if (f[v]! === f[v]!) continue;
     const d = at[v] === Infinity ? null : stretches.side(corner(v), unit([normal[3 * v]!, normal[3 * v + 1]!, normal[3 * v + 2]!]));
     if (d === null) f[v] = was[v]! * reach || (stays.size ? 0 : NaN);
+    else if (sizes.curtainMm) f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && stretches.least > sure ? was[v]! * stretches.least : d;
     else f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && Math.abs(d) > sure ? was[v]! * Math.abs(d) : d;
   }
   // The ends of a line lie on the edge of a cut face, and stay there.
