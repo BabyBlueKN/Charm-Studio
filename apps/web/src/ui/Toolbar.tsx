@@ -9,6 +9,7 @@ import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
+import { redoOne, undoOne, useCan } from '../state/oneUndo';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, hollowed, modelInView, dropAt, redoModel, saveParts, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
@@ -72,6 +73,7 @@ function SimpleToolbar() {
   const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   // While drawing dots the steps are those of the dots.
   const dots = useModel((s) => !!s.dots), back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
+  const oneBack = useCan('undo'), oneForth = useCan('redo');
   const dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
@@ -105,8 +107,8 @@ function SimpleToolbar() {
       </div>
       <div className="tb-group">
         {model ? <>
-          <Btn title={tip(back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : 'Undo the last cut') : 'Nothing to undo', 'undo')} onClick={undoModel} disabled={!back || !idle} testId="undo"><Undo2 /></Btn>
-          <Btn title={tip(forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : 'Make the cut again') : 'Nothing to redo', 'redo')} onClick={redoModel} disabled={!forth || !idle} testId="redo"><Redo2 /></Btn>
+          <Btn title={tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : 'Undo the last cut') : 'Nothing to undo', 'undo')} onClick={undoOne} disabled={!(oneBack ?? back) || !idle} testId="undo"><Undo2 /></Btn>
+          <Btn title={tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : 'Make the cut again') : 'Nothing to redo', 'redo')} onClick={redoOne} disabled={!(oneForth ?? forth) || !idle} testId="redo"><Redo2 /></Btn>
         </> : drawing ? <DrawingSteps /> : <>
           <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
           <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
@@ -175,6 +177,7 @@ function FullToolbar() {
   const editor = useAppTab() === 'editor', drawing = usePage() === 'draw';
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
+  const oneBack = useCan('undo'), oneForth = useCan('redo');
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
   const has = useApp((s) => s.selection.length > 0);
@@ -196,8 +199,8 @@ function FullToolbar() {
       </div>
       <div className="tb-group">
         {drawing ? <DrawingSteps /> : <>
-          <Btn title={tip(`Undo ${undoLabel ?? ''}`, 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
-          <Btn title={tip(`Redo ${redoLabel ?? ''}`, 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+          <Btn title={tip(`Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo')} onClick={undoOne} disabled={!(oneBack ?? canUndo)} testId="undo"><Undo2 /></Btn>
+          <Btn title={tip(`Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo')} onClick={redoOne} disabled={!(oneForth ?? canRedo)} testId="redo"><Redo2 /></Btn>
         </>}
       </div>
       <div className="tb-spacer" />

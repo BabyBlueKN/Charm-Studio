@@ -68,23 +68,24 @@ const kept = (page: Page, change?: 'cut goes nowhere'): Promise<Kept[]> => page.
 /** Until what is on screen is written down. */
 const written = async (page: Page, ok: (list: Kept[]) => boolean) => expect.poll(async () => ok(await kept(page)), { timeout: 60_000 }).toBe(true);
 
-test('a part taken away in the 3D Editor and another cut in the 3D Splitter: both stay', async ({ page }) => {
+test('a part mirrored in the 3D Editor and another cut in the 3D Splitter: both stay', async ({ page }) => {
   await openToy(page);
   await cut(page, 'flat', 3);
   await toEditor(page, 3);
   const [first, second] = await parts(page);
-  await page.evaluate((x) => { const cs = window.__charmStudio; cs.docStore.transact('Delete', (d) => { delete d.nodes[x]; d.rootIds = d.rootIds.filter((i) => i !== x); }); }, second!.id);
+  await page.evaluate((x) => { const cs = window.__charmStudio; cs.docStore.transact('Mirror', (d) => { d.nodes[x]!.transform.mirror = [true, false, false]; }); }, second!.id);
   await toSplit(page);
   await id(page, 'shared-keep').click();
   await expect(id(page, 'model-part')).toHaveCount(3);
   await id(page, 'model-part').first().click();
   await cut(page, 'side', 4);
   await toEditor(page, 4);
-  // The one with two parts is in the tab beside it, as it was left.
+  // The one with the mirrored part is in the tab beside it, as it was left.
   await expect(id(page, 'doc-tab')).toHaveCount(2);
   await id(page, 'doc-tab').first().click();
-  await expect.poll(async () => (await parts(page)).length).toBe(2);
+  await expect.poll(async () => (await parts(page)).length).toBe(3);
   expect((await parts(page))[0]!.id).toBe(first!.id);
+  expect(await page.evaluate((x) => window.__charmStudio.docStore.project.nodes[x]!.transform.mirror, second!.id)).toEqual([true, false, false]);
 });
 
 test('a size taken back with Undo in the 3D Editor goes along, and nothing is there twice', async ({ page }) => {
@@ -105,7 +106,7 @@ test('a size taken back with Undo in the 3D Editor goes along, and nothing is th
   await expect(id(page, 'doc-tab')).toHaveCount(1);
 });
 
-test('a split taken back with Undo in the 3D Editor asks, and both stay', async ({ page }) => {
+test('a split taken back with Undo in the 3D Editor is taken back in both, and Redo brings it back', async ({ page }) => {
   await openToy(page);
   await toEditor(page);
   await toSplitter(page);
@@ -113,16 +114,19 @@ test('a split taken back with Undo in the 3D Editor asks, and both stay', async 
   await toEditor(page, 3);
   await id(page, 'undo').click();
   await expect.poll(async () => (await parts(page)).length).toBe(1);
-  await toSplit(page);
-  await id(page, 'shared-use').click();
+  await toSplitter(page);
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
   await expect(id(page, 'model-parts')).toHaveCount(0, { timeout: 60_000 });
+  await written(page, (l) => l.length === 1 && l[0]!.cuts.length === 0);
+  await id(page, 'redo').click();
+  await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
   await calm(page);
-  await written(page, (l) => l.length === 2 && l.some((m) => m.cuts.length === 1) && l.some((m) => m.cuts.length === 0));
-  await toEditor(page);
+  await written(page, (l) => l.length === 1 && l[0]!.cuts.length === 1);
+  await toEditor(page, 3);
   await expect(id(page, 'doc-tab')).toHaveCount(1);
 });
 
-test('a split taken back with Undo in the 3D Editor, kept in the 3D Splitter and cut again: no part is there twice', async ({ page }) => {
+test('a split taken back with Undo in the 3D Editor and cut another way in the 3D Splitter: no part is there twice', async ({ page }) => {
   await openToy(page);
   await toEditor(page);
   await toSplitter(page);
@@ -130,12 +134,17 @@ test('a split taken back with Undo in the 3D Editor, kept in the 3D Splitter and
   await toEditor(page, 3);
   await id(page, 'undo').click();
   await expect.poll(async () => (await parts(page)).length).toBe(1);
-  await toSplit(page);
-  await id(page, 'shared-keep').click();
-  await id(page, 'model-part').first().click();
-  await cut(page, 'side', 4);
-  await toEditor(page, 4);
-  expect(await parts(page)).toHaveLength(4);
+  await toSplitter(page);
+  await side(page, 'cut', 'model-cut');
+  await id(page, 'model-cut-side').click();
+  await expect(id(page, 'model-cut-go')).toBeEnabled({ timeout: 60_000 });
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part').nth(1)).toBeVisible({ timeout: 60_000 });
+  await calm(page);
+  const count = await id(page, 'model-part').count();
+  await toEditor(page, count);
+  expect(await parts(page)).toHaveLength(count);
+  await expect(id(page, 'doc-tab')).toHaveCount(1);
 });
 
 test('names given in the 3D Splitter show in the 3D Editor', async ({ page }) => {

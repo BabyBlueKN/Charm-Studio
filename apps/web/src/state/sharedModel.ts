@@ -10,7 +10,7 @@ import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Pr
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, calledAs, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
+import { beforeGoing, calledAs, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel } from '../split/model';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
@@ -98,6 +98,21 @@ function remember(link: Link): void {
   links = [link, ...links.filter((l) => l !== link && l.project !== link.project)].slice(0, MOST);
   useShared.setState((s) => ({ links: s.links + 1 }));
   writeDown(link);
+}
+/** Steps of a design that a hand-over made, and not the person: Undo goes over them (`oneUndo.ts`). */
+export const broughtSteps = new WeakSet<object>();
+/** True while a hand-over changes the design. */
+export const handingOver = { now: false };
+const bringing = (label: string, change: Parameters<typeof docStore.transact>[1]): void => {
+  handingOver.now = true;
+  try { if (docStore.transact(label, change)) broughtSteps.add(docStore.historyMark()!); } finally { handingOver.now = false; }
+};
+/** Which design shows the model that is open, in this window. */
+export const designOfModel = (): { project: string; tab: number | null } | null => (useModel.getState().phase === 'none' ? null : links.find((l) => l.opening === openingNow()) ?? null);
+/** What both had, to put back with the design as it was then. */
+export function linkedNow(project: string): (() => void) | null {
+  const l = links.find((x) => x.project === project);
+  return l ? () => remember(l) : null;
 }
 /** Both are the same from here on. What they had before stays known, for Undo. */
 function same(at: Omit<Link, 'earlier' | 'left'>, was: Link | null): void {
@@ -264,7 +279,7 @@ function bringIn(made: { project: Project; ids: string[] }, then: readonly unkno
   });
   const nodes = { ...Object.fromEntries(Object.entries(p.nodes).filter(([x]) => !gone.has(x))), ...Object.fromEntries(ids.map((x) => [x, project.nodes[x]!])) }, filaments = slotsFor(p, nodes, project.printing.filaments, brought);
   if (filaments.length > printingDefaults.maxFilaments) return beside(true);
-  docStore.transact('Show the model as it is in the other tiles', (d) => {
+  bringing('Show the model as it is in the other tiles', (d) => {
     for (const x of gone) delete d.nodes[x];
     d.rootIds = [...d.rootIds.filter((x) => !gone.has(x)), ...ids];
     for (const x of ids) d.nodes[x] = project.nodes[x] as (typeof d.nodes)[string];
@@ -311,7 +326,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
     // Nothing new here but perhaps names. What was done in the 3D Editor since is there as it was left.
     onlyIn('editor');
     const p = docStore.project, others = link.parts ? link.sent.flatMap((x) => { const to = named.find((n) => n.key === x.key)?.name; return to && to !== x.name && p.nodes[x.id] ? [{ x, to }] : []; }) : [];
-    if (others.length) docStore.transact('Names of the parts', (d) => { for (const { x, to } of others) d.nodes[x.id]!.name = to.slice(0, 200); });
+    if (others.length) bringing('Names of the parts', (d) => { for (const { x, to } of others) d.nodes[x.id]!.name = to.slice(0, 200); });
     link.sent = link.sent.map((x) => { const to = others.find((o) => o.x === x)?.to; return to ? { ...x, name: to } : x; });
     remember(link);
     const view = beside(seen, link.sent[0], docStore.project);
@@ -375,8 +390,8 @@ async function asThen({ source, model, steps, stamp }: Both): Promise<number | n
   return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;
 }
 
-/** From the 3D Editor to the 3D Splitter, with a model on screen. */
-export function toSplitter(seen: CameraView | null): Promise<void> {
+/** From the 3D Editor to the 3D Splitter, with a model on screen. `sure`: Undo asks for the design as it is, so there is nothing to choose. */
+export function toSplitter(seen: CameraView | null, sure = false): Promise<void> {
   // The design as it is now: what is done to it later is seen the next time.
   const p = docStore.project, tab = useTabs.getState().active;
   return go('splitter', p.name, 'The model could not be shown here. It is still in Edit.', async (mine) => {
@@ -434,10 +449,20 @@ export function toSplitter(seen: CameraView | null): Promise<void> {
         return;
       }
       if (link.left?.deref() === p) return remember(link);
+      // Only parts deleted in Edit: they are deleted here as well, and the split stays.
+      const rest = base === link && link.parts && stamp === link.stamp && !waiting && change === 'other' ? link.sent.filter((x) => p.nodes[x.id]) : [];
+      if (rest.length && rest.length < link.sent.length && changeOf(p, rest, true) === 'none') {
+        handingOver.now = true;
+        try { for (const x of link.sent) if (!p.nodes[x.id]) await deletePart(x.key, x.name); } finally { handingOver.now = false; }
+        if (!mine()) return;
+        const keys = useModel.getState().now.parts.map((x) => x.key);
+        if (keys.length === rest.length && rest.every((x) => keys.includes(x.key))) { const view = first(rest); synced(opening, rest, true); if (view) lookAgain(view); return; }
+      }
       const cut = s.now.cuts.length + waiting > 0, then = base === link ? null : base.steps;
       if (cut || stamp !== link.stamp) {
         useShared.setState({ busy: null });
-        const use = await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, answer } }));
+        // Undo took the design back to what both had once: that is opened again with its steps, so nothing is lost. Else a split is never lost without a question.
+        const use = sure || (change === 'none' && stamp === link.stamp && !waiting) || await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, answer } }));
         useShared.setState({ ask: null });
         if (!mine()) return;
         if (!use) { link.left = new WeakRef(p); return remember(link); }

@@ -65,3 +65,23 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 - **One row of open designs.** A model and its design from Edit are one entry (`tabOfModel`).
 - **What is chosen and hidden** goes along (`state/chosenParts.ts`).
 - **A design of exact shapes** has Edit and Split. The others are off and say why.
+
+## Step 3: one Undo and one list of parts (2026-12-28)
+
+**What there is.** Two histories, each complete for its own side: the undo steps of the design (`docStore`, patches) and the steps of the model (`past` and `future` in `split/model.ts`, whole states of the recipe with its paint, joints and ways of lying). A change of tile carries the result over (`sharedModel.ts`); the carrying itself is a step in the design.
+
+**One order over both.** `state/oneUndo.ts` gives each step a number when it is made, and when it is taken back. It holds no shapes and copies nothing; the steps stay where they are.
+
+- Undo takes back the step with the highest number, on the side it was made. Is that the side on screen, it is the Undo of before. Is it the other side, that side goes one step back and the usual hand-over brings the result to the open tile. The tile stays open. Redo is the same, the other way, and a new step on either side ends it for both.
+- A step that a hand-over made is no step of the person: Undo goes over it.
+- A cutting tool, dots, a plan and brush strokes keep their own Undo while they are open.
+
+**A part deleted in Edit** is deleted in the split as well (the step `drop` that the recipe already has), so the split stays and nothing is asked.
+
+**When the app still asks.** Only when a split would be lost: a part of a split was changed on its own in Edit in a way the recipe has no step for (another size, mirrored, joined to another, a text on it). The first plan was to leave the question out there too. That would turn the split into one piece without its joints and with no word about it, so it stays until the recipe can hold such a change.
+
+**What is stored.** Nothing new. Neither history is kept over a reload, as before. No new file format; an old design, model or link opens as it did.
+
+**The list.** Every row of Edit has a color, a name, hide and delete, like the list of the other tiles. With several chosen, Group and Delete are under the list. Parts of a split can be made one only in Edit: in the other tiles that would be a new kind of step in the recipe, so a new version of the file. Not built.
+
+**Known limit.** After Undo in another tile has passed a change made in Edit, Redo brings the shape back, but not the cuts made after it.

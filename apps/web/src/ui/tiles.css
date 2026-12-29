@@ -92,3 +92,9 @@
 .with-tiles:has(.editor-start) .viewport > .six-views { display: none; }
 /* Beside the six views there is no room for the line about printing here: it stands above them. */
 @media (max-width: 900px) { .with-tiles .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
+/* Several parts of the list of Edit. */
+.chosen-parts { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.chosen-parts > span { flex: 1; color: var(--text-2); }
+.with-tiles .tree:not(.simple) .tree-row:not(.piece-row) { height: 32px; }
+.with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny { width: 26px; height: 26px; }
+.with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }

@@ -18,6 +18,7 @@ import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
 import { chooseGizmo } from '../state/split';
 import { clearFace } from '../state/face';
+import { redoOne, undoOne } from '../state/oneUndo';
 import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
 import { isBeside, useUiMode, workspaceOf } from '../state/uiMode';
 
@@ -122,8 +123,8 @@ function run({ id, shift }: Resolved): boolean {
     saveAs: () => void A.saveProject(true),
     newProject: () => void A.newProject(),
     export: () => openPage('export'),
-    undo: () => A.undo(),
-    redo: () => A.redo(),
+    undo: () => undoOne(),
+    redo: () => redoOne(),
     duplicate: () => A.duplicateSelection(),
     delete: () => A.deleteSelection(),
     selectAll: () => A.selectAll(),
@@ -217,7 +218,7 @@ export function useShortcuts(): void {
         if (isTextEntry(e.target)) return;
         // One press, one step back: Escape held down must not go on to throw away what is being set up.
         if (r.id === 'cancel' && e.repeat) return e.preventDefault();
-        const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
+        const forModel: Partial<Record<string, () => void>> = { undo: undoOne, redo: redoOne, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
         forModel[r.id]?.();
         if (forModel[r.id] || ['save', 'saveAs', 'export'].includes(r.id)) e.preventDefault();
         return;

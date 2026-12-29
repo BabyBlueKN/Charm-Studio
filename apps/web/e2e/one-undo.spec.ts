@@ -1,0 +1,114 @@
+/** One Undo and one Redo over editing and splitting (W-82): the last step goes first, whichever tile it was made in and whichever is open. On a made-up figure. */
+import { expect, test, type Page } from '@playwright/test';
+import { split } from './balls';
+import { tile } from './places';
+
+const id = (page: Page, name: string) => page.getByTestId(name);
+interface Hook { docStore: { project: { rootIds: string[]; nodes: Record<string, { transform: { position: number[] } }> }; transact(label: string, change: (d: Hook['docStore']['project']) => void): boolean } }
+const hook = 'window.__charmStudio';
+const xs = (page: Page) => page.evaluate((h) => { const { project: p } = (eval(h) as Hook).docStore; return p.rootIds.map((i) => Math.round(p.nodes[i]!.transform.position[0]!)); }, hook);
+const move = (page: Page) => page.evaluate((h) => { (eval(h) as Hook).docStore.transact('Move', (d) => { d.nodes[d.rootIds[1]!]!.transform.position[0]! += 30; }); }, hook);
+const calm = async (page: Page) => { for (const t of ['shared-busy', 'model-busy']) await expect(id(page, t)).toHaveCount(0, { timeout: 60_000 }); };
+const rows = (page: Page, n: number) => expect(page.locator('.tree-row')).toHaveCount(n, { timeout: 60_000 });
+const parts = (page: Page, n: number) => expect(id(page, 'model-part')).toHaveCount(n, { timeout: 60_000 });
+
+test.beforeEach(async ({ page }) => { test.setTimeout(180_000); await page.goto('/'); await split(page); });
+
+test('in Edit: the move goes first, then the cut that was made in Split; Redo brings both back', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  const before = await xs(page);
+  await move(page);
+  const moved = await xs(page);
+  await id(page, 'undo').click();
+  await expect.poll(() => xs(page)).toEqual(before);
+  await rows(page, 2);
+  // Only the cut is left, and it was made elsewhere.
+  await expect(id(page, 'undo')).toBeEnabled();
+  await id(page, 'undo').click();
+  await rows(page, 1);
+  await expect(id(page, 'tile-edit')).toHaveAttribute('aria-selected', 'true');
+  await calm(page);
+  await id(page, 'redo').click();
+  await rows(page, 2);
+  await expect.poll(() => xs(page)).toEqual(before);
+  await id(page, 'redo').click();
+  await expect.poll(() => xs(page)).toEqual(moved);
+  await expect(id(page, 'redo')).toBeDisabled();
+  await expect(page.locator('.doc-tab')).toHaveCount(1);
+});
+
+test('in Split: a move made in Edit is there without a question, and Undo brings the split back with its cut', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  const before = await xs(page);
+  await move(page);
+  await tile(page, 'split');
+  await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
+  await calm(page);
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+  await expect(id(page, 'undo')).toBeEnabled();
+  await page.keyboard.press('Control+z');
+  await parts(page, 2);
+  await calm(page);
+  await expect(id(page, 'tile-split')).toHaveAttribute('aria-selected', 'true');
+  // The cut is a step again, and the design in Edit is as before the move.
+  await id(page, 'undo').click();
+  await expect(id(page, 'model-part')).toHaveCount(0, { timeout: 60_000 });
+  await id(page, 'redo').click();
+  await parts(page, 2);
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await expect.poll(() => xs(page)).toEqual(before);
+});
+
+test('a new step ends what could be done again, also on the other side', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  await id(page, 'undo').click();
+  await rows(page, 1);
+  await calm(page);
+  await expect(id(page, 'redo')).toBeEnabled();
+  await page.evaluate((h) => { (eval(h) as Hook).docStore.transact('Move', (d) => { d.nodes[d.rootIds[0]!]!.transform.position[0]! += 10; }); }, hook);
+  await expect(id(page, 'redo')).toBeDisabled();
+});
+
+test('the list of Edit: a color, hide and delete for each part, and Group for several', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  const row = page.locator('.tree-row');
+  await row.nth(0).locator('.tree-label').click();
+  await expect(id(page, 'chosen-parts')).toHaveCount(0);
+  await row.nth(1).locator('.tree-label').click({ modifiers: ['Shift'] });
+  await expect(id(page, 'chosen-parts')).toContainText('2 chosen');
+  await id(page, 'chosen-group').click();
+  await rows(page, 1);
+  await id(page, 'undo').click();
+  await rows(page, 2);
+  await row.nth(1).getByRole('button', { name: /^Delete/ }).click();
+  await rows(page, 1);
+  await id(page, 'undo').click();
+  await rows(page, 2);
+});
+
+test('a part deleted in Edit is deleted in Split too, and one Undo brings it back in both', async ({ page }) => {
+  await tile(page, 'edit');
+  await rows(page, 2);
+  await calm(page);
+  await page.locator('.tree-row').nth(1).getByRole('button', { name: /^Delete/ }).click();
+  await rows(page, 1);
+  await tile(page, 'split');
+  await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 });
+  await calm(page);
+  await expect(id(page, 'shared-ask')).toHaveCount(0);
+  await expect(id(page, 'model-part')).toHaveCount(0);
+  await id(page, 'undo').click();
+  await parts(page, 2);
+  await calm(page);
+  await tile(page, 'edit');
+  await rows(page, 2);
+});
