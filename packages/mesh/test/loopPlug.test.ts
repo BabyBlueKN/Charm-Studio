@@ -101,6 +101,11 @@ describe('a part cut off along a loop, with a plug that has the outline of the c
     // The most even face between those heights is known for a circle: it leans to no side, and the middle is level with the mean of the loop.
     const shown = plugPreview(plan, null);
     if (!shown.ok) throw new Error(shown.why.message);
+    // The support is told from the angle of the slicer when that is given; which side has the plug is chosen as before.
+    const [as, told] = [plugPreview(plan, PLUG), plugPreview(plan, PLUG, undefined, 80)];
+    if (!as.ok || !told.ok) throw new Error('no plug');
+    expect([told.on, told.sides.best, told.sides.part.costMm3]).toEqual([as.on, as.sides.best, as.sides.part.costMm3]);
+    expect(told.sides.part.part!.supportMm3).toBeLessThanOrEqual(as.sides.part.part!.supportMm3);
     const p = shown.face.positions;
     let off = 0;
     for (let i = 0; i < p.length; i += 3) off = Math.max(off, Math.abs(p[i + 2]! - 6 - 3 * (Math.hypot(p[i]!, p[i + 1]!) / 12) ** 2 * Math.cos(2 * Math.atan2(p[i + 1]!, p[i]!))));
