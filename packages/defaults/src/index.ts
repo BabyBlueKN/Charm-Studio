@@ -1503,6 +1503,25 @@ export const doughAdvice = {
 } as const;
 
 /**
+ * The dough helper (W-34). Advice only, not manufacturing values: habits of bakers and first guesses, to be corrected
+ * after the first real cookies (C4). Nothing here changes a cutter, a stamp or a handle.
+ */
+export const doughHelp = {
+  /** How thick dough is rolled. The usual one is the dough of the cookie preview. */
+  thicknesses: [{ id: 'thin', name: 'Thin', mm: 3 }, { id: 'usual', name: 'Usual', mm: cookiePreviewDefaults.doughThicknessMm }, { id: 'thick', name: 'Thick', mm: 10 }],
+  /** Dough that should stay under the pressed picture, or be there to fill a raised one: a first guess. */
+  spareMm: 2,
+  /** Lines thinner than this share of the dough may fade in the oven: a first guess. */
+  lineShare: 1 / 8,
+  /** What can be typed for a test cookie, and how much one can grow or shrink before the two sizes look like a mistake. */
+  testMm: [10, 400], growth: [0.5, 2],
+  /** A test cookie this many times larger or smaller than the cookie says little about it: a first guess. */
+  farFactor: 1.5,
+  nameMax: 40, recipesMax: 100,
+} as const;
+export type DoughId = (typeof doughHelp)['thicknesses'][number]['id'];
+
+/**
  * When the shapes of one picture are cookies of their own (advice, not a manufacturing value): at least this wide and
  * deep, and at least this share of the largest one. Smaller ones, such as a heart beside a bear, belong to a cookie.
  */
