@@ -9,7 +9,7 @@ import type { BallMade } from './ballWork';
 import { chooseJoints, saveTestPiece } from './model';
 import type { BallChoice } from './recipe';
 
-const { sizes, test, tipOpenMm } = ballKeyDefaults, [LEAST, MOST] = sizes.customMm, TIGHTS = sizes.key.tightsMm;
+const { sizes, test, tipOpenMm, printIn } = ballKeyDefaults, [LEAST, MOST] = sizes.customMm, TIGHTS = sizes.key.tightsMm;
 /** The line of a ball joint in the list. */
 export const ballLine = ({ made, ballMm }: Pick<BallMade, 'made' | 'ballMm'>, len: (v: number, d?: number) => string): string => (made ? `Ball joint, ${len(ballMm, 1)}. Not proven yet` : 'No ball joint: it does not fit here');
 
@@ -47,7 +47,7 @@ export function BallSection({ jointKey, ask, found, name, disabled }: { jointKey
               {TIGHTS.map((_, i) => <button key={i} type="button" className={i === tight ? 'on' : ''} aria-pressed={i === tight} disabled={disabled} data-testid={`ball-tight-${i + 1}`} onClick={() => { if (i !== tight) choose({ tight: i }); }}>{i + 1}</button>)}
             </div>
           </div>
-          <div className="simple-line"><button type="button" className="btn" disabled={disabled} data-testid="ball-test" onClick={() => void saveTestPiece({ ball: true })}><Download aria-hidden /> Save the test plate</button><HelpMark what="the test plate">Print it first, and choose the number that holds best. It has sockets for balls of {test.ballsMm.join(', ')} mm, and small arms marked {test.tights.map((t) => t + 1).join(' and ')}.</HelpMark></div>
+          <div className="simple-line"><button type="button" className="btn" disabled={disabled} data-testid="ball-test" onClick={() => void saveTestPiece({ ball: true })}><Download aria-hidden /> Save the test plate</button><HelpMark what="the test plate">Print it first in {printIn}. It has sockets for balls of {test.ballsMm.join(', ')} mm, small arms, and the loose pieces in three widths. Glue each piece into the arm with the same number of dots, and choose the number that holds best.</HelpMark></div>
         </>
       )}
     </div>

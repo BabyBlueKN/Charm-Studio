@@ -59,6 +59,25 @@ describe('the loose piece of a ball joint', () => {
   });
 });
 
+describe('what it is printed in', () => {
+  const { plastics, printIn } = ballKeyDefaults, widest = Math.max(...key.tightsMm);
+  const of = (name: keyof typeof plastics, ballMm: number, tightMm: number): { strain: number; hold: number } => {
+    const neck = (sizes.neck * ballMm) / 2, s = keySpring(ballMm, neck, key), { stiffNmm2 } = plastics[name];
+    return { strain: (s.strain * (s.undercutMm + tightMm)) / (s.undercutMm + widest), hold: keyHold({ tightMm, flatMm: key.flat * neck }, (s.springNmm * stiffNmm2) / key.stiffNmm2, friction) };
+  };
+  it('PLA Tough+ has the most to spare and still holds an arm, and matte PLA is bent too far by the tightest', () => {
+    for (const ballMm of sizes.ballsMm) {
+      const spare = (name: keyof typeof plastics): number => plastics[name].strain / of(name, ballMm, widest).strain;
+      expect(printIn).toBe('PLA Tough+');
+      expect(spare('PLA Tough+')).toBeGreaterThan(1.1);
+      expect(spare('PLA Tough+')).toBeGreaterThan(spare('PLA Basic'));
+      expect(spare('PLA Matte')).toBeLessThan(1);
+      // The middle one, against the 0.27 N mm of a bare arm.
+      expect(of('PLA Tough+', ballMm, key.tightsMm[1]).hold).toBeGreaterThan(1.5 * 0.27);
+    }
+  });
+});
+
 describe('a joint made with it', () => {
   it('puts a plain socket in the body and a hole in the arm, and the piece fits both', () => {
     for (const ballMm of [5, 6]) {
@@ -102,19 +121,27 @@ describe('a joint made with it', () => {
 });
 
 describe('the test plate', () => {
-  it('has a socket and two pieces for each of three balls, each piece by itself, and each fits its socket', () => {
-    const { test } = ballKeyDefaults, { mesh, sockets, pieces } = ballKeyTestPiece(engine, test, sizes), bodies = solidOf(mesh).decompose().sort((a, b) => b.volume() - a.volume());
+  const { test } = ballKeyDefaults;
+  it('has a socket for each of three balls, and for each ball and width an arm, its piece and a spare, all apart and lying', () => {
+    const { mesh, sockets, pieces, arms } = ballKeyTestPiece(engine, test, sizes), bodies = solidOf(mesh).decompose(), many = test.ballsMm.length * test.tights.length;
     expect(checkMesh(engine, mesh).ready).toBe(true);
     expect(sockets.map((s) => s.ballMm)).toEqual(test.ballsMm);
-    expect(bodies).toHaveLength(1 + test.ballsMm.length * test.tights.length);
-    expect(lowest(mesh)).toBeCloseTo(0, 5);
-    const block = bodies[0]!, socket = (ballMm: number): Vec3 => sockets.find((s) => s.ballMm === ballMm)!.at;
+    expect([arms.length, pieces.length]).toEqual([many, many * (1 + test.spares)]);
+    expect(bodies).toHaveLength(1 + arms.length + pieces.length);
+    for (const b of bodies) expect(b.boundingBox().min[2]).toBeCloseTo(0, 5);
+  });
+  it('each piece fits its socket and the hole of its arm, and its dots tell which one it is', () => {
+    const { mesh, sockets, pieces, arms } = ballKeyTestPiece(engine, test, sizes), bodies = solidOf(mesh).decompose(), all = solidOf(mesh);
+    const at = ([x, y, z]: Vec3): Manifold => bodies.find((b) => { const { min, max } = b.boundingBox(); return x > min[0] && x < max[0] && y > min[1] && y < max[1] && z <= max[2]; })!, block = bodies.reduce((a, b) => (b.volume() > a.volume() ? b : a));
     for (const p of pieces) {
-      // Stood up in its socket.
-      const one = bodies.slice(1).find((b) => { const { min, max } = b.boundingBox(); return p.at[1] > min[1] && p.at[1] < max[1]; })!, to = socket(p.ballMm);
-      const inside = one.translate([-p.at[0], -p.at[1], -p.at[2]]).rotate([0, -90, 0]).translate(to).intersect(block).volume(), r = p.ballMm / 2, tightMm = key.tightsMm[p.tight]!;
-      expect(inside).toBeGreaterThan(0);
-      expect(inside).toBeLessThan(4 * Math.PI * r * r * tightMm);
+      const one = at(p.at).translate([-p.at[0], -p.at[1], -p.at[2]]), to = sockets.find((s) => s.ballMm === p.ballMm)!.at, r = p.ballMm / 2, squeezed = one.rotate([0, -90, 0]).translate(to).intersect(block).volume();
+      expect(squeezed).toBeGreaterThan(0);
+      expect(squeezed).toBeLessThan(4 * Math.PI * r * r * key.tightsMm[p.tight]!);
+      const arm = arms.find((a) => a.ballMm === p.ballMm && a.tight === p.tight)!;
+      expect(one.translate(arm.at).intersect(all).volume()).toBeLessThan(1e-3);
+      // Seen from above just under its flat side, the dots are the holes in it. The slit is open at its end.
+      const { max } = one.boundingBox();
+      expect(one.slice(max[2] - 0.1).toPolygons()).toHaveLength(1 + p.tight + 1);
     }
   });
 });

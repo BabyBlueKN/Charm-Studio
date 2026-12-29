@@ -2237,8 +2237,16 @@ export const ballKeyDefaults = {
   tipOpenMm: 2,
   /** PLA on PLA slides at 0.12 to 0.38 of the force between them (inclined plane, printed parts); what is said to people is worked out with the low end. */
   friction: 0.12,
-  /** The test plate: a socket for each of three balls, and for each the loosest and the tightest piece on an arm of its own. The third piece is between them. */
-  test: { ballsMm: [5, 6, 8], tights: [0, 2], armMm: [32, 8] },
+  /**
+   * What the loose piece can be printed in: how far it may bend once, and how stiff it is, N/mm2. The stiffness is the bending modulus along the
+   * layers in the data sheets of Bambu Lab. The strain starts at 2 % for PLA Basic (`ballDefaults.filaments`) and goes with bending strength over
+   * bending modulus: 76 / 2750 for Basic, 53 / 2360 for Matte, 65 / 2140 for Tough+. The tightest piece needs 1.94 %: too much for Matte. So it is
+   * Tough+, which has the most to spare, though it holds about a quarter less than Basic with the same width. NOT TESTED in print.
+   */
+  plastics: { 'PLA Basic': { strain: 0.02, stiffNmm2: 2750 }, 'PLA Matte': { strain: 0.016, stiffNmm2: 2360 }, 'PLA Tough+': { strain: 0.022, stiffNmm2: 2140 } },
+  printIn: 'PLA Tough+',
+  /** The test plate: a socket for each of three balls, and for each ball the pieces of three widths, one spare of each, with an arm to glue it into. */
+  test: { ballsMm: [6, 8, 10], tights: [0, 1, 2], spares: 1, armMm: 30, leastArmMm: 7, dotMm: 0.9, apartMm: 1.5, dotDeepMm: 0.6 },
 } as const;
 
 /**
