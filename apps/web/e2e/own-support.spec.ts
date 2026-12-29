@@ -84,19 +84,23 @@ for (const theme of ['light', 'dark'] as const) {
     await idle(page);
     const part = (name: string) => page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText(name, { exact: true }) });
     const dome = part('Shell'), own = dome.getByTestId('tilt-brace'), tilted = dome.getByTestId('tilt-own');
-    // The shell of a plan gets the better of its two ways. It is worked out while everything else goes on, and says so.
+    // Nothing of ours is put under the shell of a plan by itself. Its ways are worked out while everything else goes on, and can be chosen then.
     await side(page, 'save', 'model-print');
-    await expect(dome.getByTestId('tilt-wait')).toContainText('Looking for the best way up for it…');
-    await expect(dome.getByTestId('tilt-wait')).toContainText('you can go on meanwhile');
+    await expect(dome.getByTestId('tilt-wait')).toHaveCount(0);
     await side(page, 'save', 'model-before-print');
     await expect(page.getByTestId('before-print-go')).toBeEnabled();
     await side(page, 'save', 'model-print');
+    await expect(dome.getByTestId('tilt-usual')).toBeChecked({ timeout: 200_000 });
+    expect(Object.keys(await saved(page, 'save-parts')).filter((n) => n.includes('support'))).toEqual([]);
+    await side(page, 'save', 'model-print');
+    await expect(dome).toContainText('In prints so far it was hard to take off and left rough skin.');
+    await own.check();
     await expect(own).toBeChecked({ timeout: 200_000 });
     await expect(dome).toContainText(/Standing up, with a brace: (about \d+|less than 1) g of filament to break off/);
-    await expect(dome.getByRole('radio')).toHaveCount(2);
+    await expect(dome.getByRole('radio')).toHaveCount(3);
     await expect(dome.getByTestId('tilt-notes')).toContainText('Keep the supports of your printing program off for this part');
     await expect(dome.getByTestId('tilt-notes')).toContainText('The lowest edge, beside where it stands, may come out a little rougher.');
-    await expect(dome.getByTestId('tilt-notes')).toContainText('No print has tested this yet');
+    await expect(dome.getByTestId('tilt-notes')).toContainText('In prints so far it was hard to take off and left rough skin.');
     // The body without its shell is a dome too. It was not asked for, so it lies the usual way until something else is chosen.
     await expect(part('Body').getByTestId('tilt-usual')).toBeChecked({ timeout: 200_000 });
     await dome.scrollIntoViewIfNeeded();
@@ -160,6 +164,10 @@ for (const theme of ['light', 'dark'] as const) {
     const leave = page.getByTestId('lay-turn').filter({ hasText: 'Leave it' });
     expect(await leave.count()).toBeGreaterThan(0);
     while (await leave.count()) await leave.first().click();
+    // By itself it gets no props of ours: it says what may happen, and offers them with how that went in print.
+    await expect(stands.filter({ hasText: /Could (fall over|wobble) from \d+ mm up\. Leave the supports of your printing program on\./ })).toHaveCount(1, { timeout: 120_000 });
+    await expect(page.getByTestId('props-hard')).toContainText('hard to take off');
+    await page.getByTestId('props-ours').check();
     const held = stands.filter({ hasText: /Gets (one|two|three|four) small props? \(/ });
     await expect(held).toHaveCount(1, { timeout: 120_000 });
     await expect(held).toContainText(/it could (fall over|wobble) from \d+ mm up\. Break (it|them) off by hand/);
@@ -191,6 +199,18 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('undo').click();
     await expect(props).toBeChecked();
     await expect(held).toHaveCount(1);
+    // A design from before that came with ours says so, and is rid of them in one step, which one Undo takes back.
+    const still = page.getByTestId('still-ours');
+    await expect(still).toHaveCount(0);
+    await page.evaluate(async () => { const at = '/src/split/model.ts', { useModel } = (await import(/* @vite-ignore */ at)) as { useModel: { setState: (s: object) => void } }; useModel.setState({ cameWithOurs: true }); });
+    await expect(still).toContainText('This design still has our supports.');
+    await shot(page, `still-ours-${theme}`);
+    await page.getByTestId('still-ours-drop').click();
+    await expect(still).toHaveCount(0);
+    await expect(held).toHaveCount(0);
+    await page.getByTestId('undo').click();
+    await expect(still).toHaveCount(1);
+    await expect(held).toHaveCount(1);
   });
 }
 
@@ -210,7 +230,7 @@ test('a model made ready keeps the brace of its shell, worked out again when its
   await idle(page);
   const dome = page.getByTestId('lay-part').filter({ has: page.locator('strong').getByText('Shell', { exact: true }) }), own = dome.getByTestId('tilt-brace'), wait = dome.getByTestId('tilt-wait');
   await side(page, 'save', 'model-print');
-  await expect(own).toBeChecked({ timeout: 200_000 });
+  await own.check({ timeout: 200_000 });
   await side(page, 'join', 'model-pegs');
   await page.getByTestId('peg-joint').first().click();
   const width = page.getByTestId(/^joint-(peg|pin)-widthMm$/), was = Number(await width.inputValue());

@@ -1239,14 +1239,16 @@ interface Seen { foot: Foot | null; shape: Shape | null; ring: Mesh2; plug: Plug
 /**
  * The face and the plug as triangles, without cutting: quick enough to follow a slider. `plug`: null for a cut without one. `on`: which
  * of the two has the plug; without it, the side on which the two print with least support (`sides` tells both).
+ * `countDeg`: the support that is told counts what leans over more than this, as the slicer does; the side is chosen as before.
  */
-export function plugPreview(plan: LoopPlan, plug: PlugShape | null, on?: 'part' | 'body'): PlugPreview | LoopPlugFailed {
+export function plugPreview(plan: LoopPlan, plug: PlugShape | null, on?: 'part' | 'body', countDeg?: number): PlugPreview | LoopPlugFailed {
   try {
     const w = plan.work as Work, { sizes, d } = w, down = d.map((q) => -q) as Vec3, faceDown = plan.plane.normal.map((q) => -q) as Vec3;
     const none: PlugSide = { part: null, body: null, costMm3: Infinity, why: null }, judged = (part: TriMesh | null, partDowns: Vec3[], body: TriMesh | null): PlugSide => {
       if (!part || !body) return { ...none };
       const ways = partDowns.map((q) => supportOf(part, q, sizes)).sort((a, b) => a.costMm3 - b.costMm3), stands = supportOf(body, w.bodyDown, sizes);
-      return { part: ways[0]!, body: stands, costMm3: ways[0]!.costMm3 + stands.costMm3, why: null };
+      const told = (m: TriMesh, way: WayUp): WayUp => (countDeg === undefined ? way : { ...way, supportMm3: supportOf(m, way.down, { overhangDeg: countDeg }).supportMm3 });
+      return { part: told(part, ways[0]!), body: told(body, stands), costMm3: ways[0]!.costMm3 + stands.costMm3, why: null };
     };
     if (!plug) {
       const ring = faceMesh(w, null);

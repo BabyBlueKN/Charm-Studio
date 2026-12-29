@@ -1,7 +1,7 @@
 /** "How should the parts lie?" (W-65, slice 6): Best looking, Simple or Strong for all parts of a split at once, with what the chosen one costs in one line, and other than that for one part by hand. */
 import { useEffect } from 'react';
-import { compareGoals, costNow, holdsNow, liesOtherwise, partNamed, setGoal, setPartWay, standsNow, useModel } from '../split/model';
-import type { ByHandWay } from '../split/recipe';
+import { compareGoals, costNow, holdsNow, liesOtherwise, oursFor, partNamed, setGoal, setPartWay, standsNow, useModel } from '../split/model';
+import { withOurs, type ByHandWay } from '../split/recipe';
 import { costLine, costWords, GOAL_NAMES, GOALS, goalWords, listed, together } from '../split/goals';
 import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -31,13 +31,13 @@ export function PartWays({ disabled }: { disabled: boolean }) {
   useEffect(() => () => compareGoals(false), []);
   const thin = parts.some((p) => has[p.key]?.goals?.thin), lost = parts.filter((p) => has[p.key]?.goals === null), left = parts.filter((p) => !has[p.key]?.goals && !lost.includes(p)).length;
   // Said here too, as nobody has to look into 3D Splitter for it.
-  const falls = goal ? parts.filter((p) => standsNow(s, p.key)?.what === 'none').map((p) => partNamed(s, p)) : [];
+  const falls = goal ? parts.filter((p) => { const h = standsNow(s, p.key)?.what; return h === 'none' || (h === 'prop' && !oursFor(s, p.key)); }).map((p) => partNamed(s, p)) : [];
   const costOf = (id: ByHandWay, words = costWords): string | null => { const costs = parts.flatMap((p) => costNow(s, p.key, hand[p.key] ?? id) ?? []); return costs.length === parts.length ? words(together(costs), (mm) => L.len(mm, 0)) : null; };
   const line = costOf(goal ?? 'own', costLine);
   const help = helpLines(
     ...GOALS.map((id) => { const cost = costOf(id); return `${GOAL_NAMES[id]}: ${cost ? `${goalWords(id, parts.filter((p) => !hand[p.key] && liesOtherwise(s, p.key, id)).map((p) => partNamed(s, p)), thin)} ${cost}.` : FOR[id]}`; }),
     'Rough skin is where wide layer lines or marks of supports show.',
-    'A part that leans gets a thin support of its own at faces that are hidden when the parts are together. Break it off by hand after printing.',
+    ...(withOurs(lay.props) ? ['A part that leans gets a thin support of its own at faces that are hidden when the parts are together. Break it off by hand after printing.'] : []),
     'All of this is an estimate. Nothing was tested in print yet.',
   );
   return (
