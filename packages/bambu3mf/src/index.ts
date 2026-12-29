@@ -17,7 +17,8 @@ export type { FilamentNeed } from './needs';
 export { buildOrderedProject, type Ordered, type OrderedResult, type OrderPart, type PartPlace, type PieceArea, type PieceBlock, type PostBlock, type PrintOrder } from './order';
 export { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold, type HoldLimits, type HoldNeed, type HoldRules, type JoinedFoot, type Standing } from './hold';
 export { loadsOf, outsideNozzle, loadLists, type LoadList, type LoadRow, type PlateLoad } from './load';
-export { cradleFor, TOUCHES, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
+export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
+export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
 export { densePlaces, prismIn, type DensePlace, type DenseRules } from './densePlaces';
 export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
 export { evenProfile, finestOf, layersFor, rulesAt, shapeLayers, slopesOf, thickAt, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
@@ -26,3 +27,4 @@ export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hidd
 export { materialOf, mayTouch } from './touchFilament';
 export { tinyColours, type TinyColour, type TinyRules } from './tinyColour';
 export { liesFlat } from './cradle';
+export { fanCost, fanFor, fanGap, type Fan, type FanCost, type FanRules, type FanWish } from './fan';

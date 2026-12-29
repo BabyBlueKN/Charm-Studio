@@ -55,6 +55,9 @@ export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: 
  * same cut is asked for, which then is not worked out again, or until another is tried or the tools are closed. One for the whole worker.
  */
 let tried: { mesh: Mesh; about: string; outline?: Extract<LoopPlugCut, { ok: true }>; loop?: CurveCut } | null = null;
+/** Share a completed preview with the disposable cutter. Its usual mesh and line checks still apply. */
+export const triedOn = (mesh: Mesh): typeof tried => tried?.mesh === mesh ? tried : null;
+export function loadTried(previous: typeof tried): void { tried = previous; }
 const aboutLoop = (points: readonly Vec3[], way: Vec3): string => JSON.stringify(['loop', points, way]);
 /** The cut along this line with a flat floor as it was tried just before, or null: for `loopCut` of the worker, a new cut whose seams are fixed. It is handed out once. */
 export function loopTried(mesh: TriMesh, points: readonly Vec3[], way: Vec3): CurveCut | null {
@@ -200,7 +203,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
     cutLine(key: string, line: Vec3[], way: Vec3 | null): CutLine | CutLineFailed {
       const plan = planOf(key, line, way, outlineSizes());
       if (!plan.ok) return { ok: false, why: plan.why };
-      const plain = plugPreview(plan, null), { normal } = plan.plane, { ring, point } = plan.flat ? { ring: plan.seam, point: plan.plane.point } : floorOf(line, normal);
+      const plain = plugPreview(plan, null, undefined, splitterDefaults.layWay.overhangDeg), { normal } = plan.plane, { ring, point } = plan.flat ? { ring: plan.seam, point: plan.plane.point } : floorOf(line, normal);
       const face = (n: Vec3): FaceShown => { const f = withMiddle(taperFace(ring, point, n)); return { face: f, ...acrossOf(f.way), reach: reachOf(f) }; };
       return { ok: true, ...(plan.tidied && !plan.flat && { line: plan.seam.map((q) => q.map((v) => Math.round(1000 * v) / 1000) as Vec3) }), flat: plan.flat, unevenMm: plan.unevenMm, areaMm2: plan.areaMm2, partMm3: plan.partMm3, way: plan.way, plane: plan.plane, standsMm3: plain.ok ? needs(plain.sides.part) : null, on: { body: face(normal), part: face(normal.map((v) => -v) as Vec3) } };
     },
@@ -243,7 +246,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
     cutPlug(key: string, line: Vec3[], way: Vec3 | null, shape: PlugShape | null, on: 'part' | 'body' | null): PlugShown | CutLineFailed {
       const plan = planOf(key, line, way, outlineSizes());
       if (!plan.ok) return { ok: false, why: plan.why };
-      const r = plugPreview(plan, shape, on ?? undefined);
+      const r = plugPreview(plan, shape, on ?? undefined, splitterDefaults.layWay.overhangDeg);
       if (!r.ok) return { ok: false, why: r.why };
       return { ok: true, face: r.face, plug: r.plug, hole: r.hole, on: r.on, best: r.sides.best, plugMm: r.plugMm, widthMm: r.widthMm, coverShare: r.coverShare, needsMm3: { part: needs(r.sides.part), body: needs(r.sides.body) } };
     },

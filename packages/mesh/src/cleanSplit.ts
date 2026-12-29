@@ -33,6 +33,8 @@ export interface CleanSizes {
   widthsMm: readonly number[];
   /** A surface leaning over more than this needs support (`wayOf`). */
   overhangDeg: number;
+  /** The support that is told (`supportMm3`) counts what leans over more than this, as the slicer does; `overhangDeg` without it. It decides nothing. */
+  countDeg?: number;
   /** This much around the edge of a face stays as it is, so that the seam outside is tight, mm. */
   ledgeMm: number;
   /** Material that stays behind a connector and its slant, mm. */
@@ -240,6 +242,8 @@ export interface CleanProbe {
  */
 export interface CleanTesting { seam?: CleanSeam; probe?: CleanProbe }
 
+/** From which angle the support that is told counts. */
+const told = ({ countDeg, overhangDeg }: CleanSizes): { overhangDeg: number } => ({ overhangDeg: countDeg ?? overhangDeg });
 /**
  * `whole`: the part that was cut. `parts`: what `cutObject` or `cutColours` made of it. Never throws for a shape it cannot do: then the
  * parts come back as they were. `testing`: for tests only.
@@ -728,7 +732,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       rooms.push(hole);
       o.now = made;
       const down = w.map((q) => -q) as Vec3;
-      return { connector: { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down }, why: null, supportMm3: wayOf(read(made, o.tag), down, sizes).supportMm3 };
+      return { connector: { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down }, why: null, supportMm3: wayOf(read(made, o.tag), down, told(sizes)).supportMm3 };
     }
     // The rest with this hole, and with those made before it: each hole is taken out of what the ones before it left, so that the
     // rest that was looked at is the very one that is handed on.
@@ -757,7 +761,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
     o.now = made;
     const down = w.map((q) => -q) as Vec3, connector: Connector = { kind, areaMm2: plug.area(), depthMm: depth - end, holeMm: depth, share: plug.area() / face.area(), down, ...(posts && { placed: posts.length }) };
     // It is not made to stand on a placed peg, so what it would need standing on one says nothing.
-    return { connector, why: null, supportMm3: posts ? null : wayOf(read(made, o.tag), down, sizes).supportMm3 };
+    return { connector, why: null, supportMm3: posts ? null : wayOf(read(made, o.tag), down, told(sizes)).supportMm3 };
   });
   if (!newer && rooms.length) holed = own(base.subtract(own(engine.Manifold.union(rooms))));
   if (holed !== base) {
@@ -796,7 +800,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       mesh, chosen: p.chosen, volumeMm3: changed ? volume(mesh) : p.volumeMm3, connectors: list,
       filled: i === rest ? objects.some((o) => o.filled) : mine.some((k) => objects[k]!.filled),
       why: p.chosen && !list.length ? (leave.has(i) ? 'unsafe' : (joined[mine[0]!]?.why ?? 'small')) : null,
-      supportMm3: down && !list.some((c) => c.placed) ? (list.length === 1 ? joined[mine.find((k) => joined[k]!.connector)!]!.supportMm3 : wayOf(mesh, down, sizes).supportMm3) : null, down,
+      supportMm3: down && !list.some((c) => c.placed) ? (list.length === 1 ? joined[mine.find((k) => joined[k]!.connector)!]!.supportMm3 : wayOf(mesh, down, told(sizes)).supportMm3) : null, down,
       seat: i === rest ? objects.some((o) => o.seat) : mine.some((k) => objects[k]!.seat),
     };
   });

@@ -86,7 +86,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   fill_places: { label: 'Filling', help: 'Light, normal or strong, and denser where a part is weak.', slicer: 'shapes named "filling" inside the part', names: { even: 'Even', light: 'Light', normal: 'Normal', strong: 'Strong' } },
   fill_range: { label: 'A place of your own', help: 'Denser or lighter between two heights.', slicer: 'a shape named "filling" inside the part', names: { none: 'none' } },
   print_turn: { label: 'Print order', help: 'Which is printed first on a plate.', slicer: 'the list of objects, from the top', names: { none: 'lowest first, tallest last' } },
-  own_cradle: { label: 'Our support', help: 'Solid support under the faces that are hidden later, held by thin necks that snap off. Not yet proven by a print.', slicer: 'the list of objects, inside its part', names: YES },
+  own_cradle: { label: 'Our support', help: 'Support under the faces that are hidden later. It only touches the part at a few small places. In prints so far it was hard to take off and left rough skin.', slicer: 'the list of objects, inside its part', names: { ...YES, '2': 'Thin ribs', '3': 'Thin ribs' } },
   joined_foot: { label: 'Joined foot', help: 'A thin sheet round all places where this part stands.', slicer: 'the list of objects, inside its part', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
 };
