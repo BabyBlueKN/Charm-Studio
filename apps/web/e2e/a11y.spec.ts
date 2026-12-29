@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
 import { openStudio } from './cookiePages';
-import { create, toEdit } from './places';
+import { create, placed, toEdit } from './places';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 async function scan(page: Page, label: string) {
@@ -50,6 +50,8 @@ test('main screen, inspector, menus and dialogs have no WCAG A/AA violations', a
     const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
     w.commands.addCookieSet(w.docStore, { name: 'Bar', artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } });
   });
+  // The set is moved clear of the box once it is made, and that closes an open menu.
+  await placed(page);
   await create(page, 'add-text');
   await expect(page.getByTestId('text-create')).toBeVisible();
   all.push(...(await scan(page, 'text dialog')));

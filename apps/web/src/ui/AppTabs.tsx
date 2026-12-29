@@ -78,8 +78,8 @@ export function AppTabs() {
   const joined = useJoined(), place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : joined || inEditor(workspace) ? 'editor' : workspace;
   const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), all = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
   useEffect(() => { void lookForPrinters(); }, []);
-  // There are none any more, or not for this person: back to where one was.
-  useEffect(() => { if (place === 'printers' && !printers) press(inEditor(workspace) ? 'editor' : 'cookie'); }, [place, printers, workspace]);
+  // There are none any more, or not for this person: back to where one was, but not to Print, which would ask for them again.
+  useEffect(() => { if (place === 'printers' && !printers) goToTab(workspaceOf(place)); }, [place, printers]);
   useLayoutEffect(() => {
     if (keepFocus) host.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     keepFocus = false;

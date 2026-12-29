@@ -125,6 +125,8 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   // Blue and green are not at home.
   await expect(id(page, 'print-missing').first()).toContainText('Not at home.');
   await laid(page);
+  await id(page, 'print-support').selectOption('studio');
+  await laid(page);
   const together = await file(page, 'print-save');
   await id(page, 'print-order-normal').click();
   await laid(page);

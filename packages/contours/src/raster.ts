@@ -43,6 +43,7 @@ const lum = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.072
 
 /** Luminance of a pixel composited over white paper. */
 function paperLum(d: Raster['data'], i: number): number {
+  if (d[i + 3] === 255) return lum(d[i]!, d[i + 1]!, d[i + 2]!);
   const a = d[i + 3]! / 255;
   return lum(d[i]!, d[i + 1]!, d[i + 2]!) * a + 255 * (1 - a);
 }
@@ -120,27 +121,32 @@ export function refineThreshold(hist: Float64Array, t0: number): number {
 function rankFilter(src: Float32Array, w: number, h: number, r: number, max: boolean): Float32Array {
   const tmp = new Float32Array(w * h);
   const out = new Float32Array(w * h);
-  const better = max ? (a: number, b: number) => a >= b : (a: number, b: number) => a <= b;
   const q = new Int32Array(Math.max(w, h));
-  const pass = (from: Float32Array, to: Float32Array, len: number, lines: number, at: (line: number, k: number) => number) => {
+  // The numbers of the window lie beside their places, so that no other line of the picture has to be fetched for them.
+  const held = new Float32Array(q.length);
+  /** `on`: from one line to the next; `along`: from one point of a line to the next. */
+  const pass = (from: Float32Array, to: Float32Array, len: number, lines: number, on: number, along: number) => {
     for (let line = 0; line < lines; line++) {
+      const start = line * on;
       let head = 0, tail = 0;
       // Window [k - r, k + r]; indices enter at k + r.
       for (let k = -r; k < len; k++) {
         const e = k + r;
         if (e < len) {
-          const v = from[at(line, e)]!;
-          while (tail > head && better(v, from[at(line, q[tail - 1]!)]!)) tail--;
+          const v = from[start + e * along]!;
+          if (max) while (tail > head && v >= held[tail - 1]!) tail--;
+          else while (tail > head && v <= held[tail - 1]!) tail--;
+          held[tail] = v;
           q[tail++] = e;
         }
         if (k < 0) continue;
         while (q[head]! < k - r) head++;
-        to[at(line, k)] = from[at(line, q[head]!)]!;
+        to[start + k * along] = held[head]!;
       }
     }
   };
-  pass(src, tmp, w, h, (y, x) => y * w + x);
-  pass(tmp, out, h, w, (x, y) => y * w + x);
+  pass(src, tmp, w, h, w, 1);
+  pass(tmp, out, h, w, 1, w);
   return out;
 }
 
@@ -200,6 +206,10 @@ export function computeFields(img: Raster, o: RasterOptions): Fields {
     return vals[vals.length >> 1]!;
   }) as [number, number, number];
   const dist = (i: number) => {
+    if (d[i + 3] === 255) {
+      const r = d[i]! - bg[0], g = d[i + 1]! - bg[1], b = d[i + 2]! - bg[2];
+      return Math.sqrt(r * r + g * g + b * b);
+    }
     const a = d[i + 3]! / 255;
     const dr = d[i]! * a + 255 * (1 - a) - bg[0];
     const dg = d[i + 1]! * a + 255 * (1 - a) - bg[1];
@@ -233,32 +243,26 @@ export function computeFields(img: Raster, o: RasterOptions): Fields {
     }
     silIso = o.alphaThreshold - 0.5;
   } else if (mode === 'color') {
-    // Flood fill from the border through background-coloured pixels (4-connected).
-    const tol = Math.max(1, o.backgroundTolerance);
-    const stack: number[] = [];
-    for (const i of border) {
-      if (!isBg[i] && dist(i * 4) <= tol) {
-        isBg[i] = 1;
-        stack.push(i);
-      }
-    }
-    while (stack.length) {
-      const i = stack.pop()!;
-      const x = i % w, y = (i - x) / w;
-      const visit = (j: number) => {
-        if (!isBg[j] && dist(j * 4) <= tol) {
-          isBg[j] = 1;
-          stack.push(j);
-        }
-      };
+    // Flood fill from the border through background-coloured pixels (4-connected). Every pixel is measured once.
+    const tol = Math.max(1, o.backgroundTolerance), far = new Float64Array(n), stack = new Int32Array(n);
+    for (let i = 0; i < n; i++) far[i] = dist(i * 4);
+    let top = 0;
+    const visit = (j: number) => {
+      if (isBg[j] || far[j]! > tol) return;
+      isBg[j] = 1;
+      stack[top++] = j;
+    };
+    border.forEach(visit);
+    while (top) {
+      const i = stack[--top]!, x = i % w;
       if (x > 0) visit(i - 1);
       if (x < w - 1) visit(i + 1);
-      if (y > 0) visit(i - w);
-      if (y < h - 1) visit(i + w);
+      if (i >= w) visit(i - w);
+      if (i < n - w) visit(i + w);
     }
     // Background pixels map to [0, 0.5], foreground to (0.5, 1]; edge pixels interpolate by colour distance.
     for (let i = 0; i < n; i++) {
-      const dd = dist(i * 4);
+      const dd = far[i]!;
       sil[i] = isBg[i] ? Math.min(0.5, dd / (2 * tol)) : dd > tol ? Math.min(1, dd / (2 * tol)) : 1;
       if (!isBg[i] && sil[i]! <= 0.5) sil[i] = 0.5001;
     }

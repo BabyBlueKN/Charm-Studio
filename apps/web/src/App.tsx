@@ -158,7 +158,7 @@ export function App() {
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
-      {!inventory && <DocTabs />}
+      {(print || !beside) && <DocTabs />}
       {flowOpen && <FlowBar />}
       {cookieTiles ? <FlowBar tiles inert={opened === 'draw'} /> : tiles && <TileRail inert={page} />}
       <div className="behind-page" inert={page || start || sketch || handles || beside}>
