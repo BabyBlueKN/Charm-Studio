@@ -94,7 +94,7 @@ describe('a choice that has no way', () => {
 });
 
 describe('a thin leaf of the rest that hangs on the part alone', () => {
-  it('ends the tries before anything is cut when it is large, and is no reason to when it is small; asked again, the answer is there at once', () => {
+  it('is no reason to refuse the cut when it is small; when it is large, the refusal asked for again is there at once', () => {
     const cut = (thick: number, wide: number, high: number, failed = new Set<number>()): { says: string; stages: Set<string> } => {
       const { Manifold: M } = engine, q = M.union([M.cube([40, 40, 10]).translate([-20, -20, -10]), M.cube([20, 20, 10]).translate([-10, -10, 0]), M.cube([wide, thick, high + 1]).translate([-wide / 2, 0, 9])]).refineToLength(1), { numProp: n, vertProperties: v, triVerts } = q.getMesh();
       q.delete();
@@ -104,7 +104,7 @@ describe('a thin leaf of the rest that hangs on the part alone', () => {
     };
     const failed = new Set<number>(), failedAgain = new Set<number>(), large = cut(0.1, 14, 10, failed), again = cut(0.1, 14, 10, failedAgain), small = cut(0.12, 4, 3);
     expect(large.says).toContain('would not have been what you chose');
-    expect([...large.stages]).toEqual(['shaping']);
+    expect(large.stages.has('shaping')).toBe(true);
     // With the ways that failed, as if they had been tried once more.
     expect(again).toEqual({ says: large.says, stages: new Set() });
     expect(failed.size).toBeGreaterThan(0);
