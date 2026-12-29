@@ -70,6 +70,9 @@ describe('the assembly sheet as a page', () => {
     expect(holdWords({ kind: 'plug', on: 'b', count: 1 }, 'a', 'b', name)).toBe('The taper on B goes into the hole in A.');
     expect(holdWords({ kind: 'pins', on: 'b', count: 2, widthMm: 6, lengthMm: 5 }, 'a', 'b', name)).toBe('The two round pins on B, 6 mm wide and 5 mm long, go into the holes in A.');
     expect(holdWords({ kind: 'pins', on: 'a', count: 1, widthMm: 4, lengthMm: 5 }, 'a', 'b', name)).toMatch(/goes into the hole in B\. One pin can turn/);
+    const pin = { shape: 'round', widthMm: 3, lengthMm: 12, sized: true, drill: true } as const;
+    expect(holdWords({ kind: 'pegs', pegs: [pin, pin] }, 'a', 'b', name)).toBe('Two round pins, 3 mm wide and 12 mm long, each of two halves laid flat on flat.');
+    expect(holdWords({ kind: 'pegs', pegs: [{ ...pin, turns: true }] }, 'a', 'b', name)).toMatch(/^One round pin, .* of two halves laid flat on flat\. One alone can turn/);
     expect(holdWords({ kind: 'bars', on: 'a', count: 2 }, 'a', 'b', name)).toBe('The two raised rectangles on A go into the slots in B.');
     expect(holdWords({ kind: 'recess', on: 'a' }, 'a', 'b', name)).toBe('The end of A gets narrower and sits in a hollow in B.');
     expect(glueWords([[{ kind: 'flat' }]])).toContain('Hold the parts together');

@@ -18,7 +18,7 @@ export function cutList(joints: readonly { between: readonly [string, string]; l
   const here = joints.filter((j) => j.between.some((k) => parts.includes(k))), all = cutLine(here.flatMap((j) => j.loose));
   return all && [all, ...here.flatMap((j) => { const line = cutLine(j.loose); return line ? [`${name(j.between[0])} and ${name(j.between[1])}: ${line.replace(/^Cut /, '').replace(/ of [\d.]+ mm filament/, '')}`] : []; })].join('\n');
 }
-const inBit = (widthMm: number): string => { const { inches } = splitterDefaults.pegs.loose.round, [name, wide] = inches.reduce((best, b) => (Math.abs(b[1] - widthMm) < Math.abs(best[1] - widthMm) ? b : best)), off = wide - widthMm; return `${name} inch, ${mm(Math.abs(off))} mm ${off < 0 ? 'narrower' : 'wider'}`; };
+const inBit = (widthMm: number): string => { const { inches } = splitterDefaults.pegs.loose.round, [name, wide] = inches.reduce((best, b) => (Math.abs(b[1] - widthMm) < Math.abs(best[1] - widthMm) ? b : best)), off = wide - widthMm; return `${name} inch, ${mm(Math.round(100 * Math.abs(off) + 1e-6) / 100)} mm ${off < 0 ? 'narrower' : 'wider'}`; };
 /** "Clean the holes with a 3 mm drill bit (nearest inch bit: 1/8 inch, 0.18 mm wider)." */
 export const bitWords = (widthMm: number): string => `Clean the holes with a ${mm(widthMm)} mm drill bit (nearest inch bit: ${inBit(widthMm)}).`;
 /** "2 round pins of 3 mm, each in two halves. Clean with a 3 mm drill bit."; the thickest first. Null: none. */

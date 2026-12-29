@@ -100,6 +100,7 @@ for (const theme of ['light', 'dark'] as const) {
     await fits(page);
 
     // Round pins: one or two, and how far apart.
+    await page.getByTestId('join-one-dowel').click();
     await page.getByTestId('join-one-pin').click();
     await expect(page.getByTestId('joint-pin')).toBeVisible();
     await ready(page);
@@ -151,7 +152,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('peg-joint')).not.toContainText('set for this joint');
     await ready(page);
     // Every kind, magnets and none too, as long as the joint is chosen.
-    for (const kind of ['pin', 'taper', 'none', 'peg'] as const) {
+    for (const kind of ['dowel', 'pin', 'taper', 'none', 'peg'] as const) {
       await side(page, 'join', 'model-pegs');
       await page.getByTestId(`join-one-${kind}`).click();
       await ready(page);
@@ -181,7 +182,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('the names of the sliders grow with their text', async ({ page }) => {
   await two(page, 'light');
   await page.addStyleTag({ content: '.peg-panel, .peg-panel * { letter-spacing: 0.12em !important; }' });
-  for (const kind of ['peg', 'pin', 'taper'] as const) {
+  for (const kind of ['peg', 'dowel', 'pin', 'taper'] as const) {
     await side(page, 'join', 'model-pegs');
     await page.getByTestId(`join-one-${kind}`).click();
     await ready(page);

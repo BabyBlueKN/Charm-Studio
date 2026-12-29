@@ -298,6 +298,7 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await checked(page);
   await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await expect(id(page, 'tool-sizes-count')).toBeVisible();
   await id(page, 'tool-place').locator('summary').click();
@@ -470,6 +471,7 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
     await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
     expect(await parts(page)).toBe(1);
   }
+  await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await checked(page);
   const start = Date.now();

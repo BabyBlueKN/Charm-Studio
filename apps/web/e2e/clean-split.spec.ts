@@ -378,7 +378,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
     const list = page.getByTestId('plan-item');
     await side(page, 'cut', 'model-auto');
     for (let n = 0; n < (await list.count()) && !(await page.getByTestId('plan-seam').count()); n++) if (await list.nth(n).getByTestId('plan-connector').isEnabled()) await list.nth(n).getByTestId('plan-connector').click();
-    await expect(page.getByTestId('plan-kind-pin')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('plan-kind-pin')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('plan-more').click();
   };
   /** The volumes of what is saved: the shell with its pins and the body with the holes. */

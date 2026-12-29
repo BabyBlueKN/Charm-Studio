@@ -3,6 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
+import { toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
@@ -21,7 +22,7 @@ const ready = (page: Page) => expect(page.getByTestId('peg-joints')).toHaveAttri
 async function two(page: Page, theme: 'light' | 'dark', obj: string) {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(obj) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();
@@ -46,28 +47,31 @@ for (const theme of ['light', 'dark'] as const) test(`filament for one joint and
   const found = page.getByTestId('pegs-found'), joint = page.getByTestId('peg-joint'), one = page.getByTestId('join-one-filament'), all = page.getByTestId('join-all-filament');
   await expect(found).toContainText('loose peg');
   await joint.click();
-  // By the keyboard, for this joint.
+  // One of the kinds of round pin. By the keyboard, for this joint.
+  await page.getByTestId('join-one-dowel').click();
+  await ready(page);
   await one.focus();
   await page.keyboard.press('Enter');
   await ready(page);
-  await expect(one).toHaveAttribute('aria-checked', 'true');
+  await expect(one).toHaveAttribute('aria-pressed', 'true');
   await expect(joint).toContainText(/2 pieces of 1\.75 mm filament, .* long.*set for this joint/);
   await expect(found).toHaveText(/^Cut 2 pieces of 1\.75 mm filament, [\d.]+ mm long\. \?$/);
   await expect(page.getByTestId('joint-roomy')).toHaveText('A printed peg fits here too, and holds more.');
   await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
   await shot(page, `one-${theme}`);
   await fits(page);
-  // Undo gives the peg back, redo the filament.
+  // Undo gives the printed pins back, redo the filament.
   await page.getByTestId('undo').click();
-  await expect(found).toContainText('loose peg');
+  await expect(found).toContainText('in two halves');
   await page.getByTestId('redo').click();
   await expect(found).toContainText('Cut 2 pieces');
   // For all joints.
   await page.getByTestId('join-all-peg').click();
   await expect(found).toContainText('loose peg');
+  await page.getByTestId('join-all-dowel').click();
   await all.click();
   await ready(page);
-  await expect(all).toHaveAttribute('aria-checked', 'true');
+  await expect(all).toHaveAttribute('aria-pressed', 'true');
   await expect(found).toContainText('Cut 2 pieces');
   await all.scrollIntoViewIfNeeded();
   await shot(page, `all-${theme}`);
@@ -81,6 +85,7 @@ for (const theme of ['light', 'dark'] as const) test(`filament for one joint and
 test('filament that does not fit stays in sight, off, with the reason and what fits instead', async ({ page }) => {
   await two(page, 'light', block(3.6, 3.6));
   await page.getByTestId('peg-joint').click();
+  await page.getByTestId('join-one-dowel').click();
   const off = page.getByTestId('join-one-filament-off');
   await expect(off).toHaveText(/^Filament does not fit: a part is too thin here to keep 1\.2 mm of wall around its hole\. (A taper fits|Flat and glued is best here)\.$/);
   await expect(page.getByTestId('join-one-filament')).toBeVisible();

@@ -626,6 +626,10 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   const joint = (o: unknown) => read({ ...pegs, joints: { 'a|b': o } });
   // What is read is what was kept: a joint with filament.
   expect(read({ ...pegs, all: 'filament', joints: { 'a|b': { mode: 'filament' } } })!.pegs).toEqual({ ...pegs, all: 'filament', joints: { 'a|b': { mode: 'filament' } } });
+  // And round pins of their own, up to three.
+  const round = { ...pegs, all: 'dowel', joints: { 'a|b': { mode: 'dowel', count: 3, widthMm: 2.5, depthMm: 5, gapMm: 0.05 } } };
+  expect(recipeVersion(round as never)).toBe(2);
+  expect(read(round)!.pegs).toEqual(round);
   expect(read({ ...pegs, all: 'wire' })).toBeNull();
   for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
   // The gap, turn, count, distance and place and the slant that the sliders set.

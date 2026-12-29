@@ -929,11 +929,18 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('joint-peg-widthMm').press('Enter');
     await expect(page.getByTestId('peg-smaller')).toContainText(/20(\.0)? mm wide does not fit here/);
     // Round pins, part of one of the two; undone and made again.
+    await page.getByTestId('join-one-dowel').click();
+    await expect(first).toContainText(/round pins?, .* drill bit.* · set for this joint/);
     await page.getByTestId('join-one-pin').click();
     await expect(first).toContainText(/round pins?, .* wide.* · set for this joint/);
-    await page.getByTestId('undo').click();
-    await expect(first).toContainText(/square peg/);
-    await page.getByTestId('redo').click();
+    for (const text of [/drill bit/, /square peg/]) {
+      await page.getByTestId('undo').click();
+      await expect(first).toContainText(text);
+    }
+    for (const text of [/drill bit/, /round pins?, .* wide/]) {
+      await page.getByTestId('redo').click();
+      await expect(first).toContainText(text);
+    }
     await expect(first).toContainText(/round pins?/);
     // A taper: four sliders at once, shown through the model, and a reset for each.
     await page.getByTestId('join-one-taper').click();
@@ -1994,6 +2001,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await side(page, 'join', 'model-pegs');
+    await page.getByTestId('join-all-dowel').click();
     await page.getByTestId('join-all-pin').click();
     await expect(page.getByTestId('pegs-found')).toContainText(/^Pegs, pins or a taper in 1 joint/);
     if (dev) await expect.poll(async () => (await seeing())?.connectors ?? 0).toBeGreaterThanOrEqual(2);

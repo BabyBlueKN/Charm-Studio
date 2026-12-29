@@ -191,8 +191,9 @@
 .joint-drawing .joint-lower { fill: var(--text-2); opacity: 0.35; }
 .joint-drawing .joint-seam { fill: none; stroke: var(--text); stroke-width: 2.5; }
 /* Side by side as long as the longest name fits; with large letters they go on in a second row. */
-.connector-pictures { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(3.9em + 6px), 1fr)); gap: 4px; margin: 4px 0 8px; font-size: var(--fs-md); }
-.connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
+/* Each name on one line; with large letters they go on in a second row. */
+.connector-pictures { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; font-size: var(--fs-md); }
+.connector-pictures button { flex: 1 1 calc(3.2em + 6px); white-space: nowrap; display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
 .connector-pictures button:disabled { opacity: 0.6; cursor: default; }
 .connector-pictures .above { fill: var(--text-2); fill-opacity: 0.55; }
@@ -202,7 +203,9 @@
 .plan-join { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 2px 8px; font-size: var(--fs-md); }
 .plan-join svg { width: 14px; height: 14px; }
 .taper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
-.pin-count { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pin-count { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+/* The kinds of round pin, on one line under their name. */
+.field.pin-kinds { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .pin-count .btn { min-height: 32px; margin: 0; }
 .pin-count .btn.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); background: var(--panel); color: var(--text); font-weight: 600; }
 .more-options { margin: 2px 0 8px; }
@@ -270,7 +273,7 @@
 .model-side .split-ways button { flex: 1 1 calc(50% - 4px); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
 .model-side .cut-slider { height: 26px; margin: 0; }
 /* Five in one row; with larger letters they go on in a second one. */
-.model-side .connector-pictures { grid-template-columns: repeat(auto-fit, minmax(calc(3.2em + 6px), 1fr)); margin: 2px 0; }
+.model-side .connector-pictures { margin: 2px 0; }
 .model-side .connector-pictures button { min-height: 54px; padding: 3px 2px; font-size: var(--fs-xs); }
 .model-side .connector-pictures svg { width: 38px; height: 32px; }
 .model-side .peg-joints { margin: 4px 0; }

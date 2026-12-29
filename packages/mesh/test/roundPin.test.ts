@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, drillAt, halfPin, inchBit, loadEngine, nextDrill, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type TriMesh, type Vec3 } from '../src';
+import { joinFace, joinShow, joinStart, roundPinTest, checkMesh, connect, cutAtPlane, drillAt, halfPin, inchBit, loadEngine, nextDrill, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 /** Round pins in holes of drill sizes (owner, 2026-12-29). */
@@ -99,6 +99,36 @@ describe('a joint with round pins', () => {
     expect(jointOf(small, { kind: 'dowel' }).joint).toMatchObject({ pegs: [], why: 'small' });
     expect(jointOf(small, dowel()).joint.pegs.length).toBeGreaterThan(0);
     expect(jointOf(block(40, 30), { kind: 'dowel' }).joint.pegs).toHaveLength(2);
+  });
+});
+
+describe('round pins before they are made', () => {
+  it('are shown in the sizes of drill bits, with the wall the joint keeps', () => {
+    const face = (x: number, y: number) => { const [a, b] = block(x, y); return joinFace(engine, a!, b!, 0.5).face!; };
+    expect(joinStart(engine, face(40, 30), 'dowel', sizes)).toMatchObject({ kind: 'peg', drill: true, loose: true, widthMm: 4, lengthMm: 8, gapMm: R.fit.roomMm });
+    // 5.5 mm wide: a hole of 2.5 mm with 1.45 mm round it.
+    const small = joinStart(engine, face(5.5, 5.5), 'dowel', sizes);
+    expect(small).toMatchObject({ widthMm: 2.5 });
+    const shown = joinShow(engine, face(40, 30), { ...small, widthMm: 3, lengthMm: 5 } as never, sizes, 0);
+    expect(shown.fits).toBe(true);
+    const [plug, hole] = [shown.plug!, shown.hole!].map((m) => solidOf(m).boundingBox());
+    expect(hole!.max[0] - hole!.min[0]).toBeCloseTo(3, 1);
+    expect(plug!.max[0] - plug!.min[0]).toBeCloseTo(3 - 2 * R.fit.roomMm, 1);
+    expect(joinShow(engine, face(3, 3), small, sizes, 0).fits).toBe(false);
+  });
+});
+
+describe('the test piece', () => {
+  it('has a hole of the bit for each step, and two halves for it, longer the tighter they are', () => {
+    const rooms = R.testStepsMm.map((s) => R.fit.roomMm + s), piece = roundPinTest(engine, [3, 4], rooms, sizes), all = solidOf(piece).decompose(), pins = all.filter((s) => s.boundingBox().max[2] < 5);
+    expect(rooms.map((r) => Math.round(100 * r))).toEqual([5, 0, -5]);
+    expect(all).toHaveLength(1 + 12);
+    expect(pins).toHaveLength(12);
+    const long = pins.map((s) => { const b = s.boundingBox(); return Math.round(b.max[0] - b.min[0]); });
+    expect([...new Set(long)].sort((a, b) => a - b)).toEqual([12, 14, 16]);
+    for (const s of pins) expect(s.boundingBox().min[2]).toBeCloseTo(0, 5);
+    // The next bit keeps its wall in the block too.
+    expect(checkMesh(engine, piece).ready).toBe(true);
   });
 });
 

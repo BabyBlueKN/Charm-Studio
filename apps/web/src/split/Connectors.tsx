@@ -52,7 +52,7 @@ export function ConnectorPictures({ value, disabled, label, testId, off, onChoos
         })}
       </div>
       {tile === 'dowel' && (
-        <div className="field peg-choice"><span className="field-label">What goes in the holes <HelpMark what="the kinds of round pin">
+        <div className="field peg-choice pin-kinds"><span className="field-label">What goes in the holes <HelpMark what="the kinds of round pin">
           <span className="help-line">Two halves: half circles that print lying flat, so they are strong and need no support. Laid flat on flat they fill the hole. One half alone goes in as well, but it is looser.</span>
           <span className="help-line">Filament: cut pieces of {F.widthMm} mm filament in holes of {F.holeMm} mm. Nothing to print.</span>
           <span className="help-line">Built in: pins that are part of one piece. Small ones often print badly.</span></HelpMark></span>
@@ -163,7 +163,7 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
       {(ask.kind === 'pin' || drill) && (
         <div className="taper-row">
           <div className="pin-count" role="radiogroup" aria-label="How many pins" data-testid={`${testId}-count`}>
-            {([1, 2, 3] as const).filter((n) => drill || n < 3).map((n) => <button key={n} type="button" role="radio" aria-checked={count === n} className={`btn${count === n ? ' on' : ''}`} disabled={disabled} data-testid={`${testId}-count-${n}`} onClick={() => { if (count !== n) keep({ count: n, ...(n === 1 && { betweenMm: undefined }), ...(drill && n > 1 && { at: undefined }) }); }}>{['One', 'Two', 'Three'][n - 1]}</button>)}
+            {([1, 2, 3] as const).filter((n) => drill || n < 3).map((n) => <button key={n} type="button" role="radio" aria-checked={count === n} className={`btn${count === n ? ' on' : ''}`} disabled={disabled} data-testid={`${testId}-count-${n}`} onClick={() => { if (count !== n) keep({ count: n, ...(n === 1 && { betweenMm: undefined }), ...(drill && n > 1 && { at: undefined }) }); }}>{drill ? n : n === 1 ? 'One' : 'Two'}</button>)}
           </div>
           <button type="button" className="icon-btn" title="As many as it started with" aria-label="Set how many pins back to how it started" disabled={disabled || hand.count === undefined} data-testid={`${testId}-count-reset`} onClick={() => keep({ count: undefined })}><RotateCcw size={16} /></button>
         </div>

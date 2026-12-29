@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoosePeg } from './assembly';
-import { cutLine, cutList, noFilamentWords, printedOf } from './filamentPins';
+import { bitWords, cutLine, cutList, drillLine, noFilamentWords, printedOf } from './filamentPins';
 
 const pin = (lengthMm: number): LoosePeg => ({ shape: 'round', widthMm: 1.75, lengthMm, filament: true }), peg: LoosePeg = { shape: 'square', widthMm: 5, lengthMm: 10, sized: true };
 describe('pieces of filament', () => {
@@ -23,5 +23,16 @@ describe('pieces of filament', () => {
   });
   it('are not among the pegs to print', () => {
     expect(printedOf([pin(7.5), peg])).toEqual([peg]);
+  });
+});
+describe('round pins in holes of drill sizes', () => {
+  const round = (widthMm: number): LoosePeg => ({ shape: 'round', widthMm, lengthMm: 12, sized: true, drill: true });
+  it('say how many to print, and which bit cleans the holes', () => {
+    expect(drillLine([round(3), peg, round(3)])).toBe('2 round pins of 3 mm, each in two halves. Clean with a 3 mm drill bit.');
+    expect(drillLine([round(2.5), round(4), round(4)])).toBe('2 round pins of 4 mm, 1 round pin of 2.5 mm, each in two halves. Clean each hole with the drill bit of its size: 4 mm, 2.5 mm.');
+    expect(drillLine([pin(7.5), peg])).toBeNull();
+    expect(bitWords(3)).toBe('Clean the holes with a 3 mm drill bit (nearest inch bit: 1/8 inch, 0.18 mm wider).');
+    expect(bitWords(5)).toContain('3/16 inch, 0.24 mm narrower');
+    expect(printedOf([round(3)])).toHaveLength(1);
   });
 });
