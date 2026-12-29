@@ -284,6 +284,8 @@ export interface PlanItem extends PlanItemData {
   tune?: Tune;
   /** The gap among them was chosen for this part, and is not that of a fit test for the whole plan. Kept from 2026-12-29 on; before that it is told by the number. */
   ownGap?: true;
+  /** It ends at a line drawn by hand, which is shown as even as the cut makes it. */
+  lined?: true;
   /** Its line was changed by hand: the dots it goes through now. */
   drawn?: { points: Vec3[]; groove: boolean };
   /** Of a shell that can have its seam in two places: which. Missing: in the groove. */
@@ -321,6 +323,8 @@ export interface PlanState {
   /** The parts chosen to be grouped or divided, by their `id` (`BODY` for the body), and those lit up on the model. */
   chosen?: string[];
   chosenLit?: { of: string; items: PlanItem[]; shown: PlanShown };
+  /** What lies between the chosen parts (`of`), which do not touch: offered to go along when they are made one. */
+  between?: { of: string; items: PlanItem[]; take: string[] };
   /** Each click adds a part. */
   several?: true;
   /** The next line drawn divides the chosen part. */
@@ -4457,7 +4461,7 @@ async function planBack(saved: SavedPlan): Promise<void> {
   if (!there()) return;
   planIds = Math.max(planIds, lastId(kept.items));
   try {
-    const shown = await ask((a) => a.planShow(kept.part, shownObjects(kept)));
+    const shown = await ask((a) => a.planShow(kept.part, shownObjects(kept), undefined, linedIn(kept)));
     if (!there()) return;
     // The smoothing made for it goes with it, as before: it is the last step still.
     set({ selected: kept.part, plan: { ...kept, shown, edit: null, after: undoes && 'smooth' in (get().now.cuts.at(-1) ?? {}) ? get().now : null, reopened: true } });
@@ -4485,6 +4489,8 @@ const planId = (): string => `p${++planIds}`;
 export interface PlanMark { part: string; masks: string[]; order: string[] }
 export const shownOf = (plan: Pick<PlanState, 'part' | 'items'>): PlanMark => { const masks = shownObjects(plan); return { part: plan.part, masks, order: plan.items.flatMap((i, k) => (masks[k] ? [i.id] : [])) }; };
 export const shownObjects = (plan: Pick<PlanState, 'items'>): string[] => plan.items.map((i) => (i.on ? seamObject(i) : ''));
+/** Which of them end at a line drawn by hand. */
+const linedIn = (plan: Pick<PlanState, 'items'>): number[] => plan.items.flatMap((i, k) => (i.lined ? [k] : []));
 /** Each part with the skin it takes, also when it is not ticked. */
 export const plannedParts = (items: readonly PlanItem[]): { object: string; on: boolean }[] => items.map((i) => ({ object: seamObject(i), on: i.on }));
 let showing = 0, clicks: Promise<void> = Promise.resolve(), editNo = 0;
@@ -4502,7 +4508,7 @@ async function drawPlan(edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec
   set({ finding: edit ? 'Changing it…' : null, problem: null });
   try {
     const walk = edit || !plan.walk ? -1 : plan.items.findIndex((i) => i.id === plan.walk && i.on && i.object);
-    const shown = await ask((a) => (walk >= 0 ? a.planOnly(plan.part, shownObjects(plan), walk) : a.planShow(plan.part, shownObjects(plan), edit)));
+    const shown = await ask((a) => (walk >= 0 ? a.planOnly(plan.part, shownObjects(plan), walk, linedIn(plan)) : a.planShow(plan.part, shownObjects(plan), edit, edit ? [] : linedIn(plan))));
     const now = get().plan;
     if (me !== session || mine !== showing || !now || now.part !== plan.part || (edit ? now.edit?.index !== edit.index : !!now.edit)) return;
     const { lit: _, ...rest } = now;
@@ -4528,7 +4534,7 @@ function tunedAlone(i: PlanItem, gaps: FitGaps | undefined): boolean {
 /** A part of the plan that a person changed: more or fewer parts, and splitting another one, leave it as it is. */
 export const byHand = (i: PlanItem, gaps?: FitGaps): boolean => !!i.mine || !!i.locked || !!i.fixed || !!i.own || !i.on || i.connector !== 'auto' || !!i.drawn || !!i.shellSeam || tunedAlone(i, gaps) || (i.given !== undefined && i.name !== i.given);
 const planGaps = ({ gaps, hadGaps }: PlanState): FitGaps | undefined => gaps ?? hadGaps;
-const hadParts = (plan: PlanState): HadPart[] => plan.items.map((i) => ({ object: i.object, keep: byHand(i, planGaps(plan)), off: !i.on }));
+const hadParts = (plan: PlanState): HadPart[] => plan.items.map((i) => ({ object: i.object, keep: byHand(i, planGaps(plan)), off: !i.on, ...(i.lined && { lined: true as const }) }));
 /** Numbers of parts asked for and not made yet. `move`: one drag of the slider, which is one step to take back; a press of a button or a key has none. */
 let wanting: { count: number; move?: object | undefined }[] = [], levelling: Promise<void> | null = null;
 /** The parts made last, and by which move: moved on from there, it is still that step. */
@@ -4660,21 +4666,34 @@ function boundFast(of: readonly PlanItem[]): string | null {
   return locked ? `“${locked.name || 'A part'}” is locked. Unlock it first, under “Go over the parts”.` : flat ? `“${flat.name || 'A part'}” is a straight cut through the model, so it stays by itself.` : null;
 }
 /** A part made of others or of a piece of one: what was only true of that one goes. */
-function asPiece({ tune: _t, ownGap: _w, locked: _l, group: _g, own: _o, mine: _m, limited: _i, ...item }: PlanItem, name: string, object: string, suggested: PlanItemData['suggested'], plan: PlanState): PlanItem {
+function asPiece({ tune: _t, ownGap: _w, lined: _e, locked: _l, group: _g, own: _o, mine: _m, limited: _i, ...item }: PlanItem, name: string, object: string, suggested: PlanItemData['suggested'], plan: PlanState): PlanItem {
   return gapped({ ...asArea(item), id: planId(), name, given: name, connector: 'auto', object, suggested, mine: true, chosen: true, supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 }, plan);
+}
+const named = (of: readonly PlanItem[]): string => `${of.map((i) => `“${i.name || 'A part'}”`).join(' and ')} ${of.length === 1 ? 'lies' : 'lie'}`;
+/** What lies between the chosen parts, in words, while it is offered to go along with them. */
+export function betweenChosen(plan: PlanState): { take: string[]; words: string } | null {
+  const b = plan.between;
+  return b && b.items === plan.items && b.of === partsChosen(plan).join() ? { take: b.take, words: `${named(plan.items.filter((i) => b.take.includes(i.id)))} between them. Take ${b.take.length === 1 ? 'it' : 'them'} too?` } : null;
+}
+/** The parts stay as they are. */
+export function leaveBetween(): void {
+  const plan = get().plan;
+  if (!plan?.between) return;
+  const { between: _, ...rest } = plan;
+  set({ plan: rest });
 }
 /** What is said of a separate rim that a group switched off. */
 const ringWords = (rings: readonly PlanItem[]): string => (rings.length ? ` ${rings.map((i) => `“${i.name || 'The rim'}”`).join(' and ')} ${rings.length === 1 ? 'is no part of its own any more and stays' : 'are no parts of their own any more and stay'} on, as ${rings.length === 1 ? 'it goes' : 'they go'} round a part of the group.` : '');
 /** The chosen parts become one, with the name and the colour of the largest. With the body among them they are not cut off. */
-export async function groupPlanItems(): Promise<void> {
+export async function groupPlanItems(also: readonly string[] = []): Promise<void> {
   const plan = await planFree(), me = session;
   if (!plan) return;
-  const ids = partsChosen(plan), its = plan.items.flatMap((i, k) => (ids.includes(i.id) ? [k] : [])), members = its.map((k) => plan.items[k]!), skins = members.map(seamObject);
+  const ids = [...new Set([...partsChosen(plan), ...also])], its = plan.items.flatMap((i, k) => (ids.includes(i.id) ? [k] : [])), members = its.map((k) => plan.items[k]!), skins = members.map(seamObject);
   if (ids.length < 2) return;
   // A ring round one of them has nothing to go round any more.
   const rings = plan.items.filter((i) => i.on && i.band && !ids.includes(i.id) && skins.includes(i.band.round)), no = boundFast([...members, ...rings]);
   if (no) return void set({ problem: no });
-  const { lit: _, chosen: _c, ...rest } = plan, off = (i: PlanItem): PlanItem => (rings.includes(i) ? { ...i, on: false } : i);
+  const { lit: _, chosen: _c, between: _b, ...rest } = plan, off = (i: PlanItem): PlanItem => (rings.includes(i) ? { ...i, on: false } : i);
   if (ids.includes(BODY)) {
     set({ problem: null, plan: stepped(rest, plan.items.map((i) => (members.includes(i) ? { ...i, on: false } : off(i))), plan.items) });
     toast(`${members.length === 1 ? `${members[0]!.name || 'This part'} is` : `${members.length} parts are`} not cut off any more. Tick ${members.length === 1 ? 'it' : 'them'} in the list to cut ${members.length === 1 ? 'it' : 'them'} off again.${ringWords(rings)}`, 'success', 8000);
@@ -4687,10 +4706,15 @@ export async function groupPlanItems(): Promise<void> {
     if (me !== session) return;
     set({ finding: null });
     if (now?.items !== plan.items) return;
+    if (r.between.length) {
+      const between = r.between.map((k) => plan.items[k]!), held = boundFast(between);
+      if (held) return void set({ problem: `${named(between)} between them. ${held}` });
+      return void set({ plan: { ...now, between: { of: ids.join(), items: plan.items, take: between.map((i) => i.id) } } });
+    }
     if (r.apart.length) { const far = r.apart.map((k) => `“${plan.items[k]!.name || 'A part'}”`); return void set({ problem: `${far.join(' and ')} ${far.length === 1 ? 'does' : 'do'} not touch the others, so they would not come out as one piece. Choose the part between them as well, or leave ${far.length === 1 ? 'it' : 'them'} out.` }); }
     const big = members[r.mm2.indexOf(Math.max(...r.mm2))]!, beside = plan.items.flatMap((i, k) => (ids.includes(i.id) || r.objects[k] === objects[k] ? [] : [{ id: i.id, was: i.object, now: r.objects[k]! }]));
     const one: PlanItem = { ...asPiece(big, big.name, r.objects[r.at]!, r.suggested, plan), group: { was: members, order: plan.items.map((i) => i.id), beside, rings: rings.map((i) => i.id) } };
-    const items = plan.items.flatMap((i, k): PlanItem[] => (k === r.at ? [one] : ids.includes(i.id) ? [] : beside.some((b) => b.id === i.id) ? [{ ...i, object: r.objects[k]! }] : [off(i)])), { lit: _l, chosen: _d, ...left } = now;
+    const items = plan.items.flatMap((i, k): PlanItem[] => (k === r.at ? [one] : ids.includes(i.id) ? [] : beside.some((b) => b.id === i.id) ? [{ ...i, object: r.objects[k]! }] : [off(i)])), { lit: _l, chosen: _d, between: _n, ...left } = now;
     set({ plan: { ...stepped(left, items, plan.items), chosen: [one.id] } });
     if (rings.length) toast(`Grouped as “${one.name || 'one part'}”.${ringWords(rings)} Ungroup brings ${rings.length === 1 ? 'it' : 'them'} back.`, 'info', 8000);
     void showPlan();
@@ -4779,7 +4803,7 @@ export function planLine(eye: Vec3, ways: Vec3[]): boolean {
       if (!r) return void set({ problem: `That line does not divide ${item ? `“${name}”` : name}. Draw it right across that part.` });
       const names = new Set(plan.items.map((i) => i.name));
       const from: PlanItem = item ?? { id: '', name: 'Part of the body', kind: 'colour', chosen: true, on: true, connector: 'auto', why: 'support', object: '', rgb: [200, 200, 200], suggested: 'peg', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 };
-      const small = asPiece(from, newName(names, from.name), r[0]!.object, r[0]!.suggested, plan);
+      const small: PlanItem = { ...asPiece(from, newName(names, from.name), r[0]!.object, r[0]!.suggested, plan), lined: true };
       await putSplit(now, item, item ? [small, { ...asArea(item), object: r[1]!.object, suggested: r[1]!.suggested, mine: true }] : [small]);
     } catch (e) {
       if (me === session) fail(e);
@@ -4796,7 +4820,7 @@ export async function lightChosen(): Promise<void> {
   const ids = partsChosen(plan), { chosenLit: _, ...rest } = plan;
   if (!ids.length) { if (plan.chosenLit) set({ plan: rest }); return; }
   try {
-    const shown = await ask((a) => a.planLit(plan.part, shownObjects(plan), ids.map((id) => plan.items.findIndex((i) => i.id === id)))), now = get().plan;
+    const shown = await ask((a) => a.planLit(plan.part, shownObjects(plan), ids.map((id) => plan.items.findIndex((i) => i.id === id)), linedIn(plan))), now = get().plan;
     if (me === session && now && now.items === plan.items && !now.edit && partsChosen(now).join() === ids.join()) set({ plan: { ...now, chosenLit: { of: ids.join(), items: plan.items, shown } } });
   } catch { /* the plan stays as it is shown */ }
 }
@@ -4880,7 +4904,7 @@ export function lightPlanItem(index: number | null): void {
     if (get().quick && objects[index] && typeof get().joinShown?.of !== 'number') return set({ plan: { ...p, lit: p.shown, litAt: index } });
     const list = objects[index] ? objects : [...objects, item.object];
     try {
-      const lit = await ask((a) => a.planLit(p.part, list, objects[index] ? index : list.length - 1)), now = get().plan;
+      const lit = await ask((a) => a.planLit(p.part, list, objects[index] ? index : list.length - 1, linedIn(p))), now = get().plan;
       if (me === session && mine === lighting && now && now.items === p.items && !now.edit) { const { litAt: _, ...rest } = now; set({ plan: { ...rest, lit } }); }
     } catch { /* the plan stays as it is shown */ }
   }, splitterDefaults.lightAfterMs);

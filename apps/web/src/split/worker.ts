@@ -59,7 +59,7 @@ import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { undersideWith, joinsIn, lockedIn, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
+import { undersideWith, joinsIn, pocketsIn, lockedIn, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -127,7 +127,7 @@ export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /
 export interface Body { key: string; positions: Float32Array; indices: Uint32Array; rgb?: Uint8Array; /** The filament of each triangle, by its place in `InFilaments.hexes`; `rgb` has its colour then. */ of?: Uint8Array }
 /** What the parts are painted with, as for `paintLook`. `hexes`: the colour of each filament. */
 export interface InFilaments { most: number; to: number[]; colours: string[]; painted: boolean; hand: HandNow; hexes: string[] }
-export interface PartClean { /** The way it comes straight off, where nothing holds it on a flat face: loose pegs go along it. */ way?: Vec3; /** A piece that hung on the rest by it alone went along (`cutOut`): skin of it that shows, mm2. */ cameMm2?: number; /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; /** What was not chosen and went along, such as a band round the hair that held it: skin that shows, mm2. */ tookMm2?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
+export interface PartClean { /** The way it comes straight off, where nothing holds it on a flat face: loose pegs go along it. */ way?: Vec3; /** A piece that hung on the rest by it alone went along (`cutOut`): skin of it that shows, mm2. */ cameMm2?: number; /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; /** What was not chosen and went along, such as a band round the hair that held it: skin that shows, mm2. */ tookMm2?: number; /** Of what is seen of an open mouth from in front, the share that stays on the face in its colour. */ leftShare?: number; /** What was filled behind its lip, so that it is one piece, mm3. */ behindMm3?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -947,9 +947,9 @@ function plugSizes(cleanup: number, by?: { share: number; deepMm: number }): Plu
  */
 function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug: PlugSizes | null, cleanup: number, stand?: Stand, end?: Plane, entire = false): (InlayCut & { clean: PartClean }) | null {
   const D = splitterDefaults, small = smallOn(mesh, on), sizes = { ...D.inlay, gapMm, ledgeMm: D.clean.sizes.ledgeMm, ...(entire && { whole: D.wholeMark.outline }) }, mostAstray = D.inlayAstray;
-  const seated = (cut: InlayCut): InlayCut & { clean: PartClean } => {
-    const down = cut.way.map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm, share: cut.share };
-    return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, { overhangDeg: D.layWay.overhangDeg }).supportMm3, down } };
+  const seated = (cut: InlayCut & { leftShare?: number }): InlayCut & { clean: PartClean } => {
+    const down = cut.way.map((v) => -v) as Vec3, connector = { kind: 'seat' as const, areaMm2: cut.areaMm2, depthMm: cut.depthMm, holeMm: cut.depthMm + (pocketsIn(cleanup) ? Math.max(D.inlay.endGapMm, gapMm, 0) : 0), share: cut.share };
+    return { ...cut, clean: { filled: false, connectors: [connector], why: null, supportMm3: wayOf(cut.parts[0]!.mesh, down, { overhangDeg: D.layWay.overhangDeg }).supportMm3, down, ...((cut.leftShare ?? 0) >= D.pocketSaidShare && { leftShare: cut.leftShare! }), ...(cut.behindMm3 && { behindMm3: cut.behindMm3 }) } };
   };
   if (!small || end) {
     // From cleanup 12 a large area that faces one way, a belly, has the tapered seat as well, and so has the strip that goes on from it.
@@ -981,8 +981,14 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
     return seated(cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, D.inlayWay));
   } catch (e) {
     if (isFatal(e)) throw e;
-    return null;
   }
+  // From cleanup 29 the inside of a wide open mouth, with walls all round, comes out through its opening: cut last out of the face, it was held there.
+  if (pocketsIn(cleanup)) for (const pocket of D.inlayPocket) try {
+    return seated(cutInlayAlong(engine, mesh, on, { ...sizes, mostAstray }, { ...D.inlayWay, ...pocket }));
+  } catch (e) {
+    if (isFatal(e)) throw e;
+  }
+  return null;
 }
 /**
  * What is chosen cut so that it comes straight off, with square pegs along that way (`cutPull`; from cleanup 16): along the even line, or
@@ -2767,7 +2773,7 @@ const api = {
   planLevel(key: string, count: number, had: HadPart[]): { items: ShapeItem[]; levels: Levels; shown: PlanShown } {
     if (shaped?.key !== key) throw new Error('Plan the parts again first.');
     const { items, levels } = planAt(shaped.plan, count, had);
-    return { items, levels, shown: planShape(part(key), items.map((i) => (i.had !== undefined && had[i.had]!.off ? '' : i.object)), PLAN_TINTS) };
+    return { items, levels, shown: planShape(part(key), items.map((i) => (i.had !== undefined && had[i.had]!.off ? '' : i.object)), PLAN_TINTS, undefined, false, items.flatMap((i, k) => (i.had !== undefined && had[i.had]!.lined ? [k] : []))) };
   },
   /** One part of it split in two along its most natural line, or null when there is none (`planFurther`). */
   planFurther(key: string, had: HadPart[], index: number): ShapeItem[] | null {
@@ -2784,11 +2790,11 @@ const api = {
   /** A list that was kept with the model, for the plan that was just made again (`knowRows`). */
   planKnow(key: string, objects: string[]): void { if (shaped?.key === key) knowRows(shaped.plan, objects); },
   /** The planned parts with one of them lit up, the others faint: what a person points at in the list. */
-  planLit: (key: string, objects: string[], lit: number | number[]): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),
+  planLit: (key: string, objects: string[], lit: number | number[], lined: number[] = []): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true, lined),
   /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
-  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
+  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }, lined: number[] = []): Promise<PlanShown> {
     const mesh = part(key);
-    if (!edit) return planShape(mesh, objects, PLAN_TINTS);
+    if (!edit) return planShape(mesh, objects, PLAN_TINTS, undefined, false, lined);
     const known = await objectsOf(key), { tree } = known, ops = edit.ops.map((o) => ({ ...o }));
     const apply = (): Uint8Array => {
       const on = unpackChoice(mesh, objects[edit.index]!);
@@ -2831,22 +2837,22 @@ const api = {
   },
   planPiecesDone(): void { quickHeld = null; },
   /** The plan with one part to look at, the others faint. */
-  planOnly: (key: string, objects: string[], only: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, only),
+  planOnly: (key: string, objects: string[], only: number, lined: number[] = []): PlanShown => planShape(part(key), objects, PLAN_TINTS, only, false, lined),
   /** A correction to the plan (Go over the parts): the objects as they are then. `locked`: parts that stay exactly as they are. `suggested`: the connectors of those that changed. */
   async planFix(key: string, objects: string[], fix: PlanFix, locked: number[] = []): Promise<PlanFixed & { suggested: Record<number, PlanItemData['suggested']> }> {
     const mesh = part(key), paint = await paintOn(mesh), tree = fix.kind === 'click' || (fix.kind === 'brush' && fix.settle) ? (await objectsOf(key)).tree : null;
     const only = 'on' in fix && fix.on && quickHeld?.mesh === mesh ? skinOfPiece(quickHeld, fix.on) : undefined, r = planFix(mesh, objects, fix, paint, () => tree!, locked, only), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
     return { ...r, suggested: Object.fromEntries(r.objects.flatMap((o, i) => { if (!o || o === was[i]) return []; const on = unpackChoice(mesh, o); return [[i, smallOn(mesh, on) ? 'seat' as const : connectorFor(mesh, on)]]; })) };
   },
-  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others. */
-  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[] }> {
+  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others, and the parts that lie between. */
+  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[]; between: number[] }> {
     const mesh = part(key);
     try {
       const r = groupObjects(mesh, objects, members, splitterDefaults.planGroup), on = unpackChoice(mesh, r.objects[r.at]!);
       if (shaped?.key === key) knowRows(shaped.plan, r.objects);
-      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [] };
+      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [], between: [] };
     } catch (e) {
-      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart };
+      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart, between: e.between };
       throw e;
     }
   },

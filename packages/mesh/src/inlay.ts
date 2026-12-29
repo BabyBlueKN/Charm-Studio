@@ -50,6 +50,10 @@ export interface InlaySizes {
   mostAstray?: number;
   /** How much of what was chosen may stay on the body, where that is more than `mostAstray`: a thing cut along another way than it faces leaves what is hidden along that way. */
   mostLeft?: number;
+  /** A piece of it that would come loose, as a lip with a hollow behind it, comes along: that hollow is filled, straight back from what is seen of the piece. Only along another way than it faces. */
+  behind?: boolean;
+  /** Walls of it that a print has no line for end where they are `mm` wide, seen layer by layer from its back up: an edge that runs out thinner than that may go on for `highMm`. */
+  leastWall?: { mm: number; highMm: number; layerMm: number };
   /** Cut along all that is seen of it from in front, its thin ends as well, and not along its own edge (cleanup 16, an eye with its lashes): see `silhouette`. */
   whole?: SilhouetteSizes;
 }
@@ -84,6 +88,8 @@ export interface PlugSizes {
 export interface InlayCut extends ObjectCut {
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
+  /** What was filled behind pieces of it that would have come loose, mm3 (`InlaySizes.behind`). */
+  behindMm3?: number;
   /** The way out of the body: the plug prints with this up. */
   way: Vec3;
   /** Its flat back, mm2; how far that lies behind the lowest point of the face, mm; and the share of the outline's area that the back has. */
@@ -128,6 +134,8 @@ const FILM_MM = 0.02;
 const real = (solid: Manifold): boolean => solid.volume() > 0 && 2 * solid.volume() > FILM_MM * solid.surfaceArea();
 /** A crumb smaller than this that the room around a plug cuts loose, mm3, goes with that room: about a millimetre of one printed line. */
 const CRUMB_MM3 = 0.1;
+/** Cutting off a thin wall goes so far beyond it, mm, that no film stays; and a place of a layer smaller than this, mm2, is left as it is. */
+const LAYER_MM = 0.2, FINE_MM = 0.005, PAST_MM = 0.02, SPECK_MM2 = 0.01;
 /** The room beside the slant and the room under the middle of the back lie over each other by this much, mm. */
 const OVER_MM = 0.3;
 
@@ -239,6 +247,39 @@ export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Ar
     if (long > most) [best, most] = [points, long];
   }
   return best;
+}
+
+/**
+ * A plug as it prints, from its back up, looked at layer by layer. With `behind` all that lies under something of it is filled, so that a lip with a
+ * hollow behind it hangs on to the rest: seen along the way out nothing changes. With `leastWall`, what is narrower than `mm` in a layer goes, unless
+ * something wide enough lies under it within `highMm`, as under a rounded edge. `turned`: across, across and out as places of the model. Null when
+ * more than crumbs would come loose.
+ */
+function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: Manifold, turned: Parameters<Manifold['transform']>[0], floor: number, top: number, { behind, leastWall }: Pick<InlaySizes, 'behind' | 'leastWall'>): Manifold | null {
+  const t = turned, stood = solids.map((m) => own(m.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]))), high = leastWall?.layerMm ?? LAYER_MM, count = Math.ceil((top - floor) / high), sections: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (sections.push(c), c);
+  const slab = (c: CrossSection, from: number, to: number): Manifold => own(own(c.extrude(to - from)).translate([0, 0, from])), one = (all: Manifold[]): Manifold => own(own(engine.Manifold.union(all)).transform(turned));
+  try {
+    const layers = Array.from({ length: count }, (_, k) => stood.map((m) => keep(m.slice(floor + (k + 0.5) * high))).reduce((a, c) => keep(a.add(c)))).map((c) => keep(c.simplify(FINE_MM))), adds: Manifold[] = [];
+    // From the top down: what lies over a layer, up to the middle of the next one, where that was looked at.
+    if (behind) for (let k = count - 2, over = layers[count - 1]!; k >= 0; k--) {
+      const hollow = keep(over.subtract(layers[k]!));
+      if (hollow.area() > SPECK_MM2) adds.push(slab(keep(keep(hollow.offset(high, 'Miter', 2)).intersect(over)), floor + k * high, floor + (k + 1.5) * high));
+      layers[k] = over = keep(keep(layers[k]!.add(over)).simplify(FINE_MM));
+    }
+    const whole = adds.length || solids.length > 1 ? own(engine.Manifold.union([...solids, ...(adds.length ? [own(one(adds).intersect(shape))] : [])])) : solids[0]!, goes: Manifold[] = [];
+    if (leastWall) {
+      const { mm, highMm } = leastWall, wide = layers.map((c) => keep(keep(c.offset(-mm / 2, 'Miter', 2)).offset(mm / 2 + PAST_MM, 'Miter', 2))), below = Math.round(highMm / high);
+      layers.forEach((layer, k) => {
+        const stays = wide.slice(Math.max(0, k - below), k + 1).reduce((a, c) => keep(a.add(c))), thin = keep(layer.subtract(stays)).decompose().map(keep).filter((c) => c.area() > SPECK_MM2);
+        // A slanted wall reaches further within its layer than in the middle of it: all beside what stays goes, so that no thread of it is left.
+        for (const part of thin) goes.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).subtract(keep(stays.offset(-PAST_MM, 'Miter', 2)))), floor + k * high, floor + (k + 1) * high + 1e-3));
+      });
+    }
+    const left = (goes.length ? own(whole.subtract(one(goes))) : whole).decompose().map(own).sort((a, b) => b.volume() - a.volume());
+    return left.slice(1).some((q) => q.volume() > CRUMB_MM3) ? null : left[0] ?? null;
+  } finally {
+    for (const c of sections) c.delete();
+  }
 }
 
 /**
@@ -370,7 +411,9 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const piece = taken[0]!;
         // Along another way than it faces, nothing else of the body may lie in the shape: it would lie in front of the flat back, in the way.
         const matters = (m: Manifold): boolean => real(m) && (!shapes || m.volume() > CRUMB_MM3);
-        if (seen && taken.slice(1).some((q) => matters(q.solid))) {
+        // But a piece of what was chosen, as a lip with a hollow behind it, can come along once that hollow is filled (`behind`).
+        const loose = seen ? taken.slice(1).filter((q) => matters(q.solid)) : [];
+        if (loose.length && !(sizes.behind && loose.every((q) => has(q.mesh)))) {
           last = new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
           return null;
         }
@@ -406,13 +449,22 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           return null;
         }
         exact[1] = { mesh: concat([body, ...others]), chosen: false };
-        let areaMm2 = 0;
-        const q = piece.mesh;
+        let areaMm2 = 0, behindMm3 = 0;
+        if (seen && (sizes.behind || sizes.leastWall)) {
+          const made = layered(engine, own, [piece.solid, ...loose.map((q) => q.solid)], shape, turned, floor, top, sizes), one = made && read(made, originalId);
+          if (!one || !checkMesh(engine, one).ready) {
+            last = new MeshError('cut-failed', 'What is thick enough of it to print is not one piece.');
+            return null;
+          }
+          behindMm3 = sizes.behind ? made!.volume() - piece.solid.volume() - loose.reduce((a, q) => a + q.solid.volume(), 0) : 0;
+          exact[0] = { mesh: one, chosen: true };
+        }
+        const q = exact[0]!.mesh;
         for (let t = 0; t < q.source.length; t++) if (q.source[t]! < 0 && [0, 1, 2].every((k) => { const i = 3 * q.indices[3 * t + k]!; return Math.abs(q.positions[i]! * w[0] + q.positions[i + 1]! * w[1] + q.positions[i + 2]! * w[2] - floor) < 0.01; })) areaMm2 += triangleArea(q.positions, q.indices, t);
         const source = mesh.source;
         return {
           parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
+          gates, blocked: false, way: w, areaMm2, ...(behindMm3 > 0 && { behindMm3 }), ...more, share: areaMm2 / faceMm2,
         };
       });
       if (shapes) {

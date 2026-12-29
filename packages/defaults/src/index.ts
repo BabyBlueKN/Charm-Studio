@@ -70,6 +70,9 @@ export const workspaceDefaults = {
 /** Models opened in the 3D Splitter (lead, 2026-12-16). How they are shown and first sized; no manufacturing dimension. */
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
+/** The walls of a pocket that comes out through its opening (`inlayPocket`): one line of a 0.4 mm nozzle, and thinner than that no higher than two layers. */
+const POCKET_WALL = { mm: 0.4, highMm: 0.4, layerMm: 0.2 } as const;
+
 export const splitterDefaults = {
   /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
@@ -380,7 +383,7 @@ export const splitterDefaults = {
    * Parts of a plan made one by hand, and one divided (apps/web/src/split/groupJob.ts, where each number is explained; owner, 2026-12-28).
    * Chosen on the made-up doll and two figures. NOT TESTED in print.
    */
-  planGroup: { touchMm: 1, leastMm2: 3, narrowMm: 3, keepAfterMs: 800, lookAfterMs: 350 },
+  planGroup: { touchMm: 1, mostBetween: 2, leastMm2: 3, scrapMm2: 20, narrowMm: 3, keepAfterMs: 800, lookAfterMs: 350 },
   /**
    * Parts by shape and colour together (packages/mesh/src/shapeParts.ts and faceParts.ts, apps/web/src/split/shapePlan.ts, where each number is
    * explained; lengths for a figure of 150 mm). `on`: false gives the plan by colour alone. Chosen on six figures and made-up ones, NOT TESTED on
@@ -843,6 +846,23 @@ export const splitterDefaults = {
    * a hole through the body. NOT TESTED in print.
    */
   inlayWay: { mostTiltDeg: 75, stepDeg: 5, points: 3000, sameLeft: 0.01, beyondMm: 5, spaceMm: 0.4, nearMm: 1, clearsMm: [0.3, 0.5, 0.8] as readonly number[], thinMm: 1, mostLeft: 0.2, mostHigh: 2, rimMm: 2, mostFarMm2: 0.5 },
+  /**
+   * And from cleanup 29 for what cannot come out so either: the inside of a wide open mouth, a pocket whose walls face each other. Its way
+   * out is that of its opening, or leaned from it by no more than `mostTiltDeg`, and what lies behind the lips stays on the body, where it is not
+   * seen from in front: at least `openShare` of the opening has to come out. The gap to what hangs over it is that of the inlay itself, so
+   * none is kept clear besides at first, and it is looked at from nearer places, `spaceMm`: a mouth is 5 mm wide, and a rim of it left on the
+   * face would show. A lip in the colour of the mouth with a hollow behind it would come
+   * loose as a piece of its own: then, with `behind`, that hollow is filled, and all that is seen comes out in one piece, with `pastMm` round it.
+   * Where that cannot be cut either, with `ownInWay`, the lip stays on the face, and less of the opening comes out. Walls end where they are
+   * narrower than one line (`leastWall`, seen in layers of `layerMm`). NOT TESTED in print.
+   */
+  inlayPocket: [
+    { pocket: { openShare: 0.75, ownInWay: false, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+    { pocket: { openShare: 0.75, ownInWay: false, behind: { pastMm: 0.2 }, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+    { pocket: { openShare: 0.5, ownInWay: true, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },
+  ],
+  /** From this share of the opening of a mouth on it is said that some of it stayed on the face in its colour: a mouth is 25 to 60 mm2, too small for `byHand.saidMm2`. */
+  pocketSaidShare: 0.05,
   /** Room between parts shown on the plate, and between plates. */
   plates: { gapMm: 5, betweenMm: 40, /** Of support that is made with a part and broken off after printing. */ supportColour: '#d63fa6' },
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
