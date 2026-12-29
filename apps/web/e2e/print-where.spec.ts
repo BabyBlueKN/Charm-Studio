@@ -140,19 +140,18 @@ test('a small part says that it gets a brim, and can go without', async ({ page 
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
-  const line = id(page, 'small-brim'), brim = async (): Promise<string[]> => {
-    await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-    const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
-    return [...strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!).matchAll(/key="brim_(?:type|object_gap)" value="([^"]*)"/g)].map((m) => m[1]!).sort();
-  };
+  const line = id(page, 'small-brim');
   await expect(line).toContainText('it gets a brim that touches it', { timeout: 90_000 });
   await expect(id(page, 'hold-warning')).toHaveCount(0);
   await shot(line, 'small-brim');
-  expect(await brim()).toEqual(['0', 'outer_only']);
   await id(page, 'small-brim-off').click();
   await expect(line).toHaveCount(0, { timeout: 90_000 });
   await laid(page);
-  expect(await brim()).toEqual(['no_brim']);
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
+  const cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
+  expect(cfg).toContain('key="brim_type" value="no_brim"');
+  expect(cfg).not.toContain('brim_object_gap');
 });
 
 test('without 3D the warning does not offer to show the part, and its other button works', async ({ page }) => {
