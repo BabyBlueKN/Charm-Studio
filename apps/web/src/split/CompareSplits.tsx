@@ -144,7 +144,7 @@ function Compare() {
             </h3>
             {live ? <Stage key={live.by} look={live.look} apart={apart} byPart={byPart} label={`${kept.name}, ${live.look.parts.length} parts`} given={(v) => { views.current[1] = v; }} start={(v) => { const at = views.current[0]?.cameraView(); if (at) v.setCameraView(at); else v.fit(true); }} />
               : away ? <div className="compare-stage compare-wake"><p data-testid="split-away">{away}</p></div>
-              : <div className="compare-stage compare-wake"><p>Its cuts are saved. Make its parts again to see them.</p><button type="button" className="btn btn-primary" disabled={off} data-testid="split-wake" onClick={() => void wakeSplit(kept.id)}>Make it again</button><p className="hint">{s.busy ?? `Up to ${aboutTime(Math.max(60, (resizeTakes(s) * kept.recipe.cuts.length) / Math.max(1, s.now.cuts.length)))}, often much less`}</p></div>}
+              : <div className="compare-stage compare-wake"><p>Its cuts are saved. Make its parts again to see them.</p><button type="button" className="btn" disabled={off} data-testid="split-wake" onClick={() => void wakeSplit(kept.id)}>Make it again</button><p className="hint">{s.busy ?? `Up to ${aboutTime(Math.max(60, (resizeTakes(s) * kept.recipe.cuts.length) / Math.max(1, s.now.cuts.length)))}, often much less`}</p></div>}
           </section>
         </div>
         <table className="compare-facts" data-testid="compare-facts">
@@ -161,7 +161,7 @@ function Compare() {
           <span className="compare-gap" />
           {!same && swaps.map((w) => <button key={w.node} type="button" className="btn" disabled={off} data-testid="split-swap" title={`In the place of ${names(w.takes, (k) => { const p = s.now.parts.find((q) => q.key === k); return p ? partNamed(s, p) : 'a part'; })}`} onClick={() => void take(() => takeSwap(kept.id, w))}>Take only {names(w.gives, theirName)}</button>)}
           <button type="button" className="btn" data-testid="compare-stay" onClick={close}>Stay with the split now</button>
-          {live && !same && <button type="button" className="btn btn-primary" disabled={off} data-testid="split-take" onClick={() => void take(() => takeSplit(kept.id))}>Use {kept.name}</button>}
+          {!away && !same && <button type="button" className="btn btn-primary" disabled={off} data-testid="split-take" onClick={() => void take(() => takeSplit(kept.id))}>Use {kept.name}</button>}
         </div>
       </div>
     </div>

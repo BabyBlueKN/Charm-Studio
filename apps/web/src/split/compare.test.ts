@@ -105,8 +105,9 @@ it('takes kept splits along to a new height, also when the design is opened agai
   await saved();
   await vi.waitFor(() => expect(run.kept).toMatchObject({ tallMm: 100, splits: [{ recipe: { tallMm: 100 } }] }));
   const kept = run.kept as object;
-  expect(await wakeSplit(id)).toBe(true);
+  // "Use Split 1", with nothing pressed before it.
   expect(await takeSplit(id)).toBe(true);
+  expect(s().problem).toBeNull();
   // The cuts are where they were on the figure: at 20 and 60 of 87 mm.
   const cuts = (): number[] => [...new Set(s().now.parts.flatMap((p) => [p.min[2], p.max[2]]).map((z) => Math.round(z)))].sort((a, b) => a - b);
   expect(cuts()).toEqual([0, 23, 69, 100]);
