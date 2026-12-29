@@ -13,7 +13,7 @@ import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printin
 import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type OwnedSpool, type PaintWay } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
-import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
+import { ownOf, setOwn, splitSubject, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
 import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksFrom, inksOfModel, makeProject, meetingOfModel, noSlicerNow, setNecks, supportNow, useModel, type PrintJob } from './model';
@@ -70,6 +70,7 @@ export function setInks(change: Partial<InkChoice>): void {
   const { chosen, left, most, finish, painted } = change, kept: Partial<Paint> = { ...(chosen && { chosen }), ...(left && { left }), ...(most !== undefined && { most }), ...(finish !== undefined && { finish: finish ?? undefined }), ...(painted !== undefined && { painted: painted ?? undefined }) } as Partial<Paint>;
   if (Object.keys(kept).length) changePaint(kept);
   if (change.touch !== undefined) setNecks(!change.touch);
+  if (change.noSupport !== undefined) chooseHold({ slicer: !change.noSupport });
 }
 /** The support of these parts may be joined to them. */
 export function joinSupport(keys: readonly string[]): void {
@@ -79,7 +80,7 @@ export function joinSupport(keys: readonly string[]): void {
 /** Bambu Studio holds the parts, or nothing does: ours goes. A brim, or another side to stand on, is no support and stays. */
 export function withoutOurs(noSupport: boolean): void {
   const s = useModel.getState(), { lay } = s, tilts = domesOfOurs(s);
-  chooseHold({ ...(lay.props && { props: 'steady' as const }), tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
+  chooseHold({ ...(lay.props && { props: 'steady' as const }), tilt: Object.fromEntries(tilts.map((k) => [k, false])), slicer: !noSupport });
   setInks({ noSupport });
 }
 /** Whether the question how a part is held stands beside the button that saves: then it is not said a second time elsewhere. */
@@ -127,6 +128,8 @@ useModel.subscribe((s, was) => {
   }
   // Opened with it, or taken back.
   if (s.phase === 'open' && (was.phase !== 'open' || s.lay.necks !== was.lay.necks)) useInks.setState((i) => (i.touch === !s.lay.necks ? i : { touch: !s.lay.necks, joinOk: null }));
+  // Undo gives back whether Bambu Studio makes support, together with ours.
+  if (s.phase === 'open' && s.lay.slicer !== was.lay.slicer) useInks.setState((i) => (i.noSupport === !s.lay.slicer ? i : { noSupport: !s.lay.slicer, joinOk: null }));
   // Opened with its filaments, chosen in "Paint with filaments", or taken back.
   if (s.phase === 'open' && (s.paint !== was.paint || was.phase !== 'open')) {
     const p = s.paint;
@@ -222,7 +225,7 @@ export function missingWords(plan: readonly InkPlan[], missing: readonly number[
 }
 
 /** What was changed on the Print page is remembered for each model. */
-export const splitSubject = (id: string | null): string => `model ${id}`;
+export { splitSubject };
 /** All that the project is made from, except the parts: the same for looking at the plates and for saving. */
 /** Another way to print the model than is chosen, to see what it would take. */
 export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; nozzleMm?: number; /** The second nozzle prints no part, whatever is chosen. */ contactOnly?: true; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only']; /** Which parts of the figures printed together with this one; null: none. */ set?: SetAsk['which'] | null }
