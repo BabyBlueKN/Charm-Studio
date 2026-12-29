@@ -8,7 +8,7 @@ export const DEFAULTS_VERSION = 1;
 export * from './stickers.ts';
 
 /** The colours of the 3D views in the light and the dark theme (W-78 b). */
-export * from './viewColours';
+export * from './viewColours.ts';
 
 /** What is at home (W-71). None of these is stored in a project. */
 export * from './inventory.ts';
