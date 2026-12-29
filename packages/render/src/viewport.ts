@@ -2034,6 +2034,21 @@ export class Viewport {
     const dist = (radius / Math.sin(THREE.MathUtils.degToRad(FOV_DEG / 2))) * 1.1;
     this.controls.target.copy(c);
     this.frame(dir, halfHeightAt(dist, FOV_DEG));
+    if (!box) return;
+    // That is room enough for the height. In a view that is narrower than it is high, what is wide would be cut off at the sides: then a little further
+    // away. Going back, near corners shrink faster than far ones: a few rounds settle it.
+    for (let round = 0; round < 3; round++) {
+      const out = this.sideReach(b) / 0.94;
+      if (out <= 1) return;
+      this.frame(dir, this.halfHeight() * out);
+    }
+  }
+
+  /** How far the corners of a box are from the middle of the view, to the sides: 1 is its edge. */
+  private sideReach({ min, max }: { min: Vec3; max: Vec3 }): number {
+    this.camera.updateMatrixWorld();
+    const corner = new THREE.Vector3();
+    return Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => Math.abs(corner.set(i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]).project(this.camera).x)));
   }
 
   /**
