@@ -20,7 +20,9 @@ export { codexCommand };
  * API key) to redraw a cookie photo as line art, then checks the drawing with a second, read-only
  * Codex call and redraws with the checker's fixes while hard problems remain (up to `redrawRounds`).
  * One job at a time, browser only, paired. The browser starts a job and asks for its state; each
- * ChatGPT result is also kept in ~/.charm-studio/redraws as the design's source file.
+ * result is also kept in ~/.charm-studio/redraws as the design's source file. Claude answers with SVG
+ * text, which only the page can turn into a picture safely: the page sends that picture back (`finish`),
+ * and it is kept and measured here like one from ChatGPT.
  */
 const STYLE = fileURLToPath(new URL('../../docs/ARTWORK_STYLE.md', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -38,11 +40,12 @@ export function redrawProviders() {
   return [...(codexCommand() ? ['ChatGPT'] : []), ...(claudeProgram() ? ['Claude'] : [])];
 }
 
-export interface RedrawReport { rounds: number; checked: boolean; pass: boolean; hard: string[]; soft: string[] }
+/** `checked`: compared with the photo by the helper. `measured`: lines measured for being too close, where nothing compared it. */
+export interface RedrawReport { rounds: number; checked: boolean; measured?: boolean; pass: boolean; hard: string[]; soft: string[] }
 type Codex = Program;
 export interface RedrawItem { name: string; image: string; angle: number; saved: string; report: RedrawReport }
 type Job = {
-  id: string; item: number; items: number; round: number; stage: 'planning' | 'drawing' | 'checking'; child: ChildProcess | null; cancelled: boolean; finished: number;
+  id: string; spec: RedrawSpec; finish?: Promise<RedrawItem>; item: number; items: number; round: number; stage: 'planning' | 'drawing' | 'checking'; child: ChildProcess | null; cancelled: boolean; finished: number;
   failed: string[]; done?: { items: RedrawItem[]; failed: string[] } | { svg: string }; error?: string;
 };
 
@@ -80,6 +83,21 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
 
   const reason = (err: string) => /usage limit|rate limit|quota/i.test(err) ? 'Codex usage limit reached. Try again later.'
     : /log ?in|auth/i.test(err) ? 'Sign in to Codex first (codex login).' : 'The redraw failed. Try again or reword the request.';
+
+  const keepPng = async (png: Buffer) => {
+    await mkdir(keep, { recursive: true });
+    const saved = join(keep, new Date().toISOString().replace(/[:.]/g, '-') + '.png');
+    await writeFile(saved, png);
+    return saved;
+  };
+
+  /** The page's picture of Claude's drawing: kept, and measured with the same words as one by ChatGPT. */
+  async function finishDrawing(png: Buffer, spec: RedrawSpec): Promise<RedrawItem> {
+    const saved = await keepPng(png);
+    const measured = await measure(saved, 0, spec);
+    const { hard, soft } = measured ? measuredProblems(measured, spec) : { hard: [], soft: [] };
+    return { name: '', image: '', angle: 0, saved, report: { rounds: 1, checked: false, measured: !!measured, pass: !!measured && !hard.length, hard, soft } };
+  }
 
   /** One item: draw, check, measure, and redraw with the fixes while hard problems remain. */
   async function drawItem(job: Job, codex: Codex, spec: RedrawSpec, dir: string, images: string[], rules: string[]): Promise<RedrawItem> {
@@ -129,9 +147,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       await copyFile(join(dir, attempt), join(dir, 'previous.png'));
     }
     const png = await readFile(join(dir, best));
-    await mkdir(keep, { recursive: true });
-    const saved = join(keep, new Date().toISOString().replace(/[:.]/g, '-') + '.png');
-    await writeFile(saved, png);
+    const saved = await keepPng(png);
     return { name: '', image: png.toString('base64'), angle, saved,
       report: { rounds, checked: !!kept, pass: !!kept && !kept.hard.length, hard: kept?.hard ?? [], soft: kept?.soft ?? [] } };
   }
@@ -235,6 +251,16 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
         if (job.done) return res.end(JSON.stringify({ state: 'done', ...job.done }));
         return res.end(JSON.stringify({ state: 'running', item: job.item, items: job.items, round: job.round, rounds: redrawRounds, stage: job.stage }));
       }
+      if (data.action === 'finish') {
+        const job = typeof data.job === 'string' ? jobs.get(data.job) : undefined;
+        if (!job?.done || !('svg' in job.done)) return fail(404, 'No such drawing.');
+        const png = typeof data.image === 'string' ? Buffer.from(data.image, 'base64') : Buffer.alloc(0);
+        const side = (at: number) => png.readUInt32BE(at);
+        if (png.length < 33 || !PNG.every((b, i) => png[i] === b) || Math.max(side(16), side(20)) > redrawLimits.pixels) return fail(400, 'Check the drawing.');
+        // Asked twice, it is still kept once.
+        job.finish ??= finishDrawing(png, job.spec);
+        try { return res.end(JSON.stringify(await job.finish)); } catch { return fail(500, 'The drawing could not be kept.'); }
+      }
       if (data.action !== 'start') return fail(400, 'Unknown action.');
       if (active) return fail(409, 'A redraw is already running.');
       // Older pages disclose ChatGPT. Never silently send a photo to another service.
@@ -252,7 +278,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       }
       const photo = Buffer.from(data.image, 'base64'), ref = refExt ? Buffer.from(data.reference, 'base64') : null;
       if (!photo.length || photo.length > redrawLimits.imageBytes || (ref && (!ref.length || ref.length > redrawLimits.imageBytes))) return fail(400, 'Check the photos.');
-      const job: Job = { id: randomUUID(), item: 0, items: 0, round: 0, stage: 'planning', child: null, cancelled: false, finished: 0, failed: [] };
+      const job: Job = { id: randomUUID(), spec, item: 0, items: 0, round: 0, stage: 'planning', child: null, cancelled: false, finished: 0, failed: [] };
       active = job;
       jobs.set(job.id, job);
       const dir = await mkdtemp(join(tmpdir(), 'charm-redraw-'));

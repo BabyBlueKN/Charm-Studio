@@ -1,8 +1,10 @@
 // @vitest-environment node
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
 import { deflateSync } from 'node:zlib';
@@ -157,6 +159,25 @@ describe('redraw server', () => {
     throw new Error('timeout');
   };
 
+  /** Two bars too close together, as a picture. */
+  const closePng = () => {
+    // Two 8 px bars 2 px apart, 300 px long: at the 70 mm test size the gap is about 0.5 mm.
+    const W = 340, H = 80, rows: Buffer[] = [];
+    for (let y = 0; y < H; y++) {
+      const row = Buffer.alloc(W + 1, 255);
+      row[0] = 0;
+      if ((y >= 20 && y <= 27) || (y >= 30 && y <= 37)) row.fill(0, 21, 321);
+      rows.push(row);
+    }
+    const chunk = (type: string, data: Buffer) => {
+      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), data])));
+      return Buffer.concat([len, Buffer.from(type), data, crc]);
+    };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 0;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+  };
+
   it('gives Claude one inline photo and no tools', async () => {
     const fake = join(dir, 'claude.js');
     writeFileSync(fake, `
@@ -175,16 +196,57 @@ describe('redraw server', () => {
     const prior = process.env.CHARM_CLAUDE;
     process.env.CHARM_CLAUDE = fake;
     try {
-      const request = { ...start, provider: 'Claude' };
-      expect((await post({ ...request, reference: start.image, referenceType: start.type })).status).toBe(400);
-      expect((await post({ ...request, provider: 'other' })).status).toBe(400);
-      const { job } = await (await post(request)).json();
+      const forClaude = { ...start, provider: 'Claude' };
+      expect((await post({ ...forClaude, reference: start.image, referenceType: start.type })).status).toBe(400);
+      expect((await post({ ...forClaude, provider: 'other' })).status).toBe(400);
+      const { job } = await (await post(forClaude)).json();
       expect(await finish(job)).toEqual({ state: 'done', svg: '<svg></svg>' });
+      // The page turns the text into a picture and sends that back: kept like one from ChatGPT, and measured with the same words.
+      const ask = (image: string, which = job) => post({ action: 'finish', job: which, image });
+      expect((await ask(png.toString('base64'), 'nope')).status).toBe(404);
+      expect((await ask(Buffer.from('no picture').toString('base64'))).status).toBe(400);
+      const close = closePng();
+      const [first, again] = await Promise.all([ask(close.toString('base64')), ask(close.toString('base64'))]);
+      const item = await first.json();
+      expect(await again.json()).toEqual(item);
+      expect(dirname(item.saved)).toBe(keep);
+      expect(readFileSync(item.saved).equals(close)).toBe(true);
+      expect(item.report).toMatchObject({ rounds: 1, checked: false, measured: true, pass: false });
+      expect(item.report.hard).toEqual([expect.stringMatching(/^Measured at 75 mm: 1 place where separate parts, or the inside of a small loop, are narrower than 0\.6 mm/)]);
     } finally {
       if (prior) process.env.CHARM_CLAUDE = prior;
       else delete process.env.CHARM_CLAUDE;
     }
-  });
+  }, 70_000);
+
+  it('answers over a real connection, and only this page with its code', async () => {
+    let answer: ReturnType<typeof redrawBridge>;
+    const server = createServer((req, res) => { void answer(req, res, () => {}); });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    try {
+      const port = (server.address() as AddressInfo).port, here = `127.0.0.1:${port}`;
+      answer = redrawBridge(pairing, here, keep);
+      const send = (body: unknown, headers: Record<string, string> = {}) => new Promise<{ status: number; body: Record<string, unknown> }>((ok, fail) => {
+        const req = request({ host: '127.0.0.1', port, method: 'POST', headers: { origin: 'http://' + here, authorization: 'Bearer ' + pairing, 'content-type': 'application/json', ...headers } }, (res) => {
+          let text = '';
+          res.setEncoding('utf8').on('data', (d) => { text += d; }).on('end', () => ok({ status: res.statusCode!, body: JSON.parse(text) }));
+        });
+        req.on('error', fail);
+        req.end(JSON.stringify(body));
+      });
+      expect((await send(start, { origin: 'http://elsewhere.example' })).status).toBe(403);
+      expect((await send(start, { host: 'elsewhere.example' })).status).toBe(403);
+      expect((await send(start, { authorization: 'Bearer wrong' })).status).toBe(403);
+      // A photo of some megabytes arrives in many pieces.
+      const { status, body } = await send({ ...start, image: Buffer.concat([png, Buffer.alloc(3_000_000, 7)]).toString('base64') });
+      expect(status).toBe(200);
+      expect((await send({ action: 'status', job: body.job })).body.state).toBe('running');
+      await send({ action: 'cancel', job: body.job });
+      let state: Record<string, unknown> = {};
+      for (let i = 0; i < 200 && (state = (await send({ action: 'status', job: body.job })).body).state === 'running'; i++) await new Promise((ok) => setTimeout(ok, 50));
+      expect(state).toEqual({ state: 'error', reason: 'Cancelled.' });
+    } finally { await new Promise((ok) => server.close(ok)); }
+  }, 70_000);
 
   it('redraws, checks, redraws with the fixes, and returns the checked picture with its report', async () => {
     writeFileSync(log, '');
@@ -219,22 +281,8 @@ describe('redraw server', () => {
   });
 
   it('counts lines the import measures as too close as a hard problem, and keeps redrawing', async () => {
-    // Two 8 px bars 2 px apart, 300 px long: at the 70 mm test size the gap is about 0.5 mm.
-    const W = 340, H = 80, rows: Buffer[] = [];
-    for (let y = 0; y < H; y++) {
-      const row = Buffer.alloc(W + 1, 255);
-      row[0] = 0;
-      if ((y >= 20 && y <= 27) || (y >= 30 && y <= 37)) row.fill(0, 21, 321);
-      rows.push(row);
-    }
-    const chunk = (type: string, data: Buffer) => {
-      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), data])));
-      return Buffer.concat([len, Buffer.from(type), data, crc]);
-    };
-    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 0;
     const file = join(dir, 'close.png');
-    writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]));
+    writeFileSync(file, closePng());
     process.env.CHARM_FAKE_PNG = file;
     try {
       writeFileSync(log, '');

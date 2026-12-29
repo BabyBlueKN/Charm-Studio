@@ -9,8 +9,14 @@ const choices = new Map([
   ['fill-rule', /^(nonzero|evenodd)$/],
   ['clip-rule', /^(nonzero|evenodd)$/],
   ['clipPathUnits', /^(userSpaceOnUse|objectBoundingBox)$/],
-  ['fill', /^(none|white|black|#000(?:000)?|#fff(?:fff)?)$/i],
-  ['stroke', /^(none|white|black|#000(?:000)?|#fff(?:fff)?)$/i],
+]);
+/** What would change the picture if it were left out, with the values that change nothing. All else that is unknown is left out. */
+const looks = new Map([
+  ...['opacity', 'fill-opacity', 'stroke-opacity'].map(name => [name, /^(1(?:\.0*)?|100%)$/] as const),
+  ...['mask', 'filter', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'stroke-dasharray'].map(name => [name, /^none$/] as const),
+  ['display', /^(inline|block)$/],
+  ['visibility', /^visible$/],
+  ['vector-effect', /^none$/],
 ]);
 
 function reject(): never {
@@ -30,6 +36,20 @@ function numbers(value: string, commands = false) {
   return values;
 }
 
+/** Black, white or nothing, however it is written. Grey and color are refused: a line is either there or not. */
+function ink(value: string) {
+  const v = value.trim().toLowerCase();
+  if (v === 'none' || v === 'transparent') return 'none';
+  if (v === 'black' || v === 'white') return v;
+  if (v === 'currentcolor') return 'black';
+  const hex = /^#(?:([\da-f])([\da-f])([\da-f])|([\da-f]{2})([\da-f]{2})([\da-f]{2}))$/.exec(v);
+  const rgb = /^rgb\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*\)$/.exec(v);
+  const parts = hex ? hex.slice(1).filter(Boolean).map(x => parseInt(x.length === 1 ? x + x : x, 16)) : rgb?.slice(1).map(Number);
+  if (parts?.every(x => x <= limits.inkSpread)) return 'black';
+  if (parts?.every(x => x >= 255 - limits.inkSpread && x <= 255)) return 'white';
+  return reject();
+}
+
 /** Parse in an inert XML document. Rebuild only allowed elements and attributes, never insert model markup. */
 export function cleanDrawing(reply: string) {
   if (typeof reply !== 'string' || reply.length > limits.svgChars) reject();
@@ -38,7 +58,7 @@ export function cleanDrawing(reply: string) {
   if (start < 0 || end < 0) reject();
   // Notes in the markup draw nothing; they are taken out, all else that opens with <! or <? is refused.
   const source = reply.slice(start, end + '</svg>'.length).replace(/<!--[\s\S]*?-->/g, '');
-  if (/<[!?]|&/.test(source)) reject();
+  if (/<[!?]|&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-f]+);)/i.test(source)) reject();
   const root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
   if (root.tagName !== 'svg' || (root.namespaceURI && root.namespaceURI !== namespace)) reject();
   const clips = new Set<string>(), refs = new Set<string>();
@@ -52,11 +72,13 @@ export function cleanDrawing(reply: string) {
     hidden ||= tag === 'defs' || inClip;
     if (!hidden && shapes.has(tag)) visible = true;
     const clean = document.createElementNS(namespace, tag);
-    for (const { name, value } of node.attributes) {
-      if (node === root && name === 'xmlns' && value === namespace) continue;
+    for (const { name, value: given } of node.attributes) {
+      let value = given.trim();
+      // The picture is made square, so the size it asks for only counts when it has no viewBox.
+      if (node === root && (name === 'width' || name === 'height') && root.hasAttribute('viewBox')) continue;
       if (name === 'id') {
-        if (!/^[a-zA-Z_][\w.-]*$/.test(value)) reject();
         if (tag !== 'clipPath') continue;
+        if (!/^[a-zA-Z_][\w.-]*$/.test(value)) reject();
         if (clips.has(value)) reject();
         clips.add(value);
       } else if (name === 'clip-path') {
@@ -71,14 +93,24 @@ export function cleanDrawing(reply: string) {
         if (/[^\s,]/.test(rest)) reject();
       } else if (name === 'd' || name === 'points') numbers(value, name === 'd');
       else if (lengths.has(name)) {
-        if (numbers(value).length !== 1) reject();
+        const unit = /(px|%)$/i.exec(value)?.[1] ?? '';
+        if (numbers(value.slice(0, value.length - unit.length)).length !== 1) reject();
+        if (unit !== '%') value = value.slice(0, value.length - unit.length).trim();
       } else if (node === root && name === 'viewBox') {
         const box = numbers(value);
         if (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0) reject();
-      } else if (!choices.get(name)?.test(value)) reject();
+      } else if (name === 'fill' || name === 'stroke') value = ink(value);
+      else if (choices.has(name)) {
+        if (!choices.get(name)!.test(value)) reject();
+      } else {
+        // Whatever acts, links or changes the look is refused; the rest draws nothing and is left out.
+        if (/^on/i.test(name) || /^(style|src)$|(^|:)href$/i.test(name) || /url\(|javascript:/i.test(value) || looks.get(name)?.test(value) === false) reject();
+        continue;
+      }
       clean.setAttribute(name, value);
     }
     for (const child of node.childNodes) {
+      if (child instanceof Element && ['title', 'desc'].includes(child.tagName) && !child.childElementCount) continue;
       if (child instanceof Element) clean.append(copy(child, depth + 1, inClip, hidden));
       else if (child.nodeType !== Node.TEXT_NODE || child.textContent?.trim()) reject();
     }

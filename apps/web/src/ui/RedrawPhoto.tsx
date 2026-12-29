@@ -6,6 +6,7 @@ import { NumberField } from './NumberField';
 import { useSimple } from '../state/uiMode';
 import { SizePicker } from './StartParts';
 import { drawingPng } from '../ai/redrawSvg';
+import { readyPhoto, toBase64 } from '../ai/sendPhoto';
 
 type Provider = 'ChatGPT' | 'Claude';
 const preference = 'charm.redraw.provider';
@@ -13,7 +14,7 @@ function preferred(): Provider {
   try { return localStorage.getItem(preference) === 'ChatGPT' ? 'ChatGPT' : 'Claude'; }
   catch { return 'Claude'; }
 }
-type Report = { rounds: number; checked: boolean; pass: boolean; hard: string[]; soft: string[] };
+type Report = { rounds: number; checked: boolean; measured?: boolean; pass: boolean; hard: string[]; soft: string[] };
 /** One redrawn cookie. */
 type Item = { name: string; raw: Blob; angle: number; saved: string; report: Report | null };
 type Busy = { since: number; item: number; items: number; round: number; rounds: number; stage: 'planning' | 'drawing' | 'checking' };
@@ -29,12 +30,13 @@ let kept: Extract<State, { kind: 'done' }> | null = null;
 const post = (body: unknown, signal?: AbortSignal) => fetch('/__charm_redraw', {
   method: 'POST', signal, headers: { Authorization: 'Bearer ' + pairingCode(), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
-const base64 = (f: File) => new Promise<string>((done, fail) => {
-  const r = new FileReader();
-  r.onload = () => done(String(r.result).split(',')[1] ?? '');
-  r.onerror = () => fail(r.error);
-  r.readAsDataURL(f);
-});
+/** Claude's drawing is kept and measured by the helper. When that fails the drawing is still there, and says it was not checked. */
+async function finishDrawing(job: string, raw: Blob, signal: AbortSignal): Promise<Item> {
+  const unchecked: Report = { rounds: 1, checked: false, pass: false, hard: [], soft: [] };
+  const kept = await toBase64(raw).then((image) => post({ action: 'finish', job, image }, signal)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  signal.throwIfAborted();
+  return { name: '', raw, angle: 0, saved: typeof kept?.saved === 'string' ? kept.saved : '', report: kept?.report ?? unchecked };
+}
 const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 /**
@@ -112,7 +114,9 @@ export function RedrawPhoto() {
     setState({ kind: 'busy', since, item: 0, items: 0, round: 0, rounds: claude ? 1 : photoDefaults.rounds, stage: 'planning' });
     let job: string | null = null;
     try {
-      const r = await post({ action: 'start', provider, image: await base64(photo), type: photo.type, ...(extra ? { reference: await base64(extra), referenceType: extra.type } : {}),
+      const ready = await readyPhoto(photo), stamp = extra && await readyPhoto(extra);
+      ctrl.signal.throwIfAborted();
+      const r = await post({ action: 'start', provider, ...ready, ...(stamp ? { reference: stamp.image, referenceType: stamp.type } : {}),
         request, longestMm, minLineMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm }, ctrl.signal);
       const started = await r.json().catch(() => ({}));
       if (!r.ok || typeof started.job !== 'string') throw new Error(started.reason || (r.status === 403 ? 'Not paired: restart npm run mcp.' : 'The redraw could not start.'));
@@ -124,9 +128,8 @@ export function RedrawPhoto() {
         const s = await (await post({ action: 'status', job }, ctrl.signal)).json();
         if (s.state === 'running') { setState({ kind: 'busy', since, item: s.item, items: s.items, round: s.round, rounds: s.rounds, stage: s.stage }); continue; }
         if (claude && s.state === 'done') {
-          const raw = await drawingPng(s.svg);
-          ctrl.signal.throwIfAborted();
-          setState({ kind: 'done', items: [{ name: '', raw, angle: 0, saved: '', report: null }], failed: [],
+          const item = await finishDrawing(job!, await drawingPng(s.svg), ctrl.signal);
+          setState({ kind: 'done', items: [item], failed: [],
             photoName: photo.name.replace(/\.[^.]+$/, '') || 'redraw', longestMm, basis });
           return;
         }
@@ -164,9 +167,9 @@ export function RedrawPhoto() {
           try { localStorage.setItem(preference, next); } catch { /* Keep the choice for this page. */ }
         }}>{providers.map(p => <option key={p}>{p}</option>)}</select>
       </label>}
-      <p>{extra ? 'Both photos go' : 'Your photo goes'} to {provider} using your account.</p>
+      <p>{extra ? 'Both photos go' : 'Your photo goes'} to {provider} with your own {provider} sign-in. Each drawing uses some of your {provider} allowance.</p>
       <details><summary aria-label="How photo redraw works">?</summary>
-        {claude ? 'Claude Code reads one photo and writes one line drawing. Check it against your photo before you use it.'
+        {claude ? 'Claude Code reads one photo and writes one line drawing. It is measured for lines that are too close together. Check it against your photo before you use it.'
           : <>ChatGPT uses your Codex sign-in. It takes a few minutes for each cookie. Each drawing is checked and measured, with up to {photoDefaults.rounds} rounds.</>}
       </details>
       <label className="stack-field"><span>Your photo</span><input type="file" accept="image/png,image/jpeg,image/webp" data-testid="redraw-photo" disabled={busy}
@@ -228,7 +231,10 @@ function RedrawResult({ item, index, several, onAngle, onUse }: { item: Item; in
       <label className="field"><span className="field-label">Turn it (degrees to the right)</span><input type="number" min={-90} max={90} step={0.5} data-testid={id('redraw-angle')} value={item.angle}
         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) onAngle(v); }} /></label>
       {r && <div className="redraw-report" data-testid={id('redraw-report')}>
-        {!r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
+        {r.measured ? (r.pass
+          ? <p className="hint">Measured: the lines are far enough apart to print. Please compare the drawing with the photo yourself.</p>
+          : <><p role="alert">Not right yet. You can draw it again:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>)
+          : !r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
           : r.pass ? <p className="hint">Checked against the photo: every part present, nothing extra, separate parts apart{r.rounds > 1 ? ` (after ${r.rounds} rounds)` : ''}.</p>
             : <><p role="alert">Still not right after {r.rounds} rounds:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
         {r.soft.length > 0 && <details><summary>Style notes ({r.soft.length})</summary><ul>{r.soft.map((h, i) => <li key={i}>{h}</li>)}</ul></details>}

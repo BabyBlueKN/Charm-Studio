@@ -2157,4 +2157,11 @@ export const photoDefaults = {
   request: 600, imageBytes: 12 * 1024 * 1024, rules: 8000, lineFactor: 1.6,
   replyChars: 512_000, svgChars: 96_000, elements: 512, depth: 16,
   coordinate: 100_000, pixels: 2048,
+  /** So far from black or white (of 255) a color of a drawing still counts as it, such as #111. */
+  inkSpread: 40,
+  /**
+   * A photo is made this small before it is sent. Claude looks at no more than 2576 points along the longest side, and takes 10 MB for each picture as base64 text, some of
+   * its providers 5 MB (platform.claude.com, Vision, read 2026-12-29); 5 MB of text are 3.75 MB of picture.
+   */
+  sendSide: 2576, sendBytes: 3_750_000,
 } as const;
