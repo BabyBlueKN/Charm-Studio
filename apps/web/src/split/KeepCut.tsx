@@ -15,6 +15,7 @@ export function KeepCut() {
       <p className="simple-line"><strong>{cut.steps.length} of {cut.steps.length + open.length} parts are cut</strong><HelpMark what="a cut that is not finished">{helpLines('The parts that are cut stay as they are. Go on with the others, or put right the one that did not work.', 'Undo takes all of it back.')}</HelpMark></p>
       {rest.length > 0 && <p className="hint">Still on the figure: {listed(rest.map((o) => o.name))}.{many && ` There would be more than ${cut.plan.most} parts.`}</p>}
       {(rest.length > 0 || cut.rough) && <button type="button" className="btn btn-primary btn-main" disabled={off} data-testid="cut-rest" onClick={() => void cutRest()}><Scissors aria-hidden /> {rest.length === 0 ? 'Make the seams smooth' : rest.length === 1 ? `Cut ${rest[0]!.name} too` : `Cut the other ${rest.length}`}</button>}
+      {cut.rough && <p className="hint" data-testid="cut-rough">The seams are still rough. Finish before you cut something else or close the design: after that this button is gone.</p>}
       {broken.length > 0 && (
         <ul>
           {broken.map((o) => (

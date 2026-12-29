@@ -63,7 +63,7 @@ import type { Found } from './readyJob';
 import { takeOffWords, tooSmallForOurs } from './holdWords';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import { braceBetter } from './holdWords';
-import { bestDome, domeCost, domeFor, laidCost, type Goal, type GoalCost } from './goals';
+import { bestDome, domeCost, domeFor, laidCost, listed, type Goal, type GoalCost } from './goals';
 import { EDITOR_NAME } from '../state/uiMode';
 
 export interface ModelPart {
@@ -701,7 +701,7 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   const me = session, { spared } = get();
   lastGood = goodNow();
   settling = false;
-  const before = { pose: get().pose, info: get().info };
+  const before = { pose: get().pose, info: get().info }, stood = { tallMm: get().tallMm, turns: get().turns, pose: get().pose };
   if (shape) set({ pose: shape.pose, info: { ...before.info!, size: shape.size } });
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
@@ -710,7 +710,11 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
       if (spared) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
-      set({ rest: [], spared: null, ...(places && { tidyColours: tidy }) });
+      const { splits } = get(), stay = splits.filter((k) => !splitAway(k, stood));
+      // The worker let go of their parts. At another height their steps are made at that height; standing another way they wait as they are.
+      set({ rest: [], spared: null, ...(places && { tidyColours: tidy }), splits: splits.map(({ live: _, ...k }) => (stay.some((q) => q.id === k.id) ? atHeight(k, stood) : k)) });
+      const wait = stay.filter((k) => splitAway(get().splits.find((q) => q.id === k.id)!)).map((k) => `“${k.name}”`);
+      if (wait.length) toast(`${listed(wait)} ${wait.length === 1 ? 'was' : 'were'} cut from the model as it was before. ${wait.length === 1 ? 'It stays' : 'They stay'} kept, and Compare says how to use ${wait.length === 1 ? 'it' : 'them'}.`, 'info', 8000);
       keep();
     }
   } catch (e) {
@@ -2941,6 +2945,19 @@ const asideNow = (): Aside => { const s = get(); return Object.fromEntries(ASIDE
 /** Of a kept split that can be shown and taken at once. */
 export const liveOf = (k: KeptSplit | undefined): KeptSplit['live'] | undefined => (k?.live?.session === session ? k.live : undefined);
 const stepsAlone = (): SplitRecipe => { const { splits: _, ...r } = recipeNow(); return r; };
+type Stands = Pick<ModelState, 'tallMm' | 'turns' | 'pose'>;
+/** Why the parts of a kept split cannot be made from the model as it stands, with what helps; null: they can. */
+export function splitAway({ recipe: r }: Pick<KeptSplit, 'recipe'>, s: Stands = get()): string | null {
+  if (r.turns !== s.turns || JSON.stringify(r.pose ?? null) !== JSON.stringify(s.pose ?? null)) return 'It was cut while the model was turned or stretched another way. Put the model back like that to use it.';
+  return Math.abs(r.tallMm - s.tallMm) < 1e-6 ? null : `It was cut at another height. Set the height to ${Math.round(10 * r.tallMm) / 10} mm in Prepare to use it.`;
+}
+/** The steps of a kept split for the model at the height it has now. What was done to the whole model first cannot go along (`recipeAt`): then they stay as they are. */
+function atHeight(k: KeptSplit, stood: Stands): KeptSplit {
+  const { tallMm, turns, pose } = get();
+  if (turns !== stood.turns || JSON.stringify(pose ?? null) !== JSON.stringify(stood.pose ?? null) || tallMm === stood.tallMm) return k;
+  const { recipe } = recipeAt(k.recipe, tallMm / stood.tallMm);
+  return recipe.tallMm === k.recipe.tallMm ? k : { ...k, recipe: { ...recipe, tallMm } };
+}
 /** Whether this kept split is what is in view. */
 export const isNow = (k: KeptSplit): boolean => sameSplit(k.recipe, stepsAlone());
 /** Nothing is under way that a change of the split would get between. */
@@ -3102,7 +3119,8 @@ export async function wakeSplit(id: string): Promise<boolean> {
   const k = get().splits.find((q) => q.id === id), me = session;
   if (!k || liveOf(k) || correcting() || !splitsFree(get())) return !!liveOf(k);
   const s = get(), r = k.recipe, way = [...s.past.filter((q) => !q.shelf && !q.split), s.now], first = way.filter((q) => q.cuts.length <= r.cuts.length && sameSplit({ ...r, cuts: q.cuts }, { ...r, cuts: r.cuts.slice(0, q.cuts.length) })).at(-1);
-  if (!first || r.tallMm !== s.tallMm || r.turns !== s.turns) { set({ problem: `“${k.name}” could not be made again here.` }); return false; }
+  const away = splitAway(k, s);
+  if (!first || away) { set({ problem: away ? `“${k.name}” could not be made again here. ${away}` : `“${k.name}” could not be made again here.` }); return false; }
   let live: KeptSplit['live'], why = '';
   try {
     set({ busy: `Making “${k.name}” again…`, problem: null });

@@ -11,7 +11,7 @@ import { timeWords } from '../print/layers';
 import { useShownTheme } from '../ui/theme';
 import { useLengths } from '../state/units';
 import { useClean } from './cleanParts';
-import { dropSplit, factOf, isNow, keepSplit, liveOf, lookOfNow, noFacts, partNamed, renameSplit, resizeTakes, splitsFree, swapsWith, takeSplit, takeSwap, useModel, wakeSplit, type KeptSplit } from './model';
+import { dropSplit, factOf, isNow, keepSplit, liveOf, lookOfNow, noFacts, partNamed, renameSplit, resizeTakes, splitAway, splitsFree, swapsWith, takeSplit, takeSwap, useModel, wakeSplit, type KeptSplit } from './model';
 import { UnlockOffer } from './LockUi';
 import { listed } from './goals';
 import { printTimes, type Fact, type SplitFacts, type SplitLook, type Swap } from './splitsKept';
@@ -99,7 +99,7 @@ function useFacts(list: readonly { id: string | null; of: object | null }[]): (S
 }
 
 function Compare() {
-  const s = useModel(), L = useLengths(), asked = useCompare((c) => c.id), kept = s.splits.find((k) => k.id === asked) ?? s.splits[0]!, live = liveOf(kept), clean = useClean((c) => c.made);
+  const s = useModel(), L = useLengths(), asked = useCompare((c) => c.id), kept = s.splits.find((k) => k.id === asked) ?? s.splits[0]!, live = liveOf(kept), away = live ? null : splitAway(kept, s), clean = useClean((c) => c.made);
   const now = useMemo(() => lookOfNow(), [s.now, s.joined, clean, s.names]), same = useMemo(() => isNow(kept), [kept, s.now, s.pegs, s.hollow, s.tidyColours, s.locks]); // eslint-disable-line react-hooks/exhaustive-deps
   const [apart, setApart] = useState(Math.max(s.apart, splitterDefaults.splits.apart)), [byPart, setByPart] = useState(false), [renaming, setRenaming] = useState(false), [swaps, setSwaps] = useState<Swap[]>([]), [sure, setSure] = useState(false);
   const views = useRef<(PartsView | null)[]>([null, null]), off = !splitsFree(s);
@@ -143,6 +143,7 @@ function Compare() {
               {sure ? <button type="button" className="btn" data-testid="split-drop-sure" disabled={off} onClick={() => dropSplit(kept.id)}>Delete it</button> : <button type="button" className="icon-btn" aria-label={`Delete ${kept.name}`} title="Delete this kept split" data-testid="split-drop" disabled={off} onClick={() => setSure(true)}><Trash2 size={16} /></button>}
             </h3>
             {live ? <Stage key={live.by} look={live.look} apart={apart} byPart={byPart} label={`${kept.name}, ${live.look.parts.length} parts`} given={(v) => { views.current[1] = v; }} start={(v) => { const at = views.current[0]?.cameraView(); if (at) v.setCameraView(at); else v.fit(true); }} />
+              : away ? <div className="compare-stage compare-wake"><p data-testid="split-away">{away}</p></div>
               : <div className="compare-stage compare-wake"><p>Its cuts are saved. Make its parts again to see them.</p><button type="button" className="btn btn-primary" disabled={off} data-testid="split-wake" onClick={() => void wakeSplit(kept.id)}>Make it again</button><p className="hint">{s.busy ?? `Up to ${aboutTime(Math.max(60, (resizeTakes(s) * kept.recipe.cuts.length) / Math.max(1, s.now.cuts.length)))}, often much less`}</p></div>}
           </section>
         </div>
