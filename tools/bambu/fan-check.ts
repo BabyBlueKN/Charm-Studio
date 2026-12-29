@@ -2,6 +2,7 @@
  * What the support that is to let go (packages/bambu3mf/src/fan.ts) costs against the slicer's own tree support, on shapes made here, and whether the installed Bambu Studio
  * keeps the empty layer: every line of the G-code is told to be part or support by where it lies, and what of both lies on or against the other is added up. It says nothing
  * about how the support comes off: that needs a print.
+ * `--piece FILE`: the test piece with its numbered samples, all on one plate as the app saves it, sliced; written to FILE too. `--samples`: each of its samples looked at like the shapes.
  *
  *   node --import tsx tools/bambu/fan-check.ts [--studio "C:/Program Files/Bambu Studio"] [--printer N2S] [--only arm,shell,table,low] [--draw] [--where] [--look: files that were sliced before]
  */
@@ -14,11 +15,11 @@ import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, fanFor, type Fan, type FigurePart } from '@charm-studio/bambu3mf';
 import { fanDefaults } from '@charm-studio/defaults';
-import { loadEngine } from '@charm-studio/mesh';
+import { letGoPiece, loadEngine } from '@charm-studio/mesh';
 
 const arg = (name: string, or: string): string => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), only = arg('--only', '').split(',').filter(Boolean), out = resolve('tools/bambu/out/fan');
-const { Manifold: M } = await loadEngine(), pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [slotFor(pla, pla.colours[0]!)];
+const engine = await loadEngine(), M = engine.Manifold, pla = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = [slotFor(pla, pla.colours[0]!)];
 type Solid = InstanceType<typeof M>;
 export interface Made { positions: Float64Array; indices: Uint32Array; hidden: Uint8Array }
 /** Hidden: what looks down. */
@@ -45,14 +46,23 @@ function linesOf(code: string): Line[] {
     const X = / X([-0-9.]+)/.exec(l), Y = / Y([-0-9.]+)/.exec(l), E = / E([-0-9.]+)/.exec(l), ax = x, ay = y;
     if (X) x = Number(X[1]);
     if (Y) y = Number(Y[1]);
-    if ((X || Y) && E && Number(E[1]) > 0 && feature && !/custom|brim|skirt/i.test(feature)) list.push({ z, ax, ay, bx: x, by: y, wide, support: /support/i.test(feature) });
+    if ((X || Y) && E && Number(E[1]) > 0 && feature && !/custom|brim|skirt/i.test(feature)) {
+      // A curved move goes round I, J from where it starts: in short straight pieces.
+      const support = /support/i.test(feature), I = / I([-0-9.]+)/.exec(l), J = / J([-0-9.]+)/.exec(l);
+      if (l.startsWith('G1') || (!I && !J)) { list.push({ z, ax, ay, bx: x, by: y, wide, support }); continue; }
+      const cx = ax + Number(I?.[1] ?? 0), cy = ay + Number(J?.[1] ?? 0), a0 = Math.atan2(ay - cy, ax - cx), full = 2 * Math.PI, left = l.startsWith('G3'), rad = Math.hypot(ax - cx, ay - cy);
+      let turn = Math.atan2(y - cy, x - cx) - a0;
+      if (left && turn <= 1e-9) turn += full; else if (!left && turn >= -1e-9) turn -= full;
+      const n = Math.max(1, Math.ceil((Math.abs(turn) * rad) / 0.5));
+      for (let k = 0, px = ax, py = ay; k < n; k++) { const t = a0 + (turn * (k + 1)) / n, qx = cx + rad * Math.cos(t), qy = cy + rad * Math.sin(t); list.push({ z, ax: px, ay: py, bx: qx, by: qy, wide, support }); px = qx; py = qy; }
+    }
   }
   return list;
 }
 const CELL = 0.1;
 /** What of the support lies under the part (`on`) or against it (`beside`), mm² and mm. A line belongs to the support where its middle lies in it. */
 function touching(lines: Line[], isSupport: (x: number, y: number, z: number) => boolean): { on: number; beside: number; empty: number; mm3: number; loose: string[] } {
-  const x0 = Math.min(...lines.map((l) => Math.min(l.ax, l.bx))) - 1, y0 = Math.min(...lines.map((l) => Math.min(l.ay, l.by))) - 1, nx = Math.ceil((Math.max(...lines.map((l) => Math.max(l.ax, l.bx))) + 1 - x0) / CELL), ny = Math.ceil((Math.max(...lines.map((l) => Math.max(l.ay, l.by))) + 1 - y0) / CELL);
+  const end = (f: (l: Line) => number): number => lines.reduce((m, l) => Math.max(m, f(l)), -Infinity), x0 = -end((l) => Math.max(-l.ax, -l.bx)) - 1, y0 = -end((l) => Math.max(-l.ay, -l.by)) - 1, nx = Math.ceil((end((l) => Math.max(l.ax, l.bx)) + 1 - x0) / CELL), ny = Math.ceil((end((l) => Math.max(l.ay, l.by)) + 1 - y0) / CELL);
   const zs = [...new Set(lines.map((l) => l.z))].sort((a, b) => a - b), by = new Map(zs.map((z) => [z, [] as Line[]]));
   for (const l of lines) by.get(l.z)!.push(l);
   let was = new Uint8Array(nx * ny), older = was, on = 0, beside = 0, empty = 0, mm3 = 0, lastZ = 0;
@@ -112,7 +122,7 @@ async function slice(name: string, m: Made, fan: Fan | null, tree: boolean): Pro
     return [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([a, b]) => inside(x - sx + a! + 1.3e-4, y - sy + b! + 1.7e-4, h - 0.1));
   });
   const g = [...info.matchAll(/used_g="([0-9.]+)"/g)].reduce((a, q) => a + Number(q[1]), 0), min = Number(/key="prediction" value="([0-9.]+)"/.exec(info)?.[1]) / 60;
-  return `${g.toFixed(2)} g ${min.toFixed(1)} min; part on support ${t.on.toFixed(1)} mm², one empty layer between ${t.empty.toFixed(1)} mm², side by side ${t.beside.toFixed(1)} mm; support ${((t.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g by its lines${t.loose.length ? `, BEGINS IN THE AIR: ${t.loose.length} places, ${t.loose.slice(0, 6).join(', ')}` : ''}`;
+  return `${g.toFixed(2)} g ${min.toFixed(1)} min; part on support ${t.on.toFixed(1)} mm², one empty layer between ${t.empty.toFixed(1)} mm², side by side ${t.beside.toFixed(1)} mm; support ${((t.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g by its lines${t.loose.length ? `, BEGINS IN THE AIR: ${t.loose.length} places, ${t.loose.join(', ')}` : ''}`;
 }
 /** Whether a point lies in the support, which is made of many closed pieces that overlap: what is above it, faces up less faces down. */
 function insideOf({ positions: p, indices: t }: Fan['mesh']): (x: number, y: number, z: number) => boolean {
@@ -133,9 +143,24 @@ function insideOf({ positions: p, indices: t }: Fan['mesh']): (x: number, y: num
   };
 }
 
-for (const [name, make] of Object.entries(shapes)) {
+const samples = letGoPiece(engine), piece = arg('--piece', '');
+if (piece) {
+  const make = (layoutOnly: boolean): ReturnType<typeof buildFigureProject> => buildFigureProject({ title: 'Support test', catalog, presets, printerId, filaments, layoutOnly, parts: samples.map((q) => ({ name: `Sample ${q.number}`, filament: 1, positions: q.positions, indices: q.indices, ...(q.way !== 'tree' && { hidden: q.hidden, fanAnyway: true as const, own: { own_cradle: q.way === 'gap' ? '2' : '3' } }) })) }), r = make(false), laid = make(true);
+  if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
+  writeFileSync(piece, r.bytes);
+  const dir = join(out, 'piece'), sliced = join(dir, 'sliced.3mf');
+  mkdirSync(dir, { recursive: true });
+  await new Promise((done) => spawn(exe, ['--outputdir', dir, '--slice', '0', '--export-3mf', 'sliced.3mf', resolve(piece)], { cwd: dir, stdio: 'ignore' }).on('exit', done));
+  const info = existsSync(sliced) ? strFromU8(unzipSync(readFileSync(sliced))['Metadata/slice_info.config']!) : '';
+  console.log(info ? `piece: ${r.plates.length} plate, ${[...info.matchAll(/used_g="([0-9.]+)"/g)].map((q) => q[1]).join(' + ')} g, ${(Number(/key="prediction" value="([0-9.]+)"/.exec(info)?.[1]) / 60).toFixed(1)} min` : 'piece: NOT SLICED');
+  samples.forEach((q, i) => { const f = (laid.ok ? laid.cradles?.[i]?.fan : undefined); console.log(`  ${q.number} ${q.shape} ${q.way}${f ? `: about ${f.grams.toFixed(2)} g ${f.minutes.toFixed(1)} min, slicer about ${f.slicer.grams.toFixed(2)} g ${f.slicer.minutes.toFixed(1)} min, ${f.points} points${f.not ? `, ${f.not}` : ''}` : ''}`); });
+}
+if (process.argv.includes('--samples')) for (const k of Object.keys(shapes)) delete shapes[k];
+const made: Record<string, () => Made> = Object.fromEntries(Object.entries(shapes).map(([k, make]) => [k, () => meshOf(make())]));
+if (process.argv.includes('--samples')) for (const q of samples.filter((v, i) => samples.findIndex((w) => w.shape === v.shape) === i)) made[`test-${q.shape}`] = () => ({ positions: Float64Array.from(q.positions), indices: q.indices, hidden: q.hidden });
+if (!piece) for (const [name, make] of Object.entries(made)) {
   if (only.length && !only.includes(name)) continue;
-  const m = meshOf(make()), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: 4 }, fanDefaults);
+  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: 4 }, fanDefaults);
   const say = (f: Fan | null): string => (f ? `${((f.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${f.stems} stems, ${f.tabs} tabs, pulled at ${f.pullDeg}°, holds ${f.heldMm2.toFixed(0)} of ${f.hangMm2.toFixed(0)} mm², ${f.points.length} points` : 'no fan');
   console.log(`${name} (${(performance.now() - t0).toFixed(0)} ms): ${say(gap)}; ${say(held)}`);
   if (process.argv.includes('--draw')) { mkdirSync(out, { recursive: true }); if (gap) writeFileSync(join(out, `${name}.json`), JSON.stringify({ part: { p: [...m.positions], t: [...m.indices] }, fan: { p: [...(gap.mesh.positions as Float64Array)], t: [...(gap.mesh.indices as Uint32Array)] } })); continue; }

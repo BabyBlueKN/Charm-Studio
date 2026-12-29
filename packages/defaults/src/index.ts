@@ -1764,7 +1764,10 @@ export const cradleDefaults = {
  */
 export const fanDefaults = {
   gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.5, stemMm: 0.9, everyMm: 3, postMm: 1, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1,
-  foot: { overMm: 1.2, highMm: 0.4 }, tab: { longMm: 6, highMm: 7, thickMm: 0.9, offMm: 2.5, farMm: 30, asideMm: 12, barMm: 1.6, barHighMm: 0.8 }, point: { longMm: 0.8, intoMm: 0.1, slope: 0.3 }, eachMm3: 90, leastHeld: 0.85,
+  foot: { overMm: 1.2, share: 0.14, highMm: 0.4 }, tab: { longMm: 6, highMm: 7, thickMm: 0.9, offMm: 2.5, farMm: 30, asideMm: 12, barMm: 1.6, barHighMm: 0.8 }, point: { longMm: 0.8, intoMm: 0.1, slope: 0.3 }, eachMm3: 90, leastHeld: 0.85, points: 3,
+  /** From sliced shapes (tools/bambu/fan-check.ts, A1): thin walls go slowly, the slicer's tree support faster. On seven shapes with 50 to 730 mm² that hang it took
+   * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: thin walls come out with 0.75 to 0.87 of the plastic that is drawn. */
+  cost: { printed: 0.85, minPerCm3: 15, tree: { mm3: 38, perMm2: 1.5, minPerCm3: 5.5 } },
 } as const;
 
 /**

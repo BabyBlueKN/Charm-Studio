@@ -4,7 +4,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { HARD_TO_CLEAN } from '../split/holdWords';
 import { Group } from './parts';
 
-export interface AidedPart { key: string; name: string; said: CradleSaid; /** As it is chosen now; `said` follows once the plates are worked out again. */ on: boolean }
+export interface AidedPart { key: string; name: string; said: CradleSaid; /** As it is chosen now; `said` follows once the plates are worked out again. */ on: boolean; /** The thin ribs are chosen. */ ribs: boolean }
 /** How it comes off, and what else to know, in one line each. */
 export function comesOff({ asked, made, small }: CradleSaid): string {
   if (!asked) return 'Leans or hangs. Ours could hold it.';
@@ -18,10 +18,19 @@ export function comesOff({ asked, made, small }: CradleSaid): string {
     ...(slicerToo ? ['Bambu Studio supports the rest.'] : []),
   ].join(' ');
 }
+const cost = (c: { grams: number; minutes: number }): string => `about ${c.grams.toFixed(1)} g, ${Math.max(1, Math.round(c.minutes))} min`;
+/** What the thin ribs cost beside the slicer's support, or why there are none. */
+export function ribWords({ fan }: CradleSaid, better: boolean | null): string {
+  const tried = better ? 'Came off better in your test.' : better === false ? 'Did not come off better in your test.' : 'Not printed yet.';
+  if (!fan) return `Stop one empty layer below the part. ${tried}`;
+  if (fan.not === 'no-room') return 'They do not reach enough of it. Bambu Studio supports it.';
+  const words = `Ribs ${cost(fan)}. Bambu Studio at least ${cost(fan.slicer).slice(6)}.`;
+  return fan.not ? `${words} So Bambu Studio supports it.` : `${words}${fan.points ? ` ${fan.points} small points hold it.` : ''} ${tried}`;
+}
 /** For small pieces that need none: one line for all of them. */
 const flatWords = (flat: readonly AidedPart[]): string => `${flat.length === 1 ? flat[0]!.name : `${flat.length} small parts`} can lie flat without support. Turn ${flat.length === 1 ? 'it' : 'them'} in 3D Splitter.`;
-export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly AidedPart[]; disabled: boolean; onSet: (keys: readonly string[], on: boolean) => void; /** Saves the test piece for how support holds. */ onTest: () => void }) {
-  const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.on && !p.said.small);
+export function OwnSupport({ parts, better, disabled, onSet, onRibs, onTest }: { parts: readonly AidedPart[]; /** What the test print said of the thin ribs, null without one. */ better: boolean | null; disabled: boolean; onRibs: (key: string, on: boolean) => void; onSet: (keys: readonly string[], on: boolean) => void; /** Saves the test piece for how support holds. */ onTest: () => void }) {
+  const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.on && !p.ribs && !p.said.small), used = list.flatMap((p) => (p.said.fan && !p.said.fan.not ? [p.said.fan] : [])), sum = (of: (f: (typeof used)[number]) => { grams: number; minutes: number }): { grams: number; minutes: number } => used.reduce((s, f) => ({ grams: s.grams + of(f).grams, minutes: s.minutes + of(f).minutes }), { grams: 0, minutes: 0 });
   const flat = parts.filter((p) => p.said.flat);
   if (!list.length) return flat.length ? <p className="print-hint" data-testid="lies-flat">{flatWords(flat)}</p> : null;
   return (
@@ -29,16 +38,19 @@ export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly
       'Solid support from the plate up, only under faces that are hidden once the parts are together. It keeps clear of faces that show.',
       'It stands on one wide foot with a brim, and thin necks hold the part. A part that would hold badly stands on it a little above the plate.',
       'Only a part that would tip over is also touched where it shows, by a few tips that are not joined to it.',
+      'Thin ribs are another way: one line wide, they stop one empty layer below the part and have a tab to pull. They are used only where they take less filament than the support of Bambu Studio.',
       'The test piece has blocks with letters, each held in another way: about 23 g and 70 minutes in PLA. It shows which way comes off cleanly.',
     )}</HelpMark>}>
       {off.length > 1 && <button type="button" className="btn" disabled={disabled} data-testid="own-support-all" onClick={() => onSet(off.map((p) => p.key), true)}>Use it for {list.every((p) => !p.on) && off.length === list.length ? `all ${off.length}` : `${off.length} parts`}</button>}
       <ul className="hold-rows">
         {list.map((p) => (
           <li key={p.key} data-testid="own-support-row" data-on={p.on} data-made={!!p.said.made}>
-            <label className="check"><input type="checkbox" checked={p.on} disabled={disabled} data-testid="own-support-on" onChange={(e) => onSet([p.key], e.target.checked)} /> <span>{p.name}<span className="goes-note">{p.on === p.said.asked ? comesOff(p.said) : 'Working it out…'}</span></span></label>
+            <label className="check"><input type="checkbox" checked={p.on} disabled={disabled} data-testid="own-support-on" onChange={(e) => onSet([p.key], e.target.checked)} /> <span>{p.name}<span className="goes-note">{p.on === (p.said.asked && !p.said.fan) ? comesOff(p.said.fan ? { ...p.said, asked: false } : p.said) : 'Working it out…'}</span></span></label>
+            {!p.said.small && <label className="check"><input type="checkbox" checked={p.ribs} disabled={disabled} data-testid="ribs-on" onChange={(e) => onRibs(p.key, e.target.checked)} /> <span>Thin ribs<span className="goes-note" data-testid="ribs-says">{p.ribs === !!p.said.fan ? ribWords(p.said, better) : 'Working it out…'}</span></span></label>}
           </li>
         ))}
       </ul>
+      {used.length > 1 && <p className="print-hint" data-testid="ribs-all">All thin ribs: {cost(sum((f) => f))}. Bambu Studio would take at least {cost(sum((f) => f.slicer)).slice(6)}.</p>}
       {flat.length > 0 && <p className="print-hint" data-testid="lies-flat">{flatWords(flat)}</p>}
       <p className="print-hint">{HARD_TO_CLEAN} <button type="button" className="link-btn" disabled={disabled} data-testid="own-support-test" onClick={onTest}>Save a test piece</button></p>
     </Group>

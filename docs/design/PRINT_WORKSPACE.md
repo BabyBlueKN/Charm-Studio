@@ -422,6 +422,18 @@ Owner's wish of 2026-12-24, after a video. **Nothing here is called mark-free: n
 - **A shorter way across, 0.25 mm:** for the posts of `cradle.ts`, and block G of the test piece. The braces and props of the 3D Splitter keep 0.5 mm.
 - **The test piece** now has seven blocks: G is B with the shorter way. 23 g and 71 minutes. It is saved from the Print tab ("Save a test piece").
 
+### Thin ribs that let go (`packages/bambu3mf/src/fan.ts`, 2026-12-28, not printed)
+
+Why ours stuck: necks of 1 mm, rooted 0.25 mm deep, up to 16 for a part, each as strong as the part itself. What holds on is area, so nothing here touches with an area.
+- **Ribs** one line wide, 3 mm apart, all below the lowest face seen from the plate: they cannot close round anything. They end one empty layer below the part; the number of layers follows the layer height, and is one more for PETG (`fanGap`).
+- **One stem** with ribs that rise from it at 45 degrees, walls with windows, one stem for places near each other where that is lighter. A wider foot under a tall one.
+- **Points** 0.8 mm long only for a part that holds badly by itself: three, in one row along the pull, so that they break one after the other.
+- **A tab** beside the part, reached without crossing it.
+- **Only where lighter** than the slicer's support, as estimated from sliced shapes (`fanDefaults.cost`). Tried and left out: solid ribs (as heavy as the tree support), a stem for every few ribs (feet and tabs weigh more than the ribs).
+- **The answer of the test** (`letGoTest.ts`, `packages/learning/src/letGo.ts`): the ribs are called better when they were rated at least 4, easier and not rougher than the slicer's support on the same shape. Nothing is chosen by itself.
+
+Ideas read, no code taken: the touching support of Clough42 [1]; a wedge-shaped groove that decides where a support breaks (US patent 11648612, only read: our points have no such groove); Sovol's guide, a gap of one layer for PLA (sovol3d.com, "3D Printing Support Settings Explained").
+
 **Not built:** another material between (two filaments for our supports, and the slicer's own setting does it for its supports).
 
 ## Proof of the layers (2026-12-23)

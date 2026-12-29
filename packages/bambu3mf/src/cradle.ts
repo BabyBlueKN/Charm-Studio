@@ -6,6 +6,7 @@
  * How large things are and why: `cradleDefaults`. NOT YET PROVEN BY A PRINT.
  */
 import { boundsOf, joinedFoot, type HoldRules, type JoinedFoot } from './hold';
+import type { FanCost } from './fan';
 import type { Mesh, PartInput } from './writer';
 
 /** What makes a volume of an object only touch the others: with another number of walls the slicer draws its outline by itself, so no line runs from one into the other. */
@@ -39,7 +40,7 @@ export interface Cradled {
   clearMm: number;
 }
 /** Support of our own for a part: whether it could be of use (`can`), and what there is. */
-export interface CradleSaid { can: boolean; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; asked: boolean; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
+export interface CradleSaid { can: boolean; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; asked: boolean; /** The thin ribs that let go (fan.ts) were asked for: what they cost, or why there are none. */ fan?: FanCost & { points: number; /** Not used: the slicer's support takes less, or too little of what hangs could be reached. */ not?: 'heavier' | 'no-room' }; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
 type V3 = [number, number, number];
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 

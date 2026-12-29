@@ -19,7 +19,7 @@ export interface FanRules {
   barMm: number; reachMm: number;
   /** The stem: half its width at the top, and how much wider it gets to each side for a millimetre down. */
   halfMm: number; widerPerMm: number;
-  foot: { overMm: number; highMm: number };
+  foot: { overMm: number; /** At least so much of its height to each side. */ share: number; highMm: number };
   tab: { longMm: number; highMm: number; thickMm: number; offMm: number; farMm: number; /** Along the ribs is the better way to pull: across them only where it is so much nearer. */ asideMm: number; barMm: number; barHighMm: number };
   point: { longMm: number; intoMm: number; slope: number };
   /** What another stem costs with its foot and tab, mm³. */
@@ -73,7 +73,7 @@ class Field {
       }
     }
   }
-  /** How high a wall may reach at a point: the empty layer below the part, and clear of walls beside it. A slope that hangs is no such wall. */
+  /** How high a wall may reach at a point: the empty layer below the part, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib. */
   room(x: number, y: number): number {
     const c = this.r.cellMm, i = Math.round((x - this.x0) / c), j = Math.round((y - this.y0) / c), inside = i >= 0 && j >= 0 && i < this.nx && j < this.ny, known = inside ? this.rooms[j * this.nx + i]! : -1;
     if (known !== -1) return known;
@@ -87,7 +87,7 @@ class Field {
     for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
       const u = i + a, v = j + b, far = c * Math.hypot(a, b);
       if (u < 0 || v < 0 || u >= this.nx || v >= this.ny || far > this.r.besideMm + 1e-9) continue;
-      z = Math.min(z, this.lowest[v * this.nx + u]! + slope * far);
+      z = Math.min(z, this.lowest[v * this.nx + u]! + slope * Math.max(0, far - this.r.ribMm / 2));
     }
     return z - this.gap;
   }
@@ -240,6 +240,17 @@ class Solid {
   box(x: number, y: number, z: number, X: number, Y: number, Z: number): void { this.wall({ turned: false, at: (y + Y) / 2, thick: Y - y, from: x, low: [z, z], high: [Z, Z] }, X - x); }
 }
 
+/** The empty layer or layers between: about `r.gapMm`, in whole layers; one more for PETG, which holds on harder. */
+export function fanGap(layerMm: number, material: string, r: Pick<FanRules, 'gapMm'>): number {
+  return layerMm * (Math.max(1, Math.ceil(r.gapMm / layerMm - 0.35)) + (/PETG|PCTG/i.test(material) ? 1 : 0));
+}
+export interface FanCost { grams: number; minutes: number; /** The least that the tree support of the slicer takes for faces like these. */ slicer: { grams: number; minutes: number } }
+/** What a fan costs, beside the slicer's own support. */
+export function fanCost(f: Pick<Fan, 'mm3' | 'hangMm2'>, gramsPerCm3: number, r: { printed: number; minPerCm3: number; tree: { mm3: number; perMm2: number; minPerCm3: number } }): FanCost {
+  const cm3 = (r.printed * f.mm3) / 1000, tree = (r.tree.mm3 + r.tree.perMm2 * f.hangMm2) / 1000;
+  return { grams: cm3 * gramsPerCm3, minutes: cm3 * r.minPerCm3, slicer: { grams: tree * gramsPerCm3, minutes: tree * r.tree.minPerCm3 } };
+}
+
 /** The fan for the hidden faces of a part that hang, or null where it is of no use. The part lies as it is printed; its lowest point is on the plate. */
 export function fanFor(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, r: FanRules): Fan | null {
   let best: Fan | null = null;
@@ -273,6 +284,7 @@ function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: num
   let tabs = 0;
   const points: [number, number, number][] = [], each = Math.ceil(wish.points / trees.length);
   for (const t of trees) {
+    const tall = Math.max(...t.walls.flatMap((w) => w.high));
     for (const w of t.walls) solid.wall(w, c);
     // A foot where a wall stands on the plate.
     for (const w of t.walls) for (let a = 0; a < w.low.length;) {
@@ -280,9 +292,12 @@ function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: num
       const down = (k: number): boolean => w.low[k]! < 1e-6 && w.high[k]! >= r.foot.highMm;
       if (!down(a)) { a++; continue; }
       while (b + 1 < w.low.length && down(b + 1)) b++;
-      const from = w.from + a * c - r.foot.overMm, to = w.from + b * c + r.foot.overMm, h = w.thick / 2 + r.foot.overMm;
-      let free = true;
-      for (let v = from; v <= to; v += 0.5) for (let u = -h; u <= h; u += 0.5) free &&= f.room(w.turned ? w.at + u : v, w.turned ? v : w.at + u) >= r.foot.highMm;
+      // Wider under a tall one, as far as there is room.
+      let over = Math.max(r.foot.overMm, tall * r.foot.share), from = 0, to = 0, h = 0, free = false;
+      for (; over > 0.2 && !free; over -= 0.5) {
+        from = w.from + a * c - over; to = w.from + b * c + over; h = w.thick / 2 + over; free = true;
+        for (let v = from; v <= to; v += 0.5) for (let u = -h; u <= h; u += 0.5) free &&= f.room(w.turned ? w.at + u : v, w.turned ? v : w.at + u) >= r.foot.highMm;
+      }
       if (free) { if (w.turned) solid.box(w.at - h, from, 0, w.at + h, to, r.foot.highMm); else solid.box(from, w.at - h, 0, to, w.at + h, r.foot.highMm); }
       a = b + 1;
     }

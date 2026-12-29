@@ -185,7 +185,7 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   const row = id(page, 'own-support-row').first();
   await expect(row).toHaveAttribute('data-on', 'false', { timeout: 90_000 });
   await expect(id(page, 'own-support')).toContainText('In prints so far it was hard to take off and left rough skin.');
-  await row.getByRole('checkbox').check();
+  await row.getByTestId('own-support-on').check();
   await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
   await laid(page);
   await expect(id(page, 'print-view')).toHaveAttribute('data-feet', /[1-9]/);
@@ -198,8 +198,23 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   expect(cfg).toContain('key="brim_type" value="outer_only"');
   const [piece] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'own-support-test').click()]);
   expect(strFromU8(unzipSync(readFileSync((await piece.path())!))['Metadata/model_settings.config']!)).toContain('value="G, support"');
-  await row.getByRole('checkbox').uncheck();
+  await row.getByTestId('own-support-on').uncheck();
   await expect(id(page, 'print-view')).toHaveAttribute('data-feet', '0', { timeout: 90_000 });
+  // The thin ribs say what they cost, or that the slicer's support does better here.
+  await expect(row.getByTestId('ribs-says')).toContainText('Not printed yet.');
+  await row.getByTestId('ribs-on').check();
+  await expect(row.getByTestId('ribs-says')).toContainText(/Bambu Studio (at least|supports)/, { timeout: 90_000 });
+  await shot(id(page, 'own-support'), 'thin-ribs');
+  await row.getByTestId('ribs-on').uncheck();
+  // The samples, and what was found with them.
+  await id(page, 'print-let-go').click();
+  const [samples] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'let-go-save').click()]);
+  expect(strFromU8(unzipSync(readFileSync((await samples.path())!))['Metadata/model_settings.config']!)).toContain('Sample 6');
+  for (const [n, easy, smooth] of [[1, '2', '3'], [2, '5', '4']] as const) { await id(page, `let-go-${n}-easy`).selectOption(easy); await id(page, `let-go-${n}-smooth`).selectOption(smooth); }
+  await expect(id(page, 'let-go-says')).toContainText('came off better in your print');
+  await shot(id(page, 'let-go-test'), 'let-go-test');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'let-go-done').click();
 });
 
 test('a figure is shared over two printers, a part moves with one click, and each printer has a file of its own', async ({ page }) => {

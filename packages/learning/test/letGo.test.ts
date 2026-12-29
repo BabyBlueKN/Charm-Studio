@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { cleanDecision, letGoAnswers, letGoEntries, ribsBetter, type LetGoAnswer } from '../src';
+
+const on = { printer: 'bambu-lab-a1', material: 'bambu-pla-basic' }, a = (sample: number, way: string, easy: number, smooth: number, shape = 'ceiling'): LetGoAnswer => ({ sample, shape, way, easy, smooth });
+const kept = (l: LetGoAnswer[]) => l.flatMap((x, i) => letGoEntries(x, on).map((e) => cleanDecision({ ...e, when: 1000 + i, app: '1.0.0' })!));
+
+describe('which support lets go', () => {
+  it('keeps each answer as numbers and codes, and reads them back', () => {
+    const l = [a(1, 'tree', 2, 3), a(2, 'gap', 5, 4)];
+    expect(kept(l).every(Boolean)).toBe(true);
+    expect(letGoAnswers(kept(l), on)).toEqual(l);
+    expect(letGoAnswers(kept([...l, a(1, 'tree', 4, 4)]), on)[0]).toEqual(a(1, 'tree', 4, 4));
+    expect(letGoAnswers(kept(l), { ...on, printer: 'another' })).toEqual([]);
+    expect(letGoEntries(a(1, 'tree', 0, 6), on)).toEqual([]);
+  });
+  it('says nothing for the new way until both were tried on one shape', () => {
+    expect(ribsBetter([])).toBeNull();
+    expect(ribsBetter([a(2, 'gap', 5, 5)])).toBeNull();
+    expect(ribsBetter([a(1, 'tree', 2, 2), a(5, 'points', 5, 5, 'arm')])).toBeNull();
+  });
+  it('calls it better only when it came off easier, left no rougher skin, and was good', () => {
+    expect(ribsBetter([a(1, 'tree', 3, 4), a(2, 'gap', 5, 4)])).toBe(true);
+    expect(ribsBetter([a(1, 'tree', 3, 5), a(2, 'gap', 5, 4)])).toBe(false);
+    expect(ribsBetter([a(1, 'tree', 1, 1), a(2, 'gap', 3, 3)])).toBe(false);
+    expect(ribsBetter([a(1, 'tree', 5, 5), a(2, 'gap', 5, 5)])).toBe(false);
+  });
+});

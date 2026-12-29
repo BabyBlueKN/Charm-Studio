@@ -1,6 +1,9 @@
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
 import { describe, expect, it } from 'vitest';
 import { fanDefaults as R } from '@charm-studio/defaults';
-import { fanFor, type Fan, type Mesh } from '../src';
+import { buildFigureProject, fanFor, fanGap, type Fan, type Mesh } from '../src';
 
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
 /** Boxes, all of their undersides hidden. */
@@ -66,5 +69,35 @@ describe('the support that is to let go', () => {
     expect(fanFor(table, table.hidden.map(() => 0), { points: 0 }, R)).toBeNull();
     const roofed = boxes([[0, 0, 0], [40, 24, 3]], [[0, 0, 3], [4, 24, 20]], [[0, 0, 20], [40, 24, 24]]);
     expect(fanFor(roofed, roofed.hidden, { points: 0 }, R)).toBeNull();
+  });
+});
+
+describe('the thin ribs in a project', () => {
+  const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, petg = cat.filaments.find((f) => f.name === 'Bambu PETG HF')!;
+  const look = (own: Record<string, string> | undefined, more = {}, filament = basic) => {
+    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(filament, filament.colours[0]!)], layoutOnly: true, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(table.positions), indices: table.indices, hidden: table.hidden, ...(own && { own }), ...more }] });
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    return r.cradles![0]!;
+  };
+  it('come only when they are asked for, and say what they cost beside the support of the slicer', () => {
+    expect(look(undefined)).toMatchObject({ can: true, asked: false });
+    expect(look(undefined).fan).toBeUndefined();
+    const { fan, made: solid } = look({ own_cradle: '2' });
+    expect(solid).toBeNull();
+    expect(fan!.not).toBeUndefined();
+    expect(fan!.grams).toBeLessThan(fan!.slicer.grams);
+  });
+  it('are left to the slicer where they would take more', () => {
+    // A small spot high up: nearly all of the ribs would be stem.
+    const spot = boxes([[0, 0, 0], [10, 10, 74]], [[10, 3, 70], [14, 7, 74]]), own = { own_cradle: '2' };
+    expect(look(own, { positions: Float64Array.from(spot.positions), indices: spot.indices, hidden: spot.hidden }).fan!.not).toBe('heavier');
+    expect(look(own, { positions: Float64Array.from(spot.positions), indices: spot.indices, hidden: spot.hidden, fanAnyway: true }).fan!.not).toBeUndefined();
+  });
+  it('keep whole empty layers, one more for PETG', () => {
+    expect(fanGap(0.2, 'PLA', R)).toBeCloseTo(0.2);
+    expect(fanGap(0.16, 'PLA', R)).toBeCloseTo(0.16);
+    expect(fanGap(0.12, 'PLA', R)).toBeCloseTo(0.24);
+    expect(fanGap(0.08, 'PLA', R)).toBeCloseTo(0.24);
+    expect(fanGap(0.2, petg.type, R)).toBeCloseTo(0.4);
   });
 });
