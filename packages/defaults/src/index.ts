@@ -227,6 +227,18 @@ export const splitterDefaults = {
       fit: { roomMm: 0.15, smallerMm: 0, instead: 0.15 },
       leastMm: 5, uprightDeg: 10, standsMm2: 30, sizes: [[5, 10], [3, 6], [3, 9]] as readonly (readonly [number, number])[], leastDeepMm: 2, wallMm: 1.2, skinMm: 0.25, leastFaceMm2: 8, clearMm3: 0.5,
       filament: { widthMm: 1.75, holeMm: 2, deepMm: [4, 3, 2] as readonly number[], shorterMm: 0.5, leastApartMm: 4, mostApartMm: 10 },
+      /**
+       * Round pins in holes of drill sizes (packages/mesh/src/roundPin.ts, where each number is explained; owner, 2026-12-29: "they can easily be
+       * fixed using drill bits"). The hole is drawn as wide as the bit: printed holes come out a little narrower, so that the bit just cleans it. `fit` is
+       * the only place for how tight the pins sit: the pegs were loose in print at 0.10 to 0.20 mm on each side, so they begin at 0.05. `wallMm` of the
+       * pegs is left round a hole also after the next bit. The pins under 2 mm are too thin to choose by themselves. NOT TESTED in print.
+       */
+      round: {
+        drillsMm: [1.5, 2, 2.5, 3, 4, 5, 6] as readonly number[], nextMm: 7,
+        inches: [['1/16', 1.5875], ['5/64', 1.984375], ['3/32', 2.38125], ['1/8', 3.175], ['5/32', 3.96875], ['3/16', 4.7625], ['1/4', 6.35]] as readonly (readonly [string, number])[],
+        ownMm: [4, 3, 2.5, 2] as readonly number[], deep: [2, 1.5, 1] as readonly number[], leastDeepMm: 2, mostDeepMm: 8,
+        fit: { roomMm: 0.05, smallerMm: 0 }, glueMm: 0.1, footMm: 0.2, tip: 0.15, endMm: 0.5, reachMm: 30, asideMm: 0.25,
+      },
     },
     post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },
     /**
