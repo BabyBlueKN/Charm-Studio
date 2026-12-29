@@ -69,6 +69,8 @@ export interface EyeSizes {
   lashMm: number;
   /** The rounded edge of a flat eye: the eye touches its hole so much further down. */
   touchMm: number;
+  /** So much further in it could go before it touches there. */
+  easyMm: number;
   /** The outermost of the picture is taken from this far inside the edge of the eye, where no speck of the face is left on it. */
   insetMm: number;
   /** The mesh of a ball is about this fine. */
@@ -277,7 +279,9 @@ function roundEdge(work: Work): { eye: Local; head: Local } | No {
     const calm = smooth(heights, 3), skin = (i: number) => (d: number): number => { const [a, b] = calm[i]!, f = Math.max(0, Math.min(1, d / s.rimMm)); return a + f * (b - a); }, top = high + 1;
     const cut = own(bandSolid(engine, own, even, (i) => roundSection(skin(i), s.rimMm, top, 0.05)).transform(placed(frame)));
     const wall = own(bandSolid(engine, own, even, (i) => { const at = skin(i), z = at(0); return [[-0.6, z - s.rimMm - s.touchMm], [0.35, z - s.rimMm - s.touchMm], [0.35, at(0.35) - 0.01], [0, z - 0.01], [-0.6, z - 0.01]]; }).transform(placed(frame)));
-    const k = bodyFor(work), body = head.bodies[k]!.solid(), fill = own(roomOf(work, body).room.intersect(wall));
+    const k = bodyFor(work), body = head.bodies[k]!.solid(), away: Vec3 = [frame.w[0] * s.easyMm, frame.w[1] * s.easyMm, frame.w[2] * s.easyMm];
+    // Not quite as far as its hole goes, so that it lies in it without being pressed.
+    const fill = own(own(roomOf(work, body).room.intersect(wall)).subtract(own(body.translate(away))));
     const rounded = wholeOf(own, own(own(body.subtract(own(cut.subtract(eye.solid)))).simplify(1e-4))), fuller = wholeOf(own, own(own(eye.solid.add(fill)).simplify(1e-4)));
     if (!rounded || !fuller) return { why: 'narrow', text: 'The edge of this eye cannot be rounded here: something thin would come loose.' };
     // What is seen in the round looks like the skin beside it: on the head like the head, on the eye like the eye, all the way down its side.

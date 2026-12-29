@@ -2089,6 +2089,7 @@ export const eyeDefaults = {
   /** As the hand-made eyes of 2026-12-26 had it: narrower than 1.1 mm is a lash. */
   lashMm: 0.55,
   touchMm: 0.25,
+  easyMm: 0.1,
   insetMm: 0.3,
   fineMm: 0.12,
   /** The size of ball the test plate starts from, mm. */

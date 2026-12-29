@@ -210,6 +210,8 @@ describe('a flat eye with a rounded edge', () => {
     }
     expect(deepest).toBeLessThan(E.rimMm + 0.1);
     expect(rounded).toBeGreaterThan(300);
+    // It lies in its hole without being pressed: a little further in it could still go.
+    expect(shared(moved(eye, j.way, -0.8 * E.easyMm), head)).toBeLessThan(shared(moved(was[1]!, j.way, -0.8 * E.easyMm), was[0]!) + 0.03);
     // Out to the front nothing is in its way.
     for (const d of [0.3, 1, 3]) expect(shared(moved(eye, j.way, d), head)).toBeLessThan(shared(moved(was[1]!, j.way, d), was[0]!) + 0.05);
   });
