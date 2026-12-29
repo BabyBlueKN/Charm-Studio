@@ -52,6 +52,7 @@ export const sheetCostInWorker = async (job: Parameters<ExportWorkerApi['sheetLo
 export const sheetPaintInWorker = (id: string) => exportWorker().sheetPaint(id);
 /** On the part that is painted now, whichever page began it. */
 export const paintStrokeInWorker = (...ask: Parameters<ExportWorkerApi['paintStroke']>) => exportWorker().paintStroke(...ask);
+export const paintAreaInWorker = (...ask: Parameters<ExportWorkerApi['paintArea']>) => exportWorker().paintArea(...ask);
 export const paintStepInWorker = (what: Parameters<ExportWorkerApi['paintStep']>[0]) => exportWorker().paintStep(what);
 export const sheetPaintCostInWorker = (job: Parameters<ExportWorkerApi['sheetPaintCost']>[0]) => exportWorker().sheetPaintCost(job);
 export const sheetPaintEndInWorker = (keep: boolean) => exportWorker().sheetPaintEnd(keep);
