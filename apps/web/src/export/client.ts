@@ -54,6 +54,9 @@ export const paintStrokeInWorker = (...ask: Parameters<ExportWorkerApi['paintStr
 export const paintStepInWorker = (what: Parameters<ExportWorkerApi['paintStep']>[0]) => exportWorker().paintStep(what);
 export const sheetPaintCostInWorker = (job: Parameters<ExportWorkerApi['sheetPaintCost']>[0]) => exportWorker().sheetPaintCost(job);
 export const sheetPaintEndInWorker = (keep: boolean) => exportWorker().sheetPaintEnd(keep);
+export const splitPaintInWorker = (key: string, part: number) => exportWorker().splitPaint(key, part);
+export const splitPaintCostInWorker = (way: Parameters<ExportWorkerApi['splitPaintCost']>[0]) => exportWorker().splitPaintCost(way);
+export const splitPaintEndInWorker = (keep: boolean) => exportWorker().splitPaintEnd(keep);
 export const sheetFileInWorker = (job: Parameters<ExportWorkerApi['sheetFile']>[0]) => exportWorker().sheetFile(job);
 export const dropFigureInWorker = (): void => void (api && api.dropFigure());
 export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);

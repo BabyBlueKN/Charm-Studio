@@ -8,7 +8,7 @@ import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
-import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
+import { hiddenColourDefaults, holdDefaults, sheetDefaults, splitPaintDefaults, supportPaintDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
 import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
@@ -16,7 +16,8 @@ import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
 import { howOf, partsOfShapes, sizeOf, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
-import { asksSupport, type Marks, type PaintedShape } from './supportPaint';
+import { asPainted, greenSeen, shapeIdOf, type PartMarks } from './partMarks';
+import { asksSupport, hangs, type Marks, type PaintedShape } from './supportPaint';
 import { costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
 import { readShapes } from '../state/readShapes';
 import { defaultRecipe, sizeSource } from '../split/recipe';
@@ -46,8 +47,10 @@ export interface ExportJob {
 export type BuildResult = BambuExportResult & Partial<Ordered>;
 
 type LookPart = FigureInput['parts'][number] & { hidden?: Uint8Array };
+/** `painted`: the support that was painted on it, which `asPainted` puts into the part. */
+type GivenPart = LookPart & { painted?: Marks };
 /** The painted parts of the figure in view, for working out what other ways to print them would take. */
-let held: { key: string; parts: readonly LookPart[] } | null = null;
+let held: { key: string; parts: readonly LookPart[]; /** As they came, without what is painted put into them. */ given: readonly GivenPart[] } | null = null;
 /** Figures that are printed together with the next one, each part in one filament. */
 let waiting: WaitingFigure<LookPart>[] = [];
 /** The list of parts from several files, each by its id. */
@@ -65,7 +68,7 @@ export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: b
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
 let painted = 0;
 /** The part whose support is being painted. */
-let painting: { id: string; on: Painting } | null = null;
+let painting: { id: string; on: Painting; /** Of a split figure; else one of the list. */ part?: GivenPart } | null = null;
 function sheetParts({ items, filamentOf, bare, hows }: Pick<SheetJob, 'items' | 'filamentOf' | 'bare' | 'hows'>, marksOf = (id: string): Marks | undefined => sheet.get(id)?.support?.marks): LookPart[] {
   return items.map(({ id, copy, stay }) => {
     const p = sheet.get(id);
@@ -155,8 +158,8 @@ const api = {
     return resolvePreset(await loadPresets(), 'process', name);
   },
   /** The parts of a figure as a Bambu Studio project with a filament for every colour. */
-  async figure({ set, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets'> & { set?: SetAsk }): Promise<FigureResult> {
-    const { filaments, parts } = withFigures(given.filaments, given.parts, waiting, set), job = { ...given, filaments, parts };
+  async figure({ set, ...given }: Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts'> & { parts: readonly GivenPart[]; set?: SetAsk }): Promise<FigureResult> {
+    const { filaments, parts } = withFigures(given.filaments, given.parts.map(asPainted), waiting, set), job = { ...given, filaments, parts };
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const r = buildFigureProject({ ...job, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
@@ -166,9 +169,9 @@ const api = {
    * The parts come painted and stay here under `key`, for another look without them (null when they are gone) and for `figureCost`.
    * `plain`: each is printed in one filament. `spots`: where the purge pieces were put (`OrderPart.pieceAt`).
    */
-  async figureLook({ key, plain, spots, skip, ...given }: Way & { parts?: readonly LookPart[] }): Promise<FigureLook | null> {
-    if (given.parts) held = { key, parts: given.parts };
-    const list = given.parts ?? partsOf(key);
+  async figureLook({ key, plain, spots, skip, ...given }: Way & { parts?: readonly GivenPart[] }): Promise<FigureLook | null> {
+    if (given.parts) held = { key, parts: given.parts.map(asPainted), given: given.parts };
+    const list = partsOf(key);
     return list && lookAt({ ...given, parts: kept(listOf(list, plain, spots), skip) });
   },
   /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. */
@@ -219,7 +222,8 @@ const api = {
   sheetHeld({ id, key, plain, hexes, skip }: { id: string; key: string; plain: boolean; hexes: readonly string[]; skip?: readonly number[] }): SheetAdded | null {
     const all = partsOf(key);
     if (!all) return null;
-    const parts = kept(plain ? inOne(all) : all, skip).map((part): SheetPart => ({ name: part.name, part, hexes, flat: false }));
+    // What was painted here is painted there, where it can be changed.
+    const parts = kept(plain ? inOne(all) : all, skip).map(({ marks: on, ...rest }): SheetPart => { const { paint_supports: marks, ...more } = Object.fromEntries(on ?? []), part = { ...rest, ...(Object.keys(more).length && { marks: new Map(Object.entries(more)) }) }; return { name: part.name, part, hexes, flat: false, ...(marks && { support: { marks } }) }; });
     parts.forEach((p, i) => sheet.set(`${id} ${i}`, p)); known.clear();
     // Only the colours a part really has.
     return { parts: parts.map((p, i) => { const used = new Set([p.part.filament, ...Array.from(p.part.paint ?? []), ...(p.part.with ?? []).map((w) => w.filament)].filter(Boolean)); return { ...saidOf(`${id} ${i}`, p), hexes: hexes.filter((_, k) => used.has(k + 1)) }; }), heightMm: 0, guess: false, ignored: false };
@@ -267,6 +271,28 @@ const api = {
     const { support: _, ...plain } = p, next: SheetPart = { ...plain, ...(now.on.marks.size && { support: { marks: now.on.marks } }) };
     sheet.set(now.id, next); known.clear();
     return saidOf(now.id, next);
+  },
+  /** Begins to paint support on a held part, by its place among them. `marks`: what is painted on it already. Null: another figure is in view by now. */
+  splitPaint(key: string, part: number): PaintOpened | null {
+    const p = held?.key === key ? held.given[part] : undefined;
+    if (!p) return null;
+    painting = { id: '', part: p, on: new Painting({ positions: p.positions, indices: p.indices, ...(p.hidden && { hidden: p.hidden }), ...(p.painted && { marks: p.painted }) }) };
+    const opened = painting.on.opened(), { colours } = opened.shape;
+    // What hangs and shows is not as good a place for support as what is hidden later.
+    if (p.hidden && colours) hangs(p, supportPaintDefaults.hangDeg).forEach((h, t) => { if (h && !p.hidden![t]) for (let i = 0; i < 9; i++) colours[9 * t + i] = splitPaintDefaults.seen[i % 3]!; });
+    return opened;
+  },
+  /** As `sheetPaintCost`, for a part of a split figure, and how much of what shows is painted green. */
+  async splitPaintCost({ plain, ...given }: Omit<Way, 'key' | 'spots' | 'skip' | 'set'>): Promise<(PaintCosts & { seenMm2: number }) | null> {
+    if (!painting?.part) return null;
+    const { part, on } = painting, { painted: _, ...bare } = part, profiles = await profilesFor(given.catalog), seenMm2 = greenSeen(part, part.hidden, on.marks);
+    return { ...on.costs((marks) => figuresOf(buildFigureProject({ ...given, ...profiles, parts: (plain ? inOne : (l: readonly LookPart[]) => [...l])([asPainted({ ...bare, ...(marks && { painted: marks }) })]), layoutOnly: true, estimate: true }))), seenMm2 };
+  },
+  /** What was painted, to be kept with the part. Null: nothing is to be kept. */
+  splitPaintEnd(keep: boolean): PartMarks | null {
+    const now = painting;
+    painting = null;
+    return keep && now?.part ? { marks: now.on.marks, of: shapeIdOf(now.part) } : null;
   },
   sheetDrop(ids: readonly string[]): void {
     for (const id of ids) sheet.delete(id);
