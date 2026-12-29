@@ -697,7 +697,7 @@ function ImportArtworkBody() {
                   <Camera className="photo-icon" aria-hidden />
                   <span className="choice-text">
                     <strong>Only have a photo of a cookie?</strong>
-                    <span className="hint">ChatGPT can redraw it as a clean line drawing for you. It takes a few minutes.</span>
+                    <span className="hint">Turn it into a clean line drawing.</span>
                   </span>
                   <span className="btn">Use a photo…</span>
                 </summary>
