@@ -25,7 +25,7 @@ const jointOf = (s: ModelState, of: string | number): Joined['joints'][number] |
 /** The numbers with what was chosen by hand in place of them. */
 export function withTune(ask: JoinAsk, t: Tune = {}): JoinAsk {
   const at = { ...(t.at && { at: [t.at[0], t.at[1]] as [number, number] }), ...(t.tiltDeg !== undefined && { tiltDeg: t.tiltDeg }), ...(t.towardDeg !== undefined && { towardDeg: t.towardDeg }) }, size = { ...(t.widthMm !== undefined && { widthMm: t.widthMm }), ...(t.depthMm !== undefined && { lengthMm: t.depthMm }), ...(t.gapMm !== undefined && { gapMm: t.gapMm }) };
-  if (ask.kind === 'peg') return { ...ask, ...size, ...(t.turnDeg !== undefined && { turnDeg: t.turnDeg }), ...at };
+  if (ask.kind === 'peg') return { ...ask, ...size, ...(ask.drill && t.pivot !== undefined && { pivot: t.pivot }), ...(t.turnDeg !== undefined && { turnDeg: t.turnDeg }), ...at };
   if (ask.kind === 'pin') return { ...ask, ...size, ...(t.count && { count: t.count === 1 ? 1 as const : 2 as const }), ...(t.betweenMm !== undefined && { betweenMm: t.betweenMm }), ...at };
   return ask.kind === 'taper' ? { ...ask, shape: { ...ask.shape, ...t.taper }, ...at } : ask;
 }

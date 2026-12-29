@@ -23,7 +23,7 @@ export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'pe
 /** A magnet in its part, or the pen mark on one: only shown, never saved. */
 export interface ShownMagnet { id: string; between: [string, string]; part: string; shape: PartShape; mark: boolean }
 /** What of a peg joint is told here. */
-export interface PegsHere { between: [string, string]; pegs: number; /** Pins or a taper of one of the two. */ built?: BuiltIn; why: NoPeg | null }
+export interface PegsHere { between: [string, string]; pegs: number; /** Pins or a taper of one of the two. */ built?: BuiltIn; /** One that a part turns on is glued into that part only. */ loose?: readonly { pivot?: true }[]; why: NoPeg | null }
 
 const magnetsOf = (m: Pick<JointMagnets, 'pairs'>): string => (m.pairs.length === 2 ? 'Two magnets' : 'One magnet');
 export interface Instead { line: string; says: string; many: string }
@@ -38,14 +38,14 @@ export function insteadOf(pegs: number, why: NoPeg | null): Instead {
 export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): string {
   const name = magnetName(m.magnet);
   if (!m.hold) return `No room for a ${name} magnet: ${insteadOf(pegs, why).line}`;
-  return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
+  return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'pin' ? ', and a round pin' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
 }
 /** What holds the two parts, for the panel of the joint. */
 export function magnetHolds(m: JointMagnets): string {
   if (!m.hold) return m.text;
   if (m.hold === 'two') return 'Two magnets in each part. They keep the parts from turning.';
   if (m.seat && m.hold === 'one') return 'One magnet in each part. The seat it sits in keeps it in place.';
-  return `One magnet in each part. ${m.text}${m.hold === 'peg' ? ' Glue the peg into one part only.' : ''}`;
+  return `One magnet in each part. ${m.text}${m.hold === 'peg' || m.hold === 'pin' ? ` Glue the ${m.hold} into one part only.` : ''}`;
 }
 /** The estimate of the hold, as a weight: people know that better than newtons. */
 export function pullWords(newton: number): string {
@@ -67,11 +67,11 @@ const magnetPairs = (magnets: readonly JointMagnets[]): Pair[] => magnets.filter
 /** The joints that glue holds: with pegs, or with a connector of the parts' own. Not those with magnets: a peg beside one is glued into one part only. `joints`: the largest first. */
 function gluedPairs(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): Pair[] {
   const loose = new Set(magnetPairs(magnets).map((two) => jointKey(...two))), seen = new Set<number>();
-  return joints.flatMap(({ between: [a, b], pegs, built }): Pair[] => {
+  return joints.flatMap(({ between: [a, b], pegs, built, loose: pieces }): Pair[] => {
     // A connector of its own is where the two sides of its cut meet in most.
     const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => madeWithCut(then.get(k)?.clean).length > 0);
     if (own) seen.add(by.step);
-    return !loose.has(jointKey(a, b)) && (pegs || built || own) ? [[a, b]] : [];
+    return !loose.has(jointKey(a, b)) && ((pegs && !pieces?.some((p) => p.pivot)) || built || own) ? [[a, b]] : [];
   });
 }
 /** The parts between two along these joints, the fewest there can be; null when no way leads from the one to the other. */

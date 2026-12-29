@@ -630,6 +630,11 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   const round = { ...pegs, all: 'dowel', joints: { 'a|b': { mode: 'dowel', count: 3, widthMm: 2.5, depthMm: 5, gapMm: 0.05 } } };
   expect(recipeVersion(round as never)).toBe(2);
   expect(read(round)!.pegs).toEqual(round);
+  // One that the part turns on; nothing else can have that.
+  expect(joint({ mode: 'dowel', pivot: true, widthMm: 2 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'dowel', pivot: true, widthMm: 2 } });
+  // Its room may be less than none, as a tight step of the test piece; that of a built-in pin not.
+  expect(joint({ mode: 'dowel', gapMm: -0.1 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'dowel', gapMm: -0.1 } });
+  for (const bad of [{ mode: 'pin', gapMm: -0.1 }, { mode: 'dowel', gapMm: -0.5 }, { mode: 'dowel', pivot: 1 }, { mode: 'pin', pivot: true }]) expect(joint(bad)).toBeNull();
   expect(read({ ...pegs, all: 'wire' })).toBeNull();
   for (const bad of [{ mode: 'pins' }, { mode: 'pin', on: 1 }, { mode: 'taper', taper: null }, { mode: 'taper', taper: { ...taper, taperDeg: 60 } }, { mode: 'taper', taper: { ...taper, coverShare: 2 } }, { mode: 'taper', taper: { ...taper, gapMm: '1' } }]) expect(joint(bad)).toBeNull();
   // The gap, turn, count, distance and place and the slant that the sliders set.

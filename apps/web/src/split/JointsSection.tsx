@@ -1,7 +1,7 @@
 /** What holds the parts together once they are cut (CX-57): one connector for all joints, or another for one of them. */
 import { flatBackWords } from './clean';
 import { useFilamentRoom } from './filamentRoom';
-import { Download, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
+import { Download, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { cutLine, drillLine, noFilamentWords, printedOf } from './filamentPins';
 import { NEW_PEG_SHAPES, type PegShape } from '@charm-studio/mesh';
@@ -13,8 +13,8 @@ import { JointDrawing } from './JointDrawing';
 import { ConnectorPictures, JoinSliders, SmallerNote } from './Connectors';
 import { isOf } from './joinView';
 import { openFitTest } from './fitTest';
-import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
-import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
+import { chooseMagnet, gluedNow, hasSeat, magnetsEverywhere, pegsEverywhere, useMagnets } from './magnetActions';
+import { GluedNow, MagnetJoint, MagnetRoom, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
 import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, slantBack, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
 import { flatBetween, isMagnet, PEG_LAYOUT, slantedCuts, type JoinKind } from './recipe';
@@ -31,17 +31,18 @@ const SHAPE_NAMES: Record<PegShape, string> = { square: 'Square', half: 'Half ro
 
 const hasFilament = (j: Joint): boolean => j.loose.some((p) => p.filament), hasDrill = (j: Joint): boolean => j.loose.some((p) => p.drill);
 const mmOf = (v: number): string => v.toFixed(1).replace(/\.0$/, '');
-/** The connector a joint has now; what was chosen when it has none for want of room. Null: magnets. */
-function kindNow(s: Pick<ModelState, 'pegs'>, j: Joint): JoinKind | null {
+/** The connector a joint has now; what was chosen when it has none for want of room. */
+function kindNow(s: Pick<ModelState, 'pegs'>, j: Joint): JoinKind | 'magnet' {
   const chosen = s.pegs.joints?.[jointKey(...j.between)];
-  if (isMagnet(chosen)) return null;
+  if (isMagnet(chosen)) return 'magnet';
   return j.built?.kind ?? (hasFilament(j) ? 'filament' : hasDrill(j) ? 'dowel' : j.pegs ? 'peg' : kindOf(chosen) ?? (j.why === 'seated' ? 'taper' : 'none'));
 }
 /** The one that all joints have, or null. Those that need none of their own do not count. */
-function kindOfAll(s: ModelState, joints: readonly Joint[]): JoinKind | null {
+function kindOfAll(s: ModelState, joints: readonly Joint[], /** Magnets were chosen for all, and nothing since. */ magnets: boolean): JoinKind | 'magnet' | null {
   if (!s.pegs.on) return 'none';
+  if (magnets && joints.some((j) => isMagnet(s.pegs.joints?.[jointKey(...j.between)]))) return 'magnet';
   // Where a peg is too thick for the joint the app takes a piece of filament by itself; where that was chosen for all, some have no room for it.
-  const all = s.pegs.all ?? 'peg', own = (j: Joint): boolean => !s.pegs.joints?.[jointKey(...j.between)], as = (j: Joint): JoinKind | null => (own(j) && ((all === 'peg' && hasFilament(j)) || ((all === 'filament' || all === 'dowel') && !j.pegs)) ? all : kindNow(s, j));
+  const all = s.pegs.all ?? 'peg', own = (j: Joint): boolean => !s.pegs.joints?.[jointKey(...j.between)], as = (j: Joint): JoinKind | 'magnet' => (own(j) && ((all === 'peg' && hasFilament(j)) || ((all === 'filament' || all === 'dowel') && !j.pegs)) ? all : kindNow(s, j));
   const kinds = new Set(joints.filter((j) => j.why !== 'held' && j.why !== 'seated' && j.why !== 'small' && j.why !== 'plain').map(as));
   return kinds.size > 1 ? null : kinds.size ? [...kinds][0]! : s.pegs.joints ? null : (s.pegs.all ?? 'peg');
 }
@@ -67,22 +68,25 @@ function baseLine(j: Joint, len: (v: number, d?: number) => string, name: (key: 
   if (j.built) return `On ${name(j.built.on)}: ` + (j.built.kind === 'taper' ? `taper, ${len(j.built.lengthMm, 1)} high` : `${j.built.count === 1 ? 'one' : j.built.count} ${j.built.kind === 'pin' ? 'round pin' : 'square peg'}${j.built.count === 1 ? '' : 's'}, ${len(j.built.widthMm, 1)} wide`);
   const pin = j.loose.find((p) => p.filament);
   if (pin) return `${j.pegs === 1 ? 'One piece' : `${j.pegs} pieces`} of ${pin.widthMm} mm filament, ${len(pin.lengthMm, 1)} long${pin.turns ? ', line up the edges, it can turn' : ''}`;
+  if (j.peg && j.loose[0]?.pivot) return `One round pin, ${mmOf(j.peg.widthMm)} mm drill bit, glued into ${name(j.loose[0].into!)} only, so that it can turn`;
   if (j.peg && hasDrill(j)) return `${j.pegs} round ${j.pegs === 1 ? 'pin' : 'pins'}, ${mmOf(j.peg.widthMm)} mm drill bit${j.loose[0]!.turns ? ', line up the edges, it can turn' : ''}`;
   if (j.peg) return `${j.pegs === 1 ? 'One' : j.pegs} loose ${SHAPES[j.peg.shape]}${j.pegs === 1 ? '' : 's'}, ${len(j.peg.widthMm, 1)} wide`;
   return j.why === 'seated' ? 'Its own taper, made with the cut' : `None: ${NONE_HERE[j.why ?? 'no-room']}`;
 }
 
 export function JointsSection() {
-  const s = useModel(), { now, pegs, joined, pegProblem, busy } = s, last = useMagnets((m) => m.last);
+  const s = useModel(), { now, pegs, joined, pegProblem, busy } = s, last = useMagnets((m) => m.last), said = useMagnets((m) => m.said), size = useMagnets((m) => m.size);
   if (now.parts.length < 2) return null;
   const mine = joined?.now === now ? joined : null, pieces = mine?.joints.flatMap((j) => j.loose) ?? [], count = printedOf(pieces).filter((p) => !p.drill).length;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.
   const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0;
   const found = [cutLine(pieces), drillLine(pieces), count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? ', with a spare of each size' : ''}.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
+  const forAll = kindOfAll(s, joints, !!said && said.now === now && said.pegs.joints === pegs.joints);
   return (
-    <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square. Round pins go in round holes of both parts, which a drill bit can clean; there are two where there is room, so that the parts cannot turn. They are printed as halves, or cut from filament. A taper is the shape of the cut itself, a little smaller toward its end; parts that sit in a taper of their own keep it. None: two flat faces, held by glue alone.')}>
+    <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square. Round pins go in round holes of both parts, which a drill bit can clean; there are two where there is room, so that the parts cannot turn. They are printed as halves, or cut from filament. A taper is the shape of the cut itself, a little smaller toward its end; parts that sit in a taper of their own keep it. With magnets the parts come apart again. None: two flat faces, held by glue alone.')}>
       <span className="field-label">For all joints</span>
-      <ConnectorPictures value={kindOfAll(s, joints)} disabled={!!busy} label="Connector for all joints" testId="join-all" onChoose={setAllJoints} />
+      <ConnectorPictures value={forAll} disabled={!!busy} label="Connector for all joints" testId="join-all" onChoose={(k) => { if (forAll === 'magnet') pegsEverywhere(); setAllJoints(k); }} {...(mine?.joints.length && { onMagnet: () => void magnetsEverywhere(size, { smaller: true, seats: false }) })} />
+      {pegs.on && forAll === 'magnet' && <MagnetsForAll mine={mine} />}
       {!pegs.on ? (
         <>
           <p className="hint">Flat faces, glued as they are.</p>
@@ -94,11 +98,10 @@ export function JointsSection() {
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">
-            <summary data-testid="joins-more">Room, test piece and magnets</summary>
+            <summary data-testid="joins-more">Room and test piece</summary>
             <NumberField label="Room around a peg" description="Around a peg or a pin, on each side." value={pegs.gapMm} min={D.gapRangeMm[0]} max={D.gapRangeMm[1]} step={0.05} disabled={!!busy} testId="pegs-gap" onCommit={(v) => setPegs({ gapMm: v })} />
             <PegShapes now={pegs.shape ?? 'square'} disabled={!!busy} testId="pegs-shape" onChoose={(shape) => setPegs({ shape: shape === 'square' ? undefined : shape })} />
             <button type="button" className="btn" data-testid="pegs-test" onClick={openFitTest}><Ruler aria-hidden /> Test how tight it fits</button>
-            <MagnetsForAll mine={mine} chosen={magnets.length > 0} />
           </details>
         </>
       )}
@@ -173,7 +176,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   const L = useLengths();
   const s = useModel(), size = useMagnets((m) => m.size), { pegs, busy } = s, chosen = pegs.joints?.[key], hand = isMagnet(chosen) ? undefined : chosen, blocked = !!busy;
   // While it is worked out again the choice shows at once.
-  const kind = !ready && chosen ? kindOf(chosen) : kindNow(s, j), made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated', leans = ready ? mayLean(s, j) : null, filament = hasFilament(j);
+  const magnetic = isMagnet(chosen), kind = magnetic ? null : !ready && chosen ? kindOf(chosen) : kindNow(s, j) as JoinKind, made = ready && !isMagnet(chosen) ? j.made?.ask ?? null : null, own = kind === 'taper' && !j.built && j.why === 'seated', leans = ready ? mayLean(s, j) : null, filament = hasFilament(j);
   const room = useFilamentRoom(j.between, ready && !filament && !magnet), noFilament = room && noFilamentWords(room, L.len(D.loose.wallMm, 1));
   const choose = (k: JoinKind): void => {
     // An eye goes back to the taper that its cut gave it.
@@ -184,7 +187,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   const sliders = kind && kind !== 'none' && kind !== 'filament' && !own && (!ready || (!!made && isOf(made, kind))) ? kind : null, fit = made && kind !== 'filament' && kind !== 'dowel' && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
   return (
     <div className="peg-panel" data-testid="peg-panel">
-      <ConnectorPictures value={kind} disabled={blocked} label="Connector for these two parts" testId="join-one" off={noFilament ? { filament: noFilament } : undefined} onChoose={choose} />
+      <ConnectorPictures value={magnetic ? 'magnet' : kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onMagnet={() => chooseMagnet(key, size)} off={noFilament ? { filament: noFilament } : undefined} onChoose={choose} />
       {!isMagnet(chosen) && !own && !j.built && kind !== 'dowel' && flatBetween(s.now.parts, j.between) && <PegHoles now={kind === 'peg' ? hand?.count ?? (j.pegs || 1) : 0} disabled={blocked} onChoose={(n) => setPegJoint(key, n ? { mode: 'on', count: n } : { mode: 'off', count: undefined })} />}
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
@@ -201,7 +204,8 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           )}
           {ready && !!j.size?.flat && (j.built ? j.built.kind !== 'taper' : j.pegs > 0 && !filament) && <p className="hint" role="status" data-testid="joint-tiny">A {j.built?.kind === 'pin' || kind === 'dowel' ? 'pin' : 'peg'} this small often prints badly. {noFilament ? 'Flat and glued is better.' : 'Filament, or flat and glued, is better.'}</p>}
           {ready && filament && (kindOf(chosen) ?? pegs.all ?? 'peg') !== 'filament' && <p className="hint" role="status" data-testid="joint-thin">A printed peg does not fit here, so it is a piece of filament.</p>}
-          {ready && kind === 'dowel' && j.loose[0]?.turns && <p className="hint" role="status" data-testid="joint-one-pin">There is room for one round pin only, and with one the part can turn. A square peg does not turn. <button type="button" className="link-btn" disabled={blocked} data-testid="joint-square" onClick={() => choose('peg')}>Use a square peg</button></p>}
+          {ready && j.loose[0]?.pivot && !j.loose[0].turns && <p className="hint" role="status" data-testid="joint-not-level">The cut is not level here, so the part cannot turn on its pin.</p>}
+          {ready && kind === 'dowel' && j.loose[0]?.turns && !j.loose[0].pivot && <p className="hint" role="status" data-testid="joint-one-pin">There is room for one round pin only, and with one the part can turn. A square peg does not turn. <button type="button" className="link-btn" disabled={blocked} data-testid="joint-square" onClick={() => choose('peg')}>Use a square peg</button></p>}
           {ready && j.roomy && <p className="hint" role="status" data-testid="joint-roomy">A printed peg fits here too, and holds more.</p>}
           {ready && !own && !j.built && !j.peg && j.why === 'small' && <p className="hint" role="status" data-testid="joint-small">A small part lies flat to print and is glued on. A peg would lift it off the plate.{room && room.why === null ? ' For a firmer hold, filament fits.' : ''}</p>}
           {ready && !own && !j.built && !j.peg && j.why !== 'small' && !(noFilament && kind === 'filament') && <p className="hint" role="status" data-testid="joint-none">Nothing here: {NONE_HERE[j.why ?? 'no-room']}.</p>}
@@ -221,9 +225,9 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
           </label>
         )}
         {fit && <button type="button" className="btn" disabled={blocked} data-testid="joint-test" onClick={() => void saveTestPiece({ like: fit })}><Download aria-hidden /> Save a test piece</button>}
-        {kind === 'dowel' && made?.kind === 'peg' && <><button type="button" className="btn" disabled={blocked} data-testid="joint-pin-test" onClick={() => void saveTestPiece({ round: { widthMm: made.widthMm, gapMm: made.gapMm } })}><Download aria-hidden /> Save a test piece</button> <HelpMark what="this test piece">Three holes of this drill size and three pins, each in two halves. The longer the pin, the tighter it is. The hole with one dot is for the shortest.</HelpMark></>}
+        {kind === 'dowel' && made?.kind === 'peg' && <><button type="button" className="btn" disabled={blocked} data-testid="joint-pin-test" onClick={() => void saveTestPiece({ round: { widthMm: made.widthMm, gapMm: made.gapMm, ...(hand?.pivot && { pivot: true }) } })}><Download aria-hidden /> Save a test piece</button> <HelpMark what="this test piece">{hand?.pivot ? 'Two' : 'Three'} holes of this drill size and as many pins, each in two halves. The longer the pin, the tighter it is. The hole with one dot is for the shortest.</HelpMark></>}
         {fit && <HelpMark what="this test piece">Six holes with gaps around the one chosen here, and two loose pegs as thick as this one.</HelpMark>}
-        {!isMagnet(chosen) && <button type="button" className="btn" disabled={blocked} data-testid="joint-magnet" onClick={() => chooseMagnet(key, size)}><MagnetIcon aria-hidden /> Use magnets here</button>}
+        {magnetic && <MagnetRoom />}
         <button type="button" className="btn" disabled={blocked || !chosen} data-testid="peg-auto" onClick={() => setPegJoint(key, null)}><RotateCw aria-hidden /> Back to automatic</button>
       </details>
     </div>

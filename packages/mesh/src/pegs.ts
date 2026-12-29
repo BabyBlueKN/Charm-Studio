@@ -96,6 +96,8 @@ export interface Peg {
   filament?: { holeMm: number };
   /** A round pin in a hole that a drill bit of `widthMm` cleans: `widthMm` is that of the hole, the pin is two halves. `nextMm`: the bit after it; `endMm`: the hole is longer at each end. */
   drill?: { nextMm: number; endMm: number };
+  /** With `drill`: the smaller part turns on it. It is glued into that one only, and its hole is not made wider later: `nextMm` is its own width. */
+  pivot?: true;
 }
 /**
  * The shape of a peg across (owner, 2026-12-21: chosen by hand, as in the KitCut add-on). `widthMm` is the width across its flat sides
@@ -123,7 +125,7 @@ export const NEW_PEG_SHAPES = ['square', 'half'] as const satisfies readonly Peg
  * round its own axis, 0 for level; `count`: one pin or two, or one to three loose pegs; `betweenMm`: from the middle of the one pin to that of the other; `at`: the middle of the
  * connector, to the right of the middle of the joint and up (`acrossOf`), mm. What does not fit is taken back as far as needed, sizes first.
  */
-export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament' | 'dowel'; /** A peg of its own, or part of one of the two (layout 11); missing: whichever prints better. */ loose?: boolean; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape>; gapMm?: number; turnDeg?: number; count?: 1 | 2 | 3; betweenMm?: number; at?: readonly [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`). */ tiltDeg?: number; towardDeg?: number }
+export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament' | 'dowel'; /** A peg of its own, or part of one of the two (layout 11); missing: whichever prints better. */ loose?: boolean; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape>; gapMm?: number; turnDeg?: number; count?: 1 | 2 | 3; /** With 'dowel': one pin that the part turns on, for an arm. */ pivot?: boolean; betweenMm?: number; at?: readonly [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`). */ tiltDeg?: number; towardDeg?: number }
 /** `shape`: for every peg not chosen by hand. `joints`: the choices by hand, by the two parts of a joint. */
 /**
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
@@ -339,7 +341,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       pieces.set(q, [{ box: [...low, ...low.map((v, k) => v + size[k]!)], solid }, ...list].slice(0, 8));
       return solid;
     };
-    const holes = parts.map((): { peg: Peg; solid: Manifold; /** Not a hole: a pin or a taper, made onto the part. */ add?: true }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i), tied = [...group];
+    const holes = parts.map((): { peg: Peg; solid: Manifold; /** What other holes keep their wall from, where that is more than the hole: what the next bit takes. */ block?: Manifold; /** Not a hole: a pin or a taper, made onto the part. */ add?: true }[] => []), placed: Placed[] = [], group = parts.map((_, i) => i), tied = [...group];
     const unite = (all: number[], a: number, b: number): void => { const from = all[b]!, to = all[a]!; all.forEach((g, i) => { if (g === from) all[i] = to; }); };
     // `group`: joined by pegs. `tied`: that, and what else holds parts together.
     const join = (a: number, b: number): void => { unite(group, a, b); unite(tied, a, b); };
@@ -349,8 +351,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     for (const joint of options.kept ?? []) {
       const [a, b] = joint.parts;
       for (const { peg, add, holes: into } of keptSolids(engine, own, joint, given, 0)) {
+        const block = drilledOut(engine, own, peg, given);
         if (add && add.on >= 0) holes[add.on]!.push({ peg, solid: add.solid, add: true });
-        for (const h of into) if (h.into >= 0) holes[h.into]!.push({ peg, solid: h.solid });
+        for (const h of into) if (h.into >= 0) holes[h.into]!.push({ peg, solid: h.solid, ...(block && { block }) });
       }
       if (a < 0 || b < 0) continue;
       const contact = contacts.find(({ parts: p }) => p.includes(a) && p.includes(b)), whole: PegJoint = { ...joint, ...(contact && { centre: joint.centre, areaMm2: contact.area }) };
@@ -359,7 +362,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       join(a, b);
     }
     /** All of a solid lies in a part, clear of what was made in it before. */
-    const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6)
+    const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some(({ solid: s, block = s }) => meet(solid, block) && both(solid, block) > 1e-6)
       && bodies(i).bodies.reduce((s, q) => s + (near(q.part, solid) ? both(round(q, solid), solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
     /** Whether two parts, with all that hung on them in the cut, move apart along `way` and run into nothing, also further on where no faces touch. */
     const clears = (a: number, b: number, way: Vec3): boolean => {
@@ -397,7 +400,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     /** Round pins or a taper on part `on`, with their holes in the other; null where there is no room. */
     const builtIn = ({ parts: pair, faces }: Contact, main: Face, kind: 'pin' | 'taper', on: number, hand: PegOverride, sizes: PegSizes, middle: Vec3): { way: Vec3; pins?: Pin[]; taper?: Taper } | null => {
       const { pin, taper, gapMm, endGapMm, mouthMm } = sizes, into = pair[0] === on ? pair[1] : pair[0], out = (w: Vec3): Vec3 => (on === pair[0] ? w : [-w[0], -w[1], -w[2]]);
-      const room = { parts, pair, trees: tree, taken: parts.map((_, i) => (pair.includes(i) ? holes[i]!.map((h) => meshOf(h.solid)) : [])), inside, gapMm, endGapMm, mouthMm };
+      const room = { parts, pair, trees: tree, taken: parts.map((_, i) => (pair.includes(i) ? holes[i]!.map((h) => meshOf(h.block ?? h.solid)) : [])), inside, gapMm, endGapMm, mouthMm };
       // Later pegs keep away from it as from a hole of a peg.
       const put = (add: Manifold, hole: Manifold, at: Vec3, way: Vec3, widthMm: number, lengthMm: number): void => {
         const peg: Peg = { at: along(at, way, lengthMm / 2), way, side: unit(cross(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), widthMm, lengthMm, shape: 'round' };
@@ -482,7 +485,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const reach = 30 + sizes.wallMm, spots = list.map((c) => ('face' in c ? c.face.at : c.at)), about = Math.max(reach, ...list.map((c) => ('face' in c ? Math.max(...c.face.outline.flat(2).map(Math.abs)) : 0) + reach));
       const min = [0, 1, 2].map((k) => Math.min(...spots.map((p) => p[k]!)) - about) as Vec3, max = [0, 1, 2].map((k) => Math.max(...spots.map((p) => p[k]!)) + about) as Vec3, block = own(own(engine.Manifold.cube([0, 1, 2].map((k) => max[k]! - min[k]!) as Vec3)).translate(min));
       const nearby = new Map([a, b].map((i) => [i, bodies(i).bodies.flatMap((q) => (near(q.part, block) ? [own(q.solid().intersect(block))] : []))]));
-      const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6) && nearby.get(i)!.reduce((s, q) => s + (meet(q, solid) ? both(q, solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
+      const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some(({ solid: s, block = s }) => meet(solid, block) && both(solid, block) > 1e-6) && nearby.get(i)!.reduce((s, q) => s + (meet(q, solid) ? both(q, solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
       const solids = (tilt: Tilt | undefined, wallMm: number): (Leaning | null)[] => list.map((c) => ('on' in c ? connectorSolids(engine, own, { ...c, tilt }, sizes, wallMm) : looseSolids(engine, own, tilt ? swung(c, tilt) : c, sizes, [a, b], wallMm, tilt)));
       const free = (made: readonly (Leaning | null)[]): made is Leaning[] => made.every((m) => m && m.free.every((f) => inside(f.part, f.solid)));
       // Where it was made with less than a whole wall beside it upright, it keeps as much as it had.
@@ -534,17 +537,17 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
      */
     /** The hole of a loose peg with its wall, where it goes from one part into the other: all of it lies in the two parts together. Its mouth is wider by less than the wall. */
     const rimHolds = (p: Peg, pair: readonly [number, number], sizes: PegSizes, highMm: number, way = p.way): boolean => {
-      const wall = sizes.loose!.wallMm + drillOut(p), { gapMm: g, endGapMm: e } = roomOf(p, sizes), { roofMm: _, pointed: __, ...bare } = p, at = dot(p.at, way);
+      const wall = wallOf(p, sizes.loose!) + drillOut(p), { gapMm: g, endGapMm: e } = roomOf(p, sizes), { roofMm: _, pointed: __, ...bare } = p, at = dot(p.at, way);
       return filled(pair, own(own(own(prism(engine, bare, g + wall, e + wall, 0, sizes.edge)).trimByPlane(way, at - highMm)).trimByPlane(back(way), -at - highMm)), way, p.openMm ?? 0);
     };
     const fitsAcross = (p: Peg, [a, b]: readonly [number, number], sizes: PegSizes, faceMm = (p.apartMm ?? 0) / 2): boolean => {
       const L = sizes.loose!, { gapMm: g, endGapMm: e, mouthMm: m } = roomOf(p, sizes), from = Math.max(faceMm, (p.apartMm ?? 0) / 2) + L.skinMm, { roofMm: _, ...bare } = p;
       if (p.lengthMm / 2 + e < from + LEAST_IN_MM) return false;
-      const wall = L.wallMm + drillOut(p), room = own(prism(engine, bare, g + wall, e + wall, 0, sizes.edge)), over = (way: Vec3): Manifold => own(room.trimByPlane(way, dot(p.at, way) + from));
+      const wall = wallOf(p, L) + drillOut(p), room = own(prism(engine, bare, g + wall, e + wall, 0, sizes.edge)), over = (way: Vec3): Manifold => own(room.trimByPlane(way, dot(p.at, way) + from));
       if (!inside(b, over(p.way)) || !inside(a, over(back(p.way))) || !rimHolds(p, [a, b], sizes, from + TOUCH_MM)) return false;
       if (p.drill && !bitReaches(p, [a, b], L.round!)) return false;
-      const solid = own(prism(engine, p, g, e, m, sizes.edge));
-      for (const i of [a, b]) holes[i]!.push({ peg: p, solid });
+      const solid = own(prism(engine, p, g, e, m, sizes.edge)), block = drilledOut(engine, own, p, sizes);
+      for (const i of [a, b]) holes[i]!.push({ peg: p, solid, ...(block && { block }) });
       return true;
     };
     /** Straight out of its hole nothing of either part is in the way of the bit. */
@@ -559,20 +562,20 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
      * some. `on`: the part it may be part of, `byHand` when that was asked for. A loose one is of the few sizes, or a piece of filament; `thinOnly`: only that.
      */
     const inMiddle = (contact: Contact, way: Vec3, places: readonly PegPlace[], want: Want, on: number | null, byHand: boolean, k: number, sizes: PegSizes, thinOnly = false): { pegs: Peg[]; built: boolean; turns: boolean; middle?: Flat } => {
-      const { parts: [a, b], faces } = contact, L = sizes.loose!, F = L.filament, { right, up } = acrossOf(way), side = places[0]?.side ?? right, hand = want.widthMm !== undefined || want.depthMm !== undefined;
+      const { parts: [a, b], faces } = contact, L = sizes.loose!, F = L.filament, { right, up } = acrossOf(way), side = places[0]?.side ?? right, hand = want.widthMm !== undefined || want.depthMm !== undefined, wallMm = want.pivot && L.round ? L.round.pivot.wallMm : L.wallMm;
       const rooms = jointRooms(tree(a), faces.flatMap((f) => f.spots.map((q) => q.at)), way, { right, up }, (at, n) => across(tree(b), at, n, touchMm), L.leastFaceMm2).slice(0, 3), middle = rooms[0]?.middle;
       const flat = (q: Vec3): Flat => [dot(q, right), dot(q, up)], own_ = places.map((q) => flat(q.at));
       type Kinds = readonly { r: number; make: (at: Vec3, riseMm: number) => Peg | null }[];
       /** This one there, if it fits. A face that is steeper than 45 degrees is no place for one. */
       const tried = (room: JointRoom, { r, make }: Kinds[number], p: Flat): Peg | null => {
-        const face = room.face(p, r), wide = room.face(p, r + L.wallMm), plain = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0), peg = plain && { ...plain, ...(face!.openMm > TOUCH_MM && { openMm: Math.max(face!.openMm, Math.min(wide?.openMm ?? 0, face!.openMm + UNEVEN_MM)) }) };
+        const face = room.face(p, r), wide = room.face(p, r + wallMm), plain = face && face.riseMm <= 2 * r + TOUCH_MM && make(face.at, face.riseMm > TOUCH_MM ? face.riseMm : 0), peg = plain && { ...plain, ...(face!.openMm > TOUCH_MM && { openMm: Math.max(face!.openMm, Math.min(wide?.openMm ?? 0, face!.openMm + UNEVEN_MM)) }) };
         return (peg && pointedFirst(peg).find((q) => fitsAcross(q, [a, b], sizes, wide ? Math.abs(dot(wide.at, way) - dot(q.at, way)) + wide.riseMm / 2 : undefined))) || null;
       };
       /** In the middle, the first size that fits; else as near to it as any of them does. */
       const first = (room: JointRoom, kinds: Kinds, own: readonly Flat[]): Peg | null => {
-        for (const k of kinds) for (const p of room.spots(k.r, L.wallMm)) { const made = tried(room, k, p); if (made) return made; }
+        for (const k of kinds) for (const p of room.spots(k.r, wallMm)) { const made = tried(room, k, p); if (made) return made; }
         const off = (p: Flat): number => Math.hypot(p[0] - room.middle[0], p[1] - room.middle[1]);
-        const beside = kinds.flatMap((k, n) => [...own, ...room.beside(k.r, L.wallMm)].map((p) => ({ k, n, p, off: off(p) }))).sort((x, y) => x.off - y.off || x.n - y.n);
+        const beside = kinds.flatMap((k, n) => [...own, ...room.beside(k.r, wallMm)].map((p) => ({ k, n, p, off: off(p) }))).sort((x, y) => x.off - y.off || x.n - y.n);
         for (const { k, p } of beside) { const made = tried(room, k, p); if (made) return made; }
         return null;
       };
@@ -585,8 +588,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const thick = (room: JointRoom, least: number): number[] => { const most = want.widthMm ?? Math.floor((2 * room.circleMm) / 3) / 2; return most >= least ? down(Math.min(most, want.widthMm ?? sizes.plain!.mostMm * k), least) : []; };
       const standard = [...(k > 1 ? L.sizes.map(([w, l]): [number, number] => [w * k, l * k]) : []), ...L.sizes].map(([w, l]) => ({ r: radius(w), make: (at: Vec3, rise: number): Peg | null => ((l - rise) / 2 < L.leastDeepMm - 1e-6 ? null : { ...(half ? {} : { roofMm: bevelOf(w) }), ...single(base(at, rise, w, l)), sized: true }) }));
       // The hole has to keep its wall after the next bit too.
-      const R = L.round, drills = !want.drill || !R ? [] : (want.widthMm !== undefined ? R.drillsMm.filter((d) => d <= drillAt(want.widthMm!, R) + 1e-6) : R.drillsMm.filter((d) => R.ownMm.includes(d) || (d > R.ownMm[0]! && d <= R.ownMm[0]! * k + 1e-6))).slice().reverse();
-      const dowels = !R ? [] : drills.flatMap((w) => (want.depthMm !== undefined ? down(want.depthMm, Math.min(R.leastDeepMm, want.depthMm)) : R.deep.map((t) => Math.min(R.mostDeepMm, t * w)).filter((d, i, all) => d >= R.leastDeepMm - 1e-6 && all.indexOf(d) === i)).map((d) => ({ r: nextDrill(w, R) / 2, make: (at: Vec3, rise: number): Peg => ({ ...base(at, rise, w, 2 * d + rise), shape: 'round', drill: { nextMm: nextDrill(w, R), endMm: R.endMm }, roomMm: asked ?? R.fit.roomMm, ...(R.fit.smallerMm && { growMm: R.fit.smallerMm }), sized: true }) })));
+      const R = L.round, drills = !want.drill || !R ? [] : (want.widthMm !== undefined ? R.drillsMm.filter((d) => d <= drillAt(want.widthMm!, R) + 1e-6) : R.drillsMm.filter((d) => (want.pivot ? R.pivot.ownMm : R.ownMm).includes(d) || (d > R.ownMm[0]! && d <= R.ownMm[0]! * k + 1e-6))).slice().reverse(), after = (w: number): number => (want.pivot || !R ? w : nextDrill(w, R));
+      const dowels = !R ? [] : drills.flatMap((w) => (want.depthMm !== undefined ? down(want.depthMm, Math.min(R.leastDeepMm, want.depthMm)) : R.deep.map((t) => Math.min(R.mostDeepMm, t * w)).filter((d, i, all) => d >= R.leastDeepMm - 1e-6 && all.indexOf(d) === i)).map((d) => ({ r: after(w) / 2, make: (at: Vec3, rise: number): Peg => ({ ...base(at, rise, w, 2 * d + rise), shape: 'round', drill: { nextMm: after(w), endMm: R.endMm }, ...(want.pivot && { pivot: true as const }), roomMm: asked ?? (want.pivot ? R.pivot : R.fit).roomMm, ...(R.fit.smallerMm && { growMm: R.fit.smallerMm }), sized: true }) })));
       const thin = F.deepMm.map((d) => ({ r: F.holeMm / 2, make: (at: Vec3, rise: number): Peg => ({ ...base(at, rise, F.widthMm, Math.floor(2 * (2 * d + rise - F.shorterMm)) / 2), shape: 'round', filament: { holeMm: F.holeMm } }) }));
       // The thinner ones only where none of the others fits anywhere.
       const each = (...kinds: ((room: JointRoom) => Kinds)[]): Peg[] => rooms.flatMap((room, i) => {
@@ -722,10 +725,10 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         }
         return { ...joint, why: 'no-room' };
       }
-      const want: Want = thin ? { shape: 'square' } : { shape: drill ? 'square' : over?.shape ?? options.shape ?? 'square', ...(drill && { drill }), ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }), ...(over?.count && { count: over.count }) };
+      const want: Want = thin ? { shape: 'square' } : { shape: drill ? 'square' : over?.shape ?? options.shape ?? 'square', ...(drill && { drill, ...(over?.pivot && { pivot: true }) }), ...(over?.widthMm !== undefined && { widthMm: over.widthMm }), ...(over?.depthMm !== undefined && { depthMm: over.depthMm }), ...(drill && over?.pivot ? { count: 1 as const } : over?.count && { count: over.count }) };
       const fits = (peg: Peg, floor?: Vec3): boolean => {
         const { gapMm: g, endGapMm: e, wallMm: w, mouthMm: m } = sizes, room = own(prism(engine, peg, g + w, e + w, m, sizes.edge, w));
-        for (const i of [a, b]) for (const h of holes[i]!) if (meet(room, h.solid) && both(room, h.solid) > 1e-6) return false;
+        for (const i of [a, b]) for (const { solid: s, block = s } of holes[i]!) if (meet(room, block) && both(room, block) > 1e-6) return false;
         // The two parts together have to fill the hole and the wall around it.
         if (!filled([a, b], room, floor ?? peg.way, floor ? peg.apartMm ?? 0 : 0)) return false;
         const solid = own(prism(engine, peg, g, e, m, sizes.edge));
@@ -765,7 +768,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         // What is moved by hand is measured from that middle too.
         if (made.middle) { const { right, up } = acrossOf(main.way); joint.centre = along(along(joint.centre, right, made.middle[0] - dot(joint.centre, right)), up, made.middle[1] - dot(joint.centre, up)); }
         if (made.built) carries = onto;
-        if (made.turns) joint.turns = true;
+        // Beside a magnet one pin is enough: the two keep the part from turning.
+        if (made.turns && !(drill && magnets)) joint.turns = true;
       }
       if (!placedHere) for (const f of faces.slice(0, want.count ? 1 : 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), grown, fits, drop, !!big && f.flat >= big.flat, want, touchMm, plain));
       // From layout 5 on a peg is part of one of the two, but beside a magnet, where the parts come apart again.
@@ -785,7 +789,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       /** Of one that `snugPlace` found: its hole with the wall along its own outline, and a shoulder round its foot. */
       const fitsSnug = (p: Peg): boolean => {
         const { small, rootMm } = sizes.post!, into = on === a ? b : a, way = on === a ? p.way : back(p.way), gap = p.apartMm ?? 0, foot = along(p.at, way, -gap / 2), long = (p.lengthMm - gap) / 2, { gapMm: g, endGapMm: e, mouthMm: m, edge } = sizes;
-        const free = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6) && both(cropOf(i), solid) >= solid.volume() * (1 - 1e-4);
+        const free = (i: number, solid: Manifold): boolean => !holes[i]!.some(({ solid: s, block = s }) => meet(solid, block) && both(solid, block) > 1e-6) && both(cropOf(i), solid) >= solid.volume() * (1 - 1e-4);
         const bar = (wider: number, from: number, to: number): Manifold => own(prism(engine, { at: along(foot, way, (from + to) / 2), way, side: p.side, widthMm: p.widthMm, lengthMm: to - from }, wider, 0, 0, edge));
         if (!free(on!, bar(small.snug!.footMm, -rootMm, -SKIN_MM)) || !free(into, bar(g + small.wallMm, gap + SKIN_MM, gap + long + e + small.wallMm))) return false;
         for (const i of [a, b]) holes[i]!.push({ peg: p, solid: own(prism(engine, p, g, e, m, edge)) });
@@ -793,7 +797,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       };
       if (!placedHere && !joint.pegs.length && merge && sizes.pin && (!want.widthMm || layout >= 6)) {
         // A small face: only the hole needs a wall round it, and what carries the peg does not.
-        const { small } = sizes.post!, onto = on ?? a, room = { parts, pair: [a, b] as const, trees: tree, taken: parts.map((_, i) => (i === a || i === b ? holes[i]!.map((h) => meshOf(h.solid)) : [])), inside, gapMm: sizes.gapMm, endGapMm: sizes.endGapMm, mouthMm: sizes.mouthMm };
+        const { small } = sizes.post!, onto = on ?? a, room = { parts, pair: [a, b] as const, trees: tree, taken: parts.map((_, i) => (i === a || i === b ? holes[i]!.map((h) => meshOf(h.block ?? h.solid)) : [])), inside, gapMm: sizes.gapMm, endGapMm: sizes.endGapMm, mouthMm: sizes.mouthMm };
         const smalls = want.widthMm ? down(Math.min(want.widthMm, small.widthsMm[0]!), Math.min(want.widthMm, small.widthsMm.at(-1)!)) : small.widthsMm, short = layout >= 6 && want.depthMm ? down(want.depthMm, Math.min(LEAST_DEEP_MM, want.depthMm)) : null;
         const pinOf = (longMm: readonly number[]): Pin | undefined => pinsIn(engine, own, room, onto, { ...sizes.pin!, widthsMm: smalls.map((w) => 2 * cornerOf(w, 0, sizes.edge)), longMm, wallMm: small.wallMm, spareMm: 0, apart: Infinity })[0];
         // Shorter only when it was asked for by hand, as in the back of a thin eye.
@@ -922,6 +926,12 @@ function roomOf(p: Peg, { gapMm, endGapMm, mouthMm }: Pick<PegSizes, 'gapMm' | '
 }
 /** What the next bit takes off the wall round the hole of a round pin, mm. */
 const drillOut = (p: Peg): number => (p.drill ? (p.drill.nextMm - p.widthMm) / 2 : 0);
+/** The wall round the hole of a loose peg, mm. */
+const wallOf = (p: Peg, L: NonNullable<PegSizes['loose']>): number => (p.pivot && L.round ? L.round.pivot.wallMm : L.wallMm);
+/** The hole of a round pin once the next bit went through it; null for all that is not drilled. */
+const drilledOut = (engine: Engine, own: Own, p: Peg, sizes: PegSizes): Manifold | null => (drillOut(p) > 0 ? own(prism(engine, { ...p, widthMm: p.drill!.nextMm }, 0, p.drill!.endMm, 0, sizes.edge)) : null);
+/** What pockets for magnets keep their wall from (`magnetParts`): the holes of connectors that are there already, those of round pins as wide as the next bit makes them. */
+export const keptBlocks = (engine: Engine, own: Own, joints: readonly PegJoint[], sizes: PegSizes): { into: number; solid: Manifold }[] => joints.flatMap((j) => keptSolids(engine, own, j, sizes, 0)).flatMap(({ peg, holes }) => { const wide = drilledOut(engine, own, peg, sizes); return holes.map((h) => ({ into: h.into, solid: wide ?? h.solid })); });
 /** So far from its middle a loose peg that leans, with its wall, is not in one part alone. */
 const rimOf = (p: Peg, gapMm: number, wall: number, edge: number, tilt: Tilt | undefined): number => (p.apartMm ?? 0) / 2 + SKIN_MM + (cornerOf(p.widthMm, gapMm + wall, edge) + wall) * Math.tan(((tilt?.deg ?? 0) * Math.PI) / 180);
 function looseSolids(engine: Engine, own: Own, p: Peg, sizes: PegSizes, [a, b]: readonly [number, number], wall: number, tilt: Tilt | undefined): Leaning {
@@ -1088,12 +1098,14 @@ export function builtMeshes(engine: Engine, { posts = [], pins = [], taper, tilt
 const pointedFirst = ({ pointed: _, ...p }: Peg): Peg[] => (p.filament || p.drill || p.shape === 'half' ? [p] : [{ ...p, pointed: true }, p]);
 /** How far the ends of a loose peg are slanted, so that it finds its hole: a fifth of its width, mm. */
 const bevelOf = (widthMm: number): number => 0.2 * widthMm;
+/** So much thinner than its hole a round pin is printed, on each side: two of one width with other room are two kinds. */
+const offOf = (p: Peg): number => (p.roomMm ?? 0) - (p.growMm ?? 0);
 /** The pegs of one size together, but the pieces of filament, the largest first, and how many of each to print: of the few sizes one more than needed. */
 export function pegKinds(pegs: readonly Peg[]): { peg: Peg; needed: number; print: number }[] {
   const out: { peg: Peg; needed: number }[] = [];
   for (const p of pegs) {
     if (p.filament) continue;
-    const same = out.find(({ peg: q }) => (q.shape ?? 'square') === (p.shape ?? 'square') && !!q.drill === !!p.drill && !!q.sized === !!p.sized && Math.abs(q.widthMm - p.widthMm) < 0.06 && Math.abs(q.lengthMm - p.lengthMm) < 0.06);
+    const same = out.find(({ peg: q }) => (q.shape ?? 'square') === (p.shape ?? 'square') && !!q.drill === !!p.drill && !!q.pivot === !!p.pivot && (!p.drill || Math.abs(offOf(q) - offOf(p)) < 0.005) && !!q.sized === !!p.sized && Math.abs(q.widthMm - p.widthMm) < 0.06 && Math.abs(q.lengthMm - p.lengthMm) < 0.06);
     if (same) same.needed++;
     else out.push({ peg: p, needed: 1 });
   }
@@ -1145,26 +1157,6 @@ export function pegTestPiece(engine: Engine, gapsMm: readonly number[], sizes: P
     const pegs = pegsToPrint(engine, [0, 1].map((): Peg => ({ at: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0], widthMm, lengthMm: 20, ...round })), sizes);
     const back = boxOf(pegs, pegs.indices)[4]! + 5, aside = { positions: pegs.positions.map((v, i) => (i % 3 === 1 ? v - back : v)), indices: pegs.indices };
     return concat([block, aside].map((m) => ({ ...m, source: new Int32Array(m.indices.length / 3).fill(-1) })));
-  });
-}
-
-/**
- * What to print to find out how tight round pins are to be: a block with a row of holes for each width, all as wide as the bit, one for each
- * `roomsMm`, marked with one dot more each time, and a pin for each hole, in its two halves beside the block. The pins of one row differ in
- * length by `TEST_LONGER_MM`, the first the shortest, so that they can be told apart.
- */
-export const TEST_LONGER_MM = 2;
-export function roundPinTest(engine: Engine, widthsMm: readonly number[], roomsMm: readonly number[], sizes: PegSizes): TriMesh {
-  const L = sizes.loose!, R = L.round!, deepMm = 9, high = deepMm + 2, apart = Math.max(...widthsMm) + 7, rows = widthsMm.map((w) => w + 7), backs = rows.map((_, i) => rows.slice(0, i).reduce((s, v) => s + v, 0));
-  return withSolids((own) => {
-    const tools = widthsMm.flatMap((widthMm, k) => roomsMm.flatMap((_, i) => {
-      const x = (i + 0.5) * apart, y = backs[k]! + widthMm / 2 + 1.6;
-      return [own(roundOf(engine, [x, y, high - deepMm], [0, 0, 1], [1, 0, 0], widthMm / 2, 0, deepMm + 1)), ...Array.from({ length: i + 1 }, (_, d) => own(own(engine.Manifold.cylinder(2, 0.6, 0.6, 24)).translate([x + (d - i / 2) * 2, y + widthMm / 2 + 2.6, high - 0.6])))];
-    }));
-    const block = meshOf(own(own(engine.Manifold.cube([apart * roomsMm.length, rows.reduce((s, v) => s + v, 0), high])).subtract(own(engine.Manifold.union(tools)))));
-    const pegs = pegsToPrint(engine, widthsMm.flatMap((widthMm) => roomsMm.map((roomMm, i): Peg => ({ at: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0], widthMm, lengthMm: deepMm + 3 + i * TEST_LONGER_MM, shape: 'round', drill: { nextMm: nextDrill(widthMm, R), endMm: R.endMm }, roomMm }))), sizes);
-    const back = boxOf(pegs, pegs.indices)[4]! + 5;
-    return concat([block, { positions: pegs.positions.map((v, i) => (i % 3 === 1 ? v - back : v)), indices: pegs.indices }].map((m) => ({ ...m, source: new Int32Array(m.indices.length / 3).fill(-1) })));
   });
 }
 
@@ -1414,7 +1406,7 @@ const cornerOf = (widthMm: number, wider: number, edge: number, shape: PegShape 
   return Math.hypot(half, half - edge * widthMm - wider * 0.586);
 };
 /** What a joint asks of its pegs: their shape, and a width and depth chosen by hand. */
-interface Want { shape: PegShape; /** Round pins in holes of drill sizes. */ drill?: boolean; widthMm?: number; depthMm?: number; /** So many, as far apart as they fit. */ count?: 1 | 2 | 3 }
+interface Want { shape: PegShape; /** Round pins in holes of drill sizes. */ drill?: boolean; /** One of them, that the part turns on. */ pivot?: boolean; widthMm?: number; depthMm?: number; /** So many, as far apart as they fit. */ count?: 1 | 2 | 3 }
 /** Sizes chosen by hand that do not fit are tried smaller by this, down to the least there is. */
 const HAND_STEP_MM = 0.5, LEAST_DEEP_MM = 1.5;
 /** Two or three pegs in one face are for keeping it from turning, and need not be thick, mm. */

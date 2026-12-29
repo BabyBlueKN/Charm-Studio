@@ -23,6 +23,8 @@ export interface Hurt { part: number; at: Vec3 }
 const HOLDS = 0.98;
 /** Two printed lines have to stay round it, mm, and no more than this share of what was there may be gone. */
 const WALL_MM = 0.84, LOST = 1e-3;
+/** A cut that takes no more than `LOST` of the wall comes this near to its outside at most, mm. */
+const CLEAR_MM = 0.06;
 /** Two connectors nearer than this are the same one, kept by both of its parts, mm. */
 const SAME_MM = 1e-3;
 
@@ -48,6 +50,8 @@ function atomsOf(kept: readonly { joints: readonly PegJoint[]; magnets?: readonl
     ...magnets.flatMap((m) => { const id = from++; return m.pairs.map((p): Atom => ({ of, from: id, magnet: { ...m, pairs: [p] }, at: p.pockets[0].at })); }),
   ]);
 }
+/** The hole of a round pin keeps its whole wall also after the next bit; one that a part turns on is not drilled wider. */
+const wallOf = ({ joint }: Atom, { loose }: PegSizes): number => (loose && joint?.pegs.some((p) => p.drill && !p.pivot) ? loose.wallMm + CLEAR_MM : WALL_MM);
 type Own = <T extends Manifold>(m: T) => T;
 /** What has to be material round a connector, in the locked part and in the other one. */
 function needs(engine: Engine, own: Own, atom: Atom, sizes: PegSizes, wallMm: number): [Manifold[], Manifold[]] {
@@ -101,7 +105,7 @@ export function hurtJoints(engine: Engine, before: readonly Local[], after: read
   return withSolids((own) => {
     const was = sharesIn(engine, own, before), now = sharesIn(engine, own, after);
     return atomsOf(kept).flatMap((atom): Hurt[] => {
-      const solids = needs(engine, own, atom, sizes, WALL_MM)[1], had = was(solids), has = now(solids), most = before.reduce((m, _, i) => Math.max(m, had(i)), 0);
+      const solids = needs(engine, own, atom, sizes, wallOf(atom, sizes))[1], had = was(solids), has = now(solids), most = before.reduce((m, _, i) => Math.max(m, had(i)), 0);
       // It was not in any of these: the step did not touch the part that has it.
       if (most < 0.5) return [];
       return after.some((_, i) => has(i) >= most - LOST) ? [] : [{ part: atom.of, at: atom.at }];

@@ -14,6 +14,10 @@ Asked for by the owner: a round hole can be cleaned, or made wider, with an ordi
 - **What goes in the holes** is chosen under Round pin: two halves, 1.75 mm filament (2 mm holes), or the built-in pins there were. The connectors of splits kept before stay as they were.
 - **Pegs, pins and filament are fitted in half the time:** the many sizes and places tried in a joint are held against the part round that joint, not against all of it. On a joint between parts of 170,000 and 400,000 triangles 79 s became 39 s for a round pin.
 - **A test piece for the pins:** a small block with holes and pins of three snugness steps; the longer a pin, the tighter it is.
+- **Magnets are the fifth connector in the row**, for all joints and for one, no longer in a fold-out. Beside each size stands the bit that cleans its pocket (5.2 mm for a 5 mm magnet), with the word to do it by hand and not to drill deeper. The warning about swallowed magnets stays with them. A single magnet can also have a round pin beside it against turning.
+- **One pin that the part can turn on**, for an arm that is too thin for a ball: glued into that part only, which the list of what to print and the assembly sheet say. Its hole is not made wider later, so 0.84 mm of wall is enough, and a 2 mm hole fits in 3.7 mm.
+- **Walls are kept everywhere:** a cut beside a locked round pin, a second pin and a new magnet pocket all leave 1.2 mm also after the next bit. Pins of one width but with different room are counted, printed and listed apart.
+- The room of a round pin can be less than 0, as the tight pins of the test piece are.
 - Small parts still get no pin by themselves.
 - The sliders of connectors were only 20 px long; they have room again.
 - NOT TESTED in print.
@@ -22,6 +26,6 @@ Asked for by the owner: a round hole can be cleaned, or made wider, with an ordi
 
 ### 2026-12-29 - round pins - local verification
 
-- `roundPin.test.ts` (width and place of both holes, halves lying flat, wall after the next drill size, way for the bit, one pin and several, the test piece), and additions to `filamentPins.test.ts`, `sheet.test.ts`, `recipe.test.ts`.
-- In the browser by keyboard, with undo and axe, in both looks (`round-pins.spec.ts`).
+- `roundPin.test.ts` (width and place of both holes, halves lying flat, wall after the next drill size, way for the bit, one pin and several, a locked part with a pin, a pocket beside a pin, one that turns, the test piece), and additions to `filamentPins.test.ts`, `sheet.test.ts`, `recipe.test.ts`.
+- In the browser by keyboard, with undo and axe, in both looks (`round-pins.spec.ts`); magnets in one joint and in all of them (`magnets.spec.ts`).
 - NOT TESTED in print.

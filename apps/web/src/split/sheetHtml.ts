@@ -7,7 +7,7 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { MAGNET_MARKING, magnetName, type Magnet, type PegShape } from '@charm-studio/mesh';
 import { lengths } from '../state/units';
 import { places, type Hold, type Joining, type LoosePeg } from './assembly';
-import { bitWords, cutLine, drillLine, printedOf } from './filamentPins';
+import { bitWords, cutLine, drillLine, pocketWords, printedOf } from './filamentPins';
 import { sizeText } from './partSize';
 
 export interface SheetFilament { name: string; hex: string }
@@ -25,7 +25,7 @@ export interface SheetPart {
 export interface SheetPicture { src: string; width: number; height: number; about: string }
 /** The magnets of a figure: what to buy, and for each joint the two faces with the magnets in their pockets. `seen`: of each pocket, whether the pen mark is seen when the magnet is in. */
 export interface SheetMagnets {
-  buy: { magnet: Magnet; count: number; src: string }[];
+  buy: { magnet: Magnet; count: number; /** Round it in its pocket, on each side. */ roomMm: number; src: string }[];
   joints: { between: [string, string]; faces: { part: string; seen: boolean[]; picture: SheetPicture }[] }[];
   /** Joints with magnets that glue holds together all the same, in plain words. */
   glued: { between: [string, string]; text: string }[];
@@ -70,7 +70,7 @@ export function holdWords(h: Hold, part: string, onto: string, name: Named): str
       const pins = h.pegs.filter((p) => p.filament), first = pins[0];
       if (first) return `${start(many(pins.length))} ${pins.length > 1 ? 'pieces' : 'piece'} of ${first.widthMm} mm filament, ${mm(first.lengthMm)} mm long, in the round ${pins.length > 1 ? 'holes' : 'hole'}.${first.turns ? ' One alone can turn: turn the part until its edges meet.' : ''}`;
       const round = h.pegs.filter((p) => p.drill), pin = round[0];
-      if (pin) return `${start(many(round.length))} round ${round.length > 1 ? 'pins' : 'pin'}, ${mm(pin.widthMm)} mm wide and ${mm(pin.lengthMm)} mm long, ${round.length > 1 ? 'each of' : 'of'} two halves laid flat on flat.${pin.turns ? ' One alone can turn: turn the part until its edges meet.' : ''}`;
+      if (pin) return pin.pivot ? `One round pin that the part turns on, ${mm(pin.widthMm)} mm wide and ${mm(pin.lengthMm)} mm long, of two halves laid flat on flat. Glue it into ${name(pin.into ?? part)} only.` : `${start(many(round.length))} round ${round.length > 1 ? 'pins' : 'pin'}, ${mm(pin.widthMm)} mm wide and ${mm(pin.lengthMm)} mm long, ${round.length > 1 ? 'each of' : 'of'} two halves laid flat on flat.${pin.turns ? ' One alone can turn: turn the part until its edges meet.' : ''}`;
       for (const p of h.pegs) { const k = `${SHAPES[p.shape]} peg|${mm(p.widthMm)} mm wide and ${mm(p.lengthMm)} mm long`; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
       const said = [...kinds].map(([k, n]) => { const [what, size] = k.split('|'); return `${many(n)} loose ${what}${n > 1 ? 's' : ''}, ${size}`; });
       return `${start(list(said))}.`;
@@ -91,6 +91,8 @@ export function glueWords(joints: readonly (readonly Hold[])[], stuck = false): 
   const loose = joints.filter((q) => q.some((h) => h.kind === 'magnets')), holds = joints.filter((q) => !loose.includes(q)).flat(), peg = loose.flat().some((h) => h.kind === 'pegs');
   if (loose.length && holds.length) return `None where the magnets are${peg ? ', and the peg beside a magnet into one part only' : ''}. At the other places: ${lower(glueWords([holds]))}`;
   if (loose.length) return `None on the faces: the magnets hold${stuck ? '' : ', and the parts come apart again'}. The magnets are glued into their pockets before.${peg ? ' Glue the peg into one part only.' : ''}`;
+  const turning = joints.filter((q) => q.some((h) => h.kind === 'pegs' && h.pegs.some((p) => p.pivot))), rest = joints.filter((q) => !turning.includes(q));
+  if (turning.length) return `Where a part turns on its pin: only the pin, into that part. None on the faces, or the part cannot turn.${rest.length ? ` At the other places: ${lower(glueWords(rest))}` : ''}`;
   if (!places(holds)) return 'On the faces that touch. Hold the parts together until the glue grips.';
   if (holds.some((h) => h.kind === 'pegs')) return 'In the holes for the pegs, and on the faces that touch.';
   return holds.some((h) => h.kind === 'pins' || h.kind === 'plug' || h.kind === 'bars' || h.kind === 'peg') ? 'In the holes, and on the faces that touch.' : 'In the hollow.';
@@ -168,16 +170,17 @@ export function sheetHtml(c: SheetContent): string {
     `Take off all supports, also inside the holes${magnets ? ' and the round pockets for the magnets' : ''}.${c.painted ? ' A block with bands of several colours is a purge piece. It is not a part: throw it away. If you chose a pot or a stand instead, keep that.' : ''}`,
     ...(c.own?.length ? [`Break off by hand what was printed to hold a part up: ${list(c.own.map((o) => `${name(o.key)}: ${escaped(o.what)}`))}. Then cut or sand what is left of it flat, so that the parts close.`] : []),
     ...(cut ? [`${cut} Cut the ends straight and glue half of each piece into one part.`] : []),
-    ...(drill ? [`${drill} Turn the bit by hand, straight in, until the hole is clean. Lay the two halves of a pin flat on flat with a little glue between them. One half alone goes in as well, but it is looser. Too tight? Use the next larger bit.`] : []),
+    ...(drill ? [`${drill} Turn the bit by hand, straight in, until the hole is clean. Lay the two halves of a pin flat on flat with a little glue between them. One half alone goes in as well, but it is looser. Too tight? Use the next larger bit${c.pegs.some((p) => p.pivot) ? ', but not for a pin that a part turns on' : ''}.`] : []),
     ...(pegs ? [`A loose peg goes half into one part and half into the other.${joins.some((j) => [j, ...j.also].some((o) => ['magnets', 'pegs'].every((k) => o.holds.some((h) => h.kind === k)))) ? ' Beside a magnet it is glued into one of them only, so that the parts come apart.' : ''}`] : []),
     ...(held ? [`Press each part in dry first, without glue. When it closes all the way${onlyMagnets ? ', it is right: no glue goes on the faces.' : `, take it out, put on a little glue, and press it in again.${magnets ? ' No glue goes on faces that magnets hold: each step says where.' : ''}`}`, 'Is it too tight? Sand it a little, and do not force it. The app worked out how the parts fit, and this has not been tested in print yet.'] : ['Try each part in its place without glue first.']),
   ];
   const partItem = (p: SheetPart): string => `<li data-part="${p.number}"><div class="shots">${p.pictures.map((s) => `<img src="${escaped(s.src)}" width="224" height="224" alt="${escaped(s.about)}">`).join('')}</div><div class="says">${tick(`Part ${p.number} is here`)}<h3>${badge(p)} ${escaped(p.name)}</h3>
 <p>${sizeText(lengths(), p.size)}</p><p>How many: 1${p.pieces > 1 ? `, in ${many(p.pieces)} loose pieces` : ''}</p>${p.filaments?.length ? `<div>${p.filaments.map(ink).join('')}</div>` : ''}</div></li>`;
+  const twins = (p: LoosePeg): boolean => c.pegs.some((q) => q !== p && q.drill && Math.abs(q.widthMm - p.widthMm) < 0.06 && Math.abs(q.lengthMm - p.lengthMm) < 0.06);
   const pegItem = (p: SheetContent['pegs'][number]): string => `<li data-peg><div class="shots"><img src="${escaped(p.src)}" width="224" height="224" alt="A loose ${p.drill ? 'pin' : 'peg'}"></div><div class="says">${tick(`These ${p.drill ? 'pins' : 'pegs'} are here`)}<h3>${p.drill ? `Round ${p.count > 1 ? 'pins' : 'pin'}, in halves` : `Loose ${SHAPES[p.shape]} ${p.count > 1 ? 'pegs' : 'peg'}`}</h3>
-<p>${mm(p.widthMm)} mm wide, ${mm(p.lengthMm)} mm long</p><p>How many: ${p.drill ? `${2 * p.count} halves for ${p.count} ${p.count > 1 ? 'pins' : 'pin'}` : p.count}${p.sized ? `, and one spare${p.drill ? ' pin' : ''}` : ''}</p>${p.drill ? `<p>${bitWords(p.widthMm)}</p>` : ''}<p>For ${p.steps.length > 1 ? 'steps' : 'step'} ${list(p.steps.map((n) => String(n + 1)))}</p>${c.pegFilament ? ink(c.pegFilament) : ''}</div></li>`;
-  const magnetItem = ({ magnet, count, src }: SheetMagnets['buy'][number]): string => `<li data-magnet><div class="shots"><img src="${escaped(src)}" width="224" height="224" alt="A round magnet"></div><div class="says">${tick('These magnets are here')}<h3>Round magnets, ${magnetName(magnet)}</h3>
-<p>${mm(magnet.diameterMm)} mm across, ${mm(magnet.thickMm)} mm thick</p><p>How many: ${count}</p><p>To buy: they are not printed.</p></div></li>`;
+<p>${mm(p.widthMm)} mm wide, ${mm(p.lengthMm)} mm long</p><p>How many: ${p.drill ? `${2 * p.count} halves for ${p.count} ${p.count > 1 ? 'pins' : 'pin'}` : p.count}${p.sized ? `, and one spare${p.drill ? ' pin' : ''}` : ''}</p>${p.drill ? `<p>${bitWords(p.widthMm)}</p>${twins(p) ? `<p>With ${(p.roomMm ?? 0).toFixed(2)} mm of room on each side. Keep them apart from the others of this size.</p>` : ''}` : ''}${p.pivot ? '<p>Glue it into the part that turns, and nowhere else.</p>' : ''}<p>For ${p.steps.length > 1 ? 'steps' : 'step'} ${list(p.steps.map((n) => String(n + 1)))}</p>${c.pegFilament ? ink(c.pegFilament) : ''}</div></li>`;
+  const magnetItem = ({ magnet, count, roomMm, src }: SheetMagnets['buy'][number]): string => `<li data-magnet><div class="shots"><img src="${escaped(src)}" width="224" height="224" alt="A round magnet"></div><div class="says">${tick('These magnets are here')}<h3>Round magnets, ${magnetName(magnet)}</h3>
+<p>${mm(magnet.diameterMm)} mm across, ${mm(magnet.thickMm)} mm thick</p><p>How many: ${count}</p><p>To buy: they are not printed.</p><p>${pocketWords(magnet.diameterMm, roomMm)}</p></div></li>`;
   const marks = (seen: readonly boolean[]): string => (seen.length === 1 ? `mark ${seen[0] ? 'seen' : 'hidden'}` : seen.every((s) => s === seen[0]) ? `both marks ${seen[0] ? 'seen' : 'hidden'}` : 'one mark seen, one hidden');
   const { warning } = magnetDefaults, magnetPart = !M || !magnets ? '' : `<h2>Put the magnets in first</h2>
 <div class="warn" data-warning><p><b>${escaped(warning.title)}.</b> ${escaped(warning.text)}</p><p><small>${escaped(warning.source)}: ${escaped(warning.url)}</small></p></div>

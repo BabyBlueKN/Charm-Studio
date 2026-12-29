@@ -242,6 +242,13 @@ export const splitterDefaults = {
         fit: { roomMm: 0.05, smallerMm: 0 }, glueMm: 0.1, footMm: 0.2, tip: 0.15, endMm: 0.5, reachMm: 30, asideMm: 0.25,
         /** The test piece: as tight as chosen, and two steps tighter, mm on each side. */
         testStepsMm: [0, -0.05, -0.1] as readonly number[],
+        /** The room that can be typed: less than 0 is a pin wider than its hole, as the tight steps of the test piece are. */
+        roomRangeMm: [-0.2, 0.6] as const,
+        /**
+         * One pin that a part turns on, for arms too thin for a ball. Its hole is not drilled wider later, so two printed lines round it are enough: a
+         * hole of 2 mm in an arm of 3.7 mm. The part keeps its place only when the pin sits tight, so it begins without room. NOT TESTED in print.
+         */
+        pivot: { wallMm: 0.84, roomMm: 0, ownMm: [4, 3, 2.5, 2, 1.5] as readonly number[], testStepsMm: [0, -0.05] as readonly number[] },
       },
     },
     post: { rootMm: 1.5, up: 0.7, down: 0.35, turned: 0.7, small: { widthsMm: [5, 4, 3], longMm: [5, 4, 3], shortMm: [2], wallMm: 1.2, snug: { widthsMm: [6, 5.5, 5, 4.5, 4, 3.5, 3], footMm: 0.6 } } },

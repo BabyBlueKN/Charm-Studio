@@ -88,8 +88,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await joint(page, 0).click();
     await side(page, 'join', 'model-pegs');
     await expect(page.getByTestId('join-one-peg')).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('joint-more').click();
-    await page.getByTestId('joint-magnet').click();
+    // The third press since the cut: the joint, its magnets.
+    await page.getByTestId('join-one-magnet').click();
+    await expect(page.getByTestId('join-one-magnet')).toHaveAttribute('aria-checked', 'true');
     // What it got, the danger, and that it is not tested, all in the panel; the list tells it too.
     await expect(page.getByTestId('magnet-found')).toContainText(/Two magnets in each part.*Worked out, not measured.*Not print-tested yet/, { timeout: 60_000 });
     await expect(page.getByTestId('peg-panel').getByTestId('magnet-safety')).toHaveText(/Not for children: swallowed magnets can kill/);
@@ -99,7 +100,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Each of the eight sizes says whether it fits here.
     await expect(page.getByTestId('magnet-size')).toHaveCount(8);
     await expect(page.locator('[data-testid=magnet-size][data-fit]')).toHaveCount(8, { timeout: 60_000 });
-    await expect(page.locator('[data-testid=magnet-size][data-size="3x1"]')).toHaveText(/3 × 1\s*two fit/);
+    await expect(page.locator('[data-testid=magnet-size][data-size="3x1"]')).toHaveText(/3 × 1\s*3.2 bit\s*two fit/);
+    await expect(page.getByTestId('magnet-size-bit')).toHaveText('Clean each pocket with a 5.2 mm drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.');
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
     await shot(page, `joint-${theme}`);
@@ -160,8 +162,7 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
   const row = page.getByTestId('peg-joint').filter({ hasText: 'Part 1 and Part 3' }).or(page.getByTestId('peg-joint').filter({ hasText: 'Part 3 and Part 4' })).first();
   await row.click();
   await side(page, 'join', 'model-pegs');
-  await page.getByTestId('joint-more').click();
-  await page.getByTestId('joint-magnet').click();
+  await page.getByTestId('join-one-magnet').click();
   await expect(row).toContainText('5 × 2 mm · set for this joint', { timeout: 60_000 });
   const line = await row.innerText(), files = await save(page);
   await row.click();
@@ -187,12 +188,14 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
 test('magnets in all joints at once: what to buy, the danger, the test piece, and a warning where glue holds all the same', async ({ page }) => {
   await threeParts(page);
   await side(page, 'join', 'model-pegs');
-  await page.getByTestId('joins-more').click();
-  await page.getByTestId('magnets-open').click();
+  // One of the kinds, in the same row as the others; its sizes come under it.
+  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['None', 'Peg', 'Round pin', 'Taper', 'Magnet']);
+  await page.getByTestId('join-all-magnet').click();
+  await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 5 × 2 mm\./, { timeout: 60_000 });
+  await expect(page.getByTestId('join-all-magnet')).toHaveAttribute('aria-checked', 'true');
   await page.locator('[data-testid=magnets-size][data-size="4x2"]').click();
-  await page.getByTestId('magnets-all').click();
   await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 4 × 2 mm\./, { timeout: 60_000 });
-  await page.getByTestId('magnets-open').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await page.getByTestId('magnets-panel').evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, 'all-panel');
   await fits(page);
   await side(page, 'save', 'model-magnets');
@@ -208,6 +211,7 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   // No room more than asked for: the pockets follow the room round a magnet.
   const before = volume(await save(page));
   await side(page, 'join', 'model-pegs');
+  await page.getByTestId('magnets-more').click();
   await page.getByTestId('magnets-room').fill('0.3');
   await page.getByTestId('magnets-room').press('Enter');
   await side(page, 'save', 'model-magnets');
@@ -236,7 +240,7 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   await page.getByTestId('magnet-glued-go').first().click();
   await expect(page.getByTestId('peg-panel')).toBeVisible();
   // All back to glued pegs, in one step that Undo takes back.
-  await page.getByTestId('magnets-none').click();
+  await page.getByTestId('join-all-peg').click();
   await side(page, 'save', 'model-magnets');
   await expect(page.getByTestId('magnets-buy')).toHaveCount(0);
   await page.keyboard.press('Control+z');

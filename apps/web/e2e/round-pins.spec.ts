@@ -45,9 +45,12 @@ for (const theme of ['light', 'dark'] as const) test(`round pins for one joint a
   if (theme === 'dark') await page.setViewportSize({ width: 768, height: 900 });
   await two(page, theme, block(30, 20));
   const found = page.getByTestId('pegs-found'), joint = page.getByTestId('peg-joint'), size = page.getByTestId('joint-dowel-widthMm'), bit = page.getByTestId('joint-dowel-bit');
-  // Four kinds, in this order.
-  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['None', 'Peg', 'Round pin', 'Taper']);
+  // Five kinds, in this order, and the same for one joint.
+  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['None', 'Peg', 'Round pin', 'Taper', 'Magnet']);
   await joint.click();
+  // All in one row.
+  expect(new Set(await page.getByTestId('join-one').getByRole('radio').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)))).size).toBe(1);
+  await expect(page.getByTestId('join-one').getByRole('radio')).toHaveText(['None', 'Peg', 'Round pin', 'Taper', 'Magnet']);
   await page.getByTestId('join-one-dowel').focus();
   await page.keyboard.press('Enter');
   await ready(page);
@@ -72,6 +75,21 @@ for (const theme of ['light', 'dark'] as const) test(`round pins for one joint a
   await page.getByTestId('joint-dowel-count-3').click();
   await ready(page);
   await expect(found).toContainText('3 round pins of 3 mm');
+  // One that the part is to turn on: glued into one part, and there is no count of it.
+  await page.getByTestId('joint-dowel-pivot').check();
+  await ready(page);
+  await expect(joint).toContainText(/One round pin, 3 mm drill bit, glued into .+ only, so that it can turn/);
+  await expect(found).toContainText('glue it into that part only');
+  await expect(page.getByTestId('joint-dowel-count-1')).toHaveCount(0);
+  await shot(page, `turns-${theme}`);
+  await fits(page);
+  // Tighter than its hole, as the second pin of the test piece is.
+  await page.getByTestId('joint-dowel-gapMm').fill('-0.05');
+  await page.getByTestId('joint-dowel-gapMm').press('Enter');
+  await ready(page);
+  await expect(page.getByTestId('joint-dowel-gapMm')).toHaveValue('-0.05');
+  await page.getByTestId('joint-dowel-pivot').uncheck();
+  await ready(page);
   await page.getByTestId('joint-dowel-count-1').click();
   await ready(page);
   await page.getByTestId('joint-square').click();

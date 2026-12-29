@@ -184,7 +184,7 @@ async function join(a: Step): Promise<void> {
   const key = jointKey(partOf(a.part).key, partOf(a.to).key), joint = (): NonNullable<ModelState['joined']>['joints'][number] | undefined => get().joined?.joints.find((j) => jointKey(...j.between) === key);
   if (!joint()) stop(`Those two parts do not meet. The joints are ${s.joined!.joints.map((j) => j.between.join(' and ')).join('; ')}.`);
   if (connector === 'magnet') chooseMagnet(key, magnet, a.magnets);
-  else chooseJoints({ [key]: connector === 'auto' ? null : choiceFor(connector) });
+  else chooseJoints({ [key]: connector === 'auto' ? null : choiceFor(connector, undefined, connector === 'dowel' && a.turns ? { pivot: true } : undefined) });
   await quiet();
   const named = (k: string): string => partNamed(get(), get().now.parts.find((p) => p.key === k)!);
   // What came of it, not what was asked: a magnet or a peg may have no room.

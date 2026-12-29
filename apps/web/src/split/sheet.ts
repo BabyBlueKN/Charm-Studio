@@ -116,7 +116,7 @@ async function drawSheet(input: SheetInput, share: number): Promise<string> {
   }
 }
 
-const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && !!a.drill === !!b.drill && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
+const sameSize = (a: LoosePeg, b: LoosePeg): boolean => a.shape === b.shape && !!a.drill === !!b.drill && !!a.pivot === !!b.pivot && Math.abs((a.roomMm ?? 0) - (b.roomMm ?? 0)) < 0.005 && Math.abs(a.widthMm - b.widthMm) < 0.06 && Math.abs(a.lengthMm - b.lengthMm) < 0.06;
 /** What to buy, and for each joint with magnets the two faces, a little from the side where that hides nothing. Null without magnets. */
 async function magnetsShown(input: SheetInput, pictures: PartPictures, then: ReadonlyMap<string, PartThen>, name: (key: string) => string, px: (n: number) => number): Promise<SheetMagnets | null> {
   const made = input.magnets.filter((m) => m.pairs.length), side = Math.max(200, px(360));
@@ -137,9 +137,9 @@ async function magnetsShown(input: SheetInput, pictures: PartPictures, then: Rea
   const buy = magnetsToBuy(made).map((b) => {
     // One that has its mark on the side that is seen.
     const disc = input.discs.find((d) => d.mark && made.some((m) => m.magnet.diameterMm === b.magnet.diameterMm && m.magnet.thickMm === b.magnet.thickMm && m.between.join() === d.between.join()))!, id = disc.id.replace(/ mark$/, ''), m = made.find((q) => q.between.join() === disc.between.join())!;
-    return { ...b, src: jpeg(pictures.take({ show: [{ id }, { id: disc.id }], way: pocketWay(m.pairs.flatMap((p, i) => p.pockets.filter((_, k) => m.parts[i]![k] === disc.part))[0]!.way, 0.9), width: 224, height: 224, margin: [40, 40] }).canvas) };
+    return { ...b, roomMm: (m.pairs[0]!.pockets[0].diameterMm - b.magnet.diameterMm) / 2, src: jpeg(pictures.take({ show: [{ id }, { id: disc.id }], way: pocketWay(m.pairs.flatMap((p, i) => p.pockets.filter((_, k) => m.parts[i]![k] === disc.part))[0]!.way, 0.9), width: 224, height: 224, margin: [40, 40] }).canvas) };
   });
-  const met = input.meetings.map((q) => ({ between: [...q.between] as [string, string], pegs: q.pegs?.length ?? 0, ...(q.built && { built: q.built }), why: q.why ?? null }));
+  const met = input.meetings.map((q) => ({ between: [...q.between] as [string, string], pegs: q.pegs?.length ?? 0, ...(q.pegs && { loose: q.pegs }), ...(q.built && { built: q.built }), why: q.why ?? null }));
   return { buy, joints, glued: gluedThrough(met, made, input.cuts, then).map((g) => ({ between: g.between, text: gluedWords(g, name) })), dry: onlyTouch(met, made, input.cuts, then) };
 }
 /** To the eye out of a pocket, turned to one side and up by a little, so that its depth shows. */

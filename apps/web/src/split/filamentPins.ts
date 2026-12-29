@@ -23,11 +23,14 @@ const inBit = (widthMm: number): string => { const { inches } = splitterDefaults
 export const bitWords = (widthMm: number): string => `Clean the holes with a ${mm(widthMm)} mm drill bit (nearest inch bit: ${inBit(widthMm)}).`;
 /** "2 round pins of 3 mm, each in two halves. Clean with a 3 mm drill bit."; the thickest first. Null: none. */
 export function drillLine(pegs: readonly LoosePeg[]): string | null {
-  const by = new Map<number, number>();
+  const by = new Map<number, number>(), turning = pegs.filter((p) => p.drill && p.pivot).length;
   for (const p of pegs) if (p.drill) by.set(p.widthMm, (by.get(p.widthMm) ?? 0) + 1);
   const all = [...by].sort(([a], [b]) => b - a);
-  return all.length ? `${all.map(([w, n]) => `${n} round ${n === 1 ? 'pin' : 'pins'} of ${mm(w)} mm`).join(', ')}, each in two halves. ${all.length === 1 ? `Clean with a ${mm(all[0]![0])} mm drill bit` : `Clean each hole with the drill bit of its size: ${all.map(([w]) => `${mm(w)} mm`).join(', ')}`}.` : null;
+  return all.length ? `${all.map(([w, n]) => `${n} round ${n === 1 ? 'pin' : 'pins'} of ${mm(w)} mm`).join(', ')}, each in two halves. ${turning ? `${turning === 1 ? 'One of them lets its part turn: glue it into that part' : `${turning} of them let their part turn: glue each into that part`} only. ` : ''}${all.length === 1 ? `Clean with a ${mm(all[0]![0])} mm drill bit` : `Clean each hole with the drill bit of its size: ${all.map(([w]) => `${mm(w)} mm`).join(', ')}`}.` : null;
 }
+/** The bit that cleans a pocket for a magnet: as wide as the magnet with its room. */
+export const pocketMm = (acrossMm: number, roomMm: number): string => `${mm(Math.round(100 * (acrossMm + 2 * roomMm)) / 100)} mm`;
+export const pocketWords = (acrossMm: number, roomMm: number): string => `Clean each pocket with a ${pocketMm(acrossMm, roomMm)} drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.`;
 /** The pegs that are printed. */
 export const printedOf = <P extends { filament?: unknown }>(pegs: readonly P[]): P[] => pegs.filter((p) => !p.filament);
 

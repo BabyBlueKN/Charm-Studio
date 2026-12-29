@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { splitterDefaults } from '@charm-studio/defaults';
-import { joinFace, joinShow, joinStart, roundPinTest, checkMesh, connect, cutAtPlane, drillAt, halfPin, inchBit, loadEngine, nextDrill, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type TriMesh, type Vec3 } from '../src';
+import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { joinFace, joinShow, joinStart, roundPinTest, checkMesh, connect, connectParts, cutAtPlane, drillAt, hurtJoints, keepJoints, keptNow, halfPin, inchBit, loadEngine, nextDrill, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 /** Round pins in holes of drill sizes (owner, 2026-12-29). */
@@ -127,12 +127,105 @@ describe('the test piece', () => {
     const long = pins.map((s) => { const b = s.boundingBox(); return Math.round(b.max[0] - b.min[0]); });
     expect([...new Set(long)].sort((a, b) => a - b)).toEqual([12, 14, 16]);
     for (const s of pins) expect(s.boundingBox().min[2]).toBeCloseTo(0, 5);
-    // The next bit keeps its wall in the block too.
     expect(checkMesh(engine, piece).ready).toBe(true);
+  });
+  it.each(R.drillsMm.map((d) => [d]))('keeps a thick edge round a hole of %s mm also after the next bit', (d) => {
+    const block = solidOf(roundPinTest(engine, [d], [0.05, 0, -0.05], sizes)).decompose().find((s) => s.boundingBox().max[2] > 8)!, { min, max } = block.boundingBox(), next = nextDrill(d, R), apart = (max[0] - min[0]) / 3;
+    for (let i = 0; i < 3; i++) {
+      const at = (r: number): Manifold => engine.Manifold.cylinder(6, r, r, 128).translate([min[0] + (i + 0.5) * apart, min[1] + 1.6 + next / 2, 3]);
+      expect(block.intersect(at(d / 2 - 0.01)).volume()).toBeLessThan(1e-6);
+      // Nothing is missing within 1.5 mm of the wider hole.
+      expect(block.intersect(at(next / 2 + 1.5)).volume()).toBeCloseTo(at(next / 2 + 1.5).volume() - at(d / 2).volume(), 0);
+    }
+  });
+  it('can have a row for a pin that turns and one of pockets for magnets', () => {
+    const magnet = { diameterMm: 5, thickMm: 2 }, piece = roundPinTest(engine, [3], [0.05, 0, -0.05], sizes, { pivot: { widthMm: 2, roomsMm: [0, -0.05] }, magnet: { magnet, roomsMm: [0.05, 0.1, 0.15], sizes: magnetDefaults } });
+    const all = solidOf(piece).decompose(), block = all.find((s) => s.boundingBox().max[2] > 8)!, top = block.boundingBox().max[2];
+    expect(checkMesh(engine, piece).ready).toBe(true);
+    expect(all).toHaveLength(1 + 2 * 5);
+    const holes = (z: number): number[] => block.slice(z).toPolygons().slice(1).map((p) => { const x = p.map((q) => q[0]!); return Math.round(100 * (Math.max(...x) - Math.min(...x))) / 100; }).filter((w) => w > 1.3).sort((a, b) => a - b);
+    expect(holes(top - 1)).toEqual([2, 2, 3, 3, 3, 5.1, 5.2, 5.3]);
+    // Under the pockets only the narrow hole to push a magnet out.
+    expect(holes(top - 2.5)).toEqual([2, 2, 2, 2, 2, 3, 3, 3]);
+  });
+});
+
+it('can be made wider than its hole, and the hole stays as wide as the bit', () => {
+  const { parts, joint } = jointOf(block(40, 30), dowel({ widthMm: 3, count: 1, gapMm: -0.05 })), [p] = joint.pegs;
+  expect(p).toMatchObject({ widthMm: 3, roomMm: -0.05 });
+  const at = (r: number): Manifold => engine.Manifold.cylinder(4, r, r, 128, true).translate([p!.at[0], p!.at[1], 0]);
+  expect(at(1.49).intersect(solidOf(parts[0]!)).volume()).toBeLessThan(1e-3);
+  expect(at(1.6).intersect(solidOf(parts[0]!)).volume()).toBeGreaterThan(1);
+  const wide = solidOf(pegsToPrint(engine, joint.pegs, sizes)).decompose().map((s) => { const b = s.boundingBox(); return b.max[1] - b.min[1]; });
+  expect(Math.max(...wide)).toBeGreaterThan(3.04);
+});
+
+describe('one pin that a part turns on', () => {
+  it('fits in arms that are too thin for one that is drilled wider, with two printed lines of wall', () => {
+    for (const [arm, wide] of [[3.7, 2], [3.2, 1.5]] as const) {
+      expect(jointOf(block(arm, arm), dowel()).joint.pegs.every((p) => p.widthMm < wide)).toBe(true);
+      const { joint } = jointOf(block(arm, arm), dowel({ pivot: true })), [p] = joint.pegs;
+      expect(joint).toMatchObject({ turns: true, pegs: [{ widthMm: wide, pivot: true, roomMm: R.pivot.roomMm, drill: { nextMm: wide } }] });
+      expect(joint.pegs).toHaveLength(1);
+      expect(arm / 2 - Math.abs(p!.at[0]) - p!.widthMm / 2).toBeGreaterThan(R.pivot.wallMm - 0.02);
+    }
+    expect(jointOf(block(3, 3), dowel({ pivot: true })).joint).toMatchObject({ pegs: [], why: 'no-room' });
+  });
+  it('is one also where there is room for more, and stays one that turns when its part is locked', () => {
+    const [low, high] = block(40, 30), first = jointOf([low!, high!], dowel({ pivot: true, count: 3 })), kept = JSON.parse(JSON.stringify(keepJoints(first.joints, [], 0, sizes.gapMm))) as ReturnType<typeof keepJoints>;
+    expect(first.joint.pegs).toMatchObject([{ widthMm: 4, pivot: true }]);
+    expect(keptNow(engine, [low!, high!], sizes, [{ ...kept, part: 0 }]).joints[0]).toMatchObject({ turns: true, pegs: [{ pivot: true }] });
+  });
+});
+
+describe('a locked part with round pins', () => {
+  /** The upper part, less all that lies further than `x` to the right. */
+  const less = (part: Local, x: number): Local => cutAtPlane(engine, part, { normal: [1, 0, 0], point: [x, 0, 0] }).parts.map((p) => p.mesh as Local).sort((a, b) => Math.min(...a.positions.filter((_, i) => i % 3 === 0)) - Math.min(...b.positions.filter((_, i) => i % 3 === 0)))[0]!;
+  it.each([[false, 1.2], [true, 0.84]])('refuses a cut that leaves less wall than its pin needs (it turns: %s)', (pivot, wall) => {
+    const [low, high] = block(40, 30), { joints } = pegParts(engine, [low!, high!], sizes, [], dowel(pivot ? { pivot } : {})), kept = keepJoints(joints, [], 0, sizes.gapMm), pegs = joints[0]!.pegs, p = pegs.reduce((m, q) => (q.at[0] > m.at[0] ? q : m)), edge = p.at[0] + p.drill!.nextMm / 2;
+    const hurt = (left: number): number => hurtJoints(engine, [high!], [less(high!, edge + left)], sizes, [kept]).length;
+    expect(hurt(wall + 0.1)).toBe(0);
+    expect(hurt(wall - 0.1)).toBe(1);
+    // For one that may be drilled wider the wall is never less than that, not even by a little.
+    if (!pivot) expect(hurt(wall - 0.02)).toBe(1);
+  });
+  it('keeps its wall also from a pocket for a magnet that is made beside it later, after the next bit too', () => {
+    // The upper part is locked; the lower one is cut in two under it, and the new joint, upright, gets magnets.
+    const all = engine.Manifold.cube([40, 16, 60], true), [low, high] = cutAtPlane(engine, meshOf(all), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local).sort((a, b) => a.positions[2]! - b.positions[2]!) as [Local, Local];
+    const magnet = { diameterMm: 5, thickMm: 2 }, ask = (a: number, b: number) => (a === 0 && b === 1 ? { magnet } : undefined);
+    let made = 0;
+    for (const x of [3.4, 4, 5, 6]) {
+      const { joints } = pegParts(engine, [low, high], sizes, [], dowel({ count: 1, at: [x, 0] })), kept = keepJoints(joints, [], 1, sizes.gapMm), pin = joints[0]!.pegs[0]!;
+      const halves = cutAtPlane(engine, low, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => { const m = p.mesh as Local; return { ...m, source: m.source.map((s) => (s < 0 ? -1 : low.source[s]!)) }; }), parts = [...halves, high];
+      if (hurtJoints(engine, [low], halves, sizes, [kept]).length) continue;
+      const now = keptNow(engine, parts, sizes, [{ ...kept, part: 2 }]), r = connectParts(engine, parts, sizes, magnetDefaults, ask, [], { kept: now.joints, closed: now.closed }, now.magnets);
+      const wide = engine.Manifold.cylinder(40, pin.drill!.nextMm / 2, pin.drill!.nextMm / 2, 96).translate([pin.at[0], pin.at[1], -20]).intersect(engine.Manifold.cube([99, 99, pin.lengthMm + 2 * R.endMm], true));
+      for (const q of r.magnets.flatMap((m) => m.pairs.flatMap((p) => p.pockets))) {
+        made++;
+        const at = q.at, room = engine.Manifold.cylinder(q.depthMm, q.diameterMm / 2, q.diameterMm / 2, 96).rotate([0, q.way[0] > 0 ? 90 : -90, 0]).translate([at[0], at[1], at[2]]);
+        expect(wide.minGap(room, 5)).toBeGreaterThan(1.19);
+      }
+      for (const p of r.parts) expect(checkMesh(engine, p).ready).toBe(true);
+    }
+    expect(made).toBeGreaterThan(0);
   });
 });
 
 describe('the pins to print', () => {
+  it('are not put together with others of their width that have other room, nor with one that turns', () => {
+    const pin = (more: object): Peg => ({ ...jointOf(block(40, 30), dowel({ widthMm: 3, count: 1, ...more })).joint.pegs[0]! }), all = [pin({}), pin({ gapMm: 0.1 }), pin({}), pin({ pivot: true, depthMm: 6 }), pin({ gapMm: 0, depthMm: 6 })], kinds = pegKinds(all);
+    expect(kinds.map(({ peg, needed, print }) => [Math.round(100 * peg.roomMm!), !!peg.pivot, needed, print]).sort()).toEqual([[0, false, 1, 2], [0, true, 1, 2], [10, false, 1, 2], [5, false, 2, 3]]);
+    const wide = solidOf(pegsToPrint(engine, withSpares([all[0]!, all[1]!]), sizes)).decompose().map((s) => { const b = s.boundingBox(); return Math.round(100 * (b.max[1] - b.min[1])) / 100; });
+    // Their cut edges are a little narrower than the pin.
+    expect([...new Set(wide)].sort()).toEqual([2.76, 2.86]);
+  });
+  it('can stand beside a single magnet, and keep the parts from turning', () => {
+    const magnet = { diameterMm: 5, thickMm: 2 }, r = connectParts(engine, block(24, 16), sizes, magnetDefaults, () => ({ magnet, hold: 'pin' }));
+    expect(r.magnets).toMatchObject([{ hold: 'pin', pairs: [{}] }]);
+    expect(r.joints[0]).toMatchObject({ pegs: [{ drill: {} }] });
+    expect(r.joints[0]!.turns).toBeUndefined();
+    for (const p of r.parts) expect(checkMesh(engine, p).ready).toBe(true);
+  });
   it('are halves that lie flat and need nothing under them, one pin more than needed', () => {
     const { joint } = jointOf(block(40, 30), dowel({ widthMm: 3 })), all = withSpares(joint.pegs), m = pegsToPrint(engine, all, sizes);
     expect(pegKinds(joint.pegs)).toMatchObject([{ needed: 2, print: 3 }]);

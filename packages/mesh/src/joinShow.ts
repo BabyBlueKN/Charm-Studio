@@ -24,7 +24,7 @@ const widened = (tilt: Tilt | undefined) => ([x, y]: readonly [number, number]):
 /** All the numbers of a connector. `lineDeg`: which way two pins stand from each other, from right toward up. */
 export type JoinAsk = Placed & (
   | { kind: 'none' }
-  | { kind: 'peg'; widthMm: number; lengthMm: number; gapMm: number; turnDeg: number; /** Not square, as in splits from before. */ round?: boolean; /** Half round. */ half?: boolean; /** A loose one, as long into both parts. */ loose?: boolean; /** A round pin in a hole of a drill size, which `widthMm` is: `gapMm` is off the pin, not on to the hole. */ drill?: boolean; /** Where more of them are, in splits that have several in a joint: then none is moved. */ also?: [number, number][] }
+  | { kind: 'peg'; widthMm: number; lengthMm: number; gapMm: number; turnDeg: number; /** Not square, as in splits from before. */ round?: boolean; /** Half round. */ half?: boolean; /** A loose one, as long into both parts. */ loose?: boolean; /** A round pin in a hole of a drill size, which `widthMm` is: `gapMm` is off the pin, not on to the hole. */ drill?: boolean; /** One that the part turns on. */ pivot?: boolean; /** Where more of them are, in splits that have several in a joint: then none is moved. */ also?: [number, number][] }
   | { kind: 'pin'; widthMm: number; lengthMm: number; gapMm: number; count: 1 | 2; betweenMm: number; lineDeg: number }
   | { kind: 'taper'; shape: TaperShape }
 );
@@ -114,7 +114,7 @@ function foot(ask: JoinAsk, all: CrossSection, see: Seen, sizes: PegSizes, engin
 }
 const gapOf = (ask: JoinAsk): number => (ask.kind === 'none' ? 0 : ask.kind === 'taper' ? ask.shape.gapMm : ask.gapMm);
 /** What stays free round it: the gap, the wider mouth of its hole, and a wall. */
-const roomOf = (ask: JoinAsk, s: PegSizes): number => ask.kind === 'peg' && ask.drill && s.loose?.round ? s.loose.wallMm + (nextDrill(ask.widthMm, s.loose.round) - ask.widthMm) / 2 : gapOf(ask) + (ask.kind === 'taper' ? (s.taper?.wallMm ?? s.wallMm) - 0.05 : s.mouthMm + (ask.kind === 'pin' ? (s.pin?.wallMm ?? s.wallMm) : s.wallMm));
+const roomOf = (ask: JoinAsk, s: PegSizes): number => ask.kind === 'peg' && ask.drill && s.loose?.round ? ask.pivot ? s.loose.round.pivot.wallMm : s.loose.wallMm + (nextDrill(ask.widthMm, s.loose.round) - ask.widthMm) / 2 : gapOf(ask) + (ask.kind === 'taper' ? (s.taper?.wallMm ?? s.wallMm) - 0.05 : s.mouthMm + (ask.kind === 'pin' ? (s.pin?.wallMm ?? s.wallMm) : s.wallMm));
 
 /** Whether it lies in the outline with this much room round it. Round pins are simply drawn wider by it. */
 function free(ask: JoinAsk, room: number, all: CrossSection, see: Seen, sizes: PegSizes, engine: Engine, keep: Keep): boolean {
@@ -268,7 +268,7 @@ function straightMade({ parts: [a, b], centre, pegs, posts, pins, taper, gapMm }
   const also = (list: readonly { at: Vec3; way: Vec3 }[]) => (list.length > 1 ? { also: list.slice(1).map((p) => placeFrom(centre, p.at, p.way)) } : {});
   const gap = gapMm ?? given.gapMm, post = posts?.[0], peg = pegs[0], pin = pins?.[0], second = pins?.[1];
   if (post) return { on: post.on, into: post.into, way: post.way, apartMm: post.apartMm, ask: { kind: 'peg', widthMm: post.widthMm, lengthMm: post.lengthMm, gapMm: gap, turnDeg: turnOf(post.side, post.way), at: placeFrom(centre, post.at, post.way), ...also(posts!) } };
-  if (peg) return { on: a, into: b, way: peg.way, apartMm: peg.apartMm ?? 0, ask: { kind: 'peg', loose: true, ...(peg.shape === 'half' ? { half: true } : peg.shape && peg.shape !== 'square' && { round: true }), ...(peg.drill && { drill: true }), widthMm: peg.widthMm, lengthMm: (peg.lengthMm - (peg.apartMm ?? 0)) / 2, gapMm: peg.roomMm ?? gap, turnDeg: turnOf(peg.side, peg.way), at: placeFrom(centre, peg.at, peg.way), ...also(pegs) } };
+  if (peg) return { on: a, into: b, way: peg.way, apartMm: peg.apartMm ?? 0, ask: { kind: 'peg', loose: true, ...(peg.shape === 'half' ? { half: true } : peg.shape && peg.shape !== 'square' && { round: true }), ...(peg.drill && { drill: true }), ...(peg.pivot && { pivot: true }), widthMm: peg.widthMm, lengthMm: (peg.lengthMm - (peg.apartMm ?? 0)) / 2, gapMm: peg.roomMm ?? gap, turnDeg: turnOf(peg.side, peg.way), at: placeFrom(centre, peg.at, peg.way), ...also(pegs) } };
   if (pin) {
     const p = placeFrom(centre, pin.at, pin.way), q = second ? placeFrom(centre, second.at, pin.way) : p, d: [number, number] = [q[0] - p[0], q[1] - p[1]];
     return { on: pin.on, into: pin.into, way: pin.way, apartMm: pin.apartMm, ask: { kind: 'pin', widthMm: pin.widthMm, lengthMm: pin.lengthMm, gapMm: gap, count: second ? 2 : 1, betweenMm: Math.hypot(...d), lineDeg: (Math.atan2(d[1], d[0]) * 180) / Math.PI, at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] } };

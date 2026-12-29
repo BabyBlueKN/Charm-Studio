@@ -27,6 +27,8 @@ export interface RoundPinSizes {
   /** So far in front of a hole nothing of its own part may be in the way of the bit, which has this much room round it, mm. */
   reachMm: number;
   asideMm: number;
+  /** One pin that a part turns on (`Peg.pivot`): the wall round its hole, which is not made wider later, its room, and the sizes the app takes by itself. */
+  pivot: { wallMm: number; roomMm: number; ownMm: readonly number[] };
 }
 
 /** The bit after this one: the wall round a hole is measured from there, so that it can be made wider once. */

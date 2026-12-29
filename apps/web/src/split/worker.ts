@@ -2289,10 +2289,11 @@ const api = {
     return Comlink.transfer(blocks, blocks.flatMap((b) => [b.part, ...(b.support ? [b.support] : [])]).flatMap((m) => [m.positions.buffer as ArrayBuffer, m.indices.buffer as ArrayBuffer]));
   },
   /** A block with a hole for each gap round the one a joint has, and two pegs as thick as its own to try in them. */
-  /** For round pins of one width: `gapMm` and two steps tighter. */
-  async roundPinTest({ widthMm, gapMm }: { widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {
-    const bytes = writeBinaryStl([roundPinTest(await ready(), [widthMm], splitterDefaults.pegs.loose.round.testStepsMm.map((s) => gapMm + s), splitterDefaults.pegs)]);
-    return Comlink.transfer({ name: `Round pin test ${widthMm} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
+  /** For round pins of one width: `gapMm` and two steps tighter; for one that a part turns on, one step. */
+  async roundPinTest({ widthMm, gapMm, pivot }: { widthMm: number; gapMm: number; pivot?: boolean }): Promise<{ name: string; bytes: Uint8Array }> {
+    const { round } = splitterDefaults.pegs.loose, rooms = (pivot ? round.pivot : round).testStepsMm.map((s) => gapMm + s);
+    const bytes = writeBinaryStl([roundPinTest(await ready(), pivot ? [] : [widthMm], rooms, splitterDefaults.pegs, pivot ? { pivot: { widthMm, roomsMm: rooms } } : {})]);
+    return Comlink.transfer({ name: `${pivot ? 'Turning pin' : 'Round pin'} test ${widthMm} mm.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
   async testPiece(like: { kind: 'peg' | 'pin'; widthMm: number; gapMm: number }): Promise<{ name: string; bytes: Uint8Array }> {
     const bytes = writeBinaryStl([pegTestPiece(await ready(), testGapsFor(like.gapMm), splitterDefaults.pegs, like)]);

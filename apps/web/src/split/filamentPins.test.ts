@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LoosePeg } from './assembly';
-import { bitWords, cutLine, cutList, drillLine, noFilamentWords, printedOf } from './filamentPins';
+import { bitWords, cutLine, cutList, drillLine, noFilamentWords, pocketWords, printedOf } from './filamentPins';
 
 const pin = (lengthMm: number): LoosePeg => ({ shape: 'round', widthMm: 1.75, lengthMm, filament: true }), peg: LoosePeg = { shape: 'square', widthMm: 5, lengthMm: 10, sized: true };
 describe('pieces of filament', () => {
@@ -34,5 +34,12 @@ describe('round pins in holes of drill sizes', () => {
     expect(bitWords(3)).toBe('Clean the holes with a 3 mm drill bit (nearest inch bit: 1/8 inch, 0.18 mm wider).');
     expect(bitWords(5)).toContain('3/16 inch, 0.24 mm narrower');
     expect(printedOf([round(3)])).toHaveLength(1);
+  });
+  it('say of one that a part turns on that it is glued into that part only', () => {
+    expect(drillLine([round(3), { ...round(2), pivot: true, into: 'b' }])).toBe('1 round pin of 3 mm, 1 round pin of 2 mm, each in two halves. One of them lets its part turn: glue it into that part only. Clean each hole with the drill bit of its size: 3 mm, 2 mm.');
+  });
+  it('have words for the bit of a pocket for a magnet too', () => {
+    expect(pocketWords(5, 0.1)).toBe('Clean each pocket with a 5.2 mm drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.');
+    expect(pocketWords(9.5, 0.25)).toContain('with a 10 mm drill');
   });
 });

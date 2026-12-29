@@ -160,8 +160,7 @@ for (const theme of ['light', 'dark'] as const) {
       await model().toBe(0.25);
     }
     await side(page, 'join', 'model-pegs');
-    await page.getByTestId('joint-more').click();
-    await page.getByTestId('joint-magnet').click();
+    await page.getByTestId('join-one-magnet').click();
     await ready(page);
     await expect.poll(async () => (await seeing(page))?.focus?.shapes.filter((s) => s.startsWith('plug')).length ?? 0).toBeGreaterThanOrEqual(2);
     await shot(page, `magnets-${theme}`);

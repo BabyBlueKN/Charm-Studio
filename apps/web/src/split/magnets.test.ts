@@ -7,7 +7,7 @@ import { jointKey, type CutStep } from './recipe';
 const small: Magnet = { diameterMm: 5, thickMm: 2 }, large: Magnet = { diameterMm: 8, thickMm: 3 };
 const pocket = (part: number) => ({ part, at: [0, 0, 0] as [number, number, number], way: [0, 0, 1] as [number, number, number], diameterMm: 5.2, depthMm: 2.3, magnetAt: [0, 0, 1] as [number, number, number], mark: part ? 'hidden' as const : 'seen' as const });
 const magnets = (a: string, b: string, hold: JointMagnets['hold'], more: Partial<JointMagnets> = {}): JointMagnets => {
-  const n = { two: 2, peg: 1, one: 1, none: 0 }[hold ?? 'none'], magnet = more.magnet ?? small;
+  const n = { two: 2, peg: 1, pin: 1, one: 1, none: 0 }[hold ?? 'none'], magnet = more.magnet ?? small;
   return { between: [a, b], parts: Array.from({ length: n }, () => [a, b]), at: [0, 0, 0], pull: 2, seat: false, magnet, pairs: Array.from({ length: n }, () => ({ magnet, pockets: [pocket(0), pocket(1)], gapMm: 0.4 })), hold, why: hold ? null : 'small-face', text: hold ? '' : 'The face is too small.', ...more };
 };
 const joint = (a: string, b: string, pegs = 1, why: PegsHere['why'] = null): PegsHere => ({ between: [a, b], pegs, why });

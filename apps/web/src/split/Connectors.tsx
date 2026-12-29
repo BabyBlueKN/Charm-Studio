@@ -1,4 +1,4 @@
-/** The connector between two parts (CX-57): None and three small pictures, the same wherever one is chosen, and the sliders of the one chosen. */
+/** The connector between two parts (CX-57): None and small pictures of the others, the same wherever one is chosen, and the sliders of the one chosen. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -22,31 +22,33 @@ const ABOUT: Record<JoinKind, string> = {
   filament: `Cut pieces of ${F.widthMm} mm filament in round holes of both parts. Nothing to print.`,
   none: 'Two flat faces, held by glue alone.',
 };
+const MAGNET_ABOUT = 'Round magnets in flat pockets of both parts. The parts come apart again.';
 /** Two parts, one above the other a little apart, cut through, with what goes between them. */
 const PICTURES: Record<Shown, { above: string; below: string; peg?: string }> = {
   peg: { above: 'M4 2h40v10H4z', below: 'M4 25h14v8h12v-8h14v13H4z', peg: 'M19 12h10v10H19z' },
   dowel: { above: 'M4 2h40v13h-9V7h-7v8h-8V7h-7v8H4z', below: 'M4 25h9v8h7v-8h8v8h7v-8h9v13H4z', peg: 'M15 9h3v22h-3zM30 9h3v22h-3z' },
   taper: { above: 'M4 2h40v10h-5l-3 9H12l-3-9H4z', below: 'M4 25h4l3 8h26l3-8h4v13H4z' },
   none: { above: 'M4 4h40v13H4z', below: 'M4 23h40v13H4z' },
+  magnet: { above: 'M4 2h40v14h-5v-5H28v5h-8v-5H9v5H4z', below: 'M4 24h5v5h11v-5h8v5h11v-5h5v14H4z', peg: 'M10 12h9v4h-9zM29 12h9v4h-9zM10 24h9v4h-9zM29 24h9v4h-9z' },
 };
-/** The four to choose from. A round pin is one of three (`PINS`), chosen under the pictures. */
-const KINDS = ['none', 'peg', 'dowel', 'taper'] as const;
+/** Those to choose from. A round pin is one of three (`PINS`), chosen under the pictures. Magnets are for joints of parts that are cut already. */
+const KINDS = ['none', 'peg', 'dowel', 'taper', 'magnet'] as const;
 type Shown = (typeof KINDS)[number];
 const PINS = [['dowel', 'Two halves'], ['filament', 'Filament'], ['pin', 'Built in']] as const;
-const tileOf = (k: JoinKind | null): Shown | null => (k === 'filament' || k === 'pin' ? 'dowel' : k);
+const tileOf = (k: JoinKind | 'magnet' | null): Shown | null => (k === 'filament' || k === 'pin' ? 'dowel' : k);
 
-/** `value`: null when there is not one for all of them. `off`: those that do not fit, each with the reason, which is shown under them. */
-export function ConnectorPictures({ value, disabled, label, testId, off, onChoose }: { value: JoinKind | null; disabled: boolean; label: string; testId: string; off?: Partial<Record<JoinKind, string>> | undefined; onChoose: (kind: JoinKind) => void }) {
+/** `value`: null when there is not one for all of them. `onMagnet`: what choosing magnets does; without it they are not offered. `off`: those that do not fit, each with the reason, which is shown under them. */
+export function ConnectorPictures({ value, disabled, label, testId, off, onChoose, onMagnet }: { value: JoinKind | 'magnet' | null; disabled: boolean; label: string; testId: string; off?: Partial<Record<JoinKind, string>> | undefined; onChoose: (kind: JoinKind) => void; onMagnet?: () => void }) {
   const tile = tileOf(value);
   return (
     <>
       <div className="connector-pictures" role="radiogroup" aria-label={label} data-testid={testId}>
-        {KINDS.map((k) => {
-          const p = PICTURES[k];
+        {KINDS.filter((k) => k !== 'magnet' || onMagnet).map((k) => {
+          const p = PICTURES[k], name = k === 'magnet' ? 'Magnet' : JOIN_NAMES[k], why = k === 'magnet' ? undefined : off?.[k];
           return (
-            <button key={k} type="button" role="radio" aria-checked={tile === k} className={tile === k ? 'on' : ''} aria-label={JOIN_NAMES[k]} aria-description={off?.[k] ?? ABOUT[k]} disabled={disabled || !!off?.[k]} data-testid={`${testId}-${k}`} onClick={() => { if (tile !== k) onChoose(k); }}>
+            <button key={k} type="button" role="radio" aria-checked={tile === k} className={tile === k ? 'on' : ''} aria-label={name} aria-description={why ?? (k === 'magnet' ? MAGNET_ABOUT : ABOUT[k])} disabled={disabled || !!why} data-testid={`${testId}-${k}`} onClick={() => { if (tile === k) return; if (k === 'magnet') onMagnet?.(); else onChoose(k); }}>
               <svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><path className="above" d={p.above} /><path className="below" d={p.below} />{p.peg && <path className="peg" d={p.peg} />}</svg>
-              <span>{JOIN_NAMES[k]}</span>
+              <span>{name}</span>
             </button>
           );
         })}
@@ -86,7 +88,7 @@ function rowsOf(ask: JoinAsk, hand: Tune): Row[] {
   if (ask.kind === 'peg' && ask.drill) return [
     { ...own('widthMm', { label: 'Drill size', about: 'How wide the holes are, as the drill bit.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: [R.drillsMm[0]!, R.drillsMm.at(-1)!] }), put: (v) => ({ widthMm: v > ask.widthMm ? R.drillsMm.find((d) => d >= v - 1e-6) ?? R.drillsMm.at(-1)! : R.drillsMm.filter((d) => d <= v + 1e-6).at(-1) ?? R.drillsMm[0]! }) },
     own('depthMm', { label: 'Depth', about: 'How far a pin goes into each part.', value: ask.lengthMm, unit: 'mm', step: 0.5, ends: D.hand.depthMm }),
-    own('gapMm', { label: 'Room', about: 'How much thinner the pin is than its hole, on each side. Less is tighter.', value: ask.gapMm, unit: 'mm', step: 0.05, ends: D.gapRangeMm }),
+    own('gapMm', { label: 'Room', about: 'How much thinner the pin is than its hole, on each side. Less is tighter; less than 0 is a pin a little wider than its hole.', value: ask.gapMm, unit: 'mm', step: 0.05, ends: D.loose.round.roomRangeMm }),
   ];
   if (ask.kind === 'peg') return [
     own('widthMm', { label: 'Width', about: 'How thick the peg is.', value: ask.widthMm, unit: 'mm', step: 0.5, ends: D.hand.widthMm }),
@@ -160,7 +162,13 @@ export function JoinSliders({ of, kind, made, hand, smaller, disabled, testId, f
   );
   return (
     <div className="taper-sliders" data-testid={testId}>
-      {(ask.kind === 'pin' || drill) && (
+      {drill && typeof of === 'string' && (
+        <div className="simple-line">
+          <label className="check"><input type="checkbox" checked={!!hand.pivot} disabled={disabled} data-testid={`${testId}-pivot`} onChange={(e) => keep({ pivot: e.target.checked || undefined, count: undefined, betweenMm: undefined, gapMm: undefined })} /> The part can turn on one pin</label>
+          <HelpMark what="a part that turns">For an arm, for example. The pin is glued into the smaller part only. It turns on the spot and does not tip, and it keeps its place only when the pin sits tight: make the room less than 0 for tighter, or try the test piece first. Its hole must not be made wider later, so it fits in thin parts. Not print-tested yet.</HelpMark>
+        </div>
+      )}
+      {(ask.kind === 'pin' || (drill && !hand.pivot)) && (
         <div className="taper-row">
           <div className="pin-count" role="radiogroup" aria-label="How many pins" data-testid={`${testId}-count`}>
             {([1, 2, 3] as const).filter((n) => drill || n < 3).map((n) => <button key={n} type="button" role="radio" aria-checked={count === n} className={`btn${count === n ? ' on' : ''}`} disabled={disabled} data-testid={`${testId}-count-${n}`} onClick={() => { if (count !== n) keep({ count: n, ...(n === 1 && { betweenMm: undefined }), ...(drill && n > 1 && { at: undefined }) }); }}>{drill ? n : n === 1 ? 'One' : 'Two'}</button>)}
