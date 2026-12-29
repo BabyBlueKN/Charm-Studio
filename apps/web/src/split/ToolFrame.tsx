@@ -17,10 +17,11 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
 import { toolCut } from './joinView';
 import { PlanSize } from './PlanSize';
-import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
+import { BehindSwitch, InTheWay, SeamDoubts } from './DotsPanel';
+import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, viewOfModel, WAYS } from './model';
 import { useEvery } from './PlanColours';
 import { UnlockOffer } from './LockUi';
 import { plateOf, useSplitPrinter } from './plates';
@@ -33,6 +34,9 @@ import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { canPaint, closePaint, openPaint } from './byHand';
 import { useInks } from './inkChoice';
 import { ToolPicture, type PictureOf } from './ToolPictures';
+import { ClipsHelp } from '../clips/ClipsHelp';
+import { ToolClip } from '../clips/ToolClip';
+import { modelPlace } from '../clips/ClipPop';
 import './tools.css';
 
 const NAMES: Record<ToolKind, string> = { click: 'Click a part', draw: 'Draw around it', straight: 'Straight cut' };
@@ -55,6 +59,7 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
     const soon = setTimeout(() => { looked.current = model; lookAhead(); }, 1500);
     return () => clearTimeout(soon);
   }, [ready, model]);
+  useEffect(() => { modelPlace.of = () => viewOfModel.view?.modelOnScreen() ?? null; return () => { modelPlace.of = null; }; }, []);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of === 'click' && inPlan) return openInPlan(keys); if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
   return (
     <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid={under && away ? undefined : 'split-rail'} hidden={away && !under}>
@@ -75,6 +80,8 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
         <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
         <div className="tool-about" role="tooltip" id={`${id}-paint`}><p>See the model in real filaments, and choose which.</p></div>
       </div>}
+      {/* In the panel it stands in the heading, where it takes no row (`TilePanel.tsx`). */}
+      {!under && <ClipsHelp />}
     </div>
   );
 }
@@ -124,7 +131,7 @@ function Card({ of, children, help }: { of: PictureOf; children: string; help: R
         <button type="button" className="tool-card-fold" aria-expanded={open} data-testid="tool-card-fold" onClick={fold}><ChevronDown aria-hidden /> What to do</button>
         <HelpMark name="How does this work?" testId="tool-help">{help}</HelpMark>
       </div>
-      {open && <><ToolPicture of={of} moves /><p data-testid="tool-says">{children}</p></>}
+      {open && <><ToolClip of={of} instead={<ToolPicture of={of} moves />} /><p data-testid="tool-says">{children}</p></>}
     </section>
   );
 }
@@ -192,6 +199,9 @@ function ChooseDraw() {
       <Card of="draw" help={helpLines('The line follows the skin from dot to dot, also round the back: turn the model and go on there.', 'Drag a dot to move it. Click the line to add one. Right-click a dot to take it away.', 'With Snap to edges on, the line jumps to the groove or colour edge beside it, so a few rough dots are enough. When it closes, it is smoothed and small slips are taken out. Undo gives your own line back.')}>{n < 3 ? 'Click to put dots around the part.' : 'Click the first dot to close the line.'}</Card>
       <p className="tool-line" role="status" data-testid="tool-dots">{n === 1 ? '1 dot' : `${n} dots`}{n > 0 && n < 3 && ': at least three are needed.'}</p>
       <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="tool-snap" onChange={(e) => snapToEdges(e.target.checked)} /> Snap to edges</label>
+      <SeamDoubts />
+      <InTheWay />
+      <BehindSwitch />
     </>
   );
 }
@@ -256,6 +266,8 @@ function CheckCut() {
   return (
     <>
       <Card of="check" help={area ? helpLines('All of the skin that is colored stays on what comes off. Nothing is cut yet.', 'If arms or legs lie in front of it, it cannot be put back on around them. Take those off first, then this part.', 'Go back to add a place or leave one out.') : helpLines('The model is see-through, so that you see the cut and what holds the parts together inside it. Nothing is cut yet.', kind !== 'straight' && 'Right-click a dot, or choose it and press Delete, to take it away.', 'Drag the connector to move it over the cut. Drag its end to tilt it.', 'Magnets can be put in after the cut, under Pegs and pins.')}>{area ? 'Check what is colored. All of it comes off.' : kind === 'straight' ? 'Choose what holds the two parts together.' : 'Drag a dot to move the line. Click the line to add one.'}</Card>
+      {kind !== 'straight' && <SeamDoubts />}
+      {kind === 'draw' && <InTheWay />}
       {chosen !== null && kind !== 'straight' && <button type="button" className="btn tool-dot" disabled={busy} data-testid="tool-dot-away" onClick={deleteChosenDot}><Trash2 aria-hidden /> Take dot {chosen + 1} away</button>}
       {area && (
         <>
@@ -336,6 +348,7 @@ export function ToolPanel() {
             <p>{text}</p>
             <UnlockOffer text={text} />
             {(s.problem?.fix === 'flat' || s.problem?.fix === 'both') && <button type="button" className="btn" data-testid="tool-fix-flat" onClick={() => void flatten()}>Cut flat here instead</button>}
+            {s.problem?.fix === 'front' && <button type="button" className="btn" data-testid="tool-fix-front" onClick={takeFront}><Scissors aria-hidden /> Take the front part off first</button>}
             {(s.problem?.fix === 'draw' || s.problem?.fix === 'both') && kind === 'click' && <button type="button" className="btn" data-testid="tool-fix-draw" onClick={() => changeTool('draw')}><Spline aria-hidden /> Draw around it</button>}
           </div>
         )}

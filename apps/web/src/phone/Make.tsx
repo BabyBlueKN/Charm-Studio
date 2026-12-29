@@ -22,6 +22,7 @@ import { pictureDepth } from '../ui/simpleParts';
 import { boundsOfRegions, COOKIE_SIZES } from '../ui/StartParts';
 import { TextFields } from '../ui/TextFields';
 import { ShapePicker } from '../ui/TextParts';
+import { PhoneDough } from '../ui/Dough';
 import { FileButton, fromPicture, PICTURES } from './Choose';
 import { near } from './cookie';
 import { Fold } from './Fold';
@@ -60,6 +61,7 @@ export function SizeTab({ work }: { work: Work }) {
       </button>)}
     </div>
     <NumberField label="Exact size" description="The longest side of the cookie stamp" value={mm} min={min} max={max} slider={[min, max]} disabled={mm === null} testId="phone-size" onCommit={set} />
+    {work.n && !work.fresh && mm !== null && <PhoneDough key={work.n.id} stamp={work.n} mm={mm} busy={work.busy} resize={set} range={[min, max]} />}
   </>;
 }
 

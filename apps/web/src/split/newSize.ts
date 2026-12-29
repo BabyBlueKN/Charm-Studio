@@ -8,11 +8,13 @@ import type { PlanItem, PlanState } from './model';
 
 const by = (v: readonly number[], k: number): Vec3 => [v[0]! * k, v[1]! * k, v[2]! * k];
 const plane = (p: Plane, k: number): Plane => ({ normal: p.normal, point: by(p.point, k) });
+/** The places a straight cut goes through. */
+const spots = <T extends { centre: readonly number[]; areaMm2: number; reachMm: number }>(at: readonly T[], k: number): T[] => at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k }));
 
 /** One step at `k` times the size. What it made is left out: that is known once it is made again. */
 export function stepAt(step: CutStep, k: number): CutStep {
   const { made: _, ...s } = step;
-  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && s.at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k })) };
+  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && spots(s.at, k), ...(s.bend && { bend: { line: s.bend.line.map((q) => by(q, k)) } }) };
   if ('object' in s) return { ...s, ...(s.deeper && { deeper: { ...s.deeper, depthMm: s.deeper.depthMm * k } }), ...(s.stand && { stand: { ...s.stand, at: s.stand.at * k } }), ...(s.end && { end: plane(s.end, k) }) };
   if ('base' in s) return { ...s, base: { at: s.base.at * k, upTo: s.base.upTo * k } };
   if ('repair' in s) return { ...s, repair: { ...s.repair, aroundMm: s.repair.aroundMm * k } };
@@ -64,6 +66,8 @@ export function itemAt(i: PlanItem, k: number): PlanItem {
     ...i,
     ...(i.plane && { plane: plane(i.plane, k) }),
     ...(i.edge && { edge: { ...i.edge, loop: i.edge.loop.map((q) => by(q, k)), offMm: i.edge.offMm * k, flat: plane(i.edge.flat, k), ...(i.edge.foot && { foot: i.edge.foot.map((q) => by(q, k)) }), ...(i.edge.footStop && { footStop: plane(i.edge.footStop, k) }) } }),
+    // A straight cut whose seam was moved: its plane, its places and its line.
+    ...(i.bent && { bent: { plane: plane(i.bent.plane, k), ...(i.bent.at !== undefined && { at: i.bent.at && spots(i.bent.at, k) }), ...(i.bent.line && { line: i.bent.line.map((q) => by(q, k)) }) } }),
     ...(i.widest && { widest: { ...i.widest, loop: i.widest.loop.map((q) => by(q, k)), offMm: i.widest.offMm * k, marksMm2: [i.widest.marksMm2[0] * two, i.widest.marksMm2[1] * two] as [number, number] } }),
     ...(i.band && { band: { ...i.band, loop: i.band.loop.map((q) => by(q, k)) } }),
     ...(i.stand && { stand: { ...i.stand, at: i.stand.at * k } }),

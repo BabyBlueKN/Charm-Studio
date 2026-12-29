@@ -32,6 +32,8 @@ export const pictureDefaults = { points: 6e6, largest: 2, field: 48, grain: 6, s
  * is a manufacturing dimension, and none is stored in a project.
  */
 export const workspaceDefaults = {
+  /** The short clip of a tool (W-77): how long the pointer rests on its button before it comes, how wide it is (the next where there is no room), and how often it plays before it rests. */
+  clips: { waitMs: 350, widthsPx: [288, 224, 176] as const, plays: 3 },
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
@@ -312,7 +314,7 @@ export const splitterDefaults = {
    */
   layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
   /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down; upside down only on a flat side, such as a top that was cut off, where it needs no support at all and stands firmly (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
-  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, /** Of 18 hollow hand-cut parts at most 0.27 is one flat face, of a block cut in two with a pin 0.86. */ cutShare: 0.5, cutPastMm: 1, hollowDown: 0.4, over: 0.1, noneMm3: 1, noneMm2: 1, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35, /** Seen from there it fills at most so much of its outline: five hand-cut bands and gloves 0.20 to 0.51, a bowl that was pressed flat 0.79. */ bandOpen: 0.62 },
+  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, /** Of 18 hollow hand-cut parts at most 0.27 is one flat face, of a block cut in two with a pin 0.86. */ cutShare: 0.5, cutLevelMm: 1, cutRimMm: 0.1, hollowDown: 0.4, over: 0.1, doubtMm3: 1, doubtMm2: 1, finer: 3, levelMm: 0.02, levelShare: 0.9, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35, /** Seen from there it fills at most so much of its outline: five hand-cut bands and gloves 0.20 to 0.51, a bowl that was pressed flat 0.79. */ bandOpen: 0.62 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
@@ -320,9 +322,21 @@ export const splitterDefaults = {
   /**
    * Planning a split for printing (`planCuts`): a slicer fills `supportShare` of the space under overhangs; support on the finished surface counts `visibleTimes` as much; a change of filament costs
    * `changeMm3` of support (flushed filament and time), counted at `layerMm`; a seam along a colour edge counts `colourSeamShare`. Areas of
-   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns. A small area takes in a rim up to `rimMm` beside it whose hue (colour over brightness, so shading does not count) is more than `rimHue` from the hue around it, such as the silver edge of an eye. With `natural` the parts the figure is made of are always planned (owner, 2026-12-21): every limb, each small area lying at least `inlayShare` on a limb (eyes, a mouth), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour, and its other piece if it turns a corner. NOT TESTED in print.
+   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns, if one of them faces straight down or up (at least `turnFlat`, 1 is straight) and the other sideways (at most `turnSide`), as a belly that goes on underneath; round things, a knob or a boot, stay whole, also a knob that points slanted down (its faces turn at least `turnRound` as much across the line as over it; a ball is 1), and so does a small area. A small area takes in a rim up to `rimMm` beside it whose hue (colour over brightness, so shading does not count) is more than `rimHue` from the hue around it, such as the silver edge of an eye. With `natural` the parts the figure is made of are always planned (owner, 2026-12-21): every limb, each small area lying at least `inlayShare` on a limb (eyes, a mouth), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour, and its other piece if it turns a corner. NOT TESTED in print.
    */
-  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2, rimMm: 2.5, rimHue: 0.05, natural: true, inlayShare: 0.9, shellMainShare: 0.05 },
+  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2, turnFlat: 0.95, turnSide: 0.3, turnRound: 0.8, rimMm: 2.5, rimHue: 0.05, natural: true, inlayShare: 0.9, shellMainShare: 0.05 },
+  /**
+   * Names of the parts of a figure of one body colour (`nameAreas`). An eye has at most `eyeShare` of the skin of the figure and lies at most
+   * `eyesApart` of its height from the other, their middle at most `eyesAside` of that beside the middle of the body; of two such pairs the higher are the eyes, if they have `browShare` of the area of the larger pair:
+   * the brows over the eyes have less. Any two areas are a left and a right one when neither has more than `pairTimes` the skin of the other, they lie within
+   * `pairLevel` of the height of the figure of each other, up and to the front, and their middle at most `pairAside` of their distance beside the middle. An area on a limb in the colour the rest of that limb has, a hand on an arm, is no part, nor one
+   * that leaves under `limbRest` of the skin of the limb (and lies for `limbSame` on it: a glove as long as the arm is the arm); a glove or a boot in another colour is offered, and in the plan where it pays.
+   * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end; further up, a sock, it is
+   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
+   * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
+   * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
+   */
+  partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that
@@ -375,10 +389,11 @@ export const splitterDefaults = {
   shapeParts: {
     on: true,
     weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
+    goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
     face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
     // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
     every: { thinMm: 0.84, coreShare: 0.1, holdMm: 5, holdMm2: 10, hiddenMm2: 40, shade: { deg: 12, grey: 14, light: 40, wideMm: 2 }, speckMm2: 2, goesOn: 0.2, worth: [0.5, 300] as readonly [number, number] },
-    shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, seamMm: 3, seamFold: 0.95 },
+    shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
   },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
@@ -423,13 +438,27 @@ export const splitterDefaults = {
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
   /**
+   * Dragging the seam of a finished joint: it is cut again this long after a point was let go, so that another one can be taken hold of first. `flatMm`, or
+   * `flatShare` of its width: only a line that lies this near to one plane is cut straight; any other goes through the points as they were put.
+   * The line goes along the edge the point lies on (`snap`), while that is within `asideMm` of the even line, and leaves it over `easeMm`; when that takes the worker longer
+   * than `quickMs`, only once the point rests. A straight cut stays straight but near the moved stretch, where its face goes to the line (`bend`,
+   * packages/mesh/src/bentPlane.ts, where each number is explained). `rest`: a side laid down by hand stays when the part, cut again, still stands on `share` of what it stood on, counted within `withinMm` of
+   * its lowest place; one that stood on less than `leastMm2` goes on as it lay. NOT TESTED in print.
+   */
+  seamDrag: { waitMs: 1200, flatMm: 0.2, flatShare: 0.002, easeMm: 4, asideMm: 2.5, quickMs: 80, bend: { stepMm: 0.4, slope: 2.5, leastMm: 4 }, rest: { withinMm: 0.05, share: 0.5, leastMm2: 1 } },
+  /**
    * Snap to edges, in Draw around it: the drawn line goes to a groove or a border of two colours within `nearMm` (packages/mesh/src/snapLine.ts,
    * where each number is explained), further where the dots lie far apart. `dotMm`: how far one dot goes that is moved on a closed line.
    * `differFull`: colours so far apart (Lab) make a border in full; softer ones, as of a blush on a cheek, draw the line less.
    * `sameMm`: dots nearer to each other than that are one. `dots`: how the finished line is given its own dots, closer than those put
-   * on a planned cut, since an outline has more bends than a joint. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
+   * on a planned cut, since an outline has more bends than a joint. `takenMm`: a second edge that is taken gets a dot every so far. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
    */
-  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 } },
+  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
+  /**
+   * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
+   * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
+   */
+  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepShare: { one: 0.5, both: 0.3 }, joinedShare: 0.25, stepMm: 0.4, crumbShare: 0.02, reachShare: 0.4 },
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
@@ -1532,6 +1561,25 @@ export const doughAdvice = {
 } as const;
 
 /**
+ * The dough helper (W-34). Advice only, not manufacturing values: habits of bakers and first guesses, to be corrected
+ * after the first real cookies (C4). Nothing here changes a cutter, a stamp or a handle.
+ */
+export const doughHelp = {
+  /** How thick dough is rolled. The usual one is the dough of the cookie preview. */
+  thicknesses: [{ id: 'thin', name: 'Thin', mm: 3 }, { id: 'usual', name: 'Usual', mm: cookiePreviewDefaults.doughThicknessMm }, { id: 'thick', name: 'Thick', mm: 10 }],
+  /** Dough that should stay under the pressed picture, or be there to fill a raised one: a first guess. */
+  spareMm: 2,
+  /** Lines thinner than this share of the dough may fade in the oven: a first guess. */
+  lineShare: 1 / 8,
+  /** What can be typed for a test cookie, and how much one can grow or shrink before the two sizes look like a mistake. */
+  testMm: [10, 400], growth: [0.5, 2],
+  /** A test cookie this many times larger or smaller than the cookie says little about it: a first guess. */
+  farFactor: 1.5,
+  nameMax: 40, recipesMax: 100,
+} as const;
+export type DoughId = (typeof doughHelp)['thicknesses'][number]['id'];
+
+/**
  * When the shapes of one picture are cookies of their own (advice, not a manufacturing value): at least this wide and
  * deep, and at least this share of the largest one. Smaller ones, such as a heart beside a bear, belong to a cookie.
  */
@@ -1688,6 +1736,10 @@ export const printOptDefaults = {
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29. */
+  version: 3,
+  /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
+  leastSupportMm3: 50,
   /**
    * How far below the slicer the grams of one filament can be (Bambu Studio's command line, 99 plates of figures, 2026-12-26, tools/bambu/estimate-sliced.ts): the
    * share of what it really takes, and at least so many g more. `one`: a plate without a change of filament; 30.5 g for 35.2 with much support. `several`: with
@@ -1797,6 +1849,13 @@ export const standDefaults = {
 } as const;
 
 /**
+ * Whether a part can stand while it is printed, never counting on the slicer's support (packages/bambu3mf/src/safe.ts, where each number is explained; owner, 2026-12-29).
+ * FROM TWO PRINTS THAT FAILED (X2D, 0.4 mm nozzle, 0.12 mm layers, tree support): a part 99 mm high on 7 mm² with a neck of 9 x 7 mm at 20 mm, and a band 23 mm high on 12 mm² in two tips.
+ * The rest are CAREFUL GUESSES round them, NOT PROVEN BY A PRINT.
+ */
+export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
+
+/**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
  * FROM ONE REAL PRINT (2026-12, A1, textured PEI, PLA Basic): two thin leaning parts 20 mm tall that meet only at the top came off the plate without a brim: 3.0 by this rule.
  * The rest are CAREFUL GUESSES round it, NOT PROVEN BY A PRINT:
@@ -1855,6 +1914,25 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
  * layer anyway. `changeMm`: from one slab of `slabMm` to the next at most. Sizes of one file made by hand that sliced well; how it looks has not been seen on a print.
  */
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
+/**
+ * From finer to faster (`follow_fine`, 0 to 100): at `usual` the sizes above, towards each end these. The thickest layer of the fast end is what a 0.4 mm nozzle may print, 0.28 mm.
+ * Lead choices; how the ends look has not been seen on a print.
+ */
+export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
+/** Parts of one object with layers of their own: so near above the end of one the others go on by themselves, and ends closer to each other than this count as one, mm. */
+export const layerEndDefaults = { justAboveMm: 0.001 } as const;
+/** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
+export const placeColourDefaults = { underMm: 0.02 } as const;
+/**
+ * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
+ * have. Lead choices: how much stronger a part gets has not been measured.
+ */
+export const fillPlaceDefaults = {
+  levels: { light: { base: 10, dense: 25 }, normal: { base: 15, dense: 40 }, strong: { base: 25, dense: 70 } },
+  find: { cellMm: 1, mostCells: 96, thinMm2: 80, longMm: 3, rootMm: 2, flatNz: 0.97, topMm2: 60, leastMm: 4, topMm: 3, shellMm: 1, most: 12, inOther: 0.8 },
+  /** A place of one's own: how full at first, its steps, and the least height, mm. */
+  own: { percent: 50, stepMm: 0.5, leastMm: 1 },
+} as const;
 
 /**
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.

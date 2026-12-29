@@ -9,7 +9,7 @@ export function StillOurs({ disabled }: { disabled: boolean }) {
   if (!stillOurs(s)) return null;
   return (
     <p className="hint print-hint" role="status" data-testid="still-ours">
-      This design still has our supports. <button type="button" className="link-btn" disabled={disabled || !!s.busy} data-testid="still-ours-drop" onClick={() => withoutOurs(false)}>Use Bambu Studio’s</button>
+      This design still has our supports. <button type="button" className="link-btn" disabled={disabled || !!s.busy} data-testid="still-ours-drop" onClick={() => withoutOurs(true)}>Take them away</button>
     </p>
   );
 }

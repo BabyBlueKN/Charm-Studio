@@ -271,3 +271,7 @@ A plan takes minutes. When it is stopped, or something breaks, what is finished 
 - A split that would take a locked part away or change it is refused, with Unlock.
 - A new height takes the kept splits along (`recipeAt`); their parts are made again when they are wanted. Turned or stretched, or where the whole model was changed before the first cut, a kept split stays as it is, and Compare says how the model has to stand to use it (`splitAway`).
 - Kept with the design as `splits`: the steps of each, at most 6. One that cannot be read is left out. A version from before ignores them. After the design is opened again **Make it again** works the steps out anew, from the last step both have in common; the split in view stays as it is, also when that is stopped.
+
+## Moving a seam after the cut (2026-12-29)
+
+**Move a seam** in Split shows the points on the seam of a finished joint. One is dragged on the model, and only that joint is cut again. How it works, and what it does not do: [DRAG_A_SEAM.md](DRAG_A_SEAM.md).

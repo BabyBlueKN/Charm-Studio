@@ -1,4 +1,5 @@
 /** Where things are on a figure: which way it faces, its left and right, and what its areas of colour are (eyes, a mouth). Plain functions, without the worker around them. */
+import { splitterDefaults } from '@charm-studio/defaults';
 import { sideOf, triangleArea, type ColourPart, type PartCandidate, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 
 type Mesh = TriMesh;
@@ -59,21 +60,35 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
     return { mid, area, x: r[0]! * L[0] + r[1]! * L[1], y: r[0]! * F[0] + r[1]! * F[1], front: n[0] * F[0] + n[1] * F[1] > 0.5 * Math.hypot(...n) };
   });
   const named = new Set<number>(areas.flatMap((a, i) => (a.name ? [i] : [])));
-  let k = 0;
-  // Two alike areas mirrored left and right are a pair; on the front of the upper half, they are the eyes.
+  let k = 0, skin = 0;
+  for (let t = 0; t < mesh.indices.length / 3; t++) skin += triangleArea(mesh.positions, mesh.indices, t);
+  // Two alike areas mirrored left and right are a pair. All that could be are looked at before any is taken: with a cheek as large as an eye
+  // the first found could be the eye of one side and the cheek of the other.
+  const could: { i: number; j: number; z: number; area: number; eyes: boolean; off: number }[] = [], S = splitterDefaults.partNames;
   for (let i = 0; i < areas.length; i++) for (let j = i + 1; j < areas.length; j++) {
     const a = facts[i]!, b = facts[j]!;
     if (named.has(i) || named.has(j) || a.front !== b.front) continue;
-    if (Math.max(a.area, b.area) > 1.6 * Math.min(a.area, b.area) || Math.abs(a.x + b.x) > 0.15 * Math.abs(a.x - b.x) || Math.abs(a.mid[2] - b.mid[2]) > 0.1 * tall || Math.abs(a.y - b.y) > 0.1 * tall) continue;
-    const eyes = a.front && a.mid[2] > zLo + tall / 2 && b.mid[2] > zLo + tall / 2, n = ++k;
-    areas[i]!.name = eyes ? (a.x > 0 ? 'Left eye' : 'Right eye') : `Area ${n}, ${a.x > 0 ? 'left' : 'right'}`;
-    areas[j]!.name = eyes ? (b.x > 0 ? 'Left eye' : 'Right eye') : `Area ${n}, ${b.x > 0 ? 'left' : 'right'}`;
-    areas[i]!.pair = areas[j]!.pair = `area ${n}`;
-    named.add(i).add(j);
+    if (Math.max(a.area, b.area) > S.pairTimes * Math.min(a.area, b.area) || Math.abs(a.mid[2] - b.mid[2]) > S.pairLevel * tall || Math.abs(a.y - b.y) > S.pairLevel * tall) continue;
+    // Eyes are small, close together, and on the front of the upper half: two hands held out are not. The middle of the body is known from its
+    // limbs, so roughly: near it, a pair of eyes may lie a little to one side.
+    const eyes = a.front && Math.min(a.mid[2], b.mid[2]) > zLo + tall / 2 && Math.max(a.area, b.area) < S.eyeShare * skin && Math.abs(a.x - b.x) < S.eyesApart * tall;
+    if (Math.abs(a.x + b.x) > (eyes ? S.eyesAside : S.pairAside) * Math.abs(a.x - b.x)) continue;
+    // How far from a mirrored pair: not level, not of one size, not as far in front, not with the body in the middle; each up to about 1.
+    const off = Math.abs(a.mid[2] - b.mid[2]) / (S.pairLevel * tall) + (Math.max(a.area, b.area) / Math.min(a.area, b.area) - 1) / (S.pairTimes - 1) + Math.abs(a.y - b.y) / (S.pairLevel * tall) + Math.abs(a.x + b.x) / (S.eyesAside * Math.abs(a.x - b.x));
+    could.push({ i, j, z: (a.mid[2] + b.mid[2]) / 2, area: a.area + b.area, eyes, off });
+  }
+  const pairs = could.sort((a, b) => a.off - b.off).filter((q) => { if (named.has(q.i) || named.has(q.j)) return false; named.add(q.i).add(q.j); return true; });
+  // One pair of them: the highest, but for one much smaller than another, such as the brows over the eyes.
+  const small = pairs.filter((q) => q.eyes), large = Math.max(0, ...small.map((q) => q.area)), eyes = small.filter((q) => q.area >= S.browShare * large).sort((a, b) => b.z - a.z)[0];
+  for (const q of pairs) {
+    const n = ++k;
+    for (const i of [q.i, q.j]) {
+      const side = facts[i]!.x > 0 ? 'Left' : 'Right';
+      areas[i]!.name = q === eyes ? `${side} eye` : `Part ${n}, ${side.toLowerCase()}`;
+      areas[i]!.pair = `area ${n}`;
+    }
   }
   // A small area alone in the middle of the front of the upper half, below the eyes, is the mouth.
-  let skin = 0;
-  for (let t = 0; t < mesh.indices.length / 3; t++) skin += triangleArea(mesh.positions, mesh.indices, t);
   const most = Math.max(0.08 * facts.reduce((n, f) => n + f.area, 0), 0.03 * skin), wide = Math.max(...facts.map((f) => Math.abs(f.x))) || 1;
   const eyeZ = areas.flatMap((a, i) => (a.name?.endsWith(' eye') ? [facts[i]!.mid[2]] : []));
   let mouth = -1;
@@ -83,15 +98,15 @@ export function nameAreas(mesh: Mesh, areas: PartCandidate[], frame: Frame): voi
     if (mouth < 0 || f.area > facts[mouth]!.area) mouth = i;
   });
   if (mouth >= 0) { areas[mouth]!.name = 'Mouth'; named.add(mouth); }
-  // On a figure whose body stays in one piece: a large one in the middle of the front, below the middle, is the belly, and what it goes on as under the body its underside.
-  const belly = facts.findIndex((f, i) => !named.has(i) && areas[i]!.own && f.front && f.area > 0.03 * skin && f.mid[2] < zLo + 0.6 * tall && Math.abs(f.x) < 0.1 * tall);
+  // A large one in the middle of the front, below the middle, is the belly, and what it goes on as under the body its underside.
+  const belly = facts.findIndex((f, i) => !named.has(i) && f.front && f.area > 0.03 * skin && f.mid[2] < zLo + 0.6 * tall && Math.abs(f.x) < 0.1 * tall);
   if (belly >= 0) {
     areas[belly]!.name = 'Belly';
     named.add(belly);
     const under = areas.findIndex((a, i) => !named.has(i) && a.whole !== undefined && a.whole === areas[belly]!.whole);
     if (under >= 0) { areas[under]!.name = 'Underside'; named.add(under); }
   }
-  areas.forEach((a, i) => { if (!named.has(i)) a.name = `Area ${++k}`; });
+  areas.forEach((a, i) => { if (!named.has(i)) a.name = `Part ${++k}`; });
 }
 
 type Placed = { z: number; x: number; y: number; area: number; top: number; low: number; left: number; right: number };
@@ -107,17 +122,23 @@ function nameByShape(names: string[], facts: readonly Placed[], parts: readonly 
     if (parts[i]!.colour === skin) names[i] = `${side(i)} ear`;
     else if (!large(i) && q.top < f.z + 0.1 * (f.top - f.low)) names[i] = `${side(i)} earring`;
   }
+  // One of two found, the other hangs a little higher where the head is tilted.
+  for (const i of all.filter((k) => names[k]!.endsWith(' earring'))) {
+    const a = facts[i]!, other = `${a.x > 0 ? 'Right' : 'Left'} earring`;
+    const j = names.includes(other) ? undefined : free().find((k) => { const b = facts[k]!; return !large(k) && parts[k]!.colour === parts[i]!.colour && (a.x - f.x) * (b.x - f.x) < 0 && Math.abs(b.x - f.x) > 0.3 * wide && Math.abs(a.z - b.z) < 0.06 * tall && Math.max(a.area, b.area) < 1.6 * Math.min(a.area, b.area); });
+    if (j !== undefined) names[j] = other;
+  }
   // Shoes or feet: two alike at the ground.
   for (const i of free()) for (const j of free()) if (i < j && Math.max(facts[i]!.top, facts[j]!.top) < zLo + 0.12 * tall && facts[i]!.x * facts[j]!.x < 0 && Math.max(facts[i]!.area, facts[j]!.area) < 1.6 * Math.min(facts[i]!.area, facts[j]!.area)) for (const k of [i, j]) names[k] = `${side(k)} foot`;
   // A layer that goes round the body: what the bodice can stand on as well.
   const round = facts[0]!.left - facts[0]!.right, layer = free().filter((i) => large(i) && facts[i]!.left - facts[i]!.right > 0.5 * round && facts[i]!.top < f.low + 0.02 * tall && facts[i]!.area > 0.1 * facts[0]!.area && facts[i]!.z < zLo + 0.5 * tall && (parts[i]!.beside.get(0) ?? 0) > 0);
   for (const i of layer) names[i] = facts[i]!.z > facts[0]!.z ? 'Upper skirt' : 'Lower skirt';
-  // Skin below the face.
+  // Skin below the face. What lies well below it is not the neck: two arms that meet under it.
   for (const i of free()) {
     const q = facts[i]!;
     if (parts[i]!.colour !== skin || (!large(i) && !parts[i]!.beside.has(face) && Math.abs(q.x) < 0.05 * tall) || q.z > f.z || q.top < zLo + 0.3 * tall) continue;
     const both = q.left > 0.03 * tall && q.right < -0.03 * tall && Math.abs(q.x) < 0.025 * tall;
-    names[i] = parts[i]!.beside.has(face) || (both && q.top > f.low - 0.06 * tall && q.top - q.low < 0.15 * tall) ? (q.top - q.low > 0.2 * tall ? 'Neck and arms' : 'Neck') : both ? 'Arms' : `${side(i)} arm`;
+    names[i] = parts[i]!.beside.has(face) || (both && q.top > f.low - 0.06 * tall && q.top - q.low < 0.15 * tall) ? (q.top - q.low > 0.2 * tall ? 'Neck and arms' : both && q.z < f.low - 0.06 * tall ? 'Arms' : 'Neck') : both ? 'Arms' : `${side(i)} arm`;
   }
   const stands = (i: number): number => [0, ...layer].reduce((s, k) => s + (parts[i]!.beside.get(k) ?? 0), 0);
   // The bodice stands on the skirt round the middle of the body; a flower or an apple held before it lies further in front.
@@ -156,7 +177,7 @@ export function colourWord([r, g, b]: readonly [number, number, number]): string
   const hue = (60 * (hi === r ? ((g - b) / strong + 6) % 6 : hi === g ? (b - r) / strong + 2 : (r - g) / strong + 4)) % 360;
   if (light < 0.13) return 'Black';
   if (hue < 14 || hue >= 345) return light > 0.68 ? 'Pink' : 'Red';
-  if (hue < 45) return hi < 165 ? 'Brown' : light > 0.72 ? 'Beige' : 'Orange';
+  if (hue < 45 && (hi < 165 || hue < 40)) return hi < 165 ? 'Brown' : light > 0.72 ? 'Beige' : 'Orange';
   if (hue < 68) return hi < 130 ? 'Brown' : 'Yellow';
   if (hue < 165) return 'Green';
   if (hue < 195) return 'Turquoise';

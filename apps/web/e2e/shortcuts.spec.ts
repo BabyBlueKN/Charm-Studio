@@ -220,7 +220,9 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
 
   await page.getByTestId('layout-Default').click();
   await expect(menu).toHaveCount(0);
-  await expect(page.getByTestId('layouts')).toBeFocused();
+  // The whole View menu folds with it, so that nothing lies over the list of parts.
+  await expect(page.getByTestId('layouts')).toHaveCount(0);
+  await expect(page.getByTestId('rb-fold-view')).toBeFocused();
   await expect(ws).toHaveAttribute('data-view', '3d');
   await expect(right).toBeVisible();
   expect(await width()).toBe(usual);

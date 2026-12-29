@@ -4,7 +4,7 @@
  * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
  * without the worker around them.
  */
-import { faceParts, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
+import { faceParts, goesOn, type GoesOnSizes, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
 import { nameParts, type PartFacts } from './figure';
 
 const NONE = new Uint8Array();
@@ -24,6 +24,8 @@ export interface ShapePlanSizes {
   onSmall: number;
   /** Thin bits of a part that reach over another one: up to this half width, mm, and this skin, mm2, with this much of their border there. */
   stray: { halfMm: number; mostMm2: number; border: number };
+  /** What goes on over another part without a fold between them, the back stripes of a sleeve, the lining of a ribbon, belongs to that part. Never skin, hair or what a face has. */
+  goesOn: GoesOnSizes;
   /** Two tones of one colour that meet in a groove are two things: each with this share of the part and of the figure, and this much of the line in the groove. */
   tones: { share: number; ofAll: number; fold: number };
   /** So many small things of one colour on the same part, none so many times as large as another, are its trim, and worth this. */
@@ -177,6 +179,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     if (flat && q.mm2 >= many.leastMm2 * mm * mm && compact >= sizes.painted.gem[0] && sunk[i]! >= sizes.painted.gem[1] * sides[i]!) { const its: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) its.push(t); gems.set(i, its); }
     if ((flat && (strip || l > sizes.painted.border * all)) || (l > sizes.painted.border * all && !/^Hair/.test(names[on]!) && now[on]!.mm2 < sizes.onSmall * q.mm2)) { into(i, on); now = measure(mesh, near, of, paint, names.length, front); }
   }
+  goesOn(mesh, near, groove, of, paint, new Set(names.flatMap((v, i) => (eyes.includes(i) || /^Face|^Hair( \d+)?$|^Mouth$|arms?$/i.test(v) ? [i] : []))), sizes.goesOn, sizes.shape.seamFold, mm);
   const extra: { name: string; id: number }[] = [];
   if (face >= 0 && eyes.every((i) => i >= 0)) {
     const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, eyes.map(listOf), own, left, sizes.face, mm);
@@ -276,6 +279,16 @@ export function rootsAt(f: ShapeFigure, count: number): number[] {
   const to = new Map(f.joins.slice(0, Math.max(0, f.most - Math.round(count))).map((j) => [j.from, j.to]));
   return f.pieces.map((_, i) => { while (to.has(i)) i = to.get(i)!; return i; });
 }
+/** The order of the cuts with each sleeve after the arms. The sleeve waits, and not the arms go first: what the hands hold, a flower, comes off before them.
+ * With both arms in one part it waits for the hair too: cut before it, sleeves under long hair took the room for the connector of the hair. The bodice they sit on
+ * comes after them. A band round both shoulders, a collar, counts as the sleeves then. */
+export function sleevesLast(order: readonly number[], names: readonly string[]): number[] {
+  const is = (i: number, what: RegExp): boolean => what.test(names[i]!), joined = order.some((i) => names[i] === 'Arms');
+  const last = order.reduce((m, i, k) => (is(i, /( arm|Arms|arms)$/) || (joined && names[i] === 'Hair') ? k : m), -1), head = order.slice(0, last + 1), tail = order.slice(last + 1);
+  const sleeves = head.filter((i) => is(i, joined ? / sleeve$|^Collar$/ : / sleeve$/)), bodice = joined && sleeves.length ? head.filter((i) => names[i] === 'Bodice') : [];
+  return [...head.filter((i) => !sleeves.includes(i) && !bodice.includes(i)), ...sleeves, ...bodice, ...tail];
+}
+
 /** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
 export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[], colours: readonly (readonly [number, number, number])[], { smallShare, onShare }: Pick<ManyColourSizes, 'smallShare' | 'onShare'>): ShapePart[] {
   const live = f.pieces.map((_, i) => i).filter((i) => f.pieces[i]!.mm2 > 0), main = roots[f.body]!;
@@ -288,10 +301,9 @@ export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[],
   const at = new Map(parts.map((q, i) => [q.id, i]));
   parts.forEach((q, i) => { for (const k of q.pieces) for (const [o, l] of f.pieces[k]!.beside) { const j = at.get(roots[o]!); if (j !== undefined && j !== i) q.beside.set(j, (q.beside.get(j) ?? 0) + l); } });
   const names = nameParts(mesh, parts, colours, { front: f.front }, { facts: parts.map((q) => q.facts), sure: parts.map((q, i) => (i ? q.sure : '')) });
-  // Small things first, arms before their sleeves, then the smallest first; but nothing that something else hangs on.
+  // Small things first, sleeves after the arms, then the smallest first; but nothing that something else hangs on.
   const left = parts.map((_, i) => i).slice(1).sort((a, b) => Number(parts[b]!.kind === 'small') - Number(parts[a]!.kind === 'small') || parts[a]!.areaMm2 - parts[b]!.areaMm2), order = [0];
-  const sleeve = left.findIndex((i) => / sleeve$/.test(names[i]!)), arms = left.filter((i) => /( arm|Arms|arms)$/.test(names[i]!) && left.indexOf(i) > sleeve);
-  if (sleeve >= 0) { const rest = left.filter((i) => !arms.includes(i)); left.splice(0, left.length, ...rest.slice(0, rest.findIndex((i) => / sleeve$/.test(names[i]!))), ...arms, ...rest.slice(rest.findIndex((i) => / sleeve$/.test(names[i]!)))); }
+  left.splice(0, left.length, ...sleevesLast(left, names));
   const holds = (gone: number, rest: readonly number[]): boolean => { const seen = new Set([0]), list = [0]; for (const i of list) for (const j of parts[i]!.beside.keys()) if (j !== gone && rest.includes(j) && !seen.has(j)) { seen.add(j); list.push(j); } return rest.every((i) => i === gone || seen.has(i)); };
   while (left.length) order.push(...left.splice(Math.max(0, left.findIndex((i) => holds(i, left))), 1));
   const line = (q: { beside: Map<number, number> }): number[] => [...q.beside.values()], sum = (l: number[]): number => l.reduce((a, b) => a + b, 0);

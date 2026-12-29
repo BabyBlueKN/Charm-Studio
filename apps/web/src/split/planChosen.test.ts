@@ -119,6 +119,22 @@ it('leaves parts on the body that are chosen with it, as one step', async () => 
   stepPlan('back');
   expect(plan().items.every((i) => i.on)).toBe(true);
 });
+it('says by name which separate rim is switched off by a group, and Ungroup brings it back', async () => {
+  const ring = (): PlanItem => ({ ...found('Shell rim', 'R'), on: true, connector: 'none', id: 'p109', band: { round: 'AAAA', loop: [], way: [0, 0, 1] } as unknown as PlanItem['band'] } as PlanItem), withRing = (): void => useModel.setState((n) => ({ plan: { ...n.plan!, items: [...n.plan!.items, ring()] } }));
+  const rim = (): PlanItem => named('Shell rim');
+  withRing();
+  choose('p101', 'p102');
+  await groupPlanItems();
+  expect(rim().on).toBe(false);
+  expect(toast).toHaveBeenLastCalledWith(expect.stringMatching(/^Grouped as “Part B”\. “Shell rim” is no part of its own any more.*Ungroup brings it back\.$/), 'info', expect.any(Number));
+  await ungroupPlanItem(plan().items[0]!.id);
+  expect(rim().on).toBe(true);
+  // With the body among them, too.
+  choose('p101', BODY);
+  await groupPlanItems();
+  expect(rim().on).toBe(false);
+  expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('“Shell rim” is no part of its own any more'), 'success', expect.any(Number));
+});
 it('divides only the chosen part, by colour and by a line, with one step back each', async () => {
   const before = plan().items;
   choose('p102');

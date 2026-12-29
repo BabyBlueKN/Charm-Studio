@@ -6,7 +6,7 @@
 import { goToTab } from './AppTabs';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownLeft,
-  ArrowLeft, ArrowRight, ArrowUp, Camera, Focus, FolderOpen, Image, PenTool, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
+  ArrowLeft, ArrowRight, ArrowUp, Camera, Focus, Image, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
   PencilRuler,
 } from 'lucide-react';
 import { commands, PALETTE, type AlignMode, type Axis, type NodeId } from '@charm-studio/document';
@@ -16,11 +16,10 @@ import { keyLabel } from '../state/keyBindings';
 
 import { recentColours } from './colour';
 import type { MenuEntries, MenuEntry, MenuItem } from './ContextMenu';
-import { MirrorIcon, PrimitiveIcon } from './icons';
+import { MirrorIcon } from './icons';
 import { openAddPanel } from './Library';
 import { GO_ON, isWaiting } from '../state/drawings';
-import { openPage } from '../state/pages';
-import { BASICS, STARTS } from './Welcome';
+import { STARTS } from './Welcome';
 
 type Icon = MenuItem['icon'];
 const MODES: AlignMode[] = ['min', 'center', 'max'];
@@ -87,14 +86,4 @@ export const createEntries = (): MenuEntries => [
   'separator',
   { label: 'Handles', hint: 'Many at once, to glue to your stamps', icon: StampIcon, testId: 'create-handles', run: () => goToTab('handles') },
   { label: 'Add to this project', hint: 'Another shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
-];
-
-/** The Create menu of the 3D Editor: 3D models only. Cookies are made in the Cookie Cutter (owner, 2026-12-28). */
-export const solidEntries = (openFile: () => void): MenuEntries => [
-  { label: 'Open a 3D file in Edit', hint: 'Asks its size first. STL, OBJ, GLB, 3MF or STEP', icon: FolderOpen, testId: 'create-open', run: openFile },
-  'separator',
-  ...BASICS.map((s) => ({ label: s.word, icon: () => <PrimitiveIcon kind={s.kind} size={18} />, testId: `create-${s.kind}`, run: () => void A.addPrimitive(s.kind) })),
-  { label: 'More shapes', icon: Shapes, testId: 'new-shape', run: openAddPanel },
-  { label: 'Text', icon: Type, testId: 'add-text', run: () => openPage('text') },
-  { label: 'Sketch', hint: 'Draw a flat shape, then make it 3D', icon: PenTool, testId: 'create-sketch', run: () => goToTab('sketch') },
 ];
