@@ -6,7 +6,7 @@
 import { goToTab } from './AppTabs';
 import {
   AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignHorizontalSpaceAround, AlignStartHorizontal, AlignStartVertical, AlignVerticalSpaceAround, ArrowDown, ArrowDownLeft,
-  ArrowLeft, ArrowRight, ArrowUp, Camera, Cookie, Focus, FolderOpen, Image, PenTool, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
+  ArrowLeft, ArrowRight, ArrowUp, Camera, Focus, FolderOpen, Image, PenTool, Pin, Shapes, Stamp as StampIcon, Type, UnfoldVertical,
   PencilRuler,
 } from 'lucide-react';
 import { commands, PALETTE, type AlignMode, type Axis, type NodeId } from '@charm-studio/document';
@@ -89,14 +89,12 @@ export const createEntries = (): MenuEntries => [
   { label: 'Add to this project', hint: 'Another shape, or artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
 ];
 
-/** The Create menu of the 3D Editor: 3D first, and one way to a cookie cutter at the end. */
+/** The Create menu of the 3D Editor: 3D models only. Cookies are made in the Cookie Cutter (owner, 2026-12-28). */
 export const solidEntries = (openFile: () => void): MenuEntries => [
   { label: 'Open a 3D file', hint: 'STL, OBJ, GLB, 3MF or STEP', icon: FolderOpen, testId: 'create-open', run: openFile },
   'separator',
   ...BASICS.map((s) => ({ label: s.word, icon: () => <PrimitiveIcon kind={s.kind} size={18} />, testId: `create-${s.kind}`, run: () => void A.addPrimitive(s.kind) })),
-  { label: 'More shapes', hint: 'Also artwork for a stamp', icon: Shapes, testId: 'new-shape', run: openAddPanel },
+  { label: 'More shapes', icon: Shapes, testId: 'new-shape', run: openAddPanel },
   { label: 'Text', icon: Type, testId: 'add-text', run: () => openPage('text') },
   { label: 'Sketch', hint: 'Draw a flat shape, then make it 3D', icon: PenTool, testId: 'create-sketch', run: () => goToTab('sketch') },
-  'separator',
-  { label: 'Cookie cutter', hint: 'From a shape, a picture or a name', icon: Cookie, testId: 'open-studio', run: () => openPage('studio') },
 ];

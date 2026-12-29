@@ -15,7 +15,7 @@ export interface Rect { left: number; top: number; right: number; bottom: number
 export const PAINT = { fine: 0, overhang: 1, bridge: 2, problem: 3 } as const;
 export type Paint = (typeof PAINT)[keyof typeof PAINT];
 /** The theme colour of each, in `PAINT` order: CSS custom properties of workspace.css, so the legend and the map agree in both themes. */
-export const PAINT_TOKENS = ['--check-fine', '--warn', '--accent', '--error'] as const;
+export const PAINT_TOKENS = ['--check-fine', '--warn', '--info', '--error'] as const;
 /** For a page without the style sheet (light theme values). */
 export const PAINT_FALLBACK = ['#b9c0cb', '#b7791f', '#3157e0', '#d64545'] as const;
 /** The place that "Show me" points at, drawn over everything. */
