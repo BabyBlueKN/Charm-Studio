@@ -1061,7 +1061,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   }
 
   const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null, sharp = pull?.sizes.sharpMm;
-  const sheet = pull && sharp ? (v: Vec3): number => Math.max(-cap, Math.min(cap, pull.above(v[0], v[1], v[2]))) : null;
+  const sheet = pull && pull.sizes.skinMm ? (v: Vec3): number => Math.max(-cap, Math.min(cap, pull.above(v[0], v[1], v[2]))) : null;
   // Away from the seam: the sheet, and near a skin the side that skin is of, down to `skinMm` under it.
   const skinMm = pull?.sizes.skinMm ?? 0;
   const awayAt = (v: Vec3, on1: number): number => {
