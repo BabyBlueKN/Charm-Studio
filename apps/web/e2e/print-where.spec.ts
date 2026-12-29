@@ -353,7 +353,11 @@ test('prints that came loose bring the warning earlier on that printer, and it g
   const warning = id(page, 'hold-warning');
   await known(1, 0);
   await expect(warning).toHaveCount(0);
+  // It is only said that a part like it came off, without a button as nothing is known that helped.
+  await expect(id(page, 'came-off-before')).toContainText('a part came off the plate once before.');
+  await expect(id(page, 'came-off-help')).toHaveCount(0);
   await known(2, 0);
+  await expect(id(page, 'came-off-before')).toHaveCount(0);
   await expect(warning).toContainText('may come off the plate');
   await expect(id(page, 'hold-usual')).toHaveCount(0);
   await id(page, 'hold-why').click();
