@@ -64,6 +64,11 @@ test('a 3D model: the plates and the parts are two halves of one tile, and the i
   await expect(id(page, 'model-part')).toHaveCount(2);
   await id(page, 'print-half-plates').click();
   await expect(id(page, 'print-tab')).toBeVisible();
+  // The tile itself leads back to the plates too.
+  await id(page, 'print-half-parts').click();
+  await expect(id(page, 'print-tab')).toHaveCount(0);
+  await id(page, 'tile-print').click();
+  await expect(id(page, 'print-tab')).toBeVisible();
   // What is at home is looked up without losing the place.
   await id(page, 'tab-inventory').click();
   await expect(id(page, 'inventory')).toBeVisible();
