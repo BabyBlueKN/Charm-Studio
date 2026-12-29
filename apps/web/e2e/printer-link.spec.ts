@@ -44,7 +44,8 @@ test('how the printers are, and what is in every slot; without printers nothing 
     await shot(page, `printers-${theme}`);
     expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   }
-  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // The open list lies over the page, as a menu does, but not over the tabs; the page under it is looked at when it is closed.
+  expect((await reach(page)).filter((f) => f.kind !== 'covered' || f.what.startsWith('#tab-')).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   // A change comes by itself; a fault says where to look.
   h.list = [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true } }, { id: 'p2', name: 'X2D', model: 'X2D', link: 'code' }];
   await expect(id(page, 'printer-fault')).toHaveText('The printer reports something. Look at its screen.');
@@ -52,6 +53,7 @@ test('how the printers are, and what is in every slot; without printers nothing 
   await shot(page, 'printers-fault');
   await page.keyboard.press('Escape');
   await expect(box).toBeHidden();
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   h.gone = true;
   await expect(id(page, 'printer-line').first()).toHaveText('WorkshopComputer not reachable');
 
