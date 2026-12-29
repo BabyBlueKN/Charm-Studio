@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(400_000);
@@ -63,7 +63,7 @@ async function fits(page: Page): Promise<void> {
 }
 const idle = (page: Page) => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 200_000 });
 const saved = async (page: Page, button: string): Promise<Record<string, Uint8Array>> => {
-  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), page.getByTestId(button).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), button === 'save-parts' ? exportAs(page) : page.getByTestId(button).click()]);
   await idle(page);
   return unzipSync(new Uint8Array(readFileSync((await file.path())!)));
 };

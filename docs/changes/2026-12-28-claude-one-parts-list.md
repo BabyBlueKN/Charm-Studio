@@ -6,6 +6,9 @@
 - A part deleted in Edit is deleted in the split too. The app no longer asks about it.
 - Each part in the list of Edit has a color and a delete button. Several chosen parts can be grouped or deleted under the list.
 - The app still asks before a split would be lost.
+- The top bar is the same in every tile: New, My designs, Save, Undo, Redo, Export and Help stay where they are. The view cube stays in its place too.
+- Save the parts is in Export. Create is gone from this bar: Add, Open, the shapes, Text and Sketch are in the tools of Edit. A 3D file is put into the open design with Add, "A 3D file".
+- Split it for me stands once in the tile Split, with its settings and its plan under it.
 
 ## Test results
 
@@ -14,4 +17,5 @@
 - Type check and lint: clean.
 - Unit tests of `packages/document`, `state` and `ui`: 920 passed on the final code, and the four slow ones about a plan of parts passed in a run of their own (at two jobs at once on a busy computer one of them can run out of its 240 s).
 - Browser tests, Chrome: `one-undo` (5, new), `shared-model`, `shared-safe`, `paint-filaments` (36 together), and `editor-tab`, `workspaces`, `menu`, `sketch`, `one-editor`, `a11y` (49 together): passed. The whole suite: on GitHub.
+- The one top bar: `one-bar` (3, new: the bar, the tiles and the view cube measured in every tile at 1366, 1920 and 1024 px, and the size of a part in Edit against the list of parts), with `editor-tab`, `lessons`, `smoke`, `text`, `inspector`, `printing` and `ready` 43 together: passed; before that `flow`, `keyboard` and `menu` 14 passed.
 - A fault the tests found, now fixed: Undo went over a size that was set before the first cut.

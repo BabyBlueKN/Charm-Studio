@@ -13,3 +13,18 @@ export async function tile(page: Page, name: Tile): Promise<void> {
 export const toEdit = (page: Page): Promise<void> => tile(page, 'edit');
 /** Where a 3D model is split. */
 export const toSplit = (page: Page): Promise<void> => tile(page, 'split');
+
+const IN_EDIT = { 'add-text': 'rb-text', 'new-shape': 'add-panel-open' } as const;
+/** Something new: from Create in the Cookie Cutter, from the tools at the left in Edit. */
+export async function create(page: Page, item: keyof typeof IN_EDIT): Promise<void> {
+  const menu = page.getByTestId('new-menu');
+  await page.getByTestId('open-settings').waitFor();
+  if (!(await menu.count())) return page.getByTestId(IN_EDIT[item]).click();
+  await menu.click();
+  await page.getByTestId(item).click();
+}
+/** Export, in the same place in every tile, then one of its entries: `save-parts` for the parts of a model. */
+export async function exportAs(page: Page, item = 'save-parts'): Promise<void> {
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId(item).click();
+}

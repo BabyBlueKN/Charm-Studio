@@ -25,7 +25,7 @@
 /* The open tile, the model, and its parts at the right. */
 .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / clamp(280px, 23em, 330px) minmax(0, 1fr) auto; }
 .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { order: -1; border-right: 1px solid var(--border); border-left: 0; }
-.model-side.parts-side { width: clamp(288px, 18vw, 300px); }
+.model-side.parts-side { width: var(--rw); }
 /* Two lines: the name with its colours, and under them the size with what can be done to the part. */
 /* The middle of a row is above its buttons, so a click there chooses the part. */
 .parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px 26px; }
@@ -56,6 +56,9 @@
 .side-step > .tool-rail-3d .tool-about p { margin: 0; color: var(--text-2); line-height: 1.3; }
 .side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) + .tool-about p { color: var(--on-accent); }
 .side-step > .tool-rail-3d .tool-about .tool-picture { display: none; }
+/* Under Split it for me are its settings and its plan. */
+.with-tiles .tool-choice.tool-choice[hidden] { display: none; }
+.side-step > .tool-rail-3d > .section { margin: 2px 0 4px; }
 /* Colours have their own places: Paint, and Prepare for touching them up. */
 .with-tiles .tool-choice:has([data-testid='tool-paint']), .side-step > .tool-rail-3d .tool-choice:has([data-testid='tool-touch']), .model-split:has(#side-ready:not([hidden])) .tool-choice:has([data-testid='tool-touch']) { display: none; }
 /* Beside the model in the other tiles they are as near as ever, but quiet: the open tile is what counts. */
@@ -101,3 +104,12 @@
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
 /* The word about the quick preview keeps to the room between the tools and the view cube, which the tiles made narrower. */
 @media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, calc(100% - 252px)); } }
+
+/* The row of open designs is the same in every tile. */
+.with-tiles .doc-tab { height: 33px; }
+.with-tiles .doc-tabs .doc-btn { min-height: 32px; }
+/* The view of Edit, at the end of the row of open designs. */
+.edit-view { display: flex; align-items: center; align-self: center; gap: 2px; flex: none; margin-left: auto; --ctl-h: 28px; }
+.edit-view .tb-btn { min-height: 0; height: 28px; }
+.edit-view .view-switch { margin: 0 var(--sp-2) 0 0; }
+.add-file { width: 100%; justify-content: center; margin: var(--sp-2) 0; }

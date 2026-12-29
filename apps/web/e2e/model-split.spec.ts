@@ -10,7 +10,7 @@ import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
 import { ring, sphere } from '../../../packages/mesh/test/shapes';
 import { bare } from './bare';
-import { toEdit, toSplit } from './places';
+import { exportAs, toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(150_000);
@@ -168,7 +168,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByLabel('Name of the part').fill('Top: "half"');
     await page.keyboard.press('Enter');
 
-    const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+    const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
     expect(file.suggestedFilename()).toBe('My ring parts.zip');
     const files = unzipSync(readFileSync(await file.path()));
     expect(Object.keys(files)).toHaveLength(2);
@@ -680,7 +680,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(part).toHaveCount(4);
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       return Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => [name, Buffer.from(b).toString('base64')] as const);
     };
     const was = await save();
@@ -733,7 +733,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('base-start')).toBeFocused();
     await expect(page.getByText(/The base is made: [\d.]+ cm³ filled/)).toBeVisible();
     const saved = async () => {
-      const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [d] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       return stlVolume(readFileSync(await d.path()));
     };
     const solid = (Math.PI * 45 * (20 * 20 + 20 * 5 + 5 * 5)) / 3;
@@ -742,7 +742,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await shot(page, `based-${theme}`);
     // Undone, the foot is back; done again, and found again after the page was closed.
     await page.keyboard.press('Control+z');
-    await expect(page.getByTestId('save-parts')).toHaveCount(0); // nothing was changed
+    await page.getByTestId('export-menu').click();
+    await expect(page.getByTestId('save-parts')).toBeDisabled(); // nothing was changed
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('save-parts')).toHaveCount(0);
     await page.keyboard.press('Control+y');
     expect(await saved()).toBeCloseTo(made, 0);
     await expect(page.getByText('With a solid base')).toHaveCount(0);
@@ -766,7 +769,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const part = page.getByTestId('model-part');
     await expect(part).toHaveCount(2);
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       return Object.fromEntries(Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => [name, stlVolume(b)]));
     };
     const was = await save(), [one, two] = Object.keys(was) as [string, string];
@@ -833,7 +836,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       return unzipSync(readFileSync(await file.path()));
     };
     const total = (files: Record<string, Uint8Array>, pegs: boolean) => Object.entries(files).filter(([n]) => n.startsWith('Pegs') === pegs).reduce((s, [, f]) => s + stlVolume(f), 0);
@@ -905,7 +908,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       return unzipSync(readFileSync(await file.path()));
     };
     const pegVolume = (files: Record<string, Uint8Array>) => Object.entries(files).reduce((s, [, f]) => s + stlVolume(f), 0);
@@ -976,7 +979,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-height').press('Enter');
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]), data = readFileSync(await file.path());
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]), data = readFileSync(await file.path());
       return file.suggestedFilename().endsWith('.zip') ? Object.values(unzipSync(data)).reduce((s, f) => s + stlVolume(f), 0) : stlVolume(data);
     };
     await side(page, 'cut', 'model-hollow');
@@ -1131,7 +1134,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const count = page.getByTestId('spot-count'), canvas = page.getByTestId('parts-view').locator('canvas');
     /** Height of the saved model, and its volume. */
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       const b = readFileSync((await file.path())!), stl = b.readUInt32LE(0) === 0x04034b50 ? Object.entries(unzipSync(b)).find(([n]) => n.endsWith('.stl'))![1] : b, v = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
       let low = Infinity, high = -Infinity;
       for (let c = 0; c < 3 * v.getUint32(80, true); c++) { const z = v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 8, true); low = Math.min(low, z); high = Math.max(high, z); }
@@ -1316,7 +1319,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const verdict = page.getByTestId('lay-verdict'), part = page.getByTestId('lay-part'), canvas = page.getByTestId('parts-view').locator('canvas');
     /** How wide each saved part is on the plate, and its height. */
     const save = async () => {
-      const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+      const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
       const b = readFileSync((await file.path())!), files = b.readUInt32LE(0) === 0x04034b50 ? Object.values(unzipSync(b)) : [b];
       return files.map((f) => {
         const v = new DataView(f.buffer, f.byteOffset, f.byteLength), at = Array.from({ length: 3 * v.getUint32(80, true) }, (_, c) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * Math.floor(c / 3) + 12 + 12 * (c % 3) + 4 * k, true)));
@@ -1602,7 +1605,7 @@ test('review joints and colours before splitting the balls, undo each batch once
     };
   }));
   await expect.poll(async () => (await keptSteps()).at(-1)?.smoothSeam).toBe(true);
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
   const files = Object.values(unzipSync(readFileSync(await download.path())));
   expect(files).toHaveLength(3);
   for (const file of files) {

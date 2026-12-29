@@ -1,7 +1,6 @@
 /** The bars around the workspace: the top bar of each tab and the tool rail (W-16a, W-20a). */
 import {
-  Box, ChevronDown, CircleHelp, Columns2, Copy, Download, FilePlus, FolderOpen, Group, Keyboard, ListTree, Moon, Move, PanelRight,
-  Plus, Printer, Redo2, Rotate3d, Save, Scaling, Scissors, Settings, SquareDashedMousePointer, Stamp, Sun, Trash, Triangle, Undo2, Ungroup,
+  Box, ChevronDown, CircleHelp, Columns2, Copy, Download, FilePlus, FolderOpen, Group, Moon, Move,   Plus, Redo2, Rotate3d, Save, Scaling, Scissors, Settings, SquareDashedMousePointer, Stamp, Sun, Trash, Undo2, Ungroup,
 } from 'lucide-react';
 import { isEffectivelyLocked, topLevelSelection } from '@charm-studio/document';
 import * as A from '../state/actions';
@@ -9,21 +8,19 @@ import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { useLineTools } from './GroupButtons';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
-import { redoOne, undoOne, useCan } from '../state/oneUndo';
 import { openPage, usePage } from '../state/pages';
-import { dotSteps, hollowed, modelInView, dropAt, redoModel, saveParts, undoModel, useModel } from '../split/model';
+import { modelInView, redoModel, undoModel, useModel } from '../split/model';
 import { openSettings } from '../state/settingsUi';
 import type { ActionId } from '../state/shortcutRegistry';
-import { isBeside, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
-import { useHasStamp } from '../state/shownView';
+import { inEditor, isBeside, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../state/workspace';
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
-import { createEntries, solidEntries } from './partMenus';
-import { ViewTools } from './ToolPanel';
+import { EditorBar } from './EditorBar';
+import { createEntries } from './partMenus';
 import { useSystemDark } from './theme';
 import { hasHandlesToResize } from '../state/partSnap';
 import { fitClass, useFit } from './useFit';
@@ -36,7 +33,7 @@ const VIEWS: { view: WorkspaceView; label: string; hint: string; plain: string; 
 ];
 
 /** 3D, 2D or both. */
-function ViewSwitch() {
+export function ViewSwitch() {
   const simple = useSimple();
   const { tip } = useKeyLabels();
   const view = useWorkspace((s) => s.view);
@@ -51,16 +48,16 @@ function ViewSwitch() {
   );
 }
 
-const Gear = () => <Btn title="Settings" onClick={() => openSettings()} testId="open-settings"><Settings /></Btn>;
+export const Gear = () => <Btn title="Settings" onClick={() => openSettings()} testId="open-settings"><Settings /></Btn>;
 /** Light or dark in one click, in every tab. "Automatic" is in the settings. */
-function ThemeSwitch() {
+export function ThemeSwitch() {
   const dark = resolveTheme(useWorkspace((s) => s.theme), useSystemDark()) === 'dark';
   return <Btn title={dark ? 'Switch to the light theme' : 'Switch to the dark theme'} onClick={() => setPrefs({ theme: dark ? 'light' : 'dark' })} testId="theme-toggle" active={dark}>{dark ? <Sun /> : <Moon />}</Btn>;
 }
 
 export function Toolbar() {
-  const beside = isBeside(useAppTab()), simple = useSimple();
-  return beside ? <PrintToolbar /> : simple ? <SimpleToolbar /> : <FullToolbar />;
+  const tab = useAppTab();
+  return isBeside(tab) ? <PrintToolbar /> : inEditor(tab) || tab === 'sketch' ? <EditorBar /> : <SimpleToolbar />;
 }
 
 /**
@@ -69,21 +66,16 @@ export function Toolbar() {
  */
 function SimpleToolbar() {
   const { tip } = useKeyLabels();
-  // With a 3D model in view, Undo, Redo and the main button are about the model.
-  const place = useAppTab(), inView = useModel(modelInView), model = inView && place === 'splitter', idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
-  // While drawing dots the steps are those of the dots.
-  const dots = useModel((s) => !!s.dots), back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
-  const oneBack = useCan('undo'), oneForth = useCan('redo');
-  const dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
+  const place = useAppTab();
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const undoLabel = useApp((s) => s.undoLabel);
   const redoLabel = useApp((s) => s.redoLabel);
   const empty = useApp((s) => s.project.rootIds.length === 0);
   const welcome = useWelcome(), drawing = usePage() === 'draw';
-  const shows = place === 'cookie', splitter = place === 'splitter';
+  const shows = place === 'cookie';
   const [input] = useOpenProject('open-input');
-  const [ref, step] = useFit<HTMLElement>(6, `${empty} ${welcome} ${drawing} ${shows} ${model} ${several} ${changed}`);
+  const [ref, step] = useFit<HTMLElement>(6, `${empty} ${welcome} ${drawing} ${shows}`);
   const newTitle = tip('Start a new project', 'newProject'), openTitle = tip('Open one of your designs, or a file', 'open'), saveTitle = tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
@@ -94,22 +86,19 @@ function SimpleToolbar() {
           <>
             <Btn title={newTitle} label="New" onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
             <Btn title={openTitle} label="My designs" onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
-            {!model && <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>}
+            <Btn title={saveTitle} label="Save" onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
           </>
         ) : (
           <MenuButton title="New, open or save a project" menu="File" label={<>File <ChevronDown /></>} testId="project-menu" entries={() => [
             { label: 'New', hint: 'This design stays open in its tab', icon: FilePlus, keys: keyLabel('newProject'), testId: 'new-project', run: () => A.newProject() },
             { label: 'My designs', hint: 'Open one again, or a file', icon: FolderOpen, keys: keyLabel('open'), testId: 'open', run: () => openPage('designs') },
-            !model && { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', run: () => void A.saveProject() },
+            { label: 'Save', hint: 'As a file, to keep a copy or move it', icon: Save, keys: keyLabel('save'), testId: 'save', run: () => void A.saveProject() },
           ]} />
         )}
         {input}
       </div>
       <div className="tb-group">
-        {model ? <>
-          <Btn title={tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : 'Undo the last cut') : 'Nothing to undo', 'undo')} onClick={undoOne} disabled={!(oneBack ?? back) || !idle} testId="undo"><Undo2 /></Btn>
-          <Btn title={tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : 'Make the cut again') : 'Nothing to redo', 'redo')} onClick={redoOne} disabled={!(oneForth ?? forth) || !idle} testId="redo"><Redo2 /></Btn>
-        </> : drawing ? <DrawingSteps /> : <>
+        {drawing ? <DrawingSteps /> : <>
           <Btn title={tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
           <Btn title={tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
         </>}
@@ -118,13 +107,8 @@ function SimpleToolbar() {
       {/* Switching views changes nothing where no design is shown. */}
       {!welcome && !drawing && shows && <ViewSwitch />}
       <div className="tb-spacer" />
-      {!splitter && <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />}
-      {model && changed && (
-        <button type="button" className="btn btn-primary tb-main" title={several ? 'One STL file for each part, in a ZIP' : 'One STL file'} data-testid="save-parts" disabled={!idle} onClick={() => void saveParts()}>
-          <Download aria-hidden /> {several ? 'Save the parts' : 'Save the model'}
-        </button>
-      )}
-      {!empty && !model && (
+      <MenuButton className={`btn tb-main${empty && !welcome && !drawing ? ' btn-primary' : ''}`} title="Make a cookie cutter, or add something to this project" menu="Create" testId="new-menu" label={<><Plus aria-hidden /> <span>Create</span></>} entries={createEntries} />
+      {!empty && (
         <button type="button" className="btn btn-primary tb-main" title="Choose your printer and save a file for it" data-testid="export-menu" onClick={() => openPage('export')}>
           <Download aria-hidden /> Save for printing
         </button>
@@ -168,73 +152,6 @@ function DrawingSteps() {
       <Btn title={tip(back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo')} onClick={undoDrawing} disabled={!back} testId="undo"><Undo2 /></Btn>
       <Btn title={tip(forth ? 'Do it again' : 'Nothing to redo', 'redo')} onClick={redoDrawing} disabled={!forth} testId="redo"><Redo2 /></Btn>
     </>
-  );
-}
-
-/** The bar of the 3D Editor; its modelling tools are down the left side. */
-function FullToolbar() {
-  const { tip } = useKeyLabels();
-  const editor = useAppTab() === 'editor', drawing = usePage() === 'draw';
-  const canUndo = useApp((s) => s.canUndo);
-  const canRedo = useApp((s) => s.canRedo);
-  const oneBack = useCan('undo'), oneForth = useCan('redo');
-  const undoLabel = useApp((s) => s.undoLabel);
-  const redoLabel = useApp((s) => s.redoLabel);
-  const has = useApp((s) => s.selection.length > 0);
-  const [input, openFile] = useOpenProject('open-input');
-  const leftOpen = useWorkspace((s) => s.leftOpen);
-  const stamp = useHasStamp();
-  const rightOpen = useWorkspace((s) => s.rightOpen);
-  const [ref, step] = useFit<HTMLElement>(6, `${editor} ${stamp}`);
-
-  return (
-    <header className={`toolbar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
-      <span className="brand-mark" aria-hidden="true" />
-      <AppTabs />
-      <div className="tb-group">
-        <Btn title={tip('New project', 'newProject')} onClick={() => A.newProject()} testId="new-project"><FilePlus /></Btn>
-        <Btn title={tip('My designs: open one, or a file', 'open')} onClick={() => openPage('designs')} testId="open"><FolderOpen /></Btn>
-        <Btn title={tip('Save project', 'save')} onClick={() => void A.saveProject()} testId="save"><Save /></Btn>
-        {input}
-      </div>
-      <div className="tb-group">
-        {drawing ? <DrawingSteps /> : <>
-          <Btn title={tip(`Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo')} onClick={undoOne} disabled={!(oneBack ?? canUndo)} testId="undo"><Undo2 /></Btn>
-          <Btn title={tip(`Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo')} onClick={redoOne} disabled={!(oneForth ?? canRedo)} testId="redo"><Redo2 /></Btn>
-        </>}
-      </div>
-      <div className="tb-spacer" />
-      {/* Without a stamp there is no picture to edit, so 3D is the only view. */}
-      {editor && stamp && <ViewSwitch />}
-      <div className="tb-spacer" />
-      {editor && (
-        <div className="tb-group tb-panels">
-          <ViewTools />
-          {/* In a narrow window these are in the Layouts menu. */}
-          <Btn title={tip(leftOpen ? 'Hide the object list' : 'Show the object list', 'toggleLeft')} onClick={() => setPrefs({ leftOpen: !leftOpen })} active={leftOpen} testId="toggle-left"><ListTree /></Btn>
-          <Btn title={tip(rightOpen ? 'Hide the properties panel' : 'Show the properties panel', 'toggleRight')} onClick={() => setPrefs({ rightOpen: !rightOpen })} active={rightOpen} testId="toggle-right"><PanelRight /></Btn>
-        </div>
-      )}
-      <MenuButton className="btn tb-new" title="Open a 3D file, or make something new" menu="Create" testId="new-menu" label={<><Plus size={16} aria-hidden /> <span>Create</span></>} entries={() => solidEntries(openFile)} />
-      <MenuButton title="Export" menu="Export" className="tb-btn tb-cta" label={<><Download size={16} /> <span>Export</span></>} testId="export-menu" entries={() => {
-        const why = !has && 'Click a part first';
-        return [
-          { heading: 'For printing' },
-          { label: 'Print page', hint: 'Colours, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
-          { label: 'Bambu Studio project…', hint: 'Parts placed on plates, ready to slice there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
-          'separator',
-          { heading: 'Shapes only' },
-          { label: 'STL: everything you see', hint: 'For any slicer. Fine triangles, within 0.005 mm', icon: Triangle, testId: 'export-stl', run: () => void A.exportStl(false) },
-          { label: 'STL: only the selected parts', why, icon: Triangle, testId: 'export-stl-some', run: () => void A.exportStl(true) },
-          { label: 'STEP: everything you see', hint: 'For other CAD programs. Exact shapes', icon: Box, testId: 'export-step', run: () => void A.exportStep(false) },
-          { label: 'STEP: only the selected parts', why, icon: Box, testId: 'export-step-some', run: () => void A.exportStep(true) },
-        ];
-      }} />
-      <Btn title="Printer, filaments and plates" onClick={() => openPage('printing')} testId="open-printing"><Printer /></Btn>
-      <ThemeSwitch />
-      <Btn title={tip('Help and keyboard shortcuts', 'help')} onClick={() => useApp.setState({ helpOpen: true })} testId="help"><Keyboard /></Btn>
-      <Gear />
-    </header>
   );
 }
 

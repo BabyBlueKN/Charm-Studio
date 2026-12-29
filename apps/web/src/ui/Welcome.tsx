@@ -79,7 +79,7 @@ export function useOpenProject(testId: string): [React.ReactNode, () => void] {
       data-testid={testId}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);
-        // Create, "3D file as a shape": a model too goes to Edit at once, with its unit asked.
+        // The field of the top bar brings a model to Edit too, with its unit asked, as Add does with a 3D file.
         if (editor && files.length) openFiles(files, testId === 'open-input');
         else if (files[0]) void A.openProjectFile(files[0]);
         e.target.value = '';

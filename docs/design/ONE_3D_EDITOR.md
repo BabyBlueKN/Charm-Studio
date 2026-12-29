@@ -60,7 +60,7 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 - **Two places inside, one tab outside.** `editor` (the tile Edit) and `splitter` (the other tiles) stay the two internal places, with the names people have stored (`charm-studio:mode`, `print-from`, the row of open designs). So everything stored opens where it belongs, and `sharedModel.ts` goes on carrying the model between them. `charm-studio:editor-place` remembers which of the two was last.
 - **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, shows what the old step Print had; the tab Print is still there.
 - **A model opens at Prepare**: its size is asked there and faults are found there, and a cut on a faulty model does not hold. The four cutting tools also stand beside the model in Prepare, Paint, Join and Print, so that none is further away than before.
-- **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Create, "Open a 3D file in Edit" does that with every file.
+- **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Add, "A 3D file" does that with every file, into the open design.
 - **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
 - **One row of open designs.** A model and its design from Edit are one entry (`tabOfModel`).
 - **What is chosen and hidden** goes along (`state/chosenParts.ts`).
@@ -79,6 +79,10 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 **A part deleted in Edit** is deleted in the split as well (the step `drop` that the recipe already has), so the split stays and nothing is asked.
 
 **When the app still asks.** Only when a split would be lost: a part of a split was changed on its own in Edit in a way the recipe has no step for (another size, mirrored, joined to another, a text on it). The first plan was to leave the question out there too. That would turn the split into one piece without its joints and with no word about it, so it stays until the recipe can hold such a change.
+
+**One top bar.** `ui/EditorBar.tsx` is the bar of every tile: New, My designs, Save, Undo, Redo, Export, Help, dark or light, settings. Each has one place. What cannot be used in a tile is gray and says why; nothing comes or goes. What belongs to one tile is in that tile: making something new is in the tools of Edit (Add, Open, the shapes, Text, Sketch), and how Edit shows things (2D and 3D, View, the two panels) is at the end of the row of open designs. "Save the parts" is in Export. `e2e/one-bar.spec.ts` measures the places of the bar, the tiles and the view cube in every tile. In a window up to 1180 px wide the parts stand at the left in the tiles for models and at the right in Edit, so there the view cube is not at the same place.
+
+**Split it for me** is the first tool of the tile Split, with its settings and its plan directly under it.
 
 **What is stored.** Nothing new. Neither history is kept over a reload, as before. No new file format; an old design, model or link opens as it did.
 

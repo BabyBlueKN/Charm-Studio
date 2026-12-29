@@ -10,6 +10,7 @@ import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab }
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
 import { goToTab } from './AppTabs';
+import { EditView } from './EditorBar';
 import { showMenu } from './ContextMenu';
 
 export function DocTabs() {
@@ -85,7 +86,7 @@ export function DocTabs() {
                 </button>
               )}
               {on && !simple && dirty && <span className="dirty-dot" title="Changed since it was last saved as a file. It is kept in My designs." />}
-              {on && !renaming && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
+              {on && !paired && !renaming && <button type="button" className="doc-btn" aria-label="Change the name" title="Change the name" data-testid="doc-rename" onClick={() => rename(t.key)}><Pencil aria-hidden /></button>}
               {(row.length > 1 || !t.empty) && <button type="button" className="doc-btn" aria-label={`Close ${labelOf(t)}`} title="Close. It stays in My designs" data-testid="doc-close" onClick={() => void closeTab(t.key)}><X aria-hidden /></button>}
             </li>
           );
@@ -98,6 +99,7 @@ export function DocTabs() {
         )}
       </ul>
       <button type="button" className="doc-btn doc-new" aria-label="New design" title="Start a new design in a tab of its own" data-testid="doc-new" onClick={() => { if (!inEditor(space)) goToTab(space); A.newProject(); }}><Plus aria-hidden /></button>
+      {place === 'editor' && <EditView />}
     </nav>
   );
 }
