@@ -20,7 +20,7 @@ async function fits(page: Page) {
   expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 }
 type Shown = { dots: ([number, number] | null)[] } | null;
-/** Where the points that can be seen are on the page, each with its number. */
+/** Where the points are on the page, each with its number: also those behind the model, which the mouse does not take hold of. */
 async function points(page: Page): Promise<{ i: number; x: number; y: number }[]> {
   const box = (await page.locator('.parts-canvas').boundingBox())!, shown = await page.evaluate(() => (window as never as { __charmStudio: { splitter: { dotsShown(): Shown } } }).__charmStudio.splitter.dotsShown());
   return (shown?.dots ?? []).flatMap((d, i) => (d ? [{ i, x: box.x + d[0], y: box.y + d[1] }] : []));
@@ -75,7 +75,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await page.getByTestId('seam-snap').check();
     await shot('points');
     await fits(page);
-    const canvas = (await page.locator('.parts-canvas').boundingBox())!, seen = await points(page), mid = canvas.x + canvas.width / 2, dot = seen.reduce((a, b) => (Math.abs(b.x - mid) < Math.abs(a.x - mid) ? b : a));
+    // Seen a little from above, the front of the ring round the neck is lower on the page than its back.
+    const canvas = (await page.locator('.parts-canvas').boundingBox())!, all = await points(page), low = all.reduce((n, p) => n + p.y / all.length, 0), seen = all.filter((p) => p.y > low), mid = canvas.x + canvas.width / 2, dot = seen.reduce((a, b) => (Math.abs(b.x - mid) < Math.abs(a.x - mid) ? b : a));
     await page.mouse.move(dot.x, dot.y);
     await page.mouse.down();
     await page.mouse.move(dot.x, dot.y + 10, { steps: 4 });
