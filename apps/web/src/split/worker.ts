@@ -26,6 +26,7 @@ import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quick
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
+import { hurtJoints, keepJoints, type KeptJoints } from '@charm-studio/mesh';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
@@ -47,6 +48,7 @@ import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, 
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
+import type { PartLock } from './lockParts';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
 import { withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
@@ -148,7 +150,7 @@ export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[num
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
-export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper' }
+export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; /** What locked parts keep, by their names. */ locks?: Record<string, KeptJoints> }
 type Mesh = TriMesh & { source: Int32Array };
 
 let engine: Promise<Engine> | null = null, loaded: Engine | null = null;
@@ -162,7 +164,8 @@ let checking: object | null = null;
 const CHECK_TURN_MS = 80;
 const LIGHTER_STOPPED = 'The model could not be made lighter, perhaps because that needs more memory than this browser gives. Nothing was changed.';
 /** What was chosen by hand for joints, by the two parts of each as they stand in `keys`. */
-const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all }: ChosenJoints): ByHand => ({
+const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, locks }: ChosenJoints): ByHand => ({
+  ...(locks && { locked: keys.flatMap((k, part) => (locks[k] ? [{ ...locks[k], part }] : [])) }),
   ...(shape && { shape }),
   ...(all && { all }),
   ...(layout !== undefined && { layout }),
@@ -1984,6 +1987,17 @@ const api = {
     }
   },
   noPegs: dropPegs,
+  /** What a part keeps when it is locked: its connectors as they are, and the colors it shows (`lockParts.ts`). */
+  async lockOf(key: string, gapMm: number, clean: ColourAsk | null): Promise<PartLock> {
+    const i = pegged ? [...pegged.parts.keys()].indexOf(key) : -1, look = await partPaint.lookNow(clean, key);
+    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm)), ...(look && { look }) };
+  },
+  /** The locked parts with a connector that this step goes through: `before`, the parts that it changed, had the material round it, and none of `after` has all of it. */
+  async hurts(before: string[], after: string[], locks: Record<string, KeptJoints>, gapMm: number): Promise<string[]> {
+    dropCutter();
+    const keys = Object.keys(locks), found = hurtJoints(await ready(), before.map(part), after.map(part), { ...splitterDefaults.pegs, gapMm }, keys.map((k) => locks[k]!));
+    return [...new Set(found.map((h) => keys[h.part]!))];
+  },
   /** How many magnets of each common size fit where two parts meet: 0, 1 or 2. */
   magnetFits: (a: string, b: string, gapMm: number, roomMm: number): Promise<{ magnet: Magnet; fit: 0 | 1 | 2 }[]> => aside((w) => w.fits([part(a), part(b)], { ...splitterDefaults.pegs, gapMm }, roomMm)),
   /** What these joints would get of the magnets asked for, by `jointKey`; nothing is made. */
