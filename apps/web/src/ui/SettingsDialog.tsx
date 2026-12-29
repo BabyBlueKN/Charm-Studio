@@ -160,7 +160,7 @@ function useOptions(say: Say): Option[] {
   const theme = useWorkspace((s) => s.theme);
   const snap = useWorkspace((s) => s.snap);
   const units = useWorkspace((s) => s.units);
-  const flatView = useWorkspace((s) => s.flatView);
+  const flatView = useWorkspace((s) => s.flatView), joined = useWorkspace((s) => s.joined);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
   const cookieOnHover = useWorkspace((s) => s.cookieOnHover);
   const renderMode = useApp((s) => s.renderMode);
@@ -207,6 +207,7 @@ function useOptions(say: Say): Option[] {
   return [
     { id: 'theme', section: 'look', title: 'Colours', text: 'Automatic follows your computer.', words: 'theme dark light night', control: <Choice id="theme" value={theme} options={THEMES} set={(v) => setPrefs({ theme: v })} /> },
     { id: 'units', section: 'look', title: 'Sizes in', text: 'For the sizes you see and type. Your design stays exactly the same. Printer and nozzle sizes are always in millimetres.', words: 'units mm millimeters inch imperial metric measure', control: <Choice id="units" value={units} options={UNITS} set={(v) => setPrefs({ units: v })} /> },
+    { id: 'joined', section: 'look', title: 'Cookies and 3D in one tab', text: `Being built, so it is off at first. Cookie cutters are then in ${EDITOR_NAME} too, with their steps at the left and all open designs in one row. Your designs and files stay the same.`, words: 'one workspace joined combine cookie cutter tab tiles', control: <Switch id="joined" on={joined} set={(on) => setPrefs({ joined: on })} /> },
     { id: 'cookie', section: 'look', title: 'Picture of the cookie', text: 'On the plate, beside your parts, or only when you point at a stamp.', words: 'preview hover dough pop up', control: <Choice id="cookie" value={cookieOnHover ? 'point' : 'plate'} options={COOKIES} set={(v) => setPrefs({ cookieOnHover: v === 'point' })} /> },
     { id: 'view', section: 'look', title: '3D view', text: 'With depth looks like a photo: what is further away is smaller. Flat looks like a drawing: equal sizes look equal.', words: 'perspective orthographic parallel camera', control: <Choice id="view" value={flatView ? 'flat' : 'depth'} options={VIEWS} set={(v) => setPrefs({ flatView: v === 'flat' })} /> },
     {

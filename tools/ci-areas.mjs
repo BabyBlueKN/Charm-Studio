@@ -6,12 +6,12 @@
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
 const SPLIT = ['cut-tools', 'split-walk', 'clean-split', 'quick-preview', 'join-sliders', 'many-colours', 'model-split'];
-const COOKIE = ['cookie', 'simple-start', 'flow', 'first-set'];
+const COOKIE = ['cookie', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
 
 export const AREAS = {
   checks: { files: [/^\.github\//, /^tools\/ci-/, /^apps\/web\/playwright/], specs: ['copy-set', 'view-cube', 'shared-folder'] },
-  start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|TileRail|PrintPlace|tiles|openFiles|EditorBar|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|workspace|uiMode|pages|ribbon)/],
-    specs: ['tabs', 'print-tile', 'one-editor', 'one-bar', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
+  start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|TileRail|FlowBar|DocTabs|PrintPlace|tiles|openFiles|EditorBar|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|joined|workspace|uiMode|pages|ribbon)/],
+    specs: ['tabs', 'print-tile', 'cookie-tiles', 'one-editor', 'one-bar', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
   cookie: { files: [/ui\/(Cookie|cookie|SetCard|SetParts|setParts|StampType|stampActions|useStamp|FlowBar|FromPictures|SeveralNames|MoreSizes|PieceSliders|PartHead|Simple[EI]|simpleParts|properties|finish|WayOut)/, /ai\/makeCookie/, /state\/(cookie|wayOut|flow|setSizes|setScale|carryPlan)/, /packages\/kernel\/src\/.*(cutter|stamp|cookie)/i],
     specs: [...COOKIE, 'way-out', 'separate-cookies', 'copy-set', 'simple-properties', 'simple-finish', 'sizes', 'names', 'jumpsuit', 'will-it-cut', 'cookie-edit.perf', 'create.perf'] },
   picture: { files: [/^packages\/contours\//, /src\/contours\//, /ui\/(Artwork|artwork|ImportArtwork|EarlyOutline|importEdits|PieceRows|DesignPieces|DetailPanel|picturePaths|besidePicture|PictureLooks|pieceLook|pieceView|lineControls|LineGhost|ArrangePieces|GroupButtons|plainIssues|ImportedSize)/, /state\/(art|line|thinLines|ungroup|pictureLines|marks)/, /^fixtures\/artwork/],
