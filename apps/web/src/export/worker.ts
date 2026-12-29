@@ -116,7 +116,7 @@ function withBeside(p: LookPart): LookPart {
 function lookOf(job: Laid, r: FigureResult): FigureLook {
   if (!r.ok) return { ok: false, issues: r.issues };
   const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ ...p, positions: r.places![i]!.spin ? Float32Array.from(spunPoints(p.positions, r.places![i]!.spin!)) : p.positions })).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
-  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }) };
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }), ...(r.over && { over: r.over }), ...(r.usualOrder && { usualOrder: r.usualOrder }) };
 }
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
 async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
@@ -191,8 +191,8 @@ const api = {
   async figureShare({ key, plain, spots, skip, set, only: asked, look, ...given }: Way & { only: readonly number[]; look?: boolean }): Promise<FigureShare | null> {
     const all = partsOf(key);
     if (!all) return null;
-    // An order was chosen for the plates of one printer: over two, the usual one counts.
-    const list = listOf(all, plain, spots).map((p) => (p.own?.print_turn ? { ...p, own: withoutKeys(p.own, ['print_turn']) } : p)), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
+    // An order was chosen for the plates of one printer: over two, it counts where the printer has room for it.
+    const list = listOf(all, plain, spots), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments, turnsWhereFree: true }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
     const share: FigureShare = { cost: figuresOf(r), plates: r.ok ? r.plates.map((filaments, k) => ({ filaments, outside: r.outside?.[k] ?? null })) : [], given: r.ok ? r.given : [], outside: r.ok && !!r.outside, only: [...only], ...moreOf(more), ...(shown && { look: shown }) };
     return shown ? Comlink.transfer(share, buffersOf(shown)) : share;
   },

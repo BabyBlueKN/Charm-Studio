@@ -202,6 +202,12 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   await expect(id(page, 'how-order-now')).toHaveText('your own');
   await shots(page, 'order');
   await clean(page);
+  // Shared over two printers it counts there too, and the page says so.
+  await id(page, 'two-on').check();
+  await expect(id(page, 'how-shared-order')).toContainText('Your own print order counts in both files', { timeout: 90_000 });
+  await id(page, 'two-on').uncheck();
+  await id(page, 'how-order').locator('summary').click();
+  await expect(rows.locator('span')).toHaveText([...names].reverse(), { timeout: 90_000 });
   // Dragged back by its handle.
   const from = (await id(page, 'how-grip').nth(1).boundingBox())!, to = (await rows.first().boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

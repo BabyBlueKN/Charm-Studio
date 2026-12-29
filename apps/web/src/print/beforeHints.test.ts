@@ -73,3 +73,8 @@ it('a part on a tip is named once, with what became of one like it; the others k
   forget();
   expect(says([part('Long tail', 9, true)], ['Long tail'])).toContain('It may fall over.</');
 });
+it('shared over two printers, a part is only like those that were printed on its own one', () => {
+  told('one', 1, 'shifted', 8);
+  const on = (key: string) => (key === 'There' ? { printer: 'test-two', material: 'pla-one' } : here);
+  expect(movedHint([part('Here', 8, false), part('There', 8, false)], on, () => 'studio')?.keys).toEqual(['Here']);
+});
