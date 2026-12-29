@@ -231,6 +231,14 @@ describe('areas round a corner', () => {
       expect(wrapped(b, on, sizes), way.join()).toEqual([on]);
     }
   });
+  it('leaves a round knob whole that points slanted down, however far down and to whichever side', () => {
+    const b = partOf(engine.Manifold.sphere(20, 96));
+    for (const cut of [0, 2, 8]) for (const side of [0, 15, 30, 45]) for (const slant of [20, 30, 35, 40, 45, 55]) {
+      const a = (slant * Math.PI) / 180, z = (side * Math.PI) / 180, way = [Math.sin(a) * Math.cos(z), Math.sin(a) * Math.sin(z), -Math.cos(a)] as const;
+      const on = paintBy(b, (c) => Number(c[0] * way[0] + c[1] * way[1] + c[2] * way[2] > cut));
+      expect(wrapped(b, on, sizes), [cut, side, slant].join()).toHaveLength(1);
+    }
+  });
   it('leaves a boot whole, whose two sides face opposite ways', () => {
     const b = partOf(engine.Manifold.cylinder(40, 8, 8, 64).rotate([30, 0, 0])), on = paintBy(b, (c) => Number(c[2] < 20));
     expect(wrapped(b, on, sizes)).toEqual([on]);

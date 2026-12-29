@@ -43,6 +43,8 @@ export interface PlanSizes extends SplitSizes {
   turnFlat: number;
   /** at most this much down or up. */
   turnSide: number;
+  /** An area that turns this much across the line as over it, 1 for a ball, is round, and stays whole. */
+  turnRound: number;
   /** A small area (under `smallShare` of the part) takes in what lies within this of its edge in a hue unlike the hue around it, such as the silver rim of an eye, mm. */
   rimMm: number;
   /** How unlike: distance between hues (colour over brightness), 0 to about 0.8. */
@@ -155,7 +157,7 @@ export function colourChanges({ positions: p, indices: x }: TriMesh, paint: Uint
  * largest. Each outline is smoothed (`outlineMm`); the slivers that leaves, under `leastPatchMm2`, take the colour around them when the parts
  * are saved, and are given with it so that the plan counts them so.
  */
-export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'turnFlat' | 'turnSide' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
+export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'turnFlat' | 'turnSide' | 'turnRound' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   let all = 0;
   for (let t = 0; t < n; t++) all += triangleArea(p, x, t);
@@ -207,7 +209,7 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
   });
 }
 
-type Facings = { ts: number[]; group: Uint8Array; ends: [Vec3, Vec3]; total: number };
+type Facings = { ts: number[]; group: Uint8Array; ends: [Vec3, Vec3]; total: number; /** How much the faces turn across the line between the groups, against how much they turn over it: 0 for a plain edge, 1 for a ball. */ round: number };
 /** The two groups the faces of an area fall in by the way they face; null when they are not more than `turnDeg` apart, or one has under `turnShare` of the area. */
 function facings({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare'>): Facings | null {
   const ts: number[] = [], normals: Vec3[] = [], areas: number[] = [];
@@ -240,7 +242,12 @@ function facings({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: P
   }
   const total = areas.reduce((s, a) => s + a, 0), share = [0, 0];
   group.forEach((g, i) => { share[g]! += areas[i]!; });
-  return dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(share[0]!, share[1]!) < sizes.turnShare * total ? null : { ts, group, ends, total };
+  if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(share[0]!, share[1]!) < sizes.turnShare * total) return null;
+  const [e, f] = ends, spread = (way: Vec3): number => {
+    const s = normals.map((n) => dot(n, way) / (Math.hypot(...way) || 1)), mean = s.reduce((sum, v, i) => sum + v * areas[i]!, 0) / total;
+    return Math.sqrt(s.reduce((sum, v, i) => sum + areas[i]! * (v - mean) ** 2, 0) / total);
+  };
+  return { ts, group, ends, total, round: spread([e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]) / (spread([f[0] - e[0], f[1] - e[1], f[2] - e[2]]) || 1) };
 }
 
 /**
@@ -248,12 +255,13 @@ function facings({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: P
  * each with at least `turnShare` of the area, one of them straight down or up (`turnFlat`) and the other sideways (`turnSide`), as a belly that goes on
  * underneath. A back round from left to right, a knob or a boot is one part, and a cut down its middle would only be seen. The line between them is smoothed as an outline is.
  */
-export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'turnFlat' | 'turnSide' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3), turn = facings({ positions: p, indices: x }, on, sizes)): Uint8Array[] {
+export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'turnFlat' | 'turnSide' | 'turnRound' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3), turn = facings({ positions: p, indices: x }, on, sizes)): Uint8Array[] {
   if (!turn) return [on];
-  const { ts, group, ends, total } = turn;
+  const { ts, group, ends, total, round } = turn;
   // A corner is where the area goes over to an underside or a top. Halves of a round thing, a knob or a boot, both lie aslant: it stays whole.
   const steep = ends.map((v) => Math.abs(v[2])).sort((a, b) => a - b) as [number, number];
-  if (steep[0] > sizes.turnSide || steep[1] < sizes.turnFlat) return [on];
+  // A knob that points slanted down has one half below and one to the side, but it turns as much across the line as over it.
+  if (steep[0] > sizes.turnSide || steep[1] < sizes.turnFlat || round > sizes.turnRound) return [on];
   const one = new Uint8Array(on.length);
   group.forEach((g, i) => { if (g) one[ts[i]!] = 1; });
   // Smoothed, and kept within the area.
