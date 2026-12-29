@@ -47,6 +47,9 @@ async function open(page: Page, rolls: readonly string[]) {
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
+  // Never by itself: it is picked here.
+  await expect(id(page, 'print-support')).toHaveValue('none');
+  await id(page, 'print-support').selectOption('studio');
   await laid(page);
 }
 const laid = (page: Page) => expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 90_000 });
@@ -113,7 +116,10 @@ test('sliced figures go when the contact is switched on or off, layers that foll
   await slice();
   await pick.selectOption({ index: 1 });
   await expect(note).toContainText('≈', { timeout: 90_000 });
-  await expect(id(page, 'set-follow_layers-note')).toHaveText('not with contact layers');
+  await id(page, 'how-layers-1').click();
+  await expect(id(page, 'how-even')).toHaveText('With contact layers all layers stay even.');
+  await id(page, 'how-layers-0').click();
+  await expect(note).toContainText('≈', { timeout: 90_000 });
   await slice();
   await pick.selectOption('');
   await expect(note).toContainText('≈', { timeout: 90_000 });
