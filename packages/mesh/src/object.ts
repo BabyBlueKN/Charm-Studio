@@ -633,7 +633,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     pieces.push({ offset: 0, ...(solid ? { solid } : {}), body, side: taken ? 'above' : 'below', mesh, volume: volume(mesh), places: [] });
   };
   onStage('shaping');
-  const chosenMm2 = (): number => mine.reduce((sum, yes, t) => sum + (yes ? triangleArea(model.positions, model.indices, t) : 0), 0);
+  const chosenMm2 = (): number => mine.reduce((sum, yes, t) => sum + (yes && skin.sure[t] ? triangleArea(model.positions, model.indices, t) : 0), 0);
   bodies.forEach(({ part, solid }, body) => {
     const on = Uint8Array.from(part.source, (t) => mine[t]!);
     if (!on.includes(1) || part.source.every((t) => mine[t] || hollow[t])) return add(part, body, on.includes(1));
