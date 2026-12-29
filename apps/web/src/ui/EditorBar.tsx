@@ -7,7 +7,8 @@ import * as A from '../state/actions';
 import { useApp } from '../state/app';
 import { keyLabel, useKeyLabels } from '../state/keyBindings';
 import { redoDrawing, undoDrawing, useDrawingSteps } from '../state/drawings';
-import { redoOne, undoOne, useCan } from '../state/oneUndo';
+import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
+import { cutsWait } from '../state/sharedModel';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, dropAt, hollowed, modelInView, saveParts, useModel } from '../split/model';
 import { useAppTab } from '../state/uiMode';
@@ -30,12 +31,12 @@ function useModelShown(): boolean {
 /** What can be done with the steps, and in which words. */
 function useSteps() {
   const { tip } = useKeyLabels(), model = useModelShown(), drawing = usePage() === 'draw', drawn = useDrawingSteps();
-  const { canUndo, canRedo, undoLabel, redoLabel } = useApp(), oneBack = useCan('undo'), oneForth = useCan('redo');
+  const { canUndo, canRedo, undoLabel, redoLabel } = useApp(), oneBack = useCan('undo'), oneForth = useCan('redo'), backIn = useNextSide('undo'), forthIn = useNextSide('redo');
   // While drawing dots the steps are those of the dots.
   const idle = useModel((s) => !s.busy), dots = useModel((s) => !!s.dots), dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
   const back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
   if (drawing) return { undo: { can: drawn.back, run: undoDrawing, title: tip(drawn.back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo') }, redo: { can: drawn.forth, run: redoDrawing, title: tip(drawn.forth ? 'Do it again' : 'Nothing to redo', 'redo') } };
-  if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(`Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(`Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
+  if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(backIn === 'model' ? 'Undo the last change to the model in the other tiles' : `Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(forthIn === 'model' ? 'Do the last change to the model again' : forthIn === 'none' && cutsWait() ? 'Nothing to redo here. The cuts made after this come back in the tile Split' : `Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
   return {
     undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : 'Undo the last cut') : 'Nothing to undo', 'undo') },
     redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : 'Make the cut again') : 'Nothing to redo', 'redo') },

@@ -39,7 +39,8 @@ function kernelHere(): object {
       update(): void { /* nothing is drawn */ }
       whenIdle(): Promise<boolean> { return Promise.resolve(true); }
       exportMeshes(p: Project, only: string[] = p.rootIds): Promise<unknown[]> {
-        return Promise.resolve(only.map((id) => {
+        // As the real one: what is hidden is not made.
+        return Promise.resolve(only.filter((id) => p.nodes[id]!.visible).map((id) => {
           const boxes: number[][] = [], add = (at: number[], n: Project['nodes'][string]): void => {
             const here = n.transform.position.map((v, k) => v + at[k]!);
             if (n.kind === 'group') n.childIds.forEach((c) => add(here, p.nodes[c]!)); else boxes.push(here);
@@ -60,6 +61,7 @@ export function boxMesh(at: number[][], size: number): { positions: Float32Array
 const load = async () => ({
   model: await import('../split/model'), shared: await import('./sharedModel'), app: await import('./app'), tabs: await import('./tabs'), designs: await import('./designs'), ui: await import('./uiMode'),
   doc: await import('@charm-studio/document'), bar: await import('../ui/AppTabs'),
+  undo: await import('./oneUndo'),
   outstanding: (await import('./outstanding')).outstanding,
   hand: { ...(await import('../split/sculpt')), ...(await import('../split/rebuilt')), ...(await import('../split/kept')) },
   paint: { ...(await import('../split/paintPart')), ...(await import('../split/byHand')), ...(await import('../split/inkChoice')) },

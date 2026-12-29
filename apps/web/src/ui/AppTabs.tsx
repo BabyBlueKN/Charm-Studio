@@ -1,17 +1,43 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
 import { useLayoutEffect, useRef } from 'react';
+import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { viewportRef } from '../state/app';
 import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
-import { isModel, toEditor, toSplitter } from '../state/sharedModel';
-import { enterWorkspace, goToPlace, ownWorkspace, useTabs } from '../state/tabs';
-import { modelInView, viewOfModel } from '../split/model';
+import { isModel, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
+import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
+import { modelInView, showModel, viewOfModel } from '../split/model';
 import { APP_TABS, editorPlace, inEditor, INVENTORY_TAB, isBeside, PRINT_TAB, useAppTab, useUiMode, useWorkspaceId, workspaceOf, type AppTab } from '../state/uiMode';
 
 /** The design on screen is one of Cookie Cutter, and not one of the 3D Editor as well. */
 const onlyCookie = (): boolean => { const { tabs, active } = useTabs.getState(), { spaces } = tabs.find((t) => t.key === active)!; return spaces.includes('cookie') && !spaces.includes('editor'); };
 
+/** The model as it is on both sides now, with what is chosen and hidden: to the tile Edit, or from the design on screen to the others. */
+export function bringModel(to: 'editor' | 'splitter', seen: CameraView | null): void {
+  const then = to === 'editor' ? chosenToEdit : chosenFromEdit();
+  void (to === 'editor' ? toEditor : toSplitter)(seen).then(() => { if (useUiMode.getState().tab === to) then(); });
+}
+/**
+ * The 3D model that is open, from a list or a tile. It and its design of the tile Edit are one thing to the person, so what shows is what was
+ * done last in either: in Edit the design, in the other tiles the model, with the question when a split would have to be made again.
+ */
+export function showOpenModel(): void {
+  const { tab } = useUiMode.getState(), pair = tabOfModel();
+  if (pair === null || (tab === 'splitter' && modelInView())) {
+    closePages();
+    goToPlace('splitter');
+    return showModel();
+  }
+  leaveDrawing();
+  closePages();
+  if (tab === 'editor') return bringModel('editor', null);
+  void showTab(pair).then(() => {
+    if (useTabs.getState().active !== pair) return;
+    goToPlace('splitter');
+    if (isModel()) bringModel('splitter', null);
+  });
+}
 /** Show a workspace, or a place inside one. An open page belongs to the workspace it was opened in. */
 export function goToTab(tab: AppTab): void {
   const from = useUiMode.getState().tab;
@@ -30,11 +56,8 @@ export function goToTab(tab: AppTab): void {
   const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
   const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
   goToPlace(tab);
-  if (along) void toEditor(seen).then(() => { if (useUiMode.getState().tab === 'editor') chosenToEdit(); });
-  else if (bring) {
-    const then = chosenFromEdit();
-    void toSplitter(seen).then(() => { if (useUiMode.getState().tab === 'splitter') then(); });
-  }
+  if (along) bringModel('editor', seen);
+  else if (bring) bringModel('splitter', seen);
   // A design of exact shapes is in all tiles of the 3D Editor alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
   else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
 }

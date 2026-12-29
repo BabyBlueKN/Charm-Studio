@@ -24,7 +24,11 @@ export function openFiles(files: readonly File[], toEdit = false): void {
   // While a cut is being made the whole window is about that.
   if (useCutTool.getState().kind) return;
   const design = files.find((f) => /\.(wcad|json)$/i.test(f.name)), shapes = files.filter((f) => SHAPE_FILE.test(f.name));
-  if (design && !shapes.length) return void A.openProjectFile(design);
+  if (design) {
+    // Dropped together with shapes: the project first, then they open beside it, in a design of their own.
+    if (shapes.length) return void A.openProjectFile(design).then(() => { window.dispatchEvent(new CustomEvent('open-shapes', { detail: shapes })); });
+    return void A.openProjectFile(design);
+  }
   if (!toEdit && files.length === 1 && isModelFile(files[0]!.name)) {
     roomForModel();
     closePages();

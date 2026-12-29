@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Box, Trash2 } from 'lucide-react';
 import type { ModelCard } from '@charm-studio/persistence';
 import { toast } from '../state/app';
-import { closedWhileWorking, closeModel, modelLibrary, openKeptModel, showModel, useLibraryVersion, useModel } from './model';
+import { showOpenModel } from '../ui/AppTabs';
+import { closedWhileWorking, closeModel, modelLibrary, openKeptModel, useLibraryVersion, useModel } from './model';
 import './split.css';
 
 /** The page was closed by the browser while a step was being made: said once, when it is opened again. */
@@ -31,7 +32,7 @@ export function KeptModels({ before }: { before?: () => void }) {
       <ul className="split-cards">
         {cards.map((c) => (
           <li key={c.id} className="kept-model">
-            <button type="button" className="welcome-shape" aria-label={`Open ${c.name}`} title={c.name} data-testid="kept-model" onClick={() => { before?.(); if (c.id === open) showModel(); else void openKeptModel(c.id); }}>
+            <button type="button" className="welcome-shape" aria-label={`Open ${c.name}`} title={c.name} data-testid="kept-model" onClick={() => { before?.(); if (c.id === open) showOpenModel(); else void openKeptModel(c.id); }}>
               <span className="design-picture">{c.picture ? <img src={c.picture} alt="" /> : <Box aria-hidden />}</span>
               <span>{c.name}</span>
               <small>{c.about}</small>
