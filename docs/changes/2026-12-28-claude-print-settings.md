@@ -15,6 +15,7 @@
 
 - `packages/bambu3mf/test/shapeLayers.test.ts`, `packages/bambu3mf/test/ownSettings.test.ts`, `packages/bambu3mf/test/densePlaces.test.ts`, `packages/bambu3mf/test/turns.test.ts`, `packages/render/test/placeColours.test.ts`, `apps/web/src/print/bands.test.ts`. Browser: `apps/web/e2e/print-how.spec.ts`, `apps/web/e2e/print-contact.spec.ts`.
 - Sliced with Bambu Studio by `tools/bambu/how-parts-check.ts`, a shape 63 mm high on the A1: 46 min with even layers, 55 min by themselves, 72 min at the finest and 39 min at the fastest end; the thickness read from the G-code is as chosen.
+- A colored ball of 703,920 triangles in Chrome: working out new layers and colors takes 1 to 6 ms for each step of the slider; the longest pause between two pictures while dragging was 130 ms, the others up to 82 ms.
 - One color, 10 mm beside 30 mm, sliced in both orders: above the lower part the taller one has its own layers again, 0.28 mm at the fastest end and 0.20 mm when even.
 - Filling, same shape: 12.5 g even, 11.8 g light, 13.9 g normal and 17.9 g strong; the lines in the G-code are denser where the page shows it. Order: three pillars were printed in the G-code in each of three orders as chosen.
 - Not tested in print: how the layers look, how much stronger a denser filling makes a part, and an order of one's own.
