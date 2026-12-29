@@ -68,8 +68,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await expect(dialog).toBeVisible();
     await expect(facts.getByRole('row', { name: `Parts ${many} 3`, exact: true })).toBeVisible();
     await expect(facts.getByText('Looking…')).toHaveCount(0, { timeout: 60_000 });
-    // Both views show their parts, and still do from behind.
-    const views = dialog.locator('canvas'), shown = async () => { for (const i of [0, 1]) await expect.poll(() => drawn(page, views.nth(i)), { timeout: 20_000 }).toBeGreaterThan(0.08); };
+    // Both views show their parts, and still do from behind. An empty one is all background; the small figure fills about a fifteenth.
+    const views = dialog.locator('canvas'), shown = async () => { for (const i of [0, 1]) await expect.poll(() => drawn(page, views.nth(i)), { timeout: 20_000 }).toBeGreaterThan(0.02); };
     await expect(views).toHaveCount(2);
     await shown();
     await shot('front');
