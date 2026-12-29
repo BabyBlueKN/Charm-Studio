@@ -416,7 +416,7 @@ it('keeps the magnets of a joint, and refuses what it does not know of them', ()
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(19);
+  expect(CLEANUP).toBe(23);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -550,14 +550,14 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 19, and reads one kept with 4, 5, 6, 8, 9 or 11 to 18 back with its own number', () => {
+it('keeps a new split with cleanup 23, and reads one kept with 4, 5, 6, 8, 9 or 11 to 19 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
-  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 19 });
-  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 20 }] })).toBeNull();
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 23 });
+  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 24 }] })).toBeNull();
   // The plane an area ends at came with cleanup 12, and goes with every way of connecting it.
   const end = { normal: [0, 1, 0] as [number, number, number], point: [0, 3, 1] as [number, number, number] }, ended = planTries('0', 'BQo=', 'auto', 0.15, undefined, undefined, end);
   expect(ended.map((s) => s.end)).toEqual([end, end, undefined]);
@@ -567,6 +567,10 @@ it('keeps a new split with cleanup 19, and reads one kept with 4, 5, 6, 8, 9 or 
   const all = { ...planTries('0', 'BQo=', 'auto', 0.15)[0]!, whole: true as const };
   expect(cleanAsk(readRecipe({ ...r, cuts: [all] })!.cuts[0] as ObjectStep)?.whole).toBe(true);
   for (const bad of [{ cleanup: 15 }, { whole: false }, { object: ['BQo='] }]) expect(readRecipe({ ...r, cuts: [{ ...all, ...bad }] }), JSON.stringify(bad)).toBeNull();
+  // And with the skin that nobody sees, where it is held: from the cleanup that has that way.
+  const wide = { ...all, whole: 2 as const };
+  expect(cleanAsk(readRecipe({ ...r, cuts: [wide] })!.cuts[0] as ObjectStep)?.whole).toBe(2);
+  for (const bad of [{ cleanup: 16 }, { whole: 3 }, { object: ['BQo='] }]) expect(readRecipe({ ...r, cuts: [{ ...wide, ...bad }] }), JSON.stringify(bad)).toBeNull();
   // A plug chosen by hand goes with the automatic connector, from cleanup 16 with a taper asked for as well, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
@@ -618,7 +622,7 @@ it('reads back a band cut off as a ring, and refuses one that is damaged', () =>
   for (const bad of [null, {}, { ...good, points: points.slice(0, 5) }, { ...good, points: [...points, [1, 2]] }, { ...good, way: [0, 0, 0] }, { points }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. Builds from before know no such kind, and refuse it.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', band: good, loop: { points, way: [0, 0, 1] } }] })).toBeNull();
-  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 19 });
+  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 23 });
 });
 
 it('reads back a cut along a line with its plug and its sizes, and refuses one that is damaged', () => {
@@ -634,7 +638,7 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
   expect(readRecipe(r({ ...good, sizes: { ...before, tidyMm: 3 } }))).toBeNull();
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
-  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 19 });
+  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 23 });
 });
 
 it('keeps a model turned in the 3D Editor in a recipe of version 3, which a version from before refuses', () => {
