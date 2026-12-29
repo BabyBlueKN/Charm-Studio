@@ -1,6 +1,6 @@
 # Learning from use (W-72)
 
-Status: **proposal of the lead, asked for by the owner on 2026-12-24**: "I would like to incorporate machine learning throughout the software so it gets better and smarter as I use it instead of relying on a set of static rules". Step a is built (2026-12-24). Of b, c, e, f and g the learners, the record they share and the question after a print are built (2026-12-26); the other tabs do not call them yet. h is not started.
+Status: **proposal of the lead, asked for by the owner on 2026-12-24**: "I would like to incorporate machine learning throughout the software so it gets better and smarter as I use it instead of relying on a set of static rules". Step a is built (2026-12-24). Of b, c, e, f and g the learners, the record they share and the question after a print are built (2026-12-26); of the other tabs only Print and the Splitter call them. The fuller answer after a print, the gap from prints, real minutes and grams, and the hints on Print are built (2026-12-29, last section but one). h is not started.
 
 ## What it means
 
@@ -54,11 +54,11 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 
 **The folder on the computer.** The same record as one file, `what-i-learned.json`, beside `Filaments.csv`, through the host like My filaments (switch `CHARM_DESIGNS_LISTS`). Devices are joined by the newest entry for each `about` and `of`; what was said of one print counts as one, so one answer takes the place of another as a whole. Each shared entry has the device it was made on (a random name, `by`) and a number that only goes up there (`n`), and each device and the file know up to which number of every device they have seen everything (`seen`). An entry that one side has seen and does not have was removed there, so it goes on all; one it has not seen is new and stays, also after Forget all. Nothing has to be remembered of what was removed, and no clock decides it. At most 200 devices are known (a browser whose data was cleared is a new one). The ones that have entries always stay known, and each device itself; of the others the oldest go. With entries of more than 200 devices nothing is joined and nothing changed, and the page says that there are too many. Something removed could come back only from a device that was away while 200 others came. The switch stays with each device; one that is off sends only what was removed. Nothing is sent when the browser could not store that it shares. The record is version 2 once it has a source or is shared, and stays version 1 otherwise.
 
-**Evidence** (`evidence.ts`). A text file, one fact as JSON on each line: `about`, `situation`, `usual` (the fixed rule), `turnedOut`, `from` (`print`, `slice`, `hand-made`), `source`. Only these kinds are taken, each field checked (`KINDS`): `print-minutes`, `print-grams`, `held-on-plate`, `print-surface`, `connector-fit`, `parts-together`. Never the lines of a picture or filaments for colours, which only the app notes, so a file cannot change how a stamp starts. A real print counts 4, a sliced file and a cut by hand 2, a decision in the app 1. Refused, and said: a guess, a line without a source, a result that is not known, words that are no codes. `source` is needed but not kept, because it can hold names. `situation.case` is the model or print and has to be there, for facts without it could all be of one model: a guess is never tested on the case it learned from. Evidence files are private and never go into the repository.
+**Evidence** (`evidence.ts`). A text file, one fact as JSON on each line: `about`, `situation`, `usual` (the fixed rule), `turnedOut`, `from` (`print`, `slice`, `hand-made`), `source`. Only these kinds are taken, each field checked (`KINDS`): `print-minutes`, `print-grams`, `held-on-plate`, `print-surface`, `support-removal`, `connector-fit`, `parts-together`. Never the lines of a picture or filaments for colours, which only the app notes, so a file cannot change how a stamp starts. A real print counts 4, a sliced file and a cut by hand 2, a decision in the app 1. Refused, and said: a guess, a line without a source, a result that is not known, words that are no codes. `source` is needed but not kept, because it can hold names. `situation.case` is the model or print and has to be there, for facts without it could all be of one model: a guess is never tested on the case it learned from. Evidence files are private and never go into the repository.
 
 **The page What I learned** says one sentence for each kind, and under "What it goes by" each entry with its source and Remove. "Bring in results" reads an evidence file.
 
-**The question** (`inventory/HowItCameOut.tsx`) comes after Printed or Did not finish: came out well, came off the plate, rough (and where), parts too tight, parts too loose. A photo is made small, kept in this browser only and removed with its entry, whichever device removed that. The code of a print comes from the design and when it was saved, so the phone and the computer answer about the same one. Undo takes the answer away too.
+**The question** (`inventory/HowItCameOut.tsx`) comes after Printed or Did not finish: came out well, came off the plate, support hard to remove, rough (and where), parts too tight, parts too loose. A photo is made small, kept in this browser only and removed with its entry, whichever device removed that. The code of a print comes from the design and when it was saved, so the phone and the computer answer about the same one. Undo takes the answer away too.
 
 | Use | Learner | Used when |
 |---|---|---|
@@ -66,7 +66,7 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 | Minutes, grams (c) | `ratio.ts`: a factor for each printer, one, two or more colours, and version of the estimate | At least 3 models, 10 % less error on models it has not seen, better for most of them |
 | Where to cut (e) | `parts.ts`: a vote over figures for each pair of parts | At least 3 figures agree, three quarters of all, and it guesses more unseen figures right than the plan |
 | Colours (f) | `colour.ts`: the nearest colour of an earlier model | At least 3 models with such a colour, and for that colour more guessed right than by the rule |
-| Fit (b) | Only the answers are kept | No answers yet, so no value |
+| Fit (b) | `gap.ts`, see below | Two prints that say the same, two thirds of all that speak about it |
 
 **Measured on 2026-12-26**, each model guessed from the others only. 99 plates of six figures that were already sliced; error is the typical distance from the slicer.
 
@@ -87,8 +87,30 @@ A factor belongs to one version of the estimate, so `estimate` is part of the si
 
 **What the other tabs call** (`apps/web/src/state/learnedUse.ts`): `holdLimitFor`, `notePrintFacts`, `estimateFactor`, `noteCut`, `cutHabits`, `noteColour`, `filamentFor`. Each gives the fixed rule while learning is off or not better.
 
+## The answer after a print, and what it is used for (2026-12-29)
+
+**What is known of a file** (`split/printFacts.ts`, `split/fileFacts.ts`) is noted when it is saved, under `charm-studio:print-facts` on this device only: printer, nozzle, layer height, what it was worked out to take, and of each part its name, height against width, brim, foot, filament, support, what it was laid for and its connectors. The list has a version (2) since then; the bare list from before is read as it is, and one of a newer app is left alone. A cookie design has only the printer, nozzle, layers and estimate.
+
+**The answer.** One press is kept at once. After it "Which part was it?" can be pressed for one or more parts: then the entries are of those parts, each with a number behind the code of the print (`p-code-1`), and all of one print still count as one say and are replaced and undone together. Without a part only what all parts have in common is kept. "Came out well" is also kept as support that came off and connectors that fit, so that good prints speak too. No name goes into the record. All entries stay within its 8 facts, so its version stays and older apps read it. New kind: `support-removal` (`easy`, `hard`).
+
+| Use | Learner | Used when |
+|---|---|---|
+| Gap of a connector (b) | `gap.ts`: for one printer, nozzle, filament, kind of connector, standing or lying, from the gap of the fit test or the usual one, 0.05 mm at a time, at most 0.15 mm from there and within the range of the slider | Two prints say the same of this gap or one further off, and they are two thirds of all that speak about it. Offered beside the connector, never put in |
+| Real minutes and grams (c) | `ratio.ts` as before, now with what the person typed. More than 5 times off is taken for a slip and not kept | As before. Offered on Print, counted in after one press for that printer (`print/byPrints.ts`), then it follows each print. Only figures worked out here, never those of the slicer |
+| A part like one that came off (g) | `before.ts`: 0.9 of its height against width or more, held no better | One print is enough for a hint, unless as many like it held. Says what such a part held with |
+| Support that was hard to take off (g) | `before.ts` | More prints with this kind of support say hard than easy. Names the kind that came off well |
+
+`printEstimateDefaults.version` says which way of working out the estimate is meant (3 since 2026-12-29). It has to go up with every change of the estimate, or a factor learned from the old one is put on the new one.
+
+A part with a joined foot, or a low one with a brim, no longer counts for the limit of the plate warning: it holds by that, not by its shape.
+
+All numbers here (two prints, two thirds, 0.05 mm, 0.9, 5 times) are careful guesses. They were tried on made-up histories only, no real print was answered yet.
+
 ## Open
 
+- Several parts at once: "Gap of the connectors" for a whole plan does not offer the gap from prints, only each connector does. With two filaments in a figure nothing is offered, as the app does not know which one a connector will be.
+- Several files on one plate, and a figure shared by two printers, are not corrected by real minutes and grams on Print; what they took can be typed.
+- The hint about support looks at the kind of support, not at the shape of the part.
 - Pictures brought in on the phone page or in the 3D Editor are not learned from yet, and do not start at learned values.
 - Phone and computer learn together only when the shared folder is on. Photos of prints stay on the device they were added on, each with the one answer it was added to: when another answer takes its place the photo goes, and Undo of that other answer does not bring it back. A photo from before answers had their own key goes to the answer that is there; one that belongs to none is kept unseen until its entry, its kind or everything is forgotten.
 - An entry of the shared file that cannot be read cannot be removed by the app: after Forget all it is still in the file, and counted.
