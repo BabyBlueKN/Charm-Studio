@@ -292,8 +292,8 @@ export const splitterDefaults = {
    * and `fewerMm2` of the marks off. It is looked closer around the `closer` best ways. NOT TESTED in print.
    */
   layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
-  /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down, never upside down (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
-  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, hollowDown: 0.4, over: 0.1, lowMm: 32, lowTimes: 1.6 },
+  /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down; upside down only on a flat side, such as a top that was cut off, where it needs no support at all and stands firmly (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
+  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, /** Of 18 hollow hand-cut parts at most 0.27 is one flat face, of a block cut in two with a pin 0.86. */ cutShare: 0.5, cutPastMm: 1, hollowDown: 0.4, over: 0.1, noneMm3: 1, noneMm2: 1, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35, /** Seen from there it fills at most so much of its outline: five hand-cut bands and gloves 0.20 to 0.51, a bowl that was pressed flat 0.79. */ bandOpen: 0.62 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
@@ -751,7 +751,7 @@ export const splitterDefaults = {
      * foams or is no filament for figures. `details`: a small solid spot of its own colour, as the middle of a flower, outlasts shade (`Details` in palette.ts). `carryMm`: paint goes on to skin that a cut or a repair moved at most so far. `clear`: how much of
      * the light a see-through one lets pass in the view. All judged on a screen, NOT TESTED on prints.
      */
-    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, hueCosts: 0.12, lineCosts: 1.5, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
+    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, /** Kinds that are never picked by themselves, also when nothing else is at home (owner, 2026-12-28). */ byHand: ['PETG'] as readonly string[], alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, hueCosts: 0.12, lineCosts: 1.5, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
@@ -1722,6 +1722,8 @@ export const secondNozzleDefaults = { smallPartMm: 15 } as const;
  * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. The other numbers only say how hard the program looks for room.
  */
 export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
+/** Ways to arrange parts on plates (packages/bambu3mf/src/arrange.ts). `smallMm` as `secondNozzleDefaults.smallPartMm`: such parts look better from a fine nozzle. Lead choices. */
+export const arrangeDefaults = { heightsMm: [12, 30], smallMm: secondNozzleDefaults.smallPartMm } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 
@@ -1730,6 +1732,12 @@ export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
  * it has most of. Volumes of an object of a 3MF that are nearer than `touchMm` belong together. The rest are limits, for files that others made. Lead choices.
  */
 export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', mostParts: 300, mostTriangles: 6e6, mostCopies: 50 } as const;
+/**
+ * Support painted on a part (apps/web/src/export/supportPaint.ts). `leastMm`: how fine the edge of a painted place is. `brushMm`: how wide the brush is at first, `rangeMm` its slider.
+ * `apartShare`: places of a stroke, in half widths of the brush. `undo`: steps back. `hangDeg`: what hangs over more gets support
+ * by itself, as in the profiles of Bambu Studio. `tints`: support comes, and none may, 0 to 1; `hangs`, `rest`: the part itself, 0 to 255. Lead choices.
+ */
+export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 
@@ -2182,3 +2190,6 @@ export const learnedLineDefaults = {
   width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
   smooth: { min: 0, max: 100, step: 5 },
 } as const;
+
+/** Size and resolution of the synthetic ball for plan replay tests. */
+export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;

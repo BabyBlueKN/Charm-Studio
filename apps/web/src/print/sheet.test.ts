@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../export/client', () => ({ sheetAddInWorker: vi.fn(), sheetDropInWorker: vi.fn(), sheetHeldInWorker: vi.fn(), sheetScaleInWorker: vi.fn(), sheetTurnInWorker: vi.fn() }));
 const { sheetAddInWorker, sheetDropInWorker, sheetHeldInWorker, sheetScaleInWorker } = await import('../export/client');
-const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, NO_SHEET, setHeight, sortFiles, stay, useSheet } = await import('./sheet');
+const { addFiles, addHeld, choose, hexesOf, itemsOf, loseFile, NO_SHEET, painted, rearrange, runNames, setHeight, setHow, sortFiles, stay, undoArrange, useSheet, waysFor } = await import('./sheet');
 const part = (id: string, hexes = ['#FF0000']) => ({ id, name: id, hexes, painted: hexes.length > 1, sizeMm: [10, 10, 10] as [number, number, number], flat: true });
 const file = (name: string): File => new File(['x'], name), now = () => useSheet.getState();
 vi.mocked(sheetAddInWorker).mockImplementation(({ id, file: f }) => (f.name.startsWith('bad') ? Promise.reject(new Error('This file is damaged or not complete.')) : Promise.resolve({ parts: [part(`${id} 0`), part(`${id} 1`, ['#00FF00', '#FF0000'])], heightMm: 20, guess: true, ignored: false })));
@@ -51,11 +51,81 @@ describe('the list of parts from several files', () => {
     expect(now().files[0]).toMatchObject({ heightMm: 40, guess: false, parts: [{ sizeMm: [20, 20, 20] }, {}] });
     expect(now().stays).toEqual({});
   });
+  it('offers small parts by themselves when there are others, or a finer nozzle', async () => {
+    await addFiles([file('one.stl')]);
+    expect(waysFor(now(), true)).toContain('small');
+    expect(waysFor(now(), false)).not.toContain('small');
+    vi.mocked(sheetScaleInWorker).mockResolvedValueOnce([{ ...now().files[0]!.parts[0]!, sizeMm: [40, 40, 40] }]);
+    await setHeight(now().files[0]!.id, 80);
+    expect(waysFor(now(), false)).toContain('small');
+    // Only large ones: there is nothing to set apart.
+    choose(now().files[0]!.parts[1]!.id, { done: true });
+    expect(waysFor(now(), true)).not.toContain('small');
+  });
+  it('names each file by the printer and nozzle it is for, where that is not plain', () => {
+    const chosen = { printerId: 'N6', nozzleMm: 0.4 }, short = (p: string): string => ({ N6: 'X2D', N2S: 'A1' })[p] ?? p, of = (printerId: string, nozzleMm = 0.4) => ({ printerId, nozzleMm });
+    expect(runNames([of('N6')], chosen, short, false)).toEqual(['']);
+    expect(runNames([of('N6'), of('N6', 0.2)], chosen, short, false)).toEqual(['0.4 mm nozzle', '0.2 mm nozzle']);
+    expect(runNames([of('N6'), of('N2S')], chosen, short, true)).toEqual(['X2D', 'A1']);
+    expect(runNames([of('N6'), of('N2S', 0.2)], chosen, short, true)).toEqual(['X2D, 0.4 mm nozzle', 'A1, 0.2 mm nozzle']);
+    // One file, and not for what is chosen above.
+    expect(runNames([of('N2S')], chosen, short, true)).toEqual(['A1']);
+    expect(runNames([of('N6', 0.2)], chosen, short, false)).toEqual(['0.2 mm nozzle']);
+  });
   it('takes the parts of the open model with their filaments', async () => {
     vi.mocked(sheetHeldInWorker).mockResolvedValueOnce({ parts: [part('x 0')], heightMm: 0, guess: false, ignored: false });
     expect(await addHeld({ key: '1', plain: true, hexes: ['#FF0000'] }, 'Toy', [{ productId: 'p', colour: 'Red' }])).toBe(true);
     expect(now()).toMatchObject({ on: true, files: [{ name: 'Toy' }], chosen: { '#FF0000': { productId: 'p', colour: 'Red' } } });
     vi.mocked(sheetHeldInWorker).mockResolvedValueOnce(null);
     expect(await addHeld({ key: '0', plain: true, hexes: [] }, 'Gone', [])).toBe(false);
+  });
+  it('takes another way to arrange, keeps what is held, and goes back with one Undo', async () => {
+    await addFiles([file('one.stl')]);
+    const [a, b] = now().files[0]!.parts.map((p) => p.id) as [string, string], put = { [`${a} 1`]: { plate: 0 }, [`${b} 1`]: { plate: 1 } };
+    stay(put);
+    rearrange({ arrange: 'colour' }, new Set([`${a} 1`]));
+    expect(now()).toMatchObject({ arrange: 'colour', stays: { [`${a} 1`]: { plate: 0 } } });
+    expect(Object.keys(now().stays)).toHaveLength(1);
+    undoArrange();
+    expect(now()).toMatchObject({ arrange: 'plates', stays: put, before: null });
+    undoArrange();
+    expect(now().stays).toEqual(put);
+    // After another change there is nothing to go back to: the list is not the same any more.
+    rearrange({ arrange: 'height' }, new Set());
+    choose(a, { copies: 2 });
+    expect(now()).toMatchObject({ arrange: 'height', before: null });
+    // What was sent to one printer is forgotten with another pair.
+    rearrange({ other: 'N2S' }, new Set());
+    rearrange({ sent: { [a]: 1 } }, new Set());
+    expect(now().sent).toEqual({ [a]: 1 });
+    rearrange({ other: 'N1' }, new Set());
+    expect(now().sent).toEqual({});
+  });
+  it('keeps how single parts print, and what was painted on them, when the plates are arranged again', async () => {
+    await addFiles([file('one.stl')]);
+    const [a, b] = now().files[0]!.parts.map((p) => p.id) as [string, string];
+    stay({ [`${a} 1`]: { plate: 1, file: 1 } });
+    setHow(a, { support: 'none', walls: 4 });
+    setHow(b, { smooth: true });
+    painted({ ...now().files[0]!.parts[0]!, support: { here: false, turned: false, times: 1 } });
+    // Neither moves a part from its place.
+    expect(now().stays).toEqual({ [`${a} 1`]: { plate: 1, file: 1 } });
+    rearrange({ arrange: 'colour' }, new Set());
+    expect(now().hows).toEqual({ [a]: { support: 'none', walls: 4 }, [b]: { smooth: true } });
+    expect(now().files[0]!.parts[0]!.support).toBeDefined();
+    setHow(a, { support: undefined });
+    setHow(b, { smooth: undefined });
+    expect(now().hows).toEqual({ [a]: { walls: 4 } });
+    loseFile(now().files[0]!.id);
+    expect(now().hows).toEqual({});
+  });
+  it('offers only ways that give something of their own', async () => {
+    await addFiles([file('one.stl')]);
+    // All parts are small, and there is one file.
+    expect(waysFor(now())).toEqual(['plates', 'colour', 'height', 'fast']);
+    vi.mocked(sheetScaleInWorker).mockResolvedValueOnce([{ ...now().files[0]!.parts[0]!, sizeMm: [40, 20, 20] }]);
+    await setHeight(now().files[0]!.id, 40);
+    await addFiles([file('two.stl')]);
+    expect(waysFor(now())).toEqual(['plates', 'colour', 'small', 'height', 'figure', 'fast']);
   });
 });
