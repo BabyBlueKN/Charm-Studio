@@ -143,6 +143,6 @@
   .print-place .print-top { flex-wrap: nowrap; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
   .print-place .print-from { max-width: 9em; }
   .print-place .plate-list { flex-wrap: nowrap; overflow: auto hidden; }
-  /* On a phone the button back to the phone layout floats there: Save stays above it. */
-  .app:has(> .to-phone) .print-foot { padding-bottom: 58px; }
+  /* The button back to the phone layout would float over what scrolls there; the other tiles have it. */
+  .app:has(> .print-place) > .to-phone { display: none; }
 }

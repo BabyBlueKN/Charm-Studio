@@ -154,6 +154,8 @@ test('a narrow window: the plate, the settings and the button to save are all th
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // Nothing lies over it.
   await id(page, 'print-save').click({ trial: true });
-  const phone = (await page.locator('.to-phone').boundingBox())!;
-  expect(phone.y >= save.y + save.height || phone.y + phone.height <= save.y || phone.x >= save.x + save.width || phone.x + phone.width <= save.x).toBe(true);
+  // The button to the phone layout floats, so it is in the other tiles only.
+  await expect(page.locator('.to-phone')).toBeHidden();
+  await tile(page, 'edit');
+  await expect(page.locator('.to-phone')).toBeVisible();
 });
