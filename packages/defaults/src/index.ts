@@ -1907,11 +1907,12 @@ export const fanDefaults = {
  * - `highMm`: 0.2 and 32 layers of 0.12 mm, so that what is `gapMm` lower ends exactly one layer below. `layerMm` is that of fine parts such as hair.
  * - `slow`: more plastic in slower lines over a gap, after two films in which 1.5 at 10 mm/s was the smoothest; Bambu Studio's own X2D profiles have the 1.5 too.
  * - Teeth 0.6 mm thick: in matte PLA sticks of 0.25 to 0.3 mm snapped while they printed. They end at the face, as the slicer cuts a hole in the lines of the part where they go in. Ribs 5 mm apart: bridges of 5 to 10 mm need no tuning by the guides.
+ * - The wall is a little thicker than one line of 0.42 mm: Bambu Studio leaves out what is not wider than a line when it looks for parts over nothing, and then warns of all that stands on such a wall.
  */
 export const letGoDefaults = {
   layerMm: 0.12, highMm: 4.04, digit: { wideMm: 3, tallMm: 4.6, lineMm: 0.9, deepMm: 0.36, apartMm: 1 },
   strands: { count: 3, radiusMm: 1.75, overlapMm: 0.57, longMm: 23, legMm: 5, thickMm: 2.6 }, flat: { spanMm: 20, wideMm: 9, legMm: 3, thickMm: 1.2, everyMm: 5, tieMm: 1.6, lidAwayMm: 0.4 },
-  wall: { thickMm: 0.42, gapMm: 0.16, footMm: 2.2, footHighMm: 0.2, awayMm: 2.6, waves: 2, stepsPerWave: 48, footSteps: 6, teeth: 4, toothLongMm: 0.8, toothThickMm: 0.6 },
+  wall: { thickMm: 0.48, gapMm: 0.16, footMm: 2.2, footHighMm: 0.2, awayMm: 2.6, waves: 2, stepsPerWave: 48, footSteps: 6, teeth: 4, toothLongMm: 0.8, toothThickMm: 0.6 },
   slow: { bridge_flow: '1.5', bridge_speed: '10' }, lid: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' },
 } as const;
 
