@@ -7,6 +7,7 @@ export { fairPolygon, fairRing, fairRings, realCorners, type FairOptions } from 
 export { settleOutline, trimFringe } from './settle';
 export { importSvg, SvgError, type SvgOptions, type SvgResult } from './svg';
 export { analyzeWidths, cornerTips, crowdedGaps, thinLines, thinParts, removeThinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
+export { inkAtLeast } from './pen';
 export { thicken, widen, checkWidened, type ThickenOptions, type ThickenResult, type Alternative, type WidenStep } from './thicken';
 export { thinDough, thinDoughWidth, widenDough } from './dough';
 export { nestedHoles, simpleStroke, validateRegions, type ValidationReport } from './validate';
