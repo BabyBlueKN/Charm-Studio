@@ -79,6 +79,13 @@ export const SCENES: Record<string, Scene> = {
       await film.hold(400);
       await film.pressButton('tool-split');
       await film.until(film.seen('plan-cut'));
+      // Few enough to be seen in a small picture: the arms, the head and the shoes. The others are left on the body.
+      console.log('Planned:', await page.getByTestId('plan-item').evaluateAll((all) => all.map((li) => {
+        const name = li.querySelector<HTMLInputElement>('input.plan-name')?.value ?? li.querySelector('.plan-name')?.textContent ?? '', tick = li.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        if (tick && tick.checked !== /arm|head|shoe|foot|feet/i.test(name)) tick.click();
+        return name;
+      }).join(', ')));
+      await film.until(() => page.getByTestId('plan-cut').isEnabled(), 20_000);
       await film.run(300);
       await film.hold(1100);
       await film.pressButton('plan-cut');
