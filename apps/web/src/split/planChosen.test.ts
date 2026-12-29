@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { BODY, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { BODY, betweenChosen, leaveBetween, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
 import { toast } from '../state/app';
 import { lastId, planToSave, readPlan } from './savedPlan';
 import { readRecipe } from './recipe';
@@ -13,16 +13,16 @@ import type { HadPart } from './shapeLevels';
 const s = () => useModel.getState(), plan = (): PlanState => s().plan!, names = () => plan().items.map((i) => i.name), named = (name: string): PlanItem => plan().items.find((i) => i.name === name)!;
 /** Skin, in this test, is the letters of a text. */
 const found = (name: string, object = name) => ({ name, kind: 'colour' as const, chosen: true as const, why: 'natural' as const, object, rgb: [1, 2, 3] as [number, number, number], suggested: 'peg' as const, supportSavedMm3: 0 as const, changesSaved: 0 as const, gainMm3: 0 as const });
-let apart: number[] = [], levels = 0, order: number[] = [], taken: { on: number; had: number }[] = [], knew: string[][] = [];
+let apart: number[] = [], lined: number[] = [], between: number[] = [], levels = 0, order: number[] = [], taken: { on: number; had: number }[] = [], knew: string[][] = [];
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
-  [apart, levels, order, taken, knew] = [[], 0, [], [], []];
+  [apart, between, levels, order, taken, knew] = [[], [], 0, [], [], []];
   workerForTest({
-    planShow: async () => ({}), planLit: async () => ({}),
+    planShow: async (_: string, _o: string[], _e: unknown, l: number[] = []) => { lined = l; return {}; }, planLit: async () => ({}),
     planLevel: async (_: string, count: number, had: HadPart[]) => { levels++; return { items: had.flatMap((h, i) => (h.keep ? [{ ...found(h.object), had: i }] : [])), levels: { at: count, least: 2, most: 30 }, shown: {} }; },
     planTake: async (_: string, pieces: number[], had: HadPart[], on: number) => { taken.push({ on, had: had.length }); return pieces[0] === 9 ? null : found('Green', 'g'); },
     plan: async () => ({ levels: { at: 5, least: 2, most: 30 } }), planKnow: async (_: string, objects: string[]) => { knew.push(objects); },
-    planGroup: async (_: string, objects: string[], its: number[]) => ({ objects: objects.map((o, i) => (i === its[0] ? its.map((k) => objects[k]).join('') : its.includes(i) ? '' : o)), at: its[0]!, mm2: its.map((k) => objects[k]!.charCodeAt(0)), suggested: 'peg', apart }),
+    planGroup: async (_: string, objects: string[], its: number[]) => ({ objects: objects.map((o, i) => (i === its[0] ? its.map((k) => objects[k]).join('') : its.includes(i) ? '' : o)), at: its[0]!, mm2: its.map((k) => objects[k]!.charCodeAt(0)), suggested: 'peg', apart: its.length > 2 ? [] : apart, between: its.length > 2 ? [] : between }),
     planUngroup: async (_: string, _o: string[], _a: number, list: number[], texts: string[]) => { order = list; return texts; },
     planAcross: async (_: string, objects: string[], i: number) => (i < 0 ? [{ object: 'x', suggested: 'peg' }] : [{ object: `${objects[i]}s`, suggested: 'peg' }, { object: `${objects[i]}l`, suggested: 'bars' }]),
   } as never);
@@ -86,6 +86,32 @@ it('groups nothing that does not touch, is locked or cut straight, and says so',
   lockPlanItem('p101', false);
   expect(plan().items).toEqual(before);
 });
+it('offers to take along what lies between, and leaves all as it is on a no or another choice', async () => {
+  const before = plan().items;
+  [apart, between] = [[2], [1]];
+  choose('p101', 'p103');
+  await groupPlanItems();
+  expect(s().problem).toBeNull();
+  expect(betweenChosen(plan())).toEqual({ take: ['p102'], words: '“Part B” lies between them. Take it too?' });
+  leaveBetween();
+  expect(betweenChosen(plan())).toBeNull();
+  await groupPlanItems();
+  choosePlanItem('p104', true);
+  expect(betweenChosen(plan())).toBeNull();
+  choosePlanItem('p104', true);
+  expect(plan().items).toBe(before);
+  await groupPlanItems(['p102']);
+  expect(plan().items).toHaveLength(2);
+  expect(plan().items[0]!.group!.was.map((i) => i.id)).toEqual(['p101', 'p102', 'p103']);
+  expect(plan().between).toBeUndefined();
+  stepPlan('back');
+  // One that is locked is said, not offered.
+  lockPlanItem('p102', true);
+  choose('p101', 'p103');
+  await groupPlanItems();
+  expect(betweenChosen(plan())).toBeNull();
+  expect(s().problem).toContain('“Part B” lies between them. “Part B” is locked.');
+});
 it('leaves parts on the body that are chosen with it, as one step', async () => {
   choose('p101', 'p102', BODY);
   await groupPlanItems();
@@ -113,6 +139,8 @@ it('divides only the chosen part, by colour and by a line, with one step back ea
   expect(plan().items.map((i) => i.object)).toEqual(['AAAA', 'BBBB', 'CCCCs', 'CCCCl', 'DDDD']);
   expect(named('Part C').id).toBe('p103');
   expect(names()).toContain('Part C 2');
+  // The smaller one ends at the drawn line, and is shown so.
+  await vi.waitFor(() => expect(lined).toEqual([2]));
   await vi.waitFor(() => expect(levels).toBeGreaterThan(1));
 });
 it('goes on being a group once the gaps of a fit test are chosen for all', async () => {

@@ -82,7 +82,7 @@ export function itemAt(i: PlanItem, k: number): PlanItem {
 }
 export function planAt(p: PlanState, k: number): PlanState {
   // How many parts there can be is worked out for the model at its old size, and so is what is lit up on it.
-  const { lit: _, chosenLit: _c, levels: _l, unsplit, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
+  const { lit: _, chosenLit: _c, between: _b, levels: _l, unsplit, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
   return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(unsplit && { unsplit: { ...(unsplit.was !== undefined && { was: unsplit.was }), before: unsplit.before.map((i) => itemAt(i, k)), made: unsplit.made, now: unsplit.now } }), ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
 }
 

@@ -338,6 +338,8 @@
 .plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .plan-group .btn { min-height: 32px; white-space: nowrap; }
 .plan-group .hint { margin: 0; }
+.plan-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plan-offer > [role='status'] { flex: 1 1 160px; min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .plan-splits { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .plan-splits .btn { min-width: 0; padding-inline: 6px; justify-content: flex-start; font-size: var(--fs-sm); }
 .plan-stays { list-style: none; margin: 0; padding: 0; }

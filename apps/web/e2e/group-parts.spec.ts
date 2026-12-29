@@ -69,6 +69,23 @@ test('parts are selected, grouped, ungrouped as they were, divided, and still th
   await page.mouse.click(box.x + 200, box.y + 0.8 * box.height);
   await expect(id(page, 'plan-chosen')).toHaveCount(0);
 
+  // Two that do not touch: what lies between them is named, and goes along when that is wanted.
+  await pick(page, 'Left sleeve');
+  await pick(page, 'Right sleeve', true);
+  await id(page, 'plan-make-group').click();
+  await expect(id(page, 'plan-between')).toContainText('“Arms” lies between them. Take it too?', { timeout: 20_000 });
+  await shot(page, 'between');
+  await id(page, 'plan-leave-between').click();
+  await expect(id(page, 'plan-between')).toHaveCount(0);
+  expect(await names(page)).toEqual(first);
+  await id(page, 'plan-make-group').click();
+  await id(page, 'plan-take-between').click();
+  await expect(id(page, 'plan-item')).toHaveCount(first.length - 2, { timeout: 20_000 });
+  await id(page, 'plan-ungroup').click();
+  await expect(id(page, 'plan-item')).toHaveCount(first.length, { timeout: 20_000 });
+  expect(await names(page)).toEqual(first);
+  await id(page, 'plan-choose-none').click();
+
   // Grouped in the list, more and fewer parts, and back again.
   await pick(page, 'Hair');
   await pick(page, 'Face', true);

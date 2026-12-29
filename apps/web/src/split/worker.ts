@@ -2498,7 +2498,7 @@ const api = {
   planLevel(key: string, count: number, had: HadPart[]): { items: ShapeItem[]; levels: Levels; shown: PlanShown } {
     if (shaped?.key !== key) throw new Error('Plan the parts again first.');
     const { items, levels } = planAt(shaped.plan, count, had);
-    return { items, levels, shown: planShape(part(key), items.map((i) => (i.had !== undefined && had[i.had]!.off ? '' : i.object)), PLAN_TINTS) };
+    return { items, levels, shown: planShape(part(key), items.map((i) => (i.had !== undefined && had[i.had]!.off ? '' : i.object)), PLAN_TINTS, undefined, false, items.flatMap((i, k) => (i.had !== undefined && had[i.had]!.lined ? [k] : []))) };
   },
   /** One part of it split in two along its most natural line, or null when there is none (`planFurther`). */
   planFurther(key: string, had: HadPart[], index: number): ShapeItem[] | null {
@@ -2515,11 +2515,11 @@ const api = {
   /** A list that was kept with the model, for the plan that was just made again (`knowRows`). */
   planKnow(key: string, objects: string[]): void { if (shaped?.key === key) knowRows(shaped.plan, objects); },
   /** The planned parts with one of them lit up, the others faint: what a person points at in the list. */
-  planLit: (key: string, objects: string[], lit: number | number[]): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),
+  planLit: (key: string, objects: string[], lit: number | number[], lined: number[] = []): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true, lined),
   /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
-  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
+  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }, lined: number[] = []): Promise<PlanShown> {
     const mesh = part(key);
-    if (!edit) return planShape(mesh, objects, PLAN_TINTS);
+    if (!edit) return planShape(mesh, objects, PLAN_TINTS, undefined, false, lined);
     const known = await objectsOf(key), { tree } = known, ops = edit.ops.map((o) => ({ ...o }));
     const apply = (): Uint8Array => {
       const on = unpackChoice(mesh, objects[edit.index]!);
@@ -2562,22 +2562,22 @@ const api = {
   },
   planPiecesDone(): void { quickHeld = null; },
   /** The plan with one part to look at, the others faint. */
-  planOnly: (key: string, objects: string[], only: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, only),
+  planOnly: (key: string, objects: string[], only: number, lined: number[] = []): PlanShown => planShape(part(key), objects, PLAN_TINTS, only, false, lined),
   /** A correction to the plan (Go over the parts): the objects as they are then. `locked`: parts that stay exactly as they are. `suggested`: the connectors of those that changed. */
   async planFix(key: string, objects: string[], fix: PlanFix, locked: number[] = []): Promise<PlanFixed & { suggested: Record<number, PlanItemData['suggested']> }> {
     const mesh = part(key), paint = await paintOn(mesh), tree = fix.kind === 'click' || (fix.kind === 'brush' && fix.settle) ? (await objectsOf(key)).tree : null;
     const only = 'on' in fix && fix.on && quickHeld?.mesh === mesh ? skinOfPiece(quickHeld, fix.on) : undefined, r = planFix(mesh, objects, fix, paint, () => tree!, locked, only), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
     return { ...r, suggested: Object.fromEntries(r.objects.flatMap((o, i) => { if (!o || o === was[i]) return []; const on = unpackChoice(mesh, o); return [[i, smallOn(mesh, on) ? 'seat' as const : connectorFor(mesh, on)]]; })) };
   },
-  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others. */
-  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[] }> {
+  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others, and the parts that lie between. */
+  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[]; between: number[] }> {
     const mesh = part(key);
     try {
       const r = groupObjects(mesh, objects, members, splitterDefaults.planGroup), on = unpackChoice(mesh, r.objects[r.at]!);
       if (shaped?.key === key) knowRows(shaped.plan, r.objects);
-      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [] };
+      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [], between: [] };
     } catch (e) {
-      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart };
+      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart, between: e.between };
       throw e;
     }
   },
