@@ -997,7 +997,7 @@ function keyFor({ key }: BallSizes, { r, neck }: Shape, longTo: number, tight = 
   const k = key!;
   return { r, tightMm: k.tightsMm[tight] ?? k.tightsMm[Math.floor(k.tightsMm.length / 2)]!, neckMm: neck, flatMm: k.flat * neck, slitMm: k.slitMm, slitTo: keySpring(2 * r, neck, k).slitTo, longTo };
 }
-const KEY_PRINTING = ['The ball is a loose piece. It is printed lying on its flat side, with its layers along the neck, and needs no support. PLA Tough+ bends best; do not use matte PLA, it can break.', 'Glue its peg into the part that turns, and let it dry. Then push the ball into its socket.', 'When the joint gets loose, print the next tighter piece.'];
+const KEY_PRINTING = ['The ball is a loose piece. It is printed lying on its flat side, with its layers along the neck, and needs no support. Print it solid: 10 walls and a filling of 100 %. PLA Tough+ bends best; do not use matte PLA, it can break.', 'Glue its peg into the part that turns, and let it dry. Then push the ball into its socket.', 'When the joint gets loose, print the next tighter piece.'];
 /**
  * How to print the two. The cup prints with its mouth up or down without support (`cupSolid`). The ball prints without support only
  * when it stands on its neck: the neck is thick enough for the underside of the ball to rise at 30 degrees at least, and at 40 where
@@ -1070,11 +1070,11 @@ export interface BallKeyPiece { ballMm: number; tight: number; at: Vec3 }
  * each width: a small arm with a hole for the peg, the piece that is glued into it, and its spares. Dots, 1 for the loosest, stand on the arm
  * and in the peg, since a piece looks like the next one. `arms`: where the middle of the ball is once the piece sits in the arm.
  */
-export function ballKeyTestPiece(engine: Engine, test: BallKeyTest, sizes: BallSizes): { mesh: TriMesh; sockets: { ballMm: number; at: Vec3 }[]; pieces: BallKeyPiece[]; arms: BallKeyPiece[] } {
+export function ballKeyTestPiece(engine: Engine, test: BallKeyTest, sizes: BallSizes): { mesh: TriMesh; /** The same in two: what can be printed as usual, and the loose pieces, which have to be solid. */ base: TriMesh; loose: TriMesh; sockets: { ballMm: number; at: Vec3 }[]; pieces: BallKeyPiece[]; arms: BallKeyPiece[] } {
   const k = sizes.key!, front = 8, gap = 3, side = Math.max(...test.ballsMm) + 2 * sizes.lipMm + 4;
   const shapes = test.ballsMm.map((ballMm) => shapeOf(ballMm, keySpring(ballMm, (sizes.neck * ballMm) / 2, k), 0, 0, sizes)), high = Math.max(...shapes.map((s) => s.deep + s.top)) + 1.2;
   return withSolids((own) => {
-    const M = engine.Manifold, solids: Manifold[] = [], sockets: { ballMm: number; at: Vec3 }[] = [], pieces: BallKeyPiece[] = [], arms: BallKeyPiece[] = [];
+    const M = engine.Manifold, solids: Manifold[] = [], keys: Manifold[] = [], sockets: { ballMm: number; at: Vec3 }[] = [], pieces: BallKeyPiece[] = [], arms: BallKeyPiece[] = [];
     let block = own(M.cube([side * shapes.length, front + side, high]));
     shapes.forEach((s, i) => {
       const at: Vec3 = [(i + 0.5) * side, front + side / 2, high - s.top], pit = own(own(roundSolid(engine, s.pit, -s.deep, s.top + 1)).translate(at));
@@ -1097,13 +1097,13 @@ export function ballKeyTestPiece(engine: Engine, test: BallKeyTest, sizes: BallS
         const { long } = keyBox(key);
         for (let n = 0; n <= test.spares; n++) {
           const x = test.armMm + 2 * gap + n * (long + gap) + key.r + key.tightMm;
-          solids.push(own(lying(keySolid(engine, own, key), x, key.flatMm).subtract(own(M.union(dots(x + face + test.dotMm, test.dotMm / 2, 2 * key.flatMm - test.dotDeepMm, 2 * key.flatMm + 1))))));
+          keys.push(own(lying(keySolid(engine, own, key), x, key.flatMm).subtract(own(M.union(dots(x + face + test.dotMm, test.dotMm / 2, 2 * key.flatMm - test.dotDeepMm, 2 * key.flatMm + 1))))));
           pieces.push({ ballMm, tight, at: [x, mid, key.flatMm] });
         }
         y += wide + gap;
       }
     });
-    const parts = solids.map((s): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; });
-    return { mesh: concat(parts), sockets, pieces, arms };
+    const all = (list: Manifold[]): Local => concat(list.map((s): Local => { const m = meshOf(s); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; })), base = all(solids), loose = all(keys);
+    return { mesh: concat([base, loose]), base, loose, sockets, pieces, arms };
   });
 }

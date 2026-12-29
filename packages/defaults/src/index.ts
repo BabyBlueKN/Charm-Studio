@@ -2245,6 +2245,11 @@ export const ballKeyDefaults = {
    */
   plastics: { 'PLA Basic': { strain: 0.02, stiffNmm2: 2750 }, 'PLA Matte': { strain: 0.016, stiffNmm2: 2360 }, 'PLA Tough+': { strain: 0.022, stiffNmm2: 2140 } },
   printIn: 'PLA Tough+',
+  /**
+   * How the loose piece is printed: solid, its lines along the neck. The sums take it as solid, and with the usual 2 walls and 15 % a slicer
+   * leaves a ball of 8 mm or more partly hollow (seen in the layers, 2026-12-29).
+   */
+  printAs: { wall_loops: '10', sparse_infill_density: '100%' },
   /** The test plate: a socket for each of three balls, and for each ball the pieces of three widths, one spare of each, with an arm to glue it into. */
   test: { ballsMm: [6, 8, 10], tights: [0, 1, 2], spares: 1, armMm: 30, leastArmMm: 7, dotMm: 0.9, apartMm: 1.5, dotDeepMm: 0.6 },
 } as const;
