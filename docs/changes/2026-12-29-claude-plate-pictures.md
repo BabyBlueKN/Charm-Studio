@@ -1,5 +1,7 @@
 ## Changelog
 
+### 2026-12-29 - All plates beside each other
+
 - Print several files: "All plates" shows every plate as a small picture with its colours, time and grams. Drag a part from one plate to another, or move it with the arrow keys (W-83 e)
 - The small plates over the 3D view say about how long each takes and how much filament, before the layers are worked out
 
