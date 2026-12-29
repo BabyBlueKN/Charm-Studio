@@ -19,7 +19,7 @@ export interface HoleTool {
   profile(up: number, reach: number): [number, number][];
   nut(up: number, slotMm: number): { ring: [number, number][]; top: number; bottom: number } | null;
   /** A thread: cut across, turned round once for each pitch upward, from `topMm` under the face. `deepMm` null: through everything. */
-  thread?: { ring: [number, number][]; pitchMm: number; topMm: number; deepMm: number | null } | null;
+  thread?: { ring: [number, number][]; pitchMm: number; topMm: number; deepMm: number | null; /** The other way round, for a model that is mirrored. */ left?: boolean } | null;
 }
 
 /** The same as the cut of letters gives, so it goes into a design the same way. */
@@ -69,7 +69,7 @@ export function cutHoles(engine: Engine, base: TriMesh, tools: readonly HoleTool
       }
       if (t.thread) {
         const low = t.thread.deepMm === null ? own(whole.transform(back)).boundingBox().min[2]! - OUT_MM : -t.thread.deepMm, long = -t.thread.topMm - low, turns = long / t.thread.pitchMm;
-        tool = own(tool.add(own(own(own(engine.Manifold.extrude([around(t.thread.ring)], long, Math.ceil(turns * t.thread.ring.length), 360 * turns)).translate([0, 0, low])).transform(there))));
+        tool = own(tool.add(own(own(own(engine.Manifold.extrude([around(t.thread.ring)], long, Math.ceil(turns * t.thread.ring.length), (t.thread.left ? -360 : 360) * turns)).translate([0, 0, low])).transform(there))));
       }
       tool = own(tool.asOriginal());
       holes.push(tool.originalID());

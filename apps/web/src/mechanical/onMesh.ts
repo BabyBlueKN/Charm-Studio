@@ -5,14 +5,15 @@ import { cutHoles, type Engine, type HoleTool, type WallAsk } from '@charm-studi
 
 /** Points round a thread, and layers to a turn. */
 const THREAD_STEPS = 36;
-export const holeTool = (h: HardwareHole): HoleTool => ({ point: h.point, ...holeFrame(h), mouthMm: mouthMm(h), profile: (up, reach) => holeProfile(h, up, reach), nut: (up, slot) => nutShape(h, up, slot), thread: h.type === 'threaded' ? { ring: threadRing(holeThread(h)!, THREAD_STEPS), pitchMm: h.pitchMm!, topMm: threadMouth(h)!.stepDeep, deepMm: h.depthMm } : null });
+export const holeTool = (h: HardwareHole, mirrored = false): HoleTool => ({ point: h.point, ...holeFrame(h), mouthMm: mouthMm(h), profile: (up, reach) => holeProfile(h, up, reach), nut: (up, slot) => nutShape(h, up, slot), thread: h.type === 'threaded' ? { ring: threadRing(holeThread(h)!, THREAD_STEPS), pitchMm: h.pitchMm!, topMm: threadMouth(h)!.stepDeep, deepMm: h.depthMm, left: mirrored } : null });
 
 export interface HoledPart { /** Null when it cannot be made. */ holed: Holed | null; problem: string | null }
 export const NOT_CLOSED = 'This model has open places, so no hole can be cut into it yet. Use Prepare in the 3D Splitter to close it first.';
 
-export function holePart(engine: Engine, plain: Plain, list: readonly MeshHole[], body: Ink): HoledPart {
-  const cut = cutHoles(engine, plain, list.map(holeTool));
-  if (!('problem' in cut)) return { holed: bakeHoles(plain, cut, list, body), problem: null };
+/** `mirrored`: the model is seen as in a mirror, so threads are cut the other way round. */
+export function holePart(engine: Engine, plain: Plain, list: readonly MeshHole[], body: Ink, mirrored = false): HoledPart {
+  const cut = cutHoles(engine, plain, list.map((h) => holeTool(h, mirrored)));
+  if (!('problem' in cut)) return { holed: bakeHoles(plain, cut, list, body, mirrored), problem: null };
   return { holed: null, problem: cut.problem === 'open' ? NOT_CLOSED : cut.problem === 'beside' ? 'This hole is beside the part. Move it onto the part.' : 'The hole could not be cut at this place. Move it a little.' };
 }
 

@@ -19,8 +19,12 @@ export function partner(p: BoltPart | NutPart): MechanicalPart {
   const b = boltOf(p.size ?? D.size, p.shape === 'thumb' ? 'thumb' : 'hex');
   if (p.size) return b;
   // Numbers of one's own: a head in the usual proportion to its thread.
-  const own: BoltPart = { ...b, size: null, wideMm: p.wideMm, pitchMm: p.pitchMm, headMm: Math.round(16 * p.wideMm) / 10, headHighMm: Math.round(6.5 * p.wideMm) / 10, lengthMm: Math.round(2.5 * p.wideMm) };
-  return validateMechanical(own) ? b : own;
+  return { ...b, size: null, wideMm: p.wideMm, pitchMm: p.pitchMm, headMm: Math.round(16 * p.wideMm) / 10, headHighMm: Math.round(6.5 * p.wideMm) / 10, lengthMm: Math.round(2.5 * p.wideMm) };
+}
+/** Why the part that goes on this one cannot be made, in words; null when it can. */
+export function noPartner(p: BoltPart | NutPart): string | null {
+  const why = validateMechanical(partner(p));
+  return why && `There is no ${p.type === 'bolt' ? 'nut' : 'bolt'} for these numbers. ${why}`;
 }
 
 /** Another choice of size, head or shape: the usual numbers of that, with what is one's own about it. */

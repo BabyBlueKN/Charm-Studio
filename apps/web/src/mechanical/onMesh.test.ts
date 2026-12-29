@@ -1,7 +1,7 @@
 /** Holes for hardware in opened models: every size closed, right in size, the colours and the rest of the model as they were, and back out again. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
+import { chosen, commands, createProject, DocumentStore, firstChoice, HOLE_SIZES, HOLE_TYPES, holesOf, makePrimitiveNode, packed, parseProject, putHoles, serializeProject, takeHolesOut, triangles, withoutHoles, soundHoles, threadsTurned, type HardwareHole, type HoleChoice, type MeshHole, type MeshNode, type Plain, type Project } from '@charm-studio/document';
 import { checkMesh, loadEngine, volume, wallsRound, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { holePart, NOT_CLOSED, ontoSurface, wallAsk } from './onMesh';
 
@@ -88,6 +88,22 @@ describe('holes for hardware in an opened model', () => {
     const opened = parseProject(JSON.stringify(broken)).nodes[id] as MeshNode;
     expect(opened.holes).toBeUndefined();
     expect(opened.positions).toBe(n.positions);
+  });
+  it('cuts a thread the other way round in a model that is mirrored, and notices when that has changed', () => {
+    const h = hole({ type: 'threaded', size: 'M8' }), m = plainOf(box()), node = (mirrored: boolean): MeshNode => ({ id: 'm', name: 'm', kind: 'mesh', role: 'solid', visible: true, parentId: null, transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [mirrored, false, false] }, ...holePart(engine, m, [h], body, mirrored).holed! }) as unknown as MeshNode;
+    // Which way the points in the middle of the thread go round, seen on the plate.
+    const way = (n: MeshNode): number => {
+      const { positions: v } = meshOf(n), flip = n.transform.mirror[0] ? -1 : 1, r = Math.max(...Array.from({ length: v.length / 3 }, (_, i) => (v[3 * i + 2]! > 8 && v[3 * i + 2]! < 14 ? Math.hypot(v[3 * i]!, v[3 * i + 1]!) : 0)).filter((x) => x < 6));
+      const at = (z: number): number => { let a = 0, best = Infinity; for (let i = 0; i < v.length; i += 3) { const d = Math.abs(v[i + 2]! - z) + 20 * Math.abs(Math.hypot(v[i]!, v[i + 1]!) - r); if (d < best) { best = d; a = Math.atan2(v[i + 1]!, flip * v[i]!); } } return a; };
+      let sum = 0;
+      for (let k = 0; k < 10; k++) { const d = at(10 + (k + 1) * 0.125) - at(10 + k * 0.125); sum += Math.atan2(Math.sin(d), Math.cos(d)); }
+      return Math.round(sum / (2 * Math.PI));
+    };
+    expect([way(node(false)), way(node(true))]).toEqual([1, 1]);
+    expect([node(false).holes!.left, node(true).holes!.left]).toEqual([undefined, true]);
+    const turned = { ...node(false), transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [true, false, false] } } as unknown as MeshNode;
+    expect([node(false), node(true), turned].map((n) => threadsTurned({ m: n }, n))).toEqual([false, false, true]);
+    expect(soundHoles(node(true))).toBe(true);
   });
   it('a place that was typed comes to lie on the face the hole opens to, never on the one behind it', () => {
     const m = plainOf(box()), ball = plainOf(shape((e) => e.Manifold.sphere(20, 200)));
