@@ -25,6 +25,10 @@ const BUILT = /\/shared-(folder|lists)\.spec\.ts$/;
 const IN_PARTS = /\/((model|clean)-split|quick-reopen)[^/]*\.spec\.ts$/;
 /** Everything may depend on these. */
 const SHARED = /^(package(-lock)?\.json|tsconfig[^/]*\.json|apps\/web\/tsconfig\.json|vitest\.config\.ts|apps\/web\/vite\.config\.ts)$/;
+/** Look at the files of the whole project, so any change may concern them. They take seconds. */
+const EVERYWHERE = ['tools/ci-plan.test.ts', 'tools/ci-share.test.ts', 'apps/web/src/ui/keyLabels.test.ts'];
+/** Names files only as examples. */
+const EXAMPLES = 'tools/ci-plan.test.ts';
 /** What it opens to others: types and build check that. A new library also changes package-lock.json, which counts as shared. */
 const PACKAGE = /^(packages|apps)\/[^/]+\/package\.json$/;
 /** One file with every number of the app, changed by nearly every branch: followed number by number, as "file#NAME". */
@@ -95,7 +99,7 @@ export function linksOf(files, read) {
       else to.add(at);
       return ' ';
     });
-    for (const [, , said] of rest.matchAll(/(['"`])([^'"`\n]{2,200})\1/g)) {
+    if (f !== EXAMPLES) for (const [, , said] of rest.matchAll(/(['"`])([^'"`\n]{2,200})\1/g)) {
       const at = find(f, said);
       if (at) to.add(at);
       else for (const g of byName.get(posix.basename(said)) ?? []) to.add(g);
@@ -145,7 +149,7 @@ export function planOf({ changed, files, links, times, machines }) {
   const lone = code.filter((f) => !TEST.test(f) && !PACKAGE.test(f) && !f.startsWith(E2E) && !SHARED.test(f)), rows = lone.map((f) => belongs(f, links));
   const unsure = [...code.filter((f) => SHARED.test(f)), ...lone.filter((f, i) => !rows[i].length && ![...links.keys()].some((g) => g !== f && links.get(g).has(f)))];
 
-  const units = files.filter((f) => KINDS.unit.test(f) && (unsure.length || far.has(f))), near = (f) => far.get(f) ?? 99;
+  const units = files.filter((f) => KINDS.unit.test(f) && (unsure.length || far.has(f) || (code.length && EVERYWHERE.includes(f)))), near = (f) => far.get(f) ?? (EVERYWHERE.includes(f) ? 1 : 99);
   units.sort((a, b) => near(a) - near(b) || took(a) - took(b) || (a < b ? -1 : 1));
 
   // The rows most of the changed files lead to come first; a file many parts use counts less for each. The first test of each row, then the
@@ -227,7 +231,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const all = here(), plan = planOf({ ...all, machines: of }), mine = plan.each[n - 1], short = (f) => f.replace('apps/web/', '');
     say([`idle=${n > plan.used}`, `shard=${n}/${plan.used}`, `unit=${mine.unit.join(' ')}`, `browser=${mine.browser.map(short).join(' ')}`, `built=${mine.built.map(short).join(' ')}`, `parts=${mine.parts.map(short).join(' ')}`]);
     const list = (title, l) => (l.length ? [`<details><summary>${title}: ${l.length}</summary>`, '', ...l.map((f) => `- ${f}`), '', '</details>', ''] : []);
-    const lines = ['## SHORT run of a draft: not enough to merge', '', `${new Set(all.changed.map((f) => f.split('#')[0])).size} files changed; looked at: ${plan.documents ? 'documents only' : plan.areas.join(', ') || 'no part of the app'}. Machine ${n} of ${plan.used}, about ${Math.ceil(mine.seconds / 60)} min of tests.`, '',
+    const lines = [of === 1 ? '## Checks for documents' : '## SHORT run of a draft: not enough to merge', '', `${new Set(all.changed.map((f) => f.split('#')[0])).size} files changed; looked at: ${plan.documents ? 'documents only' : plan.areas.join(', ') || 'no part of the app'}. Machine ${n} of ${plan.used}, about ${Math.ceil(mine.seconds / 60)} min of tests.`, '',
       ...list('Not sure what these do, so tests of the whole program', plan.unsure), ...list('Unit tests here', mine.unit), ...list('Browser tests here', [...mine.browser, ...mine.built, ...mine.parts]),
       ...(n === 1 ? list('Would belong, but only the full run has time for them', plan.left) : [])];
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);

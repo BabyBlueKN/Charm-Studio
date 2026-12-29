@@ -59,7 +59,7 @@ describe('what a change reaches', () => {
   });
   it('reaches a real test through real files', () => {
     expect((reachOf(['packages/mesh/src/pegs.ts'], links) as Map<string, number>).has('apps/web/src/split/recipe.test.ts')).toBe(true);
-    expect((reachOf(['.github/workflows/ci.yml'], links) as Map<string, number>).get('tools/ci-share.test.ts')).toBe(1);
+    expect((reachOf(['.github/workflows/full.yml'], links) as Map<string, number>).get('tools/ci-share.test.ts')).toBe(1);
   });
 
   it('follows one number of the defaults, not all of them', () => {
@@ -89,10 +89,10 @@ describe('the short run of a draft', () => {
   });
   it('runs or names everything that belongs, once, in the time there is', () => {
     for (const f of ['packages/mesh/src/pegs.ts', 'packages/core/src/index.ts', 'apps/web/src/state/app.ts', NUMBERS]) {
-      const p = plan(f), far = reachOf([f], links) as Map<string, number>, units = unitOf(p), here = [...units, ...p.each.flatMap((m) => [...m.browser, ...m.built])];
+      const p = plan(f), far = reachOf([f], links) as Map<string, number>, always = ['tools/ci-plan.test.ts', 'tools/ci-share.test.ts', 'apps/web/src/ui/keyLabels.test.ts'], units = unitOf(p), here = [...units, ...p.each.flatMap((m) => [...m.browser, ...m.built])];
       expect(new Set(here).size).toBe(here.length);
       expect(here.filter((t) => p.left.includes(t))).toEqual([]);
-      expect([...units, ...p.left.filter((t) => t.endsWith('.test.ts'))].sort()).toEqual([...far.keys()].filter((t) => /^(packages\/[^/]+\/(src|test)|apps\/web\/src|tools)\/.*\.test\.ts$/.test(t)).sort());
+      expect([...units, ...p.left.filter((t) => t.endsWith('.test.ts'))].sort()).toEqual([...new Set([...far.keys(), ...always])].filter((t) => /^(packages\/[^/]+\/(src|test)|apps\/web\/src|tools)\/.*\.test\.ts$/.test(t)).sort());
       expect(browserOf(p).length).toBeGreaterThan(0);
       for (const m of p.each) expect(m.seconds).toBeLessThanOrEqual(420);
     }
@@ -134,16 +134,20 @@ describe('documents', () => {
 });
 
 describe('the workflow', () => {
-  const yml = readFileSync(root + '.github/workflows/ci.yml', 'utf8'), job = (name: string) => new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|\\n  #|$)`).exec(yml)![1]!;
+  const read = (name: string) => readFileSync(`${root}.github/workflows/${name}.yml`, 'utf8'), ci = read('ci'), full = read('full');
+  const job = (yml: string, name: string) => new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|\\n  #|$)`).exec(yml)![1]!;
   const FULL = ['test', 'build', 'splitter', 'browser'];
   it('gives a draft the short run only, and says so in its name', () => {
-    expect(job('short')).toMatch(/name: SHORT run .*not enough to merge\n {4}if: github\.event\.pull_request\.draft\n/);
-    for (const j of [...FULL, 'kind', 'passed']) expect(job(j)).toContain('!github.event.pull_request.draft');
-    expect(yml).toContain('types: [opened, synchronize, reopened, ready_for_review]');
+    expect(job(ci, 'short')).toMatch(/name: SHORT run .*not enough to merge\n {4}if: github\.event\.pull_request\.draft\n/);
+    expect(job(ci, 'full')).toContain('if: ${{ !github.event.pull_request.draft }}\n    uses: ./.github/workflows/full.yml');
+    expect(ci).toContain('types: [opened, synchronize, reopened, ready_for_review]');
+    expect(ci).toMatch(/push:\n {4}branches: \[main\]\n {4}tags: \['v\*'\]\n[\s\S]*\n {2}workflow_dispatch:\n/);
   });
   it('ends the full run with one job that needs all the others', () => {
-    expect(job('passed')).toContain(`needs: [kind, documents, ${FULL.join(', ')}]`);
-    for (const j of FULL) expect(job('passed')).toContain(`needs.${j}.result`);
-    expect(yml.match(/All checks passed' \}\}/g)).toHaveLength(1);
+    expect(job(full, 'passed')).toContain(`name: All checks passed\n    needs: [kind, documents, ${FULL.join(', ')}]`);
+    for (const j of FULL) {
+      expect(job(full, 'passed')).toContain(`needs.${j}.result`);
+      expect(job(full, j)).toContain("if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}");
+    }
   });
 });

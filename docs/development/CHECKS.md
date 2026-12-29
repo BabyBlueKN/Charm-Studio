@@ -7,7 +7,7 @@
 | push to **main**, a tag `v*`, or Actions, CI, Run workflow | the FULL run | 20, and one very short job |
 | a ready pull request that changes **documents only** | lint and the unit tests that read those documents | 1, and two very short jobs |
 
-**Before merging, look for the job "All checks passed".** It is there only after a full run (or after the checks for documents, when nothing else changed). A green draft is not enough: its run and its jobs are called "SHORT run, not enough to merge".
+**Before merging, look for the job "Full run / All checks passed".** It is there only after a full run (or after the checks for documents, when nothing else changed). A green draft is not enough: its run and its jobs are called "SHORT run, not enough to merge".
 
 ## What the short run does
 
@@ -33,4 +33,4 @@ Things to know:
 
 ## What the owner of the repository could set
 
-Nothing has to be set for this to work. To let GitHub itself refuse a merge without a full run: Settings, Branches, a rule for `main`, "Require status checks to pass", and choose only `All checks passed`.
+Nothing has to be set for this to work. To let GitHub itself refuse a merge without a full run: Settings, Branches, a rule for `main`, "Require status checks to pass", and choose only `Full run / All checks passed`.
