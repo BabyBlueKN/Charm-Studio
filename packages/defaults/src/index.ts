@@ -236,6 +236,12 @@ export const splitterDefaults = {
    * high, a peg of 6.00 whose top is 16.00 above the plate. NOT TESTED in print.
    */
   fitTest: {
+    lying: {
+      wallMm: 1.6, depthMm: 8, segments: 96,
+      filamentMm: 1.75, boresMm: [1.9, 2, 2.1, 2.2] as const,
+      /** A hole closer to horizontal than vertical has a roof. */
+      maxVertical: Math.SQRT1_2,
+    },
     longMm: 60, highMm: 6, pegHighMm: 11, numbersMm: 7, rowMm: { peg: 11, pin: 10, taper: 12 },
     peg: { widthMm: 6, lengthMm: 6 }, pin: { widthMm: 5, lengthMm: 4 }, taper: { sizeMm: [6, 8.5] as const, roundMm: 1 },
     foot: { wideMm: 14, highMm: 10, waistMm: 1.5, markMm: 1.2 },
@@ -639,7 +645,12 @@ export const splitterDefaults = {
    * 2026-12-23: "where color joins, lines will be smooth"). Finer than the seam of a cut, as an eye has details of 1 mm. Chosen on two
    * figures and on made-up ones, NOT TESTED on prints.
    */
-  colourLines: { stepMm: 0.2, evenMm: 1.4, mostMm: 0.6, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1, speckMm2: 0, leastEvenMm: 0.3, shadeDeg: 18, shadeLight: 35, shadeMost: 25, dotMm2: 0.5, thinMm: 0.25, blendMm: 1, offLine: 40, clean: 0.12, blurMm: 1.2, toothDeg: 14, toothMm: 0.05, leastMm: 2, lostShare: 0.15, splinterMm: 0.03 },
+  colourLines: { stepMm: 0.2, evenMm: 1.4, mostMm: 0.6, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1, speckMm2: 0, leastEvenMm: 0.3, shadeDeg: 18, shadeLight: 35, hueOff: 10, shadeMost: 25, dotMm2: 0.5, thinMm: 0.25, blendMm: 1, offLine: 40, clean: 0.12, blurMm: 1.2, softMm: 0.25, toothDeg: 14, toothMm: 0.05, leastMm: 2, lostShare: 0.15, splinterMm: 0.03,
+    /**
+     * Lines brought into the groove beside them (packages/mesh/src/grooveLines.ts; owner, 2026-12-25: "color edges ... run in the grooves"). Chosen on six figures of
+     * 150 mm: wider grooves put the edge of a 1.5 mm lace beside it, a share of 0.6 left a rim half in each colour. NOT TESTED on prints.
+     */
+    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 } },
   /**
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, less than the width of a line from a 0.4 mm nozzle: with 0.2 a figure kept 5 % more
@@ -651,6 +662,16 @@ export const splitterDefaults = {
   alongPicture: { stepMm: 0.3, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 }},
   /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
   strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
+  /**
+   * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
+   * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
+   */
+  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, twinMm: 6, twinTimes: 1.6, eyeMm: 5 },
+  /**
+   * Even out wide surfaces (packages/mesh/src/evenWide.ts explains each; CX-82). Chosen on six figures of 90 to 150 mm: skirts and backs move by up to
+   * 0.2 mm, faces, hair, hands and folds do not. `eyeMm`, `inMm2`: the skin so near an eye is the face, with what lies in it up to this size. NOT TESTED on prints.
+   */
+  evenWide: { waveMm: 10, nearMm: 0.6, freeMm: 3, mostMm: 0.2, roundMm: 3, wideMm: 3, flatMm: 14, thinMm: 7, leastMm2: 25, wideShare: 0.45, turnCos: 0.5, eyeMm: 5, inMm2: 200 },
   /** Fill between grooves (CX-67). `depthsMm`: how deep a groove has to be, from Smaller to Larger; `usual`: which of them first. */
   fill: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, edgeMm: 1.5, lowMm: 0.04, islandShare: 0.02, betweenMm: 1, evenMm: 1.4, mostMm: 0.6, depthsMm: [0.015, 0.03, 0.05, 0.08, 0.13], usual: 1, /** All stripes of a ring by turns (CX-69, `stripes.ts`): chosen on the two sleeves of one figure. */ stripes: { alike: 6, shares: 0.34, painted: 1, ours: 0.7, offBy: 32, most: 24 } },
   /**
@@ -669,7 +690,7 @@ export const splitterDefaults = {
   /** Rebuild a patch (packages/mesh/src/rebuild.ts explains each). Chosen on made-up crumples and on two figures of 150 mm. */
   rebuild: { mostRim: 1500, straight: 1.6, apart: 0.35, within: 1.3, colourShare: 0.04, carry: { outShare: 0.45, evenRounds: 8, oneWay: [0.7, 0.9] as [number, number] } },
   /** Colours on thin shapes (packages/mesh/src/within.ts explains each). Chosen on the lacing of one figure of 150 mm, ribbons of 1 mm. */
-  thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15 },
+  thinShapes: { fine: 0.5, depthMm: 0.02, widthMm: 2.5, leastMm2: 0.5, strokeShare: 0.15, raised: { edgeMm: 0.4, evenMm: 0.35, restMm: 0.6, ownShare: 0.4 }, patternTimes: 1.4, roundMost: 0.25, heldShare: 0.7 },
   /**
    * Heal colours (packages/mesh/src/heal.ts, where each number is explained; CX-66; owner, 2026-12-24: "similar to healing or patch tool in
    * Photoshop"). Yellow patches of a few mm with a smudge round them on brown hair, on a figure of 150 mm, set the first sizes. The brush is
@@ -1727,16 +1748,23 @@ export const holdDefaults = {
   foot: { thickMm: 0.4, outMm: 5, intoMm: 0.6, barMm: 3, joinMm: 40, clearMm: 0.4 },
 } as const;
 
+/**
+ * A brim by itself for a part with a small foot (packages/bambu3mf/src/smallBrim.ts), after small parts came off a real plate because the brim did not touch them (2026-12-27).
+ * `gripMPa`, `knockN`: those of `standDefaults` for PLA. `slide`: a flat part goes without from 102 mm² on, about the 100 mm² that were the limit before. `tip`: twice what is asked
+ * there, as they did come off: a cube goes without from 13 mm on. The brim is `leastMm` to `mostMm` wide, as narrow as will do. `hangDeg`: skin nearer to flat than this
+ * looks down and may need support; the slicer itself counts from 30. ALL CAREFUL GUESSES, NOT PROVEN BY A PRINT.
+ */
+export const smallBrimDefaults = { gripMPa: standDefaults.filaments.PLA.gripMPa, knockN: standDefaults.sizes.knockN, slide: 8, tip: 4, leastMm: 2, mostMm: 6, seenShare: 0.1, hangDeg: 45 } as const;
+
 /** Colours that make tiny loops in nearly every layer (packages/bambu3mf/src/tinyColour.ts). One real print, 2026-12-26: stripes 2 mm wide had holes and blobs, in spite of a purge piece. 3 mm is a careful guess above that. Not said of parts up to `partMm`. */
 export const tinyColourDefaults = { partMm: 10, runMm: 3, leastMm: 2, share: 0.5, stepMm: 0.5 } as const;
 /** A part no longer than this as it is printed, and colours that make tiny loops, are never printed by a second nozzle that a roll outside feeds: small parts from it came out badly on a real print (owner, 2026-12-27, who calls 10 to 15 mm small). */
 export const secondNozzleDefaults = { smallPartMm: 15 } as const;
 /**
  * Plates printed one colour after another, all parts of a colour as one object (packages/bambu3mf/src/byColour.ts, owner, 2026-12-28). `gapMm`: between two parts of a colour, as on the
- * plates made by hand that day. `smallFootMm2`: a part that touches the plate with less gets a brim of `brimMm`, without a gap and without a drawn-in first layer: small parts came off
- * a real print where the brim kept its usual gap (2026-12-27). The area itself is a careful guess. The other numbers only say how hard the program looks for room.
+ * plates made by hand that day. `brimMm`: the brim of a part that is tall on little; one with a small foot has its own rule, `smallBrimDefaults`. The other numbers only say how hard the program looks for room.
  */
-export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, smallFootMm2: 100, brimMm: 4 } as const;
+export const byColourDefaults = { gapMm: 6, stepDeg: 5, widths: 24, keep: 24, exact: 12, brimMm: 4 } as const;
 /** Parts as small as that by themselves, for a fine nozzle, as the owner prints eyes (2026-12-27). */
 export const tinyFileDefaults = { nozzleMm: 0.2 } as const;
 

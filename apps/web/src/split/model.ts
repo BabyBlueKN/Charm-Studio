@@ -33,16 +33,17 @@ import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
+import { axisOf } from '@charm-studio/mesh';
 import type { FoldSizes, HealMark, HealWhy, ReadyJob, LightenStage, ThroughStage, Magnet, MeshIssueKind, NoPeg, PartsCheckStage, PegJoint, PegShape, TaperShape, TriMesh, Smaller } from '@charm-studio/mesh';
 import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
-import { fitsHow, type PlateSize } from './plates';
+import { fitsHow, useSplitPrinter, useSplitWay, type PlateSize } from './plates';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
 import { slantedWays, type BuiltIn, type LoosePeg, type PartThen } from './assembly';
 import type { JoinView, MadeJoin } from './joinView';
-import type { FitGaps } from '../state/joinLists';
+import { testedGap, type FitGaps } from '../state/joinLists';
 import type { Tune } from './recipe';
 import type { SheetInput } from './sheet';
 import { filamentsFor } from './sheetFilaments';
@@ -2476,6 +2477,26 @@ export async function sculptModel(): Promise<boolean> {
     if (cutting === me) cutting = -1;
   }
 }
+/** Keeps the wide surfaces as they were made even, as one step. False when that could not be. */
+export async function evenModel(share: number): Promise<boolean> {
+  const s = get(), me = session, key = s.now.parts[0]?.key;
+  if (!key || s.busy || !uncut(s)) return false;
+  cutting = me;
+  asked++;
+  set({ busy: 'Keeping the new shape…', problem: null });
+  try {
+    const even = await ask((a) => a.evenStep(key, share));
+    if (me !== session) return false;
+    await make({ part: key, even }, 0);
+    if (me === session) done(key);
+    return true;
+  } catch (e) {
+    if (me === session) fail(e);
+    return false;
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
 async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][], request?: HandRequest): Promise<PlaceData[] | null> {
   const me = session, from = get().now, last = from.cuts.at(-1), goesOn = 'touch' in step && !!last && 'touch' in last && last.part === step.part, old = goesOn ? from.parts[0] : from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
@@ -2601,6 +2622,12 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
     said = `The new shape is kept${movedWords(r.movedMm)}.`;
+  } else if ('even' in step) {
+    const r = await ask((a) => a.evenOut(step.part, step.even));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r.part, old.way, old.number)];
+    said = `Wide surfaces are even now${movedWords(r.movedMm)}. Folds, the face and the hair stay as they were.`;
   } else if ('smooth' in step) {
     const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh, protect, even } = step.smooth; return even ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect, even) : protect ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect) : fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
     if (me !== session) return null;
@@ -2785,7 +2812,7 @@ export const stopSplitting = (): void => { if (get().splitting) set({ splitting:
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'rejoin' in last ? [part] : 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last || 'sculpt' in last || 'free' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
+  const same = 'rejoin' in last ? [part] : 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last || 'sculpt' in last || 'even' in last || 'free' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
   // Touched up again it is called by how many places were (`0.1`, `0.2`): not a part of the one before.
   const again = 'touch' in last ? now.parts[0]!.key : null, onto = (k: string): string => again ?? `${k}.1`, changed = again !== null ? [again] : [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
@@ -3945,22 +3972,67 @@ export function setPlanItem(index: number, change: Partial<Pick<PlanItem, 'on' |
   if (rims.length) return void set({ problem: `“${rims[0]!.name || 'A part'}” is locked and goes with this part. Unlock it first.` });
   const all = get().pegs.all, next = { ...item, ...change, ...(change.name !== undefined && { name: change.name.slice(0, 80) }) };
   // Another connector gets the gap that was asked for that kind.
-  if (plan.gaps && (change.connector !== undefined || planJoin(next, all) !== planJoin(item, all))) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps);
+  if (plan.gaps && (change.connector !== undefined || planJoin(next, all) !== planJoin(item, all))) next.tune = withGap(next.tune, planJoin(next, all), plan.gaps, plannedSide(next, downOf(get(), plan.part).down));
   set({ plan: { ...plan, items: plan.items.map((it, i) => (i === index ? next : taken !== null && !it.band && it.object === taken ? { ...it, on: true } : without !== null && it.band?.round === without ? { ...it, on: false } : it)) } });
   if (change.on !== undefined || change.shellSeam) void showPlan();
 }
+/** The roof belongs to the part receiving the connector. A loose peg has two receivers.
+ * Before cutting, use the planned cut direction in the body's print coordinates. */
+function sideHole(axis: Vec3 | undefined, down: Vec3 = [0, 0, -1]): boolean {
+  if (!axis) return false;
+  const dot = axis[0] * down[0] + axis[1] * down[1] + axis[2] * down[2];
+  return Math.abs(dot) < splitterDefaults.fitTest.lying.maxVertical * Math.hypot(...axis) * Math.hypot(...down);
+}
+function tilted(way: Vec3, tune?: Pick<Tune, 'tiltDeg' | 'towardDeg'>): Vec3 {
+  return axisOf({ way, tilt: tune?.tiltDeg ? { deg: tune.tiltDeg, toward: tune.towardDeg ?? 0 } : undefined });
+}
+export function plannedSide(item: PlanItem, down?: Vec3): boolean {
+  const way = item.edge?.way ?? item.band?.way ?? item.plane?.normal;
+  if (!way) return false;
+  // The preview face points out of the part carrying the connector (worker.planFace).
+  const normal = item.plane?.normal ?? way;
+  const axis = item.tune?.tiltDeg ? tilted(ownPins(item) ? [-normal[0], -normal[1], -normal[2]] : normal, item.tune) : way;
+  return sideHole(axis, down);
+}
+export function lyingJoint(s: ModelState, of: string | number | undefined): boolean {
+  if (typeof of === 'number') {
+    const item = s.plan?.items[of];
+    return !!item && plannedSide(item, downOf(s, s.plan!.part).down);
+  }
+  const view = s.joinShown;
+  if (of && view?.of === of && view.live && view.on && view.near.length === 1) {
+    const way = view.on.face.way;
+    return sideHole(view.ask.kind === 'none' ? way : tilted(way, view.ask), downOf(s, view.near[0]!).down);
+  }
+  if (!of || s.joined?.now !== s.now) return false;
+  const joint = s.joined.joints.find((j) => jointKey(...j.between) === of), made = joint?.made;
+  if (!made) return false;
+  const receivers = joint.loose.length ? joint.between : [made.into];
+  return receivers.some((key) => sideHole(made.axis ?? made.way, downOf(s, key).down));
+}
+
 /** The numbers of a connector with the gap of a test for that kind; without one, with the usual gap. */
-function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefined): Tune {
-  const { gapMm: _, taper, ...rest } = tune ?? {}, { gapMm: __, ...shape } = taper ?? {}, gapMm = kind === 'none' ? undefined : gaps?.[kind], leans = { ...shape, ...(kind === 'taper' && gapMm !== undefined && { gapMm }) };
+function withGap(tune: Tune | undefined, kind: JoinKind, gaps: FitGaps | undefined, lying: boolean): Tune {
+  const { gapMm: _, taper, ...rest } = tune ?? {}, { gapMm: __, ...shape } = taper ?? {}, gapMm = kind === 'none' || !gaps ? undefined : testedGap(gaps, kind, lying), leans = { ...shape, ...(kind === 'taper' && gapMm !== undefined && { gapMm }) };
   return { ...rest, ...(Object.keys(leans).length > 0 && { taper: leans }), ...(kind !== 'taper' && gapMm !== undefined && { gapMm }) };
 }
 /** All connectors of the plan get the gaps of a fit test, or the usual one again (null). Only when asked for. */
 export function setPlanGaps(gaps: FitGaps | null): void {
   const s = get(), { plan } = s;
   if (!plan || plan.edit || s.busy) return;
-  const { gaps: _, ...rest } = plan;
-  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => (it.locked ? it : { ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined) })) } });
+  const { gaps: _, ...rest } = plan, down = downOf(s, plan.part).down;
+  set({ plan: { ...rest, ...(gaps && { gaps }), items: plan.items.map((it) => (it.locked ? it : { ...it, tune: withGap(it.tune, planJoin(it, s.pegs.all), gaps ?? undefined, plannedSide(it, down)) })) } });
 }
+// Keep dimensions already chosen, but stop applying or marking a test selected for another setup.
+function forgetPlanTest(): void {
+  const plan = get().plan;
+  if (!plan?.gaps) return;
+  const { gaps: _, ...rest } = plan;
+  set({ plan: rest });
+}
+useSplitPrinter.subscribe((next, prev) => { if (next.id !== prev.id) forgetPlanTest(); });
+useSplitWay.subscribe((next, prev) => { if (next.nozzleMm !== prev.nozzleMm) forgetPlanTest(); });
+
 /** Whether a part of the plan gets a plug behind it, where there is room: an eye or a mouth with the automatic connector. */
 export const plugged = (i: PlanItem): boolean => i.on && !flatCut(i) && i.suggested === 'seat' && planJoin(i) === 'taper' && i.connector !== 'plug' && i.connector !== 'bars';
 /** How wide and how deep the plugs behind eyes and mouths are, for all of the plan. */
