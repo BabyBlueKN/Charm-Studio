@@ -8,6 +8,7 @@
 - A file let go on the first page of a cookie opens as what it is: a 3D file as a 3D model or a 3D design, a picture as the picture of a cookie, a saved project as itself. A picture is known by the ending of its name too: Windows gives no kind for some, such as the HEIC photos of an iPhone.
 - A page that opens over a cookie, such as Save for printing, stands beside the tiles. They covered its left edge before.
 - What Check found stands in a strip of its own beside the tiles, over the tools. It covered some of them before.
+- In Print, View of a cookie stands at the end of the row of open designs, as in Edit. In the bar it made the other buttons smaller in a small window.
 - No text names the tab Cookie Cutter any more while it is not there. "Change it in Cookie Cutter" is "Change the cookie", and "Open 3D Imagine" on a cookie is "Show all tools".
 
 ## Test results

@@ -158,6 +158,7 @@
 .app.app.tab-print:not(.with-tiles) { --docs-h: 36px; }
 .tab-print .doc-tab { height: 33px; }
 .segmented.print-halves { flex: none; align-self: center; margin: 0 0 0 auto; }
+.edit-view + .segmented.print-halves { margin-left: var(--sp-2); }
 .segmented.print-halves button { flex: 1 0 auto; min-height: 28px; padding-inline: var(--sp-3); }
 /* The tiles take some width: with large letters the two stand under each other sooner than cut off. */
 @media (max-width: 1080px) { .with-tiles .plate-list { flex-wrap: wrap; max-height: 11em; overflow: hidden auto; } }

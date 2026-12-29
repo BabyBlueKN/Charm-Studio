@@ -124,6 +124,9 @@ for (const width of [1366, 1024]) {
       expect(await bar(page), step).toEqual(first);
       await plain(step);
     }
+    // View of what is on the plate is in the row of open designs, so that the bar above stays as it is.
+    await expect(page.getByRole('navigation', { name: 'Open designs' }).getByTestId('rb-fold-view')).toBeInViewport({ ratio: 1 });
+    await expect(id(page, 'rb-fold-view')).toHaveCount(1);
     // The way back from Print, and the page that saves, over Print too.
     await expect(id(page, 'print-back')).toHaveText('Change the cookie');
     await id(page, 'export-menu').click();
