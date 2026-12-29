@@ -114,7 +114,7 @@ type Made = Awaited<ReturnType<typeof fixPlan>>;
 /** The list follows the plan: parts that went leave it, new ones come in, and doubts that were put right are no longer told. */
 let later: ReturnType<typeof setTimeout> | undefined;
 /** Looked at once nothing was changed for a moment: the next correction does not wait for it. */
-function follow(): void {
+export function follow(): void {
   clearTimeout(later);
   later = setTimeout(followNow, 700);
 }

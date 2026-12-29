@@ -95,7 +95,9 @@ export interface PartsViewEvents {
   /** A line drawn across the view, as the plane through it, seen from the camera; null when it was too short. */
   onLine(plane: { normal: Vec3; point: Vec3 } | null): void;
   /** While choosing: a click on a part, as a ray from the eye in the part's own place. */
-  onSpot(id: string, from: Vec3, way: Vec3): void;
+  onSpot(id: string, from: Vec3, way: Vec3, /** Ctrl, Cmd or Shift was held. */ more: boolean): void;
+  /** A click beside everything while clicks choose. */
+  onSpotMissed?(more: boolean): void;
   /** A click on one of the points of `setLit`, while choosing. */
   onLit?(index: number): void;
   /** While hovering is on (`setHovering`): the pointer rests on a part, as a ray like `onSpot`; `id` is empty off all parts, and when the pointer left. */
@@ -114,11 +116,13 @@ export interface PartsViewEvents {
   onLoopStart?(): void;
   /** While putting dots: a click on a dot chooses it (`choose`); a right-click takes it away (`remove`). */
   onDot?(index: number, act: 'choose' | 'remove'): void;
+  /** While choosing or brushing: a right click that did not turn or move the view. */
+  onTakeBack?(): void;
   /**
    * While putting dots: a dot is dragged, as the ray from the eye through the pointer to the part under it, in the part's own place;
    * `done` when let go. `id` is empty when it was let go off the part (or the drag was broken off): the dot stays where it last was.
    */
-  onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean): void;
+  onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean, /** Alt is held: not to an edge. */ free: boolean): void;
   /** While putting dots: a click on the line between dot `gap` and the next one, as a ray, for a dot there. */
   onSeamInsert?(gap: number, id: string, from: Vec3, way: Vec3): void;
 }
@@ -206,6 +210,7 @@ export class PartsView implements TurnedView {
   /** While looping: the line drawn is open (a stroke across a part), not a loop around a place. */
   private stroking = false;
   private strokeMost = 2000;
+  private strokeFree = false;
   private loop: { points: [number, number][]; svg: SVGSVGElement } | null = null;
   private readonly choice = new THREE.Group();
   private choiceOf: string | null = null;
@@ -218,7 +223,7 @@ export class PartsView implements TurnedView {
   /** Which point of the line belongs to each dot, once asked for. */
   private seamPlaces: number[] | null = null;
   /** A dot being dragged: which, where the pointer is, whether it has moved yet, and the picture waited for. */
-  private dragging: { index: number; at: Px; moved: boolean; pointer: number; wait: number } | null = null;
+  private dragging: { index: number; at: Px; moved: boolean; pointer: number; wait: number; free: boolean } | null = null;
   /** The right button went down on this dot, and has not moved since. */
   private pressed: { index: number; at: Px } | null = null;
   /** The pointer, not pressed, to be looked at with the next picture. */
@@ -669,11 +674,12 @@ export class PartsView implements TurnedView {
 
   /**
    * While on, a drag draws a loop around a place (`onLoop`) instead of turning the view; with `open`, a line across a part (`onStroke`)
-   * of at most `most` points: more are thinned out evenly, both ends kept.
+   * of at most `most` points: more are thinned out evenly, both ends kept. `free`: it may start and end on the selected part, whatever it crosses.
    */
-  setLooping(on: boolean, open = false, most = 2000): void {
+  setLooping(on: boolean, open = false, most = 2000, free = false): void {
     this.looping = on;
     this.stroking = on && open;
+    this.strokeFree = on && open && free;
     this.strokeMost = Math.max(2, Math.floor(most));
     this.controls.enabled = !on && !this.drawing;
     this.renderer.domElement.style.cursor = on ? 'crosshair' : this.choosing ? 'pointer' : '';
@@ -793,11 +799,11 @@ export class PartsView implements TurnedView {
   private readonly onFinger = (e: PointerEvent): void => { this.fingers.delete(e.pointerId); };
 
   /** While on, a click asks for the thing under the pointer (`onSpot`), and Enter for the one in the middle of the view. */
-  setChoosing(on: boolean): void {
+  setChoosing(on: boolean, focus = true): void {
     this.choosing = on;
     this.renderer.domElement.style.cursor = on ? 'pointer' : '';
     // So that the arrow keys and Enter work at once.
-    if (on) this.renderer.domElement.focus({ preventScroll: true });
+    if (on && focus) this.renderer.domElement.focus({ preventScroll: true });
   }
 
   /** While on, `onHover` tells what the pointer rests on. */
@@ -1472,7 +1478,7 @@ export class PartsView implements TurnedView {
     return [e.clientX - r.left, e.clientY - r.top];
   }
   /** The thing at a point of the view. False when there is nothing. */
-  private spot(x: number, y: number): boolean {
+  private spot(x: number, y: number, more = false): boolean {
     const hit = this.pick(x, y);
     if (hit && 'place' in hit) {
       this.events.onPlace(hit.place);
@@ -1481,7 +1487,7 @@ export class PartsView implements TurnedView {
     // On the cut through a part there is no skin to take.
     if (!hit || hit.inner) return false;
     const { from, way } = this.rayTo(hit.part, [x, y]);
-    this.events.onSpot(hit.part, from, way);
+    this.events.onSpot(hit.part, from, way, more);
     return true;
   }
   /** From the eye through a point of the view, in the part's own place. Cut open, it starts at the cut: what lies before that is not met. */
@@ -1594,19 +1600,19 @@ export class PartsView implements TurnedView {
     // A right-click takes it away when it is let go, in `onUp`: here only the view is kept from moving.
     if (e.button !== 0 || e.ctrlKey) return void (this.pressed = { index: i, at });
     this.renderer.domElement.setPointerCapture(e.pointerId);
-    this.dragging = { index: i, at, moved: false, pointer: e.pointerId, wait: 0 };
+    this.dragging = { index: i, at, moved: false, pointer: e.pointerId, wait: 0, free: e.altKey };
     this.renderer.domElement.style.cursor = 'grabbing';
   };
   /** Only no menu of the browser: it is asked for when the button is let go on Windows, but when it is pressed on macOS and Linux, so nothing is done with it. */
   private readonly onMenu = (e: MouseEvent): void => { if (this.dotting) e.preventDefault(); };
   private readonly onLost = (e: PointerEvent): void => { if (e.pointerId === this.grabbed?.pointer) this.letGo(false); if (e.pointerId === this.dragging?.pointer) this.endDrag(); };
   /** Tells where a dragged dot goes: the part under the pointer, as a ray. Off the part, it stays where it was. */
-  private dragTo(index: number, at: Px | null, done: boolean): void {
+  private dragTo(index: number, at: Px | null, done: boolean, free: boolean): void {
     const hit = at && this.pick(at[0], at[1]);
     if (at && hit && 'part' in hit && !hit.inner) {
       const { from, way } = this.rayTo(hit.part, at);
-      this.events.onDotDrag?.(index, hit.part, from, way, done);
-    } else if (done) this.events.onDotDrag?.(index, '', [0, 0, 0], [0, 0, 1], true);
+      this.events.onDotDrag?.(index, hit.part, from, way, done, free);
+    } else if (done) this.events.onDotDrag?.(index, '', [0, 0, 0], [0, 0, 1], true, free);
   }
   /** Ends a drag, however it came to its end. One that has moved is always told to be done, once. */
   private endDrag(at: Px | null = null): void {
@@ -1615,7 +1621,7 @@ export class PartsView implements TurnedView {
     cancelAnimationFrame(d.wait);
     this.dragging = null;
     this.renderer.domElement.style.cursor = this.dotting ? 'crosshair' : this.choosing ? 'pointer' : '';
-    if (d.moved) this.dragTo(d.index, at, true);
+    if (d.moved) this.dragTo(d.index, at, true, d.free);
   }
   private stopHover(): void {
     if (this.hover) cancelAnimationFrame(this.hover.wait);
@@ -1667,7 +1673,9 @@ export class PartsView implements TurnedView {
     this.controls.update();
     this.draw();
   };
+  private rightAt: Px | null = null;
   private readonly onDown = (e: PointerEvent): void => {
+    this.rightAt = e.button === 2 && !this.dotting && (this.choosing || this.brush) ? this.place(e) : null;
     if (e.button !== 0) return;
     cancelAnimationFrame(this.tipping);
     if (this.brush) {
@@ -1721,8 +1729,9 @@ export class PartsView implements TurnedView {
       if (!drag.moved && Math.hypot(at[0] - drag.at[0], at[1] - drag.at[1]) <= 4) return;
       drag.moved = true;
       drag.at = at;
+      drag.free = e.altKey;
       // Once a frame at most: each is a picture of the parts to read, and a question to the worker.
-      if (!drag.wait) drag.wait = requestAnimationFrame(() => { drag.wait = 0; if (this.dragging === drag) this.dragTo(drag.index, drag.at, false); });
+      if (!drag.wait) drag.wait = requestAnimationFrame(() => { drag.wait = 0; if (this.dragging === drag) this.dragTo(drag.index, drag.at, false, drag.free); });
       return;
     }
     if (this.pressed) {
@@ -1743,6 +1752,12 @@ export class PartsView implements TurnedView {
     for (const [k, v] of [['x1', this.line.from[0]], ['y1', this.line.from[1]], ['x2', x], ['y2', y]] as const) l.setAttribute(k, String(v));
   };
   private readonly onUp = (e: PointerEvent): void => {
+    const right = this.rightAt;
+    if (right && e.button === 2) {
+      this.rightAt = null;
+      const at = this.place(e);
+      if (Math.hypot(at[0] - right[0], at[1] - right[1]) <= 4) this.events.onTakeBack?.();
+    }
     if (this.brush) return void (this.brush.stroke?.pointer === e.pointerId && this.brushUp());
     if (this.grabbed) return void (e.pointerId === this.grabbed.pointer && this.letGo(false, this.place(e)));
     const drag = this.dragging;
@@ -1794,7 +1809,7 @@ export class PartsView implements TurnedView {
     }
     const lit = this.choosing ? this.litAt(to) : -1;
     if (lit >= 0) return void this.events.onLit?.(lit);
-    if (this.choosing || this.dotting) return void this.spot(to[0], to[1]);
+    if (this.choosing || this.dotting) return void (this.spot(to[0], to[1], e.ctrlKey || e.metaKey || e.shiftKey) || this.events.onSpotMissed?.(e.ctrlKey || e.metaKey || e.shiftKey));
     const hit = this.pick(to[0], to[1], true);
     if (hit && 'place' in hit) this.events.onPlace(hit.place);
     else this.events.onPart(hit ? hit.part : null);
@@ -1823,12 +1838,16 @@ export class PartsView implements TurnedView {
     if (drawn.length < 2 || length < 12) return void this.events.onStrokeMissed?.();
     // Kept: at most `strokeMost` points, both ends among them, evenly by their order.
     const kept = thinOut(drawn, this.strokeMost);
+    if (this.strokeFree) return void (this.selected ? this.strokeOn(this.selected, kept) : this.events.onStrokeMissed?.());
     const looked = lookAlong(drawn, this.screenRect(this.selected, 'skin'), this.screenRect(this.selected, 'cut'), this.screenRect(this.selected, 'both'));
     const on = looked.map((q) => { const hit = this.pick(q[0], q[1]); return hit && 'part' in hit ? hit.part : hit ? this.selected : null; });
     const count = new Map<string, number>();
     for (const p of on) if (p) count.set(p, (count.get(p) ?? 0) + 1);
     const id = this.selected && count.has(this.selected) ? this.selected : [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (!id || on[0] === id || on.at(-1) === id) return void this.events.onStrokeMissed?.();
+    this.strokeOn(id, kept);
+  }
+  private strokeOn(id: string, kept: [number, number][]): void {
     const off = this.offsetOf(id), eye = this.camera.position;
     this.events.onStroke?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], kept.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
   }

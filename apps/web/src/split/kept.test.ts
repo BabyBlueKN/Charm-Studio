@@ -23,7 +23,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { keep, modelLibrary, openKeptModel, quiet, renamePart, reshape, saveParts, stepsNow, useModel } = await import('./model');
+const { dropPlan, keep, modelLibrary, openKeptModel, quiet, redoModel, renamePart, reshape, saveParts, stepsNow, undoModel, useModel } = await import('./model');
 
 let data: ArrayBuffer;
 /** A block with a head on top, an arm on each side and a foot below. */
@@ -109,6 +109,45 @@ describe('a model that was changed in another window meanwhile', () => {
     expect(to.filter((id) => id === 'kept')).toHaveLength(1);
     store.mockRestore();
     copy.mockRestore();
+  }, 60_000);
+});
+
+describe('a plan of parts that was not cut yet', () => {
+  const plan = (at: number, part: string, more: object = {}) => ({ at, part, items: [{ id: 'p1', name: 'My hat', kind: 'colour', chosen: true, on: true, connector: 'auto', why: 'natural', object: 'BQo=', rgb: [1, 2, 3], suggested: 'peg', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0 }], straight: false, smoothed: 0, most: 8, plate: { name: 'a', widthMm: 200, depthMm: 200, heightMm: 200 }, ...more });
+  const opened = async (recipe: object): Promise<void> => { vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Figure' }, fileName: 'figure.stl', data, recipe: JSON.parse(JSON.stringify(recipe)) as unknown } as never); await openKeptModel('kept'); await quiet(); };
+  const stored = async (): Promise<unknown> => { let is: unknown = null; const store = vi.spyOn(modelLibrary, 'keep').mockImplementation(async (_, recipe) => { is = JSON.parse(JSON.stringify(recipe)); return true; }); keep(); await vi.waitFor(() => expect(is).not.toBeNull()); store.mockResolvedValue(true); return is; };
+  it('stays stored, and that is said, while a cut before it cannot be made or came out otherwise', async () => {
+    const waits = plan(5, body);
+    // The second cut came out otherwise once, so the three after it wait.
+    await opened(kept(1, { checked: undefined, cuts: cuts.map((c, i) => (i === 1 ? { ...c, made: [1, 2] } : c)), plan: waits }));
+    expect(useModel.getState()).toMatchObject({ plan: null, problem: expect.stringMatching(/came out differently.*The list of parts that was not cut yet waits with them/) });
+    expect(await stored()).toMatchObject({ plan: waits });
+  }, 60_000);
+  it('stays stored, and that is said, when it cannot be shown', async () => {
+    const waits = plan(5, body), show = run.model['planShow']!;
+    run.model['planShow'] = () => { throw new Error('No.'); };
+    try { await opened(kept(1, { plan: waits })); } finally { run.model['planShow'] = show; }
+    expect(useModel.getState()).toMatchObject({ plan: null, problem: expect.stringMatching(/list of parts kept with this model could not be shown/) });
+    expect(await stored()).toMatchObject({ plan: waits });
+    // With another last step it is not of these parts any more.
+    undoModel();
+    expect(await stored()).not.toHaveProperty('plan');
+    redoModel();
+    expect(await stored()).not.toHaveProperty('plan');
+    await opened(kept(1, { plan: waits }));
+    expect(useModel.getState().plan).toMatchObject({ part: body, reopened: true });
+  }, 60_000);
+  it('takes the smoothing made for it back when it is cancelled, also after it was opened again', async () => {
+    const smooth = { part: '0', smooth: { spots: [], triangles: Array.from({ length: 200 }, (_, i) => 100 + i), keepColours: false } }, recipe = (more: object) => ({ version: 1, checked: 1, tallMm: 81, turns: 0, cuts: [smooth], names: {}, plan: plan(1, '0.1', { smoothed: 1, ...more }) });
+    await opened(recipe({}));
+    expect(useModel.getState()).toMatchObject({ problem: null, plan: { part: '0.1' } });
+    dropPlan();
+    expect(useModel.getState().now.cuts).toHaveLength(1);
+    await opened(recipe({ undoes: true }));
+    expect(await stored()).toMatchObject({ plan: { undoes: true } });
+    dropPlan();
+    expect(useModel.getState().now.cuts).toHaveLength(0);
+    expect(useModel.getState().future).toHaveLength(0);
   }, 60_000);
 });
 
