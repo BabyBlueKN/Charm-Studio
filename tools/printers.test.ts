@@ -1,5 +1,5 @@
 /** The printers at home (W-85), against a pretended one on this computer. No real printer was ever asked by these tests. */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -17,8 +17,9 @@ const FIRST = { command: 'push_status', gcode_state: 'RUNNING', mc_percent: 43, 
 const entry = (over: object = {}) => ({ name: 'Workshop', model: 'A1', address: '127.0.0.1', serial: SERIAL, code: CODE, ...over });
 const own = { host: HOST, 'tailscale-user-login': LOGIN, 'sec-fetch-site': 'same-origin', 'x-charm-printers': '1' };
 
+let said: string[] = [];
 let root = '', printer: Pretended | null = null, asks: PrinterRequests | null = null, server: Server | null = null;
-beforeEach(() => { root = mkdtempSync(join(tmpdir(), 'charm-printers-')); });
+beforeEach(() => { said = []; root = mkdtempSync(join(tmpdir(), 'charm-printers-')); });
 afterEach(async () => {
   asks?.close();
   server?.closeAllConnections();
@@ -31,7 +32,7 @@ afterEach(async () => {
 const file = () => join(root, 'printers.json');
 async function start(entries: object[], limits: Partial<typeof LIMITS> = {}) {
   writeFileSync(file(), JSON.stringify({ printers: entries }));
-  asks = await printerRequests({ file: file(), login: LOGIN, site: SITE }, { port: printer!.port, address: (a) => a === '127.0.0.1', limits: { ...LIMITS, ...limits } });
+  asks = await printerRequests({ file: file(), login: LOGIN, site: SITE }, { port: printer!.port, address: (a) => a === '127.0.0.1', limits: { ...LIMITS, ...limits }, say: (text) => { said.push(text); } });
   server = appServer({ files: new Map(), rules: '' }, null, null, asks) as Server;
   await new Promise<void>((done) => { server!.listen(0, '127.0.0.1', done); });
 }
@@ -122,6 +123,66 @@ describe('the access code', () => {
   });
 });
 
+describe('the certificate of the first time', () => {
+  const seen = () => `${file()}.seen.json`, kept = () => (JSON.parse(readFileSync(seen(), 'utf8')) as Record<string, string>)[SERIAL]!;
+  /** The server is started again, and at the place of the printer is one with another certificate. */
+  const another = async (first: object | null = FIRST) => {
+    const { port } = printer!;
+    asks!.close();
+    server!.closeAllConnections();
+    server!.close();
+    await printer!.close();
+    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first, port });
+  };
+  it('that cannot be saved is said, the access code is not sent, and it is tried again', async () => {
+    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
+    await start([entry()], { again: [60] });
+    // In the place of the file is a folder: nothing can be written there.
+    mkdirSync(seen());
+    expect((await until('unsaved')).status).toBeUndefined();
+    await new Promise((done) => { setTimeout(done, 200); });
+    await until('unsaved');
+    expect(printer.codes).toEqual([]);
+    // Once, and without anything of the printer.
+    expect(said).toEqual([expect.stringMatching(/^Printer 1 is NOT read: its certificate cannot be saved .*\([A-Z]+\)/)]);
+    for (const secret of [CODE, SERIAL, '127.0.0.1', root]) expect(said[0]).not.toContain(secret);
+    expect(readdirSync(root).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    rmdirSync(seen());
+    await until('on');
+    expect(printer.codes).toEqual([CODE]);
+    await another();
+    await start([entry()]);
+    await until('changed');
+    expect(printer.codes).toEqual([]);
+  });
+  it('is not shown as heard either when it cannot be saved after the first report', async () => {
+    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: null });
+    await start([entry()], { again: [60] });
+    await vi.waitFor(async () => { await ask(); expect(printer!.codes).toHaveLength(1); });
+    expect(kept()).toMatch(/^first:/);
+    rmSync(seen());
+    mkdirSync(seen());
+    await vi.waitFor(() => { printer!.report(FIRST); expect(said).toHaveLength(1); });
+    await until('unsaved');
+    rmdirSync(seen());
+    await vi.waitFor(async () => { printer!.report(FIRST); expect((await printers())[0]!.link).toBe('on'); }, { timeout: 8000, interval: 40 });
+    expect(kept()).not.toMatch(/^first:/);
+  });
+  it('is kept only from one that has said how it is: whoever answered before does not lock the printer out', async () => {
+    printer = await pretendPrinter({ serial: SERIAL, code: 'another', first: null });
+    await start([entry()]);
+    await until('code');
+    await another();
+    await start([entry()]);
+    await until('on');
+    const own = kept();
+    await another();
+    await start([entry()]);
+    await until('changed');
+    expect(kept()).toBe(own);
+  });
+});
+
 describe('who may ask', () => {
   it('only the owner, from the app itself, and only to read', async () => {
     printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
@@ -149,6 +210,8 @@ describe('the settings', () => {
   });
   it('take only addresses at home, and say what is wrong without the value', () => {
     expect(['192.168.1.20', '10.0.0.5', '172.20.1.1'].map(homeAddress)).toEqual([true, true, true]);
+    // With leading zeros it would never be found.
+    expect(['192.168.001.020', '192.168.1.020', '010.0.0.5'].some(homeAddress)).toBe(false);
     expect(['8.8.8.8', '172.32.0.1', '127.0.0.1', 'printer.example.com', '192.168.1.256', '192.168.1'].some(homeAddress)).toBe(false);
     const read = (over: object) => () => printerEntries(JSON.stringify({ printers: [entry({ address: '192.168.1.20', ...over })] }));
     expect(read({})()).toHaveLength(1);

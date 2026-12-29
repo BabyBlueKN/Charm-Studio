@@ -7,7 +7,8 @@ import { loadLists, type PlateLoad } from '@charm-studio/bambu3mf/load';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { shortSpool } from './words';
-import { placeRows, rollName, type Placed } from '../printers/place';
+import { usePrinting } from '../printing/printing';
+import { named, placeLists, rollName, type Placed } from '../printers/place';
 import { printerOf, useLivePrinters } from '../printers/printers';
 
 /** One filament of the file, in the order of its numbers. */
@@ -44,14 +45,15 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   const slots = splitterDefaults.project.amsSlots, lists = useMemo(() => loadLists(plates, slots), [plates, slots]);
   // What is in the printer now, when it is one that is heard at home: its own slots take the place of the numbers of the file.
   const { list } = useLivePrinters(), live = printerOf(list, printer), rolls = live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? live.rolls : null;
+  const cat = usePrinting((s) => s.catalog), placed = rolls && placeLists(lists, filaments, named(rolls, cat)).rows;
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
   const all = (
     <>
-      {lists.map(({ plates: on, rows }) => (
+      {lists.map(({ plates: on, rows }, k) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
           <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
           <tbody>
-            {(rolls ? placeRows(rows, filaments, rolls) : rows.map(() => null)).map((now, i) => {
+            {(placed?.[k] ?? rows.map(() => null)).map((now, i) => {
               const r = rows[i]!, f = filaments[r.filament - 1];
               return (
                 <tr key={`${r.filament} ${r.slot}`} data-filament={r.filament}>
@@ -68,7 +70,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
         </table>
       ))}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
-      {(rolls ? lists.some((l) => placeRows(l.rows, filaments, rolls).some((r) => r.over)) : lists.some((l) => l.rows.some((r) => r.over))) && <p className="print-hint">{rolls ? 'There are not enough slots for this plate.' : `One AMS has ${slots} slots.`} Join colours above, or use a second AMS.</p>}
+      {(placed ? placed.some((l) => l.some((r) => r.over)) : lists.some((l) => l.rows.some((r) => r.over))) && <p className="print-hint">{rolls ? 'There are not enough slots for this plate.' : `One AMS has ${slots} slots.`} Join colours above, or use a second AMS.</p>}
       {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}
       {lists.length > 1 && <p className="print-hint">Change the filaments between these plates.</p>}
       {children}
