@@ -880,8 +880,8 @@ export class PartsView implements TurnedView {
       const pairsOf = (l: Float32Array, from: number, count: number): number[] => Array.from({ length: Math.max(0, count) }, (_, i) => { const a = 3 * ((from + i) % (l.length / 3)), b = 3 * ((from + i + 1) % (l.length / 3)); return [...l.subarray(a, a + 3), ...l.subarray(b, b + 3)]; }).flat();
       for (const { from, to } of seam.amber ?? []) { const some = pairsOf(seam.line, from, (to - from + n) % n); if (some.length) { const drawn = skinLine(some, LIT.unsure, 5); drawn.renderOrder = 6; this.seam.add(drawn); } }
       for (const { from, to, deepMm } of seam.dashed ?? []) {
-        // Three pieces of the line, and two left out.
-        const some = Array.from({ length: Math.max(0, to - from) }, (_, i) => i).filter((i) => i % 5 < 3).flatMap((i) => pairsOf(seam.line, from + i, 1));
+        // About seven dashes, with gaps that can be seen between their round ends.
+        const every = Math.max(5, Math.round((to - from) / 7)), some = Array.from({ length: Math.max(0, to - from) }, (_, i) => i).filter((i) => i % every < 0.55 * every).flatMap((i) => pairsOf(seam.line, from + i, 1));
         if (!some.length) continue;
         const drawn = skinLine(some, LIT.cut, 3, deepMm);
         drawn.renderOrder = 6;

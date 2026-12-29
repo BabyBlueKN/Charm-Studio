@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bendAcross, checkMesh, climbsOver, connect, cutObject, insideLine, loadEngine, neighboursOf, sideBehind, TriTree, volume, type Engine, type Vec3 } from '../src';
+import { bendAcross, checkMesh, climbsOver, connect, cutObject, loadEngine, neighboursOf, sideBehind, TriTree, volume, type Engine, type Vec3 } from '../src';
 import { SEAM_SIZES, seamSkin, seamThrough } from '../src/seam';
 
-const S = splitterDefaults.goesBehind, R = 20, ARM = 5, AT = -22;
+const LINES = splitterDefaults.cutTools.besideLineMm.map((bandMm) => ({ ...splitterDefaults.planFix.line, bandMm })), S = splitterDefaults.goesBehind, R = 20, ARM = 5, AT = -22;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
@@ -47,8 +47,7 @@ describe('a line that goes behind something grown together with the part', () =>
   it('cuts the post behind the arm, and the arm stays whole on the side with more of it', () => {
     for (const z of [40, 75]) {
       const { mesh, front } = postWithArm(20), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), skin = seamSkin(mesh, SEAM_SIZES), points = dots(z), [a, b] = [points.at(-1)!, points[0]!];
-      const over = climbsOver(tree, a, b, out(a), out(b), S)!, line = [...seamThrough(skin, points, false, { ...SEAM_SIZES, groove: 0 }).points, ...over.skin.slice(1, -1)];
-      const inside = insideLine(mesh, near, tree, line, null, splitterDefaults.planFix.line)!, side = sideBehind(mesh, near, inside, front, S)!;
+      const over = climbsOver(tree, a, b, out(a), out(b), S)!, line = [...seamThrough(skin, points, false, { ...SEAM_SIZES, groove: 0 }).points, ...over.shown.slice(1, -1)], side = sideBehind(mesh, near, line, front, S, LINES)!;
       const cut = cutObject(engine, mesh, side.on, undefined, null, true), high = (m: { positions: Float32Array }, k: number, s: 1 | -1): number => s * Math.max(...Array.from(m.positions).filter((_, i) => i % 3 === k).map((v) => s * v));
       expect(cut.parts).toHaveLength(2);
       const armed = cut.parts.find((p) => high(p.mesh, 1, -1) < -R - 5)!, bare = cut.parts.find((p) => p !== armed)!;
@@ -61,10 +60,10 @@ describe('a line that goes behind something grown together with the part', () =>
       expect(Math.abs(high(bare.mesh, 2, z === 40 ? 1 : -1) - z)).toBeLessThan(1.5);
     }
   }, 60_000);
-  it('says so when a side falls to pieces', () => {
-    const { mesh, front } = postWithArm(20), near = neighboursOf(mesh.indices, mesh.positions.length / 3), { positions: p, indices: x } = mesh;
-    // Both ends of the post, with nothing between them.
-    const ends = Uint8Array.from(front, (_, t) => { const z = (p[3 * x[3 * t]! + 2]! + p[3 * x[3 * t + 1]! + 2]! + p[3 * x[3 * t + 2]! + 2]!) / 3; return z < 10 || z > 94 ? 1 : 0; });
-    expect(sideBehind(mesh, near, ends, front, S)).toBeNull();
+  it('says so when the line does not go all the way round', () => {
+    const { mesh, front } = postWithArm(20), near = neighboursOf(mesh.indices, mesh.positions.length / 3);
+    const half = Array.from({ length: 41 }, (_, i) => on(25 + 3 * i, 50));
+    expect(sideBehind(mesh, near, half, front, S, LINES)).toBeNull();
+    expect(sideBehind(mesh, near, half, new Uint8Array(front.length), S, LINES)).toBeNull();
   });
 });

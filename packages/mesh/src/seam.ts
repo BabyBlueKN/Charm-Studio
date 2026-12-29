@@ -145,7 +145,8 @@ export function onSkin(skin: SeamSkin, q: Vec3): Placed {
   return { at, corner, triangle: t };
 }
 
-function nearestOnTriangle(p: Float32Array, a: number, b: number, c: number, q: Vec3): Vec3 {
+/** The point of a triangle, by where its corners begin in `p`, that lies nearest to `q`. */
+export function nearestOnTriangle(p: Float32Array, a: number, b: number, c: number, q: Vec3): Vec3 {
   // Projected onto the plane of the triangle, then held inside it.
   const A: Vec3 = [p[a]!, p[a + 1]!, p[a + 2]!], u: Vec3 = [p[b]! - A[0], p[b + 1]! - A[1], p[b + 2]! - A[2]], v: Vec3 = [p[c]! - A[0], p[c + 1]! - A[1], p[c + 2]! - A[2]], w: Vec3 = [q[0] - A[0], q[1] - A[1], q[2] - A[2]];
   const uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), wu = dot(w, u), wv = dot(w, v), det = uu * vv - uv * uv;

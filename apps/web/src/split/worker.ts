@@ -343,15 +343,15 @@ async function paintOn(mesh: Mesh): Promise<Uint8Array | null> {
 }
 /**
  * The legs of a line, from dot to dot, that something stands in the way of; those in `behind` go behind it: then the line is given in the bend
- * of the skin there (`shown`), or over what is in the way (`skin`). `at`: which point of the line each dot is.
+ * of the skin there. `at`: which point of the line each dot is.
  */
-function pastFront(skin: SeamSkin, line: readonly Vec3[], at: readonly number[], closed: boolean, behind: readonly number[], as: 'shown' | 'skin' = 'shown'): { line: Vec3[]; over: NonNullable<SeamData['over']>; tops: Vec3[]; covered: Vec3[]; /** Where a point of the line as it was is now. */ now: (i: number) => number } {
+function pastFront(skin: SeamSkin, line: readonly Vec3[], at: readonly number[], closed: boolean, behind: readonly number[]): { line: Vec3[]; over: NonNullable<SeamData['over']>; tops: Vec3[]; covered: Vec3[]; /** Where a point of the line as it was is now. */ now: (i: number) => number } {
   const face = facing(skin), out: Vec3[] = line.slice(0, at[0] ?? 0), over: NonNullable<SeamData['over']> = [], tops: Vec3[] = [], covered: Vec3[] = [], moved: { from: number; to: number; at: number; count: number }[] = [];
   at.forEach((from, leg) => {
     const last = leg === at.length - 1, to = last ? (closed ? line.length : from) : at[leg + 1]!, a = line[from]!, b = last ? line[at[0]!]! : line[to]!, own = line.slice(from, to), on = behind.includes(leg);
-    const o = !last || closed ? climbsOver(skin.tree, a, b, face(a), face(b), splitterDefaults.goesBehind) : null, put = o && on ? o[as].slice(0, -1) : own;
+    const o = !last || closed ? climbsOver(skin.tree, a, b, face(a), face(b), splitterDefaults.goesBehind) : null, put = o && on ? o.shown.slice(0, -1) : own;
     if (o) over.push({ leg, on, from: out.length + (on ? o.from : 0), to: out.length + (on ? o.to : own.length), deepMm: 2 + Math.max(o.riseMm, Math.hypot(...o.shown[o.from]!.map((v, k) => v - o.shown[o.to]![k]!))) });
-    if (o && on) { tops.push(o.skin[o.top]!); covered.push(...o.skin.slice(o.from, o.to + 1)); }
+    if (o && on) { tops.push(o.skin[o.top]!); covered.push(...o.on.map((i) => o.skin[i]!)); }
     moved.push({ from, to, at: out.length, count: put.length });
     out.push(...put);
   });
@@ -2013,7 +2013,7 @@ const api = {
   ...toolDesk({
     part, engine: ready, loopSizes,
     behindLine: (key, dots, legs) => {
-      const skin = seamSkinOf(key, false), seam = seamThrough(skin, dots, true, { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }), { line, tops, covered } = pastFront(skin, seam.points, dotPlaces(seam.points, dots), true, legs, 'skin');
+      const skin = seamSkinOf(key, false), seam = seamThrough(skin, dots, true, { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }), { line, tops, covered } = pastFront(skin, seam.points, dotPlaces(seam.points, dots), true, legs);
       return { line, tops, covered, beside: legs.flatMap((i) => [dots[i]!, dots[(i + 1) % dots.length]!]) };
     }, skin: (key) => { seamSkinOf(key, false); void edgesOf(key).catch(() => undefined); }, around: (key, plane) => lineOf(key, { plane }),
     colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); },

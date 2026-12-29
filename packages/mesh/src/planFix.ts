@@ -225,13 +225,13 @@ export function patchAt(near: Int32Array, owner: Int32Array, paint: Uint8Array |
   return on;
 }
 
-/** `bandMm`: skin this near to a line is told apart by the side of the line it lies on; what lies further goes with it. `stepMm`: how close the line is looked at. */
-export interface LineSizes { bandMm: number; stepMm: number }
+/** `bandMm`: skin this near to a line is told apart by the side of the line it lies on; what lies further goes with it. `stepMm`: how close the line is looked at. `seedMm`: where the line lies further off the skin than this it says nothing (over a hole in it). */
+export interface LineSizes { bandMm: number; stepMm: number; seedMm?: number }
 /**
  * The area on one side of a closed line on the skin. With `was`, the area as it is now, the line is where a stretch of its edge goes to:
  * other edges of the area, a hole for an ear, stay as they are. Without it, the smaller of the two sides. Null where the line does not part the skin.
  */
-export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: readonly Vec3[], was: Uint8Array | null, { bandMm, stepMm }: LineSizes): Uint8Array | null {
+export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: readonly Vec3[], was: Uint8Array | null, { bandMm, stepMm, seedMm = Infinity }: LineSizes): Uint8Array | null {
   const n = mesh.indices.length / 3, side = new Int8Array(n), best = new Float32Array(n).fill(Infinity), its = new Int32Array(n).fill(-1), points: Vec3[] = [];
   line.forEach((a, i) => { const b = line[(i + 1) % line.length]!, k = Math.max(1, Math.ceil(far(a, b) / stepMm)); for (let j = 0; j < k; j++) points.push([0, 1, 2].map((c) => a[c]! + (j / k) * (b[c]! - a[c]!)) as Vec3); });
   if (points.length < 3) return null;
@@ -247,7 +247,7 @@ export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: re
     todo.push(t);
   };
   const crossed = new Uint8Array(n);
-  points.forEach((q, i) => { const t = tree.nearestTriangle(q[0], q[1], q[2]); if (t >= 0) { crossed[t] = 1; put(t, i); } });
+  points.forEach((q, i) => { const t = tree.nearestTriangle(q[0], q[1], q[2], seedMm); if (t >= 0) { crossed[t] = 1; put(t, i); } });
   for (let i = 0; i < todo.length; i++) for (let k = 0; k < 3; k++) {
     const o = near[3 * todo[i]! + k]!;
     if (o < 0) continue;

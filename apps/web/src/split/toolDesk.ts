@@ -125,7 +125,7 @@ interface Given {
   /** Builds what dots on a part need; it is kept with the part. */
   skin(key: string): void;
   /**
-   * The closed line through dots over what stands in the way of these of its legs: `tops`: where that stands out most, `covered`: the line on
+   * The closed line through dots, behind what stands in the way of these of its legs: `tops`: where that stands out most, `covered`: places on
    * it, `beside`: the dots at both sides of it.
    */
   behindLine(key: string, dots: Vec3[], legs: number[]): { line: Vec3[]; tops: Vec3[]; covered: Vec3[]; beside: Vec3[] };
@@ -214,7 +214,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
       const add = tops.map(at), sides = beside.map(at), out = sides.map((triangle) => ({ triangle, out: true }));
       let front: Uint8Array | null = null, shown: PickShown | null = null;
       // What a click there takes, and once more where the line is covered by something else as well: a hand on an arm.
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 6; i++) {
         const r = await asked(key, (a) => a.pick([...add.map((triangle) => ({ triangle, out: false })), ...out]) as Promise<PickShown>);
         if (!r.text) break;
         const on = unpackChoice(mesh, r.text);
@@ -226,9 +226,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
       }
       if (!front || !shown?.shape) return { ok: false, why: 'front', front: null };
       const own = { text: shown.text!, shape: shown.shape }, buffers = (s: PickShape): ArrayBuffer[] => [s.positions, s.indices, s.edge].map((a) => a.buffer as ArrayBuffer);
-      let inside: Uint8Array | null = null;
-      for (const bandMm of splitterDefaults.cutTools.besideLineMm) if ((inside = insideLine(mesh, near, tree, line, null, { ...splitterDefaults.planFix.line, bandMm }))) break;
-      const side = inside && sideBehind(mesh, near, inside, front, splitterDefaults.goesBehind);
+      const side = sideBehind(mesh, near, line, front, splitterDefaults.goesBehind, splitterDefaults.cutTools.besideLineMm.map((bandMm) => ({ ...splitterDefaults.planFix.line, bandMm })));
       if (!side) return Comlink.transfer({ ok: false, why: 'pieces', front: own }, buffers(own.shape));
       const shape = choiceShape(mesh, near, side.on);
       return Comlink.transfer({ ok: true, text: packChoice(mesh, side.on), shape, front: own }, [...buffers(shape), ...buffers(own.shape)]);
