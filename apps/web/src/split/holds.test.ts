@@ -218,11 +218,11 @@ describe('the best way up of a dome', () => {
 describe('the words for the ways of a dome', () => {
   const way = (levelMm2: number, marksMm2: number, level = 381, marks = 222): Tilted => ({ worth: true, dome: true, words: '', shows: { levelMm2, marksMm2 }, usual: { levelMm2: level, marksMm2: marks }, grams: 13 }), tiltOptions = (tilt: Tilted) => domeOptions({ tilt }, 'usual', 45);
   const t = way, brace = { ...way(366, 9), grams: 5.4 }, tilt = way(958, 76);
-  it('shows two at most, the better one first, and always the one that is chosen', () => {
-    expect(domeKinds({ brace, tilt }, 'brace')).toEqual(['brace', 'tilt']);
-    expect(domeKinds({ brace: way(1200, 9), tilt }, 'tilt')).toEqual(['tilt', 'brace']);
-    expect(domeKinds({ brace, tilt }, 'usual')).toEqual(['brace', 'usual']);
-    expect(domeKinds({ brace: { ...brace, worth: false }, tilt }, 'tilt')).toEqual(['tilt', 'usual']);
+  it('shows the usual way first, the better of ours, and both of ours once one is chosen', () => {
+    expect(domeKinds({ brace, tilt }, 'brace')).toEqual(['usual', 'brace', 'tilt']);
+    expect(domeKinds({ brace: way(1200, 9), tilt }, 'tilt')).toEqual(['usual', 'tilt', 'brace']);
+    expect(domeKinds({ brace, tilt }, 'usual')).toEqual(['usual', 'brace']);
+    expect(domeKinds({ brace: { ...brace, worth: false }, tilt }, 'tilt')).toEqual(['usual', 'tilt']);
     expect(domeKinds({ brace: { ...brace, worth: false }, tilt: { ...tilt, worth: false } }, 'usual')).toEqual([]);
     // Our own support asked for all parts at once, from the Print page.
     expect(ownWay({ brace, tilt })).toBe('brace');
@@ -230,26 +230,26 @@ describe('the words for the ways of a dome', () => {
     expect(ownWay({ brace: { ...brace, worth: false }, tilt })).toBe(true);
     expect(ownWay({ tilt: { ...tilt, dome: true } })).toBe('best');
     expect(ownWay({ tilt: { ...tilt, worth: false, dome: false } })).toBe(false);
-    expect(domeOptions({ brace, tilt }, 'brace', 45)).toEqual([
-      { kind: 'brace', name: 'Standing up, with a brace: fewer layer lines and support marks', hint: 'About 3.7 cm² that shows lies nearly level, where layer lines are widest. Its brace leaves marks on about 0.1 cm² that shows. It carries itself, and a thin brace of about 5 g on its hidden side keeps it steady.' },
+    expect(domeOptions({ brace, tilt }, 'brace', 45).slice(1)).toEqual([
+      { kind: 'brace', name: 'Standing up, with a brace', hint: 'About 3.7 cm² that shows lies nearly level, where layer lines are widest. Its brace leaves marks on about 0.1 cm² that shows. It carries itself, and a thin brace of about 5 g on its hidden side keeps it steady.' },
       { kind: 'tilt', name: 'Tilted 45°, with its own support', hint: 'About 9.6 cm² that shows lies nearly level, where layer lines are widest. Support leaves marks on about 0.8 cm² that shows. The support takes about 13 g of filament.' },
     ]);
   });
   it('says what to do with a brace, that no support is to be added, and what may be less than perfect', () => {
     const notes = braceNotes({ roughEdge: true, looseSpots: 0 }).join(' ');
-    expect(notes).toMatch(/snaps off.*Keep the supports of your printing program off for this part.*for this part only.*lowest edge.*a little rougher.*No print has tested this yet\./);
+    expect(notes).toMatch(/snaps off.*Keep the supports of your printing program off for this part.*for this part only.*lowest edge.*a little rougher.*In prints so far it was hard to take off and left rough skin\./);
     expect(notes).not.toMatch(/may sag/);
     expect(braceNotes({ looseSpots: 1 }).join(' ')).toMatch(/A pin.*may sag/);
   });
   it('names each way by what it does better on this part, never by what it does not', () => {
-    expect(tiltOptions(t(958, 300, 2691, 100)).map((o) => o.name)).toEqual(['Fewer layer lines: tilted 45°, with its own support', 'Fewer support marks: the usual way up, with support from your printing program']);
-    expect(tiltOptions(t(958, 76, 381, 222)).map((o) => o.name)).toEqual(['Fewer support marks: tilted 45°, with its own support', 'Fewer layer lines: the usual way up, with support from your printing program']);
-    expect(tiltOptions(t(958, 76, 2691, 501)).map((o) => o.name)).toEqual(['Fewer layer lines and support marks: tilted 45°, with its own support', 'The usual way up, with support from your printing program']);
-    expect(tiltOptions(t(958, 2, 2691, 501))[0]!.hint).toBe('About 9.6 cm² that shows lies nearly level, where layer lines are widest. Support hardly touches what shows. The support takes about 13 g of filament.');
+    expect(tiltOptions(t(958, 300, 2691, 100)).map((o) => o.name)).toEqual(['Fewer support marks: the usual way up, with support from your printing program', 'Fewer layer lines: tilted 45°, with its own support']);
+    expect(tiltOptions(t(958, 76, 381, 222)).map((o) => o.name)).toEqual(['Fewer layer lines: the usual way up, with support from your printing program', 'Tilted 45°, with its own support']);
+    expect(tiltOptions(t(958, 76, 2691, 501)).map((o) => o.name)).toEqual(['The usual way up, with support from your printing program', 'Fewer layer lines: tilted 45°, with its own support']);
+    expect(tiltOptions(t(958, 2, 2691, 501))[1]!.hint).toBe('About 9.6 cm² that shows lies nearly level, where layer lines are widest. Support hardly touches what shows. The support takes about 13 g of filament.');
   });
   it('says what to do with the support, and that no print has tested it', () => {
     const notes = tiltNotes({ shows: { levelMm2: 1, marksMm2: 76 }, hiddenMm2: 68 }).join(' ');
-    expect(notes).toMatch(/break its support off downward.*comes near 0\.8 cm² that shows.*supports turned off for this part only.*No print has tested this yet\./);
+    expect(notes).toMatch(/break its support off downward.*comes near 0\.8 cm² that shows.*supports turned off for this part only.*In prints so far it was hard to take off and left rough skin\./);
     expect(tiltNotes({ shows: { levelMm2: 1, marksMm2: 0 }, slicerToo: true })[1]).toContain('Leave the supports of your printing program on');
   });
 });
