@@ -6,7 +6,10 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleArea, type Engine, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { planPulls } from '../src/pull';
+import { planPulls, pullWays } from '../src/pull';
+import { seenFrom } from '../src/unseen';
+import { withSolids } from '../src/engine';
+import { looseWithRoom, lumpOf } from '../src/object';
 import { unpinched } from '../src/topology';
 import { sphere } from './shapes';
 
@@ -55,7 +58,7 @@ describe('a part that comes straight off', () => {
     sound(cut);
     expect(inTheWay(cut)).toBeLessThan(0.1);
   });
-  // Princess 5, 2026-12-25: a lock of her hair goes round behind the ear. The cut left that bit behind, it hung on nothing but the hair, went with it, and caught.
+  // A real figure, 2026-12-25: a lock of her hair goes round behind the ear. The cut left that bit behind, it hung on nothing but the hair, went with it, and caught.
   it.each([['shows more than the hook, the hook goes', 2, 4, 0], ['shows less, it gives way', 0.3, 0.8, 1]] as const)('a hook under an ear: where the ear %s, and the part comes off', (_, ear, hook, loses) => {
     const m = hooked(ear, hook);
     const on = pick(m, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01));
@@ -68,6 +71,26 @@ describe('a part that comes straight off', () => {
     expect(less[1 - loses]).toBeCloseTo(0, 1);
     expect(less[loses]).toBeGreaterThan(1);
     expect(less[loses]).toBeLessThan(40);
+  });
+  it('the tip of a lock that comes loose on the wrong side of the cut goes back to the part when that is asked for', () => {
+    // The hook reaches so far in under two ears that its tip lies on the side of the block, where it hangs on nothing. Arms on the other sides keep the lid from going aside.
+    const m = joinedBoxes([[[-20, -15, -20], [20, 15, 0]], [[-24, -19, 0], [30, 19, 4]], [[26, -3, -13], [30, 3, 1]], [[20.5, -3, -13], [27, 3, -9]], [[19, -4, -8], [24.5, 4, -6.5]], [[19, -4, -5], [24.5, 4, -3.5]], [[-24, -3, -13], [-21, 3, 1]], [[-3, 16, -13], [3, 19, 1]], [[-3, -19, -13], [3, -16, 1]]]);
+    const on = pick(m, ([x, y, z]) => z > -0.01 || x > 25.9 || (x > 20.4 && z < -8.9) || x < -20.9 || Math.abs(y) > 15.9);
+    expect(codeOf(() => cutPull(engine, m, on, sizes))).toBe('falls-apart');
+    const cut = cutPull(engine, m, on, { ...sizes, backShare: splitterDefaults.byHand.backShare });
+    sound(cut);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    expect(astray(m, on, cut)).toBeLessThan(0.05);
+  });
+  it('what nobody sees holds a part back less when that is asked for', () => {
+    // A tongue of the lid lies in a slot of the block and has a shelf of the block under and over it: only skin inside the slot is on the wrong side.
+    const m = joinedBoxes([[[-20, -15, -30], [20, 15, -20]], [[-20, -15, -20], [-6, 15, 0]], [[6, -15, -20], [20, 15, 0]], [[-6, -15, -20], [6, -9, 0]], [[-6, 9, -20], [6, 15, 0]], [[-20, -15, 0], [20, 15, 4]], [[-2, -5, -16], [2, 5, 0]], [[-2, -5, -16], [5, 5, -13]], [[3, -5, -11], [6, 5, -8]]]);
+    const on = pick(m, ([x, y, z]) => z > -0.01 || (Math.abs(y) < 5.01 && Math.abs(x) < 2.01 && z > -16.01) || (Math.abs(y) < 5.01 && x > 1.99 && x < 5.01 && z > -16.01 && z < -12.99));
+    const [full, less] = [null, seenFrom(m, sizes.sight)].map((seen) => { const [w] = pullWays(m, on, { ...sizes, mostWrong: 1 }, seen); return w!.wrongMm2 / w!.areaMm2; }) as [number, number];
+    expect(less).toBeLessThan(0.7 * full);
+    const strict = { ...sizes, mostWrong: (full + less) / 2 };
+    expect(codeOf(() => cutPull(engine, m, on, strict))).toBe('held');
+    expect(cutPull(engine, m, on, { ...strict, unseenLess: true, backShare: splitterDefaults.byHand.backShare }, undefined, true).parts.map((p) => p.chosen)).toEqual([true, false]);
   });
   it('what hangs on the part alone but is of another colour, as an earring, is never left out', () => {
     // The tip of the hook is not chosen.
@@ -190,5 +213,53 @@ describe('a surface that touches itself along an edge', () => {
     expect(Math.max(...made.positions.map((v, i) => Math.abs(v - both.positions[i]!)))).toBeLessThan(0.005);
     const ball = sphere(5, 12);
     expect(unpinched(ball)).toBe(ball);
+  });
+});
+
+describe('what comes loose only with the room between the parts', () => {
+  // A block with a small lump on a thread; what cuts the rest takes the top of the block and the thread.
+  const loose = (seen: number, other: number, takes: boolean, left = false): number => withSolids((own) => {
+    const { Manifold: M } = engine, box = (a: Vec3, b: Vec3): Manifold => own(own(M.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]])).translate(a)), whole = own(M.union([box([0, 0, 0], [20, 20, 20]), box([19, 9, 4], [22, 9.2, 4.2]), box([21.5, 7, 2], [25, 11, 6])]));
+    const rest = own(M.union([box([-1, -1, 15], [30, 21, 21]), box([20.1, 8, 3.9], [21.4, 10, 4.3])]));
+    const found = looseWithRoom(own, whole, rest, left ? box([21, 6, 1], [26, 12, 7]) : undefined, { sizes: { ...sizes, backShare: splitterDefaults.byHand.backShare }, takes }, 200, () => ({ seenMm2: seen, otherMm2: other }));
+    return found.reduce((sum, q) => sum + q.volume(), 0);
+  });
+  it('goes to the part when most of its skin was chosen', () => expect(loose(60, 5, false)).toBeCloseTo(56, 0));
+  it('stays where it is when its skin is of the rest and nothing goes along', () => expect(loose(60, 50, false)).toBe(0));
+  it('is not taken back when it is left out of both on purpose', () => expect(loose(60, 5, true, true)).toBe(0));
+});
+
+describe('a lump of skin on the wrong part', () => {
+  // A ball: its upper half is chosen, with a flower of the rest in the middle of it.
+  const m = sphere(20, 60), flower = pick(m, (c) => c[2] > 18), top = pick(m, (c) => c[2] > 0 && c[2] <= 18), all = new Uint8Array(top.length).fill(1);
+  const part = (chosen: boolean, on: (t: number) => boolean) => { const list = [...top.keys()].filter(on); return { chosen, mesh: { positions: m.positions, indices: Uint32Array.from(list.flatMap((t) => [...m.indices.subarray(3 * t, 3 * t + 3)])), source: Int32Array.from(list) } }; };
+  const spot = pick(m, (c) => Math.hypot(c[0] - 20, c[1]) < 6 && c[2] > 0), low = pick(m, (c) => Math.hypot(c[0] + 20, c[1]) < 6 && c[2] <= 0), size = (on: Uint8Array): number => on.reduce((sum, yes, t) => sum + (yes ? triangleArea(m.positions, m.indices, t) : 0), 0);
+  const lump = (takes: (t: number) => boolean, seen = all): number => lumpOf(m, top, seen, (t) => t, [part(true, takes), part(false, (t) => !takes(t))]);
+  it('is none when each has its own', () => expect(lump((t) => top[t] === 1)).toBe(0));
+  it('is the tuft that was chosen and stays on the rest', () => expect(lump((t) => top[t] === 1 && !spot[t])).toBeCloseTo(size(spot), 3));
+  it('is what was torn off the rest', () => expect(lump((t) => top[t] === 1 || low[t] === 1)).toBeCloseTo(size(low), 3));
+  it('is not a flower that goes along whole', () => expect(lump((t) => top[t] === 1 || flower[t] === 1)).toBe(0));
+  it('is nothing that nobody sees', () => expect(lump((t) => top[t] === 1 && !spot[t], Uint8Array.from(spot, (yes) => 1 - yes))).toBe(0));
+  it('counts a triangle that the line divided once, not for each of its pieces', () => {
+    // Two triangles beside each other are of the same one of the file, and only one of them is on the wrong part.
+    const { indices: x } = m, a = [...spot.keys()].find((t) => spot[t] && top[t])!, b = [...top.keys()].find((t) => t !== a && top[t] && [0, 1, 2].filter((k) => [0, 1, 2].some((q) => x[3 * t + k] === x[3 * a + q])).length === 2)!, from = (t: number): number => (t === b ? a : t);
+    const parts = [part(true, (t) => top[t] === 1 && t !== a), part(false, (t) => !top[t] || t === a)].map((q) => ({ ...q, mesh: { ...q.mesh, source: q.mesh.source.map(from) } }));
+    expect(lumpOf(m, top, all, from, parts)).toBeCloseTo(triangleArea(m.positions, x, a), 1);
+  });
+  it('and too much missing skin: the next way is taken', () => {
+    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), ways: string[] = [];
+    const second = cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40 }, undefined, false, undefined, ({ way }) => ways.push(way.join()) > 1);
+    expect(new Set(ways).size).toBe(2);
+    expect(second.way.join()).toBe(ways[1]);
+  });
+  // Also when every way was put off because of a lump (-1).
+  it.each([undefined, -1])('and when no way will do it says so (lump %s)', (lumpMm2) => {
+    const ball = sphere(12, 16), half = pick(ball, (c) => c[2] > 0);
+    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40, lumpMm2 }, undefined, false, undefined, () => false))).toBe('cut-failed');
+  }, 120_000);
+  it('does not keep a part from coming off when every way has one', () => {
+    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), few = { ...sizes, tries: 2, ways: 40 }, usual = cutPull(engine, ball, half, few), none = cutPull(engine, ball, half, { ...few, lumpMm2: -1, leans: 1 });
+    expect(none.parts.map((q) => q.chosen)).toEqual(usual.parts.map((q) => q.chosen));
+    expect(none.wrongMm2).toBeLessThanOrEqual(usual.wrongMm2 + 1);
   });
 });
