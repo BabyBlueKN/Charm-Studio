@@ -39,6 +39,10 @@ const FLAT = 1e-4;
 const ROUND = 200;
 /** or with its middle further out than this, mm: well inside what a drawing may hold, as moving a corner later moves the middle too. */
 const OUT = SKETCH_LIMITS.coordinateMm / 4;
+/** The longer way of a corner, as a share of the line. */
+const WIDE = 0.06;
+/** A small circle turns a lot within a short way: a corner of a closed line turns this many times more than a circle of its length. */
+const OVER = 1.25;
 /** Steps along the drawn line for each length that is smoothed. */
 const FINE = 4;
 /** The most steps a line is cut into. */
@@ -78,15 +82,20 @@ function smoothed(p: readonly P[], sigma: number, step: number, closed: boolean)
   return out;
 }
 
-/** Where the line turns sharply within a short way: the steps of its corners. */
-function cornersOf(p: readonly P[], way: number, deg: number, closed: boolean): number[] {
+/** How far the line turns within a short way to each side, at each step, degrees. */
+function turnsOf(p: readonly P[], way: number, closed: boolean): number[] {
   const n = p.length - 1, turn = new Array<number>(n + 1).fill(0);
   const at = (i: number) => (closed ? p[((i % n) + n) % n]! : p[Math.max(0, Math.min(n, i))]!);
   for (let i = closed ? 0 : 2; i <= (closed ? n - 1 : n - 2); i++) {
     const a = at(i - way), b = at(i), c = at(i + way), u: P = [b[0] - a[0], b[1] - a[1]], v: P = [c[0] - b[0], c[1] - b[1]];
     turn[i] = (Math.abs(Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) * 180) / Math.PI;
   }
-  const out: number[] = [];
+  return turn;
+}
+
+/** Where the line turns sharply: the steps of its corners. */
+function cornersOf(turn: readonly number[], way: number, deg: number, closed: boolean): number[] {
+  const n = turn.length - 1, out: number[] = [];
   const order = turn.map((_, i) => i).filter((i) => turn[i]! >= deg).sort((a, b) => turn[b]! - turn[a]!);
   const apart = (a: number, b: number) => { const d = Math.abs(a - b); return closed ? Math.min(d, n - d) : d; };
   for (const i of order) if (out.every((o) => apart(o, i) > way)) out.push(i);
@@ -251,8 +260,10 @@ export function smoothStroke(raw: readonly (readonly [number, number])[], o: Pen
   p = evenly(p, step);
   step = lengthOf(p) / (p.length - 1);
   const way = Math.max(2, Math.round(o.cornerMm / step));
-  const calm = smoothed(p, o.cornerMm / 6, step, closed);
-  const corners = cornersOf(calm, way, o.cornerDeg, closed);
+  // Trembling turns sharply too, but only over a short way: a corner is one over a longer way as well.
+  const long = lengthOf(p), wide = Math.max(o.cornerMm, Math.min(2 * o.cornerMm, WIDE * long)), deg = closed ? Math.max(o.cornerDeg, (OVER * 360 * o.cornerMm) / long) : o.cornerDeg;
+  const near = turnsOf(smoothed(p, o.cornerMm / 6, step, closed), way, closed), far = turnsOf(smoothed(p, wide / 6, step, closed), Math.round(wide / step), closed);
+  const corners = cornersOf(near.map((t, i) => (Math.max(...far.slice(Math.max(0, i - 2), i + 3)) >= deg ? t : 0)), way, deg, closed);
   if (closed && !corners.length) return { closed, pieces: stretch(smoothed(p, smooth, step, true), o.fitMm, 0, true) };
   // A closed line begins at one of its corners.
   if (closed) p = [...p.slice(corners[0]!, -1), ...p.slice(0, corners[0]! + 1)];

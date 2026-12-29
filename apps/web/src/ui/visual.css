@@ -393,6 +393,8 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .sketch-canvas .sk-frame { fill: none; stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 5 4; }
 .sketch-canvas.tool-trace { cursor: default; }
 .sketch-canvas.tool-trace.over-handle { cursor: move; }
+/* Its notes keep off the buttons above them. */
+.trace-buttons ~ .hint { margin-top: 6px; }
 .trace-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 5ch; align-items: center; gap: 8px; min-height: 32px; font-size: var(--fs-md); }
 .trace-row > input { width: 100%; height: 32px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .trace-row > output { text-align: right; font-variant-numeric: tabular-nums; }
@@ -446,7 +448,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .draw-foot > .draw-more { display: none; }
 /* In a low window the tools take two columns before anything scrolls. */
 @media (max-height: 560px) {
-  .draw-tools { display: grid; grid-template-columns: 1fr 1fr; align-content: start; width: 200px; }
+  .draw-tools { display: grid; grid-template-columns: auto auto; align-content: start; }
   .draw-line { grid-column: 1 / -1; }
 }
 /* Less room: the shapes and sizes come over the drawing when they are asked for. */

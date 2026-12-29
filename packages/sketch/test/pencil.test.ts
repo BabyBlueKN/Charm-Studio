@@ -62,6 +62,19 @@ describe('a line drawn by hand', () => {
     }
   });
 
+  it('trembling makes no corners, a small eye is round, and small corners stay (the sizes of the drawing window, 1 mm a pixel)', () => {
+    const { smoothPx, fitPx, cornerPx, closePx, ...own } = featureDefaults.pencil;
+    const o: PencilOptions = { ...own, smoothMm: smoothPx, fitMm: fitPx, cornerMm: cornerPx, closeMm: closePx };
+    const corners = (p: P[]) => { const s = smoothStroke(p, o)!; expect(s.closed).toBe(true); return kinks(s.pieces, true).filter((d) => d > 5).length; };
+    const sides = (...c: P[]): P[] => c.flatMap((a, i) => { const b = c[(i + 1) % c.length]!; return Array.from({ length: 8 }, (_, k): P => [a[0] + ((b[0] - a[0]) * k) / 8, a[1] + ((b[1] - a[1]) * k) / 8]); });
+    const heart = Array.from({ length: 130 }, (_, i): P => { const t = (2 * Math.PI * i) / 130; return [160 * Math.sin(t) ** 3, 10 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))]; });
+    const wave = (p: P[], by: number): P[] => p.map(([x, y], i) => [x + by * (0.6 * Math.sin(i * 2.3) + 0.4 * Math.sin(i * 1.1)), y + by * (0.6 * Math.sin(i * 2.3 + 1) + 0.4 * Math.sin(i * 1.1 + 2))]);
+    for (const by of [0, 2, 4]) expect([by, corners(wave(heart, by)), corners(wave(ring(150, 0, 357, 118), by))]).toEqual([by, 2, 0]);
+    expect(corners(wave(ring(150, 0, 357, 118), 6))).toBe(0);
+    for (const r of [12, 20, 30, 40]) expect([r, corners(ring(r, 0, 350, 24))]).toEqual([r, 0]);
+    expect([corners(sides([0, 0], [40, 0], [40, 40], [0, 40])), corners(sides([0, 0], [30, 0], [30, 30], [0, 30])), corners(sides([0, 0], [30, 0], [15, -26]))]).toEqual([4, 4, 3]);
+  });
+
   it('every line can be kept: a nearly straight stretch is a line, not a curve with its middle kilometres away', () => {
     const { smoothPx, fitPx, cornerPx, closePx, ...own } = featureDefaults.pencil, px = 13;
     const real: PencilOptions = { ...own, smoothMm: smoothPx / px, fitMm: fitPx / px, cornerMm: cornerPx / px, closeMm: closePx / px };
