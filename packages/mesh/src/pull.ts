@@ -429,7 +429,7 @@ export function pegsOn({ n, step, solid, skin }: Columns, sheet: Float32Array, s
   }
   const found = (width: number, clear: PullPeg | null, place: number): PullPeg | null => {
     const { mid } = places[place]!;
-    const half = width / 2 / step, wall = (sizes.pegGapMm + sizes.behindMm) / step, reach = Math.ceil(half * Math.SQRT2 + wall);
+    const half = width / 2 / step, wall = (sizes.pegGapMm + sizes.behindMm) / step, least = Math.max(sizes.leastDeepMm, sizes.leastShare * width), reach = Math.ceil(half * Math.SQRT2 + wall);
     let best: PullPeg | null = null, near = Infinity;
     for (const deg of clear ? [clear.deg] : TURNS) {
       // What of the grid the peg and the wall round its hole cover, turned: first the peg, then the wall.
@@ -444,18 +444,20 @@ export function pegsOn({ n, step, solid, skin }: Columns, sheet: Float32Array, s
         if (far >= near || touch[at] !== place || (clear && -far * step < sizes.apart * width)) continue;
         let hi = -Infinity, lo = Infinity, ends = Infinity, starts = -Infinity;
         const fits = (list: number[], peg: boolean): boolean => {
-          for (const by of list) {
-            const o = at + by, up = top[o]!;
+          for (let q = 0; q < list.length; q++) {
+            const o = at + list[q]!, up = top[o]!;
             if (Number.isNaN(up)) return false;
             if (up < ends) ends = up;
             if (bottom[o]! > starts) starts = bottom[o]!;
             if (peg) { hi = Math.max(hi, sheet[o]!); lo = Math.min(lo, sheet[o]!); }
+            // It only gets less with each point: too thin already, it is so at the end.
+            if ((ends - hi - 0.5) * step - sizes.endGapMm - sizes.behindMm < least || (lo - starts - 0.5) * step < sizes.rootMm / 2) return false;
           }
           return true;
         };
         if (!fits(inside, true) || !fits(beside, false)) continue;
         const deep = Math.min(sizes.mostDeepMm, Math.max(sizes.leastDeepMm, width), (ends - hi - 0.5) * step - sizes.endGapMm - sizes.behindMm), root = Math.min(sizes.rootMm, (lo - starts - 0.5) * step);
-        if (deep < Math.max(sizes.leastDeepMm, sizes.leastShare * width) || root < sizes.rootMm / 2) continue;
+        if (deep < least || root < sizes.rootMm / 2) continue;
         near = far;
         best = { at: [h, j], deg, widthMm: width, from: lo - root / step, to: hi + deep / step, deepMm: deep };
       }
@@ -628,7 +630,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
   return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
 function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid;
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);
@@ -636,6 +638,8 @@ function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wro
   };
   const inside = (a: number, b: number, c: number): boolean => { const i = Math.round((a - from[0]) / step), j = Math.round((b - from[1]) / step), k = Math.round((c - from[2]) / step); return i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z && grid.solid[(k * Y + j) * X + i] === 1; };
   const mm = (q: PullPeg): PullPeg => ({ ...q, at: [from[0] + q.at[0] * step, from[1] + q.at[1] * step], from: from[2] + q.from * step, to: from[2] + q.to * step });
-  return { frame, wrongMm2, flat: !!told.flat, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
+  // Looked for only when this way is really cut: they take long, and whether the rest falls apart has nothing to do with them.
+  let pegs: PullPeg[] | undefined;
+  return { frame, wrongMm2, flat: !!told.flat, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], get pegs() { return (pegs ??= told.flat ? [] : pegsOn(grid, sheet, sizes).map(mm)); } };
 }
 
