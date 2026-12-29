@@ -174,6 +174,17 @@ describe('where a ball cannot be', () => {
     // Smaller, or further apart, both are made.
     expect(make(headWith(engine.Manifold.cube([40, 30, 40], true), round(4, -7), round(4, 7)).parts, ...asks).eyes.map((e) => e.made)).toEqual([true, true]);
   });
+  it.each(['fixed', 'turn'] as const)('a part of its own in the way, such as a strand of hair in front of it: %s', (eye) => {
+    // It lies 0.25 mm in front of the upper half of the eye, which goes free of it; a ball would stand 1.4 mm out.
+    const { parts } = headWith(skull(), round(4)), shell = (from: number): Local => partOf(engine.Manifold.sphere(from + 2.25, 96).subtract(engine.Manifold.sphere(from, 96)).trimByPlane([0, 0, 1], 1)), hair = shell(25.25);
+    const only = (a: number, b: number): EyeAsk | undefined => (a === 0 && b === 1 ? { eye } : undefined), near = eyeParts(engine, [...parts, hair], E, only), far = eyeParts(engine, [...parts, shell(26.6)], E, only);
+    expect(near.eyes[0]).toMatchObject({ made: false, why: 'in-the-way' });
+    expect(near.eyes[0]!.text).toMatch(/^Another part is in the way of a ball of [\d.]+ mm here\. It stays flat\.$/);
+    expect(near.parts).toEqual([...parts, hair]);
+    // Further away it is in nobody's way.
+    expect(far.eyes[0]).toMatchObject({ made: true, why: null });
+    expect(shared(solidOf(far.parts[1]!), solidOf(far.parts[2]!))).toBeLessThan(1e-3);
+  });
   it('two parts that are no eye and head stay as they are', () => {
     const { parts } = headWith(skull(), round(4)), far = { ...parts[1]!, positions: parts[1]!.positions.map((v, i) => (i % 3 === 1 ? v - 30 : v)) } as Local, done = make([parts[0]!, far], { eye: 'turn' });
     expect(done.eyes[0]).toMatchObject({ made: false, why: 'apart' });
