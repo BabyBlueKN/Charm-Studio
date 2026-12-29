@@ -115,7 +115,15 @@ export const splitterDefaults = {
    * off. `nearMm` is more than the widest room between a part and its place (`pegs.endGapMm`, `curveCut.footGapMm`).
    * Tried on two real figures in 11 and 12 parts. NOT TESTED in print: no part has been printed to see where these limits really lie.
    */
-  partsCheck: { stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5 },
+  partsCheck: {
+    stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5,
+    // Scale the line check with the whole figure. The area and neck of a loose piece stay in print units.
+    // A tooth turns by `turnDeg` within `turnMm` of its tip, twice on each side of the seam: round locks and lace of 3 mm and longer turn more slowly.
+    // A 0.4 nozzle lays no dot smaller than 0.126 mm², and an eye does not see one of a third of a millimeter in the other part's color: `leftoverLeastMm2`.
+    // On the hair cuts of two figures, all pieces but two were under 0.05 mm², in hundreds; those two were 0.2 and 0.26 mm².
+    // `batch` and `sampleLimit` bound the time between two pauses and the memory of one long seam.
+    seam: { batch: 4096, sampleLimit: 250_000, flatMm: 0.01, figureMm: 100, windowMm: 4, stepMm: 0.1, deviationMm: 0.25, stretchMm: 6, oppositeCos: -0.35, repeatTolerance: 0.22, turnDeg: 45, turnMm: 0.2, sharpTips: 2, leftoverLeastMm2: 0.1, leftoverMm2: 2, nearbyMm: 2 },
+  },
   /**
    * Flakes that the cut through the groove of a shell leaves are taken off (cleanup 14; packages/mesh/src/flakes.ts, where each number is explained), where
    * the check above names them. `thinMm` is a little more than what it calls a flake. NOT TESTED in print.
