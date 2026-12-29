@@ -5,6 +5,7 @@
  * way they stay right when the part beside it is cut, joined again, or cut another way.
  */
 import type { Manifold } from 'manifold-3d';
+import type { EyeJoint, KeptBall } from './ballEye';
 import { prepare, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { roundOf, sideOf, SKIN_MM } from './jointFace';
@@ -13,7 +14,7 @@ import { keptSolids, type PegJoint, type PegSizes } from './pegs';
 import type { Vec3 } from './types';
 
 /** What a part had when it was locked. In the joints part 0 is that part, and 1 the other one. */
-export interface KeptJoints { joints: PegJoint[]; magnets?: MagnetJoint[] }
+export interface KeptJoints { joints: PegJoint[]; magnets?: MagnetJoint[]; /** Eyes made as balls, or with a rounded edge. */ balls?: KeptBall[] }
 /** The same in the numbers of the parts that are there now; -1: what was on the other side is gone, and only the locked part has its half. */
 export interface KeptNow { joints: PegJoint[]; magnets: MagnetJoint[]; /** The parts that take nothing else. */ closed: number[] }
 /** A connector of a locked part that a cut goes through, or too near to. */
@@ -23,17 +24,20 @@ export interface Hurt { part: number; at: Vec3 }
 const HOLDS = 0.98;
 /** Two printed lines have to stay round it, mm, and no more than this share of what was there may be gone. */
 const WALL_MM = 0.84, LOST = 1e-3;
+/** Round a ball this much is enough to be the part that has it: a flat eye is a small share of all there is round its ball. */
+const BALL_LEAST = 0.02;
 /** Two connectors nearer than this are the same one, kept by both of its parts, mm. */
 const SAME_MM = 1e-3;
 
 /** What two finished parts have in common, as part `mine` keeps it. */
-export function keepJoints(joints: readonly PegJoint[], magnets: readonly MagnetJoint[], mine: number, gapMm: number): KeptJoints {
+export function keepJoints(joints: readonly PegJoint[], magnets: readonly MagnetJoint[], mine: number, gapMm: number, eyes: readonly EyeJoint[] = []): KeptJoints {
   const to = (i: number): number => (i === mine ? 0 : 1), of = <T extends { on: number; into: number }>(c: T): T => ({ ...c, on: to(c.on), into: to(c.into) });
   const kept = joints.filter((j) => j.parts.includes(mine) && (j.pegs.length || j.posts || j.pins || j.taper)).map((j): PegJoint => ({
     ...j, parts: [to(j.parts[0]), to(j.parts[1])], gapMm: j.gapMm ?? gapMm, ...(j.posts && { posts: j.posts.map(of) }), ...(j.pins && { pins: j.pins.map(of) }), ...(j.taper && { taper: of(j.taper) }),
   }));
   const held = magnets.filter((m) => m.parts.includes(mine) && m.pairs.length).map((m): MagnetJoint => ({ ...m, parts: [to(m.parts[0]), to(m.parts[1])], pairs: m.pairs.map((p) => ({ ...p, pockets: p.pockets.map((q) => ({ ...q, part: to(q.part) })) as MagnetPair['pockets'] })) }));
-  return { joints: kept, ...(held.length && { magnets: held }) };
+  const balls = eyes.flatMap((e) => (e.keep && e.parts.includes(mine) ? [e.keep] : []));
+  return { joints: kept, ...(held.length && { magnets: held }), ...(balls.length && { balls }) };
 }
 
 /** One connector by itself: two pegs of a joint can end up in two parts when the one beside it is cut between them. */
@@ -100,10 +104,11 @@ export function keptNow(engine: Engine, parts: readonly Local[], sizes: PegSizes
 export function hurtJoints(engine: Engine, before: readonly Local[], after: readonly Local[], sizes: PegSizes, kept: readonly KeptJoints[]): Hurt[] {
   return withSolids((own) => {
     const was = sharesIn(engine, own, before), now = sharesIn(engine, own, after);
-    return atomsOf(kept).flatMap((atom): Hurt[] => {
-      const solids = needs(engine, own, atom, sizes, WALL_MM)[1], had = was(solids), has = now(solids), most = before.reduce((m, _, i) => Math.max(m, had(i)), 0);
+    const all = [...atomsOf(kept).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, solids: () => needs(engine, own, atom, sizes, WALL_MM)[1] })), ...kept.flatMap(({ balls = [] }, of) => balls.map((b) => ({ of, at: b.at, least: BALL_LEAST, solids: () => b.round.map((q) => own(roundOf(engine, q.at, q.way, sideOf(q.way), q.radiusMm, -q.fromMm, q.toMm))) })))];
+    return all.flatMap((atom): Hurt[] => {
+      const solids = atom.solids(), had = was(solids), has = now(solids), most = before.reduce((m, _, i) => Math.max(m, had(i)), 0);
       // It was not in any of these: the step did not touch the part that has it.
-      if (most < 0.5) return [];
+      if (most < atom.least) return [];
       return after.some((_, i) => has(i) >= most - LOST) ? [] : [{ part: atom.of, at: atom.at }];
     });
   });

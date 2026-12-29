@@ -109,7 +109,7 @@ describe('a ball eye in a locked head', () => {
   it('both stay the very same when the body below is cut', async () => {
     const f = figure(), pegs = splitterDefaults.pegs, first = await api.make([f.body, f.head, f.eye], pegs, [null, null, null], [2], { joints: [[1, 2, eye]], layout: 8 });
     expect(first.eyes).toMatchObject([{ made: true, eye: 2, parts: [1, 2] }]);
-    const kept = JSON.parse(JSON.stringify(keepJoints(first.joints, first.magnets, 1, pegs.gapMm))) as ReturnType<typeof keepJoints>;
+    const kept = JSON.parse(JSON.stringify(keepJoints(first.joints, first.magnets, 1, pegs.gapMm, first.eyes))) as ReturnType<typeof keepJoints>;
     // What holds the head on the body is kept. The ball is not one of those: it is made again from the same two parts.
     expect(kept.joints).toHaveLength(1);
 
