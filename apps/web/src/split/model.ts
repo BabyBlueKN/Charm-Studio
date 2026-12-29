@@ -692,6 +692,8 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   lastGood = goodNow();
   settling = false;
   const before = { pose: get().pose, info: get().info };
+  // Places that were left go along to another size; turned or stretched they lie elsewhere.
+  const k = tallMm / get().tallMm, left = turns === get().turns && (!shape || JSON.stringify(shape.pose) === JSON.stringify(before.pose)) ? get().leftAlone.map((q) => ({ ...q, at: q.at.map((v) => v * k) as Vec3 })) : [];
   if (shape) set({ pose: shape.pose, info: { ...before.info!, size: shape.size } });
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
@@ -700,7 +702,7 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
       if (spared) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
-      set({ rest: [], spared: null, leftAlone: [], ...(places && { tidyColours: tidy }) });
+      set({ rest: [], spared: null, leftAlone: left, ...(places && { tidyColours: tidy }) });
       keep();
     }
   } catch (e) {

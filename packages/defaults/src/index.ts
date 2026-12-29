@@ -673,6 +673,11 @@ export const splitterDefaults = {
    */
   faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
   /**
+   * Small parts offered in one colour (packages/mesh/src/oneColour.ts explains each; CX-84). Chosen on six figures of 90 to 150 mm: shoes with the purple
+   * and green of a dress on them are offered, blush, flowers, soles, hems, earrings and hair ties are not. NOT TESTED on prints.
+   */
+  oneColour: { nearLab: 16, jump: 22, leastPartMm2: 15, mostPartMm2: 600, leastMm2: 1.5, share: 0.45, ringMm: 0.6, soft: 0.4, softToo: 0.25, open: 0.12, hue: 9, shapedMm: 0.03, shaped: 0.5, eyeMm: 5, inMm2: 200 },
+  /**
    * Even out wide surfaces (packages/mesh/src/evenWide.ts explains each; CX-82). Chosen on six figures of 90 to 150 mm: skirts and backs move by up to
    * 0.2 mm, faces, hair, hands and folds do not. `eyeMm`, `inMm2`: the skin so near an eye is the face, with what lies in it up to this size. NOT TESTED on prints.
    */
