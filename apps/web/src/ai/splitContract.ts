@@ -6,9 +6,11 @@ export type StepName = (typeof STEPS)[number];
 export interface PointAt { picture: number; x: number; y: number }
 export interface Step {
   step: StepName; part?: string; at?: PointAt[]; object?: number; size?: number; deeperMm?: number; name?: string; most?: number; direction?: 'side' | 'front' | 'flat'; share?: number;
-  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'pin' | 'taper' | 'seat' | 'none' | 'magnet'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number; shellSeam?: 'groove' | 'rim';
+  radiusMm?: number; keepColours?: boolean; connector?: 'auto' | 'plug' | 'bars' | 'peg' | 'pin' | 'taper' | 'seat' | 'none' | 'magnet' | 'ball'; aroundMm?: number; makeRoom?: boolean; atMm?: number; upToMm?: number; on?: boolean; wallMm?: number; solidMm?: number; gapMm?: number; shellSeam?: 'groove' | 'rim';
   /** Of a `join`: the other part, the size of the magnets, and how many hold it. */
   to?: string; acrossMm?: number; thickMm?: number; magnets?: 'two' | 'peg' | 'one';
+  /** Of a ball joint: the size of the ball, and how tight it sits, from 1 (loose) to 3. */
+  ballMm?: number; tight?: number;
 }
 export interface Views { sides?: Side[]; part?: string; closer?: { picture: number; box: [number, number, number, number] } }
 export interface Advice { filaments: { colour: string; name: string; have: boolean; shop?: string; price?: string; note?: string }[]; notes?: string[] }
@@ -48,13 +50,13 @@ export const splitTools = [
       'cut (part, direction: side = left from right, front = front from back, flat = top from bottom; share: where, 0 to 1 from the left, the front or the bottom).',
       'smooth (at: points on ONE part, radiusMm, keepColours): levels bumps and scars left by a generator. Not for shape that should be there.',
       'mend (part, aroundMm, makeRoom): makes a part whole where something was cut off it. base (part, atMm, upToMm): a flat solid bottom, for feet under a dress; heights are suggested if left out.',
-      'join (part and to: the two parts of one joint, by key; or neither, for all joints; connector: peg, pin, taper, magnet, none or auto): what holds parts together. Magnets let parts come apart again. acrossMm and thickMm: the size of the round magnets; magnets: two in each part, one and a peg, or one so that the parts can turn, chosen by what fits if left out. The answer lists each joint under pegs.magnets with what it got, or why no magnet fits and the largest that does; pegs.joints then says what holds it: a loose glued peg, or a peg, round pins or a taper that is part of one of the two (built), its own seat, or nothing but glue. Tell the user that, what to buy, and always the warning that comes with it.',
+      'join (part and to: the two parts of one joint, by key; or neither, for all joints; connector: peg, pin, taper, magnet, ball, none or auto): what holds parts together. Magnets let parts come apart again. acrossMm and thickMm: the size of the round magnets; magnets: two in each part, one and a peg, or one so that the parts can turn, chosen by what fits if left out. ball: a ball joint, so that one part can be turned and tipped, such as an arm or a head; for one joint at a time, only where the user asks for it. ballMm: the size of the ball, chosen by what fits if left out; tight: 1 loose, 2 or 3 tight. NO BALL JOINT HAS BEEN PRINTED YET: always tell the user that it is not proven, and to print the test plate first. The answer lists each joint under pegs.magnets with what it got, or why no magnet fits and the largest that does; pegs.joints then says what holds it: a loose glued peg, or a peg, round pins or a taper that is part of one of the two (built), its own seat, or nothing but glue. Tell the user that, what to buy, and always the warning that comes with it.',
       'hollow (part, on, wallMm, solidMm). pegs (on, gapMm): glued pegs in every flat joint. turn_for_printing (on): each part the way up that needs least support, or one that leaves clearly fewer marks where they show. leave_standing (part, on). name (part, name). show (part, on). undo, redo (one step; split_by_itself makes one for every cut).',
     ].join('\n'),
     inputSchema: object({
       step: { type: 'string', enum: STEPS }, part: text, at: { type: 'array', minItems: 1, maxItems: LIMITS.points, items: object({ picture: { type: 'integer' }, x: share, y: share }, ['picture', 'x', 'y']) }, object: { type: 'integer', minimum: 1 }, size: { type: 'integer', minimum: 1 },
-      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'pin', 'taper', 'seat', 'none', 'magnet'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number, shellSeam: { type: 'string', enum: ['groove', 'rim'] },
-      to: text, acrossMm: number, thickMm: number, magnets: { type: 'string', enum: ['two', 'peg', 'one'] },
+      deeperMm: number, name: text, most: { type: 'integer' }, direction: { type: 'string', enum: ['side', 'front', 'flat'] }, share, radiusMm: number, keepColours: yes, connector: { type: 'string', enum: ['auto', 'plug', 'bars', 'peg', 'pin', 'taper', 'seat', 'none', 'magnet', 'ball'] }, aroundMm: number, makeRoom: yes, atMm: number, upToMm: number, on: yes, wallMm: number, solidMm: number, gapMm: number, shellSeam: { type: 'string', enum: ['groove', 'rim'] },
+      to: text, acrossMm: number, thickMm: number, magnets: { type: 'string', enum: ['two', 'peg', 'one'] }, ballMm: number, tight: { type: 'integer', minimum: 1, maximum: 3 },
     }, ['step']),
   },
   {

@@ -2288,16 +2288,16 @@ export const ballKeyDefaults = {
   /**
    * What the loose piece can be printed in: how far it may bend once, and how stiff it is, N/mm2. The stiffness is the bending modulus along the
    * layers in the data sheets of Bambu Lab. The strain starts at 2 % for PLA Basic (`ballDefaults.filaments`) and goes with bending strength over
-   * bending modulus: 76 / 2750 for Basic, 53 / 2360 for Matte, 65 / 2140 for Tough+. The tightest piece needs 1.94 %: too much for Matte. So it is
+   * bending modulus: 76 / 2750 for Basic, 53 / 2360 for Matte, 65 / 2140 for Tough+. The tightest piece needs 1.98 %: too much for Matte. So it is
    * Tough+, which has the most to spare, though it holds about a quarter less than Basic with the same width. NOT TESTED in print.
    */
   plastics: { 'PLA Basic': { strain: 0.02, stiffNmm2: 2750 }, 'PLA Matte': { strain: 0.016, stiffNmm2: 2360 }, 'PLA Tough+': { strain: 0.022, stiffNmm2: 2140 } },
   printIn: 'PLA Tough+',
   /**
    * How the loose piece is printed: solid, its lines along the neck. The sums take it as solid, and with the usual 2 walls and 15 % a slicer
-   * leaves a ball of 8 mm or more partly hollow (seen in the layers, 2026-12-29).
+   * leaves a ball of 8 mm or more partly hollow (seen in the layers, 2026-12-29). Walls of changing width leave fewer hair-thin lines beside the slit.
    */
-  printAs: { wall_loops: '10', sparse_infill_density: '100%' },
+  printAs: { wall_loops: '10', sparse_infill_density: '100%', wall_generator: 'arachne' },
   /** The test plate: a socket for each of three balls, and for each ball the pieces of three widths, one spare of each, with an arm to glue it into. */
   test: { ballsMm: [6, 8, 10], tights: [0, 1, 2], spares: 1, armMm: 22, leastArmMm: 7, dotMm: 0.9, apartMm: 1.5, dotDeepMm: 0.6 },
 } as const;
