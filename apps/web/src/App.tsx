@@ -10,6 +10,7 @@ import { useAppTab } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { EditorStart, SplitStart } from './ui/EditorStart';
+import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
 import { ModelSplit } from './split/ModelSplit';
@@ -196,6 +197,7 @@ export function App() {
       <MeasurePanel />
       <SettingsDialog />
       <FitTestDialog />
+      <CompareSplits />
       <LetGoTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
