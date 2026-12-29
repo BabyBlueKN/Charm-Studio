@@ -3,9 +3,9 @@
  * smallest first, and only one that works is offered. The same for a cookie whose open space is not cut out:
  * only a larger one can give its neck room for a wall. Nothing of the standard changes, only the picture.
  */
-import { designArtwork, difference, offset, union, type Region } from '@charm-studio/contours';
+import { bounds, designArtwork, difference, intersection, mapRegions, offset, regionArea, union, type Region } from '@charm-studio/contours';
 import { closedSpaceAdvice, wayOutTrials } from '@charm-studio/defaults';
-import { commands, designFromOutlines, DocumentStore, isEffectivelyLocked, setPartsOf, sharedCutterOf, type CookieDesign, type NodeId, type StampNode } from '@charm-studio/document';
+import { commands, designFromOutlines, DocumentStore, isEffectivelyLocked, setPartsOf, sharedCutterOf, type CookieDesign, type NodeId, type SceneNode, type StampNode } from '@charm-studio/document';
 import { fonts } from '../text/fonts';
 import { docStore, kernel, toast } from './app';
 import { designOf } from './artwork';
@@ -77,23 +77,42 @@ async function* changes(n: StampNode, goal: WayOutGoal): AsyncGenerator<{ kind: 
   }
 }
 
+const area = (rs: Region[]) => rs.reduce((a, g) => a + Math.abs(regionArea(g)), 0);
+
+/** Open space of the cookie that this stamp's cutters do not cut out. */
+async function lostSpace(nodes: Record<NodeId, SceneNode>, [stampId, ...cutterIds]: NodeId[]): Promise<Region[]> {
+  const out: Region[] = [];
+  for (const id of cutterIds) {
+    const c = nodes[id]!;
+    if (c.kind === 'cutter') out.push(...(await kernel.cookiePreview(nodes[stampId!] as StampNode, c.settings, true)).lost ?? []);
+  }
+  return out;
+}
+
+/** The warning is gone, and every large space of before is cut out. A small corner that stays closed does not count: it was so before. */
+function opened(before: Region[], was: StampNode, after: Region[], is: StampNode): boolean {
+  if (area(after) >= closedSpaceAdvice.warnMm2) return false;
+  const from = bounds(was.artwork.silhouette)!, to = bounds(is.artwork.silhouette)!, by = [0, 1].map((k) => (to.max[k]! - to.min[k]!) / (from.max[k]! - from.min[k]!));
+  const one = before.filter((g) => area([g]) >= closedSpaceAdvice.warnMm2), large = mapRegions(one.length ? one : before, ([x, y]) => [to.min[0] + (x - from.min[0]) * by[0]!, to.min[1] + (y - from.min[1]) * by[1]!]);
+  return area(intersection(large, after)) < closedSpaceAdvice.sayMm2;
+}
+
 /** The first small change with which the stamp and its cutter can be made, and for `opens` the open space is cut out too; null when none of them helps. */
 export async function findWayOut(stampId: NodeId, live: () => boolean, goal: WayOutGoal = 'made'): Promise<WayOut | null> {
   const p = docStore.project, n = p.nodes[stampId];
   if (n?.kind !== 'stamp') return null;
   const ids = [stampId, ...setPartsOf(p, stampId).cutterIds];
   if (ids.some((id) => isEffectivelyLocked(p, id)) || n.artwork.design?.entities.some((e) => e.locked)) return null;
+  // The flat outlines are quick, and answer first whether the space opens, at the cutting edge too.
+  const now = goal === 'opens' ? await lostSpace(p.nodes, ids) : [];
+  if (goal === 'opens' && area(now) < closedSpaceAdvice.warnMm2) return null;
   const works = async (store: DocumentStore) => {
-    const nodes = store.project.nodes;
-    // The flat outlines are quick, and answer first whether the space opens, at the cutting edge too.
-    if (goal === 'opens') for (const id of ids) {
-      const c = nodes[id]!;
-      if (c.kind === 'cutter' && ((await kernel.cookiePreview(nodes[stampId] as StampNode, c.settings, true)).behindMm2 ?? 0) >= closedSpaceAdvice.sayMm2) return false;
-    }
+    const { nodes } = store.project;
+    if (goal === 'opens' && !opened(now, n, await lostSpace(nodes, ids), nodes[stampId] as StampNode)) return false;
     return kernel.canMake(Object.fromEntries(ids.map((id) => [id, nodes[id]!])));
   };
   // When the engine makes it now, the reason lies elsewhere and no change of the picture can be judged.
-  if (await works(new DocumentStore(p))) return null;
+  if (goal === 'made' && await works(new DocumentStore(p))) return null;
   for await (const { kind, label, change } of changes(n, goal)) {
     if (!live()) return null;
     const trial = new DocumentStore(p);

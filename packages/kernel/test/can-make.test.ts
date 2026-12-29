@@ -27,7 +27,7 @@ const withSpace = (neckMm: number, by = 1) => {
   const silhouette = difference([r(-32, -32, 32, 32)], [r(-12, -12, 12, 12), r(0, -neckMm / 2, 40, neckMm / 2)]);
   const { stampId, cutterId } = commands.addCookieSet(store, { name: 'C', hole: false, artwork: { detail: [r(-26, -20, -18, 20)], silhouette, source: null } });
   const { nodes } = store.project, preview = cookiePreviewRegions(nodes[stampId] as StampNode, defaultCutterSettings(), true);
-  return { space: preview.behindMm2 ?? 0, made: canMake(nodes), said: buildCutterNode(nodes[cutterId!] as CutterNode, nodes).issues.filter((i) => i.severity === 'warning').map((i) => i.code),
+  return { space: Math.round((preview.lost ?? []).reduce((a, g) => a + Math.abs(regionArea(g)), 0)), made: canMake(nodes), said: buildCutterNode(nodes[cutterId!] as CutterNode, nodes).issues.filter((i) => i.severity === 'warning').map((i) => i.code),
     /** The solid face at the cutting edge. */ face: difference(preview.cutter!.edge, preview.outline).reduce((a, g) => a + Math.abs(regionArea(g)), 0) };
 };
 

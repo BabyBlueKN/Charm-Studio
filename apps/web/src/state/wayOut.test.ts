@@ -6,10 +6,10 @@ import { commands, createProject, defaultTextSpec, type SceneNode, type StampNod
 /** The engine of these tests: a cookie can be made when `makes` says so. */
 let makes: (s: StampNode) => boolean = () => true;
 const tried: StampNode[] = [];
-let closedMm2: (s: StampNode) => number = () => 0;
+let lost: (s: StampNode) => Region[] = () => [];
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class {
   update() {}
-  cookiePreview(s: StampNode, _: unknown, withCutter?: boolean) { if (!withCutter) throw new Error('The cutting edge was not looked at.'); return Promise.resolve({ outline: [], top: [], thin: [], behindMm2: closedMm2(s) }); }
+  cookiePreview(s: StampNode, _: unknown, withCutter?: boolean) { if (!withCutter) throw new Error('The cutting edge was not looked at.'); return Promise.resolve({ outline: [], top: [], thin: [], lost: lost(s) }); }
   canMake(nodes: Record<string, SceneNode>) { const s = Object.values(nodes).find((n) => n.kind === 'stamp') as StampNode; tried.push(s); return Promise.resolve(makes(s)); }
 } }));
 vi.mock('./artworkSources', async () => {
@@ -86,12 +86,25 @@ it('thin lines are made thicker first', async () => {
 it('open space that is not cut out: the smallest larger cookie that opens it and can be made, nothing else', async () => {
   const id = add([rect(-8, -0.1, 8, 0.1)]);
   makes = (s) => longest(s) > 45;
-  closedMm2 = (s) => (longest(s) > 43 ? 0 : 450);
+  lost = (s) => (longest(s) > 43 ? [] : [rect(-10, -10, 10, 10)]);
   const way = (await findWayOut(id, () => true, 'opens'))!;
   expect(way.label).toBe('Make the cookie 20% larger');
   way.apply();
   expect(longest(stamp())).toBeCloseTo(48, 6);
-  closedMm2 = () => 450;
+  lost = () => [rect(-10, -10, 10, 10)];
+  expect(await findWayOut(id, () => true, 'opens')).toBeNull();
+});
+
+it('open space: a small corner that stays closed does not stand in the way, a large space that is still closed does', async () => {
+  const id = add([rect(-8, -0.1, 8, 0.1)]), notch = rect(15, 5, 20, 12), space = rect(-13, -5, 9, 5);
+  makes = () => true;
+  lost = (s) => (longest(s) > 47 ? [notch] : [space, notch]);
+  expect((await findWayOut(id, () => true, 'opens'))!.label).toBe('Make the cookie 20% larger');
+  // Under 100 mm² of it left at the cutting edge, though its neck is still closed: not opened.
+  lost = (s) => (longest(s) > 41 ? [rect(-9, -4, 5, 2)] : [space]);
+  expect(await findWayOut(id, () => true, 'opens')).toBeNull();
+  // Nothing large is lost now: no reason to change anything.
+  lost = () => [notch];
   expect(await findWayOut(id, () => true, 'opens')).toBeNull();
 });
 

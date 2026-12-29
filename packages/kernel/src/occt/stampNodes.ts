@@ -315,8 +315,8 @@ export interface CookiePreviewRegions {
   top: Region[];
   /** Parts of the cookie so narrow that the dough may tear (advice). */
   thin: Region[];
-  /** Open space of the cookie behind a neck with no room for a wall (mm²): it is not cut out. With the cutter asked for, also the space over which it is solid at its cutting edge. Absent when there is none. */
-  behindMm2?: number;
+  /** Open space of the cookie behind a neck with no room for a wall that is not cut out. With the cutter asked for, also the space over which it is solid at its cutting edge. Absent when there is none. */
+  lost?: Region[];
 }
 
 /** `withCutter`: also the outer contours of the cutter, which take longer. */
@@ -324,15 +324,15 @@ export function cookiePreviewRegions(stamp: StampNode, settings: CutterSettings,
   const p = stampParams(stamp.settings, stamp.artwork);
   const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
-  const { backing, closedMm2 } = stampBackingFit(stamp.artwork.detail, stamp.artwork.silhouette, p);
-  const plan = withCutter ? cutterContours(backing, settings) : { ...cutterBore(backing, settings), edge: null, lip: null, pressedMm2: 0 };
+  const { backing, closed } = stampBackingFit(stamp.artwork.detail, stamp.artwork.silhouette, p);
+  const plan = withCutter ? cutterContours(backing, settings) : { ...cutterBore(backing, settings), edge: null, lip: null, pressed: [] };
   const outline = unmirror(plan.inner);
   const art = union(stamp.artwork.detail, []);
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
   const preview: CookiePreviewRegions = { outline, top, thin: thinDough(outline) };
   if (plan.edge) preview.cutter = { edge: unmirror(plan.edge), lip: unmirror(plan.lip) };
-  const lostMm2 = closedMm2 + plan.behindMm2 + plan.pressedMm2;
-  if (lostMm2 > 0) preview.behindMm2 = lostMm2;
+  const lost = [...closed, ...plan.closed, ...plan.pressed];
+  if (lost.length) preview.lost = unmirror(lost);
   return preview;
 }
 
