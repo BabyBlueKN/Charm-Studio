@@ -53,6 +53,8 @@ import { useHoldAsk, useInks } from './inkChoice';
 import { PaintPanel, usePaintView } from './PaintPanel';
 import { freeHover, freeSpot, useFree } from './free';
 import { useFreeView } from './FreePanel';
+import { shiftDrag, shiftHover, shiftSpot, shiftStroke, useShift } from './shift';
+import { useShiftView } from './ShiftPanel';
 import { ModelCube, ModelSixViews } from './SixViews';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
@@ -129,7 +131,7 @@ function View() {
   const host = useRef<HTMLDivElement>(null), aside = useRef<string[]>([]), view = useRef<PartsView | null>(null), theme = useShownTheme();
   const [lost, setLost] = useState(false);
   const { now, hidden: byHand, selected, plane, places, kept, apart, byPart, drawing, dots, dotEdit, choosing, choice, base, joined, tallMm, turns, phase, info, links, spots, around, dividing, marking, tried, plan, pegPick, seeInside } = useModel(), focus = useModel((s) => (s.joinShown && !otherTool(s, s.joinShown.of) ? s.joinShown : null)), clicking = choosing || (!!spots && !around) || !!plan?.edit;
-  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brush = useSculpt((t) => (t.was ? null : t.shape)), evenShape = useEven((t) => t.shape), brushed = brush ?? evenShape, painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
+  const tool = useCutTool((s) => s.kind), picking = useCutTool((s) => s.kind === 'click' && s.step === 'choose'), picture = info?.picture ?? null, before = useReadyShape(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open && !f.tried && !f.working), brush = useSculpt((t) => (t.was ? null : t.shape)), evenShape = useEven((t) => t.shape), shiftShape = useShift((t) => (t.was ? null : t.shape)), shifting = useShift((t) => t.open && !t.moving), brushed = brush ?? evenShape ?? shiftShape, painting = useByHand((h) => !!h.tool), printed = useAsPrinted();
   // The height goes up to a point: a line round the part that is there.
   const heightPick = useHeightPoint(), heightOn = useModel((s) => heightPick.on && !s.plan && !otherTool(s, 'size')), heightAt = useModel((s) => { const p = pointNow(s, heightPick); return p ? lineAt(s, p.share) : null; });
   const lineZ = heightOn ? heightAt : null, linePart = lineZ === null ? null : (now.parts.find((p) => p.key === selected && p.min[2] < lineZ && p.max[2] > lineZ) ?? now.parts.find((p) => p.min[2] < lineZ && p.max[2] > lineZ))?.key ?? null;
@@ -148,10 +150,10 @@ function View() {
         onConnectorDrag: dragJoin,
         onConnectorTilt: tiltJoin,
         onPlace: togglePlace,
-        onSpot: (id, from, way) => { if (!paintSpot(id, from, way) && !walkSpot(from, way, quickPieceOf(id)) && (otherTool(useModel.getState(), 'size') || !heightSpot(id, from, way)) && !touchSpot(from, way) && !freeSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
-        onBrush: (id, eye, ways) => { if (!paintStroke(id, eye, ways) && !walkStroke(eye, ways, quickPieceOf(id))) touchStroke(eye, ways); },
-        onBrushLive: (_, eye, ways, when) => sculptStroke(eye, ways, when),
-        onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way)) toolHover(id, from, way); },
+        onSpot: (id, from, way) => { if (!paintSpot(id, from, way) && !walkSpot(from, way, quickPieceOf(id)) && (otherTool(useModel.getState(), 'size') || !heightSpot(id, from, way)) && !touchSpot(from, way) && !freeSpot(from, way) && !shiftSpot(from, way) && !toolSpot(id, from, way)) chooseAt(id, from, way); },
+        onBrush: (id, eye, ways) => { if (!paintStroke(id, eye, ways) && !shiftStroke(eye, ways) && !walkStroke(eye, ways, quickPieceOf(id))) touchStroke(eye, ways); },
+        onBrushLive: (_, eye, ways, when) => { if (!shiftDrag(eye, ways, when)) sculptStroke(eye, ways, when); },
+        onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way) && !shiftHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
         onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
@@ -301,6 +303,7 @@ function View() {
   useTouchView(view);
   usePaintView(view);
   useFreeView(view);
+  useShiftView(view);
   useSculptView(view);
   useEvenView(view);
   useWalkView(view);
@@ -310,7 +313,7 @@ function View() {
   useEffect(() => { if (wide) view.current?.setGround(wide, low); }, [wide, low]);
 
   return (
-    <div className={`parts-view${clicking || heightOn || picking || touching || freeing || painting ? ' choosing' : ''}`} ref={host} data-testid="parts-view" data-shown={now.parts.filter((p) => !hidden.includes(p.key)).length}>
+    <div className={`parts-view${clicking || heightOn || picking || touching || freeing || shifting || painting ? ' choosing' : ''}`} ref={host} data-testid="parts-view" data-shown={now.parts.filter((p) => !hidden.includes(p.key)).length}>
       {lost && <p className="model-lost" role="alert">This browser cannot show 3D. Turn on graphics acceleration in its settings, or use another browser.</p>}
     </div>
   );

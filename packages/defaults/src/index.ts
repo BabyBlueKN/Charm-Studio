@@ -843,6 +843,12 @@ export const splitterDefaults = {
    */
   lighten: { moveMm: 0.02, colour: 10, mostLeft: 0.95 },
   /** Free what touches, in Prepare: the air as the slider shows it, and its range. The sizes behind it are `smallGapDefaults`. NOT TESTED in print. */
+  /**
+   * Move a part (packages/mesh/src/softMove.ts): the brush that chooses it is `wideMm` wide to begin with; the edge is as soft as `softMm`, or `softShare`
+   * of how far the furthest point is from it when that is less; it goes `rangeMm` at most each way. `gripMm`: the ring round the pointer while it is
+   * dragged. NOT TESTED in print.
+   */
+  shift: { wideMm: 8, wideRangeMm: [1, 40] as const, wideStepMm: 0.5, strokeMost: 200, softMm: 12, softShare: 0.6, softRangeMm: [1, 60] as const, softStepMm: 0.5, rangeMm: 20, stepMm: 0.1, gripMm: 2, undoMost: 50 },
   free: {
     gapMm: 0.4, gapRangeMm: [0.2, 0.8], gapStepMm: 0.05,
     /** Only what touches something larger for at least this long is named by "Find them for me", mm. */
