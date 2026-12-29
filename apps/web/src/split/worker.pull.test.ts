@@ -8,7 +8,7 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean; flat: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 /** Whether there is skin that nobody sees: then all of it, so that it can be told from what was chosen. */
@@ -20,7 +20,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean) => { calls.push({ bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean) => { calls.push({ flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -64,6 +64,12 @@ it('a split kept with cleanup 16 is made again with the tries of then', async ()
   expect(loose).toEqual(['alone gives', 'alone gives', 'along gives', 'along gives', 'along own gives', 'along own gives']);
   // Held between two sides of the rest, once more with the skin that nobody sees, where there is any.
   expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
+}, 120_000);
+
+it('only a cut of cleanup 24 or later asks for a flat face', async () => {
+  why = 'falls-apart';
+  const asked = async (cleanup: number): Promise<boolean[]> => { calls.length = 0; await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false); return [...new Set(calls.map((c) => c.flat))]; };
+  expect([await asked(16), await asked(23), await asked(24)]).toEqual([[false], [false], [true]]);
 }, 120_000);
 
 it('what is chosen by hand goes straight off only where it keeps nearly all of its skin', async () => {

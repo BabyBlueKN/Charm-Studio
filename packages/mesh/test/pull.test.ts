@@ -88,6 +88,12 @@ describe('a part that comes straight off', () => {
     sound(cut);
     if (!cut.flat) expect(cut.pegs.length).toBe(film.pegs.length);
   }, 240_000);
+  it('a split saved before there were flat faces is cut again as it was', () => {
+    // The numbers are those of the version before, with cleanup 23.
+    const m = connect(sphere(15, 48)), cap = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), { leastAcrossMm, rimMm: gapMm, bevelMm: pegBevelMm } = splitterDefaults.jointRoom, cut = cutPull(engine, m, cap, { ...sizes, wide: { leastAcrossMm, gapMm, pegBevelMm } });
+    expect([cut.flat, cut.pegs.length]).toEqual([undefined, 1]);
+    expect(cut.parts.map((p) => [p.mesh.indices.length / 3, +solidOf(p.mesh).volume().toFixed(1)])).toEqual([[18618, 3985.0], [19942, 9943.8]]);
+  });
   it('no peg stands on a flat face: a joint gets a loose one, with a hole in both parts', () => {
     const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), { parts } = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat });
     const meshes = parts.map((p) => p.mesh as Parameters<typeof pegParts>[1][number]), joint = (options: PegOptions): PegJoint & { less: number[] } => {

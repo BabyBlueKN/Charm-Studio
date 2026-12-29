@@ -13,4 +13,5 @@ Hair and other parts that come straight off now have a clean joint behind the se
 * A flat face that leans 35 degrees from the way its part comes off gets its pegs along that way, whichever part comes first. `packages/mesh/test/pull.test.ts`.
 * A head of 40 mm with a wide lock far down one side: the hair keeps more than 90 % of what the older cut leaves it (71 % without the limit). `packages/mesh/test/pull.test.ts`.
 * Behind the flat face the hair of six real figures, 150 mm tall, is at least 2 mm thick on 99 % of it, from 2.5 mm beside the seam on.
+* A split saved with cleanup 23 is cut again as it was: the same parts, checked against the version before. `packages/mesh/test/pull.test.ts`, `apps/web/src/split/worker.pull.test.ts`.
 * Real figures: see the pull request. Nothing printed.
