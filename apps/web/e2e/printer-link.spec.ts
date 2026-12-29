@@ -2,6 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { split } from './balls';
 import { scan, unusable } from './phoneUse';
+import { toSplit } from './places';
 import { axe, reach, settle } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -200,7 +201,7 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
     await id(page, 'print-printer').first().selectOption('N2S');
     await id(page, 'print-order-layers').click({ timeout: 90_000 });
   };
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-close').click();
   await again();
   await expect(sum).toHaveText('Everything is loaded.', { timeout: 90_000 });
