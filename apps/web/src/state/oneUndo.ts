@@ -12,7 +12,7 @@ import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
 import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared } from './sharedModel';
 import { showTab, stepsOfTab, useTabs } from './tabs';
-import { useUiMode } from './uiMode';
+import { placeNow, useUiMode } from './uiMode';
 
 type Way = 'undo' | 'redo';
 let count = 0, working = false;
@@ -70,7 +70,7 @@ const ownSteps = (s: ModelState): boolean => !!(useCutTool.getState().kind || s.
 
 /** Which side goes next. Null: only the one on screen has steps, so it is the Undo of that side alone. */
 function next(way: Way): { side: 'design' | 'model' | 'none'; many: number; tab: number } | null {
-  const { tab: place } = useUiMode.getState(), s = useModel.getState(), pair = designOfModel(), here = useTabs.getState().active;
+  const place = placeNow(), s = useModel.getState(), pair = designOfModel(), here = useTabs.getState().active;
   // Both were kept: neither side may take away what is on the other.
   if (keptApart()) return null;
   if (!pair || pair.tab === null || s.phase !== 'open' || (place !== 'editor' && place !== 'splitter')) return null;
@@ -84,7 +84,7 @@ function next(way: Way): { side: 'design' | 'model' | 'none'; many: number; tab:
 /** The design with its later steps, as it was before a step of the model was taken back in Edit: Redo of that step brings it back whole. */
 let before: { opening: number | null; steps: number; now: ModelState['now']; doc: ParkedDocument; link: () => void }[] = [];
 async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promise<void> {
-  const inEdit = useUiMode.getState().tab === 'editor';
+  const inEdit = placeNow() === 'editor';
   if (inEdit && to.side === 'design') {
     closePages();
     await showTab(to.tab);
@@ -121,7 +121,7 @@ function alone(way: Way): void {
 }
 function go(way: Way): void {
   if (working || useShared.getState().busy) return;
-  const to = next(way), inEdit = useUiMode.getState().tab === 'editor';
+  const to = next(way), inEdit = placeNow() === 'editor';
   if (to?.side === 'none') return;
   if (!to) return inEdit || !modelInView() ? A[way]() : alone(way);
   if (to.side === 'design' && inEdit && to.tab === useTabs.getState().active) { for (let i = 0; i < to.many; i++) A[way](); return; }

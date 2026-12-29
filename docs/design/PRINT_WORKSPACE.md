@@ -2,7 +2,7 @@
 
 Owner, 2026-12-23: "the prepare print feature [...] should be where I configure the print settings, custom support, select custom print settings, pick a profile (speed, accuracy, or balanced). I should be able to see how each layer is printed, inspect for any issues that might arise. And I should be able to select colors either based on my inventory or known brand colors. Basically almost like an orca slicer but custom tailored to my specs." Roadmap: W-65. Design; built are the tab with today's functions (slice 1, 2026-12-23), the reader of the layers (last section) and, switched off, slicing on the owner's computer (Security). No page uses the last two yet.
 
-**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
+**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. (Since 2026-12-29 no tab of its own: the last tile of 3D Imagine and the last step of the Cookie Cutter, `ONE_3D_EDITOR.md`, step 4. "The tab" below is this page.) "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
 
 ## What the tab is to do by itself (list of 2026-12-26)
 

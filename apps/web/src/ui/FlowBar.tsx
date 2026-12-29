@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHECK_WORDS, checkSummary } from '../state/wording';
-import { AlertTriangle, Check, ChevronRight, CircleAlert, Loader, Minus } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, CircleAlert, Loader, Minus, Printer } from 'lucide-react';
 import { handleRevision } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -14,7 +14,7 @@ import { cookieFlow, type FlowIssue, type FlowState, type FlowStepId } from '../
 import { showStamp } from '../state/artwork';
 import { closePages, openPage, usePage } from '../state/pages';
 import { useThinLines } from '../state/thinLines';
-import { useSimple } from '../state/uiMode';
+import { useAppTab, useSimple } from '../state/uiMode';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { handleNote } from './handleWords';
 import { goToTab } from './AppTabs';
@@ -49,6 +49,8 @@ function plainHint(id: FlowStepId, state: FlowState, errors: number, warnings: n
 
 export function FlowBar() {
   const simple = useSimple();
+  // The Print page is the last step of the Cookie Cutter (W-82); the other steps lead back from it.
+  const printing = useAppTab() === 'print';
   const project = useApp((s) => s.project);
   const selection = useApp((s) => s.selection);
   const results = useApp((s) => s.results);
@@ -84,15 +86,16 @@ export function FlowBar() {
 
   const { stamp, cutterId, handleIds, ready, loose } = flow;
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
-  const at: FlowStepId | null = page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
+  const at: FlowStepId | null = printing && !checking ? null : page ?? (checking ? 'check' : !stamp ? null : onParts ? 'cutter' : view !== '3d' || selection.includes(stamp.id) ? 'artwork' : null);
 
   const errors = flow.issues.filter((i) => i.severity === 'error').length;
   const warnings = flow.issues.length - errors;
   // Simple mode always says where you are: with nothing made yet, that is the first step.
-  const here = at ?? (simple && !ready ? 'start' : null);
+  const here = at ?? (simple && !ready && !printing ? 'start' : null);
   const next: FlowStepId | null = !simple || !ready || !current ? null : errors ? 'check' : 'export';
 
   const go = (id: FlowStepId) => {
+    if (printing) goToTab('cookie');
     if (id !== 'check') setChecking(false);
     if (id === 'start') {
       if (loose) goToTab('handles');
@@ -170,6 +173,14 @@ export function FlowBar() {
             </li>
           );
         })}
+        {simple && (
+          <li>
+            <button type="button" className={`flow-step${printing ? ' on is-todo' : ''}`} data-testid="flow-print" aria-current={printing ? 'step' : undefined} title="Colors, quality and plates in one place" onClick={() => { setChecking(false); goToTab('print'); }}>
+              <span className="flow-mark"><Printer size={12} aria-hidden="true" /></span>
+              <span className="flow-label">Print</span>
+            </button>
+          </li>
+        )}
       </ol>
       <span className="sr-only" role="status">{checking ? current ? problemWords(errors, warnings) : CHECK_WORDS.working_sr : null}</span>
       {checking && simple && (

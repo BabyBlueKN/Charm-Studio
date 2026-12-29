@@ -28,7 +28,7 @@ test('a part of a split model goes to another plate by mouse and by keys, stays 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   expect(await saved(page)).toEqual([2]);

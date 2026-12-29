@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
+import { toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.PRINT_SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.PRINT_SHOTS}/${name}.png` }); } };
@@ -43,7 +44,7 @@ async function savedFor(page: Page, count: number) {
 async function open(page: Page, theme = 'light') {
   await page.addInitScript((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); }, theme);
   await page.goto('/');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'sheet-open').click();
   await expect(id(page, 'sheet-start')).toBeVisible();
 }
