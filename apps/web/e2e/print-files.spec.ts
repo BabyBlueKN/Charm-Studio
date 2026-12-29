@@ -205,6 +205,120 @@ test('each way to arrange says what it takes before it is taken, one Undo goes b
   expect(errors).toEqual([]);
 });
 
+test('support is painted at the part, single parts print their own way, and it is known the next time', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors: string[] = [], painted = async () => Number(await id(page, 'support-view').getAttribute('data-painted')), marks = async () => (strFromU8((await saved(page))['3D/3dmodel.model']!).match(/paint_supports="[^"]+"/g) ?? []).length;
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await id(page, 'sheet-input').setInputFiles(FILES.slice(0, 2));
+  await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await row(page, 'Red box').getByTestId('sheet-name').click();
+  await id(page, 'sheet-paint').click();
+  await expect(id(page, 'support-stage')).toBeVisible();
+  await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
+  await expect(id(page, 'print-save')).toBeDisabled();
+  const stroke = async () => { const box = (await id(page, 'support-view').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x - 12, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 4 }); await page.mouse.move(x + 12, y, { steps: 4 }); await page.mouse.up(); };
+  await stroke();
+  await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(id(page, 'support-cost')).toContainText('than without painting', { timeout: 60_000 });
+  await settle(page);
+  await shot(page, 'support-light');
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'support-undo').click();
+  await expect.poll(painted).toBe(0);
+  await expect(id(page, 'support-undo')).toBeDisabled();
+  // Cancel keeps nothing.
+  await stroke();
+  await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
+  await id(page, 'support-cancel').click();
+  await expect(id(page, 'support-stage')).toHaveCount(0);
+  await expect(row(page, 'Red box')).not.toContainText('painted support');
+  expect(await marks()).toBe(0);
+  await id(page, 'sheet-paint').click();
+  await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
+  await stroke();
+  await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
+  await id(page, 'support-done').click();
+  await expect(row(page, 'Red box')).toContainText('painted support');
+  // It stays when the plates are arranged again.
+  await id(page, 'arrange-colour').click();
+  await expect(plates(page)).toHaveCount(2, { timeout: 60_000 });
+  expect(await marks()).toBeGreaterThan(0);
+
+  await id(page, 'sheet-support').selectOption('none');
+  await id(page, 'sheet-how').locator('summary').click();
+  await id(page, 'sheet-walls').selectOption('5');
+  await id(page, 'sheet-smooth').check();
+  await expect(row(page, 'Red box')).toContainText('own settings');
+  await shot(page, 'part-more');
+  const cfg = strFromU8((await saved(page))['Metadata/model_settings.config']!);
+  expect(cfg).toMatch(/key="wall_loops" value="5"/);
+  expect(cfg).toMatch(/key="ironing_type" value="top"/);
+  // The same file the next time: one click for what it had.
+  await page.getByRole('button', { name: 'Remove Red box.obj' }).click();
+  await expect(id(page, 'sheet-file')).toHaveCount(1);
+  await id(page, 'sheet-input').setInputFiles(FILES[0]!);
+  await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
+  await row(page, 'Red box').getByTestId('sheet-name').click();
+  await expect(id(page, 'sheet-last')).toContainText('No support, 5 walls, smooth top');
+  await id(page, 'sheet-last-use').click();
+  await expect(id(page, 'sheet-last')).toHaveCount(0);
+  await expect(id(page, 'sheet-support')).toHaveValue('none');
+  expect(errors).toEqual([]);
+});
+
+test('two ways are compared side by side, and a part goes to a plate of the second printer and stays there', async ({ page }) => {
+  test.setTimeout(400_000);
+  const errors: string[] = [], where = async (name: string) => /X2D/.test(await row(page, name).locator('.sheet-at').innerText());
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await id(page, 'sheet-input').setInputFiles(FILES);
+  await expect(id(page, 'sheet-file')).toHaveCount(3, { timeout: 60_000 });
+  await ready(page);
+  await id(page, 'arrange-compare').click();
+  await id(page, 'compare-way-1').selectOption('colour');
+  for (const k of [0, 1]) await expect(id(page, `compare-${k}`)).toHaveAttribute('data-known', 'true', { timeout: 90_000 });
+  await expect(id(page, 'compare-0').locator('.plate-picture')).toHaveCount(1);
+  await expect(id(page, 'compare-1').locator('.plate-picture')).toHaveCount(3);
+  await expect(id(page, 'compare-take-0')).toBeDisabled();
+  await settle(page);
+  await shot(page, 'compare');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'compare-take-1').click();
+  await expect(id(page, 'compare')).toHaveCount(0);
+  await expect(plates(page)).toHaveCount(3, { timeout: 60_000 });
+  await ready(page);
+  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('summary').click(); await id(page, 'sheet-picture').click(); })()]);
+  expect(picture.suggestedFilename()).toBe('Several files, plates.png');
+  await shot(page, 'at-printer');
+
+  await id(page, 'arrange-plates').click();
+  await expect(plates(page)).toHaveCount(1, { timeout: 60_000 });
+  await id(page, 'share-on').check();
+  await expect(id(page, 'share-side')).toHaveCount(2, { timeout: 90_000 });
+  await ready(page);
+  // One that is on the first goes to a plate of the second, and stays there while the rest is arranged again.
+  const name = (await where('Red box')) ? (await where('Blue box')) ? 'Plain block' : 'Blue box' : 'Red box';
+  await row(page, name).getByTestId('sheet-name').click();
+  const to = (await id(page, 'sheet-plate').locator('option').allInnerTexts()).find((t) => t.includes('X2D'))!;
+  await id(page, 'sheet-plate').selectOption({ label: to });
+  await expect.poll(() => where(name), { timeout: 60_000 }).toBe(true);
+  await ready(page);
+  await id(page, 'sheet-hold').check();
+  await id(page, 'sheet-arrange').click();
+  await ready(page);
+  await expect(row(page, name)).toContainText('held');
+  expect(await where(name)).toBe(true);
+  await shot(page, 'two-held');
+  // Without the second printer it is free again.
+  await id(page, 'share-on').uncheck();
+  await expect.poll(() => where(name), { timeout: 60_000 }).toBe(false);
+  await expect(row(page, name)).not.toContainText('held');
+  await ready(page);
+  expect(errors).toEqual([]);
+});
+
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 700]] as const) test(`everything can be read and reached, ${theme}, ${width} wide`, async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width, height });

@@ -253,11 +253,20 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 | Fastest | takes the one of these with the least hours; the usual one unless a minute is saved |
 
 - Each way shows plates, changes, waste, time and grams before it is taken; what was placed by hand has a line of its own beside them. One Undo goes back, until something else is changed. What is held stays, whatever way is taken. A way that would give nothing of its own is not offered.
-- **A second printer.** Each part gets its share of the time of its plate, by volume, on both printers; `shareParts` divides them. Each printer has a file, and the longer of the two times counts. Held parts stay on the first printer; any other can be sent to the other one in the list. With "Small parts together" the small ones go to the second printer. A part that fits only one of the two goes there; it does not keep the others from being shared (`timesOn`). With several files, or one that is not for the printer and nozzle chosen above, places are not changed by hand.
+- **A second printer.** Each part gets its share of the time of its plate, by volume, on both printers; `shareParts` divides them. Each printer has a file, and the longer of the two times counts. Held parts stay on the printer they are on (`SheetStay.file`); any other can be sent to the other one in the list. With "Small parts together" the small ones go to the second printer. A part that fits only one of the two goes there; it does not keep the others from being shared (`timesOn`). Parts are moved, dragged and held in any of the files. A place says which file it is in (chosen printer, second printer, finer nozzle), not which printer, so another choice above keeps it; without the second printer its parts are free again.
 - **Names** (`runNames`): file, plates and page head say the printer as soon as there is a second one, and the nozzle as soon as one differs from the chosen one, for every file.
 - **PETG** is never picked by itself for a colour (`filaments.paint.byHand`), only when it is chosen.
 - **The estimate counted wrong before.** Parts of a colour are volumes of one object, and all but the first counted as waste and only up to the height of the first. They now count as parts (`PartInput.own`).
 - Not compared with prints. The times are estimates for choosing between ways: 1 to 16 % below the slicer on three real plates.
+
+### What else helps (W-83 d, 2026-12-29)
+
+- **Support right at the part** (`print/SupportStage.tsx`, `export/supportPaint.ts`, `packages/io/src/brushPaint.ts`). "Paint support" opens the part as it lies on the plate, seen from below. Yellow hangs over and gets support by itself; red keeps it away, green adds some. Where the hidden faces are known, one click leaves support only there. The time and grams of that part alone are shown at once, against the same part unpainted. The model is not changed: the paint is the slicer's own support painting, in the saved file only. It stays with the part when plates are arranged again; a part that was turned says "look at it once more".
+- **One part another way** (`print/SheetList.tsx`, `print/partHow.ts`): no support, walls, smooth flat tops, and the seam on hidden faces where they are known. With "no support", a place that was painted green still gets it. After saving, the choices are kept in this browser by name and size of the part, and offered the next time as "Last time: ... Use it again".
+- **Compare two side by side** (`print/CompareWays.tsx`): two ways with their plates, time, filament, waste and changes; the lesser figure is marked.
+- **At the printer**: which filament goes in which slot of each printer, and one picture of all plates with names and parts.
+- **Left out:** a pause for magnets. Not offered until it is known from a sliced file that a pause at a height is kept on a plate that prints by object. A brim for one part is in the check that a part holds (W-83 c).
+- Not tested in print. Places without support can sag.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 
