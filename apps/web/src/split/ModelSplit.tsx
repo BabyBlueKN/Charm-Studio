@@ -25,6 +25,7 @@ import { ReadySection, useReadyShape } from './ReadySection';
 import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
 import { AutoSection, PrintSection } from './PrintSection';
+import { StillOurs } from './StillOurs';
 import { PlanSize } from './PlanSize';
 import { useSizesView } from './sizesView';
 import { lookingClose, useWalkView } from './WalkPanel';
@@ -93,6 +94,7 @@ export function ModelSplit() {
             <CheckSummary />
             <div className="side-scroll">
               <Problem />
+              <StillOurs disabled={false} />
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready"><ReadySection /><SizeSection /></Step>

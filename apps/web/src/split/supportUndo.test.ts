@@ -1,11 +1,13 @@
 /** Supports chosen on the Print page (W-65): each choice is one step to undo. */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
+vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
-import { chooseHold, noSupportNow, redoModel, setGoal, undoModel, useModel, workerForTest, type ModelPart } from './model';
+import { withoutOurs } from './inkChoice';
+import { chooseHold, laidNow, noSupportNow, oursFor, redoModel, setGoal, smallWithOurs, steadyNow, stillOurs, tiltNow, undoModel, useModel, workerForTest, type ModelPart } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
 const part = (key: string): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], way: [0, 0, 0], number: Number(key.slice(2)) });
@@ -73,4 +75,59 @@ it('"None" gives way to ours once these are back by Undo, so that the page and t
   expect(noSupportNow(true, { ...lay, props: false, tilt: { '0.1': 'brace' } })).toBe(false);
   expect(noSupportNow(true, { ...lay, props: false, goal: 'looks', tilt: { '0.1': 'brace' } })).toBe(true);
   expect(noSupportNow(false, { ...lay, props: false })).toBe(false);
+});
+
+describe('ours for all parts, and small ones', () => {
+  const big: [number, number, number] = [40, 40, 40], held = { positions: new Float32Array(9), indices: new Uint32Array([0, 1, 2]) };
+  const steady = (what: string) => ({ what, now: { verdict: 'falls', why: 'weight', atMm: 3 }, props: 2, seen: 0, grams: 1, brimMm: 0, down: [0, 0, -1], lay, way: {}, support: held });
+  const dome = { dome: true, worth: true, words: '', down: [0, 0, -1], lay, support: held, shows: { levelMm2: 0, marksMm2: 0 }, usual: { levelMm2: 0, marksMm2: 0 } };
+  /** 0.1 is 10 mm on all sides, 0.2 is 40 mm; what was worked out for them is given. */
+  const known = (more: object, found: object): void => {
+    const parts = [part('0.1'), { ...part('0.2'), max: big }], of = { ...now().now, parts }, up = { now: of, joined: null, parts: {}, twins: [] };
+    useModel.setState({ now: of, past: [], lay: { on: true, stay: [], ...more }, ways: up as never, holds: { ways: up, parts: { '0.1': found, '0.2': found } } as never });
+  };
+  const got = () => ['0.1', '0.2'].map((k) => !!(tiltNow(now(), k) ?? steadyNow(now(), k)));
+
+  it('puts no prop under a small part, but one under a larger one', () => {
+    known({ props: 'large' }, { stays: steady('prop'), turned: steady('prop') });
+    expect(got()).toEqual([false, true]);
+    expect(smallWithOurs(now())).toEqual([]);
+    // Another side or a brim is no support of ours: a small part gets it.
+    known({ props: 'large' }, { stays: steady('brim'), turned: steady('brim') });
+    expect(got()).toEqual([true, true]);
+  });
+  it('nor a dome laid for a purpose, nor the support a part leans on', () => {
+    const own = steady('own'), goals = { laid: { looks: own }, bare: { looks: null }, dome: false };
+    known({ props: 'large', goal: 'looks' }, { goals });
+    expect(['0.1', '0.2'].map((k) => laidNow(now(), k)?.what ?? null)).toEqual([null, 'own']);
+    known({ props: 'steady', goal: 'looks' }, { goals });
+    expect(['0.1', '0.2'].map((k) => laidNow(now(), k)?.what ?? null)).toEqual([null, null]);
+    expect(['0.1', '0.2'].map((k) => oursFor(now(), k))).toEqual([false, false]);
+    known({ props: 'large', goal: 'looks' }, { goals });
+    expect(['0.1', '0.2'].map((k) => oursFor(now(), k))).toEqual([false, true]);
+  });
+  it('leaves it where it was chosen for that part alone, or came with an older design, and names the part', () => {
+    known({ props: 'large', tilt: { '0.1': 'brace' } }, { brace: dome, stays: steady('prop'), turned: steady('prop') });
+    expect(got()).toEqual([true, true]);
+    expect(smallWithOurs(now())).toEqual(['0.1']);
+    known({ props: true }, { stays: steady('prop'), turned: steady('prop') });
+    expect(got()).toEqual([true, true]);
+    expect(smallWithOurs(now())).toEqual(['0.1']);
+  });
+  it('says that an older design still has ours, and one step takes them all away', () => {
+    known({ props: true, tilt: { '0.2': 'brace' } }, { brace: dome, stays: steady('prop'), turned: steady('prop') });
+    expect(stillOurs(now())).toBe(false);
+    useModel.setState({ cameWithOurs: true });
+    expect(stillOurs(now())).toBe(true);
+    withoutOurs(false);
+    expect([stillOurs(now()), got(), choice()]).toEqual([false, [false, false], { props: 'steady', tilt: { '0.2': false }, goal: undefined, steps: 1 }]);
+    undoModel();
+    expect([now().lay.props, now().lay.tilt]).toEqual([true, { '0.2': 'brace' }]);
+  });
+  it('takes them from a part that is laid by hand too, where the others are laid for a purpose', () => {
+    known({ props: true, goal: 'simple', hand: { '0.2': 'own' }, tilt: { '0.1': true, '0.2': 'brace' } }, { brace: dome });
+    withoutOurs(false);
+    // The tilt of 0.1 did not count, so it is left alone and the part stays laid for the purpose.
+    expect(now().lay).toMatchObject({ props: 'steady', goal: 'simple', hand: { '0.2': 'own' }, tilt: { '0.1': true, '0.2': false } });
+  });
 });

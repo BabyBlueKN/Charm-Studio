@@ -198,6 +198,18 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByTestId('undo').click();
     await expect(props).toBeChecked();
     await expect(held).toHaveCount(1);
+    // A design from before that came with ours says so, and is rid of them in one step, which one Undo takes back.
+    const still = page.getByTestId('still-ours');
+    await expect(still).toHaveCount(0);
+    await page.evaluate(async () => { const at = '/src/split/model.ts', { useModel } = (await import(/* @vite-ignore */ at)) as { useModel: { setState: (s: object) => void } }; useModel.setState({ cameWithOurs: true }); });
+    await expect(still).toContainText('This design still has our supports.');
+    await shot(page, `still-ours-${theme}`);
+    await page.getByTestId('still-ours-drop').click();
+    await expect(still).toHaveCount(0);
+    await expect(held).toHaveCount(0);
+    await page.getByTestId('undo').click();
+    await expect(still).toHaveCount(1);
+    await expect(held).toHaveCount(1);
   });
 }
 

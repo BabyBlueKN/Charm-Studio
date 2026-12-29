@@ -6,7 +6,7 @@ import { requiresGeometryOnly, runPrinting } from '../printing/printing';
 import type { ShownPlate } from '../printing/shownLayers';
 import { setInks, useInks } from '../split/inkChoice';
 import { HARD_TO_CLEAN, tooSmallForOurs } from '../split/holdWords';
-import { chooseHold, costNow, liesOtherwise, noSupportNow, setPartWay, standsNow, useModel } from '../split/model';
+import { chooseHold, costNow, liesOtherwise, noSupportNow, oursFor, setPartWay, standsNow, useModel } from '../split/model';
 import { chooseOrder, useOrder } from '../split/plates';
 import { changeOwn } from '../printing/ownPrint';
 import { docStore, useApp } from '../state/app';
@@ -43,9 +43,9 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
     if (row.kind === 'ring') return key ? { label: 'Add a joined foot', run: () => changeOwn(subject, key, 'joined_foot', '1') } : null;
     if (!part) return null;
     if (STAND.has(row.kind)) {
-      const { props } = model.lay, h = props === true ? null : standsNow(model, part.key), label = h && { turn: 'Turn it so that it stands', brim: 'Add a brim', prop: 'Hold it with props', own: null, nothing: null, none: null }[h.what];
+      const { props } = model.lay, h = oursFor(model, part.key) ? null : standsNow(model, part.key), label = h && { turn: 'Turn it so that it stands', brim: 'Add a brim', prop: 'Hold it with props', own: null, nothing: null, none: null }[h.what];
       // Props are ours, and never for a small part.
-      if (h?.what === 'prop') return tooSmallForOurs(part) ? null : { label: label!, run: () => chooseHold({ on: true, props: true }), note: HARD_TO_CLEAN };
+      if (h?.what === 'prop') return tooSmallForOurs(part) ? null : { label: label!, run: () => chooseHold({ on: true, props: 'large' }), note: HARD_TO_CLEAN };
       return label && !props ? { label, run: () => chooseHold({ on: true, props: 'steady' }) } : null;
     }
     return null;

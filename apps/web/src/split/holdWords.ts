@@ -8,6 +8,10 @@ import { cm2, HARDLY_MM2 } from './layWords';
 export const HARD_TO_CLEAN = 'In prints so far it was hard to take off and left rough skin.';
 /** So narrow that support of ours is not offered: its longest and its shortest side do not count. */
 export const tooSmallForOurs = ({ min, max }: { min: readonly number[]; max: readonly number[] }): boolean => max.map((v, k) => v - min[k]!).sort((a, b) => b - a)[1]! <= cradleDefaults.smallMm;
+/** Beside a small part, when ours was asked for all: the choice for all leaves it out. */
+export const TOO_SMALL = 'It is too small for ours.';
+/** Beside a small part that has ours: chosen for it alone, or from a design of before. */
+export const SMALL_KEPT = 'Our support stays here because it was chosen for this part or came with the design. On a part this small it is very hard to take off.';
 /** Filament as it is said on screen. */
 export const gramsOf = (g: number): string => (g < 0.95 ? 'less than 1 g' : `about ${Math.round(g)} g`);
 /** Clearly less: by a tenth, and by more than is worth a word. */

@@ -11,7 +11,7 @@ export function comesOff({ asked, made, small }: CradleSaid): string {
   if (!made) return 'No room for ours without touching what shows.';
   const { necks, touches, sure, slicerToo } = made, tips = `${touches} ${touches === 1 ? 'tip' : 'tips'}`;
   return [
-    ...(small ? ['Very hard to take off such a small part.'] : []),
+    ...(small ? ['Very hard to take off such a small part. It stays because it was chosen.'] : []),
     necks ? `Snap ${necks === 1 ? 'the thin neck' : `${necks} thin necks`}, then lift it off.` : touches ? 'Pull it away sideways.' : 'Lift it off.',
     ...(touches ? [`Touches a face that shows with ${tips}, as it would tip over without.`] : []),
     ...(sure ? [] : ['May let go early: watch this print.']),
