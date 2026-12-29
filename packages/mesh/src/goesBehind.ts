@@ -5,9 +5,8 @@
  * behind: one side of it, with the front thing whole on the side it is joined to most. The cut along the whole edge of that skin then runs
  * behind the front thing by itself.
  */
-import { insideLine, type LineSizes } from './planFix';
+import { insideLine, type LineBy, type LineSizes } from './planFix';
 import { neighboursOf } from './regions';
-import { nearestOnTriangle } from './seam';
 import { triangleArea } from './topology';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
@@ -21,8 +20,8 @@ export interface OverSizes {
   stepMm: number;
   /** Pieces of skin smaller than this share of a side go with what is round them. */
   crumbShare: number;
-  /** Skin of the part this near to its bend, under what stands before it, is where the line goes on, mm. */
-  reachMm: number;
+  /** Skin of the part this near to its bend, as a share of the stretch, is told apart by the bend: the folds of a skirt lie deep. */
+  reachShare: number;
 }
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], long = (a: Vec3): number => Math.hypot(...a);
 
@@ -46,6 +45,8 @@ export interface Over {
   shown: Vec3[];
   /** The same on the outside of the model, over what stands before it. */
   skin: Vec3[];
+  /** The way out at each point. */
+  out: Vec3[];
   /** The first and the last point that is covered. */
   from: number; to: number;
   /** The covered points that surely lie on what stands before it, the one that stands out most first. */
@@ -60,7 +61,7 @@ const INSIDE_MM = 1;
  * over the skin: that goes round the end of a short arm, over the elbow of another, or not at all.
  */
 export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3, { riseMm, riseShare, stepShare, stepMm }: OverSizes): Over | null {
-  const l = long(sub(b, a)), count = Math.max(5, Math.ceil(l / stepMm) + 1), bend = bendAcross(a, b, from, to, count), high: number[] = [], hit: number[] = [], skin: Vec3[] = [];
+  const l = long(sub(b, a)), count = Math.max(5, Math.ceil(l / stepMm) + 1), bend = bendAcross(a, b, from, to, count), high: number[] = [], hit: number[] = [], skin: Vec3[] = [], out: Vec3[] = [];
   bend.forEach((q, i) => {
     const t = i / (count - 1), n = from.map((v, k) => (1 - t) * (v / (long(from) || 1)) + t * (to[k]! / (long(to) || 1))) as Vec3, m = long(n);
     let far = Infinity, at = -1;
@@ -68,6 +69,7 @@ export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3
     const h = at < 0 ? 0 : far - INSIDE_MM;
     high.push(h);
     hit.push(at);
+    out.push(n);
     skin.push(q.map((v, k) => v + (h * n[k]!) / (m || 1)) as Vec3);
   });
   const top = high.reduce((x, h, i) => (h > high[x]! ? i : x), 0), rise = high[top]!;
@@ -87,7 +89,7 @@ export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3
   if (Math.max(up, down) < stepShare.one * rise && Math.min(up, down) < stepShare.both * rise) return null;
   skin[0] = a;
   skin[count - 1] = b;
-  return { shown: bend.map((q, i) => (i >= first && i <= last ? q : skin[i]!)), skin, from: first, to: last, top, riseMm: rise, triangle: hit[top]!, on: high.flatMap((h, i) => (i >= first && i <= last && h > Math.max(riseMm, rise / 4) ? [i] : [])).sort((i, j) => high[j]! - high[i]!) };
+  return { shown: bend.map((q, i) => (i >= first && i <= last ? q : skin[i]!)), skin, out, from: first, to: last, top, riseMm: rise, triangle: hit[top]!, on: high.flatMap((h, i) => (i >= first && i <= last && h > Math.max(riseMm, rise / 4) ? [i] : [])).sort((i, j) => high[j]! - high[i]!) };
 }
 
 /** The pieces of skin with a 1 (or 0) in `on`: which each triangle belongs to, and how large each is. */
@@ -107,21 +109,18 @@ function patches(near: Int32Array, on: Uint8Array, v: number, areas: Float64Arra
 }
 /**
  * The skin that comes off along a closed line that goes behind `front`: all of the front thing goes with the side it is joined to by the longer
- * edge. `line`: on the skin of the part, and in its bend where it is covered. The skin is parted without the front thing: a line over that would
- * jump through the air, and there is none under it. Null where the line does not part the skin, or a side then falls into pieces.
+ * edge. `line`: on the skin of the part, and `by` it in its bend where it is covered. The skin is parted without the front thing: a line over that would
+ * jump through the air, and there may be none under it. Null where the line does not part the skin, or a side then falls into pieces.
  */
-export function sideBehind({ positions: p, indices: x }: Pick<TriMesh, 'positions' | 'indices'>, near: Int32Array, line: readonly Vec3[], front: Uint8Array, { crumbShare, reachMm }: OverSizes, bands: readonly LineSizes[]): { on: Uint8Array; frontIn: boolean } | null {
+export function sideBehind({ positions: p, indices: x }: Pick<TriMesh, 'positions' | 'indices'>, near: Int32Array, line: readonly Vec3[], by: readonly (LineBy | null)[], front: Uint8Array, { crumbShare }: OverSizes, bands: readonly LineSizes[]): { on: Uint8Array; frontIn: boolean } | null {
   const n = front.length, bare = Array.from({ length: n }, (_, t) => t).filter((t) => !front[t]);
   if (!bare.length || bare.length === n) return null;
   const skin = { positions: p, indices: Uint32Array.from(bare.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!])) }, beside = neighboursOf(skin.indices, p.length / 3), tree = new TriTree(p, skin.indices);
-  // On that skin where it goes on under the front thing, and straight on over the hole where the two are joined.
-  const on3 = line.flatMap((q): Vec3[] => { const t = tree.nearestTriangle(...q, reachMm); return t < 0 ? [] : [nearestOnTriangle(p, 3 * skin.indices[3 * t]!, 3 * skin.indices[3 * t + 1]!, 3 * skin.indices[3 * t + 2]!, q)]; });
-  if (on3.length < 3) return null;
   let sides: Uint8Array | null = null;
-  for (const band of bands) if ((sides = insideLine(skin, beside, tree, on3, null, { ...band, seedMm: band.bandMm }))) break;
+  for (const band of bands) if ((sides = insideLine(skin, beside, tree, line, null, band, by))) break;
   if (!sides) return null;
   // What hangs together with the line only through the front thing goes with that.
-  const { of: bit } = patches(beside, new Uint8Array(bare.length), 0, new Float64Array(bare.length)), its = new Set(on3.map((q) => bit[tree.nearestTriangle(...q)]!)), on = new Uint8Array(n), known = new Uint8Array(n);
+  const { of: bit } = patches(beside, new Uint8Array(bare.length), 0, new Float64Array(bare.length)), its = new Set(line.filter((_, i) => !by[i]).map((q) => bit[tree.nearestTriangle(...q)]!)), on = new Uint8Array(n), known = new Uint8Array(n);
   bare.forEach((t, i) => { if (its.has(bit[i]!)) { known[t] = 1; on[t] = sides[i]!; } });
   let within = 0, without = 0;
   for (let t = 0; t < n; t++) if (front[t]) for (let k = 0; k < 3; k++) {

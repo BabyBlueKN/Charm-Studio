@@ -403,7 +403,7 @@ export const splitterDefaults = {
    * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
    * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
    */
-  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepShare: { one: 0.5, both: 0.3 }, stepMm: 0.4, crumbShare: 0.02, reachMm: 3 },
+  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepShare: { one: 0.5, both: 0.3 }, stepMm: 0.4, crumbShare: 0.02, reachShare: 0.4 },
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).

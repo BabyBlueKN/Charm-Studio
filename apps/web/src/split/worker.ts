@@ -28,7 +28,7 @@ import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } 
 import { piecesOf } from './pieces';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
-import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
+import { evenOut, type EvenLimit, furthestMoved, type LineBy, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
 import { climbsOver, edgeLeg, edgeMarks, facing, hitOn, raggedOf, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
@@ -345,8 +345,8 @@ async function paintOn(mesh: Mesh): Promise<Uint8Array | null> {
  * The legs of a line, from dot to dot, that something stands in the way of; those in `behind` go behind it: then the line is given in the bend
  * of the skin there. `at`: which point of the line each dot is.
  */
-function pastFront(skin: SeamSkin, line: readonly Vec3[], at: readonly number[], closed: boolean, behind: readonly number[]): { line: Vec3[]; over: NonNullable<SeamData['over']>; tops: Vec3[]; covered: Vec3[]; /** Where a point of the line as it was is now. */ now: (i: number) => number } {
-  const face = facing(skin), out: Vec3[] = line.slice(0, at[0] ?? 0), over: NonNullable<SeamData['over']> = [], tops: Vec3[] = [], covered: Vec3[] = [], moved: { from: number; to: number; at: number; count: number }[] = [];
+function pastFront(skin: SeamSkin, line: readonly Vec3[], at: readonly number[], closed: boolean, behind: readonly number[]): { line: Vec3[]; over: NonNullable<SeamData['over']>; tops: Vec3[]; covered: Vec3[]; /** For each point of the line, whether it goes by the skin from there. */ by: (LineBy | null)[]; /** Where a point of the line as it was is now. */ now: (i: number) => number } {
+  const face = facing(skin), out: Vec3[] = line.slice(0, at[0] ?? 0), over: NonNullable<SeamData['over']> = [], tops: Vec3[] = [], covered: Vec3[] = [], by: (LineBy | null)[] = out.map(() => null), moved: { from: number; to: number; at: number; count: number }[] = [];
   at.forEach((from, leg) => {
     const last = leg === at.length - 1, to = last ? (closed ? line.length : from) : at[leg + 1]!, a = line[from]!, b = last ? line[at[0]!]! : line[to]!, own = line.slice(from, to), on = behind.includes(leg);
     const o = !last || closed ? climbsOver(skin.tree, a, b, face(a), face(b), splitterDefaults.goesBehind) : null, put = o && on ? o.shown.slice(0, -1) : own;
@@ -354,9 +354,11 @@ function pastFront(skin: SeamSkin, line: readonly Vec3[], at: readonly number[],
     if (o && on) { tops.push(o.skin[o.top]!); covered.push(...o.on.map((i) => o.skin[i]!)); }
     moved.push({ from, to, at: out.length, count: put.length });
     out.push(...put);
+    const mm = splitterDefaults.goesBehind.reachShare * Math.hypot(...a.map((v, k) => v - b[k]!));
+    by.push(...put.map((_, i) => (o && on ? { mm, out: o.out[i]! } : null)));
   });
   if (!closed) out.push(...line.slice(at.at(-1) ?? 0));
-  return { line: out, over, tops, covered, now: (i) => { const m = moved.filter((q) => q.from <= i).at(-1); return m ? m.at + (m.count === m.to - m.from ? i - m.from : Math.min(m.count, Math.round(((i - m.from) * m.count) / Math.max(1, m.to - m.from)))) : i; } };
+  return { line: out, by, over, tops, covered, now: (i) => { const m = moved.filter((q) => q.from <= i).at(-1); return m ? m.at + (m.count === m.to - m.from ? i - m.from : Math.min(m.count, Math.round(((i - m.from) * m.count) / Math.max(1, m.to - m.from)))) : i; } };
 }
 /** Which point of a line through dots each of them is, one after the other. */
 function dotPlaces(line: readonly Vec3[], dots: readonly Vec3[]): number[] {
@@ -2013,8 +2015,8 @@ const api = {
   ...toolDesk({
     part, engine: ready, loopSizes,
     behindLine: (key, dots, legs) => {
-      const skin = seamSkinOf(key, false), seam = seamThrough(skin, dots, true, { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }), { line, tops, covered } = pastFront(skin, seam.points, dotPlaces(seam.points, dots), true, legs);
-      return { line, tops, covered, beside: legs.flatMap((i) => [dots[i]!, dots[(i + 1) % dots.length]!]) };
+      const skin = seamSkinOf(key, false), seam = seamThrough(skin, dots, true, { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }), { line, by, tops, covered } = pastFront(skin, seam.points, dotPlaces(seam.points, dots), true, legs);
+      return { line, by, tops, covered, beside: legs.flatMap((i) => [dots[i]!, dots[(i + 1) % dots.length]!]) };
     }, skin: (key) => { seamSkinOf(key, false); void edgesOf(key).catch(() => undefined); }, around: (key, plane) => lineOf(key, { plane }),
     colours: async (mesh) => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && localColours(mesh, rgb); },
     keep: async (key, list, fix, way) => {

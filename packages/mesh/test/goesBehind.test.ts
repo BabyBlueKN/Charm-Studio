@@ -47,7 +47,7 @@ describe('a line that goes behind something grown together with the part', () =>
   it('cuts the post behind the arm, and the arm stays whole on the side with more of it', () => {
     for (const z of [40, 75]) {
       const { mesh, front } = postWithArm(20), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), skin = seamSkin(mesh, SEAM_SIZES), points = dots(z), [a, b] = [points.at(-1)!, points[0]!];
-      const over = climbsOver(tree, a, b, out(a), out(b), S)!, line = [...seamThrough(skin, points, false, { ...SEAM_SIZES, groove: 0 }).points, ...over.shown.slice(1, -1)], side = sideBehind(mesh, near, line, front, S, LINES)!;
+      const over = climbsOver(tree, a, b, out(a), out(b), S)!, line = [...seamThrough(skin, points, false, { ...SEAM_SIZES, groove: 0 }).points, ...over.shown.slice(1, -1)], by = line.map((_, i) => (i < line.length - over.shown.length + 1 ? null : { mm: S.reachShare * 17, out: over.out[i - (line.length - over.shown.length + 1)]! })), side = sideBehind(mesh, near, line, by, front, S, LINES)!;
       const cut = cutObject(engine, mesh, side.on, undefined, null, true), high = (m: { positions: Float32Array }, k: number, s: 1 | -1): number => s * Math.max(...Array.from(m.positions).filter((_, i) => i % 3 === k).map((v) => s * v));
       expect(cut.parts).toHaveLength(2);
       const armed = cut.parts.find((p) => high(p.mesh, 1, -1) < -R - 5)!, bare = cut.parts.find((p) => p !== armed)!;
@@ -60,10 +60,24 @@ describe('a line that goes behind something grown together with the part', () =>
       expect(Math.abs(high(bare.mesh, 2, z === 40 ? 1 : -1) - z)).toBeLessThan(1.5);
     }
   }, 60_000);
+  it('goes behind an arm that lies on the folds of a skirt, and touches only the tops of them', () => {
+    const deep = (a: number): number => R - 1.5 * Math.cos(12 * a), M = engine.Manifold, ball = (z: number) => M.sphere(8, 48).translate([0, -R - 7.5, z]);
+    const skirt = M.extrude([Array.from({ length: 360 }, (_, i): [number, number] => { const a = ((i + 15) * Math.PI) / 180, r = deep(a); return [r * Math.cos(a), r * Math.sin(a)]; })], 100), g = M.union([skirt, M.hull([ball(20), ball(80)])]).refineToLength(1.5).getMesh();
+    const mesh = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }), { positions: p, indices: x } = mesh;
+    const front = Uint8Array.from({ length: x.length / 3 }, (_, t) => { const [u, v] = [0, 1].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as [number, number]; return Math.hypot(u, v) > deep(Math.atan2(v, u)) + 0.05 ? 1 : 0; });
+    const near = neighboursOf(x, p.length / 3), tree = new TriTree(p, x), at = (deg: number): Vec3 => { const a = ((deg - 90) * Math.PI) / 180, r = deep(a); return [r * Math.cos(a), r * Math.sin(a), 55]; }, [a, b] = [at(-45), at(45)];
+    const over = climbsOver(tree, a, b, out(a), out(b), S)!, own = Array.from({ length: 541 }, (_, i) => at(45 + i / 2)), line = [...own, ...over.shown.slice(1, -1)], long = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const side = sideBehind(mesh, near, line, line.map((_, i) => (i < 540 ? null : { mm: S.reachShare * long, out: over.out[i - 540]! })), front, S, LINES)!;
+    // All of the arm goes with the lower part, which it is joined to more; all else is parted at the line.
+    let wrong = 0;
+    for (let t = 0; t < front.length; t++) { const z = (p[3 * x[3 * t]! + 2]! + p[3 * x[3 * t + 1]! + 2]! + p[3 * x[3 * t + 2]! + 2]!) / 3, low = side.on[t] === side.on[front.indexOf(1)]; if (front[t] ? !low : Math.abs(z - 55) > 1.5 && low !== z < 55) wrong++; }
+    expect(wrong).toBe(0);
+    expect(side.on.reduce((n, v, t) => n + (front[t] ? v : 0), 0)).toBe(side.frontIn ? front.reduce((n, v) => n + v, 0) : 0);
+  });
   it('says so when the line does not go all the way round', () => {
     const { mesh, front } = postWithArm(20), near = neighboursOf(mesh.indices, mesh.positions.length / 3);
     const half = Array.from({ length: 41 }, (_, i) => on(25 + 3 * i, 50));
-    expect(sideBehind(mesh, near, half, front, S, LINES)).toBeNull();
-    expect(sideBehind(mesh, near, half, new Uint8Array(front.length), S, LINES)).toBeNull();
+    expect(sideBehind(mesh, near, half, [], front, S, LINES)).toBeNull();
+    expect(sideBehind(mesh, near, half, [], new Uint8Array(front.length), S, LINES)).toBeNull();
   });
 });

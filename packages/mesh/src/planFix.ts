@@ -225,15 +225,17 @@ export function patchAt(near: Int32Array, owner: Int32Array, paint: Uint8Array |
   return on;
 }
 
-/** `bandMm`: skin this near to a line is told apart by the side of the line it lies on; what lies further goes with it. `stepMm`: how close the line is looked at. `seedMm`: where the line lies further off the skin than this it says nothing (over a hole in it). */
-export interface LineSizes { bandMm: number; stepMm: number; seedMm?: number }
+/** `bandMm`: skin this near to a line is told apart by the side of the line it lies on; what lies further goes with it. `stepMm`: how close the line is looked at. */
+export interface LineSizes { bandMm: number; stepMm: number }
+/** A stretch of a line that does not lie on the skin, but goes by it: skin up to `mm` from it is told apart by its side, seen from where `out` points. */
+export interface LineBy { mm: number; out: Vec3 }
 /**
  * The area on one side of a closed line on the skin. With `was`, the area as it is now, the line is where a stretch of its edge goes to:
  * other edges of the area, a hole for an ear, stay as they are. Without it, the smaller of the two sides. Null where the line does not part the skin.
  */
-export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: readonly Vec3[], was: Uint8Array | null, { bandMm, stepMm, seedMm = Infinity }: LineSizes): Uint8Array | null {
-  const n = mesh.indices.length / 3, side = new Int8Array(n), best = new Float32Array(n).fill(Infinity), its = new Int32Array(n).fill(-1), points: Vec3[] = [];
-  line.forEach((a, i) => { const b = line[(i + 1) % line.length]!, k = Math.max(1, Math.ceil(far(a, b) / stepMm)); for (let j = 0; j < k; j++) points.push([0, 1, 2].map((c) => a[c]! + (j / k) * (b[c]! - a[c]!)) as Vec3); });
+export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: readonly Vec3[], was: Uint8Array | null, { bandMm, stepMm }: LineSizes, /** For each point of the line: whether the stretch from there goes by the skin. */ by?: readonly (LineBy | null)[]): Uint8Array | null {
+  const n = mesh.indices.length / 3, side = new Int8Array(n), best = new Float32Array(n).fill(Infinity), its = new Int32Array(n).fill(-1), points: Vec3[] = [], goes: (LineBy | null)[] = [];
+  line.forEach((a, i) => { const b = line[(i + 1) % line.length]!, k = Math.max(1, Math.ceil(far(a, b) / stepMm)); for (let j = 0; j < k; j++) { points.push([0, 1, 2].map((c) => a[c]! + (j / k) * (b[c]! - a[c]!)) as Vec3); goes.push(by?.[i] ?? null); } });
   if (points.length < 3) return null;
   const todo: number[] = [];
   const put = (t: number, i: number): void => {
@@ -247,17 +249,17 @@ export function insideLine(mesh: Skin, near: Int32Array, tree: TriTree, line: re
     todo.push(t);
   };
   const crossed = new Uint8Array(n);
-  points.forEach((q, i) => { const t = tree.nearestTriangle(q[0], q[1], q[2], seedMm); if (t >= 0) { crossed[t] = 1; put(t, i); } });
+  points.forEach((q, i) => { const t = tree.nearestTriangle(q[0], q[1], q[2], goes[i]?.mm); if (t >= 0) { crossed[t] = 1; put(t, i); } });
   for (let i = 0; i < todo.length; i++) for (let k = 0; k < 3; k++) {
     const o = near[3 * todo[i]! + k]!;
     if (o < 0) continue;
     const near3 = Math.min(...[0, 1, 2].map((c) => { const j = its[todo[i]!]!; return far(corner(mesh, o, c), onStretch(corner(mesh, o, c), points[j]!, points[(j + 1) % points.length]!)); }));
-    if (near3 <= bandMm) put(o, its[todo[i]!]!);
+    if (near3 <= (goes[its[todo[i]!]!]?.mm ?? bandMm)) put(o, its[todo[i]!]!);
   }
   for (let t = 0; t < n; t++) if (its[t]! >= 0) {
     // A little before and after the nearest place, so that a small bend in the line does not turn the side round.
     const j = its[t]!, a = points[(j - 1 + points.length) % points.length]!, b = points[(j + 2) % points.length]!, m = middle(mesh, t), q = onStretch(m, points[j]!, points[(j + 1) % points.length]!);
-    side[t] = dot(cross(sub(b, a), sub(m, q)), facing(mesh, t)) >= 0 ? 1 : -1;
+    side[t] = dot(cross(sub(b, a), sub(m, q)), goes[j]?.out ?? facing(mesh, t)) >= 0 ? 1 : -1;
   }
   // The rest: what hangs together, also not over the edge as it is now, goes with the side it lies against.
   const rest = Uint8Array.from(side, (v) => (v ? 0 : 1)), out = was ? was.slice() : new Uint8Array(n), bits = bitsOf(near, rest, was ? (a, b) => was[a] === was[b] : undefined);

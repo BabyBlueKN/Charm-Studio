@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, sideBehind, taperFace, TriTree, unpackChoice, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, type LineBy, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, sideBehind, taperFace, TriTree, unpackChoice, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
@@ -125,10 +125,10 @@ interface Given {
   /** Builds what dots on a part need; it is kept with the part. */
   skin(key: string): void;
   /**
-   * The closed line through dots, behind what stands in the way of these of its legs: `tops`: where that stands out most, `covered`: places on
+   * The closed line through dots, behind what stands in the way of these of its legs: `by`: where it goes by the skin, `tops`: where that stands out most, `covered`: places on
    * it, `beside`: the dots at both sides of it.
    */
-  behindLine(key: string, dots: Vec3[], legs: number[]): { line: Vec3[]; tops: Vec3[]; covered: Vec3[]; beside: Vec3[] };
+  behindLine(key: string, dots: Vec3[], legs: number[]): { line: Vec3[]; by: (LineBy | null)[]; tops: Vec3[]; covered: Vec3[]; beside: Vec3[] };
   /** The line round the place a plane goes through a part. */
   around(key: string, plane: Plane): Vec3[] | undefined;
 }
@@ -209,7 +209,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
      * all of that stays whole. `front`: what stands in the way, where it was found, to take it off first.
      */
     async areaBehind(key: string, dots: Vec3[], legs: number[]): Promise<AreaBehind> {
-      const mesh = part(key), { line, tops, covered, beside } = behindLine(key, dots, legs), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), at = (q: Vec3): number => tree.nearestTriangle(...q);
+      const mesh = part(key), { line, by, tops, covered, beside } = behindLine(key, dots, legs), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), at = (q: Vec3): number => tree.nearestTriangle(...q);
       if (!tops.length) return { ok: false, why: 'nothing', front: null };
       const add = tops.map(at), sides = beside.map(at), out = sides.map((triangle) => ({ triangle, out: true }));
       let front: Uint8Array | null = null, shown: PickShown | null = null;
@@ -226,7 +226,7 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes,
       }
       if (!front || !shown?.shape) return { ok: false, why: 'front', front: null };
       const own = { text: shown.text!, shape: shown.shape }, buffers = (s: PickShape): ArrayBuffer[] => [s.positions, s.indices, s.edge].map((a) => a.buffer as ArrayBuffer);
-      const side = sideBehind(mesh, near, line, front, splitterDefaults.goesBehind, splitterDefaults.cutTools.besideLineMm.map((bandMm) => ({ ...splitterDefaults.planFix.line, bandMm })));
+      const side = sideBehind(mesh, near, line, by, front, splitterDefaults.goesBehind, splitterDefaults.cutTools.besideLineMm.map((bandMm) => ({ ...splitterDefaults.planFix.line, bandMm })));
       if (!side) return Comlink.transfer({ ok: false, why: 'pieces', front: own }, buffers(own.shape));
       const shape = choiceShape(mesh, near, side.on);
       return Comlink.transfer({ ok: true, text: packChoice(mesh, side.on), shape, front: own }, [...buffers(shape), ...buffers(own.shape)]);
