@@ -355,21 +355,47 @@ function followed(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], a: nu
 /** Between two dots the way along an edge is looked for as far beside the straight way as this share of it, and at least so far, mm; a mm along an edge costs this there. */
 const LEG_SHARE = 0.4, LEG_MM = 3, LEG_COST = 0.2, LEG_ASIDE = 0.3;
 /**
+ * A border that runs through the middle of triangles goes to and fro like a saw, and is far longer than it looks: along the smooth other side of a narrow
+ * strip and over to this one may seem shorter. Where the way leaves the edge for so long, mm, it is looked for once more with the edge at this cost;
+ * that one is taken when it is no longer as seen in steps of so many mm, over the teeth.
+ */
+const BARE_MM = 0.8, SAW_COST = 0.05, TEETH_MM = 1;
+/**
  * The way from one dot to the next where an edge leads from the one to the other, as round the bend of a small shape the straight way would cut
  * across; else the `straight` way as it is. It begins and ends on the edge beside the dots.
  */
 export function edgeLeg(skin: SeamSkin, marks: EdgeMarks, straight: readonly Vec3[], sizes: SnapSizes): readonly Vec3[] {
   const p = skin.positions, a = straight[0]!, b = straight[straight.length - 1]!, long = straight.reduce((s, q, i) => (i ? s + apart(q, straight[i - 1]!) : 0), 0);
   if (long < 2 * sizes.nearMm) return straight;
-  const way = followed(skin, marks, straight, onSkin(skin, a).corner, onSkin(skin, b).corner, sizes, Math.max(LEG_MM, LEG_SHARE * long), LEG_COST, LEG_ASIDE);
-  if (!way || way.length < 3) return straight;
+  const find = (cost: number): { points: Vec3[]; edge: boolean[] } | null => {
+    const way = followed(skin, marks, straight, onSkin(skin, a).corner, onSkin(skin, b).corner, sizes, Math.max(LEG_MM, LEG_SHARE * long), cost, LEG_ASIDE);
+    return way && way.length > 2 ? { points: way.map((v): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]), edge: way.map((v) => edgeAt(skin, marks, v, sizes) > 0) } : null;
+  };
+  let found = find(LEG_COST);
+  if (found && bareOf(found) > BARE_MM) {
+    const own = find(SAW_COST);
+    if (own && bareOf(own) < bareOf(found) && overTeeth(own.points) <= overTeeth(found.points)) found = own;
+  }
+  if (!found) return straight;
   let on = 0, all = 0;
-  const points = way.map((v): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!]), edge = way.map((v) => edgeAt(skin, marks, v, sizes) > 0);
-  for (let i = 1; i < way.length; i++) { const l = apart(points[i]!, points[i - 1]!); all += l; if (edge[i] && edge[i - 1]) on += l; }
+  const { points, edge } = found;
+  for (let i = 1; i < points.length; i++) { const l = apart(points[i]!, points[i - 1]!); all += l; if (edge[i] && edge[i - 1]) on += l; }
   // The dots lie beside the edge, and the way there and back is on none: it begins and ends where it comes to the edge.
   if (on < FOLLOW_SHARE * Math.max(0, all - 2 * sizes.nearMm) || on <= 0.5 * all) return straight;
   const first = edge.indexOf(true), last = edge.lastIndexOf(true);
   return [...(apart(points[first]!, a) > sizes.nearMm ? [a] : []), ...points.slice(first, last + 1), ...(apart(points[last]!, b) > sizes.nearMm ? [b] : [])];
+}
+/** The longest stretch of a way between two places on an edge that lies on none, mm. */
+function bareOf({ points, edge }: { points: readonly Vec3[]; edge: readonly boolean[] }): number {
+  let most = 0, now = 0;
+  for (let i = edge.indexOf(true) + 1; i > 0 && i <= edge.lastIndexOf(true); i++) { now = edge[i] && edge[i - 1] ? 0 : now + apart(points[i]!, points[i - 1]!); most = Math.max(most, now); }
+  return most;
+}
+/** How long a way is in steps of `TEETH_MM`. */
+function overTeeth(points: readonly Vec3[]): number {
+  let at = points[0]!, long = 0;
+  points.forEach((q, i) => { const d = apart(q, at); if (d >= TEETH_MM || i === points.length - 1) { long += d; at = q; } });
+  return long;
 }
 /** Numbers handed out by what they cost, the least first. */
 class Nearest {

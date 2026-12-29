@@ -179,6 +179,19 @@ describe('Where the line is not sure', () => {
     }
     expect(some).toBeGreaterThan(0);
   });
+  it('goes round the end of a narrow strip also where one of its borders runs through the middle of the triangles', () => {
+    // 1.5 mm in squares of 0.2 mm: the upper border is a saw, and so longer than the way back along the lower one and across.
+    for (const wide of [1.48, 1.5, 1.52]) {
+      const on = sheet(flat, (x, y) => (x < 45 && y > 20 && y < 20 + wide ? 1 : 0), undefined, 0.2), xs = [10, 17, 24, 31, 38];
+      const dots: Vec3[] = [...xs.map((x): Vec3 => [x, 19.9, 0]), [45.3, 20 + wide / 2, 0], ...xs.map((x): Vec3 => [x, 20.1 + wide, 0]).reverse()];
+      const leg = (i: number): readonly Vec3[] => edgeLeg(on.skin, on.marks, seamThrough(on.skin, [dots[i]!, dots[(i + 1) % dots.length]!], false, SEAM).points, S);
+      for (const closed of [false, true]) {
+        const { points } = snapLine(on.skin, on.marks, dots, closed, S, leg);
+        expect(Math.max(...points.map(([x]) => x)), `${wide} mm`).toBeGreaterThan(44.5);
+        for (const [x, y] of points) if (x > 12 && x < 44) expect(Math.min(Math.abs(y - 20), Math.abs(y - 20 - wide)), `${wide} mm`).toBeLessThan(0.3);
+      }
+    }
+  });
   it('shows it also where the two lie as far apart as a dot may lie from an edge', () => {
     const { others } = asked(sheet(flat, (_, y) => (y < 18.5 || y > 21.5 ? 0 : 1)), [[8, 20, 0], [30, 20.1, 0], [52, 19.9, 0]]);
     expect(others).toHaveLength(1);
