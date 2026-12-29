@@ -2,6 +2,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -22,7 +23,7 @@ const shown = (page: Page) => page.evaluate(() => (window as unknown as { __char
 async function two(page: Page, theme: 'light' | 'dark') {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'Block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(BLOCK) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();

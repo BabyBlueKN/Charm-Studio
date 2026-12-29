@@ -42,7 +42,8 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
 import { keepLeftovers, newest, type Opened } from './newest';
-import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, goToPlace, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
+import { useUiMode } from './uiMode';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import type { WayGoal } from '@charm-studio/mesh';
@@ -633,10 +634,14 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
   }
 }
 
+/** What is new or comes from a file as shapes is in the tile Edit of the 3D Editor. */
+const toEdit = (): void => { if (useUiMode.getState().tab === 'splitter') goToPlace('editor'); };
+
 /** A new design in a tab of its own; an empty tab is used again. */
 export function newProject(): void {
   closePages();
   leaveModel();
+  toEdit();
   roomForDesign();
   loadEmpty();
 }
@@ -710,6 +715,7 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
 export function openShapes(p: Project): void {
   closePages();
   leaveModel();
+  toEdit();
   roomForDesign();
   docStore.load(p);
   openedDesign(null, false);
@@ -722,6 +728,7 @@ export function openShapes(p: Project): void {
 export function openExactShapes(fileName: string, parts: readonly ImportedPart[]): void {
   closePages();
   leaveModel();
+  toEdit();
   roomForDesign();
   docStore.load(createProject(fileName.replace(/\.[^.]*$/, '').trim().slice(0, 200) || undefined));
   openedDesign(null, false);

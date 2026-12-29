@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { boundaryGrid, cookieShape, defaultContourOptions, difference, draftProfile, draftRegion, importSvgArtwork, intersection, offset, strokePolylines, thicken, totalArea, traceRaster, union, validateRegions, type Region, type Ring, type Vec2 } from '../src/index';
+import { strip } from '../src/evenFoot';
+import type { P3 } from '../src/stamp';
 import { decodePng } from './png';
 
 const levels = draftProfile(6, 3, 0.6, 0.008);
@@ -178,4 +180,12 @@ describe('even foot', () => {
       expect(close).toEqual([]);
     });
   });
+});
+
+it('a triangle folded back by a hair goes with the ones beside it', () => {
+  // Cut out of a made-up drawing: the last two points of the outline lie 0.0016 mm apart, the second one a little back.
+  const outer: P3[] = [[-33.8635, -14.2145, 0.02263610526978303], [-18.62862250838098, 31.007331325014075, 0.10257745646697514], [-3.6045744813791196, -21.95911840683939, 0.10257745646697514], [-3.603665789184657, -21.957858626650257, 0.10257745646697514]];
+  const inner: P3[] = [[-27.328, 0.1912, 0.02621714642217876], [-27.7618, 1.4097, 0.02621714642217876], [-28.1448, 2.6658, 0.02621714642217876]];
+  const sides = strip(outer, [inner], true, -Infinity)!.flatMap((f) => f.map((p, i) => [p, f[(i + 1) % f.length]!].join(' to ')));
+  expect(new Set(sides).size).toBe(sides.length);
 });

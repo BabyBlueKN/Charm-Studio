@@ -7,6 +7,7 @@ export { fairPolygon, fairRing, fairRings, realCorners, type FairOptions } from 
 export { settleOutline, trimFringe } from './settle';
 export { importSvg, SvgError, type SvgOptions, type SvgResult } from './svg';
 export { analyzeWidths, cornerTips, crowdedGaps, thinLines, thinParts, removeThinParts, narrowGaps, typicalWidth, type WidthAnalysis, type WidthAnalysisOptions } from './analysis';
+export { inkAtLeast } from './pen';
 export { thicken, widen, checkWidened, type ThickenOptions, type ThickenResult, type Alternative, type WidenStep } from './thicken';
 export { thinDough, thinDoughWidth, widenDough } from './dough';
 export { nestedHoles, simpleStroke, validateRegions, type ValidationReport } from './validate';
@@ -15,7 +16,7 @@ export { traceRaster, fairOptions, settleFootprint, usualFair, tracePixels, size
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
 export { backingInputs, backingMarginMm, debossStamp, mergeOverlaps, stampBacking, stampBackingFit, type StampBackingResult, recessFits, placeRecess, balancePoint, recessRing, recessInset, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
 export { placeLocks, lockFits, lockEar, lockFootprint, lockPoint, duoLockSpec, type LockSite, type LockOptions, type LockPlacement, type LockFailure } from './locks';
-export { silhouetteCutter, cutterProfile, cutterValidate, type CutterParams, type CutterResult } from './cutter';
+export { cutterBore, cutterContours, silhouetteCutter, cutterProfile, cutterValidate, type CutterParams, type CutterResult } from './cutter';
 export { fitBacking, shapeOutline, connectBacking, BACKING_SHAPES, type BackingShape, type BackingSpec, type BackingFit } from './backing';
 export { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CookieShapeInfo } from './shapes';
 export { pathLength, pointAt, arcLengthAt, posAtLength, nearestOnPath, segmentCount, splitAt, spanBetween, removeSpan, joinPaths, closePath, PATH_EPS, type Path, type PathPos, type ClosedSide } from './paths';
@@ -28,3 +29,4 @@ export { fillSlots, linePlan, linesAt, MOST_GROWTH_MM, outerRing, PLAN_STEP_MM, 
 export { joinTouching } from './seams';
 export { breakLines } from './breakLines';
 export { pushPath, pushPoint, pushReaches, shareContacts, type Push } from './push';
+export { cookieShapes, nearestCookie } from './separate';

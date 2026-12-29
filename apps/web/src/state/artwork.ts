@@ -54,7 +54,7 @@ export async function widenCookie(stampId: NodeId): Promise<void> {
   const { project } = docStore;
   const cutter = setPartsOf(project, stampId).cutterIds.map((id) => project.nodes[id]).find((c) => c?.kind === 'cutter');
   try {
-    const shape = await kernel.widenCookie(n, (cutter?.kind === 'cutter' ? cutter.settings : defaultCutterSettings()).clearanceMm);
+    const shape = await kernel.widenCookie(n, cutter?.kind === 'cutter' ? cutter.settings : defaultCutterSettings());
     if (stampNode(stampId) !== n) throw new Error('The cookie changed while this ran. Try again.');
     const design = designOf(n);
     design.outline = designFromOutlines([], { heightMm: 1, draftDeg: 0, crownMm: 0, silhouette: shape }).outline!;

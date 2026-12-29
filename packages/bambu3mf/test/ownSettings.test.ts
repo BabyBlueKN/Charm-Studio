@@ -86,7 +86,7 @@ describe('settings changed on the Print page', () => {
     }
   });
   it('gives one part its own walls, filling and brim, and room for the brim', () => {
-    const own: OwnValues = { wall_loops: '6', top_shell_layers: '7', bottom_shell_layers: '4', sparse_infill_density: '40%', sparse_infill_pattern: 'cubic', brim_type: 'outer_only', brim_width: '8' };
+    const own: OwnValues = { wall_loops: '6', top_shell_layers: '7', bottom_shell_layers: '4', sparse_infill_density: '40%', sparse_infill_pattern: 'cubic', brim_type: 'outer_only', brim_width: '8', ironing_type: 'top' };
     // Even gloss writes under another name, see below; a post and a joined foot are volumes (post.test.ts, figure.test.ts).
     expect([...Object.keys(own), 'even_gloss', 'thin_post', 'joined_foot', 'own_cradle'].sort()).toEqual([...PART_KEYS].sort());
     const { config, objects } = made({ own: { wall_loops: '3' } }, [block('Body', 30), block('Arm', 20, { own })]);
