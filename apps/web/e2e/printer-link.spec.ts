@@ -79,8 +79,9 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await expect(rows.locator('th').first()).toHaveText('Slot 1');
   await expect(id(page, 'goes-put').first()).toHaveText('Put it in');
   const first = await rows.first().evaluate((r) => { const [, a, b, c] = /(\d+), (\d+), (\d+)/.exec(getComputedStyle(r.querySelector('i')!).backgroundColor)!; return `#${[a, b, c].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`; });
+  const line = (await rows.first().locator('.goes-name > span').innerText()).split(', ')[0]!;
   // The first filament hangs in slot 4, and in the others are rolls that this plate does not need.
-  h.list = [{ ...A1, rolls: [roll(1, '#123456', 'PLA Silk'), { ...roll(2, null), filled: true }, roll(3, null), roll(4, first)] }];
+  h.list = [{ ...A1, rolls: [roll(1, '#123456', 'PLA Silk'), { ...roll(2, null), filled: true }, roll(3, null), roll(4, first, line)] }];
   await expect(rows.first().locator('th')).toHaveText('Slot 4');
   await expect(rows.first()).toContainText('In the printer');
   await expect(rows.nth(1).locator('th')).toHaveText('Slot 3');
