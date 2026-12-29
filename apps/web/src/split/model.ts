@@ -94,7 +94,7 @@ export interface Joined {
   roomsMm3: Record<string, number | null>;
 }
 /** How the parts in view would stand on the plate. */
-export interface Ways { now: Shown; joined: Joined | null; parts: Record<string, PartWay>; /** Parts that are each other's mirror image, such as two eyes. */ twins: [string, string][] }
+export interface Ways { now: Shown; joined: Joined | null; /** Laid on a flat side first (`LayChoice.flat`). */ flat: boolean; parts: Record<string, PartWay>; /** Parts that are each other's mirror image, such as two eyes. */ twins: [string, string][] }
 /** What was worked out to hold a part while it prints, for the ways in view. `problem`: it could not be worked out. */
 export interface PartHolds { tilt?: Tilted & { problem?: string }; /** A dome on its edge with a brace. */ brace?: Tilted & { problem?: string }; /** Whether it stands as it is turned, and as it stands when it is left so. */ turned?: Steady & { problem?: string }; stays?: Steady & { problem?: string }; /** How it lies to look best, to be simple and to be strong. `null`: that could not be worked out, `goalProblem` says why. */ goals?: Goals | null; goalProblem?: string }
 /** `with`: its mirror image, laid with it. 'lean': the support of a part that leans for a purpose. */
@@ -2685,13 +2685,13 @@ const withoutAuto = ({ auto: _, ...lay }: LayChoice): LayChoice => lay;
 /** On the Print page the parts lie the best way up unless someone chose otherwise. The saved split stays as it is. */
 export function layForPrint(): void {
   const { lay, now } = get();
-  if (!lay.on && lay.auto === undefined && layOpen(lay) && now.cuts.length) set({ lay: { ...lay, on: true, auto: true } });
+  if (!lay.on && lay.auto === undefined && layOpen(lay) && now.cuts.length) set({ lay: { ...lay, on: true, flat: true, auto: true } });
 }
 /** Back to how the parts stand in the model, or the best way up again. */
 export function layFlat(on: boolean): void {
   const { lay } = get();
   if (lay.auto === undefined && lay.on) return void setLay(on);
-  set({ lay: { ...lay, on, auto: on }, ...(!on && { onPlate: false }) });
+  set({ lay: { ...lay, on, ...(on && { flat: true as const }), auto: on }, ...(!on && { onPlate: false }) });
 }
 /** Turns the parts for printing, or leaves them. */
 export function setLay(on: boolean): void {
@@ -2714,7 +2714,7 @@ export function showOnPlate(on: boolean): void {
   set({ ...IDLE, onPlate: on });
 }
 /** They belong to the shapes in view, with their holes and rooms. */
-export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined ? s.ways : null);
+export const waysNow = (s: ModelState): Ways | null => (s.ways?.now === s.now && s.ways.joined === s.joined && s.ways.flat === !!s.lay.flat ? s.ways : null);
 /** Also when the parts are not turned, as long as the Print page asks what turning them would cost. */
 const mayLay = (s: ModelState): boolean => (s.lay.on || s.comparing) && !s.splitting && s.phase === 'open' && !!s.health?.ready && remaking !== session && (!asks(s) || !!s.joined || !!s.pegProblem);
 /** Waits until nothing is being worked out any more. */
@@ -2732,7 +2732,7 @@ export async function quiet(): Promise<void> {
 }
 let laying: Promise<void> = Promise.resolve(), laySoon = 0;
 useModel.subscribe((s, was) => {
-  if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.comparing === was.comparing && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;
+  if (s.now === was.now && s.joined === was.joined && s.lay.on === was.lay.on && s.lay.flat === was.lay.flat && s.comparing === was.comparing && s.health === was.health && s.pegProblem === was.pegProblem && s.phase === was.phase) return;
   if (s.wayProblem) return set({ wayProblem: null });
   layLater();
 });
@@ -2742,12 +2742,12 @@ function layLater(): void {
 }
 function findWays(): Promise<void> {
   clearTimeout(laySoon);
-  const { now, joined } = get(), me = session, still = (): boolean => me === session && get().now === now && get().joined === joined;
+  const { now, joined } = get(), flat = !!get().lay.flat, me = session, still = (): boolean => me === session && get().now === now && get().joined === joined && !!get().lay.flat === flat;
   return (laying = laying.then(async () => {
     if (!still() || !mayLay(get()) || waysNow(get())) return;
     try {
-      const keys = now.parts.map((p) => p.key), [list, twins] = await ask((a) => Promise.all([a.ways(keys, !!joined), a.twins(keys, !!joined)]));
-      if (still()) set({ wayProblem: null, ways: { now, joined, twins, parts: Object.fromEntries(keys.map((k, i) => [k, list[i]!])) } });
+      const keys = now.parts.map((p) => p.key), [list, twins] = await ask((a) => Promise.all([a.ways(keys, !!joined, flat), a.twins(keys, !!joined)]));
+      if (still()) set({ wayProblem: null, ways: { now, joined, flat, twins, parts: Object.fromEntries(keys.map((k, i) => [k, list[i]!])) } });
     } catch (e) {
       if (still()) set({ wayProblem: words(e) });
     }
