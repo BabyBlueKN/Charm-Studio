@@ -98,6 +98,14 @@ describe('unfinished drawings', () => {
     kept.set('charm-studio:drawing:odd', JSON.stringify({ ...all, pictures: { [trace.pic]: 'https://elsewhere/x.png' } }));
     D.readDrawings(3, 'odd', false);
     expect([now(3, 'cookie'), at(3)]).toEqual([box, undefined]);
+    // No room for the picture: the lines are kept, and the page can say so.
+    expect(D.useDrawings.getState().noRoom[1]).toBeFalsy();
+    const set = kept.set.bind(kept), full = vi.spyOn(kept, 'set').mockImplementation((k, v) => { if (v.includes(src)) throw new Error('full'); return set(k, v); });
+    D.changeDrawing('cookie', (h) => record(h, { ...h.now.data, trace: { ...trace, x: 3 } }, NOTHING_PENDING));
+    expect([D.useDrawings.getState().noRoom[1], kept.get(`charm-studio:drawing:${name}`)!.includes('"entities":[{')]).toEqual([true, true]);
+    full.mockRestore();
+    D.undoDrawing();
+    expect(D.useDrawings.getState().noRoom[1]).toBe(false);
     D.useDrawings.setState((s) => ({ open: { ...s.open, 1: { slot: 'cookie', space: 'cookie' as never } } }));
     D.undoDrawing();
     D.undoDrawing();

@@ -134,6 +134,8 @@ test('a picture is laid under the drawing, moved, resized and drawn over', async
   await id(page, 'sk-trace-file').setInputFiles({ name: 'leaf.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><ellipse cx="100" cy="50" rx="90" ry="40" fill="none" stroke="#000" stroke-width="6"/></svg>') });
   await expect(image).toBeAttached();
   await expect(id(page, 'sk-trace')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'sk-trace-kept')).toHaveText('Kept only until you finish this drawing.');
+  await expect(id(page, 'sk-trace-no-room')).toHaveCount(0);
   expect([await side('width'), await side('height')]).toEqual([65, 32.5]);
   const mid = async (): Promise<P> => [await side('x') + await side('width') / 2, -(await side('y')) - await side('height') / 2];
   const pull = (a: P, b: P) => hand(page, [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], b]);

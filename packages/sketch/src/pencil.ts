@@ -35,6 +35,10 @@ const lengthOf = (p: readonly P[]) => p.reduce((n, q, i) => (i ? n + dist(p[i - 
 const SAME = 1e-9;
 /** A curve that bulges less than this is a straight line, mm. */
 const FLAT = 1e-4;
+/** So is one with a radius of more than this many times its own length (it bulges less than a 1600th of it), */
+const ROUND = 200;
+/** or with its middle further out than this, mm: well inside what a drawing may hold, as moving a corner later moves the middle too. */
+const OUT = SKETCH_LIMITS.coordinateMm / 4;
 /** Steps along the drawn line for each length that is smoothed. */
 const FINE = 4;
 /** The most steps a line is cut into. */
@@ -91,13 +95,13 @@ function cornersOf(p: readonly P[], way: number, deg: number, closed: boolean): 
 
 const unit = (a: P, b: P): P => { const d = dist(a, b) || 1; return [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; };
 
-/** One arc from `a`, leaving in the direction `t`, to `b`; a line when it hardly bends. */
-function arcFrom(a: P, t: P, b: P): Piece {
+/** One arc from `a`, leaving in the direction `t`, to `b`; a line when it hardly bends. Null when it would have to turn back on itself. */
+function arcFrom(a: P, t: P, b: P): Piece | null {
   const vx = b[0] - a[0], vy = b[1] - a[1], side = -t[1] * vx + t[0] * vy, long = vx * vx + vy * vy;
   // The bulge of a flat arc is about half of how far its end lies beside the direction it leaves in.
-  if (Math.abs(side) < FLAT && t[0] * vx + t[1] * vy > 0) return { kind: 'line', from: a, to: b };
-  const k = long / (2 * side);
-  return { kind: 'arc', from: a, to: b, centre: [a[0] - t[1] * k, a[1] + t[0] * k], ccw: k > 0 };
+  const k = long / (2 * side), centre: P = [a[0] - t[1] * k, a[1] + t[0] * k], far = Math.max(Math.abs(centre[0]), Math.abs(centre[1]));
+  if (Math.abs(side) < FLAT || Math.abs(k) > ROUND * Math.sqrt(long) || !(far < OUT)) return t[0] * vx + t[1] * vy > 0 ? { kind: 'line', from: a, to: b } : null;
+  return { kind: 'arc', from: a, to: b, centre, ccw: k > 0 };
 }
 
 /** Two arcs from `a` to `b` that leave and arrive in the given directions and meet without a kink. */
@@ -116,6 +120,7 @@ function biarc(a: P, ta: P, b: P, tb: P): Piece[] | null {
   const m: P = [(a[0] + b[0] + d * (ta[0] - tb[0])) / 2, (a[1] + b[1] + d * (ta[1] - tb[1])) / 2];
   if (dist(a, m) < 1e-6 || dist(m, b) < 1e-6) return null;
   const first = arcFrom(a, ta, m), back = arcFrom(b, [-tb[0], -tb[1]], m);
+  if (!first || !back) return null;
   const second: Piece = back.kind === 'line' ? { kind: 'line', from: m, to: b } : { ...back, from: m, to: b, ccw: !back.ccw };
   return [first, second];
 }
@@ -180,11 +185,11 @@ function stretch(p: readonly P[], far: number, flat: number, round: boolean): Pi
   return out;
 }
 
-/** Where the two ends of a line meet best: with what is drawn past each other taken off. */
-function meeting(p: readonly P[], step: number): { from: number; to: number; gap: number } {
-  const n = p.length - 1, part = Math.floor(n / 5);
+/** Where the two ends of a line meet best: with what is drawn past each other taken off, no more than `near` in all. The stem of a 6 is longer, and stays. */
+function meeting(p: readonly P[], step: number, near: number): { from: number; to: number; gap: number } {
+  const n = p.length - 1, part = Math.min(n >> 1, Math.floor(near / step));
   let best = { from: 0, to: n, gap: dist(p[0]!, p[n]!) }, cost = best.gap;
-  for (let i = 0; i <= part; i++) for (let j = n; j >= n - part; j--) {
+  for (let i = 0; i <= part; i++) for (let j = n; j >= n - part + i; j--) {
     const gap = dist(p[i]!, p[j]!), c = gap + 0.25 * (i + n - j) * step;
     if (c < cost - SAME) [best, cost] = [{ from: i, to: j, gap }, c];
   }
@@ -220,8 +225,8 @@ function bridged(p: readonly P[], smooth: number, step: number): P[] | null {
 export function closesItself(p: readonly P[], o: Pick<PencilOptions, 'closeMm' | 'closeShare'>): boolean {
   const long = lengthOf(p);
   if (p.length < 3 || !(long > SAME)) return false;
-  const q = evenly(p, long / 120), m = meeting(q, long / 120), cut = q.slice(m.from, m.to + 1);
-  return m.gap <= Math.max(o.closeMm, o.closeShare * long) && areaOf(cut) > 0.01 * lengthOf(cut) ** 2;
+  const q = evenly(p, long / 120), near = Math.max(o.closeMm, o.closeShare * long), m = meeting(q, long / 120, near), cut = q.slice(m.from, m.to + 1);
+  return m.gap <= near && areaOf(cut) > 0.01 * lengthOf(cut) ** 2;
 }
 
 /**
@@ -237,8 +242,8 @@ export function smoothStroke(raw: readonly (readonly [number, number])[], o: Pen
   p = evenly(p, step);
   let closed = false;
   if (!ends.start && !ends.end) {
-    const m = meeting(p, step), cut = p.slice(m.from, m.to + 1);
-    if (m.gap <= Math.max(o.closeMm, o.closeShare * lengthOf(p)) && areaOf(cut) > 0.01 * lengthOf(cut) ** 2) {
+    const near = Math.max(o.closeMm, o.closeShare * lengthOf(p)), m = meeting(p, step, near), cut = p.slice(m.from, m.to + 1);
+    if (m.gap <= near && areaOf(cut) > 0.01 * lengthOf(cut) ** 2) {
       closed = true;
       p = bridged(cut, smooth, step) ?? shifted(cut, mix(cut[0]!, cut.at(-1)!, 0.5), mix(cut[0]!, cut.at(-1)!, 0.5));
     }

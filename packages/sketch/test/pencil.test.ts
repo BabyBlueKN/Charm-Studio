@@ -1,5 +1,6 @@
 /** Lines drawn by hand (W-63, the pencil). */
 import { featureDefaults } from '@charm-studio/defaults';
+import { validateSketchData } from '@charm-studio/document';
 import { describe, expect, it } from 'vitest';
 import { addEntity, addPoint, addStroke, closesItself, emptySketch, smoothStroke, sketchProfile, solveDrawing, type PencilOptions, type Piece, type SketchData } from '../src';
 
@@ -59,6 +60,38 @@ describe('a line drawn by hand', () => {
       const small = whole((addStroke(emptySketch(), ring(3), o) as { sketch: SketchData }).sketch);
       expect(Math.abs(small.area) / (Math.PI * 9)).toBeGreaterThan(0.84);
     }
+  });
+
+  it('every line can be kept: a nearly straight stretch is a line, not a curve with its middle kilometres away', () => {
+    const { smoothPx, fitPx, cornerPx, closePx, ...own } = featureDefaults.pencil, px = 13;
+    const real: PencilOptions = { ...own, smoothMm: smoothPx / px, fitMm: fitPx / px, cornerMm: cornerPx / px, closeMm: closePx / px };
+    let k = 11;
+    const any = () => (k = (k * 16807) % 2147483647) / 2147483647;
+    const bad: string[] = [];
+    let most = 0, sharp = 0;
+    for (let i = 0; i < 1500; i++) {
+      const w = 5 + 40 * any(), r = 4 + 10 * any(), x = 100 * any() - 50, turn = 2 * Math.PI * any(), by = i % 3 === 0 ? 0 : 0.25 * any();
+      const arc = (cx: number, from: number, to: number): P[] => Array.from({ length: 30 }, (_, j) => { const a = ((from + ((to - from) * j) / 29) * Math.PI) / 180; return [cx + r * Math.cos(a), r * Math.sin(a)]; });
+      // Domes with a flat bottom; and two straight sides with round ends.
+      const dome = i % 2 === 0, p = dome ? [...walk([-r, 0], [r, 0]), ...arc(0, 0, 178)] : [...walk([-w, -r], [w, -r]), ...arc(w, -90, 90), ...walk([w, r], [-w, r]), ...arc(-w, 90, 268)];
+      let q = i * 7 + 1;
+      const at = p.map(([a, b]): P => { q = (q * 16807) % 2147483647; const e = (q / 2147483647 - 0.5) * 2 * by; return [x + a * Math.cos(turn) - (b + e) * Math.sin(turn), a * Math.sin(turn) + (b + e) * Math.cos(turn)]; });
+      const o = i % 4 < 2 ? real : O, s = addStroke(emptySketch(), at, o) as { sketch: SketchData };
+      const wrong = validateSketchData(s.sketch);
+      if (wrong) bad.push(`${i}: ${wrong}`);
+      most = Math.max(most, ...s.sketch.points.map((c) => Math.hypot(c.x, c.y)));
+      const line = smoothStroke(at, o)!;
+      if (!dome) sharp = Math.max(sharp, kinks(line.pieces, line.closed)[0]!);
+    }
+    expect(bad).toEqual([]);
+    expect(most).toBeLessThan(40000);
+    expect(sharp).toBeLessThan(1);
+  });
+
+  it('takes off no more than the closing distance: the stem of a 6 stays', () => {
+    const six = [...walk([12, 30], [12, 0]), ...ring(12, 0, -350)], r = addStroke(emptySketch(), shaky(six, 0.2), O) as { sketch: SketchData; closed: boolean };
+    expect([r.closed, closesItself(six, O)]).toEqual([false, false]);
+    expect(Math.max(...r.sketch.points.map((p) => p.y))).toBeGreaterThan(29);
   });
 
   it('a square keeps its four corners and gets four straight sides', () => {

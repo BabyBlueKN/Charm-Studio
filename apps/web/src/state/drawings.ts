@@ -41,8 +41,10 @@ interface State {
   open: Record<number, Opened | null>;
   /** A drag is still being worked out: no undo now. */
   busy: boolean;
+  /** Tabs whose picture to trace found no room in the browser: it would be gone after a reload. */
+  noRoom: Record<number, boolean>;
 }
-export const useDrawings = create<State>(() => ({ tab: 1, of: {}, open: {}, busy: false }));
+export const useDrawings = create<State>(() => ({ tab: 1, of: {}, open: {}, busy: false, noRoom: {} }));
 const get = useDrawings.getState;
 const here = () => workspaceOf(useUiMode.getState().tab);
 
@@ -211,7 +213,8 @@ useDrawings.subscribe((s, before) => {
     const pictures = Object.fromEntries(kept.flatMap(([, d]) => { const pic = d.history.now.data.trace?.pic, src = pic && pictureOf(pic); return src ? [[pic, src]] : []; }));
     const write = (what: Stored) => store((l) => { l.setItem(KEY + name, JSON.stringify(what)); return true; });
     // The lines count more than the picture under them, when there is no room for both.
-    const done = write({ ...data, pictures }) ?? write(data);
+    const all = write({ ...data, pictures }), done = all ?? write(data), noRoom = !all && Object.keys(pictures).length > 0;
+    if (noRoom !== !!s.noRoom[tab]) useDrawings.setState((now) => ({ noRoom: { ...now.noRoom, [tab]: noRoom } }));
     if (!done && !told) {
       told = true;
       toast('This browser has no room to keep your drawing over a reload. Finish it before you close the page.', 'warning', 8000);
