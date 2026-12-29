@@ -3,7 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { unzipSync } from 'fflate';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
@@ -103,6 +103,6 @@ for (const theme of ['light', 'dark'] as const) test(`round pins for one joint a
   const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('joint-pin-test').click()]);
   expect(piece.suggestedFilename()).toBe('Round pin test 4 mm.stl');
   await side(page, 'save');
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]), inside = unzipSync(readFileSync((await file.path())!));
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]), inside = unzipSync(readFileSync((await file.path())!));
   expect(Object.keys(inside).filter((n) => /\.stl$/.test(n))).toHaveLength(3);
 });
