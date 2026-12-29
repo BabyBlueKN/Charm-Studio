@@ -1,6 +1,7 @@
 /** What is around the steps of a 3D model since they are tiles of the 3D Editor (W-82): the head of the open one, what brings a tile by itself, and Paint while nothing can be painted. */
 import { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { ClipsHelp } from '../clips/ClipsHelp';
 import { goToTab } from '../ui/AppTabs';
 import { canPaint, openPaint } from './byHand';
 import { useInks } from './inkChoice';
@@ -32,6 +33,7 @@ export function TileHead() {
     <div className="side-top">
       <button type="button" className="icon-btn place-back" onClick={leaveModel} title="Back to the start" aria-label="Back" data-testid="model-back"><ArrowLeft aria-hidden /></button>
       <div className="tile-head"><h2>{name}</h2><p>{about}</p></div>
+      {step === 'cut' && !painting && <ClipsHelp />}
     </div>
   );
 }

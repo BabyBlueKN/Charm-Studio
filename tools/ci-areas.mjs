@@ -5,7 +5,7 @@
  * ci-plan.test.ts checks that every name in the table is a browser test, that every row still has files, and that every source of the app leads
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
-const SPLIT = ['cut-tools', 'look-inside', 'split-walk', 'clean-split', 'quick-preview', 'join-sliders', 'many-colours', 'model-split'];
+const SPLIT = ['cut-tools', 'group-parts', 'look-inside', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
 const COOKIE = ['cookie', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
 
 export const AREAS = {
@@ -27,9 +27,11 @@ export const AREAS = {
   view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel|LookInside|lookInside)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'look-inside', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitLocks: { files: [/split\/(LockUi|lockParts)/], specs: ['lock-parts'] },
+  clips: { files: [/src\/clips\//, /^apps\/web\/clips\//], specs: ['clips', 'cut-tools'] },
   splitCompared: { files: [/split\/(CompareSplits|compareSplits|splitsKept)|plainSeams/], specs: ['compare-splits'] },
+  splitSeamMoved: { files: [/split\/([sS]eam(Drag|Move|Plan|Panel)|recut)/], specs: ['drag-seam'] },
   splitKeptCut: { files: [/split\/([kK]eepCut|recut)/], specs: ['keep-cut'] },
-  splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'free', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
+  splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|lookBehind|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'curve-edges', 'curve-behind', 'curve-over', 'free', 'clips', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room)/i], specs: ['join-sliders', 'magnets', 'fit-test'] },
   splitPaint: { files: [/split\/(Paint|paint|PartColours|part(Colour|Paint)|Touch|touch|Sculpt|sculpt|clean|ink|Filaments|asPrinted|BuyList)/, /mesh\/src\/(paint|colour|clean|touch|sculpt)/i], specs: ['clean-colors', 'touch', 'one-colour', 'sculpt', 'paint-filaments', 'stripe'] },
   splitReady: { files: [/split\/(Ready|ready|Rebuild|rebuilt|CheckParts|quick|kept|Kept|lighten|newSize|PlanSize|sizesView|shapeWork|plan|still|Still)/, /mesh\/src\/(repair|fill|check|lighten|simplif|rebuild|smooth)/i], specs: ['ready', 'parts-check', 'self-check', 'quick-preview', 'new-size', 'quick-reopen', 'quick-reopen-faults', 'quick-reopen.perf'] },
@@ -43,7 +45,7 @@ export const AREAS = {
   lessons: { files: [/src\/lessons\//], specs: ['lessons'] },
   phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'phone-print', 'shared-folder'] },
   designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
-  settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
+  settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'panel-heights', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
   assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'simple-start', 'inventory-assistant'] },
   generate: { files: [/src\/generate\//, /generateServer|image-to-3d|defaults\/src\/generate/], specs: ['generate'] },
   stickers: { files: [/src\/stickers\//, /^tools\/sticker/], specs: ['stickers', 'sticker-border'] },

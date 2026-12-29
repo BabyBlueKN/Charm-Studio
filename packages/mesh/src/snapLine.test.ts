@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { SEAM_SIZES, seamSkin, seamThrough, type KnownLegs } from './seam';
-import { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips } from './snapLine';
+import { edgeLeg, edgeMarks, facing, meetsItself, snapLine, snapPlace, withoutSlips } from './snapLine';
 import type { Vec3 } from './types';
 
 const S = splitterDefaults.snap, SEAM = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
@@ -28,6 +28,13 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     for (const [, y] of points) expect(Math.abs(y - 20)).toBeLessThan(0.5);
   });
 
+  it('finds the same straight way when it looks towards the second dot first', () => {
+    const { skin } = sheet((x, y) => 0.8 * Math.sin(x / 4) + fold(y, 20) + 0.03 * Math.sin(37 * x + 91 * y));
+    for (const [a, b] of [[[5, 8], [50, 31]], [[10, 20], [40, 21]], [[30, 5], [31, 35]], [[8, 30], [9, 31]]] as [number, number][][]) {
+      const dots = [a!, b!].map(([x, y]): Vec3 => [x, y, 0]);
+      expect(seamThrough(skin, dots, false, { ...SEAM, towards: true }).points).toEqual(seamThrough(skin, dots, false, SEAM).points);
+    }
+  });
   it('goes into a groove also between large triangles, as the model may have them (review of PR 306)', () => {
     // A groove 4 mm wide and 2 deep; in squares of 5 mm it is as wide as they are.
     for (const square of [0.8, 1, 2, 5]) {
@@ -131,6 +138,157 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     const { skin, marks } = sheet((_, y) => fold(y, 20));
     expect(Math.abs(snapPlace(skin, marks, [30, 21, 0], S.dotMm, S)[1] - 20)).toBeLessThan(0.5);
     expect(snapPlace(skin, marks, [30, 10, 0], S.dotMm, S)).toEqual([30, 10, 0]);
+  });
+});
+
+describe('Where the line is not sure', () => {
+  // As the app asks for it: led along an edge from dot to dot, and looked for from the ways as they were drawn.
+  const asked = ({ skin, marks }: Sheet, dots: Vec3[], held?: (i: number) => boolean) => {
+    const drawn = (i: number): Vec3[] => seamThrough(skin, [dots[i]!, dots[i + 1]!], false, SEAM).points;
+    return snapLine(skin, marks, dots, false, S, (i) => edgeLeg(skin, marks, drawn(i), S), { others: drawn, ...(held && { held }) });
+  };
+  const middle = (points: readonly Vec3[]): number => points.reduce((s, q) => s + q[1], 0) / points.length;
+  it('shows the second of two edges that are as good, and stays on it once it is chosen', () => {
+    const on = sheet((_, y) => fold(y, 19) + fold(y, 21.5)), dots: Vec3[] = [[8, 20.1, 0], [25, 20.2, 0], [40, 20.1, 0], [52, 20.2, 0]], { points, others } = asked(on, dots);
+    const first = Math.round(2 * middle(points)) / 2, second = first === 19 ? 21.5 : 19;
+    expect([19, 21.5]).toContain(first);
+    expect(others).toHaveLength(1);
+    expect(middle(others[0]!.points)).toBeCloseTo(second, 0);
+    expect(others[0]!.to - others[0]!.from).toBeGreaterThan(0.8 * points.length);
+    // Dots on the second edge, held there: the line goes along it, though the first one is as near to where it was drawn.
+    const taken = others[0]!.points.filter((_, i, all) => i % 12 === 0 || i === all.length - 1), now = asked(on, taken, () => true);
+    for (const [, y] of now.points) expect(Math.abs(y - second)).toBeLessThan(0.4);
+  });
+  it('stays on the edge that was chosen beside a stronger one near to it, in the open line and in the closed one (review of PR 391)', () => {
+    for (const [apartMm, share] of [[1.2, 0.85], [1.2, 0.9], [1.5, 0.82], [1.7, 0.85]] as const) {
+      const on = sheet(flat, (_, y) => (y < 20 ? 0 : y < 20 + apartMm ? 1 : 2), (a, b) => (Math.min(a, b) === 0 ? 1 : share), 0.1), dots: Vec3[] = Array.from({ length: 9 }, (_, i) => [8 + 5.5 * i, 20 + apartMm, 0]);
+      for (const [, y] of asked(on, dots, () => true).points) expect(Math.abs(y - 20 - apartMm)).toBeLessThan(0.3);
+      const ring: Vec3[] = [...dots, [52, 32, 0], [30, 34, 0], [8, 32, 0]], leg = (i: number): readonly Vec3[] => edgeLeg(on.skin, on.marks, seamThrough(on.skin, [ring[i]!, ring[(i + 1) % ring.length]!], false, SEAM).points, S);
+      const round = snapLine(on.skin, on.marks, ring, true, S, leg, { held: (i) => i < 8 }).points.filter(([x, y]) => x > 10 && x < 50 && y < 26);
+      expect(round.length).toBeGreaterThan(20);
+      for (const [, y] of round) expect(Math.abs(y - 20 - apartMm)).toBeLessThan(0.3);
+    }
+  });
+  it('knows which side of a narrow shape a second edge belongs to (review of PR 391)', () => {
+    let some = 0;
+    for (const wide of [1.2, 1.6, 1.8, 2.2, 2.6]) {
+      // A strip along x that ends at 45, and below it a second area 1 mm away.
+      const on = sheet(flat, (x, y) => (x < 45 && y > 20 && y < 20 + wide ? 1 : y < 19 ? 2 : 0), undefined, 0.2);
+      const below: Vec3[] = [[10, 19.9, 0], [20, 19.9, 0], [30, 19.9, 0], [42, 19.9, 0]], above = below.map(([x]): Vec3 => [x, 20 + wide + 0.1, 0]).reverse(), dots: Vec3[] = [...below, [45.3, 20 + wide / 2, 0], ...above];
+      const { points, at, others } = asked(on, dots);
+      for (const o of others.filter((e) => middle(e.points) < 19.6)) {
+        some++;
+        expect(o.from).toBeLessThanOrEqual(o.to);
+        expect(o.to).toBeLessThanOrEqual(at[4]!);
+      }
+      // None of them is the line itself on its way back.
+      for (const o of others) expect(Math.min(...points.map((q) => Math.hypot(q[0] - o.points[o.points.length >> 1]![0], q[1] - o.points[o.points.length >> 1]![1])))).toBeGreaterThan(0.4);
+    }
+    expect(some).toBeGreaterThan(0);
+  });
+  it('goes round the end of a narrow strip also where one of its borders runs through the middle of the triangles', () => {
+    // 1.5 mm in squares of 0.2 mm: the upper border is a saw, and so longer than the way back along the lower one and across.
+    for (const wide of [1.48, 1.5, 1.52]) {
+      const on = sheet(flat, (x, y) => (x < 45 && y > 20 && y < 20 + wide ? 1 : 0), undefined, 0.2), xs = [10, 17, 24, 31, 38];
+      const dots: Vec3[] = [...xs.map((x): Vec3 => [x, 19.9, 0]), [45.3, 20 + wide / 2, 0], ...xs.map((x): Vec3 => [x, 20.1 + wide, 0]).reverse()];
+      const leg = (i: number): readonly Vec3[] => edgeLeg(on.skin, on.marks, seamThrough(on.skin, [dots[i]!, dots[(i + 1) % dots.length]!], false, SEAM).points, S);
+      for (const closed of [false, true]) {
+        const { points } = snapLine(on.skin, on.marks, dots, closed, S, leg);
+        expect(Math.max(...points.map(([x]) => x)), `${wide} mm`).toBeGreaterThan(44.5);
+        for (const [x, y] of points) if (x > 12 && x < 44) expect(Math.min(Math.abs(y - 20), Math.abs(y - 20 - wide)), `${wide} mm`).toBeLessThan(0.3);
+      }
+    }
+  });
+  it('shows it also where the two lie as far apart as a dot may lie from an edge', () => {
+    const { others } = asked(sheet(flat, (_, y) => (y < 18.5 || y > 21.5 ? 0 : 1)), [[8, 20, 0], [30, 20.1, 0], [52, 19.9, 0]]);
+    expect(others).toHaveLength(1);
+  });
+  it('shows none where one edge is clearly the better one, or there is only one', () => {
+    const dots: Vec3[] = [[8, 20.6, 0], [30, 19.6, 0], [52, 20.4, 0]];
+    expect(asked(sheet((_, y) => fold(y, 20)), dots).others).toEqual([]);
+    expect(asked(sheet(flat, (_, y) => (y < 20 ? 0 : y < 22.5 ? 1 : 2), (a, b) => (Math.min(a, b) === 0 ? 1 : 0.35)), dots).others).toEqual([]);
+    expect(asked(sheet(flat), dots).others).toEqual([]);
+  });
+  it('tells where a cut would come out ragged, and only there', () => {
+    // A border that goes to and fro like a saw in the middle, and is even at both ends.
+    const edge = (x: number): number => 20 + (x > 22 && x < 40 ? 1.4 * Math.abs(((x - 22) / 3) % 2 - 1) - 0.7 : 0), dots: Vec3[] = [[6, 20.8, 0], [18, 19.4, 0], [30, 20.5, 0], [42, 19.5, 0], [54, 20.6, 0]];
+    const { points, ragged } = asked(sheet(flat, (x, y) => (y < edge(x) ? 0 : 1)), dots);
+    expect(ragged).toHaveLength(1);
+    expect(points[ragged[0]!.from]![0]).toBeGreaterThan(18);
+    expect(points[ragged[0]!.to]![0]).toBeLessThan(44);
+    expect(points[ragged[0]!.to]![0] - points[ragged[0]!.from]![0]).toBeGreaterThan(8);
+    // A gentle wave is the shape of the edge.
+    expect(asked(sheet(flat, (x, y) => (y < 20 + 1.5 * Math.sin(x / 5) ? 0 : 1)), dots).ragged).toEqual([]);
+  });
+});
+
+/** A plate of 60 x 40 mm and `thick` mm, closed all round, in squares of 0.5 mm; `paint` by the middle of each triangle. Its front is at z = `thick`. */
+function plate(thick: number, paint: (x: number, y: number, z: number) => number) {
+  const pos: number[] = [], own: number[] = [], indices: number[] = [], known = new Map<string, number>(), at = (q: Vec3): number => {
+    const key = q.map((v) => v.toFixed(3)).join();
+    let i = known.get(key);
+    if (i === undefined) { known.set(key, (i = pos.length / 3)); pos.push(...q); }
+    return i;
+  };
+  const side = (o: Vec3, u: Vec3, v: Vec3): void => {
+    const cells = (d: Vec3): number => Math.round(Math.hypot(...d) / 0.5), m = cells(u), n = cells(v), place = (i: number, j: number): number => at([0, 1, 2].map((k) => o[k]! + (u[k]! * i) / m + (v[k]! * j) / n) as Vec3);
+    for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) indices.push(place(i, j), place(i + 1, j), place(i + 1, j + 1), place(i, j), place(i + 1, j + 1), place(i, j + 1));
+  };
+  side([0, 0, thick], [60, 0, 0], [0, 40, 0]);
+  side([0, 0, 0], [0, 40, 0], [60, 0, 0]);
+  side([0, 0, 0], [60, 0, 0], [0, 0, thick]);
+  side([0, 40, 0], [0, 0, thick], [60, 0, 0]);
+  side([0, 0, 0], [0, 0, thick], [0, 40, 0]);
+  side([60, 0, 0], [0, 40, 0], [0, 0, thick]);
+  const skin = seamSkin({ positions: Float32Array.from(pos), indices: Uint32Array.from(indices) }, SEAM), p = skin.positions;
+  for (let t = 0; t < skin.indices.length / 3; t++) { const q = [0, 1, 2].map((c) => 3 * skin.indices[3 * t + c]!), mid = (k: number): number => q.reduce((s, o) => s + p[o + k]!, 0) / 3; own.push(paint(mid(0), mid(1), mid(2))); }
+  return { skin, marks: edgeMarks(skin, Uint8Array.from(own)) };
+}
+
+describe('A closed line never lies on itself or crosses itself', () => {
+  /** A loop 2 x `half` mm wide round y = 20 + `shift`, drawn by a hand that is not quite steady. */
+  const loop = (half: number, step: number, shift: number): Vec3[] => {
+    const xs: number[] = [];
+    for (let x = 10; x <= 50; x += step) xs.push(x);
+    return [...xs.map((x, i): Vec3 => [x, 20 + shift - half + (i % 2) * 0.4, 0]), [xs.at(-1)! + 2, 20 + shift, 0], ...xs.map((x, i): Vec3 => [x, 20 + shift + half - (i % 2) * 0.4, 0]).reverse(), [8, 20 + shift, 0]];
+  };
+  it('tells a crossing and a stretch that runs back along itself from a narrow loop', () => {
+    const row = (...at: [number, number][]): Vec3[] => at.flatMap(([x, y], i) => { const [a, b] = at[(i + 1) % at.length]!, n = Math.ceil(Math.hypot(a - x, b - y) / 0.5); return Array.from({ length: n }, (_, k): Vec3 => [x + ((a - x) * k) / n, y + ((b - y) * k) / n, 0]); });
+    expect(meetsItself(row([0, 0], [20, 0], [20, 0.6], [0, 0.6]))).toEqual([]);
+    expect(meetsItself(row([0, 0], [20, 10], [20, 0], [0, 10]))).not.toEqual([]);
+    expect(meetsItself(row([0, 0], [20, 0], [20, 5], [10, 0.02], [0, 5]))).not.toEqual([]);
+  });
+  it('where both sides of it lie near the same edge: the nearer side takes it, the other stays as drawn (review of PR 388)', () => {
+    const shapes = { fold: sheet((_, y) => fold(y, 20)), halfFold: sheet((x, y) => (x < 30 ? fold(y, 20) : 0)), border: sheet(flat, (_, y) => (y < 20 ? 0 : 1)), wavy: sheet((x, y) => fold(y, 20 + Math.sin(x / 3))) };
+    for (const [name, on] of Object.entries(shapes)) for (const half of [1, 1.8, 2.6]) for (const [step, shift] of [[6, 0], [11, 0.7], [11, 1.5]] as const) {
+      const dots = loop(half, step, shift), way = (i: number): readonly Vec3[] => seamThrough(on.skin, [dots[i]!, dots[(i + 1) % dots.length]!], false, SEAM).points;
+      for (const led of [false, true]) {
+        const { points, at } = snapLine(on.skin, on.marks, dots, true, S, (i) => (led ? edgeLeg(on.skin, on.marks, way(i), S) : way(i)), { drawn: way });
+        expect(meetsItself(points), `${name}, ${half}, ${step}, ${shift}, ${led}`).toEqual([]);
+        for (const k of at) expect(points[k]).toBeDefined();
+      }
+    }
+    // The lower side was drawn 1.1 mm from the fold, the upper one 2.5 mm.
+    const { points } = snap(shapes.fold, loop(1.8, 11, 0.7), true), side = (up: boolean): number[] => points.filter(([x, y]) => x > 14 && x < 40 && y > 20.8 === up).map(([, y]) => y);
+    expect(side(true).length).toBeGreaterThan(20);
+    expect(Math.min(...side(true))).toBeGreaterThan(21.5);
+    for (const y of side(false)) expect(Math.abs(y - 20)).toBeLessThan(0.6);
+  });
+});
+
+describe('A thin part, such as an ear', () => {
+  it('leaves a line in front there, though its back has a clear edge (review of PR 388)', () => {
+    for (const thick of [1, 1.5, 2]) for (const edge of [0.5, 1, 2]) for (const off of [1, 1.6, 2.5]) {
+      const on = plate(thick, (_, y, z) => (z < 0.01 && y < edge ? 1 : 0)), dots: Vec3[] = [[8, off, thick], [22, off, thick], [38, off, thick], [52, off, thick]];
+      const led = snapLine(on.skin, on.marks, dots, false, S, (i) => edgeLeg(on.skin, on.marks, seamThrough(on.skin, [dots[i]!, dots[i + 1]!], false, SEAM).points, S)).points;
+      for (const points of [snap(on, dots, false).points, led]) expect(Math.min(...points.map((q) => q[2])), `${thick} thick, edge at ${edge}, line at ${off}`).toBeGreaterThan(thick - 0.01);
+    }
+  });
+  it('still goes to the edge on the back where it is drawn there, and round the rim from one to the other', () => {
+    const on = plate(2, (_, y, z) => (z < 1 && y < 5 ? 1 : 0));
+    for (const [, y, z] of snap(on, [[8, 6, 0], [30, 4.2, 0], [52, 5.8, 0]], false).points) expect([Math.abs(y - 5) < 0.6, z]).toEqual([true, expect.closeTo(0, 1)]);
+    const over = plate(2, (x) => (x < 30 ? 1 : 0)), ring: Vec3[] = [[30.8, 10, 2], [29.4, 1, 2], [30.5, 0, 1], [29.5, 1, 0], [30.6, 10, 0]];
+    for (const [x] of snap(over, ring, false).points) expect(Math.abs(x - 30)).toBeLessThan(0.6);
   });
 });
 
