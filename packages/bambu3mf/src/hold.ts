@@ -40,7 +40,7 @@ export interface Hold {
   /** What it needs by the rule. */
   need: HoldNeed;
   /** What it has in the file. */
-  has: { brimMm: number; foot: boolean };
+  has: { brimMm: number; foot: boolean; /** The brim came by itself, as the foot is small (`smallBrim`). */ small?: 'outside' | 'inside' };
   /** It has what it needs. */
   fine: boolean;
 }
@@ -103,7 +103,7 @@ export function sectionAt(meshes: readonly Pick<Mesh, 'positions' | 'indices'>[]
   });
   return out;
 }
-const gridOf = (lo: readonly number[], hi: readonly number[], pad: number, cell: number): Grid => ({ x0: lo[0]! - pad, y0: lo[1]! - pad, w: Math.ceil((hi[0]! - lo[0]! + 2 * pad) / cell) + 1, h: Math.ceil((hi[1]! - lo[1]! + 2 * pad) / cell) + 1, cell });
+export const gridOf = (lo: readonly number[], hi: readonly number[], pad: number, cell: number): Grid => ({ x0: lo[0]! - pad, y0: lo[1]! - pad, w: Math.ceil((hi[0]! - lo[0]! + 2 * pad) / cell) + 1, h: Math.ceil((hi[1]! - lo[1]! + 2 * pad) / cell) + 1, cell });
 
 /** The separate places in it: the number of each square, from 1, and how many there are. Corners touch. */
 function placesIn(on: Uint8Array, { w, h }: Grid): { of: Int32Array; count: number } {
@@ -121,7 +121,7 @@ function placesIn(on: Uint8Array, { w, h }: Grid): { of: Int32Array; count: numb
   return { of, count };
 }
 /** How far each square is from the nearest one that is on, mm (Felzenszwalb and Huttenlocher, 2012). */
-function farFrom(on: (i: number) => boolean, { w, h, cell }: Grid): Float64Array {
+export function farFrom(on: (i: number) => boolean, { w, h, cell }: Grid): Float64Array {
   const d = Float64Array.from({ length: w * h }, (_, i) => (on(i) ? 0 : 1e12)), size = Math.max(w, h), f = new Float64Array(size), v = new Int32Array(size), z = new Float64Array(size + 1);
   const line = (n: number, start: number, step: number): void => {
     for (let q = 0; q < n; q++) f[q] = d[start + q * step]!;
@@ -138,6 +138,14 @@ function farFrom(on: (i: number) => boolean, { w, h, cell }: Grid): Float64Array
   for (let x = 0; x < w; x++) line(h, x, w);
   for (let y = 0; y < h; y++) line(w, y * w, 1);
   return d.map((s) => Math.sqrt(s) * cell);
+}
+
+/** What of the squares that are off is round the shape and not in a hole of it. The first corner is off. */
+export function outsideOf(on: Uint8Array, g: Grid): Uint8Array {
+  const outside = new Uint8Array(on.length), todo = [0];
+  outside[0] = 1;
+  while (todo.length) { const j = todo.pop()!, x = j % g.w; for (const k of [x > 0 ? j - 1 : -1, x + 1 < g.w ? j + 1 : -1, j - g.w, j + g.w]) if (k >= 0 && k < on.length && !on[k] && !outside[k]) { outside[k] = 1; todo.push(k); } }
+  return outside;
 }
 
 /** The corners round these points, in order (Andrew's monotone chain, 1979). */
@@ -312,9 +320,7 @@ export function brimRound(part: Pick<Mesh, 'positions' | 'indices'>, by: readonl
     }
   }
   // Holes in the part have no brim: only the outside counts.
-  const outside = new Uint8Array(on.length), todo = [0];
-  outside[0] = 1;
-  while (todo.length) { const j = todo.pop()!, x = j % g.w; for (const k of [x > 0 ? j - 1 : -1, x + 1 < g.w ? j + 1 : -1, j - g.w, j + g.w]) if (k >= 0 && k < on.length && !on[k] && !outside[k]) { outside[k] = 1; todo.push(k); } }
+  const outside = outsideOf(on, g);
   let all = 0, there = 0;
   for (let i = 0; i < on.length; i++) if (outside[i] && out[i]! >= r.ring.fromMm && out[i]! <= wide) { all++; there += has[i]!; }
   return all ? there / all : 1;
