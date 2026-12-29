@@ -289,7 +289,7 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await start(page, 'simple', 'picture');
   const box = page.getByTestId('redraw-disclosure');
   await box.locator('summary').first().click();
-  await expect(box).toContainText('Your photo goes to ChatGPT with your own ChatGPT sign-in (through Codex) and uses your ChatGPT allowance');
+  await expect(box).toContainText('Your photo goes to ChatGPT');
   await expect(box).toContainText('a few minutes for each cookie');
   await expect(box).toContainText('up to 3 rounds');
   await expect(page.getByTestId('redraw-basis')).toHaveCount(0);
@@ -303,7 +303,7 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await page.getByTestId('redraw-size').fill('70');
   await page.getByTestId('redraw-run').click();
   await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 20_000 });
-  expect(sent).toMatchObject({ longestMm: 70, request: 'the goat' });
+  expect(sent).toMatchObject({ provider: 'ChatGPT', longestMm: 70, request: 'the goat' });
   await page.getByTestId('redraw-use').click();
   await expect(page.getByTestId('import-summary')).toContainText('70 mm long', { timeout: 60_000 });
 });
@@ -327,3 +327,73 @@ for (const [name, field, button, typed] of [['text', 'text-cap', 'text-apply', '
     if (name === 'text') expect((stamp.artwork!.text as { capHeightMm: number }).capHeightMm).toBe(9);
     else expect(Math.max(box.max[0]! - box.min[0]!, box.max[1]! - box.min[1]!)).toBeCloseTo(80, 1);
   });
+
+test('photo helpers remember the choice, disclose the recipient and use the only helper', async ({ page }) => {
+  let providers = ['ChatGPT', 'Claude'];
+  let sent: Record<string, unknown> | undefined;
+  await page.route('**/__charm_status', r => r.fulfill({ json: { redraw: true, redrawProviders: providers } }));
+  await page.route('**/__charm_redraw', r => {
+    const body = r.request().postDataJSON();
+    if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'fake' } }); }
+    return r.fulfill({ json: { state: 'done', svg: 'Here it is\n<svg viewBox="0 0 100 100"><defs><clipPath id="c"><rect x="-50" y="-50" width="100" height="100"/></clipPath></defs><g clip-path="url(#c)" transform="translate(50 50)"><circle r="40" fill="none" stroke="black" stroke-width="2"/><path d="M0 0 L10 10" stroke="black"/></g></svg>' } });
+  });
+  await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'pretend-pairing-code-for-this-test-only'));
+  await start(page, 'simple', 'picture');
+  const open = () => page.getByTestId('redraw-disclosure').locator('summary').first().click();
+  await open();
+  const select = page.getByTestId('redraw-provider');
+  await select.selectOption('Claude');
+  await page.reload();
+  await page.waitForFunction(() => '__charmStudio' in window);
+  await go(page, 'picture');
+  await open();
+  await expect(select).toHaveValue('Claude');
+  await expect(page.getByText('Your photo goes to Claude', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('redraw-reference')).toHaveCount(0);
+  await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
+  await page.getByTestId('redraw-request').fill('the goat');
+  expect(sent).toBeUndefined();
+  await page.getByTestId('redraw-run').click();
+  const img = page.getByTestId('redraw-result');
+  await expect(img).toBeVisible();
+  expect(sent).toMatchObject({ provider: 'Claude' });
+  expect(sent).not.toHaveProperty('reference');
+  expect(await img.evaluate(async el => {
+    const image = el as HTMLImageElement;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 100;
+    const g = canvas.getContext('2d')!;
+    g.drawImage(image, 0, 0, 100, 100);
+    return [g.getImageData(0, 0, 1, 1).data[0], g.getImageData(50, 10, 1, 1).data[0]];
+  })).toEqual([255, 0]);
+  await expect(page.getByTestId('redraw-use')).toBeEnabled();
+  providers = ['ChatGPT'];
+  await page.reload();
+  await page.waitForFunction(() => '__charmStudio' in window);
+  await go(page, 'picture');
+  await open();
+  await expect(page.getByText('Your photo goes to ChatGPT', { exact: false })).toBeVisible();
+  await expect(select).toHaveCount(0);
+});
+
+test('photo SVG filter rejects active, external, broken and oversized content', async ({ page }) => {
+  await page.goto('/');
+  const accepted = await page.evaluate(async () => {
+    const path = '/src/ai/redrawSvg.ts';
+    const { cleanDrawing } = await import(/* @vite-ignore */ path);
+    const bad = [
+      '<script>alert(1)</script>', '<foreignObject/>', '<image href="x"/>', '<use href="#x"/>',
+      '<style>@import "x"</style>', '<g onclick="alert(1)"/>', '<g style="fill:red"/>',
+      '<path fill="url(https://invalid.example/x)"/>', '<g clip-path="url(//x)"/>',
+      '<g clip-path="url(#missing)"/>', '<g transform="scale(1e99)"/>', '<g>',
+      '<clipPath id="c"><g clip-path="url(#c)"/></clipPath>', '<path d="M1 2"/>'.repeat(600),
+      '<g>'.repeat(30) + '</g>'.repeat(30), ' '.repeat(100_000), '<animate/>', '<?xml-stylesheet href="x"?>',
+    ];
+    return bad.filter(part => {
+      try { cleanDrawing('<svg viewBox="0 0 100 100"><circle r="2"/>' + part + '</svg>'); return true; }
+      catch { return false; }
+    });
+  });
+  expect(accepted).toEqual([]);
+});

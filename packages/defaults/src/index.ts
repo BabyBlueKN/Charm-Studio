@@ -5,13 +5,13 @@
  */
 
 export const DEFAULTS_VERSION = 1;
-export * from './stickers';
+export * from './stickers.ts';
 
 /** What is at home (W-71). None of these is stored in a project. */
-export * from './inventory';
+export * from './inventory.ts';
 
 /** Making a 3D model from pictures (W-74). */
-export * from './generate';
+export * from './generate.ts';
 
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
@@ -1161,15 +1161,15 @@ export const charm = {
   socketTrialsMm: [2.2, 2.25, 2.3],
   cutter: p1CutterDefaults,
 } as const;
-import stampRanges from '../research/r23.5-stamp-ranges.json';
-import duoLockJson from '../research/duolock.json';
-import cone from '../research/v6-cone.json';
-import click from '../research/v6-click.json';
-import click61 from '../research/v6.1-click.json';
-import grip from '../research/v6.json';
-import wedge from '../research/v7-wedge.json';
-import wedge71 from '../research/v7.1-wedge.json';
-import sizes71 from '../research/v7.1-sizes.json';
+import stampRanges from '../research/r23.5-stamp-ranges.json' with { type: 'json' };
+import duoLockJson from '../research/duolock.json' with { type: 'json' };
+import cone from '../research/v6-cone.json' with { type: 'json' };
+import click from '../research/v6-click.json' with { type: 'json' };
+import click61 from '../research/v6.1-click.json' with { type: 'json' };
+import grip from '../research/v6.json' with { type: 'json' };
+import wedge from '../research/v7-wedge.json' with { type: 'json' };
+import wedge71 from '../research/v7.1-wedge.json' with { type: 'json' };
+import sizes71 from '../research/v7.1-sizes.json' with { type: 'json' };
 const twistLockOf = <R extends string>(revision: R, c: { land: number; endGap: number }) => ({
   revision, name: 'TwistLock', diameter: click.opening + 2 * c.land, opening: click.opening,
   depth: cone.depth, base: click.plate + cone.depth - c.endGap,
@@ -2148,4 +2148,12 @@ export const smallGapDefaults = {
 export const learnedLineDefaults = {
   width: { min: contourDefaults.minFeatureWidthMm, max: 10, step: 0.1 },
   smooth: { min: 0, max: 100, step: 5 },
+} as const;
+
+/** Local photo helper and the bounds for untrusted line art. */
+export const photoDefaults = {
+  lookupMs: 4000, stepMs: 6 * 60_000, rounds: 3,
+  request: 600, imageBytes: 12 * 1024 * 1024, rules: 8000, lineFactor: 1.6,
+  replyChars: 512_000, svgChars: 96_000, elements: 512, depth: 16,
+  coordinate: 100_000, pixels: 2048,
 } as const;

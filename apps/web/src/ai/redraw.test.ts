@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { createServer, type Server } from 'node:http';
+import { Readable } from 'node:stream';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,10 +92,10 @@ describe('redraw server', () => {
   const keep = join(dir, 'kept');
   const log = join(dir, 'calls.log');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==', 'base64');
-  let server: Server;
-  let host = '';
+  const host = '127.0.0.1:4173';
+  const handle = redrawBridge(pairing, host, keep);
 
-  beforeAll(async () => {
+  beforeAll(() => {
     // A stand-in for Codex. Drawing (workspace-write): checks the instruction and images, writes the
     // picture and an angle. Checking (read-only): the first check finds a hard problem, the second passes.
     const fake = join(dir, 'codex.js');
@@ -125,17 +125,20 @@ describe('redraw server', () => {
         setTimeout(() => { fs.writeFileSync('redraw.png', process.env.CHARM_FAKE_PNG ? fs.readFileSync(process.env.CHARM_FAKE_PNG) : Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 200);
       });`);
     process.env.CHARM_CODEX = fake;
-    let handle: ReturnType<typeof redrawBridge> | undefined;
-    server = createServer((req, res) => (handle ??= redrawBridge(pairing, host, keep))(req as never, res as never, () => {}));
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    host = '127.0.0.1:' + (server.address() as { port: number }).port;
   });
-  afterAll(() => { server.close(); delete process.env.CHARM_CODEX; rmSync(dir, { recursive: true, force: true }); });
+  afterAll(() => { delete process.env.CHARM_CODEX; rmSync(dir, { recursive: true, force: true }); });
 
-  const post = (body: unknown, auth = pairing) => fetch(`http://${host}/`, {
-    method: 'POST', body: JSON.stringify(body),
-    headers: { Origin: 'http://' + host, Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
-  });
+  // Exercise the paired middleware in process, even where loopback connections are denied.
+  const post = async (body: unknown, auth = pairing) => {
+    const req = Object.assign(Readable.from([JSON.stringify(body)]), {
+      method: 'POST', socket: { remoteAddress: '127.0.0.1' },
+      headers: { host, origin: 'http://' + host, authorization: 'Bearer ' + auth, 'content-type': 'application/json' },
+    });
+    let result = '';
+    const res = { statusCode: 200, setHeader() {}, end(text: string) { result = text; } };
+    await handle(req as never, res as never, () => {});
+    return new Response(result, { status: res.statusCode });
+  };
   const start = { action: 'start', image: png.toString('base64'), type: 'image/png', ...spec };
   // Each round's measurement starts a tsx process (a few seconds under a loaded full run), so wait
   // up to 50 s; on timeout cancel the job, so the server is free for the next test.
@@ -153,6 +156,35 @@ describe('redraw server', () => {
     }
     throw new Error('timeout');
   };
+
+  it('gives Claude one inline photo and no tools', async () => {
+    const fake = join(dir, 'claude.js');
+    writeFileSync(fake, `
+      const args = process.argv;
+      let data = '';
+      process.stdin.on('data', chunk => data += chunk).on('end', () => {
+        const blocks = JSON.parse(data).message.content;
+        if (blocks.length !== 2 || blocks[0].source.data !== '${png.toString('base64')}' ||
+            !blocks[1].text.includes('smallest gap of ${spec.minGapMm} mm') ||
+            !blocks[1].text.includes('smooth mirrored curves') ||
+            args[args.indexOf('--tools') + 1] !== '' || !args.includes('dontAsk') ||
+            !args.includes('--strict-mcp-config') || !args.includes('stream-json')) process.exit(1);
+        console.log(JSON.stringify({ type: 'result', result: '<svg></svg>' }));
+      });
+    `);
+    const prior = process.env.CHARM_CLAUDE;
+    process.env.CHARM_CLAUDE = fake;
+    try {
+      const request = { ...start, provider: 'Claude' };
+      expect((await post({ ...request, reference: start.image, referenceType: start.type })).status).toBe(400);
+      expect((await post({ ...request, provider: 'other' })).status).toBe(400);
+      const { job } = await (await post(request)).json();
+      expect(await finish(job)).toEqual({ state: 'done', svg: '<svg></svg>' });
+    } finally {
+      if (prior) process.env.CHARM_CLAUDE = prior;
+      else delete process.env.CHARM_CLAUDE;
+    }
+  });
 
   it('redraws, checks, redraws with the fixes, and returns the checked picture with its report', async () => {
     writeFileSync(log, '');
@@ -261,4 +293,31 @@ describe('redraw server', () => {
     expect(again.job).toBeTruthy();
     await post({ action: 'cancel', job: again.job });
   }, 70_000);
+});
+
+describe('installed redraw programs', () => {
+  it('asks Windows once for newest first and checks the actual file', async () => {
+    const { codexCommand, storeLookup } = await import('../../codexCommand');
+    const latest = join(tmpdir(), 'fake store', '10'), older = join(tmpdir(), 'fake store', '9');
+    const exe = (dir: string) => join(dir, 'app', 'resources', 'codex.exe');
+    const scripts: string[] = [];
+    const lookup = storeLookup(script => { scripts.push(script); return [latest, older].join('\r\n'); });
+    expect(codexCommand({}, 'win32', () => true, lookup)?.command).toBe(exe(latest));
+    expect(codexCommand({}, 'win32', p => p === exe(older), lookup)?.command).toBe(exe(older));
+    expect(codexCommand({}, 'win32', () => false, lookup)).toBeNull();
+    expect(codexCommand({ CHARM_CODEX: 'missing.js' }, 'win32', () => false, lookup)).toBeNull();
+    expect(codexCommand({ APPDATA: latest }, 'win32', () => true, lookup)?.args[0]).toMatch(/codex\.js$/);
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toMatch(/Get-AppxPackage -Name OpenAI.Codex.*version.*-Descending.*InstallLocation/);
+  });
+
+  it('caches failed queries and requires a real program on PATH', async () => {
+    const { codexCommand, storeLookup } = await import('../../codexCommand');
+    let tries = 0;
+    const lookup = storeLookup(() => { tries++; throw new Error('timeout'); });
+    expect(codexCommand({}, 'win32', () => false, lookup)).toBeNull();
+    expect(codexCommand({ PATH: tmpdir() }, 'win32', () => true, lookup)?.command).toBe(join(tmpdir(), 'codex.exe'));
+    expect(tries).toBe(1);
+    expect(codexCommand({}, 'linux', () => false)).toBeNull();
+  });
 });
