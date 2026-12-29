@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, ownersOf, packChoice, paletteOf,
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { makeDoll, type Doll } from '../../../../packages/mesh/test/doll';
 import { everyColour } from './everyColour';
-import { acrossObjects, Apart, byColour, groupObjects, ungroupObjects, type GroupSizes } from './groupJob';
+import { acrossObjects, Apart, byColour, groupObjects, scrapsTo, ungroupObjects, type GroupSizes } from './groupJob';
 import { knowRows, planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { shapeFigure } from './shapePlan';
 
@@ -174,4 +174,38 @@ describe('one part divided', () => {
     expect(got.length).toBeGreaterThan(1);
     othersStay(owners(list), owners(list.flatMap((o, i) => (i === k ? got.map((g) => g.object) : [o]))), (i) => (i > k ? i + got.length - 1 : i), [k], got.map((_g, i) => k + i));
   });
+});
+
+/** A flat sheet of squares of 1 mm with a part drawn on each: a letter for each square, `.` for none. */
+function sheet(rows: readonly string[]): { mesh: Doll['mesh']; objects: string[]; names: string[] } {
+  const w = rows[0]!.length, h = rows.length, positions: number[] = [], indices: number[] = [], on: string[] = [];
+  for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) positions.push(x, y, 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = y * (w + 1) + x, b = a + 1, c = a + w + 1, d = c + 1; indices.push(a, b, d, a, d, c); on.push(rows[y]![x]!, rows[y]![x]!); }
+  const mesh = { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), source: Int32Array.from(on, (_, t) => t) } as unknown as Doll['mesh'], names = [...new Set(on)].filter((n) => n !== '.').sort();
+  return { mesh, names, objects: names.map((n) => packChoice(mesh, Uint8Array.from(on, (o) => (o === n ? 1 : 0)))) };
+}
+it('offers the one part that joins four, though three smaller ones would join them one by one', () => {
+  // A, B, C and D are chosen. P, Q and R are the shortest way from A to each of the others; X touches all four.
+  const { mesh, objects: list, names } = sheet([
+    'XXXXXXXXXXXXXXXXXXXXXX',
+    'BBBBB..CCCCC..DDDDD.XX',
+    'BBBBB..CCCCC..DDDDD.XX',
+    'PP.....QQ.....RR....XX',
+    'AAAAAAAAAAAAAAAAAAAAAA',
+    'AAAAAAAAAAAAAAAAAAAAAA',
+  ]), between = (ids: string, mostBetween = 2): string => { try { groupObjects(mesh, list, [...ids].map((c) => names.indexOf(c)), { ...G, touchMm: 1, mostBetween }); return 'one'; } catch (e) { if (!(e instanceof Apart)) throw e; return e.between.map((k) => names[k]).join(''); } };
+  expect(between('ABCD')).toBe('X');
+  // For two of them the smaller one between is enough, for three the two smaller ones are more than the one.
+  expect(between('AB')).toBe('P');
+  expect(between('ABC')).toBe('X');
+  expect(between('ABCD', 0)).toBe('');
+  expect(between('ABCDX')).toBe('one');
+});
+it('keeps scraps that lie side by side together', () => {
+  const touch = (o: Record<number, Record<number, number>>): Map<number, Map<number, number>> => new Map(Object.entries(o).map(([k, m]) => [+k, new Map(Object.entries(m).map(([j, mm]) => [+j, mm]))]));
+  // 0 is the part itself, 1 another one; the smaller scrap 2 touches only 3, which lies mostly on 1.
+  expect([...scrapsTo([2, 3], touch({ 2: { 3: 4 }, 3: { 2: 4, 1: 9, 0: 2 } }), 0)].sort()).toEqual([[2, 1], [3, 1]]);
+  // Two that touch each other the most go where one of them touches a part the furthest; a chain follows its end; one that touches nothing goes to the part itself.
+  expect([...scrapsTo([2, 3], touch({ 2: { 3: 9, 0: 1 }, 3: { 2: 9, 1: 2 } }), 0)].sort()).toEqual([[2, 1], [3, 1]]);
+  expect([...scrapsTo([2, 3, 4, 5], touch({ 2: { 3: 1 }, 3: { 2: 1, 4: 2 }, 4: { 3: 2, 1: 5 } }), 0)].sort()).toEqual([[2, 1], [3, 1], [4, 1], [5, 0]]);
 });

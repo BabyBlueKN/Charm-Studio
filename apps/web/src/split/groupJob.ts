@@ -30,7 +30,7 @@ const sideMm = ({ positions: p, indices: x }: Mesh, t: number, k: number): numbe
 /** Some of the parts do not touch the others: `apart` are their places in the list, `between` those of the parts that would join them all. */
 export class Apart extends Error { constructor(readonly apart: number[], readonly between: number[] = []) { super('These parts do not touch.'); } }
 /** The fewest parts that join parts which lie apart, and of as many the ones with the least skin; none when it takes more than `most`, or only the body lies between. `bunch`: each part with the bunch it is in. */
-function betweenOf(mesh: Mesh, owner: Int32Array, bunch: readonly (readonly [number, number])[], main: number, parts: number, touchMm: number, most: number): number[] {
+function betweenOf(mesh: Mesh, owner: Int32Array, bunch: readonly (readonly [number, number])[], parts: number, touchMm: number, most: number): number[] {
   const beside = near(mesh), mm = new Map<number, number>(), mm2 = new Float64Array(parts), touch = Array.from({ length: parts }, (): number[] => []);
   owner.forEach((a, t) => {
     if (a < 0) return;
@@ -38,23 +38,22 @@ function betweenOf(mesh: Mesh, owner: Int32Array, bunch: readonly (readonly [num
     for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!, b = o < 0 ? -1 : owner[o]!; if (b > a) mm.set(a * parts + b, (mm.get(a * parts + b) ?? 0) + sideMm(mesh, t, k)); }
   });
   for (const [k, far] of mm) if (far >= touchMm) { const a = Math.floor(k / parts), b = k % parts; touch[a]!.push(b); touch[b]!.push(a); }
-  const of = new Map(bunch), have = new Set(bunch.flatMap(([m, b]) => (b === main ? [m] : []))), took: number[] = [], all = mm2.reduce((a, v) => a + v, 1);
-  while (bunch.some(([m]) => !have.has(m))) {
-    // The nearest of the others, over parts that are not chosen: each costs one, and its skin tells between two ways as long.
-    const cost = new Map([...have].map((m) => [m, 0])), from = new Map<number, number>(), done = new Set<number>();
-    let end: number | undefined;
-    while (end === undefined) {
-      const at = [...cost].filter(([m]) => !done.has(m)).sort((a, b) => a[1] - b[1])[0];
-      if (!at || at[1] > most + 1) return [];
-      done.add(at[0]);
-      if (of.has(at[0]) && !have.has(at[0])) end = at[0];
-      else for (const b of touch[at[0]]!) { const c = at[1] + (of.has(b) ? 0 : 1 + mm2[b]! / all / parts); if (c < (cost.get(b) ?? Infinity)) { cost.set(b, c); from.set(b, at[0]); } }
-    }
-    for (let m = from.get(end); m !== undefined && !have.has(m); m = from.get(m)) { have.add(m); if (!of.has(m)) took.push(m); }
-    for (const [m, b] of bunch) if (b === of.get(end)) have.add(m);
-    if (took.length > most) return [];
-  }
-  return took.sort((a, b) => a - b);
+  // Every choice of one part, then every choice of two and so on: only so is a way over few parts never missed for one that looks shorter at first.
+  const of = new Map(bunch), free = touch.flatMap((l, m) => (!of.has(m) && l.length ? [m] : [])), ends = new Set(bunch.map(([, b]) => b)).size;
+  // From one of them on, over the bunches and the parts between: all of it is reached. A bunch counts as one place, below 0.
+  const place = (m: number): number => (of.has(m) ? -1 - of.get(m)! : m);
+  const joins = (took: readonly number[]): boolean => {
+    const met = new Set([took[0]!]);
+    for (let was = 0; was < met.size; ) { was = met.size; for (const m of took) if (met.has(m) || touch[m]!.some((b) => met.has(place(b)))) { met.add(m); for (const b of touch[m]!) if (of.has(b)) met.add(place(b)); } }
+    return met.size === ends + took.length;
+  };
+  let best: number[] = [], least = Infinity;
+  const pick = (took: readonly number[], from: number, more: number): void => {
+    if (!more) { const skin = took.reduce((a, m) => a + mm2[m]!, 0); if (skin < least && joins(took)) { best = [...took]; least = skin; } return; }
+    for (let i = from; i <= free.length - more; i++) pick([...took, free[i]!], i + 1, more - 1);
+  };
+  for (let n = 1; n <= most && !best.length; n++) pick([], 0, n);
+  return best;
 }
 export interface Grouped { objects: string[]; /** Its place in the list, which is the one of `members` that it takes. */ at: number; /** The skin of each of the parts, mm2. */ mm2: number[] }
 /** The parts `members` of the list as one, in the place of one of them; the others of them get a blank object. */
@@ -72,7 +71,7 @@ export function groupObjects(mesh: Mesh, objects: readonly string[], members: re
   for (let t = 0; t < n; t++) { const a = place.get(owner[t]!); if (a !== undefined) mm2[a]! += triangleArea(mesh.positions, mesh.indices, t); }
   const bunch = new Map<number, number>();
   members.forEach((_, i) => bunch.set(top(i), (bunch.get(top(i)) ?? 0) + mm2[i]!));
-  if (bunch.size > 1) { const main = [...bunch].sort((a, b) => b[1] - a[1])[0]![0]; throw new Apart(members.filter((_, i) => top(i) !== main), betweenOf(mesh, owner, members.map((m, i) => [m, top(i)]), main, objects.length, touchMm, mostBetween)); }
+  if (bunch.size > 1) { const main = [...bunch].sort((a, b) => b[1] - a[1])[0]![0]; throw new Apart(members.filter((_, i) => top(i) !== main), betweenOf(mesh, owner, members.map((m, i) => [m, top(i)]), objects.length, touchMm, mostBetween)); }
   // The place among them where the fewest other parts lie on or under it the wrong way round.
   const wrong = (at: number): number => areaIn(mesh, (t) => { const o = owner[t]!; if (its.has(o)) return masks.some((m, j) => !!m?.[t] && !its.has(j) && j < at); return o > at && members.some((m) => !!masks[m]?.[t]); });
   const at = members.map((m) => [m, wrong(m)] as const).sort((a, b) => a[1] - b[1] || b[0] - a[0])[0]![0];
@@ -138,6 +137,25 @@ export function acrossObjects(mesh: Mesh, objects: readonly string[], index: num
   return index < 0 ? [text(small)] : [text(small), text(3 - small)];
 }
 
+/**
+ * Where each scrap goes: to the part that it touches along the most. `touch`: of each scrap, how far it touches the parts and the other scraps, mm.
+ * One that touches another scrap the most waits until it is known where that one goes, so that scraps side by side stay together. `main` takes what touches nothing.
+ */
+export function scrapsTo(scraps: readonly number[], touch: ReadonlyMap<number, ReadonlyMap<number, number>>, main: number): Map<number, number> {
+  const goes = new Map<number, number>(), left = new Set(scraps);
+  while (left.size) {
+    const all = [...left].map((k) => {
+      const by = new Map<number, number>();
+      for (const [o, mm] of touch.get(k) ?? []) { const to = goes.get(o) ?? o; by.set(to, (by.get(to) ?? 0) + mm); }
+      const far = [...by].sort((a, b) => b[1] - a[1]), [to, mm] = far.find(([o]) => !left.has(o)) ?? [main, 0];
+      return { k, to, mm, sure: !far.length || !left.has(far[0]![0]) };
+    });
+    // Where each waits for another, the one that touches a part the furthest goes first.
+    const sure = all.filter((a) => a.sure), next = sure.length ? sure : [all.reduce((a, b) => (b.mm > a.mm ? b : a))];
+    for (const { k, to } of next) { goes.set(k, to); left.delete(k); }
+  }
+  return goes;
+}
 /** What is a part however small it is. */
 const FACE = / eye$| eyebrow$|^Mouth$/;
 export interface ByColour { items: ShapeItem[]; /** Colours that stay on, and why. */ stays: MixedArea[]; /** Those nowhere wider than `GroupSizes.narrowMm`: how many, and how wide the narrowest is where it is widest, mm. */ narrow: { count: number; mm: number } | null }
@@ -156,23 +174,23 @@ export function byColour(every: ShapePlan, had: readonly HadPart[], index: numbe
   for (let t = 0; t < n; t++) { const mm2 = triangleArea(shown.positions, shown.indices, t); add(all, theirs[t]!, mm2); if (owner[t] === index) add(here, theirs[t]!, mm2); }
   // What is mostly on another part is only its edge; the largest is the part itself, and takes the rest.
   const whole = [...here].filter(([k, mm2]) => mm2 >= leastMm2 && mm2 > all.get(k)! / 2).sort((a, b) => b[1] - a[1]), main = whole[0]?.[0] ?? [...here].sort((a, b) => b[1] - a[1])[0]?.[0], apart = whole.slice(1).map(([k]) => k).filter((k) => k >= 0).sort((a, b) => a - b);
-  // A scrap goes with the one that it touches the most, and is told of. The smallest first, so that one which touches only another scrap goes where that one went.
+  // A scrap goes with the one that it touches the most, and is told of.
   const scraps = apart.filter((k) => here.get(k)! < scrapMm2 && !FACE.test(items[k]!.name)).sort((a, b) => here.get(a)! - here.get(b)!), off = apart.filter((k) => !scraps.includes(k)), small: MixedArea[] = [];
   if (scraps.length && main !== undefined) {
-    const beside = near(shown);
+    const beside = near(shown), touch = new Map<number, Map<number, number>>(), is = new Set(scraps);
+    for (let t = 0; t < n; t++) if (owner[t] === index && is.has(seen[t]!)) for (let j = 0; j < 3; j++) {
+      const o = beside[3 * t + j]!, to = o >= 0 && owner[o] === index ? seen[o]! : seen[t]!;
+      if (to !== seen[t]) { let m = touch.get(seen[t]!); if (!m) touch.set(seen[t]!, (m = new Map())); add(m, is.has(to) || off.includes(to) ? to : main, sideMm(shown, t, j)); }
+    }
+    const goes = scrapsTo(scraps, touch, main);
     theirs = seen.slice();
     for (const k of scraps) {
-      const ts = [...seen.keys()].filter((t) => owner[t] === index && seen[t] === k), mm = new Map<number, number>(), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], its = new Set<number>();
+      const ts = [...seen.keys()].filter((t) => owner[t] === index && seen[t] === k), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], its = new Set<number>();
       for (const t of ts) {
         if (of[t]! >= 0) its.add(of[t]!);
-        for (let j = 0; j < 3; j++) {
-          const o = beside[3 * t + j]!, to = o >= 0 && owner[o] === index ? theirs[o]! : k;
-          if (to !== k) add(mm, off.includes(to) ? to : main, sideMm(shown, t, j));
-          for (let a = 0; a < 3; a++) { const v = shown.positions[3 * shown.indices[3 * t + j]! + a]!; lo[a] = Math.min(lo[a]!, v); hi[a] = Math.max(hi[a]!, v); }
-        }
+        for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) { const v = shown.positions[3 * shown.indices[3 * t + j]! + a]!; lo[a] = Math.min(lo[a]!, v); hi[a] = Math.max(hi[a]!, v); }
+        theirs[t] = goes.get(k)!;
       }
-      const to = [...mm].sort((a, b) => b[1] - a[1])[0]?.[0] ?? main;
-      for (const t of ts) theirs[t] = to;
       small.push({ on: index, why: 'small', rgb: [...items[k]!.rgb] as [number, number, number], mm2: here.get(k)!, sizeMm: Math.hypot(...hi.map((v, a) => v - lo[a]!)), pieces: [...its] });
     }
   }
