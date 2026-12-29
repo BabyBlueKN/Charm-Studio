@@ -22,6 +22,8 @@ async function clear(page: Page, button: string) {
 
 test('pointed at, a tool shows its clip beside it; chosen for the first time too; and it can be switched off', async ({ page }) => {
   await openToy(page);
+  // The panel gets longer when the model has been looked at, and a button under the pointer moves away.
+  await expect(page.getByText('Looking at what this model needs')).toHaveCount(0, { timeout: 60_000 });
   for (const [name, button] of [['split', 'tool-split'], ['click', 'tool-click'], ['sculpt', 'sculpt-start'], ['paint', 'tile-paint']] as const) {
     await id(page, button).hover();
     await expect(id(page, 'clip-pop')).toBeVisible();

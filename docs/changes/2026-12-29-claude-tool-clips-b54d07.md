@@ -9,3 +9,9 @@
 
 ## Test results
 
+### Short clips of the tools (branch `claude/tool-clips-b54d07`), 2026-12-29
+
+- Unit tests: `clips.test.ts` 12 (every tool has its clip and its still, light and dark; all of it under 5 MB; each file 2 to 12 s, without sound, whole; the place of the pop-up), `host.test.ts` (parts of a file), `workspace.test.ts` (the switch), `ci-plan.test.ts` 18.
+- All 18 clips (nine tools, light and dark) were recorded in the joined 3D tab and looked at as rows of twelve pictures. Together with the stills 0.95 MB.
+- Browser test `clips.spec.ts`: beside the tool and on nothing else, once by itself, switched off, reduced motion, a phone, axe.
+- NOT RUN: Safari and a real phone. The clips show a figure made by our own code; how a tool does on another model is not shown by them.
