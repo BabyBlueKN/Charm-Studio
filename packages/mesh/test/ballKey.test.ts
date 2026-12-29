@@ -22,9 +22,11 @@ const turned = (s: Manifold, at: Vec3, rot: Vec3): Manifold => s.translate([-at[
 
 describe('the loose piece of a ball joint', () => {
   it('bends no more than PLA stands when it goes in, also the tightest, and holds an arm many times over', () => {
-    for (const ballMm of sizes.ballsMm) {
+    for (let ballMm: number = sizes.customMm[0]; ballMm <= sizes.customMm[1]; ballMm += 0.1) {
       const s = keySpring(ballMm, (sizes.neck * ballMm) / 2, key);
       expect(s.strain).toBeLessThanOrEqual(key.mostStrain);
+      // Two lines of a 0.4 mm nozzle stand at the very edge of the mouth of its socket.
+      expect(sizes.lipMm - sizes.leadMm + s.undercutMm).toBeGreaterThanOrEqual(0.84);
       // The slit still opens: neither half closes it.
       expect(2 * (s.undercutMm + Math.max(...key.tightsMm))).toBeLessThan(key.slitMm);
       // A bare arm of a figure 11 cm high, stretched out: 1.6 g, 17 mm from its joint: 0.27 N mm.
@@ -33,10 +35,10 @@ describe('the loose piece of a ball joint', () => {
     }
   });
   it('is bent as a second sum with small squares says', () => {
-    const ballMm = 6, neck = 1.95, s = keySpring(ballMm, neck, key), cell = 0.02, steps = 200, flat = key.flat * neck;
+    const ballMm = 6, neck = 1.95, s = keySpring(ballMm, neck, key), cell = 0.02, steps = 200, flat = key.flat * neck, wide = 3 + key.tightsMm[2];
     let give = 0, most = 0;
     for (let i = 0; i < steps; i++) {
-      const z = (s.slitTo * (i + 0.5)) / steps, half = Math.max(neck, Math.sqrt(Math.max(0, 9 - z * z)));
+      const z = (s.slitTo * (i + 0.5)) / steps, half = Math.max(neck, Math.sqrt(Math.max(0, wide * wide - z * z)));
       let n = 0, sum = 0, square = 0;
       for (let x = key.slitMm / 2 + cell / 2; x < half; x += cell) for (let y = cell / 2; y < flat; y += cell) if (Math.hypot(x, y) < half) { n += 2; sum += 2 * x; square += 2 * x * x; }
       const middle = sum / n, second = (square - n * middle * middle) * cell * cell;
@@ -81,7 +83,7 @@ describe('what it is printed in', () => {
 describe('a joint made with it', () => {
   it('puts a plain socket in the body and a hole in the arm, and the piece fits both', () => {
     for (const ballMm of [5, 6]) {
-      const given = arm(10), { parts, joint: j } = make(given, { ballMm, tight: 0 });
+      const given = arm(12), { parts, joint: j } = make(given, { ballMm, tight: 0 });
       expect(j).toMatchObject({ made: true, ballMm, socket: 0, ball: 1, moves: 1 });
       expect(parts.every((p) => checkMesh(engine, p, (s) => s < 0).ready)).toBe(true);
       const piece = pieceOf(j), body = solidOf(parts[0]!), limb = solidOf(parts[1]!);

@@ -2251,14 +2251,14 @@ export const ballKeyDefaults = {
     /** Under 5 mm the piece holds hardly more than a bare arm weighs, and its neck gets thinner than 2 mm. */
     ballsMm: [10, 8, 6, 5],
     customMm: [5, 12],
-    /** Two lines of a 0.4 mm nozzle round the socket, which nothing bends, and round and behind the hole of the peg. */
-    lipMm: 0.84,
+    /** So that two lines of a 0.4 mm nozzle stand round the socket also at the very edge of its mouth, where `leadMm` is slanted off. */
+    lipMm: 1.14,
     wallMm: 0.84,
     besideMm: 0,
     slots: 0,
     /** Where the slanted floor of the socket comes to a point, times the radius of the ball. */
     slotDeep: Math.SQRT2,
-    leadMm: 0.4,
+    leadMm: 0.3,
     key: {
       gripShare: 0.012,
       leastGripMm: 0.05,

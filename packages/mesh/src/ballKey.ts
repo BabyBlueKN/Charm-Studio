@@ -58,11 +58,12 @@ function bend(r: number, neck: number, flat: number, slitMm: number, slitTo: num
 }
 /** The slit of a ball, as short as it can be with the tightest of the pieces still going in, and the mouth of its socket. `strain`: of that one. */
 export function keySpring(ballMm: number, neckMm: number, sizes: KeySizes): KeySpring {
-  const r = ballMm / 2, undercutMm = Math.max(sizes.leastGripMm, sizes.gripShare * ballMm), most = undercutMm + Math.max(...sizes.tightsMm), begins = Math.sqrt(Math.max(0, r * r - neckMm * neckMm)), [least, far] = sizes.slitInto;
+  const r = ballMm / 2, wide = r + Math.max(...sizes.tightsMm), undercutMm = Math.max(sizes.leastGripMm, sizes.gripShare * ballMm), most = undercutMm + wide - r, begins = Math.sqrt(Math.max(0, wide * wide - neckMm * neckMm)), [least, far] = sizes.slitInto;
   let out = { slitTo: 0, strain: Infinity, springNmm: 0 };
   for (let into = least; into <= far + 1e-9 && out.strain > sizes.mostStrain; into += 0.05) {
-    const slitTo = begins + into * r, b = bend(r, neckMm, sizes.flat * neckMm, sizes.slitMm, slitTo, sizes.stiffNmm2);
-    out = { slitTo, strain: b.strain * most, springNmm: b.springNmm };
+    // The tightest piece is also the widest, so it bends the most of all. How hard it presses is taken from the ball as named, which is a little less.
+    const slitTo = begins + into * r, of = (radius: number) => bend(radius, neckMm, sizes.flat * neckMm, sizes.slitMm, slitTo, sizes.stiffNmm2);
+    out = { slitTo, strain: of(wide).strain * most, springNmm: of(r).springNmm };
   }
   return { ...out, undercutMm, gripDeg: Math.acos(1 - undercutMm / r) / RAD };
 }
