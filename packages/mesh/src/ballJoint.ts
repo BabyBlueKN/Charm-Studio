@@ -11,6 +11,7 @@
  * and never promised beyond that. Nothing here has been printed.
  */
 import type { Manifold, Mat4 } from 'manifold-3d';
+import type { KeptBall } from './ballEye';
 import { keyBox, keyHole, keyLong, keySolid, keySpring, type BallKey, type KeySizes } from './ballKey';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local, type Own } from './cut';
@@ -75,13 +76,13 @@ export interface BallAsk { ballMm?: number; turnDeg?: number; socket?: number; o
  * `filament` by part. `keepOff`: spaces that stay as they are, such as pockets for magnets and the holes of pegs. `up`: which way a
  * part is printed, where that is known.
  */
-export interface BallOptions { filament: (part: number) => BallFilament; keepOff?: readonly TriMesh[]; up?: (part: number) => Vec3 | undefined }
+export interface BallOptions { filament: (part: number) => BallFilament; /** Parts that are locked, and the ball joints they had then: these are made again as they were, before all others, and a locked part gets no others and gives nothing up for them. */ kept?: readonly { part: number; balls?: readonly KeptBall[] }[]; keepOff?: readonly TriMesh[]; up?: (part: number) => Vec3 | undefined }
 /**
  * Why no ball: the parts do not meet in a cut face, or not in a flat enough one; a third part lies where the socket or the neck would
  * go; the face is too small; a part is too thin beside or behind the socket, or for the neck; the hole of another connector is in the
- * way; or it could not turn.
+ * way; it could not turn; or a part is locked.
  */
-export type NoBall = 'apart' | 'not-flat' | 'three-parts' | 'small-face' | 'thin-beside' | 'thin-behind' | 'thin-ball' | 'cut-near' | 'no-turn';
+export type NoBall = 'locked' | 'apart' | 'not-flat' | 'three-parts' | 'small-face' | 'thin-beside' | 'thin-behind' | 'thin-ball' | 'cut-near' | 'no-turn';
 /**
  * How the lips of a socket bend. `gripDeg`: how far they reach round the ball, past its widest place. `undercutMm`: how far they
  * reach in over the ball, on each side, which is how far each has to bend out. `strain`: the greatest stretch in a lip then.
@@ -121,6 +122,10 @@ export interface BallJoint {
   printing: string[];
   /** What the joint takes up, for `keepOff` of the next ones. */
   spaces: TriMesh[];
+  /** Third parts that gave up some material, for it to turn. */
+  takes: number[];
+  /** For a lock, when it is made. */
+  keep?: KeptBall;
   /** The loose piece, and the way across its slit. */
   key?: BallKey;
   side?: Vec3;
@@ -474,6 +479,7 @@ interface Side { ball: number; socket: number; limbUp: 1 | -1; frame: Frame; low
 interface No { why: NoBall; text: string }
 interface Place { u: number; v: number; /** The height of the middle of the ball. */ raise: number; /** How far the cup stands out of its part into the other one. */ out: number }
 
+const LOCKED: No = { why: 'locked', text: 'One of these parts is locked, so they stay as they are.' }, SHUT: No = { why: 'locked', text: 'A part beside this joint is locked, and the room for turning would be taken out of it.' };
 const HOLE = 'A hole, a seat or another connector is in the way of a ball joint here.', THIRD = 'A third part meets these two where the ball joint would go.';
 /** A cup that stands in a hollow of the other part needs room there for its lips to open when the ball goes in. */
 const hollowOf = ({ outer, lip }: Shape): number => outer + lip.undercutMm;
@@ -613,17 +619,22 @@ export function ballChoices(parts: readonly Local[], a: number, b: number, sizes
 export function connectWithBall(engine: Engine, given: readonly Local[], sizes: BallSizes, asks: (a: number, b: number) => BallAsk | undefined, options: BallOptions): { parts: Local[]; joints: BallJoint[] } {
   let parts = given;
   const joints: BallJoint[] = [], spaces: TriMesh[] = [];
-  for (let a = 0; a < parts.length; a++) for (let b = a + 1; b < parts.length; b++) {
-    const ask = asks(a, b);
-    if (!ask) continue;
+  const kept = options.kept ?? [], list = given.flatMap((_, a) => given.slice(a + 1).flatMap((__, k) => { const b = a + 1 + k, ask = asks(a, b); return ask ? [{ a, b, ask, held: kept.length ? heldAt(given, a, b, sizes, options) : undefined }] : []; }));
+  for (const { a, b, ask, held } of [...list.filter((q) => q.held), ...list.filter((q) => !q.held)]) {
     if (ask.ballMm !== undefined) check(ask.ballMm, sizes);
-    const made = withSolids((own) => makeOne(engine, own, parts, a, b, sizes, ask, spaces.length ? { ...options, keepOff: [...(options.keepOff ?? []), ...spaces] } : options));
+    const made = withSolids((own) => makeOne(engine, own, parts, a, b, sizes, held?.ball ? { ...ask, ballMm: held.ball.ballMm, turnDeg: held.ball.turnDeg } : ask, spaces.length ? { ...options, keepOff: [...(options.keepOff ?? []), ...spaces] } : options, held));
     parts = made.parts;
     joints.push(made.joint);
     spaces.push(...made.joint.spaces);
   }
-  return { parts: [...parts], joints };
+  return { parts: [...parts], joints: joints.sort((p, q) => p.parts[0] - q.parts[0] || p.parts[1] - q.parts[1]) };
 }
+/** The joint that a locked part keeps where these two meet. */
+function heldAt(parts: readonly Local[], a: number, b: number, sizes: BallSizes, options: BallOptions): KeptBall | undefined {
+  const found = sidesOf(parts, a, b, sizes, options, Math.max(...sizes.ballsMm));
+  return isNo(found) ? undefined : keptIn(options.kept!, found.seam.centre);
+}
+const SAME_MM = 0.05, keptIn = (kept: readonly { balls?: readonly KeptBall[] }[], at: Vec3): KeptBall | undefined => kept.flatMap((k) => k.balls ?? []).find((q) => q.ball && Math.hypot(...along(q.at, at, -1)) < SAME_MM);
 /** The choices by hand for `pegParts` afterwards: no pegs where there is a ball joint. */
 export const ballOver = (joints: readonly BallJoint[], or?: (a: number, b: number) => PegOverride | undefined) => (a: number, b: number): PegOverride | undefined => (joints.some((j) => j.made && j.parts.includes(a) && j.parts.includes(b)) ? { mode: 'off' } : or?.(a, b));
 
@@ -693,15 +704,17 @@ class Hollow {
  */
 interface Plan { side: Side; ballMm: number; lying: boolean; frame: Frame; shape: Shape; turnDeg: number; out: number; /** Within this of the middle of the ball all the room for turning is there. */ near: number; bowl: Manifold; ballTools: Manifold[]; socketTools: Manifold[]; root: number; /** How far from the seam skin of the parts that stay is gone or too thin to print. */ openMm: number }
 
-function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b: number, sizes: BallSizes, ask: BallAsk, options: BallOptions): { parts: readonly Local[]; joint: BallJoint } {
+function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b: number, sizes: BallSizes, ask: BallAsk, options: BallOptions, held?: KeptBall): { parts: readonly Local[]; joint: BallJoint } {
   const M = engine.Manifold, groove = Math.max(0, ask.openMm ?? sizes.grooveMm);
   const none = ({ why, text }: No, ballMm = ask.ballMm ?? 0, largest?: number, at: Vec3 = [0, 0, 0]): { parts: readonly Local[]; joint: BallJoint } => ({
     parts,
-    joint: { parts: [a, b], ball: null, socket: null, moves: null, ballMm, at, way: [0, 0, 1], why, text: text + (largest ? ` The largest common size that fits is ${mm(largest)}.` : ask.ballMm !== undefined && why !== 'apart' && why !== 'not-flat' ? ' None of the common sizes fits.' : ''), ...(largest && { largest }), turnDeg: 0, turns: [], twistDeg: [0, 0], grooveMm: 0, neckMm: 0, made: false, printing: [], spaces: [] },
+    joint: { parts: [a, b], ball: null, socket: null, moves: null, ballMm, at, way: [0, 0, 1], why, text: text + (largest ? ` The largest common size that fits is ${mm(largest)}.` : ask.ballMm !== undefined && why !== 'apart' && why !== 'not-flat' ? ' None of the common sizes fits.' : ''), ...(largest && { largest }), turnDeg: 0, turns: [], twistDeg: [0, 0], grooveMm: 0, neckMm: 0, made: false, printing: [], spaces: [], takes: [] },
   });
+  const kept = options.kept ?? [];
   const trees = lazily((i: number) => cutTree(parts[i]!)), found = sidesOf(parts, a, b, sizes, options, Math.max(ask.ballMm ?? 0, ...sizes.ballsMm), trees);
   if (isNo(found)) return none(found);
-  const { seam } = found, { limb } = seam, sides = found.sides.filter((s) => ask.socket === undefined || s.socket === ask.socket), bodies = lazily((i: number) => prepare(engine, parts[i]!, own)), riders = ridersOf(parts, seam, trees, sizes.nearMm);
+  if (!held && kept.some((k) => k.part === a || k.part === b)) return none(LOCKED, ask.ballMm, undefined, found.seam.centre);
+  const { seam } = found, { limb } = seam, sides = found.sides.filter((s) => (ask.socket === undefined || s.socket === ask.socket) && (!held?.ball || dot(s.frame.w, held.ball.way) > 0)), bodies = lazily((i: number) => prepare(engine, parts[i]!, own)), riders = ridersOf(parts, seam, trees, sizes.nearMm);
   const most = Math.min(MOST_DEG, ask.turnDeg ?? Infinity), turns = [...(ask.turnDeg !== undefined ? [most] : []), ...sizes.turnsDeg.filter((d) => d < most || (ask.turnDeg === undefined && d <= most))];
   if (!sides.length || !turns.length) return none(APART);
 
@@ -761,6 +774,8 @@ function makeOne(engine: Engine, own: Own, parts: readonly Local[], a: number, b
       return turnDeg > 0 ? { why: 'no-turn', text: `To tip ${turnDeg}° to every side, the seam round ${name} would have to be opened more than ${mm(groove)} wide.` } : BLUNT;
     }
     const bowl = own(round([...outline, ...mine]).intersect(zone)), hollow = new Hollow(bowl);
+    // What a locked part had given up when it was locked is part of it; it gives up nothing else.
+    if (still.some((i) => i !== a && i !== b && kept.some((k) => k.part === i && !keptIn([k], seam.centre)) && common(bowl, crop(i)) > 1e-3)) return SHUT;
 
     const ballTools = [cupRoom, ...(limbHasBall ? (plug ? [plug] : []) : [bowl])], socketTools = [pit, neckRoom, ...(limbHasBall ? [bowl] : plug ? [plug] : [])];
     if (keep.some((k) => [bowl, pit, cupRoom, neckRoom].some((t) => common(t, k) > 1e-3))) return { why: 'cut-near', text: HOLE };
@@ -988,10 +1003,22 @@ function finish(engine: Engine, own: Own, parts: readonly Local[], bodies: (i: n
     printing: key ? KEY_PRINTING : printingOf(plan, options),
     ...(key && { key, side: frame.u }),
     spaces: [meshOf(own(own(roundSolid(engine, shape.pit, -shape.deep - 2 * sizes.wallMm, root)).transform(at)))],
+    takes: made.flatMap((m, i) => (m !== parts[i] && !pair.includes(i) ? [i] : [])), keep: keepOf(plan, seam, sizes, grooveMm),
   };
   return { parts: made, joint };
 }
 
+/** For a lock: the socket, the pit and the hole for the loose piece with the walls round them, and all of the seam, where the room for turning is. */
+function keepOf({ frame, shape, ballMm, turnDeg, root }: Plan, seam: Seam, sizes: BallSizes, grooveMm: number): KeptBall {
+  const from = frameAt(seam.centre, seam.way), loop = seam.points.map((c) => seenFrom(from, c)), heights = loop.map((q) => q[2]);
+  return {
+    at: seam.centre, ball: { ballMm, turnDeg, way: frame.w },
+    round: [
+      { at: frame.at, way: frame.w, radiusMm: shape.pit + sizes.wallMm, fromMm: -shape.deep - 2 * sizes.wallMm, toMm: root + sizes.wallMm },
+      { at: seam.centre, way: seam.way, radiusMm: Math.max(...loop.map((q) => Math.hypot(q[0], q[1]))) + grooveMm + 0.1, fromMm: Math.min(...heights) - 1, toMm: Math.max(...heights) + 1 },
+    ],
+  };
+}
 /** The loose piece for a joint: which of its widths, the middle one where none was chosen. */
 function keyFor({ key }: BallSizes, { r, neck }: Shape, longTo: number, tight = Math.floor(key!.tightsMm.length / 2)): BallKey {
   const k = key!;

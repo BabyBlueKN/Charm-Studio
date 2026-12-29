@@ -2143,7 +2143,7 @@ const api = {
   /** What a part keeps when it is locked: its connectors as they are, and the colors it shows (`lockParts.ts`). */
   async lockOf(key: string, gapMm: number, clean: ColourAsk | null): Promise<PartLock> {
     const i = pegged ? [...pegged.parts.keys()].indexOf(key) : -1, look = await partPaint.lookNow(clean, key);
-    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm, pegged!.eyes)), ...(look && { look }) };
+    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm, [...pegged!.eyes, ...pegged!.balls])), ...(look && { look }) };
   },
   /** The locked parts with a connector that this step goes through: `before`, the parts that it changed, had the material round it, and none of `after` has all of it. */
   async hurts(before: string[], after: string[], locks: Record<string, KeptJoints>, gapMm: number): Promise<string[]> {

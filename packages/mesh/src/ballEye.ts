@@ -84,7 +84,7 @@ export type NoEye = 'locked' | 'apart' | 'not-round' | 'size' | 'thin-behind' | 
 /** A round piece of space, `fromMm` to `toMm` along its way from `at`. */
 export interface Round { at: Vec3; way: Vec3; radiusMm: number; fromMm: number; toMm: number }
 /** What a locked part keeps of a ball: where the two meet as they were cut, by which it is known again, and the space round it that a cut has to leave alone. */
-export interface KeptBall { at: Vec3; round: Round[] }
+export interface KeptBall { at: Vec3; round: Round[]; /** Of a ball joint: made again just like this. */ ball?: { ballMm: number; turnDeg: number; way: Vec3 } }
 export interface EyeJoint {
   parts: [number, number];
   /** Which of them is the eye. */

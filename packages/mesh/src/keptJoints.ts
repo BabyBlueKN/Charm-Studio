@@ -5,7 +5,7 @@
  * way they stay right when the part beside it is cut, joined again, or cut another way.
  */
 import type { Manifold } from 'manifold-3d';
-import type { EyeJoint, KeptBall } from './ballEye';
+import type { KeptBall } from './ballEye';
 import { prepare, type Local } from './cut';
 import { withSolids, type Engine } from './engine';
 import { roundOf, sideOf, SKIN_MM } from './jointFace';
@@ -14,7 +14,7 @@ import { keptSolids, type PegJoint, type PegSizes } from './pegs';
 import type { Vec3 } from './types';
 
 /** What a part had when it was locked. In the joints part 0 is that part, and 1 the other one. */
-export interface KeptJoints { joints: PegJoint[]; magnets?: MagnetJoint[]; /** Eyes made as balls, or with a rounded edge. */ balls?: KeptBall[] }
+export interface KeptJoints { joints: PegJoint[]; magnets?: MagnetJoint[]; /** Eyes made as balls, or with a rounded edge, and ball joints. */ balls?: KeptBall[] }
 /** The same in the numbers of the parts that are there now; -1: what was on the other side is gone, and only the locked part has its half. */
 export interface KeptNow { joints: PegJoint[]; magnets: MagnetJoint[]; /** The parts that take nothing else. */ closed: number[] }
 /** A connector of a locked part that a cut goes through, or too near to. */
@@ -29,15 +29,15 @@ const BALL_LEAST = 0.02;
 /** Two connectors nearer than this are the same one, kept by both of its parts, mm. */
 const SAME_MM = 1e-3;
 
-/** What two finished parts have in common, as part `mine` keeps it. */
-export function keepJoints(joints: readonly PegJoint[], magnets: readonly MagnetJoint[], mine: number, gapMm: number, eyes: readonly EyeJoint[] = []): KeptJoints {
+/** What two finished parts have in common, as part `mine` keeps it. `balled`: eyes and ball joints; `takes`: third parts that gave room for one to turn. */
+export function keepJoints(joints: readonly PegJoint[], magnets: readonly MagnetJoint[], mine: number, gapMm: number, balled: readonly { parts: readonly number[]; keep?: KeptBall; takes?: readonly number[] }[] = []): KeptJoints {
   const to = (i: number): number => (i === mine ? 0 : 1), of = <T extends { on: number; into: number }>(c: T): T => ({ ...c, on: to(c.on), into: to(c.into) });
   // The loose piece of a ball joint is no peg: its socket is made from what was chosen, which a lock does not let change.
   const kept = joints.filter((j) => j.parts.includes(mine) && (j.pegs.some((p) => !p.ball) || j.posts || j.pins || j.taper)).map((j): PegJoint => ({
     ...j, parts: [to(j.parts[0]), to(j.parts[1])], gapMm: j.gapMm ?? gapMm, ...(j.posts && { posts: j.posts.map(of) }), ...(j.pins && { pins: j.pins.map(of) }), ...(j.taper && { taper: of(j.taper) }),
   }));
   const held = magnets.filter((m) => m.parts.includes(mine) && m.pairs.length).map((m): MagnetJoint => ({ ...m, parts: [to(m.parts[0]), to(m.parts[1])], pairs: m.pairs.map((p) => ({ ...p, pockets: p.pockets.map((q) => ({ ...q, part: to(q.part) })) as MagnetPair['pockets'] })) }));
-  const balls = eyes.flatMap((e) => (e.keep && e.parts.includes(mine) ? [e.keep] : []));
+  const balls = balled.flatMap((e) => (e.keep && (e.parts.includes(mine) || e.takes?.includes(mine)) ? [e.keep] : []));
   return { joints: kept, ...(held.length && { magnets: held }), ...(balls.length && { balls }) };
 }
 

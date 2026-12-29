@@ -2916,13 +2916,15 @@ export function setPegJoint(key: string, change: HandChoice | null): void {
   for (const k of Object.keys(now ?? {}) as (keyof HandChoice)[]) if (now![k] === undefined) delete now![k];
   chooseJoints({ [key]: now && Object.keys(now).length ? now : null });
 }
+/** Third parts that gave up some material for the ball of this joint to turn. */
+const gaveTo = ({ joined }: ModelState, key: string): string[] => joined?.joints.filter((j) => jointKey(...j.between) === key).flatMap((j) => j.ball?.takes.map((i) => joined.now.parts[i]!.key) ?? []) ?? [];
 /**
  * Sets what is chosen for these joints, whole (null: automatic): one step that Undo takes back, also when it is only a number.
  */
 export function chooseJoints(change: Record<string, JointChoice | null>): void {
   const s = get(), { pegs, was } = withJoints(s.pegs, change, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT });
   // The same again is no step: Undo would seem to do nothing.
-  if (Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key])) || refused(Object.keys(change).flatMap((k) => k.split('|')))) return;
+  if (Object.entries(change).every(([key, to]) => JSON.stringify(to) === JSON.stringify(was[key])) || refused(Object.keys(change).flatMap((k) => [...k.split('|'), ...gaveTo(s, k)]))) return;
   dropFuture();
   set({ pegs, past: [...s.past, { ...s.now, choices: was, pegs: { there: s.pegs, here: pegs } }], future: [] });
   keep();
