@@ -37,7 +37,7 @@ export const printsSay = (printer: string, colours: Colours): PrintsSay => { con
 export function byPrints(c: PrintCost, say: (colours: Colours) => PrintsSay): PrintCost {
   if ('problem' in c || !c.about || !c.colours) return c;
   const { minutes: { factor: t }, grams: { factor: g } } = say(c.colours);
-  return t === 1 && g === 1 ? c : { ...c, seconds: t * c.seconds, grams: g * c.grams, binGrams: g * c.binGrams, uses: g === 1 ? c.uses : c.uses.map((u) => ({ ...u, grams: g * u.grams })) };
+  return t === 1 && g === 1 ? c : { ...c, seconds: t * c.seconds, grams: g * c.grams, binGrams: g * c.binGrams, ...(c.each && { each: c.each.map((p) => ({ ...p, seconds: t * p.seconds, grams: g * p.grams })) }), uses: g === 1 ? c.uses : c.uses.map((u) => ({ ...u, grams: g * u.grams })) };
 }
 const HARDLY = 0.02;
 const off = ({ learned, factor }: Factor, more: string, less: string): string | null => (learned && Math.abs(factor - 1) >= HARDLY ? `${Math.round(100 * Math.abs(factor - 1))} % ${factor > 1 ? more : less}` : null);
