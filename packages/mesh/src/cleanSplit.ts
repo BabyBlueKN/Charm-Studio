@@ -152,6 +152,9 @@ export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 /** Cleanup 25 (2026-12-28): a large piece that would come loose stays on the part it hung on, where little of it shows (`PullSizes.join`). One kept with 24 or before is made again without it. */
 export const JOIN_CLEANUP = 25;
 export const joinsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= JOIN_CLEANUP;
+/** Cleanup 26 (2026-12-29): the flat back of a cut has one short, even taper (`flat.smooth` in `pull.ts`), and its loose pegs go the way the part comes off. One kept with 24 or 25 keeps its own numbers and pegs. Nothing in this file changes with it; the app asks for it. */
+export const FLAT_BACK_CLEANUP = 26;
+export const flatBackIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLAT_BACK_CLEANUP;
 /** Cleanup 28 (2026-12-27): the square pegs that a cut finds room for are not made with it: it says where they fit (`PegPlace`), and the joint gets a loose one or one that is part of a part, whichever prints well. */
 export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 28;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
