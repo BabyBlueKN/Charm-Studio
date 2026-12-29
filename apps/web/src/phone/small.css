@@ -1,0 +1,218 @@
+/*
+ * The computer layout on a phone: 3D Imagine, Print and the Inventory with one finger. Only below `.on-phone`, which App sets on a small screen
+ * (the same question as for the phone page), so nothing here reaches a computer. The workspaces are at the bottom, the tiles of 3D Imagine in one row
+ * over the model, and the model has the whole width.
+ */
+.app.app.on-phone {
+  --bar-h: 48px; --docs-h: 48px; --flow-h: 48px; --nav-h: calc(56px + env(safe-area-inset-bottom)); --status-h: var(--nav-h); --rail-w: 52px !important; --rw: 100%;
+  --ctl-h: 44px; --ctl-h-sm: 44px; --ctl-h-lg: 48px; --over: 0px !important; --hint-over: 0px !important;
+  --fs-xs: 13px; --fs-sm: 14px;
+  height: 100dvh;
+}
+.app.app.on-phone.flow-closed { --flow-h: 0px; }
+.app.app.on-phone:is(.tab-print, .tab-inventory) { --docs-h: 0px; }
+/* An iPhone zooms in on a box with smaller letters. */
+.on-phone :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) { font-size: 16px; }
+
+/* The workspaces, and the way back to the phone page at their end. */
+.on-phone .app-tabs { position: fixed; inset: auto 72px 0 0; z-index: 36; gap: 0; height: var(--nav-h); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--border); background: var(--panel); }
+.app.app.on-phone .toolbar .app-tab { flex: 1 1 auto; display: grid; place-content: center; justify-items: center; gap: 3px; width: auto; min-width: 44px; padding: 0 2px; font-size: 12px; line-height: 1.15; white-space: nowrap; }
+.app-tab > .lucide { display: none; }
+.on-phone .app-tab > .lucide { display: block; width: 20px; height: 20px; }
+.app.app.on-phone .toolbar .app-tab::after { inset: 0 8px auto; border-radius: 0 0 3px 3px; }
+.on-phone .to-phone { inset: auto 0 0 auto; z-index: 36; display: grid; place-content: center; justify-items: center; gap: 3px; width: 72px; height: var(--nav-h); padding: 0 2px env(safe-area-inset-bottom); transform: none; border-width: 1px 0 0 1px; border-radius: 0; background: var(--panel); box-shadow: none; color: var(--text-2); font-size: 12px; line-height: 1.15; }
+.on-phone .to-phone > .lucide { width: 20px; height: 20px; }
+
+/* What the line at the bottom says is shown when something is wrong; else it makes room. */
+.on-phone > .statusbar { display: none; }
+.app.app.on-phone:has(> .statusbar :is([data-testid='model-unsaved'], .kernel-error, .sb-error)) { --status-h: calc(var(--nav-h) + 28px); }
+.on-phone > .statusbar:has([data-testid='model-unsaved'], .kernel-error, .sb-error) { display: flex; height: 28px; font-size: var(--fs-xs); }
+.on-phone > .statusbar > :not([data-testid='model-unsaved'], .kernel-error, .sb-error) { display: none; }
+
+/* The top bar and the row of open designs. */
+.on-phone .toolbar { gap: 0; padding: 0 4px; }
+.app.app.on-phone .toolbar.simple .tb-btn { min-width: 44px; }
+.on-phone .toolbar .tb-group { padding: 0; }
+.on-phone .brand-mark { display: none; }
+.on-phone .doc-tabs { padding: 0 4px; }
+.app.app.on-phone .doc-tab { height: 46px; padding: 0; }
+.app.app.on-phone .doc-tab > button, .app.app.on-phone .doc-tabs .doc-btn { min-width: 44px; height: 44px; }
+.on-phone .edit-view { --ctl-h: 40px; }
+.on-phone .edit-view > :is([data-testid='toggle-left'], [data-testid='toggle-right']) { display: none; }
+
+/* 3D Imagine: the tiles in one row. */
+.app.app.on-phone.with-tiles, .app.app.on-phone.with-tiles.add-docked {
+  grid-template: 'top top top' var(--bar-h) 'docs docs docs' var(--docs-h) 'flow flow flow' var(--flow-h) 'tiles tiles tiles' auto 'rail center center' minmax(0, 1fr) 'props props props' auto 'status status status' var(--status-h) / var(--rail-w) minmax(0, 1fr) 0;
+}
+.on-phone .tiles { padding: 3px 4px; border: 0; border-bottom: 1px solid var(--border); overflow: visible; }
+.on-phone .tiles [role='tablist'] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+.on-phone .tile { gap: 2px; min-height: 48px; padding: 2px 0; font-size: 13px; }
+.on-phone .tile > svg { width: 20px; height: 20px; }
+.on-phone .tile[data-testid='tile-print'] { margin: 0; }
+.on-phone .tile[data-testid='tile-print']::before { inset: 8px auto 8px -2px; border: 0; border-left: 1px solid var(--border); }
+.on-phone .tile > .tile-warn { right: 4px; }
+
+/* The model above, over the whole width; its parts and the tools of the tile below, which scroll together. */
+.on-phone.with-tiles > .model-split:not(.tool-open) { grid-area: 5 / 1 / 6 / -1; grid-template: minmax(0, 50fr) auto minmax(0, 50fr) / minmax(0, 1fr); }
+.on-phone .model-split .side-scroll { padding-bottom: var(--sp-4); }
+.on-phone .model-split .model-foot { inset: auto 76px 6px 6px; justify-content: flex-start; }
+/* The same tools are rows in the tile Split. */
+.on-phone .model-view > .tool-rail-3d { display: none; }
+.on-phone .model-side:not(.parts-side) .tile-head p { display: none; }
+.app.app.on-phone .parts-side > .model-parts { max-height: 148px; }
+/* A line for each part; what can be done to it is under the one that is chosen. */
+.app.app.on-phone .parts-side .model-parts li { grid-template-columns: minmax(0, 1fr) repeat(5, 44px); grid-template-rows: 44px; }
+.app.app.on-phone .parts-side .model-parts li.on { grid-template-rows: 46px 44px; }
+.app.app.on-phone .parts-side .model-parts li:not(.on) > .icon-btn { display: none; }
+.app.app.on-phone .parts-side .model-parts .icon-btn { width: 44px; height: 44px; }
+.app.app.on-phone .parts-side .model-parts li:not(.on) .model-part { align-content: center; min-height: 44px; }
+.app.app.on-phone .parts-side .model-parts li:not(.on) .model-part small { display: none; }
+.on-phone .six-views { display: none; }
+
+/* One finger turns the model, so the cube is small and its buttons are for a finger. */
+.on-phone .view-cube-corner { top: 4px; right: 6px; gap: 0; }
+.on-phone .view-cube { width: 72px; height: 72px; }
+.on-phone .view-cube-inner { margin: 4px; transform-origin: center; scale: 0.75; }
+.on-phone .cube-buttons { flex-direction: column; }
+.on-phone :is(.cube-home, .cube-fit, .cube-flat) { width: 44px; height: 44px; min-width: 44px; padding: 0; }
+.on-phone :is(.cube-fit, .cube-flat) { display: none; }
+.on-phone .chat-area .chat-bubble { height: 44px; }
+.app.app.on-phone .model-foot > .model-bar { flex-wrap: wrap; justify-content: flex-start; gap: 0 6px; max-width: 100%; margin: 0; padding: 0; overflow: visible; }
+.on-phone .apart { gap: 6px; padding-left: 10px; font-size: var(--fs-sm); }
+.on-phone .apart > span:first-child { display: none; }
+.on-phone .apart input { flex: 1 1 70px; width: 70px; min-width: 70px; height: 44px; }
+/* Beside the slider there is room for their signs only; a reader still says their names. */
+.on-phone .model-bar:has(.apart) > .btn { width: 44px; padding: 0; justify-content: center; font-size: 0; }
+.on-phone .model-bar:has(.apart) > .btn .lucide { width: 20px; height: 20px; }
+
+/* Edit: the tools in their column, the list of parts behind its button in the corner, and what is chosen below the view. */
+.on-phone .parts-window.folded { grid-area: center; place-self: end; z-index: 3; width: auto; margin: 6px; padding: 0; border: 0; background: none; }
+.on-phone .parts-tile { min-width: 56px; min-height: 48px; }
+.on-phone .props-window.one-panel, .on-phone .props-window.one-panel.over { grid-area: props; place-self: stretch; z-index: 14; width: 100%; height: min(38dvh, 360px); border-top: 1px solid var(--border); border-left: 0; }
+.on-phone .props-window > .edge-left { display: none; }
+.on-phone .one-panel .tree :is(.tree-row, .tree-row.piece-row) { height: 44px; }
+.on-phone .one-panel .tree .tree-row .icon-btn { width: 44px; height: 44px; }
+.app.app.on-phone .part-title .name-input { min-width: 88px; height: 44px; }
+.on-phone .tool-rail.tool-slim { padding: 0; }
+.on-phone .tool-slim .tp-add { height: 48px; }
+.on-phone .tool-slim .rb-btn:not(.rb-pop *) { width: 48px; height: 44px; }
+.on-phone .tool-slim .rb-btn:not(.rb-pop *) > span { display: none; }
+.app.app.on-phone .tool-rail.simple .tb-btn { width: 100%; height: 46px; }
+.on-phone .tool-slim .rb-pop { max-width: calc(100vw - 76px); }
+.on-phone .tool-slim .rb-pop-tools { flex-wrap: wrap; }
+.on-phone .viewport > .plate-bar, .on-phone.with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { inset: auto 74px 6px 6px; }
+.on-phone .plate-bar .print-fold { min-height: 44px; }
+
+/* Nothing open yet: the start page alone. */
+.on-phone.with-tiles:has(.editor-start) :is(.tool-rail, .parts-window.folded, .view-cube-corner, .plate-bar, .chat-area) { display: none; }
+.on-phone.with-tiles:has(.editor-start) .center { grid-column: 1 / -1; }
+.on-phone .welcome-card.editor-start { inset: 0; width: auto; max-height: none; align-content: start; padding: 20px 16px; transform: none; border: 0; border-radius: 0; box-shadow: none; }
+.on-phone .welcome-files { display: grid; gap: var(--sp-2); width: 100%; }
+.on-phone .welcome-files > * { width: 100%; justify-content: center; }
+.on-phone .welcome-quick { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.on-phone .welcome-links { flex-direction: column; align-items: center; }
+.on-phone .welcome-links > * { min-height: 44px; }
+
+/* The Cookie Cutter: each way to start is a line, its picture at the left. */
+.on-phone > .welcome { grid-column: 1 / -1; padding-inline: 0; }
+.on-phone .welcome-starts, .on-phone .welcome-starts.three { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+.on-phone .welcome-start { display: grid; grid-template: auto auto / 96px minmax(0, 1fr); align-content: center; min-height: 76px; padding: 0; }
+.on-phone .welcome-start > :first-child { grid-area: 1 / 1 / 3 / 2; width: 96px; height: 100%; max-height: 84px; aspect-ratio: auto; }
+.on-phone .welcome-start > strong { align-self: end; margin: 10px 0 0; }
+.on-phone .welcome-start > span:last-child { padding-bottom: 10px; }
+.on-phone .welcome header h1 { font-size: 20px; }
+.app.app.on-phone [data-testid='welcome-all'] { flex: none; min-width: 72px; min-height: 44px; white-space: nowrap; }
+.on-phone:has(> :is(.welcome, .model-split)) .chat-area > .chat-bubble { top: auto; bottom: 0; }
+
+/* Print: one page to scroll, with the plate on top and the button to save always there. */
+.on-phone > .print-tab { display: block; overflow: hidden auto; }
+.on-phone .print-main { display: block; }
+.on-phone .print-top { max-height: none; gap: 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.on-phone .print-from { flex: 1 1 100%; flex-flow: row wrap; align-items: center; column-gap: var(--sp-3); max-width: none; }
+.on-phone .print-from > strong { flex: 0 1 auto; }
+.on-phone .print-from .link-btn { min-height: 44px; font-size: var(--fs-sm); }
+.on-phone .plate-list { flex: 1 1 100%; flex-wrap: nowrap; max-height: none; overflow: auto hidden; }
+.on-phone .print-stage { height: 38dvh; min-height: 200px; }
+.on-phone :is(.print-side, .print-foot) { display: contents; overflow: visible; }
+.on-phone .print-choices { padding: var(--sp-3); overflow: visible; background: var(--panel); }
+.on-phone .print-foot > * { padding-inline: var(--sp-3); background: var(--panel); }
+.on-phone .print-foot > .print-buttons { position: sticky; bottom: 0; z-index: 3; padding-block: var(--sp-2); border-top: 1px solid var(--border); }
+.on-phone .print-buttons > .btn { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 48px; }
+
+.app.app.on-phone .print-tab :is(button, select, summary, input:not([type='checkbox'], [type='radio'], [type='range'])) { min-height: 44px; }
+.on-phone .print-tab .print-fit { display: block; width: fit-content; }
+/* A tool that is open: the model above, what it asks below. */
+.on-phone > .model-split.tool-open { grid-template: auto minmax(0, 55fr) minmax(0, 45fr) / minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom); }
+.on-phone .tool-open > .model-view { grid-area: 2 / 1; }
+.on-phone .tool-open > .tool-panel.inspector { grid-area: 3 / 1; border-top: 1px solid var(--border); border-left: 0; }
+.on-phone .tool-top { flex-wrap: nowrap; gap: 4px; min-height: 48px; padding: 2px 6px; }
+/* The page says which step it is; its picture shows a mouse. */
+.on-phone :is(.tool-steps li span, .tool-card .tool-picture) { display: none; }
+.on-phone .tool-steps { gap: 2px; }
+.on-phone .tool-body { padding-block: var(--sp-2); }
+.on-phone .tool-end { padding: 6px var(--sp-3); }
+
+/* Pages over the whole screen, one column. */
+.help-fingers { display: none; }
+.on-phone .help-fingers { display: block; }
+.on-phone :is(.help-columns, .help-keyboard, [data-testid='help-all']) { display: none; }
+.on-phone .help-steps { grid-template-columns: minmax(0, 1fr); }
+.on-phone .modal.settings { grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); width: 100%; height: 100%; border-radius: 0; }
+.on-phone .modal-backdrop:has(> .settings) { z-index: 60; }
+.on-phone .set-side { gap: var(--sp-2); border: 0; border-bottom: 1px solid var(--border); }
+.on-phone .set-search input { height: 44px; }
+.on-phone .set-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.on-phone .set-nav button { flex-direction: column; justify-content: center; gap: 3px; min-height: 58px; padding: 4px 2px; font-size: 13px; line-height: 1.15; text-align: center; }
+.on-phone .set-main { padding: var(--sp-2) var(--sp-4); }
+.on-phone .set-rows { grid-template-columns: minmax(0, 1fr); }
+.on-phone .set-row[data-testid^='option-show-'] { grid-template-columns: minmax(0, 1fr) auto; min-height: 44px; }
+.on-phone .set-control .segmented { flex-wrap: wrap; }
+/* It works a little round itself too. */
+.on-phone .set-control .set-switch::before { content: ''; position: absolute; inset: -11px -3px; }
+.app.app.on-phone .colour-row .swatches { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.app.app.on-phone .colour-row .swatch-btn, .app.app.on-phone input[type='color'] { height: 44px; min-width: 44px; }
+
+/* Beside each other the picture and the 3D view are too small to see anything. */
+.on-phone [data-testid='view-split'] { display: none; }
+.app.app.on-phone .toolbar [data-testid='export-menu'] { width: 88px; height: 44px; margin: 0; padding: 0 6px; line-height: 1.15; white-space: normal; }
+/* The + beside the open designs starts another one. */
+.on-phone .toolbar:has([data-testid='export-menu']) > [data-testid='new-menu'], .on-phone .toolbar:has([data-testid='export-menu']) > .tb-menu:has([data-testid='new-menu']) { display: none; }
+.app.app.on-phone .toolbar .view-switch { padding: 0; }
+.app.app.on-phone .toolbar .view-switch button { min-width: 44px; min-height: 44px; }
+.on-phone .toolbar:has(.view-switch) > :is([data-testid='theme-toggle'], [data-testid='help']) { display: none; }
+
+/* What is small everywhere else is as large as a finger here. */
+.app.app.on-phone :is(.inspector, .model-side, .print-tab, .props-window, .inventory, .modal) { --ctl-h: 44px; --ctl-h-sm: 44px; }
+.app.app.on-phone :is(.btn, .icon-btn, .link-btn, .segmented button, .chip, .plate-chip, summary, .section-toggle, .learn-link, .model-side .ready-jobs .btn, .print-card, .check, .flow-step, .sub-tabs button, .inventory [role='tab'], .print-row select, .field select, .edit-view .tb-btn) { min-height: 44px; }
+.app.app.on-phone :is(.model-side, .tool-panel, .props-window) :is(.field-input, .text-input) { height: 44px; }
+.app.app.on-phone .chat-area :is(.icon-btn, .link-btn, .btn) { min-width: 44px; min-height: 44px; }
+.on-phone :is(.field, .print-row, .cut-slide) input[type='range'] { height: 44px; }
+.app.app.on-phone .icon-btn { min-width: 44px; }
+.on-phone .help-mark { width: 44px; height: 44px; min-height: 0; margin: -8px 0 -8px -8px; }
+
+/* On its side: the tiles in a column again, the model and its tools beside each other, and no row of open designs, which File has too. */
+@media (orientation: landscape) and (max-height: 499px) {
+  .app.app.on-phone { --docs-h: 0px; --bar-h: 44px; --nav-h: calc(46px + env(safe-area-inset-bottom)); }
+  .on-phone .doc-tabs { display: none; }
+  .app.app.on-phone .toolbar .app-tab, .on-phone .to-phone { grid-auto-flow: column; align-items: center; gap: 6px; }
+  .on-phone .to-phone { width: 140px; }
+  .on-phone .app-tabs { right: 140px; }
+  .app.app.on-phone.with-tiles, .app.app.on-phone.with-tiles.add-docked {
+    grid-template: 'top top top top' var(--bar-h) 'flow flow flow flow' var(--flow-h) 'tiles rail center props' minmax(0, 1fr) 'status status status status' var(--status-h) / 68px var(--rail-w) minmax(0, 1fr) auto;
+  }
+  .on-phone .tiles { overflow: hidden auto; border: 0; border-right: 1px solid var(--border); }
+  .on-phone .tiles [role='tablist'] { grid-auto-flow: row; }
+  .on-phone .tile[data-testid='tile-print']::before { display: none; }
+  .on-phone.with-tiles > .model-split:not(.tool-open) { grid-area: 3 / 2 / 4 / -1; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(280px, 46%); }
+  .on-phone.with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 1 / 3 / 2; }
+  .on-phone.with-tiles .model-split:not(.tool-open) > .parts-side { grid-area: 1 / 2; }
+  .on-phone.with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-area: 2 / 2; border-left: 1px solid var(--border); }
+  .on-phone .parts-side > .model-parts { max-height: 92px; }
+  .on-phone > .model-split.tool-open { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(280px, 44%); }
+  .on-phone .tool-open > .tool-panel.inspector { grid-area: 2 / 2; border-left: 1px solid var(--border); }
+  .on-phone .props-window.one-panel, .on-phone .props-window.one-panel.over { width: 300px; height: auto; border-left: 1px solid var(--border); }
+  .on-phone.with-tiles:has(.editor-start) .center { grid-column: 2 / -1; }
+  .on-phone .welcome-quick { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .on-phone .welcome-files { grid-template-columns: 1fr 1fr; }
+  .on-phone .print-stage { height: 56dvh; min-height: 0; }
+}

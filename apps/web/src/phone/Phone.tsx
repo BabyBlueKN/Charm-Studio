@@ -5,7 +5,7 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
+import { Box, ChevronLeft, CirclePlus, Cookie, Images, Menu, Monitor, Moon, Package, Pencil, Redo2, Smartphone, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
@@ -30,23 +30,18 @@ import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
 import './phone.css';
+import './small.css';
+import { useSmallScreen } from './small';
 import { EDITOR_NAME } from '../state/uiMode';
 
 const preference = 'charm-studio:computer-layout';
 
 /** The phone page is for phones, upright or on their side, until the person asks for the computer layout. */
 export function usePhone(): { small: boolean; phone: boolean; choose: (layout: 'phone' | 'computer') => void } {
-  // A phone on its side is as wide as a small window, but no window worked with a mouse counts for being low.
-  const [query] = useState(() => window.matchMedia('(width < 768px), (height < 500px) and (pointer: coarse)'));
-  const [small, setSmall] = useState(query.matches);
+  const small = useSmallScreen();
   const [computer, setComputer] = useState(() => {
     try { return localStorage.getItem(preference) === 'yes'; } catch { return false; }
   });
-  useEffect(() => {
-    const resize = () => setSmall(query.matches);
-    query.addEventListener('change', resize);
-    return () => query.removeEventListener('change', resize);
-  }, [query]);
   return { small, phone: small && !computer, choose: (layout) => {
     setComputer(layout === 'computer');
     try { localStorage.setItem(preference, layout === 'computer' ? 'yes' : 'no'); } catch { /* This visit only. */ }
@@ -125,10 +120,11 @@ export function Phone({ computer }: { computer: () => void }) {
         { label: 'New cookie', icon: CirclePlus, run: () => { setWay('shape'); go('cookie'); } },
         { label: 'My designs', icon: Images, run: () => { setWay('mine'); go('cookie'); } },
         { label: 'Inventory', hint: 'What you have at home', icon: Package, run: openInventory },
+        { label: EDITOR_NAME, hint: 'Open, split and paint a 3D model', icon: Box, run: () => { computer(); goToTab('editor'); } },
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
-        { label: 'Computer layout', hint: `With ${EDITOR_NAME}, for all 3D work`, icon: Monitor, run: computer },
+        { label: 'Computer layout', hint: 'All tools and tabs', icon: Monitor, run: computer },
       ]} />
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>

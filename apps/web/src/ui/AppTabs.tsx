@@ -1,5 +1,6 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), Print for what is in them (W-65), and the Inventory (W-71). */
 import { useLayoutEffect, useRef } from 'react';
+import { Box, Cookie, Package, Printer, type LucideIcon } from 'lucide-react';
 import { leaveDrawing } from '../state/drawings';
 import { closePages } from '../state/pages';
 import { viewportRef } from '../state/app';
@@ -42,6 +43,8 @@ export function goToTab(tab: AppTab): void {
 /** The workspaces have the keyboard: the next bar is another component, so its open one takes the focus over. */
 let keepFocus = false;
 const TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), PRINT_TAB, INVENTORY_TAB];
+/** Shown on a phone, where the workspaces are at the bottom (phone/small.css). */
+const SIGNS: Partial<Record<(typeof TABS)[number]['id'], LucideIcon>> = { cookie: Cookie, editor: Box, print: Printer, inventory: Package };
 /** The tab 3D Editor leads back to the tile that was open. */
 const press = (id: (typeof TABS)[number]['id']): void => goToTab(id === 'editor' ? editorPlace() : id);
 
@@ -64,11 +67,11 @@ export function AppTabs() {
         keepFocus = TABS[to]!.id !== space;
         press(TABS[to]!.id);
       }}>
-      {TABS.map((t) => (
+      {TABS.map((t) => { const Sign = SIGNS[t.id]; return (
         <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; if (!isBeside(place) || t.id !== space) press(t.id); }}>
-          {t.label}
+          {Sign && <Sign aria-hidden />}{t.label}
         </button>
-      ))}
+      ); })}
     </div>
   );
 }
