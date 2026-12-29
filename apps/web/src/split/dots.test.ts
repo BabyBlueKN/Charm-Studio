@@ -37,6 +37,7 @@ function newWorker(): void {
       const at = Float32Array.from(points.flatMap(([x]) => [x, 1, 0]));
       return { line: at, at, closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: 1, others: [{ line: at, dots: [[2.1, 2, 0], [3.1, 2, 0]] as Vec3[], from: 1, to: 3 }] };
     },
+    ontoSkin: async (_: string, line: Float32Array) => line,
     tidyLoop: async (_: string, points: Vec3[]) => {
       if (gate) await gate;
       if (untidy) throw new Error('No.');
