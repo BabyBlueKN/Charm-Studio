@@ -2,7 +2,7 @@
 import { byCase, COLOUR, EASY, SMOOTH, habits, HELD, learnFactor, leverOf, PARTS, type Decision, type Value } from '@charm-studio/learning';
 import type { LearnedLine } from './learning';
 import { holdDefaults } from '@charm-studio/defaults';
-import { FIT, holdLimitFor, SURFACE } from './learnedUse';
+import { FIT, holdLimitFor, STOOD, SUPPORT, SURFACE } from './learnedUse';
 
 const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 const words = (code: Value): string => String(code).replace(/-/g, ' ');
@@ -43,7 +43,14 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
   }
   if (fit.length) {
     const n = (k: string): number => fit.filter((d) => d.kept === k).length;
-    out.push({ about: FIT, title: 'How parts fit', from: fit.length, text: `Too tight ${n('too-tight')}, too loose ${n('too-loose')}. Nothing is changed by it yet.` });
+    out.push({ about: FIT, title: 'How parts fit', from: fit.length, text: `Too tight ${n('too-tight')}, too loose ${n('too-loose')}, fits ${n('fits')}. When two prints or more agree, another gap is offered beside the connector.` });
+  }
+  const still = of(STOOD), off = still.filter((d) => d.kept === 'off-support').length, shifted = still.filter((d) => d.kept === 'shifted').length;
+  if (still.length) out.push({ about: STOOD, title: 'Standing still while it prints', from: still.length, text: `Came loose from its support ${off}, shifted near the top ${shifted}, stood still ${still.length - off - shifted}. Print says so for a part like it.` });
+  const taken = of(SUPPORT);
+  if (taken.length) {
+    const hard = taken.filter((d) => d.kept === 'hard').length;
+    out.push({ about: SUPPORT, title: 'Support after a print', from: taken.length, text: `Hard to remove ${hard}, fine ${taken.length - hard}. Print says so beside the same support.` });
   }
   const easy = of(EASY), smooth = of(SMOOTH);
   // Two entries, so that each can be forgotten.
@@ -57,7 +64,7 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
   return out;
 }
 
-const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
+const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [SUPPORT]: 'Support', [STOOD]: 'While printing', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
 const num = (v: Value): string => (typeof v === 'number' ? String(Number(v.toFixed(v < 10 ? 1 : 0))) : words(v));
 /** One entry, short enough for one line. `size` writes a length in the unit of the app. */
 export function entryWords(d: Decision, size: (mm: number) => string): string {
@@ -67,6 +74,8 @@ export function entryWords(d: Decision, size: (mm: number) => string): string {
       case 'picture-line-smooth': return `${num(k)} % chosen`;
       case HELD: return k === 'came-loose' ? 'came loose' : 'held';
       case SURFACE: return k === 'smooth' ? 'smooth' : `rough ${ROUGH[String(k)] ?? words(k)}`;
+      case STOOD: return k === 'off-support' ? 'came loose from its support' : k === 'shifted' ? 'shifted near the top' : 'stood still';
+      case SUPPORT: return k === 'hard' ? 'hard to remove' : 'came off well';
       case 'print-grams': return `${num(k)} g, worked out ${num(d.usual)} g`;
       case 'print-minutes': return `${num(k)} min, worked out ${num(d.usual)} min`;
       case EASY: case SMOOTH: return `sample ${num(s.sample ?? 0)}, ${num(k)} of 5`;

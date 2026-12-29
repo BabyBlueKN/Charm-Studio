@@ -3,7 +3,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
@@ -74,7 +74,7 @@ for (const theme of ['light', 'dark'] as const) test(`filament for one joint and
   await shot(page, `all-${theme}`);
   // The file has the two parts and what to cut, and no peg.
   await side(page, 'save');
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('save-parts').click()]), inside = unzipSync(readFileSync((await file.path())!));
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]), inside = unzipSync(readFileSync((await file.path())!));
   expect(Object.keys(inside).filter((n) => /\.stl$/.test(n))).toHaveLength(2);
   expect(strFromU8(inside['Filament to cut.txt']!)).toMatch(/^Cut 2 pieces of 1\.75 mm filament, .*\n.* and .*: 2 pieces, [\d.]+ mm long\.$/);
 });
