@@ -10,11 +10,13 @@ import { inEditor, useAppTab, useWorkspaceId } from './state/uiMode';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { EditorStart, SplitStart } from './ui/EditorStart';
+import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { InventoryTab } from './inventory/InventoryTab';
+import { PrintersTab } from './printers/PrintersTab';
 import { TileRail } from './ui/TileRail';
 import { PrintPlace } from './ui/PrintPlace';
 import { ToolPanel } from './ui/ToolPanel';
@@ -83,7 +85,7 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
-  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', beside = print || inventory;
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', printers = tab === 'printers', beside = print || inventory || printers;
   // Print is the last tile of the 3D Editor and the last step of the Cookie Cutter.
   const in3d = inEditor(useWorkspaceId()), printCookie = print && !in3d;
   const flowPref = useWorkspace((s) => s.stepsOpen);
@@ -172,6 +174,7 @@ export function App() {
       {model && <ModelSplit />}
       {print && <PrintPlace inert={page} />}
       {inventory && <InventoryTab inert={page} />}
+      {printers && <PrintersTab inert={page} />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles || beside} />
@@ -196,6 +199,7 @@ export function App() {
       <MeasurePanel />
       <SettingsDialog />
       <FitTestDialog />
+      <CompareSplits />
       <LetGoTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />

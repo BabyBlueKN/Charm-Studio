@@ -22,13 +22,15 @@ export const inEditor = (space: string): space is 'editor' | 'splitter' => space
 export const sameTab = (a: string, b: string): boolean => a === b || (inEditor(a) && inEditor(b));
 /** What someone has at home (W-71). */
 export const INVENTORY_TAB = { id: 'inventory', label: 'Inventory', hint: 'What you have at home' } as const;
+/** How the printers at home are (W-85). It is shown only where printers were added. */
+export const PRINTERS_TAB = { id: 'printers', label: 'Printers', hint: 'How your printers are' } as const;
 /** `print` is where what is in a workspace is made ready to print (W-65): the last tile of the 3D Editor and the last step of the Cookie Cutter (W-82), no tab of its own. */
-type Beside = 'print' | 'inventory';
-/** What fills the window: a workspace, a place inside one, the print page for one, or the inventory. */
+type Beside = 'print' | 'inventory' | 'printers';
+/** What fills the window: a workspace, a place inside one, the print page for one, the inventory, or the printers. */
 export type AppTab = WorkspaceId | 'handles' | 'sketch' | Beside;
-export const isBeside = (tab: AppTab): tab is Beside => tab === 'print' || tab === 'inventory';
+export const isBeside = (tab: AppTab): tab is Beside => tab === 'print' || tab === 'inventory' || tab === 'printers';
 const WORKSPACE_OF: Record<Exclude<AppTab, Beside>, WorkspaceId> = { cookie: 'cookie', handles: 'cookie', editor: 'editor', sketch: 'editor', splitter: 'splitter' };
-/** The print page is about the workspace one came from, and the inventory leads back there. */
+/** The print page is about the workspace one came from, and the inventory and the printers lead back there. */
 export const workspaceOf = (tab: AppTab): WorkspaceId => (isBeside(tab) ? useUiMode.getState().from : WORKSPACE_OF[tab]);
 /** The place whose work is on screen: on the Print page the one it was opened from. */
 export const placeNow = (): AppTab => { const { tab, from } = useUiMode.getState(); return tab === 'print' ? from : tab; };
@@ -58,7 +60,7 @@ const first = stored(UI_MODE_STORAGE_KEY), cameFrom = stored(FROM_KEY);
 let lastInEditor: 'editor' | 'splitter' = [first, cameFrom, stored(EDITOR_KEY)].find(inEditor) ?? 'editor';
 export const editorPlace = (): 'editor' | 'splitter' => lastInEditor;
 /** `from`: the workspace whose work the print page shows. */
-export const useUiMode = create<{ tab: AppTab; mode: UiMode; from: WorkspaceId; /** Printing was looked at before the inventory: the way back leads there. */ printing: boolean }>(() => ({ printing: first === 'print', tab: first, mode: modeOf(first), from: isBeside(cameFrom) ? 'cookie' : WORKSPACE_OF[cameFrom] }));
+export const useUiMode = create<{ tab: AppTab; mode: UiMode; from: WorkspaceId; /** Printing was looked at before the inventory or the printers: the way back leads there. */ printing: boolean }>(() => ({ printing: first === 'print', tab: first, mode: modeOf(first), from: isBeside(cameFrom) ? 'cookie' : WORKSPACE_OF[cameFrom] }));
 export const useAppTab = (): AppTab => useUiMode((s) => s.tab);
 export const useWorkspaceId = (): WorkspaceId => useUiMode((s) => workspaceOf(s.tab));
 /** True when only the simple set of controls should show. */
@@ -67,7 +69,7 @@ export const useSimple = (): boolean => useUiMode((s) => s.mode === 'simple');
 export function setAppTab(tab: AppTab): void {
   const from = workspaceOf(isBeside(tab) ? useUiMode.getState().tab : tab);
   if (inEditor(from)) lastInEditor = from;
-  useUiMode.setState((s) => ({ tab, mode: modeOf(tab), from, printing: tab === 'print' || (tab === 'inventory' && s.printing) }));
+  useUiMode.setState((s) => ({ tab, mode: modeOf(tab), from, printing: tab === 'print' || ((tab === 'inventory' || tab === 'printers') && s.printing) }));
   try {
     globalThis.localStorage?.setItem(UI_MODE_STORAGE_KEY, tab);
     globalThis.localStorage?.setItem(FROM_KEY, from);

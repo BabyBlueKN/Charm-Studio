@@ -32,7 +32,7 @@ export async function exportAs(page: Page, item = 'save-parts'): Promise<void> {
 export async function toPrint(page: Page): Promise<void> {
   await page.getByTestId('open-settings').waitFor();
   const on = async (id: string): Promise<boolean> => (await page.getByTestId(id).getAttribute('aria-selected')) === 'true', it = page.getByTestId('print-tab');
-  if (await on('tab-inventory')) await page.getByTestId((await page.evaluate(() => localStorage.getItem('charm-studio:print-from'))) === 'cookie' ? 'tab-cookie' : 'tab-editor').click();
+  if (['tab-inventory', 'tab-printers'].includes((await page.locator('.app-tabs [aria-selected="true"]').first().getAttribute('data-testid')) ?? '')) await page.getByTestId((await page.evaluate(() => localStorage.getItem('charm-studio:print-from'))) === 'cookie' ? 'tab-cookie' : 'tab-editor').click();
   if (!(await it.count())) await page.getByTestId((await on('tab-cookie')) ? 'flow-print' : 'tile-print').click();
   await it.waitFor();
 }

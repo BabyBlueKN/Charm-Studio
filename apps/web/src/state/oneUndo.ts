@@ -10,7 +10,7 @@ import { modelInView, openingNow, redoModel, stepModel, undoModel, useModel, vie
 import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
-import { broughtSteps, designOfModel, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, redoCounts, toEditor, toSplitter, useShared } from './sharedModel';
+import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared } from './sharedModel';
 import { showTab, stepsOfTab, useTabs } from './tabs';
 import { placeNow, useUiMode } from './uiMode';
 
@@ -25,8 +25,11 @@ const mark = (step: object | undefined): void => { if (step) when.set(step, ++co
 const carried = new WeakSet<object>();
 const at = (step: object | undefined): number => (step ? when.get(step) ?? 0 : -1);
 
+stepTime.now = () => count;
 useModel.subscribe((s, was) => {
-  if (s.past !== was.past && s.past.length >= was.past.length && s.past.at(-1) !== was.past.at(-1)) {
+  // Opened again: these are as old as they were then, not newer than what was done in Edit since.
+  if (stepTime.of !== null) { for (const p of s.past) if (!when.has(p)) when.set(p, stepTime.of); }
+  else if (s.past !== was.past && s.past.length >= was.past.length && s.past.at(-1) !== was.past.at(-1)) {
     mark(s.past.at(-1));
     if (handingOver.now) carried.add(s.past.at(-1)!);
     else if (!working && !onTheWay() && !s.future.length) { newest = count; nothingAhead(); }
@@ -34,8 +37,6 @@ useModel.subscribe((s, was) => {
   if (s.future !== was.future && s.future.length > was.future.length) mark(s.future.at(-1));
 });
 redoCounts.now = () => { const top = useModel.getState().future.at(-1); return !!top && at(top) > newest; };
-/** Hand-overs that bring what the model has no step for, such as another size before it is cut: for Undo they are the step of the person. */
-const own = new WeakSet<object>();
 /** A step that is still being added to, such as a drag, is as late as its last change. */
 const lastTime = new WeakMap<object, number>();
 docStore.subscribe((_, kind) => {
@@ -48,14 +49,14 @@ docStore.subscribe((_, kind) => {
   if (working) return;
   const { past, future } = useModel.getState(), before = at(undo.at(-2));
   if (handingOver.now && (at(past.at(-1)) > before || at(future.at(-1)) > before)) return;
-  if (handingOver.now) own.add(top);
+  if (handingOver.now) personsSteps.add(top);
   newest = count;
   nothingAhead();
 });
 
 /** The last step of the person in a design, and how many there are up to it with those of hand-overs. */
 function inDesign(steps: Pick<ParkedDocument, Way> | null, way: Way): { at: number; many: number } {
-  const all = steps?.[way] ?? [], i = all.map((e) => !broughtSteps.has(e) || own.has(e)).lastIndexOf(true);
+  const all = steps?.[way] ?? [], i = all.map((e) => !broughtSteps.has(e) || personsSteps.has(e)).lastIndexOf(true);
   return { at: at(all[i]), many: all.length - i };
 }
 /** The same for the model. */
@@ -74,15 +75,24 @@ function next(way: Way): { side: 'design' | 'model' | 'none'; many: number; tab:
   if (keptApart()) return null;
   if (!pair || pair.tab === null || s.phase !== 'open' || (place !== 'editor' && place !== 'splitter')) return null;
   if (place === 'splitter' ? !modelInView(s) || ownSteps(s) : here !== pair.tab || docStore.project.id !== pair.project) return null;
-  const d = inDesign(stepsOfTab(pair.tab), way), m = inModel(s, way);
+  // A design the model came from, or one that came from it, has steps of the same work.
+  const d = [{ project: pair.project, tab: pair.tab }, ...designsBeside(way)].map((x) => ({ ...inDesign(stepsOfTab(x.tab), way), ...x })).reduce((a, b) => (b.at > a.at ? b : a)), m = inModel(s, way);
   if (Math.max(d.at, m.at) < (way === 'redo' ? newest : 0)) return { side: 'none', many: 0, tab: pair.tab };
-  return d.at > m.at ? { side: 'design', many: d.many, tab: pair.tab } : { side: 'model', many: m.many, tab: pair.tab };
+  return d.at > m.at ? { side: 'design', many: d.many, tab: d.tab } : { side: 'model', many: m.many, tab: pair.tab };
 }
 
 /** The design with its later steps, as it was before a step of the model was taken back in Edit: Redo of that step brings it back whole. */
 let before: { opening: number | null; steps: number; now: ModelState['now']; doc: ParkedDocument; link: () => void }[] = [];
 async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promise<void> {
   const inEdit = placeNow() === 'editor';
+  if (inEdit && to.side === 'design') {
+    closePages();
+    await showTab(to.tab);
+    if (useTabs.getState().active !== to.tab) return;
+    pairWith(docStore.project.id);
+    for (let i = 0; i < to.many; i++) A[way]();
+    return;
+  }
   if (inEdit) {
     const project = docStore.project.id, link = linkedNow(project), opening = openingNow(), { past, now } = useModel.getState();
     closePages();
@@ -104,13 +114,18 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
   return toSplitter(seen, true);
 }
 
+/** Undo or Redo of the model alone: taking its last step back or doing it again is no new step, which would end what waits on the other side. */
+function alone(way: Way): void {
+  working = true;
+  try { if (way === 'undo') undoModel(); else redoModel(); } finally { working = false; }
+}
 function go(way: Way): void {
   if (working || useShared.getState().busy) return;
   const to = next(way), inEdit = placeNow() === 'editor';
   if (to?.side === 'none') return;
-  if (!to) return inEdit || !modelInView() ? A[way]() : way === 'undo' ? undoModel() : redoModel();
-  if (to.side === 'design' && inEdit) { for (let i = 0; i < to.many; i++) A[way](); return; }
-  if (to.side === 'model' && !inEdit) return way === 'undo' ? undoModel() : redoModel();
+  if (!to) return inEdit || !modelInView() ? A[way]() : alone(way);
+  if (to.side === 'design' && inEdit && to.tab === useTabs.getState().active) { for (let i = 0; i < to.many; i++) A[way](); return; }
+  if (to.side === 'model' && !inEdit) return alone(way);
   if (useModel.getState().busy) return;
   working = true;
   void across(way, to).finally(() => { working = false; });

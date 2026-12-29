@@ -34,6 +34,10 @@ describe('app tabs', () => {
     expect(useUiMode.getState()).toEqual({ tab: 'inventory', mode: 'simple', from: 'editor', printing: true });
     setAppTab('print');
     expect(workspaceOf('print')).toBe('editor');
+    // Nor do the Printers.
+    setAppTab('printers');
+    expect(useUiMode.getState()).toEqual({ tab: 'printers', mode: 'simple', from: 'editor', printing: true });
+    expect(parseAppTab('printers')).toBe('printers');
     setAppTab('editor');
     setAppTab('inventory');
     expect(useUiMode.getState().printing).toBe(false);
