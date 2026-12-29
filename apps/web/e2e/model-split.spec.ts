@@ -595,11 +595,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
         const c = Object.assign(document.createElement('canvas'), { width: i.width, height: i.height }).getContext('2d')!, out: number[][] = [];
         c.drawImage(i, 0, 0);
         const { data } = c.getImageData(0, 0, i.width, i.height);
-        for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) out.push([x, y, ...data.subarray(4 * (y * i.width + x), 4 * (y * i.width + x) + 3)]);
+        // With the colours a little to each side of it: what is thin, as the line round a chosen part, is no spot.
+        const at = (x: number, y: number) => data.subarray(4 * (y * i.width + x), 4 * (y * i.width + x) + 3);
+        for (let y = 70; y < i.height - 90; y += 3) for (let x = 6; x < i.width - 6; x += 3) out.push([x, y, ...at(x, y), ...at(x - 6, y), ...at(x + 6, y), ...at(x, y - 6), ...at(x, y + 6)]);
         return out;
       }, `data:image/png;base64,${png.toString('base64')}`));
-      const all = spots.filter(([, , r, g, b]) => is([r!, g!, b!])), round = (p: number[]) => all.filter(([x, y]) => Math.hypot(x! - p[0]!, y! - p[1]!) < 90);
-      // The first spot that is more than a bit of the thin red line on the plate.
+      const all = spots.filter(([, , ...c]) => [0, 3, 6, 9, 12].every((k) => is([c[k]!, c[k + 1]!, c[k + 2]!]))), round = (p: number[]) => all.filter(([x, y]) => Math.hypot(x! - p[0]!, y! - p[1]!) < 90);
+      // The first spot that is more than a bit.
       const hits = all.map(round).find((h) => h.length > 5) ?? [], mid = [0, 1].map((k) => hits.reduce((s, h) => s + h[k]!, 0) / hits.length);
       expect(hits.length).toBeGreaterThan(5);
       await page.mouse.click(box.x + mid[0]!, box.y + mid[1]!);
