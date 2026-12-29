@@ -16,7 +16,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, setNecks, supportNow, useModel, type PrintJob } from './model';
+import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksFrom, inksOfModel, makeProject, meetingOfModel, noSupportNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { leftOutOf } from '../printing/printedAlready';
@@ -244,9 +244,10 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
 }
 
 /** The filaments that the model is painted with, for the 3D Editor: worked out as for "As printed", also when nothing is on screen that asked for them. Null as long as it has the colours of its file. */
-export async function filamentsNow(): Promise<{ print: InFilaments; slots: (Omit<FilamentSlot, 'id'> | null)[] } | null> {
-  const s = useModel.getState(), { paint, now } = s;
-  if (!paint.on) return null;
+export const filamentsNow = async (s = useModel.getState()): ReturnType<typeof filamentsOf> => (s.paint.on ? filamentsOf(s) : null);
+/** The same, also while the model is shown in the colors of its file. */
+async function filamentsOf(s: ReturnType<typeof useModel.getState>): Promise<{ print: InFilaments; slots: (Omit<FilamentSlot, 'id'> | null)[] } | null> {
+  const { paint, now } = s;
   const most = paint.most ?? START.most, left = paint.left ?? [], hand = handOf(s), inks = await inksOfModel(most);
   const way = paint.way ?? (useInks.getState().panel ? firstWay(useOwned.getState().list.length) : null), catalog = ((way || namesBrands(paint)) && (await loadVendorCatalog())) || (await loadCatalog());
   if (!inks?.length) return null;
@@ -258,6 +259,9 @@ export async function filamentsNow(): Promise<{ print: InFilaments; slots: (Omit
     slots: [...spools.map((x) => { const product = filamentById(catalog, x.productId)!; return slotFor(product, (x.code && colourByCode(product, x.code)) || product.colours.find((c) => c.name === x.colour) || null); }), ...bare.map(() => null)],
   };
 }
+
+// The check before printing goes by them.
+inksFrom(async (s) => (await filamentsOf(s))?.print ?? null);
 
 /** A model that was painted in filaments (`was`) comes back as a new file: its triangles get the filaments they have in the design (`slots`, one for each of `inks`). A colour that was only matched there stays as it is. False when some could not go along. */
 export async function paintFile(of: Uint16Array, inks: readonly { hex: string }[], slots: readonly (FilamentSlot | undefined)[], was: Paint): Promise<boolean> {
