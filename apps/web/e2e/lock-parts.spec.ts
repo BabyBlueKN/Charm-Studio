@@ -38,6 +38,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     // The upper half, the lower half and the tip of the tail.
     await cut(page, 'flat');
     await expect(parts).toHaveCount(3);
+    // After a straight cut the faces are flat until a connector is chosen.
+    await side(page, 'join', 'model-pegs');
+    await page.getByTestId('join-all-peg').click();
+    await expect(page.getByTestId('pegs-found')).toContainText(/loose pegs?|Pegs, pins or a taper/, { timeout: 60_000 });
+    await side(page, 'cut');
 
     // With the keyboard, as any button.
     await locks.first().focus();
