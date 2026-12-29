@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
+import { toSplit } from './places';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
 
@@ -20,7 +21,7 @@ async function gate(page: Page) {
   const ring = [[0, 0], [10, 0], [10, 30], [30, 30], [30, 0], [40, 0], [40, 30], [40, 40], [30, 40], [10, 40], [0, 40], [0, 30]], n = ring.length, lines = [12, 0].flatMap((y) => ring.map(([x, z]) => `v ${x} ${z} ${y} 0.2 0.3 0.8`)), f = (...q: number[]) => { for (let k = 2; k < q.length; k++) lines.push(`f ${q[0]! + 1} ${q[k - 1]! + 1} ${q[k]! + 1}`); };
   for (const q of [[0, 1, 2, 11], [4, 5, 6, 3], [11, 2, 9, 10], [2, 3, 8, 9], [3, 6, 7, 8]]) { f(...q); f(...q.map((i) => i + n).reverse()); }
   for (let i = 0; i < n; i++) { const j = (i + 1) % n; f(i + n, j + n, j, i); }
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'gate.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(lines.join('\n')) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
@@ -79,7 +80,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   await expect(id(page, 'split-paint-seen')).toBeEmpty();
   // Another page in the middle of it: what was painted is there afterwards.
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await expect(id(page, 'model-part')).toHaveCount(2);
   await id(page, 'tab-print').click();
   await laid(page);
@@ -104,7 +105,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   // Still there after the page was opened anew.
   await page.waitForTimeout(3000);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
   await id(page, 'tab-print').click();
