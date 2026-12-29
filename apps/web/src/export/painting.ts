@@ -51,8 +51,8 @@ export class Painting {
   costs(of: (marks: Marks | undefined) => PrintCost): PaintCosts { return { now: of(new Map(this.on.marks)), plain: of(undefined) }; }
 }
 
-/** A part for the file with what was painted on it. `off`: it gets no support by itself, only where it was painted green. */
-export function withPainted<T extends Pick<FigureInput['parts'][number], 'indices' | 'marks' | 'support'>>(part: T, marks: Marks | undefined, off: boolean): T {
+/** A part for the file with what was painted on it. `off`: it gets none from the slicer by itself, only where it was painted green; our own support stays. */
+export function withPainted<T extends Pick<FigureInput['parts'][number], 'indices' | 'marks' | 'support' | 'noSlicer'>>(part: T, marks: Marks | undefined, off: boolean): T {
   const asks = !!marks?.size && asksSupport(marks);
-  return { ...part, ...(off && !asks && { support: false as const }), ...(marks?.size && (!off || asks) && { marks: new Map([...(part.marks ?? []), ['paint_supports', off ? onlyPainted(marks, part.indices.length / 3) : marks]]) }) };
+  return { ...part, ...(off && !asks && { noSlicer: true as const }), ...(marks?.size && (!off || asks) && { marks: new Map([...(part.marks ?? []), ['paint_supports', off ? onlyPainted(marks, part.indices.length / 3) : marks]]) }) };
 }
