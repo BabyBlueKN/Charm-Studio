@@ -6,6 +6,8 @@
 - "or click a part on the plate" stands beside the choice of the part. "More: a place of your own" is now "Filling between two heights".
 - The plates are planned with the height of the last printed layer, as the check of the order counts. Before, a part a little under the height of the rod could be planned onto a plate that the check then refused, so that no file could be saved.
 - A printer without a known head room is named in full in the message.
+- What a change takes is the difference of the two figures that stand beside it: "Before 25 min, now 50 min" says 25 min more, not 20.
+- "No layers here" beside the number of parts is now "Estimates only", with where the exact figures are behind "?".
 
 ## Test results
 

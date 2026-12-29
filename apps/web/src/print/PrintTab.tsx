@@ -173,7 +173,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
           {kept && fresh && sliced.none === undefined ? <LayersSum plates={[...kept.plates.values()]} printer={sliced.printer} sides={sliced.sides?.map((s) => ({ name: s.name, plates: s.plates.flatMap((k) => kept.plates.get(k) ?? []) }))} /> : shown && plates.length > 0 && (
             <div className="print-sum" data-testid="print-sum"><strong>{allWords(plates)}</strong>
-              {there === false && <span data-testid="layers-elsewhere">No layers here <HelpMark name="Where can I see the layers?">To see time, filament and layers, open Charm Studio on the computer that has Bambu Studio.</HelpMark></span>}
+              {there === false && <span data-testid="layers-elsewhere">Estimates only <HelpMark name="Where are the exact figures?">Time and filament are worked out here, about right. For the exact figures, and to look through the layers one by one, open Charm Studio on the computer that has Bambu Studio.</HelpMark></span>}
               {there && sliced.none && <span data-testid="layers-none">No layers <HelpMark name="Why are there no layers?">{sliced.none}</HelpMark></span>}
               {!fresh && before}</div>
           )}
