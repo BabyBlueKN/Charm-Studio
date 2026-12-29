@@ -37,10 +37,10 @@ function sizeOf({ shape }: PlatePart): { low: number; high: number; middle: [num
 interface PlateOrder { key: string; name: string; /** The objects by their places in the order of the plates. */ now: number[]; list: { id: string; high: number; parts: PlatePart[]; keys: string[] }[]; clashes: TurnClash[]; /** It was chosen, not the usual one. */ chosen: boolean }
 
 /** `keyOf`: the key of a part, by its id on the plates. */
-export function useHow({ h, shown, keyOf, byHeight, single, apart }: { /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; /** The usual print order is by height: parts of one color each. */ byHeight: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
+export function useHow({ h, shown, keyOf, single, apart }: { /** The only part that prints: what is chosen is for it, and a click on it changes nothing about that, unless it has settings of its own. */ single: string | null; /** The parts are shared over two printers and not shown here. */ apart: boolean; h: SettingsHost; shown: PlatesShown | null; keyOf: (id: string) => string | undefined }) {
   const [part, setPart] = useState<string | null>(null), [view, setView] = useState<HowView>('colors'), [drag, setDrag] = useState<number | null>(null), [range, setRange] = useState<string | null>(null), [move, setMove] = useState<{ plate: string; order: number[] } | null>(null), [turning, setTurning] = useState(false);
   /** One part prints and has nothing of its own: what is chosen is for it, and there is nothing to choose between. */
-  const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined);
+  const alone = single !== null && part !== single && !HOW_KEYS.some((k) => k !== 'fill_range' && h.own.parts[single]?.[k] !== undefined) && !h.own.parts[single]?.sparse_infill_density;
   const plates = shown?.plates, all = useMemo(() => plates?.flatMap((p) => p.parts) ?? [], [plates]), picked = part === null ? null : all.find((p) => keyOf(p.id) === part)?.id ?? null;
   // What was dragged counts until the plates are laid out with it.
   useEffect(() => { setDrag(null); setRange(null); setMove(null); }, [shown]);
@@ -95,7 +95,7 @@ export function useHow({ h, shown, keyOf, byHeight, single, apart }: { /** The o
   };
   const others = picked === null ? [] : withIt(picked).filter((id) => id !== picked).flatMap((id) => all.find((p) => p.id === id)?.name ?? []);
   const one = all.find((p) => p.id === id);
-  return { part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, move, setMove, turning, setTurning, byHeight };
+  return { part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, move, setMove, turning, setTurning };
 }
 
 /** A slider that shows its value while it is dragged, and is chosen when it is let go. */
@@ -130,7 +130,7 @@ function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: stri
       <Slide {...more} label="From" value={now.from} min={0} max={Math.max(D.leastMm, top - D.leastMm)} step={D.stepMm} words={`${now.from} mm`} testId="how-place-from" onDrag={(from) => to({ from })} />
       <Slide {...more} label="To" value={now.to} min={D.leastMm} max={Math.max(top, now.to)} step={D.stepMm} words={`${now.to} mm`} testId="how-place-to" onDrag={(end) => to({ to: end })} />
       <Slide {...more} label="Filling there" value={now.percent} min={0} max={100} step={5} words={`${now.percent} %`} testId="how-place-full" onDrag={(percent) => to({ percent })} />
-      <p className="print-hint">Heights are counted from the plate. <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-place-remove" onClick={() => change(null)}>Remove</button></p>
+      <p className="print-hint">Heights start at the bottom of the part. <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-place-remove" onClick={() => change(null)}>Remove</button></p>
     </>
   );
 }
@@ -138,16 +138,22 @@ function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: stri
 const mm = (v: number): string => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`;
 /** What is printed first on each plate: dragged by its handle, or moved with the arrow keys. */
 function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<typeof useHow>; colorOf: (hex: string) => string | null }) {
-  const { orders, move, setMove, setTurning, byHeight } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
+  const { orders, move, setMove, setTurning } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
   if (!orders.length) return null;
   const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
-  const without = (o: PlateOrder): Record<string, OwnValues> => { const mine = new Set(o.list.flatMap((q) => q.keys)); return Object.fromEntries(Object.entries(h.wanted.parts).map(([k, v]) => [k, mine.has(k) ? withoutKeys(v, ['print_turn']) : v] as const).filter(([, v]) => Object.keys(v).length)); };
-  /** Without turns the lowest is first; but painted parts stand in rows, where the usual order goes by the row. Of two that are as high, the one that comes first in the list of parts. */
-  const usual = (o: PlateOrder): void => { setMove(null); if (byHeight) h.setAll({ ...h.wanted, parts: without(o) }); else keep(o, o.now.map((n, i) => ({ n, ...o.list[i]! })).sort((a, b) => (Math.abs(a.high - b.high) > 0.01 ? a.high - b.high : Number(a.id) - Number(b.id))).map(({ n }) => n)); };
+  const without = (plates: readonly PlateOrder[]): Record<string, OwnValues> => {
+    const mine = new Set(plates.flatMap((o) => o.list.flatMap((q) => q.keys)));
+    return Object.fromEntries(Object.entries(h.wanted.parts).map(([k, v]) => [k, mine.has(k) ? withoutKeys(v, ['print_turn']) : v] as const).filter(([, v]) => Object.keys(v).length));
+  };
+  const usual = (plates: readonly PlateOrder[]): void => {
+    setMove(null);
+    h.setAll({ ...h.wanted, parts: without(plates) });
+  };
+  const conflicts = orders.filter((o) => o.clashes.length && o.chosen);
   /** Kept as a turn for each part. */
   const keep = (o: PlateOrder, order: readonly number[]): void => {
     const list = order.map((i) => o.list[o.now.indexOf(i)]!);
-    const parts = without(o);
+    const parts = without([o]);
     list.forEach((q, i) => { for (const k of q.keys) parts[k] = { ...parts[k], print_turn: String(i + 1) }; });
     h.setAll({ ...h.wanted, parts });
   };
@@ -165,25 +171,25 @@ function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<type
                 return (
                   <li key={at} ref={(el) => { rows.current.set(at, el); }} data-wrong={o.clashes.some((c) => c.first === i) || undefined}>
                     <b>{i + 1}</b><i style={{ background: one.parts[0]?.tint }} aria-hidden /><span>{name}</span><small>{mm(one.high)} high</small>
-                    <button type="button" className="how-grip" disabled={h.disabled} aria-label={`${name}, printed as number ${i + 1} of ${o.list.length}. Move it with the arrow keys up and down`} data-testid="how-grip" onKeyDown={key}
+                    {o.list.every((q) => q.keys.length > 0) && <button type="button" className="how-grip" disabled={h.disabled} aria-label={`${name}, printed as number ${i + 1} of ${o.list.length}. Move it with the arrow keys up and down`} data-testid="how-grip" onKeyDown={key}
                       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setMove({ plate: o.key, order: o.now }); }}
                       onPointerMove={(e) => {
                         if (move?.plate !== o.key || !e.currentTarget.hasPointerCapture(e.pointerId)) return;
                         const to = o.list.findIndex((q) => { const r = rows.current.get(`${o.key} ${q.id}`)?.getBoundingClientRect(); return !!r && e.clientY >= r.top && e.clientY < r.bottom; });
                         if (to >= 0 && to !== i) setMove({ plate: o.key, order: moved(o.now, i, to) });
                       }}
-                      onPointerUp={() => { if (move?.plate === o.key) keep(o, move.order); }} onPointerCancel={() => setMove(null)}><GripHorizontal aria-hidden /></button>
+                      onPointerUp={() => { if (move?.plate === o.key) keep(o, move.order); }} onPointerCancel={() => setMove(null)}><GripHorizontal aria-hidden /></button>}
                   </li>
                 );
               })}
             </ol>
-            {o.chosen && !o.clashes.length && o.list.some((q, i) => i > 0 && o.list[i - 1]!.high > q.high + 1e-6) && <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-order-usual" onClick={() => usual(o)}>Lowest first, tallest last</button>}
+            {o.chosen && !o.clashes.length && o.list.some((q, i) => i > 0 && o.list[i - 1]!.high > q.high + 1e-6) && <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-order-usual" onClick={() => usual([o])}>Lowest first, tallest last</button>}
           </div>
         ))}
       </details>
       {tooHigh.length > 0 && <div className="how-wrong" role="alert" data-testid="how-wrong">
         {tooHigh.map(({ o, c, a, b }) => <p key={`${o.key} ${c.first}`}>{orders.length > 1 && `${o.name}: `}{nameOf(a)} is {mm(a.high)} high. {c.why === 'rod' ? 'The rod of the print head' : 'The top of the printer'} would hit it while {nameOf(b)} is printed.</p>)}
-        <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-order-usual" onClick={() => { for (const o of new Set(tooHigh.map((t) => t.o))) usual(o); }}>Lowest first, tallest last</button>
+        {conflicts.length > 0 && <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-order-usual" onClick={() => usual(conflicts)}>Lowest first, tallest last</button>}
       </div>}
     </>
   );
@@ -196,15 +202,22 @@ export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf 
   const { part: chosen, setPart, alone, apart, view, setView, drag, setDrag, range, setRange, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
   if (!h.base || !h.plan) return null;
   const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
+  const fillStart = startOf(h, 'fill_places', part);
+  const chooseFill = (v: string): void => {
+    const mine = part === null ? h.own.all : h.own.parts[part];
+    if (v === fillStart && mine?.sparse_infill_density) h.change(part, 'sparse_infill_density', null);
+    else h.change(part, 'fill_places', v === fillStart ? null : v);
+    if (v !== 'even') setView('filling');
+  };
   return (
-    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Layers by themselves: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster.', 'Filling: light, normal or strong, and in each of them denser where a part is weak: in pegs and thin necks, and under flat tops. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. The lowest first and the tallest last keeps the print head clear of what is done.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
+    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Layers by themselves: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster.', 'Filling: light, normal or strong, and in each of them denser where a part is weak: in pegs and thin necks, and under flat tops. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
       {!alone && <Pick label="For" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
       <Row h={h} k="follow_layers" part={part} start={start}>
         <div className="print-row"><span>Layers</span><Segments label={`Layers of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v === '1') setView('layers'); }} /></div>
       </Row>
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
-      <Row h={h} k="fill_places" part={part} start={startOf(h, 'fill_places', part)}>
-        <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={(v) => { h.change(part, 'fill_places', v === startOf(h, 'fill_places', part) ? null : v); if (v !== 'even') setView('filling'); }} /></div>
+      <Row h={h} k="fill_places" part={part} start={fillStart}>
+        <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={chooseFill} /></div>
       </Row>
       {fills !== 'even' && <p className="print-hint" data-testid="how-fill-words">{fillPlaceDefaults.levels[fills as Level].base} % full, and {fillPlaceDefaults.levels[fills as Level].dense} % in pegs, thin necks and under flat tops.</p>}
       <details className="how-more" data-testid="how-more" onToggle={(e) => { if (e.currentTarget.open && place) setView('filling'); }}>

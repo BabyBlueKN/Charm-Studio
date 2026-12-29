@@ -5,8 +5,8 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { create } from 'zustand';
-import { ownPrintDefaults } from '@charm-studio/defaults';
-import { ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
+import { fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
+import { fillLevel, ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
 import { profileInWorker } from '../export/client';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
@@ -97,10 +97,25 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 /* ------------------------------------------------------------------ rows */
 
 /** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
-export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => (part === null ? base?.all[key] ?? null : own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null);
+export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
+  if (part === null) return base?.all[key] ?? null;
+  const level = fillLevel(own.all);
+  if (key === 'fill_places') return level ?? 'even';
+  if (key === 'sparse_infill_density' && level) return written(key, fillPlaceDefaults.levels[level].base);
+  return own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null;
+};
 const changedOf = ({ own }: SettingsHost, key: OwnKey, part: string | null): string | null => (part === null ? own.all : own.parts[part])?.[key] ?? null;
 /** What is printed now. */
-export const valueOf = (h: SettingsHost, key: OwnKey, part: string | null = null): string | null => changedOf(h, key, part) ?? startOf(h, key, part);
+export const valueOf = (h: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
+  const mine = part === null ? undefined : h.own.parts[part];
+  if (key === 'fill_places') return fillLevel(h.own.all, mine) ?? 'even';
+  if (key === 'sparse_infill_density') {
+    const level = fillLevel(h.own.all, mine);
+    if (level) return written(key, fillPlaceDefaults.levels[level].base);
+    if (mine?.fill_places === 'even' && !mine.sparse_infill_density) return h.base?.all[key] ?? null;
+  }
+  return changedOf(h, key, part) ?? startOf(h, key, part);
+};
 
 /** For someone at the keyboard: where to go on when the button that was pressed goes away with what it did. The first of these that is there. */
 export const goOn = (...to: string[]): void => { requestAnimationFrame(() => { for (const s of to) { const el = document.querySelector<HTMLElement>(s); if (el) { el.focus({ preventScroll: true }); return; } } }); };
@@ -130,7 +145,7 @@ export function NumberRow({ h, k, part = null, label }: RowOf & { label?: string
   return (
     <Row h={h} k={k} part={part} start={start}>
       <NumberField label={say} description={`${w.help} ${slicer(w.slicer)}`} value={Number.parseFloat(now)} unit={w.unit ?? 'mm'} alwaysMm min={limits.min} max={limits.max} step={limits.step} integer={w.unit === 'count'} disabled={h.disabled} slider={[limits.min, limits.max]} testId={`${idOf(k, part)}-value`}
-        onCommit={(v) => { const to = written(k, v); h.change(part, k, same(to, start) ? null : to); }} />
+        onCommit={(v) => { const to = written(k, v), preset = k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even'; h.change(part, k, !preset && same(to, start) ? null : to); }} />
     </Row>
   );
 }

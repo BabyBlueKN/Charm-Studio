@@ -38,6 +38,30 @@ describe('a figure whose print order was chosen', () => {
   const names = (parts: FigurePart[]): string[] => { const r = make(parts); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return [...strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).matchAll(/<object [^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => m[1]!); };
   const turn = (n: number) => ({ print_turn: String(n) });
 
+  const limits = (values: Record<string, string>) => ({
+    ...bambuPresets, machine: Object.fromEntries(Object.entries(bambuPresets.machine).map(([k, v]) => [k, { ...v, ...values }])),
+  });
+  it('checks the last layer even where the mesh fits below the lid', () => {
+    const parts = [block('High', 1, 10.14, turn(1)), block('Low', 2, 4, turn(2))];
+    const options = { presets: limits({ extruder_clearance_height_to_lid: '10.15' }), own: { layer_height: '0.2', initial_layer_print_height: '0.2' } };
+    const look = make(parts, { ...options, layoutOnly: true });
+    if (!look.ok) throw new Error(look.issues[0]!.message);
+    expect.soft(look.objects![0]!.high).toBeCloseTo(10.2);
+    expect.soft(turnClashes(look.objects!, look.room!)).toHaveLength(1);
+    expect(make(parts, options).ok).toBe(false);
+  });
+  it('uses the whole color group for the last layer even with a different first layer', () => {
+    const parts = [block('Short', 1, 2, turn(1)), block('High', 1, 10.14, turn(1)), block('Low', 2, 4, turn(2))];
+    const r = make(parts, { layoutOnly: true, own: { layer_height: '0.16', initial_layer_print_height: '0.12' } });
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    expect(r.objects![0]!.high).toBeCloseTo(10.2);
+  });
+  it.each(['rod', 'lid'])('reports unknown %s height by color', (key) => {
+    const presets = limits({ [`extruder_clearance_height_to_${key}`]: '' });
+    const r = make([block('High', 1, 18), block('Low', 2, 6)], { presets });
+    expect(r.issues[0]?.message).toMatch(new RegExp(key + '.*unknown', 'i'));
+  });
+
   it('is in the file in that order, and without one in the order of height', () => {
     expect(names([block('High', 1, 18), block('Low', 2, 6), block('Middle', 3, 12)])).toEqual(['Low', 'Middle', 'High']);
     expect(names([block('High', 1, 18, turn(1)), block('Low', 2, 6, turn(3)), block('Middle', 3, 12, turn(2))])).toEqual(['High', 'Middle', 'Low']);

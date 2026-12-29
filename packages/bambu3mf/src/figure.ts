@@ -15,13 +15,13 @@ import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradle
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
 import { nothingHangs, smallBrim, smallFoot, type SmallBrim } from './smallBrim';
 import { leanRibFor, type LeanRib } from './leanRib';
-import { endAt, finalBox, isPrinted, printedWith } from './finalJob';
+import { endAt, finalBox, isPrinted, lastTop, printedWith } from './finalJob';
 import { boundsOf, holdOf, joinedFoot, type Hold } from './hold';
-import { clearArea, headRoom, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
+import { clearArea, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { byTurns, turnClashes } from './turns';
 import { densePlaces, prismIn } from './densePlaces';
-import { evenProfile, finestOf, layersFor, rulesAt, slopesOf, type ShapeLayers, type Slopes } from './shapeLayers';
+import { evenProfile, finestOf, layersFor, rulesAt, slopesOf, topsOfProfile, type ShapeLayers, type Slopes } from './shapeLayers';
 import { mayTouch, touchSettings } from './touchFilament';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
@@ -237,7 +237,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
   const byColour = !!wanted && !inTurn && !apart, test = given.some((p) => p.fanAnyway);
   const model = printerById(catalog, printerId), profile = planFigure(catalog, printerId, way);
   if (!model || !profile.ok) return fail(profile.ok ? 'Choose your printer first.' : profile.error);
-  const own = given.map((p) => { const f = filaments[p.filament - 1]; return cradled(standsAlone(inTurn || byColour || wantsShape(p, way.own) ? inside(p) : p), { layerMm: Number(way.own?.layer_height) || profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }); }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour)));
+  const own = given.map((p) => { const f = filaments[p.filament - 1]; return cradled(standsAlone(inTurn || byColour || wantsShape(p, way.own) ? inside(p) : p), { layerMm: profile.plan.structuralLayerMm, material: f?.type ?? 'PLA', density: catalog.filaments.find((k) => k.id === f?.productId)?.densityGcm3 ?? 1.24 }); }), parts = own.map((o) => (test ? o.part : ringedSmall(o.part, way.own, byColour)));
   if (!parts.length) return fail('There is no part to save.');
   // Only filaments that are used, in the order given.
   const usedBy = parts.map((p) => {
@@ -336,7 +336,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
     const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => widened[i] ?? brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), loads });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
-      if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);
+      if (laid.why === 'head') return fail(unknownClearance(names));
       if (laid.why === 'plates') return fail(`The parts need more than ${printingDefaults.maxPlates} plates.`);
       if (laid.why !== 'piece') return tooLarge(names);
       return fail(`${names.join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${model.name} together with the purge piece. Save it layer by layer, or cut ${one ? 'it' : 'them'} smaller first.`);
@@ -370,24 +370,37 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
     const at = new Map(boxes.map((b, i) => [b.id, i])), turnOf = (ids: readonly string[]): number | null => { const all = ids.flatMap((id) => Number(parts[at.get(id)!]!.own?.print_turn) || []); return all.length ? Math.min(...all) : null; };
     /** Those of a plate in the order that was chosen, where they are printed one after another. */
     const inOrder = <T,>(list: readonly T[], of: (one: T) => readonly string[]): readonly T[] => (list.some((o) => turnOf(of(o)) !== null) ? plates.flatMap((_, k) => { const here = list.filter((o) => plateOf.get(of(o)[0]!) === k); return laid.turns.has(k) ? byTurns(here, (o) => turnOf(of(o))) : here; }) : list);
-    const joined = inOrder(laid.joined ?? [], (g) => g), sequence = inOrder(order, (id) => [id]);
-    /** As they stand, before parts of a colour become one mesh. */
-    const standing = (joined.length ? joined : sequence.filter((id) => turns.has(plateOf.get(id)!)).map((id) => [id])).map((g) => { const { lo, hi } = boundsOf(g.flatMap((id) => [meshes.get(id)!, ...(extra.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)])), brim = Math.max(...g.map((id) => brimOf(turned[at.get(id)!]!))); return { plate: plateOf.get(g[0]!)!, parts: g.map((id) => at.get(id)!), x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: hi[2]! - lo[2]! }; });
-    const volumeNames = new Map<string, string>(), mainOf = new Map(parts.map((_, i) => [boxes[i]!.id, main[i]!.map(numberOf)])), changed = new Map<string, Pick<(typeof plan.objects)[number], 'settings' | 'partSettings'>>();
-    // A look at the plates shows what is wrong with an order; a file with it is not made.
-    if (!layoutOnly) for (const [k] of plates.entries()) {
-      const here = standing.filter((o) => o.plate === k), clash = here.some((o) => o.parts.some((i) => parts[i]!.own?.print_turn)) ? turnClashes(here, room)[0] : undefined, name = (o: { parts: number[] }): string => parts[o.parts[0]!]!.name;
-      if (clash) return fail(`On plate ${k + 1} the printer would hit ${name(here[clash.first]!)} while it prints ${name(here[clash.then]!)}. Change the print order.`);
-    }
+    const groups = laid.joined ?? [];
     const layering = new Map(boxes.flatMap(({ id }, i) => (profiles.has(id) ? [[i, profiles.get(id)!] as const] : [])));
-    for (const group of joined) {
-      const lead = group[0]!, given = usedBy[at.get(lead)!]![0]!, filament = numberOf(given);
+    for (const group of groups) {
+      const lead = group[0]!;
       // An object has one set of layers: where one of its parts wants its own, the others come in with their even ones, and the finest counts. Told while each is still by itself.
       if (group.length > 1 && group.some((id) => profiles.has(id))) {
         const list = finestOf(group.map((id) => { const tops = layersOfPart(presets, plan, boxes[at.get(id)!]!); return profiles.get(id) ?? evenProfile(tops[0]!, tops.length > 1 ? tops[1]! - tops[0]! : tops[0]!, highOf(id)); }));
         for (const id of group) layering.set(at.get(id)!, list);
         profiles.set(lead, list);
       }
+    }
+    // Check the final profile across the whole object, including any support above the part.
+    const stand = (g: readonly string[]) => {
+      const id = g[0]!, box = boxes[at.get(id)!]!, profile = profiles.get(id);
+      const { lo, hi } = boundsOf(g.flatMap((k) => [meshes.get(k)!, ...(extra.get(k) ?? []).filter(isPrinted).map((e) => e.mesh)]));
+      const high = hi[2]! - lo[2]!, brim = Math.max(...g.map((k) => brimOf(turned[at.get(k)!]!)));
+      const layers = profile ? topsOfProfile(profile, Number(profile.split(';')[1]), high) : layersOfPart(presets, plan, box, high);
+      return { plate: plateOf.get(id)!, parts: g.map((k) => at.get(k)!), x0: lo[0]! - brim, y0: lo[1]! - brim, x1: hi[0]! + brim, y1: hi[1]! + brim, high: Math.max(high, lastTop(layers, high)) };
+    };
+    const placed = new Map(groups.map((g) => [g, stand(g)]));
+    const sorted = [...groups].sort((a, b) => placed.get(a)!.plate - placed.get(b)!.plate || placed.get(a)!.high - placed.get(b)!.high);
+    const joined = inOrder(sorted, (g) => g), sequence = inOrder(order, (id) => [id]);
+    const standing = joined.length ? joined.map((g) => placed.get(g)!) : sequence.filter((id) => turns.has(plateOf.get(id)!)).map((id) => stand([id]));
+    const volumeNames = new Map<string, string>(), mainOf = new Map(parts.map((_, i) => [boxes[i]!.id, main[i]!.map(numberOf)])), changed = new Map<string, Pick<(typeof plan.objects)[number], 'settings' | 'partSettings'>>();
+    // A look at the plates shows what is wrong with an order; a file with it is not made.
+    if (!layoutOnly) for (const [k] of plates.entries()) {
+      const here = standing.filter((o) => o.plate === k), clash = turnClashes(here, room)[0], name = (o: { parts: number[] }): string => parts[o.parts[0]!]!.name;
+      if (clash) return fail(`On plate ${k + 1} the printer would hit ${name(here[clash.first]!)} while it prints ${name(here[clash.then]!)}. Change the print order.`);
+    }
+    for (const group of joined) {
+      const lead = group[0]!, given = usedBy[at.get(lead)!]![0]!, filament = numberOf(given);
       const one = joinedColour(group.map((id): Joining => { const i = at.get(id)!, { paint: _, ...mesh } = meshes.get(id)!; return { name: parts[i]!.name, filament, mesh, settings: plan.objects.find((o) => o.id === id)!.settings, extra: (extra.get(id) ?? []).map((e) => (e.filament || e.kind === 'modifier_part' ? e : { ...e, filament })) }; }), (k) => printSetting(k)?.scope === 'part');
       meshes.set(lead, one.mesh);
       if (one.extra.length) extra.set(lead, one.extra);

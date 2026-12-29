@@ -42,6 +42,9 @@ export function finestOf(profiles: readonly string[]): string {
   const { justAboveMm } = layerEndDefaults;
   const lists = profiles.map((p) => p.split(';').map(Number)), tops = lists.map((l) => l.at(-2)!), high = Math.max(...tops), at = [...new Set(lists.flatMap((l) => l.filter((_, i) => i % 2 === 0)))].sort((a, b) => a - b), first = lists[0]![1]!;
   const out = [0, first, first, first], thinnest = (z: number, ofTop: (top: number) => boolean): number => Number(Math.min(...lists.flatMap((l, k) => (ofTop(tops[k]!) ? [thickAt(l, z)] : []))).toFixed(4));
+  // A repeated first height marks a step. Take its right-hand value for the next interval.
+  const after = Math.min(...lists.flatMap((l, k) => tops[k]! > first ? [l[2] === first && l[4] === first ? l[5]! : thickAt(l, first)] : []));
+  if (Number.isFinite(after) && after !== first) out.push(first, after);
   // The list must never go down again: what lies under `done` was told already.
   let done = first;
   for (const z of at) {

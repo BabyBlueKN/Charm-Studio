@@ -23,7 +23,7 @@ export const PART_KEYS = OWN_KEYS.filter((k) => 'part' in LIST[k]);
 export type OwnValues = Readonly<Partial<Record<OwnKey, string>>>;
 /** How each part prints: what the page shows before and after. */
 export const HOW_KEYS: readonly OwnKey[] = ['follow_layers', 'follow_fine', 'fill_places', 'fill_range'];
-/** A place by hand, as it is kept: "12-20:60%" is from 12 to 20 mm over the plate, 60 % full. Null for anything else. */
+/** A place by hand, as it is kept: "12-20:60%" is from 12 to 20 mm above the bottom of the part, 60 % full. Null for anything else. */
 export function fillRange(v: string | undefined): { from: number; to: number; percent: number } | null {
   const m = /^(\d{1,3}(?:\.\d{1,2})?)-(\d{1,3}(?:\.\d{1,2})?):(\d{1,3})%$/.exec(v ?? ''), [from, to, percent] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
   return to > from && percent <= 100 ? { from, to, percent } : null;

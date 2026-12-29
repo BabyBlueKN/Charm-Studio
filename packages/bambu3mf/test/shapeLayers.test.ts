@@ -64,6 +64,14 @@ describe('layers that follow the shape', () => {
 describe('one list of heights for several parts', () => {
   const rising = (list: string): boolean => list.split(';').map(Number).filter((_, i) => i % 2 === 0).every((z, i, all) => !i || z >= all[i - 1]!);
   const flat = (high: number, mm: number): string => `0;0.2;0.2;0.2;${high};${mm}`;
+  it('keeps the thinner step right after the first layer in either order', () => {
+    const profiles = [evenProfile(0.2, 0.08, 8), flat(12, 0.2)];
+    for (const pair of [profiles, [...profiles].reverse()]) {
+      const list = finestOf(pair).split(';').map(Number);
+      expect(thickAt(list, 0.2)).toBe(0.2);
+      expect(thickAt(list, 0.21)).toBeCloseTo(0.08);
+    }
+  });
   it('never goes down again where two parts end nearly at the same height', () => {
     const tops = [[36.121064, 0.28], [5.001582, 0.12], [5.001555, 0.08]] as const;
     for (const order of [[0, 1, 2], [2, 1, 0], [1, 0, 2], [1, 2, 0]]) {

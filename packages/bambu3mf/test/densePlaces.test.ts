@@ -20,6 +20,12 @@ const F = D.find, foot = () => turned([[20, 0], [20, 15], [4, 15], [4, 30], [14,
 const lying = ({ positions, indices }: ReturnType<typeof turned>) => ({ positions: positions.map((_, i) => positions[i - (i % 3) + [2, 0, 1][i % 3]!]!), indices });
 
 describe('weak places of a part', () => {
+  it('measures a hand-picked range from a raised bottom', () => {
+    const raised = turned([[10, 2], [10, 20]]);
+    const { range } = densePlaces(raised, F, [5, 10]);
+    expect(range!.lo[2]).toBeCloseTo(7);
+    expect(range!.hi[2]).toBeCloseTo(12);
+  });
   it('are the thin neck, with a little of what it stands on, and what is under the flat tops', () => {
     const { auto } = densePlaces(foot(), F), neck = auto[0]!;
     expect(auto).toHaveLength(3);
@@ -118,6 +124,16 @@ describe('a figure with a filling that changes', () => {
     expect(g(strong, undefined)).toBeCloseTo(g(undefined, strong), 1);
     expect(g(strong, undefined) - even).toBeCloseTo((g(strong, strong) - even) / 2, 1);
     expect(g(strong, undefined) - even).toBeGreaterThan(1);
+  });
+  it('keeps a manual percentage even beside a part that inherits Strong', () => {
+    const parts = [part('One', { sparse_infill_density: '20%' }), part('Two')];
+    const options = { byColour: true, own: { fill_places: 'strong' } };
+    const { r } = made(parts, { ...options, layoutOnly: true });
+    expect(r.full).toEqual([20, 25]);
+    expect(r.dense![0]).toHaveLength(0);
+    const volumes = made(parts, options).objects.flat();
+    expect(volumes.find((p) => p.name === 'One')?.density).toBe('20%');
+    expect(volumes.filter((p) => p.kind === 'modifier_part').map((p) => p.name)).toEqual(Array(3).fill('Two, filling 70 %'));
   });
   it('says where it is, for the plates', () => {
     const { r } = made([part('One', { fill_places: 'light' }), part('Two', { fill_places: 'even' })], { layoutOnly: true });
