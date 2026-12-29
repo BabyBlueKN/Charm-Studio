@@ -18,9 +18,11 @@ beforeEach(() => { vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: 
 afterEach(() => { vi.unstubAllGlobals(); });
 const corners = (key: string): string => { const { positions, indices } = s().now.parts.find((p) => p.key === key)!.shape; return Array.from(indices, (i) => positions.subarray(3 * i, 3 * i + 3).join()).join(' '); };
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key), named = (name: string): string => keys().find((q) => s().names[q] === name)!;
+/** The parts cannot be joined again. */
+let refuse = false;
 async function cutBall(rows = 60, plan = true): Promise<string[]> {
   const real = made.api as Asked, bytes = ballObj(1, rows);
-  const desk = Object.fromEntries(Object.keys(real).filter((name) => name !== 'handInput').map((name) => [name, async (...a: unknown[]) => real[name]!(...a)]));
+  const desk = Object.fromEntries(Object.keys(real).filter((name) => name !== 'handInput').map((name) => [name, async (...a: unknown[]) => (refuse && name === 'rejoin' ? { part: null, why: 'unsound' } : real[name]!(...a))]));
   const info = (await real.open!('ball.obj', bytes)) as { size: number[] };
   useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, plan: null, problem: null, health: null, rough: null, tallMm: 60, turns: 0, info: info as never, now: { parts: [], cuts: [] }, past: [], future: [], rest: [], hidden: [], names: {}, locks: {} });
   workerForTest(desk as never);
@@ -94,7 +96,9 @@ it('leaves all as it is where the joint cannot be cut again by itself, and keeps
   await openSeam(joint);
   await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
   await drag(2, 4);
-  await cutSeam();
+  // Whether what is cut again can be joined depends on the figure (`rejoin.test.ts`): here it cannot.
+  refuse = true;
+  try { await cutSeam(); } finally { refuse = false; }
   expect(s()).toMatchObject({ busy: null, dots: null, plan: null, problem: 'This joint cannot be cut again without all the others. The parts are as they were before. The new line waits under “Go over the parts”.' });
   expect(keys()).toEqual(before);
   expect(cutPlanOf(s())!.draft).toBeDefined();

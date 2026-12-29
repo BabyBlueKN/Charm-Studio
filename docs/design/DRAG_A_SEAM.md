@@ -43,3 +43,11 @@ Said plainly, and nothing done, where that is not possible: a part was smoothed 
 ## Not in this
 
 Seams of rings (a rim round a shell). Two seams at once. A seam that should go round something in front of it is drawn anew with Draw around it.
+
+## What else is known of the parts (2026-12-29)
+
+- A plan that was stopped: only the joint of the seam is cut again, and what was stopped waits for Continue. The kept plan always holds the model from before its first cut, also after Continue (`PlanCut.before`).
+- Locks belong to the cut parts. While a plan is gone over, its part is locked with them; that lock is not kept in the plan (`ownLocks`).
+- A new height scales the plane, the places and the line of a moved straight cut in the kept plan (`itemAt`) as among the steps (`stepAt`).
+- What is kept beside the model by the names of parts goes from the old name to the new one, and back with Undo (`partHeirs.ts`). So far these are the settings of a part in Print.
+- A cut by hand has two parts. Any other piece of `strayPiece.leastMm3` or more is named "Loose piece" and told, as after a plan.
