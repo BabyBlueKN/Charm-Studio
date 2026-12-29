@@ -96,6 +96,23 @@ it('forgets a computer that somebody has seen to be gone, but none that answers,
   expect(existsSync(settings)).toBe(false);
 });
 
+it('sees a computer that is on without using it, so that it still removes itself, and tells it the limit', async () => {
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: null, unsure: false });
+  const c = await rent({ loadMs: 60_000 });
+  expect(await ask('on', { limitUsd: null })).toMatchObject({ computer: { state: 'on', told: false, pricePerHour: 0.59 } });
+  expect(c.how.until).toBeNull();
+  // Also while it is still getting ready.
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: { state: 'on', told: true } });
+  expect(c.how.until).toBeGreaterThan(2900);
+  // Each answer of /health counts as use there.
+  expect(c.seen.filter((s) => s.url === '/health')).toEqual([]);
+  c.how.silent = true;
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: { state: 'away', told: false } });
+  // Where one is cannot be read: that is not "none".
+  writeFileSync(settings, '{');
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: null, unsure: true });
+});
+
 it('gives the same model for the same key, when the answer was lost', async () => {
   await rent();
   const send = (key: string) => ask('start', { pictures: { front }, key: key.repeat(32) });
@@ -165,7 +182,7 @@ it('has the pictures looked at before anything is rented, and draws nothing for 
 
 it('looks for the parts on the finished model, also without wishes', async () => {
   const seen = { data: png, type: 'image/jpeg' };
-  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [], parts: [true, false], unsure: [] });
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [], parts: ['yes', 'no'], unsure: [] });
   const { drawing } = await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts: ['brown body', 'red scarf'] });
   expect(await drawn(drawing)).toMatchObject({ state: 'done', wishes: [], parts: [true, false] });
   for (const parts of [Array(13).fill('arm'), ['x'.repeat(200)], [7]]) expect((await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts })).code).toBe(400);

@@ -104,9 +104,12 @@ describe('wishes', () => {
     const both = modelCheck(['front'], ['front', 'back'], ['no hat'], ['red scarf']), parts = modelCheck(['front'], ['front'], [], ['red scarf']);
     expect(both).toMatch(/wishes:\n1\. "no hat"[^]*parts were seen[^]*1\. "red scarf"/);
     expect(parts).not.toContain('Its owner had');
-    expect(readWishes('{"done":[],"parts":[true,false],"unsure":[]}', [], 0, 2)).toMatchObject({ done: [], parts: [true, false] });
+    expect(readWishes('{"done":[],"parts":["yes","no"],"unsure":[]}', [], 0, 2)).toMatchObject({ done: [], parts: [true, false] });
+    // A part that a wish took away is no fault; without a wish nothing can have been.
+    expect(readWishes('{"done":[true],"parts":["yes","wish"],"unsure":[]}', [], 1, 2)).toMatchObject({ parts: [true, 'wish'] });
+    expect(readWishes('{"done":[],"parts":["yes","wish"],"unsure":[]}', [], 0, 2)).toMatchObject({ parts: [true, false] });
     // Not all of them answered: then nothing is said about any.
-    expect(readWishes('{"done":[],"parts":[true],"unsure":[]}', [], 0, 2)).not.toHaveProperty('parts');
+    expect(readWishes('{"done":[],"parts":["yes"],"unsure":[]}', [], 0, 2)).not.toHaveProperty('parts');
   });
   it('count as done only when the answer has the form that was asked for', () => {
     expect(readWishes('{"fits":["front","left"],"done":[true,"yes"],"unsure":["the back"]}', ['front', 'back'], 2)).toEqual({ fits: ['front'], done: [true, false], unsure: ['the back'] });

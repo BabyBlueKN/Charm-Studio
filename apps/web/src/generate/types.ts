@@ -4,6 +4,8 @@ import type { Figure, Side } from './wishes';
 export type StepId = 'figure' | 'wishes' | 'computer' | 'model' | 'end' | 'form' | 'split' | 'check';
 /** Which size of the model was given. The others follow from its shape. */
 export type Measure = 'height' | 'width' | 'depth';
+/** Whether a part can be seen on the finished model. `wish`: a wish took it away. Null: nobody looked. */
+export type Seen = boolean | 'wish' | null;
 export type StepState = 'waiting' | 'running' | 'done' | 'skipped' | 'failed' | 'stopped';
 export interface Step { id: StepId; state: StepState; /** All tries together. */ seconds: number; beganAt?: number; /** What it does just now, in words. */ note?: string }
 export interface Ask {
@@ -57,7 +59,7 @@ export interface Run {
   seen: (boolean | null)[];
   unsure: string[];
   /** What ChatGPT saw in the pictures, and which of its parts can be seen on the finished model; null: nobody looked. Missing in runs of before. */
-  figure?: (Figure & { seen: (boolean | null)[] }) | null;
+  figure?: (Figure & { seen: Seen[] }) | null;
   costs: Cost[];
   result: Result | null;
   /** The model in Your 3D models. */
@@ -98,6 +100,11 @@ export interface Service {
   steps: readonly StepId[];
   /** Null when it can be used here now, or why not. */
   why(): Promise<string | null>;
+  /**
+   * Whether a computer of it is on, whoever had it started and when. One that is on is noted in the run with what it has cost, and told the limit
+   * unless it is the one that was `told` already. Unanswered when nobody knows; a fault when it has to go.
+   */
+  look?(work: Work, told: string | null): Promise<{ on: boolean; told: string | null }>;
   /** Waits until its computer can work. */
   computer?(work: Work): Promise<void>;
   /** Gives back the model. Called again after a stop: what it held (`run.held`) it finds again. */

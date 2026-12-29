@@ -8,17 +8,26 @@ import { SIDES } from './wishes';
 
 interface Facts { gpu: string | null; pricePerHour: number | null; startedAt: string; spentUsd: number | null }
 export type Computer = Facts & { state: 'ready' | 'loading' | 'away' | 'refused' };
+/** One that is on while nobody uses it. `told`: it took the limit just now. */
+export type Found = Facts & { state: 'on' | 'away' | 'refused'; told: boolean };
+/** Asks for it without counting as use. A limit is passed on to it. */
+export async function askOn(limitUsd: number | null, signal?: AbortSignal): Promise<Found | null> {
+  const { computer, unsure } = await askHelper<{ computer: Found | null; unsure?: boolean }>('on', { limitUsd }, signal);
+  if (unsure) throw new Unanswered('The settings of the graphics computer cannot be read.');
+  return computer;
+}
 type Checked = Partial<Facts> & { state: 'queued' | 'working' | 'done' | 'failed' | 'gone' | 'away'; error?: string; seconds?: number };
 const { pollSeconds, usual, staleMinutes, silentMinutes } = generateDefaults;
 
 /** Notes what it has cost, and ends the run before it costs too much. */
 async function watch(work: Work, c: Facts): Promise<void> {
-  if (c.pricePerHour === null) throw new Fault('The price of the graphics computer is not known, so your limit could not be kept. It is being removed.');
+  // First it is noted that it is on: whatever comes next, the page can say so.
   if (c.spentUsd !== work.run.spentUsd || !work.run.computerOn) {
-    // Another one than before: what became of that one is not known.
+    // Another one than before: what became of that one is not known. One that did not answer and does now is no earlier one.
     const { computerOn, since } = work.run, earlier = computerOn && since && since !== c.startedAt ? { earlier: since } : {};
     await work.know({ computerOn: true, spentUsd: c.spentUsd, since: c.startedAt, spentAt: work.now(), ...earlier });
   }
+  if (c.pricePerHour === null) throw new Fault('The price of the graphics computer is not known, so your limit could not be kept. It is being removed.');
   if (secondsLeft(c, work.limitUsd, work.now()) <= 0) throw new LimitReached(`Stopped to stay below your limit of ${dollars(work.run.ask.limitUsd)}.`);
 }
 /** Asks again until there is an answer, for minutes: one lost answer is not a lost model. `meanwhile` runs before each new try. */
@@ -41,7 +50,7 @@ function known({ since, spentAt, spentUsd: usd }: Run): Facts | null {
   return since && usd && ms > 0 ? { gpu: null, startedAt: since, spentUsd: usd, pricePerHour: (usd * 3_600_000) / ms } : null;
 }
 /** One that was started long ago and does not answer is not the one that is waited for. */
-export const isOld = (c: Computer, now: number): boolean => c.state === 'away' && now - Date.parse(c.startedAt) > staleMinutes * 60_000;
+export const isOld = (c: Pick<Computer, 'startedAt'> & { state: string }, now: number): boolean => c.state === 'away' && now - Date.parse(c.startedAt) > staleMinutes * 60_000;
 
 /** What the owner gives to Claude Code or Codex, which starts the computer over the RunPod connection. */
 export const computerRequest = (limitUsd: number): string => `Start the graphics computer for Charm Studio's "Make a 3D model from pictures". Follow "The flow" in docs/research/IMAGE_TO_3D.md, steps 1 to 3, up to "connect"; the app does the rest.
@@ -66,6 +75,18 @@ export const ownComputer: Service = {
   steps: ['figure', 'wishes', 'computer', 'model', 'end', 'form', 'split', 'check'],
   why: async () => ((await helperThere()) ? null : NO_HELPER),
 
+  async look(work, told) {
+    const c = await askOn(told ? null : work.limitUsd, work.signal);
+    if (!c) return { on: false, told: null };
+    const { run } = work, same = run.computerOn && run.since === c.startedAt;
+    // One that says nothing may be gone: what it had cost when it was last heard of stays.
+    if (isOld(c, work.now())) { if (!same && run.earlier !== c.startedAt) await work.know({ earlier: c.startedAt }); }
+    else if (c.state !== 'away' || !same) {
+      if (c.state !== 'away' && run.earlier === c.startedAt) await work.know({ earlier: null });
+      await watch(work, c);
+    }
+    return { on: true, told: c.told || told === c.startedAt ? c.startedAt : null };
+  },
   async computer(work) {
     let told = false, last: Facts | null = null;
     for (;;) {

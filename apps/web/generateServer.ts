@@ -19,6 +19,8 @@ import { drawWishes, figureSchema, lookFirst, modelCheck, modelSchema, readFigur
  */
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JOB = /^[a-f0-9]{32}$/;
+/** Nobody's job: asking for it is answered by our worker alone, and does not count as use. */
+const NO_JOB = '0'.repeat(32);
 const KINDS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' };
 interface Computer { url: string; token: string; pricePerHour: number | null; gpu: string | null; startedAt: string }
 /** Something to tell the person, with the number of the answer. */
@@ -175,6 +177,19 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     async status() {
       const c = await connected();
       return { wishes: !!codexCommand(), computer: c && { ...facts(c), ...(await healthOf(c)) } };
+    },
+    /**
+     * Whether a computer is on, asked again and again while nobody uses one. `status` would not do: each answer of `/health` counts as use, and the
+     * computer removes itself after a while without any. With a limit it is told when that is reached, as soon as it listens. `unsure`: there may be
+     * one, but where it is cannot be read.
+     */
+    async on({ limitUsd }) {
+      const c = await connected();
+      if (!c) return { computer: null, unsure: existsSync(settingsFile()) };
+      const r = await ask(c, `/jobs/${NO_JOB}`).catch(() => null), ours = r?.status === 404 && (await r.json().catch(() => null))?.error === 'no such job';
+      const seconds = ours && limitUsd ? secondsLeft(c, Number(limitUsd), Date.now()) : -1;
+      const told = seconds >= 0 && await ask(c, '/until', { seconds: Math.min(86400, Math.floor(seconds)) }).then((u) => u.ok, () => false);
+      return { computer: { ...facts(c), state: ours ? 'on' : r?.status === 401 ? 'refused' : 'away', told } };
     },
     /** Tells the computer when its money is used up, before anything is sent to it. */
     async limit({ limitUsd }) {

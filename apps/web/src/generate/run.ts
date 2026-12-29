@@ -1,5 +1,6 @@
 /** The steps of a run (W-74): one after the other, watched, stopped and taken up again. Without the app around it, so that all of it can be tested. */
-import { Fault, LimitReached, StillThere, Stopped, type Ask, type Cost, type Result, type Run, type Service, type Step, type StepId, type StepState, type Work } from './types';
+import { generateDefaults } from '@charm-studio/defaults/generate';
+import { Fault, LimitReached, StillThere, Stopped, Unanswered, type Ask, type Cost, type Result, type Run, type Seen, type Service, type Step, type StepId, type StepState, type Work } from './types';
 import { dollars } from './money';
 import { SIDES, type Figure, type Side } from './wishes';
 
@@ -19,7 +20,7 @@ export interface Kit {
   /** Proposes the parts of the model that is open, and gives back how many. */
   split(run: Run, signal: AbortSignal): Promise<number>;
   /** Has the finished model looked at for the wishes, and for the parts that were seen in the pictures. */
-  look(work: Work, seen: Partial<Record<Side, Uint8Array>>): Promise<{ wishes: boolean[]; unsure: string[]; parts?: boolean[] }>;
+  look(work: Work, seen: Partial<Record<Side, Uint8Array>>): Promise<{ wishes: boolean[]; unsure: string[]; parts?: Seen[] }>;
   /** Whether the model may take the screen now, or waits until it is asked for. */
   mayOpen(): boolean;
   now(): number;
@@ -33,6 +34,8 @@ export const MODEL = 'model';
 export const seenName = (side: Side): string => `seen-${side}`;
 /** What is done to a model that is open already. The run can go on without it. */
 export const AFTER: readonly StepId[] = ['split', 'check'];
+/** What is done before a computer is needed. One may be on all the same. */
+const BEFORE: readonly StepId[] = ['figure', 'wishes'];
 const wanted = (id: StepId, ask: Ask): boolean => {
   const wishes = ask.changePictures && ask.wishes.length > 0;
   return id === 'figure' ? !!ask.describe : id === 'wishes' ? wishes : id === 'check' ? wishes || !!ask.describe : id !== 'split' || ask.split;
@@ -53,6 +56,10 @@ export function reopened(run: Run): Run {
 export class Runner {
   private stopping = new AbortController();
   private working = false;
+  /** Which computer was told the limit: once is enough. */
+  private told: string | null = null;
+  /** A computer was found that has to go: the limit is reached, or cannot be kept. */
+  private over = false;
   constructor(private run: Run, private readonly kit: Kit) {}
   get now(): Run { return this.run; }
 
@@ -99,6 +106,7 @@ export class Runner {
     const service = this.kit.service(this.run.ask.service);
     if (!service) { this.set({ state: 'failed', problem: 'This way of making a model is not in this version of the app.' }); return this.run; }
     this.working = true;
+    this.over = false;
     const { signal } = (this.stopping = new AbortController());
     // Without a model, a computer that was ended has to be there again.
     if (this.open('model') && this.run.steps.some((s) => s.id === 'end' && s.state !== 'waiting')) for (const id of ['computer', 'end'] as const) this.step(id, { state: 'waiting' });
@@ -114,7 +122,7 @@ export class Runner {
         let how: StepState | void;
         try {
           if (signal.aborted && id !== 'end') throw new Stopped();
-          how = await this.does[id](service, this.work(id, id === 'end' ? new AbortController().signal : signal));
+          how = BEFORE.includes(id) && service.look ? await this.watched(id, service, signal) : await this.does[id](service, this.work(id, id === 'end' ? new AbortController().signal : signal));
         } catch (e) {
           await this.broke(id, e, service, signal);
           return this.run;
@@ -136,6 +144,44 @@ export class Runner {
     const s = this.run.steps.find((x) => x.id === id)!;
     this.set({ needs: null, steps: this.run.steps.map((x) => (x.id === id ? { id, state, seconds: s.seconds + (s.beganAt === undefined ? 0 : (this.kit.now() - s.beganAt) / 1000) } : x)) });
   }
+  private async look(service: Service, work: Work): Promise<boolean> {
+    const { on, told } = await service.look!(work, this.told);
+    this.told = told;
+    return on;
+  }
+  /**
+   * Does what comes before a computer is needed, and looks meanwhile whether one is on: started before the button was pressed, or for a run before.
+   * It is told the limit as soon as it listens, and when that is reached the step ends and the computer is removed.
+   */
+  private async watched(id: StepId, service: Service, signal: AbortSignal): Promise<StepState | void> {
+    const over = new AbortController(), done = new AbortController(), looking = this.work(id, AbortSignal.any([signal, done.signal]));
+    let fault: unknown = null;
+    const watch = (async () => {
+      for (;;) {
+        // Without an answer, or without a computer, the step goes on: it does not need one.
+        try { await this.look(service, looking); } catch (e) { if (e instanceof Stopped || (this.run.computerOn && !(e instanceof Unanswered))) throw e; }
+        await looking.pause(generateDefaults.pollSeconds.computer);
+      }
+    })().catch((e: unknown) => { if (!(e instanceof Stopped)) { fault = e; over.abort(); } });
+    let how: StepState | void = undefined, wrong: unknown = null;
+    try { how = await this.does[id](service, this.work(id, AbortSignal.any([signal, over.signal]))); } catch (e) { wrong = e; }
+    done.abort();
+    await watch;
+    if (fault) { this.over = true; throw fault; }
+    if (wrong) throw wrong;
+    return how;
+  }
+  /** Asks whether a computer is on, before anything is said of one. Null: nobody knows. */
+  private async sure(service: Service): Promise<boolean | null> {
+    const work = this.work('end', new AbortController().signal);
+    for (let tries = 0; ; tries++) {
+      try { return await this.look(service, work); } catch (e) {
+        if (!(e instanceof Unanswered)) { this.over = this.run.computerOn; return this.run.computerOn || null; }
+        if (tries === 2) return null;
+        await work.pause(generateDefaults.pollSeconds.wishes);
+      }
+    }
+  }
   /** One that was said to be on still is the same one again: it is paid once. */
   private spent(cost: Cost | null): void { if (cost) this.set({ costs: [...this.run.costs.filter((c) => !(c.stillOn && c.what === cost.what)), cost] }); }
 
@@ -144,12 +190,16 @@ export class Runner {
     // What nobody foresaw, such as a full browser, does not throw away a model that is paid for: the limit still holds on its computer.
     const paidFor = !(e instanceof Fault) && !!this.run.held['job'], there = !stopped && (e instanceof StillThere || paidFor);
     if (!(e instanceof Fault) && !stopped) console.warn('A step of making a model failed:', e);
+    const { needs } = this.run, uses = id === 'computer' || id === 'model';
     this.finish(id, stopped ? 'stopped' : 'failed');
+    // Also a run that never had a computer asks: one may have been started before it, or connected this very moment.
+    let on = this.run.computerOn || !service.look ? this.run.computerOn : uses || BEFORE.includes(id) ? await this.sure(service) : false;
     // What costs money ends first, before anything is said.
-    if (!there && (id === 'computer' || id === 'model')) await this.end(service);
+    if (!there && (uses || (on && (stopped || this.over)))) { await this.end(service); on = this.run.computerOn; }
     this.set({
       state: stopped ? 'stopped' : 'failed', atLimit: limit, endedAt: this.kit.now(),
-      problem: stopped ? null : e instanceof Fault ? e.message : id === 'form' ? 'The model could not be opened. It is still here.' : there ? 'Something went wrong here, perhaps because the browser has no room left. The model may still be on the graphics computer: take the run up again.' : AFTER.includes(id) ? 'This did not work. The model is not changed by it.' : 'Something went wrong here. Nothing you gave is lost.',
+      // Nothing is said of a computer here: it would not stay true. The page shows what is so now.
+      problem: stopped ? (needs === 'computer' && !on ? 'If you have asked for a graphics computer, say that it is not needed any more.' : null) : e instanceof Fault ? e.message : id === 'form' ? 'The model could not be opened. It is still here.' : there ? 'Something went wrong here, perhaps because the browser has no room left. The model may still be on the graphics computer: take the run up again.' : AFTER.includes(id) ? 'This did not work. The model is not changed by it.' : 'Something went wrong here. Nothing you gave is lost.',
     });
   }
   /** Ends the computer. Whether it is gone is in the receipt, and until that is known the run says that one may be running. */
@@ -180,7 +230,7 @@ export class Runner {
       }
       this.set({ figure: { ...figure, seen: figure.parts.map(() => null) }, unsure: figure.hidden });
       this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'looked at the pictures' });
-      if (figure.trouble) throw new Fault(`${figure.trouble} Nothing was rented. Press “New” to give other pictures, or go on with these.`);
+      if (figure.trouble) throw new Fault(`${figure.trouble} Press “New” to give other pictures, or go on with these.`);
     },
     wishes: async (_, work) => {
       const began = this.kit.now();
@@ -216,10 +266,19 @@ export class Runner {
     },
     split: async (_, work) => { this.set({ parts: await this.kit.split(this.run, work.signal) }); },
     check: async (_, work) => {
+      const { ask, figure } = this.run, byWish = ask.changePictures && ask.wishes.length > 0;
+      // Nobody could look at the pictures, so nobody can at the model: the model is good all the same.
+      if (ask.describe && !figure && this.run.steps.find((s) => s.id === 'wishes')?.state !== 'done') return 'skipped';
       const began = this.kit.now(), seen: Partial<Record<Side, Uint8Array>> = {};
       for (const side of SIDES) { const p = await this.kit.files.read(this.run.id, seenName(side)); if (p) seen[side] = p; }
       if (!seen.front) throw new Fault('There are no pictures of the finished model to look at.');
-      const { wishes, unsure, parts } = await this.kit.look(work, seen), { figure } = this.run;
+      let found: Awaited<ReturnType<Kit['look']>>;
+      try { found = await this.kit.look(work, seen); } catch (e) {
+        if (byWish || !(e instanceof Fault) || e instanceof StillThere) throw e;
+        this.set({ unsure: [...this.run.unsure, `The finished model was not looked at. ${e.message}`] });
+        return 'skipped';
+      }
+      const { wishes, unsure, parts } = found;
       this.set({ seen: wishes, unsure: [...new Set([...this.run.unsure, ...unsure])], ...(figure && parts && { figure: { ...figure, seen: figure.parts.map((_, i) => parts[i] ?? null) } }) });
       this.spent({ what: 'ChatGPT', seconds: (this.kit.now() - began) / 1000, usd: null, about: 'looked at the model' });
     },
@@ -229,7 +288,12 @@ export class Runner {
   stop(): void { this.stopping.abort(); }
   /** Goes on without a step that is not needed. */
   skip(id: StepId): Promise<Run> {
-    if (!this.working) this.step(id, { state: 'skipped' });
+    if (!this.working) {
+      const { figure, unsure } = this.run;
+      // What was wrong with the pictures is still true of the model that is made from them.
+      if (id === 'figure' && figure?.trouble) this.set({ unsure: [...new Set([figure.trouble, ...unsure])] });
+      this.step(id, { state: 'skipped' });
+    }
     return this.go();
   }
   /** Only has the computer removed, for a run that is not taken up again. */
@@ -261,5 +325,20 @@ export class Runner {
     });
     await this.keep();
   }
-  allow(limitUsd: number): void { if (!this.working) this.set({ ask: { ...this.run.ask, limitUsd } }); }
+  /** What is known of a computer that is on, for another run that will use it. One that may have a model of this run stays with it. */
+  async handOver(): Promise<Partial<Run> | null> {
+    const { computerOn, since, spentUsd, spentAt, earlier, held, costs, steps } = this.run;
+    if (this.working || held['job'] || costs.some((c) => c.stillOn) || (!computerOn && !earlier)) return null;
+    this.set({ computerOn: false, since: null, spentUsd: null, spentAt: null, earlier: null, steps: steps.map((s) => (s.id === 'end' && s.state === 'failed' ? { ...s, state: 'waiting' as const } : s)) });
+    await this.keep();
+    return { ...(computerOn && { computerOn, since, spentUsd, spentAt }), ...(earlier && { earlier }) };
+  }
+  takeOver(computer: Partial<Run>): void { if (!this.working && !this.run.computerOn) this.set(computer); }
+  /** A computer that was connected after the run had stopped, and removed again: it was asked for by this run. */
+  async paidLate(cost: Cost): Promise<void> { this.spent(cost); await this.keep(); }
+  allow(limitUsd: number): void {
+    if (this.working) return;
+    this.told = null;
+    this.set({ ask: { ...this.run.ask, limitUsd } });
+  }
 }

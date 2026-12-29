@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { changedName, MODEL, newRun, paid, reopened, Runner, seenName, type Kit } from './run';
 import { SERVICES, serviceOf } from './services';
-import { Fault, StillThere, Unanswered, type Ask, type Run } from './types';
+import { Fault, StillThere, Stopped, Unanswered, type Ask, type Run, type Work } from './types';
 import type { Figure } from './wishes';
 
 const { helper } = vi.hoisted(() => ({ helper: { ask: async (_a: string, _d: Record<string, unknown>): Promise<unknown> => ({}) } }));
@@ -16,12 +16,13 @@ let now = 0, asked: string[] = [], files: Map<string, Uint8Array>, kept: Run | n
 let box: { startedAt: number; readyAt: number; job: string | null; doneAt: number; silent: boolean; staysOn: boolean; until: number | null; key?: unknown } | null;
 let onAsk: (action: string) => void;
 let opened: { data: number[]; run: Run }[], openFault: Error | null, splitFault: Error | null, lookFault: Error | null, splits = 0;
-let figure: Figure | Error;
+let figure: Figure | Error, looks: (work: Work) => Promise<void>;
 
 const start = (): void => { box = { startedAt: now, readyAt: now + 600_000, job: null, doneAt: 0, silent: false, staysOn: false, until: null }; };
 const facts = () => ({ gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.startedAt).toISOString(), spentUsd: ((now - box!.startedAt) / 3_600_000) * 0.6 });
 const answers: Record<string, (d: Record<string, unknown>) => unknown> = {
   status: () => ({ wishes: true, computer: box && { ...facts(), state: box.silent ? 'away' : now >= box.readyAt ? 'ready' : 'loading' } }),
+  on: ({ limitUsd }) => { const on = !!box && !box.silent; if (on && limitUsd) box!.until = Number(limitUsd); return { computer: box && { ...facts(), state: on ? 'on' : 'away', told: on && !!limitUsd } }; },
   limit: ({ limitUsd }) => { box!.until = Number(limitUsd); return {}; },
   start: ({ key }) => { if (box!.key !== key) { box!.key = key; box!.job = `job-${now}`; box!.doneAt = now + 300_000; } return { job: box!.job }; },
   forget: ({ startedAt }) => { if (box && facts().startedAt === startedAt) { if (!box.silent) throw new Fault('This computer still answers, so it is still running.'); box = null; } return {}; },
@@ -36,7 +37,7 @@ const kit: Kit = {
   files: { read: async (r, w) => files.get(`${r}/${w}`) ?? null, write: async (r, w, d) => void files.set(`${r}/${w}`, d), drop: async (r, w) => void files.delete(`${r}/${w}`) },
   save: async (r) => { kept = structuredClone(r); },
   show: () => undefined,
-  describe: async () => { asked.push('describe'); if (figure instanceof Error) throw figure; return figure; },
+  describe: async (work) => { asked.push('describe'); await looks(work); if (figure instanceof Error) throw figure; return figure; },
   change: async () => ({ pictures: { front: Uint8Array.of(9) }, wishes: [true, false], unsure: ['its back'] }),
   open: async (run, data, _f, _s, know) => { if (openFault === stopLater) { await know('m1'); throw openFault; } if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
   split: async () => { if (splitFault) throw splitFault; splits++; return 5; },
@@ -56,7 +57,7 @@ const count = (action: string): number => asked.filter((a) => a === action).leng
 
 beforeEach(() => {
   now = Date.parse('2026-12-28T10:00:00Z');
-  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = splitFault = lookFault = null; splits = 0; mayOpen = true; figure = { about: 'A bear.', parts: [{ name: 'body', color: 'brown' }, { name: 'scarf', color: 'red' }], hidden: ['its back'], trouble: null }; onAsk = () => undefined;
+  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = splitFault = lookFault = null; splits = 0; mayOpen = true; figure = { about: 'A bear.', parts: [{ name: 'body', color: 'brown' }, { name: 'scarf', color: 'red' }], hidden: ['its back'], trouble: null }; looks = async () => undefined; onAsk = () => undefined;
   helper.ask = async (action, data) => { asked.push(action); onAsk(action); return answers[action]!(data); };
 });
 
@@ -65,7 +66,7 @@ describe('a look at the pictures before anything is rented', () => {
     start();
     const r = await make({ describe: true }).go();
     expect(states(r)).toBe('figure done, computer done, model done, end done, form done, check done');
-    expect(asked[0]).toBe('describe');
+    expect(count('describe')).toBe(1);
     expect(r.figure).toMatchObject({ about: 'A bear.', seen: [true, false] });
     expect(r.unsure).toEqual(['its back', 'one hand']);
     expect(r.costs.filter((c) => c.what === 'ChatGPT').map((c) => c.about)).toEqual(['looked at the pictures', 'looked at the model']);
@@ -74,18 +75,24 @@ describe('a look at the pictures before anything is rented', () => {
     (figure as Figure).trouble = 'The picture of the back seems to show it from the front.';
     const r = await make({ describe: true }).go();
     expect(r).toMatchObject({ state: 'failed', computerOn: false, needs: null, figure: { about: 'A bear.' } });
-    expect(r.problem).toMatch(/seems to show it from the front\. Nothing was rented/);
-    expect(asked).toEqual(['describe']);
+    expect(r.problem).toMatch(/seems to show it from the front\. Press “New”/);
+    // It was asked whether one is on, and nothing else.
+    expect(asked.filter((a) => a !== 'on')).toEqual(['describe']);
+    expect(asked.at(-1)).toBe('on');
     start();
     const on = await runner.skip('figure');
     expect(states(on)).toBe('figure skipped, computer done, model done, end done, form done, check done');
     expect(count('describe')).toBe(1);
+    // What was wrong is still said of the finished model.
+    expect(on.unsure[0]).toBe('The picture of the back seems to show it from the front.');
   });
   it('is left out when nobody can look, and says so', async () => {
-    figure = new Fault('The ChatGPT allowance is used up for now.');
+    figure = lookFault = new Fault('The ChatGPT allowance is used up for now.');
     start();
     const r = await make({ describe: true }).go();
-    expect(states(r)).toContain('figure skipped, computer done');
+    // The last look is left out as well: the model is good all the same.
+    expect(states(r)).toBe('figure skipped, computer done, model done, end done, form done, check skipped');
+    expect(r.state).toBe('done');
     expect(r.unsure[0]).toBe('The pictures were not looked at first. The ChatGPT allowance is used up for now.');
     expect(r.figure).toBeUndefined();
   });
@@ -142,7 +149,7 @@ describe('a run on the rented computer', () => {
     const r = await failing.go();
     expect(r).toMatchObject({ state: 'failed', problem: 'The ChatGPT allowance is used up for now.' });
     // Nothing was asked of the computer before that.
-    expect(asked).toEqual([]);
+    expect(asked.filter((a) => a !== 'on')).toEqual([]);
     expect(states(await failing.skip('wishes'))).toBe('wishes skipped, computer done, model done, end done, form done, check done');
   });
 
@@ -344,6 +351,113 @@ describe('a run on the rented computer', () => {
     expect(r.state).toBe('failed');
     expect(count('start')).toBe(0);
     expect(count('remove')).toBe(1);
+  });
+});
+
+describe('a computer that is on is never overlooked, whatever way a run ends', () => {
+  const TROUBLE = 'The picture of the back shows more than one figure.';
+  it('one that was started before the button is told the limit at once, and is named when the pictures are no good', async () => {
+    start();
+    now += 120_000;
+    (figure as Figure).trouble = TROUBLE;
+    let limit: number | null = null;
+    looks = async (work) => { await work.pause(20); limit = box!.until; };
+    const r = await make({ describe: true }).go();
+    // Not only in the step that waits for it.
+    expect(limit).toBe(0.5);
+    expect(r).toMatchObject({ state: 'failed', computerOn: true, since: facts().startedAt });
+    expect(r.spentUsd).toBeGreaterThan(0.01);
+    expect(kept).toMatchObject({ computerOn: true });
+    // It is not taken away: the person may go on with it.
+    expect(count('remove')).toBe(0);
+    const on = await runner.skip('figure');
+    expect(on).toMatchObject({ state: 'done', computerOn: false });
+    expect(on.costs.filter((c) => c.what === 'RunPod')).toHaveLength(1);
+  });
+  it('one that is connected at the very end of the look is seen too, and can be removed', async () => {
+    (figure as Figure).trouble = TROUBLE;
+    looks = async () => { start(); };
+    const r = await make({ describe: true }).go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: true });
+    await runner.endComputer();
+    expect(runner.now).toMatchObject({ computerOn: false, costs: [expect.anything(), { what: 'RunPod' }] });
+    expect(box).toBeNull();
+  });
+  it('never says that there is none: the page shows what is so now', async () => {
+    (figure as Figure).trouble = TROUBLE;
+    onAsk = (a) => { if (a === 'on') throw new Unanswered('no answer'); };
+    const r = await make({ describe: true }).go();
+    expect(r.problem).toBe(`${TROUBLE} Press “New” to give other pictures, or go on with these.`);
+    // It was tried more than once.
+    expect(count('on')).toBeGreaterThan(2);
+  });
+  it('a stop while the pictures are looked at removes it, and its cost is on the receipt', async () => {
+    start();
+    now += 60_000;
+    looks = async (work) => { runner.stop(); await work.pause(5); };
+    const r = await make({ describe: true }).go();
+    expect(r).toMatchObject({ state: 'stopped', computerOn: false, costs: [{ what: 'RunPod' }] });
+    expect(box).toBeNull();
+  });
+  it('a stop while it waits removes one that was connected this very moment, and that is paid on the receipt', async () => {
+    // Connected after the last answer that there is none.
+    onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); if (a === 'on' && !box) { start(); now += 60_000; } };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'stopped', computerOn: false, costs: [{ what: 'RunPod' }] });
+    expect(paid(r)).toBeGreaterThan(0);
+    expect(box).toBeNull();
+  });
+  it('a stop while it waits, without one, tells what to do about a request that is on its way', async () => {
+    onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); };
+    expect((await make().go()).problem).toBe('If you have asked for a graphics computer, say that it is not needed any more.');
+  });
+  it('keeps the limit also while the pictures are looked at', async () => {
+    start();
+    let ended = false;
+    // It waits without moving the clock, which the look for a computer does.
+    looks = (work) => new Promise((_, no) => work.signal.addEventListener('abort', () => { ended = true; no(new Stopped()); }));
+    const r = await make({ describe: true, limitUsd: 0.25 }).go();
+    expect(r).toMatchObject({ state: 'failed', atLimit: true, computerOn: false });
+    expect(paid(r)).toBeLessThanOrEqual(0.25);
+    expect([ended, box]).toEqual([true, null]);
+  });
+  it('stays named when it cannot be removed after a stop', async () => {
+    start();
+    box!.staysOn = true;
+    looks = async (work) => { runner.stop(); await work.pause(5); };
+    expect(await make({ describe: true }).go()).toMatchObject({ state: 'stopped', computerOn: true, costs: [{ stillOn: true }] });
+  });
+  it('is known when the page was closed during the look', async () => {
+    start();
+    let half: Run | null = null;
+    looks = async (work) => { await work.pause(5); half = structuredClone(kept); };
+    await make({ describe: true }).go();
+    expect(reopened(half!)).toMatchObject({ state: 'stopped', computerOn: true, since: expect.any(String) });
+  });
+  it('one without a price is removed, as no limit can be kept with it', async () => {
+    start();
+    const before = helper.ask;
+    helper.ask = async (a, d) => { const v = await before(a, d) as { computer?: object }; return a === 'on' && v.computer ? { computer: { ...v.computer, pricePerHour: null, spentUsd: null } } : v; };
+    looks = (work) => new Promise((_, no) => work.signal.addEventListener('abort', () => no(new Stopped())));
+    const r = await make({ describe: true }).go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: false });
+    expect(r.problem).toContain('price');
+    expect(box).toBeNull();
+  });
+  it('goes over to the next run, which uses and pays it', async () => {
+    start();
+    (figure as Figure).trouble = TROUBLE;
+    const first = make({ describe: true });
+    await first.go();
+    const given = await first.handOver();
+    expect(first.now).toMatchObject({ computerOn: false, since: null });
+    (figure as Figure).trouble = null;
+    const second = make({ describe: true });
+    second.takeOver(given!);
+    const r = await second.go();
+    expect(r).toMatchObject({ state: 'done', earlier: null, computerOn: false });
+    expect(r.costs.filter((c) => c.what === 'RunPod')).toHaveLength(1);
+    expect(await first.handOver()).toBeNull();
   });
 });
 

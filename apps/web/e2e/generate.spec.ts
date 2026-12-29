@@ -70,7 +70,8 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   // Codex is played here: it would use the owner's allowance.
   await page.goto('/');
   const picture = await drawing(page), changed = await drawing(page, '#ffffff');
-  let played = '', looked: string[] = [], trouble: string | null = 'The picture of the back seems to show it from the front.', parts: string[] = [];
+  let played = '', looked: string[] = [], parts: string[] = [];
+  const trouble = 'The picture of the back seems to show it from the front.';
   await page.route('**/__charm_generate', async (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
     if (action === 'look') parts = (route.request().postDataJSON() as { parts: string[] }).parts;
@@ -106,13 +107,17 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await page.getByTestId('generate-start').click();
 
   const run = page.getByTestId('generate-run');
-  // Something is wrong with a picture: the run stops there, and no computer was asked for anything but whether it is there.
-  await expect(page.getByTestId('generate-problem')).toContainText('The picture of the back seems to show it from the front. Nothing was rented.');
+  // Something is wrong with a picture: the run stops there. The computer that was started before is on, so it says so, and it knows the limit already.
+  await expect(page.getByTestId('generate-problem')).toContainText('The picture of the back seems to show it from the front.');
+  await expect(page.getByTestId('generate-computer-on')).toContainText(/is on and costs money: \$0\.\d\d so far, \$0\.59 an hour/);
+  await expect(page.getByTestId('generate-end-computer')).toBeVisible();
+  expect(c.how.until).toBeGreaterThan(2000);
+  // The same pictures are not checked a second time.
+  await expect(page.getByTestId('generate-go-on')).toHaveCount(0);
   await expect(page.getByTestId('generate-figure')).toContainText('A small bear.');
-  expect(c.seen.every((s) => s.url === '/health')).toBe(true);
+  expect(c.seen.some((s) => s.url === '/jobs')).toBe(false);
   await look(page, 'trouble');
-  trouble = null;
-  await page.getByTestId('generate-go-on').click();
+  await page.getByTestId('generate-without').click();
   await expect(page.getByTestId('generate-step-model')).toHaveAttribute('data-state', 'running');
   await expect(page.getByTestId('generate-spent')).toContainText('of at most $0.50');
   await expect.poll(() => c.seen.some((s) => s.url === '/jobs')).toBe(true);
@@ -162,7 +167,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await expect(page.getByTestId('generate-result')).toContainText('80 mm to your line');
   await expect(page.getByTestId('generate-result')).toContainText('Closed');
   await expect(page.getByTestId('generate-wish-list').locator('li')).toHaveText([/White shoes.*On the model/, /No hat.*Not on the model/]);
-  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(8); // ChatGPT four times, two computers, this computer, the sum
+  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(7); // ChatGPT three times, two computers, this computer, the sum
   expect(looked).toEqual(['front', 'back', 'left', 'right']);
   expect(parts).toEqual(['blue body', 'green shoes', 'cream belly']);
   await expect(page.getByTestId('generate-figure').locator('li')).toHaveText([/body.*On the model/, /shoes.*On the model/, /belly.*Not on the model/]);
@@ -172,6 +177,42 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await expect(page.getByTestId('generate-page')).toHaveCount(0);
   await expect(page.getByTestId('plan-item').first()).toBeVisible({ timeout: 90_000 });
   if (process.env.SHOTS) { await page.screenshot({ ...bare, path: `${process.env.SHOTS}/generate-split.png` }); }
+});
+
+test('shows a computer that is connected after the run has stopped, and removes it', async ({ page }) => {
+  await page.goto('/');
+  const picture = await drawing(page);
+  await page.route('**/__charm_generate', async (route) => {
+    const { action } = route.request().postDataJSON() as { action: string };
+    if (action === 'figure') return route.fulfill({ json: { drawing: 'played' } });
+    if (action === 'drawn') return route.fulfill({ json: { state: 'done', figure: { about: 'Two bears.', parts: [], hidden: [], trouble: 'The picture of the front shows more than one figure.' } } });
+    if (action !== 'status') return route.continue();
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, json: { ...(await answer.json()), wishes: true } });
+  });
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('generate-open').first().click();
+  await page.getByTestId('generate-input-front').setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: picture });
+  await expect(page.getByTestId('generate-look')).toBeChecked();
+  await page.getByTestId('generate-start').click();
+  await expect(page.getByTestId('generate-problem')).toContainText('shows more than one figure.');
+  await expect(page.getByTestId('generate-computer-on')).toHaveCount(0);
+  const c = await rent({});
+  await expect(page.getByTestId('generate-computer-on')).toHaveAttribute('data-state', 'on', { timeout: 30_000 });
+  await expect.poll(() => c.how.until).toBeGreaterThan(2000);
+  // Looking at it does not count as use: left alone it still removes itself.
+  expect(c.seen.filter((s) => s.url === '/health')).toEqual([]);
+  await look(page, 'late');
+  // Closed and opened again, also on the empty form.
+  await page.reload();
+  await page.getByTestId('tab-splitter').click();
+  await page.getByTestId('generate-open').first().click();
+  await expect(page.getByTestId('generate-computer-on')).toContainText('is on and costs money');
+  await page.getByTestId('generate-end-computer').click();
+  await expect(page.getByTestId('generate-computer-on')).toHaveCount(0);
+  expect(c.how.gone).toBe(true);
+  await page.getByTestId('generate-earlier').click();
+  await expect(page.getByTestId('generate-receipt')).toContainText('was not used');
 });
 
 test('brings a model that is there already to the asked width', async ({ page }) => {

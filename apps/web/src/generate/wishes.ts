@@ -76,16 +76,16 @@ export const modelCheck = (given: readonly Side[], seen: readonly Side[], wishes
 ${wishes.length ? `Its owner had these wishes:\n${listed(wishes)}\n` : ''}${parts.length ? `These parts were seen in the pictures it was made from:\n${listed(parts)}\n` : ''}${DATA}
 Do not make or change any picture. Answer only in the given form:
 - "done": for each wish, in their order, true only when it can clearly be seen carried out on the finished model. Empty without wishes.
-- "parts": for each part, in their order, true when it can be seen on the finished model, also when a wish changed it. Empty without parts.
+- "parts": for each part, in their order, "yes" when it can be seen on the finished model, also when a wish changed it; "wish" when it is missing because a wish took it away; else "no". Empty without parts.
 - "unsure": at most three short sentences in plain words about where the finished model differs from the pictures: a part that is missing or added, a wrong color, a face or a hand that came out badly. Empty when it agrees.`;
-export const modelSchema = exactly({ done: wishesSchema.properties.done, parts: wishesSchema.properties.done, unsure: wishesSchema.properties.unsure });
+export const modelSchema = exactly({ done: wishesSchema.properties.done, parts: { type: 'array', items: { type: 'string', enum: ['yes', 'no', 'wish'] } }, unsure: wishesSchema.properties.unsure });
 
-export interface WishesFound { fits: Side[]; done: boolean[]; unsure: string[]; /** Whether each part was seen; missing when none were asked for, or not all were answered. */ parts?: boolean[] }
+export interface WishesFound { fits: Side[]; done: boolean[]; unsure: string[]; /** Whether each part was seen; missing when none were asked for, or not all were answered. */ parts?: (boolean | 'wish')[] }
 /** Null when the answer is not in the form that was asked for: then nothing counts as done. */
 export function readWishes(answer: string, sides: readonly Side[], count: number, parts = 0): WishesFound | null {
   try {
     const { fits = [], done, unsure, parts: seen } = JSON.parse(answer) as Record<string, unknown>;
     if (!Array.isArray(fits) || !Array.isArray(done) || done.length !== count || !Array.isArray(unsure)) return null;
-    return { fits: sides.filter((s) => fits.includes(s)), done: done.map((d) => d === true), unsure: unsure.filter((u): u is string => typeof u === 'string').slice(0, 3).map((u) => u.slice(0, 200)), ...(parts && Array.isArray(seen) && seen.length === parts && { parts: seen.map((p) => p === true) }) };
+    return { fits: sides.filter((s) => fits.includes(s)), done: done.map((d) => d === true), unsure: unsure.filter((u): u is string => typeof u === 'string').slice(0, 3).map((u) => u.slice(0, 200)), ...(parts && Array.isArray(seen) && seen.length === parts && { parts: seen.map((p) => (p === 'wish' && count > 0 ? 'wish' as const : p === 'yes')) }) };
   } catch { return null; }
 }
