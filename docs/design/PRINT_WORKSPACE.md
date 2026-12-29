@@ -255,7 +255,7 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - Each way shows plates, changes, waste, time and grams before it is taken; what was placed by hand has a line of its own beside them. One Undo goes back, until something else is changed. What is held stays, whatever way is taken. A way that would give nothing of its own is not offered.
 - **A second printer.** Each part gets its share of the time of its plate, by volume, on both printers; `shareParts` divides them. Each printer has a file, and the longer of the two times counts. Held parts stay on the first printer; any other can be sent to the other one in the list. With "Small parts together" the small ones go to the second printer. With several files, places are not changed by hand.
 - **The estimate counted wrong before.** Parts of a colour are volumes of one object, and all but the first counted as waste and only up to the height of the first. They now count as parts (`PartInput.own`).
-- Not compared with prints. The times are estimates, for choosing between ways.
+- Not compared with prints. The times are estimates for choosing between ways: 1 to 16 % below the slicer on three real plates.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 

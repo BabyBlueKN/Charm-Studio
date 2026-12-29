@@ -13,4 +13,5 @@
 ### Ways to arrange parts, 2026-12-28
 
 - `packages/bambu3mf/test/arrange.test.ts` (6), `apps/web/src/export/sheetRuns.test.ts` (6), `apps/web/src/print/sheet.test.ts` (7), `packages/mesh/test/flatWay.test.ts` (6). Browser: `apps/web/e2e/print-files.spec.ts` (5).
+- The estimate against Bambu Studio's own figures, real parts: three colours on one A1 plate 4.71 h and 77 g (sliced 4.76 h, 81 g), the same parts by colour on three plates 4.91 h (5.35 h), four colours on one X2D plate 8.98 h and 90 g (10.70 h, 107 g). So it is 1 to 16 % low; the order of the two A1 ways was right.
 - Not tested in print.
