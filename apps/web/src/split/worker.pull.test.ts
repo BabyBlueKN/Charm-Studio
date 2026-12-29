@@ -15,12 +15,16 @@ let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 let unseenToo = false;
 /** Whether a band goes round it: then what was chosen with the first triangle that was not. */
 let bandToo = false;
+/** The sizes each cut had the seams of its parts made even with. */
+const evened: unknown[] = [];
+/** The real cut, while cuts are to be made and not only counted. */
+let live: ((...a: unknown[]) => unknown) | null = null;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
-  ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean) => { calls.push({ bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); throw new MeshError(why, 'not here'); },
+  ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); calls.push({ bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -154,3 +158,17 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
   expect(made.parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.kind)).toEqual(['seat']);
   expect(calls).toHaveLength(0);
 }, 120_000);
+
+it('only a whole part chosen by hand has the seam of its parts made even once more after the cut', async () => {
+  live = (await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh')).cutPull as never;
+  try {
+    for (const whole of [2, true, undefined] as const) {
+      evened.length = 0;
+      const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, ...(whole && { whole }) })!, false, undefined, 0);
+      expect(parts).toHaveLength(2);
+      expect(evened).toEqual(whole === 2 ? [splitterDefaults.byHand.seamAfter] : []);
+    }
+  } finally {
+    live = null;
+  }
+}, 300_000);

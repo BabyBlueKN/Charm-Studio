@@ -1,18 +1,20 @@
 ## Changelog
 
-### Splitter: finer rules for the seam under a whole head of hair, not switched on yet
+### Splitter: the seam of a whole part taken off by hand is made even once more after the cut
 
-- Nothing changes in a cut yet. The rules below are in the cutter behind two new sizes that no cut is given so far, because on the one figure they were tried on in full they made the body's side of the seam smoother and the hair's side not.
-- Where the rough seam round the ears and under the hair comes from was followed back, cut by cut: three rules of the cutter gave a yes or a no on a coarse grid (0.4 to 1.2 mm), so the edge of what they leave behind came out in steps, with pits in an ear and thin lace of hair left on the head.
-- With the new sizes the cut away from the seam is the cutting sheet itself and not its picture on the cutter's grid; where the rest hangs over the part, and where the part would slide past the rest, the edge is found to 0.03 mm; and skin keeps its own side to 0.8 mm under it, so the sheet no longer bites into an ear.
+- When a whole part such as a head of hair is taken off by hand, the seam of both parts is now made even at the very end of the cut. The cutter is a mesh some tenths of a millimetre wide and leaves teeth of that size where it meets the skin; each point of the seam now goes sideways onto an even line, by 0.35 mm at most, and the skin and cut face beside it go along. The parts keep their triangles, stay closed and as large, and their skin stays on the skin. A corner of the seam stays a corner, and the edge of a cut made before stays as it is.
+- Only for a whole part chosen by hand. All other cuts and saved designs come out as before.
+- A way of taking a part off that was refused because too much skin would be missing is now tried once more with loose pieces going along. How much skin may be missing follows the size of the model: 40 mm2 on a figure 150 mm tall, four times as much on one twice as tall.
+- Built, measured and left switched off, each behind a size that no cut is given: finer rules for the cut under the hair (the head's side of the seam came out smoother, but thin locks of hair stayed on the head), and laying the even line on the skin by a curtain hung from it (the line itself came out cleaner, the parts cut along it did not).
 
 ## Test results
 
-### 2026-12-28, rough seams of the whole-hair cut
+### 2026-12-28 and 29, rough seams of the whole-hair cut
 
-- Start, six private figures at 150 mm, hair / body: the seam is 1.11 to 1.31 times as long as its own smoothed line, the largest tooth 0.34 to 0.44 mm, and 4 to 24 mm of each seam has teeth over 0.2 mm.
-- On all six, 11 to 107 mm of each seam lies more than 0.6 mm from the chosen line, and about half of that is toothed. Followed back on three of them by cutting again stage by stage: most of it comes from the three rules above, less from pieces taken off afterwards. All six were cut along the evened line; none fell back to raw triangles.
-- New rules, one figure cut in full: body side 1.29 to 1.18 times its smoothed line, teeth over 0.2 mm on 20 to 15 mm, no more pits in the ear or lace beside it in the close-ups. Hair side 1.21 to 1.25, teeth over 0.2 mm on 14 to 21 mm, largest tooth 0.41 to 0.44 mm: worse. Against the cut made by hand 67 % of the seam lies within 0.2 mm, before 83 %; within 0.5 mm 91 %, before 92 %.
-- The other five figures, the figure with the tail and the shell, and a second round on the hair side were not run: the shared queue for heavy jobs was full. So the rules stay off, and saved designs and all cuts come out as before.
-- Tests: the edge of what hangs over is found to 0.03 mm on a block with a shelf; the depth in a model is read from its skin; a head of hair round an ear comes off closed and whole with the new sizes, and the ear stays on the head.
-- Not tested: nothing was sliced or printed.
+- Start, six private figures at 150 mm, hair / body: the seam that shows is 1.09 to 1.30 times as long as its own smoothed line, and 1 to 18 mm of each seam has teeth over 0.1 mm sideways. The chosen line itself has next to none sideways (0 to 4 mm); its teeth of up to 0.42 mm are in depth, where it runs over strands of hair.
+- Where the teeth are: on one figure 9 of 11 mm of them lie where the seam is more than 0.35 mm away from the chosen line, under thin locks, behind the ears and at the temples. Where the cut follows the line it is even already.
+- Seam made even after the cut, on the six start cuts: the seam that shows is 1.06 to 1.19 (hair) and 1.10 to 1.26 (body) times its smoothed line, before 1.09 to 1.27 and 1.12 to 1.30; teeth over 0.1 mm sideways on 0 to 12 mm (hair) and 0 to 17 mm (body), before 1 to 16 and 2 to 18. No figure is worse in either. The largest tooth stays at 0.3 to 0.44 mm: those sit where the cut leaves the line. Both parts stay closed solids, change by less than 1 mm3, and lie in each other by 0.05 to 0.15 mm3 (before 0.02 to 0.09). Skin that shows on neither part stays within 0.5 mm2.
+- Curtain, with and without on the same code: the edge of the choice runs back beside itself on 2 to 13 mm instead of 16 to 49 mm, but of the six cuts three are worse in what shows (a slab of hair 0.2 mm thin left on a head, 21 instead of 4 mm2 of skin on neither part, a body seam 1.28 instead of 1.20) and two are nearer to the cut made by hand. Off.
+- Finer rules under the hair, one figure through the app's own path: body seam that shows 67 instead of 75 mm with half the teeth sideways; hair skin that shows on the head 18 instead of 12 mm2, within 0.2 mm of the cut made by hand 67 instead of 94 %, one and a half times the time; on a second figure a lock of 27 mm2 stays on the head. Off.
+- Tests: on a made-up slab the teeth of a seam go from 0.12 mm to under 0.03 mm, the slab stays closed and as large, its skin stays on the skin, nothing further than 1 mm from the seam moves, no point moves further than allowed, no triangle is turned over, an even seam and the toothed face of an earlier cut stay as they are. A way refused for missing skin is tried again with loose pieces; the allowed loss grows with the square of the model's size.
+- Not tested: nothing was sliced or printed. Not proven in print.
