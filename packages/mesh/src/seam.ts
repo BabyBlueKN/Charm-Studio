@@ -441,6 +441,9 @@ export function seamThrough(skin: SeamSkin, dots: readonly Vec3[], closed: boole
   return seamOf({ points, corners: [] }, shut, sizes);
 }
 
+/** A closed line that was found some other way, on the skin, with what is told about a seam. */
+export const closedSeam = (points: Vec3[], sizes: SeamSizes = SEAM_SIZES): Seam => seamOf({ points, corners: [] }, true, sizes);
+
 /** A line with what is told about it: its length and, of a closed one, whether it lies flat. */
 function seamOf({ points, corners }: { points: Vec3[]; corners: number[] }, shut: boolean, sizes: SeamSizes): Seam {
   const m = points.length;
