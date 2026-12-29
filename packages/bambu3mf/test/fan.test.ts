@@ -1,6 +1,7 @@
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
+import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { fanDefaults as R } from '@charm-studio/defaults';
 import { buildFigureProject, fanFor, fanGap, type Fan, type Mesh } from '../src';
@@ -74,6 +75,16 @@ describe('the support that is to let go', () => {
   });
 });
 
+// The table, and on its other side a hidden ceiling of 40 by 24 mm, 30 mm up, over a slab of the same part.
+const roofed = boxes([[0, 0, 0], [10, 24, 20]], [[10, 0, 20], [40, 24, 24]], [[-46, 0, 0], [0, 24, 3]], [[-6, 0, 3], [0, 24, 30]], [[-46, 0, 30], [0, 24, 34]]);
+it('sees that it does not reach a face that hangs over the part itself', () => {
+  const f = made(0, roofed);
+  // The underside of the table, and no other.
+  expect(f.held).toEqual([12, 13]);
+  expect(f.leftMm2).toBeGreaterThan(950);
+  expect(made(0).leftMm2).toBeLessThan(0.1 * 720);
+});
+
 describe('the thin ribs in a project', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, petg = cat.filaments.find((f) => f.name === 'Bambu PETG HF')!;
   const look = (own: Record<string, string> | undefined, more = {}, filament = basic) => {
@@ -88,6 +99,18 @@ describe('the thin ribs in a project', () => {
     expect(solid).toBeNull();
     expect(fan!.not).toBeUndefined();
     expect(fan!.grams).toBeLessThan(fan!.slicer.grams);
+  });
+  it('leave a hidden face over the part itself to the slicer, and keep it away only from what they reach', () => {
+    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'roofed', filament: 1, positions: Float64Array.from(roofed.positions), indices: roofed.indices, hidden: roofed.hidden, own: { own_cradle: '2' } }] });
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    const files = unzipSync(r.bytes), text = (end: RegExp): string => Object.keys(files).filter((n) => end.test(n)).map((n) => strFromU8(files[n]!)).join('');
+    expect(text(/model_settings\.config$/)).not.toContain('key="enable_support" value="0"');
+    // Of the part only the underside of the table; and all of the ribs, under which it would grow too.
+    const [part, ribs] = text(/\.model$/).split('<object ').slice(1).map((o) => ({ marked: o.match(/paint_supports="8"/g)?.length ?? 0, all: o.match(/<triangle /g)?.length ?? 0 })).filter((o) => o.all);
+    expect(part).toEqual({ marked: 2, all: 60 });
+    expect(ribs!.marked).toBe(ribs!.all);
+    expect(look({ own_cradle: '2' }, { positions: Float64Array.from(roofed.positions), indices: roofed.indices, hidden: roofed.hidden }).fan).toMatchObject({ slicerToo: true });
+    expect(look({ own_cradle: '2' }).fan!.slicerToo).toBeUndefined();
   });
   it('are left to the slicer where they would take more', () => {
     // A small spot high up: nearly all of the ribs would be stem.

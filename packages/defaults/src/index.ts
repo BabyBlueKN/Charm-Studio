@@ -1730,7 +1730,8 @@ export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, step
  * NOT YET PROVEN BY A PRINT.
  * - `clearMm`: from every face that shows, in space. `besideMm`: and seen from above, from skin that hangs as low.
  * - `neck`: 1 mm wide, snaps off; `everyMm` apart, at least three with the weight between them, else the part is not lifted.
- * - `liftMm`: a part that would hold badly by itself stands on the cradle alone, so that one joined foot of `footMm` carries all of it.
+ * - `liftMm`: a part that would hold badly by itself stands on the cradle alone, so that one joined foot of `footMm` carries all of it. Only with necks rooted in the part (`intoMm` above 0): with
+ *   necks that only touch it stands on the plate, as its first layers would else lie on a few loose dots.
  * - `taper`: a tall thin post gets wider towards the plate, 1 mm for each `perMm` of height, at most `mostMm`.
  * - `buttress`: where a cradle would have to stand on skin that shows, it leans in from the plate beside the part, at most `leanDeg` from upright.
  * - `seen`: posts that touch a face that shows, only for a part that would tip over without them. They stay `offMm` below it (a short way across, so that the piece in the air does

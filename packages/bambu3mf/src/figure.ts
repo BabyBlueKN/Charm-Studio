@@ -91,6 +91,8 @@ function standsAlone(p: FigurePart): FigurePart {
 function inside({ beside, ...p }: FigurePart): FigurePart {
   return beside ? { ...p, with: [...(p.with ?? []), { name: `${p.name}, support`, mesh: beside, filament: p.filament, settings: { ...TOUCHES } }] } : p;
 }
+/** Where Bambu Studio's support comes beside ours, it is kept away from ours: else it also grows under the bars and slopes of a rib. */
+const unheld = (p: PartInput): PartInput => ({ ...p, mesh: { ...p.mesh, marks: new Map([['paint_supports', new Map(Array.from({ length: p.mesh.indices.length / 3 }, (_, t) => [t, '8'] as const))]]) } });
 /** Worked out once for each shape, as the plates are laid again after every choice. */
 const cradles = new WeakMap<object, { made: Cradled | null }>();
 const fans = new WeakMap<object, Map<string, Fan | null>>();
@@ -105,7 +107,7 @@ function fanned(p: FigurePart, hidden: ArrayLike<number>, weak: boolean, { layer
   const D = fanDefaults, points = (weak && !p.fanAnyway) || p.own?.own_cradle === '3' ? D.points : 0, gapMm = fanGap(layerMm, material, D), key = `${points} ${gapMm}`, known = fans.get(p.positions) ?? new Map<string, Fan | null>();
   // Against tipping one rib beside the part; what hangs gets ribs of its own below.
   const stay = weak ? stayOf(p) : null, said = { can: true, asked: true, made: null, ...(stay && { stay: { nubs: stay.nubs.length, grams: (D.cost.printed * stay.mm3 * density) / 1000, footMm2: stay.footMm2, touchMm2: stay.touchMm2 } }) };
-  const own = (name: string, mesh: Mesh): PartInput => ({ name: `${p.name}, ${name}`, filament: p.filament, settings: { ...WEAK }, mesh }), beside = stay ? [own('rib beside it', stay.mesh)] : [], held1 = stay ? { ...p, with: [...(p.with ?? []), ...beside] } : p;
+  const own = (name: string, mesh: Mesh): PartInput => ({ name: `${p.name}, ${name}`, filament: p.filament, settings: { ...WEAK }, mesh }), beside = stay ? [own('rib beside it', stay.mesh)] : [], held1 = stay ? { ...p, with: [...(p.with ?? []), ...(p.fanAnyway ? beside : beside.map(unheld))] } : p;
   if (stay && hangingHidden(p, hidden, { hangDeg: D.hangDeg }) < D.leastMm2) return { part: { ...held1, ...(p.fanAnyway && { support: false as const }) }, said };
   fans.set(p.positions, known);
   if (!known.has(key)) known.set(key, fanFor(p, hidden, { points, gapMm }, D));
@@ -114,10 +116,10 @@ function fanned(p: FigurePart, hidden: ArrayLike<number>, weak: boolean, { layer
   const cost = { ...fanCost(fan, density, D.cost), points: fan.points.length, touchMm2: fan.touchMm2 };
   if (!p.fanAnyway && fan.highMm > D.tallMm) return { part: held1, said: { ...said, fan: { ...cost, not: 'tall' } } };
   if (!p.fanAnyway && cost.grams >= cost.slicer.grams) return { part: held1, said: { ...said, fan: { ...cost, not: 'heavier' } } };
-  // The slicer's support goes only where something that shows hangs, or what the ribs do not reach.
-  const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = !p.fanAnyway && (fan.hangMm2 - fan.heldMm2 > cradleDefaults.leftMm2 || hangingHidden(p, shows, { hangDeg: cradleDefaults.showDeg }) > cradleDefaults.leftMm2);
-  const held = Array.from(hidden).flatMap((v, t) => (v ? [[t, '8'] as const] : []));
-  return { part: { ...p, with: [...(held1.with ?? []), own('support', fan.mesh)], ...(slicerToo ? { marks: new Map([['paint_supports', new Map(held)]]) } : { support: false as const }) }, said: { ...said, fan: cost } };
+  // The slicer supports what the ribs do not reach, also a hidden face that hangs over the part itself, and what shows. It is kept away only from what lies over the ribs.
+  const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = !p.fanAnyway && (fan.leftMm2 > cradleDefaults.leftMm2 || hangingHidden(p, shows, { hangDeg: cradleDefaults.showDeg }) > cradleDefaults.leftMm2);
+  const ribs = [...beside, own('support', fan.mesh)];
+  return { part: { ...p, with: [...(p.with ?? []), ...(slicerToo ? ribs.map(unheld) : ribs)], ...(slicerToo ? { marks: new Map([['paint_supports', new Map(fan.held.map((t) => [t, '8']))]]) } : { support: false as const }) }, said: { ...said, fan: { ...cost, ...(slicerToo && { slicerToo: true as const }) } } };
 }
 /** How the parts are printed, for the empty layer. */
 interface Printed { layerMm: number; material: string; density: number }
@@ -125,7 +127,16 @@ interface Printed { layerMm: number; material: string; density: number }
 function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleSaid } {
   const R = cradleDefaults, { hidden } = p, none = { can: false, asked: false, made: null };
   if (!hidden || p.support === false || p.beside) return { part: p, said: none };
-  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || hangingHidden(p, hidden, R, weak) >= R.worthMm2, leans = weak && !can && !!stayOf(p);
+  // The same corners without their colours are another case: the colours say where nothing may touch.
+  const key = p.paint ?? p.positions, madeOf = (): Cradled | null => {
+    let known = cradles.get(key);
+    // Held up on its support alone where the part holds badly by itself, but only on necks that are one with it; else beside what it stands on.
+    if (!known) cradles.set(key, (known = { made: (weak ? cradleFor(p, hidden, { lift: true }, R, holdDefaults) : null) ?? cradleFor(p, hidden, { lift: false, weak }, R, holdDefaults) }));
+    return known.made;
+  };
+  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', hangs = hangingHidden(p, hidden, R) >= R.worthMm2;
+  // With only its sole hidden there is something for ours to do where it would tip over.
+  const can = asked || hangs || (weak && hangingHidden(p, hidden, R, true) >= R.worthMm2 && !!madeOf()), leans = weak && !can && !!stayOf(p);
   if (hidden && (p.own?.own_cradle === '2' || p.own?.own_cradle === '3')) return fanned(p, hidden, weak, how);
   // Only the rib beside it is of use: it leans, and nothing hidden hangs.
   if (leans) return { part: p, said: { ...none, can: true, only: 'ribs' } };
@@ -133,15 +144,14 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
   const small = can && sizesOf(p.positions)[1]! <= R.smallMm && { small: true as const };
   // Where it was chosen it stays; a small part is not offered it.
   if (!asked) return { part: p, said: { ...none, can: can && !small, ...small } };
-  // The same corners without their colours are another case: the colours say where nothing may touch.
-  const key = p.paint ?? p.positions;
-  let known = cradles.get(key);
-  // On its support alone where the part holds badly by itself; else, or where that cannot carry it, beside what it stands on.
-  if (!known) cradles.set(key, (known = { made: (weak ? cradleFor(p, hidden, { lift: true }, R, holdDefaults) : null) ?? cradleFor(p, hidden, { lift: false, weak }, R, holdDefaults) }));
-  const { made } = known;
-  if (!made) return { part: p, said: { can, asked, ...small, made: null } };
+  const made = madeOf();
+  if (!made) {
+    // Nothing of it hangs: what it needs is a wide foot and a brim, which it had with its support before (until 2026-12-28 it stood on that alone).
+    const foot = weak && !hangs && !p.foot ? joinedFoot(p, holdDefaults) : null;
+    return { part: foot ? { ...p, foot, brimMm: p.brimMm ?? holdDefaults.brimMm } : p, said: { can, asked, ...small, made: null, ...(!hangs && { idle: foot ? 'foot' as const : 'none' as const }) } };
+  }
   const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = made.leftMm2 > R.leftMm2 || hangingHidden(p, shows, { hangDeg: R.showDeg }) > R.leftMm2;
-  const part: FigurePart = { ...p, with: made.parts, foot: made.foot, brimMm: p.brimMm ?? holdDefaults.brimMm, ...(slicerToo ? { marks: new Map([['paint_supports', new Map(made.held.map((t) => [t, '8']))]]) } : { support: false as const }) };
+  const part: FigurePart = { ...p, with: slicerToo ? made.parts.map(unheld) : made.parts, foot: made.foot, brimMm: p.brimMm ?? holdDefaults.brimMm, ...(slicerToo ? { marks: new Map([['paint_supports', new Map(made.held.map((t) => [t, '8']))]]) } : { support: false as const }) };
   return { part, said: { can, asked, ...small, made: { necks: made.necks, touches: made.touches, sure: made.sure, buttresses: made.buttresses, liftMm: made.liftMm, slicerToo } } };
 }
 

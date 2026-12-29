@@ -58,9 +58,21 @@ describe('a cradle of our own', () => {
     }
     expect(tops).toBe(4 * c.necks);
   });
+  // With necks rooted in the part, as they were until 2026-12-28.
+  const rooted = { ...R, neck: { ...R.neck, intoMm: 0.25 } };
+  it('does not lift a part that nothing is joined to: it would begin on a few loose dots', () => {
+    // A foot of 5 by 5 mm under a body of 20 by 20 mm, 45 mm high.
+    const post = boxes({ from: [7.5, 7.5, 0], to: [12.5, 12.5, 10], hide: [0] }, { from: [0, 0, 10], to: [20, 20, 45], hide: [0] });
+    expect(cradleFor(post, post.hidden, { lift: true }, R, H)).toBeNull();
+    expect(cradleFor(post, post.hidden, { lift: true }, rooted, H)!.liftMm).toBe(R.liftMm);
+    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(cat.filaments[0]!, cat.filaments[0]!.colours[0]!)], parts: [{ name: 'A', ...post, hidden: Uint8Array.from(post.hidden), own: { own_cradle: '1' } }], layoutOnly: true });
+    if (!r.ok) throw new Error(r.issues[0]!.message);
+    // It stands on the plate, with its support beside it.
+    expect(r.cradles![0]!.made).toMatchObject({ liftMm: 0, necks: R.neck.most });
+  });
   it('lifts a part that would hold badly, on one wide foot that passes the rule', () => {
     // Two thin parts of 21 mm, hidden below, as in the print that came off.
-    const arms = boxes({ from: [0, 0, 0], to: [5.2, 10, 21], hide: [0] }, { from: [20, 0, 0], to: [25.2, 10, 21], hide: [0] }), c = cradleFor(arms, arms.hidden, { lift: true }, R, H)!;
+    const arms = boxes({ from: [0, 0, 0], to: [5.2, 10, 21], hide: [0] }, { from: [20, 0, 0], to: [25.2, 10, 21], hide: [0] }), c = cradleFor(arms, arms.hidden, { lift: true }, rooted, H)!;
     expect(c.liftMm).toBe(R.liftMm);
     expect(closed(c.foot.part.mesh)).toBeGreaterThan(400 * R.footMm);
     const mesh = [arms, c.parts[0]!.mesh, c.foot.part.mesh], h = holdOf(mesh, { brimMm: H.brimMm, foot: true }, H);
@@ -70,7 +82,7 @@ describe('a cradle of our own', () => {
   it('does not lift what the necks could not carry', () => {
     // The hidden face lies at one end of a long arm.
     const long = boxes({ from: [0, 0, 0], to: [8, 8, 8], hide: [0] }, { from: [8, 0, 4], to: [80, 8, 8], hide: [] });
-    expect(cradleFor(long, long.hidden, { lift: true }, R, H)).toBeNull();
+    expect(cradleFor(long, long.hidden, { lift: true }, rooted, H)).toBeNull();
   });
   it('leans in from beside the part where skin that shows lies below', () => {
     // A rim, hidden below, 20 mm over a base that shows on top.
@@ -121,9 +133,14 @@ describe('a small piece that can lie flat', () => {
     expect(said(cross)).toMatchObject({ can: true, asked: true, small: true });
     // Tall on little, but hidden only on top: ours has nothing to hold it by, so it is not offered.
     expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [1] }), filament: 1 }, {}).can).toBe(false);
-    expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [15, 0, 0], to: [18, 3, 30], hide: [0] }), filament: 1 }, {}).can).toBe(true);
+    // Nor where only its soles are hidden, as nothing is lifted: where it was chosen it gets a wide foot instead. One that would tip over is held by posts.
+    const soles = boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [15, 0, 0], to: [18, 3, 30], hide: [0] }), arm = boxes({ from: [0, 0, 0], to: [6, 8, 20], hide: [0] }, { from: [6, 0, 15], to: [50, 8, 20], hide: [] });
+    expect(said(soles, {}).can).toBe(false);
+    expect(said(soles)).toMatchObject({ asked: true, made: null, idle: 'foot' });
+    expect(said(arm, {}).can).toBe(true);
+    expect(said(arm).made!.touches).toBeGreaterThan(0);
     // Up to 15 mm wide it is not offered, as it could not be taken off cleanly; where it was chosen it stays.
-    const narrow = boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [12, 0, 0], to: [15, 3, 30], hide: [0] });
+    const narrow = boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [12, 0, 0], to: [15, 3, 30], hide: [0] }, { from: [3, 0, 20], to: [12, 3, 30], hide: [0] });
     expect(said(narrow, {})).toMatchObject({ can: false, asked: false, small: true });
     expect(said(narrow)).toMatchObject({ can: true, asked: true, small: true });
     expect(said(boxes({ from: [0, 0, 0], to: [6, 16, 24], hide: [0] }, { from: [6, 0, 18], to: [26, 16, 24], hide: [0] })).small).toBeUndefined();

@@ -6,9 +6,10 @@ import { Group } from './parts';
 
 export interface AidedPart { key: string; name: string; said: CradleSaid; /** As it is chosen now; `said` follows once the plates are worked out again. */ on: boolean; /** The thin ribs are chosen. */ ribs: boolean }
 /** How it comes off, and what else to know, in one line each. */
-export function comesOff({ asked, made, small, only }: CradleSaid): string {
+export function comesOff({ asked, made, small, only, idle }: CradleSaid): string {
   if (only) return 'Leans. A thin rib beside it could keep it from tipping.';
   if (!asked) return 'Leans or hangs. Ours could hold it.';
+  if (idle) return idle === 'foot' ? 'Nothing hidden hangs, so ours does nothing here. It gets a wide foot and a brim instead.' : 'Nothing hidden hangs, so ours does nothing here.';
   if (!made) return 'No room for ours without touching what shows.';
   const { necks, touches, sure, slicerToo } = made, tips = `${touches} ${touches === 1 ? 'tip' : 'tips'}`;
   return [
@@ -30,7 +31,7 @@ export function ribWords({ fan, stay, only }: CradleSaid, better: boolean | null
   if (fan.not === 'no-room') return [beside, 'They do not reach enough of it. Bambu Studio supports it.'].filter(Boolean).join(' ');
   if (fan.not === 'tall') return [beside, 'One thin line would have to stand too high here. Bambu Studio supports it.'].filter(Boolean).join(' ');
   const words = `${beside && `${beside} `}Ribs ${cost(fan)}, on ${Math.round(fan.footMm2)} mm² of the plate. Bambu Studio at least ${cost(fan.slicer).slice(6)}, on ${Math.round(fan.slicer.footMm2)} mm².`;
-  return fan.not ? `${words} So Bambu Studio supports it.` : `${words}${fan.points ? ` ${fan.points} small points touch it.` : ''} ${tried}`;
+  return fan.not ? `${words} So Bambu Studio supports it.` : `${words}${fan.points ? ` ${fan.points} small points touch it.` : ''}${fan.slicerToo ? ' Bambu Studio supports the rest.' : ''} ${tried}`;
 }
 /** For small pieces that need none: one line for all of them. */
 const flatWords = (flat: readonly AidedPart[]): string => `${flat.length === 1 ? flat[0]!.name : `${flat.length} small parts`} can lie flat without support. Turn ${flat.length === 1 ? 'it' : 'them'} in 3D Splitter.`;
@@ -41,7 +42,7 @@ export function OwnSupport({ parts, better, disabled, onSet, onRibs, onTest }: {
   return (
     <Group title="Our own support" testId="own-support" help={<HelpMark name="What is our own support?">{helpLines(
       'Support from the plate up, only under faces that are hidden once the parts are together. It keeps clear of faces that show.',
-      'It is hollow with a thin skin, stands on one wide foot with a brim, and only touches the part at a few small places. A part that would hold badly stands on it a little above the plate.',
+      'It is hollow with a thin skin, stands on one wide foot with a brim, and only touches the part at a few small places. The part itself stands on the plate.',
       'Only a part that would tip over is also touched where it shows, by a few tips that are not joined to it.',
       'Thin ribs are another way: one line wide, they stop one empty layer below the part and have a tab to pull. A part that leans gets one more beside it. They are used only where they take less filament than the support of Bambu Studio.',
       'The test piece has blocks with letters, each held in another way: about 23 g and 70 minutes in PLA. It shows which way comes off cleanly.',

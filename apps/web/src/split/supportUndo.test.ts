@@ -6,7 +6,8 @@ vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
-import { withoutOurs } from './inkChoice';
+import { setInks, useInks, withoutOurs } from './inkChoice';
+import { readRecipe } from './recipe';
 import { chooseHold, laidNow, noSupportNow, oursFor, redoModel, setGoal, smallWithOurs, steadyNow, stillOurs, tiltNow, undoModel, useModel, workerForTest, type ModelPart } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
@@ -65,6 +66,27 @@ it('a purpose for all parts is one step', async () => {
   expect(choice()).toMatchObject({ goal: 'looks', steps: 1 });
   undoModel();
   expect(choice()).toEqual({ props: false, tilt: { '0.1': true, '0.2': 'brace' }, goal: undefined, steps: 0 });
+});
+it('small necks instead of touching are kept with the model, one step to undo, and there again when it is opened', async () => {
+  await start({ props: 'large' });
+  expect([useInks.getState().touch, now().lay.necks]).toEqual([true, undefined]);
+  setInks({ touch: false });
+  expect([useInks.getState().touch, now().lay.necks, now().past.length]).toEqual([false, true, 1]);
+  const kept = readRecipe(JSON.parse(JSON.stringify({ version: 1, tallMm: 10, turns: 0, cuts: [], names: {}, lay: now().lay })))!;
+  expect(kept.lay).toMatchObject({ on: true, props: 'large', necks: true });
+  undoModel();
+  expect([useInks.getState().touch, !!now().lay.necks, now().lay.props]).toEqual([true, false, 'large']);
+  redoModel();
+  expect(useInks.getState().touch).toBe(false);
+  // Closed, and opened again: it is as it was kept. A model without the choice only touches.
+  useModel.setState({ phase: 'none' });
+  expect(useInks.getState().touch).toBe(true);
+  useModel.setState({ lay: kept.lay!, past: [], future: [] });
+  useModel.setState({ phase: 'open' });
+  expect(useInks.getState().touch).toBe(false);
+  useModel.setState({ phase: 'none' });
+  useModel.setState({ phase: 'open', lay: { on: true, stay: [] } });
+  expect(useInks.getState().touch).toBe(true);
 });
 it('"None" gives way to ours once these are back by Undo, so that the page and the file say the same', () => {
   const lay = { on: true, stay: [] };

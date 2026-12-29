@@ -16,7 +16,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay, type Order } from './plates';
@@ -40,7 +40,7 @@ interface InkChoice {
   painted: boolean | null;
   /** No support at all, also none from Bambu Studio. */
   noSupport: boolean;
-  /** Support of our own only touches the parts, by itself (owner, 2026-12-28: joined necks leave marks), instead of small necks that are one with them. Not proven: no print has shown yet that it holds. */
+  /** Support of our own only touches the parts, by itself (owner, 2026-12-28: joined necks leave marks), instead of small necks that are one with them. Not proven: no print has shown yet that it holds. Kept with the model (`LayChoice.necks`); here it is as it is now. */
   touch: boolean;
   /** Where it holds a face that shows it only touches, by itself: it leaves less there. */
   touchSeen: boolean;
@@ -66,6 +66,7 @@ export function setInks(change: Partial<InkChoice>): void {
   useInks.setState((was) => ({ ...(HOLDS.some((k) => change[k] !== undefined && change[k] !== was[k]) && { joinOk: null }), ...change }));
   const { chosen, left, most, finish, painted } = change, kept: Partial<Paint> = { ...(chosen && { chosen }), ...(left && { left }), ...(most !== undefined && { most }), ...(finish !== undefined && { finish: finish ?? undefined }), ...(painted !== undefined && { painted: painted ?? undefined }) } as Partial<Paint>;
   if (Object.keys(kept).length) changePaint(kept);
+  if (change.touch !== undefined) setNecks(!change.touch);
 }
 /** The support of these parts may be joined to them. */
 export function joinSupport(keys: readonly string[]): void {
@@ -121,6 +122,8 @@ useModel.subscribe((s, was) => {
     // It goes on as a copy, because another window changed the one it was (`keep`).
     setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
   }
+  // Opened with it, or taken back.
+  if (s.phase === 'open' && (was.phase !== 'open' || s.lay.necks !== was.lay.necks)) useInks.setState((i) => (i.touch === !s.lay.necks ? i : { touch: !s.lay.necks, joinOk: null }));
   // Opened with its filaments, chosen in "Paint with filaments", or taken back.
   if (s.phase === 'open' && (s.paint !== was.paint || was.phase !== 'open')) {
     const p = s.paint;

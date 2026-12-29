@@ -7,7 +7,9 @@
 - **Against tipping there is another one:** a part that leans gets a single thin rib on the side it leans to, with one to three nubs that only touch.
 - Grams, minutes and mm² of the plate stand beside those of Bambu Studio's support, about. Where the ribs would take more, cannot reach enough, or one line would have to stand higher than 45 mm, Bambu Studio's support is used and the page says so.
 - "Test which support comes off": seven small numbered samples on one plate, Bambu Studio's support among them. Rate each from 1 to 5 for easy, smooth and how it crushes, and tick a sample that moved. The app says beside the ribs whether they did better. Until then it says "Not printed yet."
-- **Our other supports are not joined to a part any more unless that is chosen:** "Our support holds by" starts with "Touching only". The solid support is hollow now, with one line round it, and touches at no more than 6 places instead of 16.
+- **Our other supports are not joined to a part any more unless that is chosen:** "Our support holds by" starts with "Touching only". The solid support is hollow now, with one line round it, and touches at no more than 6 places instead of 16. The choice is kept with the model, and is one step to undo.
+- What the ribs do not reach, such as a hidden face that hangs over the part itself, is supported by Bambu Studio, and the page says so. It is kept away only from what lies over the ribs, and from the ribs themselves.
+- **No part is lifted off the plate any more:** with nothing joined, its first layers would lie on a few loose dots. It stands on the plate with its support beside it. An older design in which only the sole of such a part is hidden gets a wide foot and a brim instead.
 
 ## Test results
 
@@ -31,5 +33,8 @@
 - Found in the layers: without `detect_thin_wall` a wall one line thick is gone along twice, which made it 0.66 mm of plastic; with it, pieces shorter than about 1 mm are left out, so nothing is drawn shorter.
 - Tilted shells and braces keep walls of two lines: with one, the check of the app finds no support that holds them.
 - The test plate: 7 samples, one filament, one plate, 9.1 g, 44 min.
+- A table with, on its other side, a hidden ceiling 30 mm up over a slab of the same part, sliced: Bambu Studio's support lies under the ceiling up to its underside and nowhere on the side of the ribs. Before the ribs were marked it also grew up to 7 mm high in their windows.
+- A foot of 5 × 5 mm under a body of 20 × 20 mm, 45 mm high: stands on the plate, its support beside it with 6 necks. Not sliced.
+- `supportUndo.test.ts`, `recipe.test.ts`: small necks are kept, undone, and there again when the model is opened.
 - `fan.test.ts`, `stay.test.ts`, `cradle.test.ts`, `figure.test.ts`, `letGoPiece.test.ts`, `letGo.test.ts`, `inkChoice.test.ts`.
 - NOTHING OF THIS HAS BEEN PRINTED: whether one line stands while it prints, whether a light part stays put with nothing joined, and how it comes off, only a print can tell.

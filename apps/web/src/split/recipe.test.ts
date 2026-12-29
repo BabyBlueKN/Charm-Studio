@@ -121,6 +121,8 @@ it('reads back a part made whole', () => {
   for (const props of [true, 'steady', 'large'] as const) expect(readRecipe({ ...r, lay: { on: true, stay: [], props } })?.lay).toEqual({ on: true, stay: [], props });
   expect(readRecipe({ ...r, lay: { on: true, stay: [], props: 'held' as never } })).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: [], props: false } })?.lay).toEqual({ on: true, stay: [], props: false });
+  expect(readRecipe({ ...r, lay: { on: true, stay: [], necks: true } })?.lay).toEqual({ on: true, stay: [], necks: true });
+  expect(readRecipe({ ...r, lay: { on: true, stay: [], necks: 'yes' as never } })).toBeNull();
   for (const lay of [null, {}, { on: true }, { on: true, stay: [], props: 1 }, { on: 1, stay: [] }, { on: true, stay: [3] }, { on: true, stay: [], tilt: ['0.1'] }, { on: true, stay: [], tilt: { '0.1': 1 } }, { on: true, stay: [], tilt: null }]) expect(readRecipe({ ...r, lay })).toBeNull();
   const deep = (deeper: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper }] });
   expect(deep({ depthMm: 5, gapMm: 0 })).not.toBeNull();
