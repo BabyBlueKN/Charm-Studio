@@ -298,7 +298,9 @@ function caughtWith(held: Set<Manifold>, engine: Engine, own: Own, whole: Manifo
           let bits: Manifold | null = null;
           for (let s = step; s < far + step; s += step) {
             const more = withSolids((then) => {
-              const met = then(on.intersect(then(moved(against, -s)))).decompose().map(then).filter((q) => q.volume() >= catchLeastMm3);
+              // Without the list of what it was made of: each bit would get a copy of it, and for 200 bits of a head that was 1.4 GB, more than the library has.
+              // Only their shape counts here. Splits saved before cleanup 22 keep it, and come out as they did.
+              const hit = then(on.intersect(then(moved(against, -s)))), met = (sizes.comesOff ? then(hit.asOriginal()) : hit).decompose().map(then).filter((q) => q.volume() >= catchLeastMm3);
               const thick = met.flatMap((q) => simple(then, q, SWEPT_HALVINGS)).map((h) => then(engine.Manifold.hull([then(moved(h, -SCRAPED_MM * 1.1)), then(moved(h, SCRAPED_MM * 1.1))])));
               return thick.length ? engine.Manifold.union(bits ? [bits, ...thick] : thick) : null;
             });

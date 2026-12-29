@@ -15,6 +15,7 @@
 - The list says **Takes the underside along** where a hem cannot come off without skin that shows only from below.
 - Figures of one body colour, figures too large for the plate and all kept splits come out as before. `splitterDefaults.shapeParts.on` switches the new plan off. 
 - **A cut that still catches tries another way out** (new cuts). What was cut is looked at as the check of the parts does it; before, a hook of under 1 mm on the hair held the hair band and the face as well.
+- **A cut of a large head no longer runs out of memory** (new cuts) while it looks for what catches: small bits no longer each carry a copy of the whole list of shapes they were made of.
 - **What comes loose with a part stays on it only when the part still comes off.** Where the two together would hook behind a part that is off already, the piece is a part of its own, and that is kept with the split.
 
 ## Test results
