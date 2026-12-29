@@ -9,9 +9,10 @@ import { beforeMoving, depthToTurn, turnRoundDepth } from './steadyView';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeVec, type TurnedView } from './viewCube';
 import { createBuildPlate } from './plate';
-import { GLOW, GROUND, themeName } from './themeColours';
+import { viewColours, type ViewColours } from '@charm-studio/defaults';
+import { ChosenRim } from './chosenRim';
 import type { CameraView } from './viewport';
-import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { BEFORE, LightUp, LIT, PULL, seamLines, type LitPoint, type LitShape } from './lightUp';
 import { flatColours, flatShape, type PrintedPaint } from './printedLook';
 import { goesOn, sendGoes, type Goes } from './goes';
 import { linear, reached, roomFor } from './skinRoom';
@@ -126,7 +127,6 @@ export interface Sight { way: Vec3; apart: number; only?: string; /** Parts that
 const FRONT: Vec3 = [0.28, -1, 0.22];
 /** A marked place is shown with at least this share of the model around it. */
 const PLACE_SHARE = 0.6;
-const CUT = '#e02424', LEFT = '#8a94a6';
 /** Fewer triangles than this: a technical shape, shown with hard edges. */
 export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
@@ -138,15 +138,17 @@ interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.Buf
 const HOVER_MS = 40;
 /** The first dot of a loop that can be closed, and with the pointer on it, px. */
 const FIRST_PX = { rest: 17, near: 26 };
-let dotDrawn: THREE.Texture | null = null;
-/** A white dot with a rim in the colour of the line, so that it shows on a white model too. */
-function dotPicture(): THREE.Texture {
-  if (dotDrawn) return dotDrawn;
+let dotDrawn: THREE.Texture | null = null, chosenDrawn: THREE.Texture | null = null;
+/** A white dot with a rim in the colour of the line, so that it shows on a white model too. The chosen one is blue with a white rim, so that it shows on a dark one as well. */
+function dotPicture(chosen = false): THREE.Texture {
+  const drawn = chosen ? chosenDrawn : dotDrawn;
+  if (drawn) return drawn;
   const c = document.createElement('canvas'), g = (c.width = c.height = 64, c.getContext('2d'))!;
-  for (const [colour, r] of [['#a3123c', 31], ['#ffffff', 21]] as const) { g.fillStyle = colour; g.beginPath(); g.arc(32, 32, r, 0, 2 * Math.PI); g.fill(); }
-  dotDrawn = new THREE.CanvasTexture(c);
-  dotDrawn.colorSpace = THREE.SRGBColorSpace;
-  return dotDrawn;
+  for (const [colour, r] of chosen ? ([['#ffffff', 31], ['#2f6bff', 24]] as const) : ([['#a3123c', 31], ['#ffffff', 21]] as const)) { g.fillStyle = colour; g.beginPath(); g.arc(32, 32, r, 0, 2 * Math.PI); g.fill(); }
+  const made = new THREE.CanvasTexture(c);
+  made.colorSpace = THREE.SRGBColorSpace;
+  if (chosen) chosenDrawn = made; else dotDrawn = made;
+  return made;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -164,7 +166,7 @@ export class PartsView implements TurnedView {
   private readonly stopLaying: () => void;
   private readonly shown = new Map<string, Shown>();
   private readonly places = new THREE.Group();
-  private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: CUT, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+  private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: viewColours.light.cut, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
   private readonly pickTarget = new THREE.WebGLRenderTarget(1, 1);
   private readonly resize: ResizeObserver;
   private readonly plane = { value: new THREE.Vector4(0, 0, 1, 1e9) };
@@ -174,6 +176,8 @@ export class PartsView implements TurnedView {
   private ground: THREE.Group | null = null;
   private groundAt: { sizeMm: number; heightMm: number } | null = null;
   private dark = false;
+  private look3d: ViewColours = viewColours.light;
+  private readonly rim = new ChosenRim();
   private laid: LaidOut | null = null;
   private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }));
   private readonly bed = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true }));
@@ -181,7 +185,6 @@ export class PartsView implements TurnedView {
   /** Raises everything, so that no part sinks through the ground when parts move apart. */
   private lift = 0;
   private selected: string | null = null;
-  private glow = 0.07;
   /** Marked also when it is the only one. */
   private markLone = false;
   private cutting: { id: string; plane: CutPlane } | null = null;
@@ -254,7 +257,7 @@ export class PartsView implements TurnedView {
     this.sheet.renderOrder = 2;
     this.sheet.visible = false;
     this.lines.frustumCulled = false;
-    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group);
+    this.scene.add(sky, key, this.camera, this.places, this.choice, this.seam, this.sheet, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, this.rim.group);
     this.plates.visible = this.bed.visible = false;
     this.plates.add(this.bed);
     this.bed.renderOrder = -1;
@@ -284,12 +287,17 @@ export class PartsView implements TurnedView {
   }
 
   setTheme(theme: 'light' | 'dark'): void {
-    this.scene.background = new THREE.Color(GROUND[theme]);
-    this.lines.material.color.set(theme === 'dark' ? '#c9cccd' : '#3d4656');
-    this.bed.material.color.set(theme === 'dark' ? '#1a1c1d' : '#f6f8fb');
-    this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
-    this.see.setTheme(theme);
+    const look = (this.look3d = viewColours[theme]);
     this.dark = theme === 'dark';
+    this.scene.background = new THREE.Color(look.ground);
+    this.lines.material.color.set(look.link);
+    this.bed.material.color.set(look.laid.bed);
+    this.sheet.material.color.set(look.cut);
+    this.drawPlates();
+    this.tintPlaces(this.see.isOn);
+    this.see.setTheme(theme);
+    this.lit.setTheme(theme);
+    if (this.seamNow) this.setSeam(this.seamOf, this.seamNow);
     if (this.groundAt) this.setGround(this.groundAt.sizeMm, this.groundAt.heightMm);
     this.sizes.setTheme(theme);
     if (this.shown.size) this.restyle();
@@ -384,9 +392,20 @@ export class PartsView implements TurnedView {
   setLaid(laid: LaidOut | null): void {
     if (laid === this.laid) return;
     this.laid = laid;
+    this.drawPlates();
+    const bed = laid?.filled ? laid.plates[0] : undefined;
+    this.bed.visible = !!bed;
+    if (bed) {
+      this.bed.position.set(bed.x, bed.y, -0.1);
+      this.bed.scale.set(bed.widthMm, bed.depthMm, 1);
+    }
+    this.renderer.domElement.dataset['plates'] = String(laid?.plates.length ?? 0);
+    this.restyle();
+  }
+  private drawPlates(): void {
     this.plates.geometry.dispose();
-    const points: number[] = [], colours: number[] = [], thin = new THREE.Color('#c5ccd8'), thick = new THREE.Color('#5b6577');
-    for (const { x, y, widthMm: w, depthMm: d } of laid?.plates ?? []) {
+    const points: number[] = [], colours: number[] = [], thin = new THREE.Color(this.look3d.laid.thin), thick = new THREE.Color(this.look3d.laid.thick);
+    for (const { x, y, widthMm: w, depthMm: d } of this.laid?.plates ?? []) {
       const line = (x0: number, y0: number, x1: number, y1: number, c: THREE.Color): void => {
         points.push(x + x0, y + y0, -0.05, x + x1, y + y1, -0.05);
         colours.push(c.r, c.g, c.b, c.r, c.g, c.b);
@@ -399,14 +418,6 @@ export class PartsView implements TurnedView {
       }
     }
     this.plates.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)).setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-    const bed = laid?.filled ? laid.plates[0] : undefined;
-    this.bed.visible = !!bed;
-    if (bed) {
-      this.bed.position.set(bed.x, bed.y, -0.1);
-      this.bed.scale.set(bed.widthMm, bed.depthMm, 1);
-    }
-    this.renderer.domElement.dataset['plates'] = String(laid?.plates.length ?? 0);
-    this.restyle();
   }
 
   setLinks(links: readonly PartLink[]): void {
@@ -414,10 +425,9 @@ export class PartsView implements TurnedView {
     this.restyle();
   }
 
-  /** `glow`: how strongly it is marked among the others. `lone`: also when there are no others. */
-  select(id: string | null, glow = 0.07, lone = false): void {
+  /** A line goes round it. `lone`: also when there are no others. */
+  select(id: string | null, lone = false): void {
     this.selected = id;
-    this.glow = glow;
     this.markLone = lone;
     this.restyle();
   }
@@ -467,7 +477,7 @@ export class PartsView implements TurnedView {
   private tintPlaces(seeInside: boolean): void {
     for (const m of this.places.children as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[]) {
       const { chosen, colour } = m.userData as { chosen: boolean; colour?: string }, planned = seeInside && chosen && !colour;
-      m.material.color.set(planned ? SEE_INSIDE.cut.colour : chosen ? (colour ?? CUT) : LEFT);
+      m.material.color.set(planned ? SEE_INSIDE.cut.colour : chosen ? (colour ?? this.look3d.cut) : this.look3d.left);
       m.material.opacity = planned ? SEE_INSIDE.cut.opacity : chosen ? 0.75 : 0.45;
     }
   }
@@ -818,7 +828,7 @@ export class PartsView implements TurnedView {
       const marks = new THREE.Points(dots, spot);
       marks.renderOrder = 7;
       this.seam.add(marks);
-      if (pairs.length) { const drawn = skinLine(pairs, LIT.cut, 3); drawn.renderOrder = 6; this.seam.add(drawn); }
+      if (pairs.length) this.seam.add(...seamLines(pairs, this.look3d, 3, 6));
       if (seam.closes && !seam.closed && seam.dots.length >= 9) {
         const one = new THREE.BufferGeometry(), big = new THREE.PointsMaterial({ map: dotPicture(), size: FIRST_PX.rest, sizeAttenuation: false, transparent: true, depthWrite: false });
         one.setAttribute('position', new THREE.BufferAttribute(seam.dots.slice(0, 3), 3));
@@ -830,7 +840,7 @@ export class PartsView implements TurnedView {
       }
       const c = seam.chosen ?? -1;
       if (c >= 0 && c < seam.dots.length / 3) {
-        const one = new THREE.BufferGeometry(), lit = new THREE.PointsMaterial({ color: '#2f6bff', size: 15, sizeAttenuation: false, transparent: true, depthWrite: false });
+        const one = new THREE.BufferGeometry(), lit = new THREE.PointsMaterial({ map: dotPicture(true), size: 17, sizeAttenuation: false, transparent: true, depthWrite: false });
         one.setAttribute('position', new THREE.BufferAttribute(seam.dots.slice(3 * c, 3 * c + 3), 3));
         lit.onBeforeCompile = before;
         const chosen = new THREE.Points(one, lit);
@@ -1006,7 +1016,6 @@ export class PartsView implements TurnedView {
     const level = this.see.level;
     this.see.setLevel(1);
     this.tintPlaces(false); // and the places red, as they are without it
-    for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
     for (const id of sight.also ?? []) { const s = this.shown.get(id); if (s) s.group.visible = true; }
     try {
@@ -1055,6 +1064,7 @@ export class PartsView implements TurnedView {
     this.dropSeam();
     this.stopRest();
     this.lit.dispose();
+    this.rim.dispose();
     this.depth.dispose();
     for (const m of this.numbers) m.dispose();
     this.see.dispose();
@@ -1164,7 +1174,7 @@ export class PartsView implements TurnedView {
     const several = this.shown.size > 1;
     for (const s of this.shown.values()) s.skin.userData['printed'] = this.inFilaments(s);
     this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
-    let marked = '';
+    let marked = '', rimmed: Shown | null = null;
     for (const [id, s] of this.shown) {
       const lies = this.laid?.parts[id];
       s.group.position.set(...(lies?.at ?? this.offsetOf(id)));
@@ -1181,14 +1191,14 @@ export class PartsView implements TurnedView {
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
       // In its filaments it keeps their true colours; the list tells which part is chosen.
       const chosen = (several || this.markLone) && id === this.selected;
-      m.emissive.set(chosen && !printed ? GLOW[themeName(this.dark)] : '#000000');
-      m.emissiveIntensity = chosen && !printed ? this.glow : 0;
+      if (chosen && !printed && s.group.visible) rimmed = s;
       if (chosen) marked = id;
       s.cut.material.color.set((printed && s.item.printed!.filaments[s.item.printed!.main - 1]?.hex) || s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
     this.renderer.domElement.dataset['marked'] = marked;
+    this.rim.round(rimmed, this.look3d.accent, this.look3d.chosenPx);
     if (this.ground) this.ground.visible = !this.laid;
     this.plates.visible = !!this.laid;
     const ends = this.apart && !this.laid ? this.links.filter(({ between }) => between.every((id) => this.shown.get(id)?.item.visible)).flatMap(({ between, at }) => between.flatMap((id) => this.offsetOf(id).map((v, k) => v + at[k]!))) : [];
@@ -1283,6 +1293,8 @@ export class PartsView implements TurnedView {
     if (this.flat) this.nearAndFar();
     PULL.value = halfAt(this.camera.fov) / halfAt(ANGLE);
     this.sizes.fit(this.camera, this.host.clientHeight);
+    // Not on small pictures, and not round a part that is seen through: there it would show from behind.
+    this.rim.fit(!this.away && this.see.level === 1, this.host.clientWidth, this.host.clientHeight);
     this.renderer.render(this.scene, this.camera);
     this.tellTurned();
   }
@@ -1363,7 +1375,7 @@ export class PartsView implements TurnedView {
     const list: { mesh: THREE.Mesh; hit: { place: number } | { part: string } }[] = [], counts = (s: { item: PartItem }): boolean => !s.item.loose || (loose && !!s.item.clickable);
     for (const [id, s] of this.shown) if (s.group.visible && counts(s)) for (const mesh of [s.skin, s.cut]) list.push({ mesh, hit: { part: id } });
     for (const mesh of this.places.children as THREE.Mesh[]) list.push({ mesh, hit: { place: mesh.userData['place'] as number } });
-    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const own = list.map(({ mesh }) => mesh.material), background = this.scene.background, hidden = [this.rim.group, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...[...this.shown.values()].filter((s) => !counts(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     list.forEach(({ mesh, hit }, i) => {
       const m = (this.numbers[i] ??= new THREE.ShaderMaterial({
         uniforms: { number: { value: new THREE.Vector2(((i + 1) & 255) / 255, (((i + 1) >> 8) & 255) / 255) } },
@@ -1465,7 +1477,7 @@ export class PartsView implements TurnedView {
   /** How far from the eye the skin of a part is at a point of the view, mm; Infinity where there is none. Read from a picture of one pixel, as `pick`. */
   private depthAt(x: number, y: number): number {
     const counted = [...this.shown.values()].filter((s) => s.group.visible && !s.item.loose), meshes = counted.flatMap((s) => [s.skin, s.cut] as THREE.Mesh[]), own = meshes.map((m) => m.material);
-    const background = this.scene.background, hidden = [this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
+    const background = this.scene.background, hidden = [this.rim.group, this.places, this.sheet, this.ground, this.choice, this.seam, this.lines, this.plates, this.see.overlay, this.lit.group, this.sizes.group, ...[...this.shown.values()].filter((s) => !counted.includes(s)).map((s) => s.group)].filter((o): o is NonNullable<typeof o> => !!o?.visible);
     this.depth.uniforms['most']!.value = this.camera.far;
     for (const m of meshes) m.material = this.depth;
     for (const o of hidden) o.visible = false;

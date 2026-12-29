@@ -42,7 +42,7 @@ export interface ModelOp {
 }
 
 export const modelInstructions = [
-  'Propose one edit_model call whose operations do exactly what was asked in the 3D Editor and nothing else. When the request says "this", "these" or "selected", use the selected parts.',
+  'Propose one edit_model call whose operations do exactly what was asked in the 3D workspace and nothing else. When the request says "this", "these" or "selected", use the selected parts.',
   'Millimetres and degrees. X right, Y back, Z up; the build plate is Z = 0. Parts are m1, m2, … as listed; parts added by earlier operations in the same call are new1, new2, … in order.',
   'A part\'s position is its origin: for basic shapes the centre of the bottom of the shape. boundsMm is the exact current box in the world; use it for where a part really is. A combined part lists its contents (holes included) with positions relative to its origin.',
   'Operations: add_shape(shape, size: only the keys of that shape, others keep their defaults; xMm/yMm/zMm position or null to place it beside the other parts on the plate; color or null).',
