@@ -12,6 +12,11 @@ export function scaleText(t: TextSpec, k: number): TextSpec {
   };
 }
 
+/** The letter height (times the one now) for a finished size: what the stamp adds around the letters does not grow with them. */
+export function letterScale(targetMm: number, nowMm: number, tried: number, triedMm: number): number {
+  return Math.abs(triedMm - nowMm) < 1e-6 ? tried : 1 + ((targetMm - nowMm) * (tried - 1)) / (triedMm - nowMm);
+}
+
 /** The settings that follow the size. The handle itself, the walls and the clearances keep theirs. */
 export function scaleSettings(s: StampSettings, k: number): Partial<StampSettings> {
   const out: Partial<StampSettings> = {};

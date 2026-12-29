@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Issue } from '@charm-studio/contours';
-import { plainError, plainNotes } from './plainIssues';
+import { largerMm, plainError, plainNotes } from './plainIssues';
 
 const issue = (code: string, severity: Issue['severity'] = 'warning'): Issue => ({ code, severity, message: `${code}: engine words` });
 
@@ -32,5 +32,15 @@ describe('problems in plain words', () => {
     expect(plainError('Cannot fit this size with the current artwork and backing.')).toContain('larger cookie');
     expect(plainError('The SVG contains no filled or stroked shapes.')).toContain('could not find a drawing');
     expect(plainError('BRep_API: command not done')).not.toContain('BRep');
+  });
+});
+
+describe('a cookie that cannot be made at this size', () => {
+  const fails = 'Cannot fit this size with the current artwork and backing.';
+  it('offers the next size, in steps of 5 mm, while a size can help', () => {
+    expect([50, 64.9, 65, 100].map((longestMm) => largerMm(fails, { longestMm, keepAspect: true }))).toEqual([55, 75, 75, 110]);
+    expect(largerMm(fails, { longestMm: 145, keepAspect: true })).toBeNull();
+    expect(largerMm(fails, { longestMm: 65, keepAspect: false })).toBeNull();
+    expect(largerMm('The SVG contains no filled or stroked shapes.', { longestMm: 65, keepAspect: true })).toBeNull();
   });
 });

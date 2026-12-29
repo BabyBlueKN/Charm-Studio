@@ -2,7 +2,7 @@ import type { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/
 import type { outlineTrial } from './occt/sizing';
 import * as Comlink from 'comlink';
 import type { Region } from '@charm-studio/contours';
-import { isPiece, type Project, type CutterSettings, type StampNode } from '@charm-studio/document';
+import { isPiece, type Project, type CutterSettings, type SceneNode, type StampNode } from '@charm-studio/document';
 import type { CookiePreviewRegions } from './occt/stampNodes';
 import type { KernelWorkerApi } from './worker';
 import type { EvalResponse, ExactFaceHit, ExportMesh, FaceQuery, MeshData, NodeResult, PropertiesResult, RenderQuality } from './types';
@@ -336,6 +336,11 @@ export class KernelClient {
     return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2 + openedAllowanceMs(project));
   }
 
+  /** Has the worker make a set and throw it away, so that the first one of a visit is not slower than the next. */
+  warmUp(project: Project): Promise<void> {
+    return this.call('Warming up', (api) => api.warmUp({ nodes: project.nodes, rootIds: project.rootIds }), this.hangTimeoutMs);
+  }
+
   measureSet(...args: Parameters<typeof measureSet>) {
     return this.call('Measure cookie set', (api) => api.measureSet(...args), this.hangTimeoutMs);
   }
@@ -366,6 +371,11 @@ export class KernelClient {
   /** The shape the stamp's cookie should follow so that no part of it is too thin to cut. */
   widenCookie(stamp: StampNode, settings: CutterSettings): Promise<Region[]> {
     return this.call('Widen the cookie', (api) => api.widenCookie(stamp, settings), this.hangTimeoutMs);
+  }
+
+  /** Whether these stamps and cutters could be made. */
+  canMake(nodes: Record<string, SceneNode>): Promise<boolean> {
+    return this.call('Try a change', (api) => api.canMake(nodes), this.hangTimeoutMs);
   }
 
   /** Snap a display pick to the exact B-rep face (point and outward normal, world space). */

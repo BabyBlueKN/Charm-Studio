@@ -104,6 +104,8 @@ export interface BambuExportSummary {
   plates: { name: string; objects: string[] }[];
   objects: number;
   heightRanges: number;
+  /** The height of a usual layer, mm. */
+  layerMm: number;
   triangles: number;
 }
 
@@ -466,7 +468,10 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   projectSettings.wipe_tower_x = towerX;
   projectSettings.wipe_tower_y = towerY;
   if (issues.some((i) => i.severity === 'error')) return { ok: false, issues };
-  const forEstimate = { objects, plates, settings: projectSettings, filaments: fil.map((f) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) };
+  // What a filament can flow with the second nozzle stands in the same list, at the kind of nozzle that is there.
+  const listed = (k: string): readonly string[] => { const v = projectSettings[k]; return Array.isArray(v) ? v : []; }, kindOfSecond = listed('print_extruder_variant')[listed('print_extruder_id').indexOf('2')];
+  const secondFlow = (i: number): number | undefined => { const at = kindOfSecond === undefined ? -1 : listed('filament_self_index').findIndex((n, k) => Number(n) === i + 1 && listed('filament_extruder_variant')[k] === kindOfSecond), v = Number.parseFloat(listed(FLOW)[at] ?? ''); return v > 0 ? v : undefined; };
+  const forEstimate = { objects, plates, settings: projectSettings, filaments: fil.map((f, i) => { const of = (k: string, or: number): number => { const v = Number.parseFloat(String([f.overrides[k] ?? f.preset[k] ?? or].flat()[0])); return Number.isFinite(v) ? v : or; }; return { hex: f.colour, gramsPerCm3: of('filament_density', 1.24), flow: of(FLOW, 12), secondFlow: secondFlow(i), coolSeconds: of('slow_down_for_layer_cooling', 1) ? of('slow_down_layer_time', 0) : 0, primeMm3: of('filament_prime_volume', 30) }; }) };
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
@@ -496,6 +501,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       plates: plates.map((p) => ({ name: p.name, objects: p.objects.map((i) => objects[i]!.name) })),
       objects: objects.length,
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
+      layerMm: Number(projectSettings.layer_height) || plan.structuralLayerMm,
       triangles,
     },
     ...(outside && { outside }),

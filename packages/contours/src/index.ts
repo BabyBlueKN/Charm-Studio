@@ -12,11 +12,11 @@ export { thicken, widen, checkWidened, type ThickenOptions, type ThickenResult, 
 export { thinDough, thinDoughWidth, widenDough } from './dough';
 export { nestedHoles, simpleStroke, validateRegions, type ValidationReport } from './validate';
 export { applyAreaEdits, polygonCoverage, type AreaEdit } from './edits';
-export { traceRaster, fairOptions, settleFootprint, usualFair, tracePixels, sizeRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
+export { traceRaster, fairOptions, settleFootprint, usualFair, tracePixels, traceOutline, sizeRaster, importSvgArtwork, defaultContourOptions, removeNoise, type Artwork, type ContourOptions, type SizeSpec } from './pipeline';
 export { draftProfile, pocketProfile, draftRegion, boundaryGrid, crossingPoints, type DraftLevel, type DraftResult, type Facet } from './draft';
 export { backingInputs, backingMarginMm, debossStamp, mergeOverlaps, stampBacking, stampBackingFit, type StampBackingResult, recessFits, placeRecess, balancePoint, recessRing, recessInset, centroid, pointInRing, type DebossParams, type StampParams, type DebossResult, type PolyFace, type P3, type RecessSpec, type RecessPose, type StampSolidFaces } from './stamp';
 export { placeLocks, lockFits, lockEar, lockFootprint, lockPoint, duoLockSpec, type LockSite, type LockOptions, type LockPlacement, type LockFailure } from './locks';
-export { cutterBore, cutterContours, silhouetteCutter, cutterProfile, cutterValidate, type CutterParams, type CutterResult } from './cutter';
+export { cutterBore, cutterContours, silhouetteCutter, spaceClosedIssue, cutterProfile, cutterValidate, type CutterParams, type CutterResult } from './cutter';
 export { fitBacking, shapeOutline, connectBacking, BACKING_SHAPES, type BackingShape, type BackingSpec, type BackingFit } from './backing';
 export { cookieShape, cookieShapeBox, COOKIE_SHAPES, type CookieShape, type CookieShapeInfo } from './shapes';
 export { pathLength, pointAt, arcLengthAt, posAtLength, nearestOnPath, segmentCount, splitAt, spanBetween, removeSpan, joinPaths, closePath, PATH_EPS, type Path, type PathPos, type ClosedSide } from './paths';

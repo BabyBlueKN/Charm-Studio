@@ -393,6 +393,18 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
     await workWith(library).pegs(keys, 0.15, none, [], hand({ '0.1.1|0.2': pin }));
     expect(run.done).toContain('pegs make');
   }, 240_000);
+  it('keeps what holds a part apart by the rule that laid it on a flat side', async () => {
+    const library = store(), open = async (rule: true | 2): Promise<ModelWorkerApi> => { const api = workWith(library); await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check(); await api.cut('0', flat(29.4), null, CLEANUP); await api.ways(['0.1'], false, rule); return api; };
+    await (await open(true)).steady('0.1', false, false);
+    await later(splitterDefaults.kept.settleMs + 100);
+    await written(library);
+    for (const [rule, again] of [[true, false], [2, true]] as const) {
+      const api = await open(rule);
+      run.done.length = 0;
+      await api.steady('0.1', false, false);
+      expect(run.done.includes('pegs steady')).toBe(again);
+    }
+  }, 240_000);
   it('keeps the pegs of a step when the next step follows at once, and not those a slider passed over', async () => {
     const sizes = splitterDefaults.kept as { settleMs: number }, usual = sizes.settleMs, library = store(), pegs = async (): Promise<number> => { await later(150); return (await library.list()).filter((c) => c.kind === 'pegs').length; };
     // So long that nothing here is kept for having stayed.

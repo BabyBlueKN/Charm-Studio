@@ -1,0 +1,34 @@
+/* "Dough" (W-34), in the properties and on the phone. */
+.dough, .dough-baking { display: grid; gap: 8px; min-width: 0; }
+.dough-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dough-picks button { display: grid; justify-items: center; gap: 1px; min-width: 0; padding: 4px 2px 5px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: var(--fs-sm); line-height: 1.2; }
+.dough-picks button:hover { border-color: var(--accent); }
+.dough-picks button[aria-checked='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-2); }
+.dough-picks button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dough-picks svg { width: 100%; max-width: 60px; height: 32px; }
+.dough-picks b { font-weight: 600; }
+.dough-picks small { color: var(--text-2); font-size: var(--fs-xs); }
+.dough-slab { fill: var(--cookie-dough); stroke: var(--cookie-line); stroke-width: 1; }
+.dough-board { fill: none; stroke: var(--text-2); stroke-width: 1.6; stroke-linecap: round; }
+.dough-findings { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: 1.35; }
+.dough-findings li, .dough-line.look { display: flex; gap: 6px; align-items: flex-start; }
+.dough-findings .lucide, .dough-line .lucide { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+.dough-findings .fine .lucide { color: var(--ok); }
+.dough-findings .look .lucide, .dough-line.look .lucide, .dough-hint.look .lucide { color: var(--warn); }
+.dough-hint { display: inline-flex; align-items: center; gap: 4px; }
+.dough-hint .lucide { width: 14px; height: 14px; }
+.dough-recipe { display: flex; align-items: center; gap: 6px; }
+.dough-recipe > :is(select, input) { flex: 1; min-width: 0; }
+.dough-line { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.4; }
+.dough-line.look { color: var(--text); }
+.dough-result { font-size: var(--fs-md); line-height: 1.35; }
+.dough-result b { white-space: nowrap; }
+.dough-apply { justify-content: center; width: 100%; }
+/* A finger needs more, and an iPhone zooms in on anything smaller that is typed in. */
+.phone .dough-picks button { display: grid; min-height: 2.75rem; font-size: 0.9375rem; }
+.phone .dough :is(.dough-picks small, .dough-findings, .dough-line) { font-size: 0.875rem; }
+.phone .dough-result { font-size: 1rem; }
+.phone .dough-recipe > :is(select, input) { min-height: 2.75rem; font-size: 1rem; }
+.phone .dough-recipe > .icon-btn { width: 2.75rem; height: 2.75rem; }
+.phone .dough-apply { min-height: 2.75rem; font-size: 1rem; }
+.phone .dough .field-pair { display: grid; gap: 0.5rem; }

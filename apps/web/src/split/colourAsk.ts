@@ -4,6 +4,7 @@
  */
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/mesh';
+import { looksFor, type LockedLook, type Locks } from './lockParts';
 import { inOneColour } from './partColour';
 
 /** A place on the model that is to take the colour round it, chosen by hand. It is kept by where it lies, so it holds for whatever part has it after "Cut again". */
@@ -12,10 +13,14 @@ export interface CleanedPlace { at: Vec3; hex: string; mm2: number }
 /** `one`: names of parts; one that is cut again gives it on to its pieces. */
 export interface TidyColours { on: boolean; one: string[]; places?: CleanedPlace[] }
 /** The same for the worker, with all parts of the split: what lies beside a cut is seen on the parts on both sides of it. */
-export interface ColourAsk extends TidyColours { keys: string[]; /** Parts that were deleted: they lay beside a cut too, so the others look as they did before. */ gone?: string[] }
+export interface ColourAsk extends TidyColours { keys: string[]; /** Parts that were deleted: they lay beside a cut too, so the others look as they did before. */ gone?: string[]; /** Parts that are locked, and what they show whatever is chosen. */ locked?: Record<string, LockedLook> }
 
-/** Null when nothing is to be changed: off and no part chosen, or not cut. */
-export const colourAsk = (tidy: TidyColours, keys: readonly string[], gone: readonly string[] = []): ColourAsk | null => (keys.length + gone.length > 1 && (tidy.on || keys.some((k) => inOneColour(tidy, k))) ? { on: tidy.on, one: keys.filter((k) => inOneColour(tidy, k)), keys: [...keys], ...(gone.length && { gone: [...gone] }), ...(tidy.on && tidy.places?.length && { places: tidy.places }) } : null);
+/** Null when nothing is to be changed: off and no part chosen, or not cut. A locked part shows what it showed, also when that is how it was cut. */
+export function colourAsk(tidy: TidyColours, keys: readonly string[], gone: readonly string[] = [], locks: Locks = {}): ColourAsk | null {
+  const locked = looksFor(locks, keys), one = keys.filter((k) => !locked?.[k] && inOneColour(tidy, k)), kept = !!locked && Object.values(locked).some((l) => l.one !== undefined || l.runs);
+  if (keys.length + gone.length < 2 || !(tidy.on || one.length || kept)) return null;
+  return { on: tidy.on, one, keys: [...keys], ...(gone.length && { gone: [...gone] }), ...(tidy.on && tidy.places?.length && { places: tidy.places }), ...(locked && { locked }) };
+}
 
 /** As kept with a model: missing for one that was cut before there was this, so that it opens as it was. */
 export function readTidy(raw: unknown): TidyColours | undefined {
