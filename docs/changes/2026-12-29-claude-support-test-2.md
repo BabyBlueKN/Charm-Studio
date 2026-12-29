@@ -9,6 +9,17 @@
 - What the wavy walls and the lid did says nothing about our thin ribs: beside those the app still goes by samples 1 and 2 only.
 - Nothing becomes the usual way before the piece was printed and rated.
 
+### Support of our own: four kinds, ready and switched off
+
+- A second, larger test plate compares four kinds of support of our own below flat, round and hair-like undersides: a closed ironed lid, a thin lid on thin walls, a wavy wall with teeth, and a wavy wall with a gap. The four are in the code now (`below.ts`), with their numbers in `belowDefaults`.
+- None is switched on. `belowDefaults.kind` stays empty until that plate is printed and rated; the Print page goes on with the thin ribs as before.
+- Three rules came out of the sliced layers of that plate, and all four kinds follow them:
+  - Room: one empty layer upward and 0.25 mm sideways. With room upward alone, the steps of support and part came within 0.14 mm of each other below a sloping skin.
+  - Teeth: a tooth is a stretch of the wall itself, 1.4 mm long and two lines wide from the foot up. Bambu Studio left out blocks of 0.8 by 0.6 mm, and most teeth one line wide below a round skin.
+  - No needles: a lid is nowhere narrower than 1.4 mm and nowhere stands up more than 1.5 mm higher than a round piece that wide could.
+- The small test piece of the app follows the first two rules too: the wavy walls of samples 3 and 4 keep their room sideways, and the four teeth of sample 3 are two lines wide from the foot up.
+- New: the sliced layers can be read against the drawing of a support (`belowRead.ts`). It counts the empty layers between support and part, says where the two came out joined, where a wall ends lower than drawn, and what begins on nothing. Not shown on the Print page yet.
+
 ## Test results
 
 ### 2026-12-29, support test with nine samples
@@ -18,6 +29,7 @@
 - Sliced in Bambu Studio 2.9 as the app writes it, A1 with a 0.4 mm nozzle, Matte PLA: 44 min 41 s and 7.7 g, which is inside the limit of 45 minutes and 10 g. The layers at 0.2, 2, 3.68, 3.92, 4.04, 4.16, 4.28 and 5 mm were looked at: each sample is made as meant. One warning stays on purpose, "Sample 4 has floating cantilever", as its strands rest on one empty layer only.
 - Measured there: Bambu Studio does not see a wall of exactly one line (0.42 mm) when it looks for parts that float, and then warns about what stands on it. At 0.48 mm the warning is gone.
 - Not printed when this was written. Which sample comes off and leaves a smooth face only the print can tell.
+- These figures are from before the walls of samples 3 and 4 were changed (see below). The changed piece is not sliced again yet.
 
 ### 2026-12-29, first print of the support test
 
@@ -26,3 +38,11 @@
 - Second: 6, three ribs with thick slow lines. Even lines, with a pale mark over each rib.
 - 7 and 8, nothing below: both sagged and left open gaps between the lines. The thick slow lines of 7 did not help over 20 mm.
 - Written beside the starting values in `letGoDefaults`. No value was changed: one print is too little for that.
+
+### 2026-12-29, four kinds of support and the reading of sliced layers
+
+- `below.test.ts`, made-up undersides: one empty layer below a flat face; below a skin that rises at 20 degrees the room is kept from the lower neighbour too; beside a wall of the part the support stays low; nothing where no part is near. A lid stands below what needs it and 0.8 mm round it, is a closed body whose volume is its area times its height, has no needle in a slot 0.6 mm wide, and is left out where it would be too narrow, too small or too low. A thin lid stays only within 3 mm of a wall that reaches up into it.
+- `belowRead.test.ts`, made-up layers of a ceiling between two legs: one empty layer over a lid is counted as one, a lid drawn a layer lower as two; a lid printed a layer too high is found as joined, but not where joining was meant; a stretch of 2 mm of a thin wall that lacks its three top layers is found, with its place; of two loose bits the one over a lid counts as over our support, the other as over nothing; lines of the slicer's own support are counted and not taken for ours.
+- `letGoPiece.test.ts`: the wavy wall keeps 0.16 mm upward and 0.25 mm sideways everywhere; lifted by half the gap, only the four teeth are in the sample, in turn on all three strands, each as long as a tooth.
+- Not printed. The rules come from slices of the second plate (24 samples, A1, 0.4 mm nozzle, 0.12 mm layers), which is sliced and neither printed nor rated yet.
+

@@ -2017,8 +2017,25 @@ export const fanDefaults = {
 export const letGoDefaults = {
   layerMm: 0.12, highMm: 4.04, digit: { wideMm: 3, tallMm: 4.6, lineMm: 0.9, deepMm: 0.36, apartMm: 1 },
   strands: { count: 3, radiusMm: 1.75, overlapMm: 0.57, longMm: 23, legMm: 5, thickMm: 2.6 }, flat: { spanMm: 20, wideMm: 8, legMm: 3, thickMm: 1.2, everyMm: 5, tieMm: 1.6, lidAwayMm: 0.4 },
-  wall: { thickMm: 0.48, gapMm: 0.16, footMm: 2.2, footHighMm: 0.2, awayMm: 2.6, waves: 2, stepsPerWave: 48, footSteps: 6, teeth: 4, toothLongMm: 0.8, toothThickMm: 0.6 },
+  wall: { thickMm: 0.48, gapMm: 0.16, sideMm: 0.25, footMm: 2.2, footHighMm: 0.2, awayMm: 2.6, waves: 2, stepsPerWave: 48, footSteps: 6, teeth: 4, toothLongMm: 1.4, toothThickMm: 0.9 },
   slow: { bridge_flow: '1.5', bridge_speed: '10' }, lid: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' },
+} as const;
+
+/**
+ * The kinds of support of ours that the second support test compares (packages/bambu3mf/src/below.ts and belowRead.ts). STARTING VALUES, from sliced
+ * layers only: NOTHING HERE HAS BEEN PRINTED.
+ * - `kind`: null. None is chosen until the test is printed and rated; until then the Print page goes on with the thin ribs.
+ * - `gapMm`, `sideMm`: one empty layer upward and 0.25 mm sideways. With room upward alone the steps of support and part came within 0.14 mm of each other
+ *   below a skin that rose at about 20 degrees. At right angles that is 0.16 mm below a flat face and up to about 0.3 mm below a steep one.
+ * - `shortestMm`, `tooth`: Bambu Studio left out a single line shorter than about 0.8 mm; teeth one line wide and 1.4 mm long were printed below a flat
+ *   skin, but one of four below a round one; two lines wide (0.9 mm) from the foot up, all were.
+ * - `lid`: no source. A lid narrower than three lines, or a needle of a few cells, would be left out or fall.
+ * - `read`: how the sliced layers are looked at: on a grid of 0.1 mm, a line lies on what is printed within 0.4 mm below it.
+ */
+export const belowDefaults = {
+  kind: null as null | 'lid' | 'legs' | 'teeth' | 'gap', gapMm: 0.16, sideMm: 0.25, lineMm: 0.45, shortestMm: 0.8, tooth: { longMm: 1.4, thickMm: 0.9 },
+  lid: { roundMm: 0.8, thinMm: 1.4, smallMm2: 3, leastMm: 0.45, spikeMm: 1.5, thickMm: 0.6, reachMm: 3 },
+  read: { cellMm: 0.1, heldMm: 0.4, leastMm2: 0.15, layersBelow: 4 },
 } as const;
 
 /**
