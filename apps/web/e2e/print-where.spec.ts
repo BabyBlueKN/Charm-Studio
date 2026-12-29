@@ -484,7 +484,10 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await id(page, 'print-back').click();
   await id(page, 'tab-print').click();
   await expect(id(page, 'print-first').locator('details')).not.toHaveAttribute('open', /.*/, { timeout: 30_000 });
-  // More about support is there only with support of Bambu Studio, which is not chosen by itself.
+  // The slicer makes support only when it is picked: its settings come with that, and closed.
+  await expect(id(page, 'print-support')).toHaveValue('none');
+  await expect(id(page, 'support-more')).toHaveCount(0);
   await id(page, 'print-support').selectOption('studio');
+  await expect(id(page, 'support-more')).toBeVisible({ timeout: 30_000 });
   await expect(id(page, 'support-more')).not.toHaveAttribute('open', /.*/);
 });
