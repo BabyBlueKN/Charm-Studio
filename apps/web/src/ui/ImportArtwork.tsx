@@ -9,13 +9,17 @@ import { stampDefaults } from '@charm-studio/defaults';
 import type { FinishedSize } from '@charm-studio/kernel/browser';
 import { commands, stampSettingsForMount } from '@charm-studio/document';
 import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
-import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
+import type { ContourClient, LoadedFile, ProcessResult } from '../contours/client';
+import { takeWorker, warmWorkers } from '../contours/warm';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
 import { startLines } from '../state/pictureLines';
+import { buildAhead, type SetOptions } from '../state/buildAhead';
+import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
+import { EarlyOutline } from './EarlyOutline';
 import { RedrawPhoto } from './RedrawPhoto';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { useShownTheme } from './theme';
@@ -259,8 +263,20 @@ export function ImportArtworkDialog() {
   return <ImportArtworkBody />;
 }
 
+/** The set that the button adds. */
+const setOf = (s: ArtworkSettings, r: ProcessResult, name: string, source: SetOptions['artwork']['source']): SetOptions => ({
+  name, mode: s.create === 'emboss' ? 'emboss' : 'deboss', cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm,
+  artwork: { detail: s.use === 'detail' ? r.detail : r.artwork.silhouette, silhouette: r.artwork.silhouette, source },
+});
+
 function ImportArtworkBody() {
   const L = useLengths();
+  // Not beside a picture that is there already: the two would share the computer.
+  useEffect(() => {
+    if (useApp.getState().importPreset) return;
+    warmUp();
+    return warmWorkers();
+  }, []);
   // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
   // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
   // to replace whenever a target id is set: if that stamp is gone the page must not fall back to
@@ -309,6 +325,8 @@ function ImportArtworkBody() {
   const basis = replacing && !cutterSettings ? 'stamp' : s.basis;
   const [size, setSize] = useState<FinishedSize | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
+  /** The outer edge, shown until the lines are there. */
+  const [outline, setOutline] = useState<Region[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<ImportStep>('read');
@@ -338,6 +356,7 @@ function ImportArtworkBody() {
     if (f === file) return;
     setError(null);
     setResult(null);
+    setOutline(null);
     setSource(null);
     setBusy(false);
     setStep('read');
@@ -371,7 +390,7 @@ function ImportArtworkBody() {
     let client: ContourClient | undefined;
     const load = async () => {
       try {
-        client = new ContourClient();
+        client = takeWorker();
         const loaded = await client.load(file);
         if (active) setSource({ client, loaded });
       } catch (e) {
@@ -385,7 +404,9 @@ function ImportArtworkBody() {
     };
   }, [file]);
 
-  // Re-process (debounced) whenever the file or a setting changes; stale results are dropped.
+  // Re-process whenever the file or a setting changes; stale results are dropped. A new picture begins at once,
+  // a setting waits a moment: a number that is typed changes with every key.
+  const begun = useRef<typeof source>(null);
   useEffect(() => {
     if (!source || seed === 'pending') return;
     let active = true;
@@ -394,6 +415,7 @@ function ImportArtworkBody() {
     let latest: ProcessResult | null = null;
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      begun.current = source;
       void processArtwork({
         client: source.client,
         ...(source.loaded.kind === 'png' ? { signal: controller.signal } : {}),
@@ -403,6 +425,7 @@ function ImportArtworkBody() {
         cutterSettings,
         basis,
         live: () => active,
+        onOutline: setOutline,
         onQuick: (r) => {
           setResult(r);
           setSize(null);
@@ -424,7 +447,7 @@ function ImportArtworkBody() {
           setError(e instanceof Error ? e.message : String(e));
           setBusy(false);
         });
-    }, 200);
+    }, begun.current === source ? 200 : 0);
     return () => {
       active = false;
       controller.abort();
@@ -486,7 +509,7 @@ function ImportArtworkBody() {
       }
       if (s.create !== 'outline') {
         A.roomForSet();
-        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
+        const ids = commands.addCookieSet(docStore, setOf(s, result, name, source));
         close();
         A.setSelection([ids.stampId]);
         void startLines(ids.stampId);
@@ -517,6 +540,14 @@ function ImportArtworkBody() {
   const cookie = simple && s.create !== 'outline' ? picture : null;
   const stillThin = s.use === 'detail' && !!result?.thin.length;
   const notes = simple && result && !busy ? plainNotes(issues, { of: 'picture', thickened: s.use === 'detail' && result.added.length > 0, stillThin, canRemoveThin: result.alternatives.some((a) => a.code === 'remove-thin') }) : [];
+
+  // The set is built while the preview is looked at. After a moment: a change of the settings makes the result an old one.
+  const next = !replacing && s.create !== 'outline' && !busy && !blocking && !preset?.autoAdd ? result : null;
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => buildAhead(setOf(s, next, 'Next', null)), 100);
+    return () => clearTimeout(timer);
+  }, [next, s]);
 
   // Auto-add (openImport with autoAdd): once, when the preview for that file is ready and nothing
   // blocks it, exactly as a click on Add would. Errors keep the page open, as with a click.
@@ -549,6 +580,8 @@ function ImportArtworkBody() {
           <div className="import-pane">
             {result ? (
               <OutlineCanvas result={result} use={s.use} image={image} edits={edits} tool={isPng ? tool : null} onEdit={(e) => setEdits((o) => [...o, e])} onHint={setHint} cookie={cookie} />
+            ) : outline?.length && !error ? (
+              <EarlyOutline outline={outline} />
             ) : (
               <p className="hint">{busy || (!error && !result) ? `${STEP_WORDS[step]}…` : ''}</p>
             )}

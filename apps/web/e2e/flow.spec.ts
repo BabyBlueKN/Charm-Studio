@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { openView, WITH_STEPS } from './ribbon';
+import { exportAs } from './places';
 
 test.use({ storageState: WITH_STEPS });
 const errors: string[] = [];
@@ -183,10 +184,9 @@ test('an open page shields the workspace: keys, one page at a time, undo leaves 
   await page.getByTestId('studio-picture').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByRole('dialog', { name: 'Cookie Cutter Studio' })).toBeVisible();
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await exportAs(page, 'export-bambu');
   await expect(pages(page)).toHaveCount(1);
-  await expect(page.getByTestId('text-dialog')).toBeVisible();
+  await expect(page.getByTestId('export-dialog')).toBeVisible();
   await page.getByTestId('flow-start').click();
   await expect(pages(page)).toHaveCount(1);
   await expect(page.getByRole('dialog', { name: /Cookie Cutter Studio/ })).toBeVisible();
@@ -250,7 +250,7 @@ test('the Artwork step keeps the pieces being edited; Escape on the check list k
 
 test('printer settings and the export are pages too; the flow bar can be hidden and stays hidden', async ({ page }) => {
   await heartSet(page);
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   await expectPage(page, page.getByTestId('printing-dialog'));
   await expect(page.getByTestId('flow-export')).toHaveAttribute('aria-current', 'step');
   // Moving on to the export swaps the page.
@@ -270,7 +270,7 @@ test('printer settings and the export are pages too; the flow bar can be hidden 
   await toggleSteps(page);
   await expect(page.getByTestId('flowbar')).toHaveCount(0);
   expect(await top()).toBeLessThan(withBar - 20);
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   const gap = await pages(page).evaluate((el) => el.getBoundingClientRect().top - document.querySelector('.doc-tabs')!.getBoundingClientRect().bottom);
   expect(Math.abs(gap)).toBeLessThan(1);
   await page.keyboard.press('Escape');

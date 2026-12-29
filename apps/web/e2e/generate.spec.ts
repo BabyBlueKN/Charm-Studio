@@ -12,12 +12,13 @@ import { bare } from './bare';
 const settings = process.env.CHARM_I23D_SETTINGS!;
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1366, height: 768 } });
 test.setTimeout(240_000);
-let computer: StandIn | null = null, model: Buffer;
+let computer: StandIn | null = null, model: Buffer, asking = '';
 const errors: string[] = [];
 test.beforeAll(async () => { model = asGenerated(paintedFigure(await loadEngine(), 3)); });
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('charm-studio:computer-layout', 'yes'));
   errors.length = 0;
+  asking = '';
   rmSync(settings, { force: true });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -26,9 +27,13 @@ test.afterEach(async () => {
   await computer?.end();
   computer = null;
   rmSync(settings, { force: true });
+  for (const of of ['over', 'asked', 'used']) rmSync(settings.replace(/\.json$/, `-${of}`), { recursive: true, force: true });
   expect(errors, 'console errors').toEqual([]);
 });
-const rent = async (o: { loadMs?: number; workMs?: number }): Promise<StandIn> => { computer = await standIn({ model, ...o }); writeFileSync(settings, JSON.stringify(computer.settings)); return computer; };
+const record = (more: object = {}): void => writeFileSync(settings, JSON.stringify({ ...computer!.settings, ...(asking && { run: asking }), ...more }));
+const rent = async (o: { loadMs?: number; workMs?: number }): Promise<StandIn> => { computer = await standIn({ model, ...o }); record(); return computer; };
+/** The run that asks has a number, and a computer is used only by the run it was rented for: the stand-in is for the one that asks first. */
+const forRun = (data: { run?: string }): void => { if (data.run && !asking) { asking = data.run; if (computer) record(); } };
 
 /** Both window sizes and the computer layout on a phone, in light and dark, each looked at and checked for what stands out of it. */
 async function look(page: Page, name: string) {
@@ -71,11 +76,15 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   // Codex is played here: it would use the owner's allowance.
   await page.goto('/');
   const picture = await drawing(page), changed = await drawing(page, '#ffffff');
-  let played = '', looked: string[] = [];
+  let played = '', looked: string[] = [], parts: string[] = [];
+  const trouble = 'The picture of the back seems to show it from the front.';
   await page.route('**/__charm_generate', async (route) => {
     const { action } = route.request().postDataJSON() as { action: string };
-    if (action === 'wishes' || action === 'look') { played = action; if (action === 'look') looked = Object.keys((route.request().postDataJSON() as { model: object }).model); return route.fulfill({ json: { drawing: 'played' } }); }
-    if (action === 'drawn' && played === 'look') return route.fulfill({ json: { state: 'done', wishes: [true, false], unsure: ['One hand looks different'] } });
+    forRun(route.request().postDataJSON() as { run?: string });
+    if (action === 'look') parts = (route.request().postDataJSON() as { parts: string[] }).parts;
+    if (action === 'wishes' || action === 'look' || action === 'figure') { played = action; if (action === 'look') looked = Object.keys((route.request().postDataJSON() as { model: object }).model); return route.fulfill({ json: { drawing: 'played' } }); }
+    if (action === 'drawn' && played === 'figure') return route.fulfill({ json: { state: 'done', figure: { about: 'A small bear.', parts: [{ name: 'body', color: 'blue' }, { name: 'shoes', color: 'green' }, { name: 'belly', color: 'cream' }], hidden: ['The soles of its shoes'], trouble } } });
+    if (action === 'drawn' && played === 'look') return route.fulfill({ json: { state: 'done', wishes: [true, false], unsure: ['One hand looks different'], parts: [true, true, false] } });
     if (action === 'drawn') return route.fulfill({ json: { state: 'done', pictures: { front: changed.toString('base64') }, wishes: [true, false], unsure: ['How the back of the shoes looks'] } });
     if (action !== 'status') return route.continue();
     const answer = await route.fetch();
@@ -101,9 +110,21 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await page.getByTestId('generate-wishes').fill('White shoes\nNo hat');
   await expect(page.getByTestId('generate-change')).toBeChecked();
   await look(page, 'filled');
+  await expect(page.getByTestId('generate-look')).toBeChecked();
   await page.getByTestId('generate-start').click();
 
   const run = page.getByTestId('generate-run');
+  // Something is wrong with a picture: the run stops there. The computer that was started before is on, so it says so, and it knows the limit already.
+  await expect(page.getByTestId('generate-problem')).toContainText('The picture of the back seems to show it from the front.');
+  await expect(page.getByTestId('generate-computer-on')).toContainText(/is on and costs money: \$0\.\d\d so far, \$0\.59 an hour/);
+  await expect(page.getByTestId('generate-end-computer')).toBeVisible();
+  expect(c.how.until).toBeGreaterThan(2000);
+  // The same pictures are not checked a second time.
+  await expect(page.getByTestId('generate-go-on')).toHaveCount(0);
+  await expect(page.getByTestId('generate-figure')).toContainText('A small bear.');
+  expect(c.seen.some((s) => s.url === '/jobs')).toBe(false);
+  await look(page, 'trouble');
+  await page.getByTestId('generate-without').click();
   await expect(page.getByTestId('generate-step-model')).toHaveAttribute('data-state', 'running');
   await expect(page.getByTestId('generate-spent')).toContainText('of at most $0.50');
   await expect.poll(() => c.seen.some((s) => s.url === '/jobs')).toBe(true);
@@ -134,7 +155,7 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-earlier').click();
   // An earlier computer that does not answer is named, and no other one is asked for until somebody has looked.
-  writeFileSync(settings, JSON.stringify({ ...c.settings, startedAt: new Date(Date.now() - 7_200_000).toISOString() }));
+  record({ startedAt: new Date(Date.now() - 7_200_000).toISOString(), stopAt: new Date(Date.now() - 7_200_000 + 60_000).toISOString() });
   await page.getByTestId('generate-go-on').click();
   await expect(page.getByTestId('generate-computer-on')).toContainText('It may still be running and cost money.');
   await expect(page.getByTestId('generate-needs')).toHaveCount(0);
@@ -142,6 +163,14 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   page.once('dialog', (d) => void d.accept());
   await page.getByTestId('generate-gone').click();
   await expect(page.getByTestId('generate-needs')).toBeVisible();
+  // It asks for what is left, not for the whole amount again.
+  await page.evaluate(() => { navigator.clipboard.writeText = async (t) => { (window as { copied?: string }).copied = t; }; });
+  await page.getByTestId('generate-copy').click();
+  const request = await page.evaluate(() => (window as { copied?: string }).copied ?? '');
+  expect(request).toMatch(/It may cost at most \$0\.4\d in all/);
+  expect(request).not.toContain('$0.50');
+  // One yes is one computer: the request has a number that counts once.
+  expect(request).toMatch(new RegExp(`--for ${asking} --approval [a-z0-9]{12}\\.`));
   await look(page, 'needs');
   await rent({ workMs: 1000 });
   // As soon as the model is here it opens, and says that it did.
@@ -153,14 +182,53 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await expect(page.getByTestId('generate-result')).toContainText('80 mm to your line');
   await expect(page.getByTestId('generate-result')).toContainText('Closed');
   await expect(page.getByTestId('generate-wish-list').locator('li')).toHaveText([/White shoes.*On the model/, /No hat.*Not on the model/]);
-  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(6); // ChatGPT twice, two computers, this computer, the sum
+  await expect(page.getByTestId('generate-receipt').getByRole('row')).toHaveCount(8); // ChatGPT three times, three computers, this computer, the sum
   expect(looked).toEqual(['front', 'back', 'left', 'right']);
+  expect(parts).toEqual(['blue body', 'green shoes', 'cream belly']);
+  await expect(page.getByTestId('generate-figure').locator('li')).toHaveText([/body.*On the model/, /shoes.*On the model/, /belly.*Not on the model/]);
   await expect(page.getByTestId('generate-parts')).toHaveText(/^[1-9]/);
   await look(page, 'done');
   await page.getByTestId('generate-split').click();
   await expect(page.getByTestId('generate-page')).toHaveCount(0);
   await expect(page.getByTestId('plan-item').first()).toBeVisible({ timeout: 90_000 });
   if (process.env.SHOTS) { await page.screenshot({ ...bare, path: `${process.env.SHOTS}/generate-split.png` }); }
+});
+
+test('shows a computer that is connected after the run has stopped, and removes it', async ({ page }) => {
+  await page.goto('/');
+  const picture = await drawing(page);
+  await page.route('**/__charm_generate', async (route) => {
+    const { action } = route.request().postDataJSON() as { action: string };
+    forRun(route.request().postDataJSON() as { run?: string });
+    if (action === 'figure') return route.fulfill({ json: { drawing: 'played' } });
+    if (action === 'drawn') return route.fulfill({ json: { state: 'done', figure: { about: 'Two bears.', parts: [], hidden: [], trouble: 'The picture of the front shows more than one figure.' } } });
+    if (action !== 'status') return route.continue();
+    const answer = await route.fetch();
+    return route.fulfill({ response: answer, json: { ...(await answer.json()), wishes: true } });
+  });
+  await toSplit(page);
+  await page.getByTestId('generate-open').first().click();
+  await page.getByTestId('generate-input-front').setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: picture });
+  await expect(page.getByTestId('generate-look')).toBeChecked();
+  await page.getByTestId('generate-start').click();
+  await expect(page.getByTestId('generate-problem')).toContainText('shows more than one figure.');
+  await expect(page.getByTestId('generate-computer-on')).toHaveCount(0);
+  const c = await rent({});
+  await expect(page.getByTestId('generate-computer-on')).toHaveAttribute('data-state', 'on', { timeout: 30_000 });
+  await expect.poll(() => c.how.until).toBeGreaterThan(2000);
+  // Looking at it does not count as use: left alone it still removes itself.
+  expect(c.seen.filter((s) => s.url === '/health')).toEqual([]);
+  await look(page, 'late');
+  // Closed and opened again, also on the empty form.
+  await page.reload();
+  await toSplit(page);
+  await page.getByTestId('generate-open').first().click();
+  await expect(page.getByTestId('generate-computer-on')).toContainText('is on and costs money');
+  await page.getByTestId('generate-end-computer').click();
+  await expect(page.getByTestId('generate-computer-on')).toHaveCount(0);
+  expect(c.how.gone).toBe(true);
+  await page.getByTestId('generate-earlier').click();
+  await expect(page.getByTestId('generate-receipt')).toContainText('was not used');
 });
 
 test('brings a model that is there already to the asked width', async ({ page }) => {

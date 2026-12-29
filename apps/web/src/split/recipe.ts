@@ -5,8 +5,8 @@ import { readLocks, type Locks } from './lockParts';
 import type { SavedSplit } from './splitsKept';
 import type { Vec3 } from '@charm-studio/core';
 import type { CleanSizes } from './freeColours';
-import { magnetDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { BrushSizes, BrushStroke, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SmallGapSizes } from '@charm-studio/mesh';
+import { eyeDefaults, magnetDefaults, slitDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
+import type { BrushSizes, BrushStroke, EyeAsk, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SlitSizes, SmallGapSizes } from '@charm-studio/mesh';
 import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
@@ -14,11 +14,15 @@ import type { Pieces } from '@charm-studio/mesh';
 import type { Spared } from './keptDesk';
 import type { Opened } from './worker';
 import { readySizes } from './readyWords';
+import { readPlan, type SavedPlan } from './savedPlan';
 
 export interface Plane { normal: Vec3; point: Vec3 }
 export interface PlugChoice { share: number; deepMm: number }
 /** One straight cut. `at`: the places that were cut, null for all of them. */
-export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
+/** Places in the line of a moved seam at most, in a file that is read. */
+const MOST_BEND = 20000;
+/** `bend`: its seam was moved at one side: the closed line it goes along now, on the plane but near there. */
+export interface StraightStep { part: string; plane: Plane; at: Spot[] | null; bend?: { line: Vec3[] } }
 /** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`), or a list for a colour split, one mask per colour after the largest. `deeper`: it takes more of the inside along, with room around that. */
 export interface ObjectStep {
   part: string;
@@ -43,6 +47,8 @@ export interface ObjectStep {
    * 2 (2026-12-28): and where the rest holds it between two sides, hair round a head, it takes what nobody sees along and comes off too.
    */
   whole?: true | 2;
+  /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 25. Missing: it stays on. */
+  apart?: true;
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
    * it land on the same triangles. Missing in recipes from before 2026-12-20: 1, the cleanup of then. Only with `fill`, `connector` or `seat`.
@@ -70,7 +76,10 @@ export const WAITS = 'It waits until more is off.';
 export const HELD = 'It waits until what lies in front of it is off.';
 /** And of a tiny one that nothing can free: cut off, it could not be put in again. */
 export const STAYS = 'It is held from all around, and too small to be a part of its own.';
-export const CLEANUP = 24;
+/** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
+export const ROUND = 'It lies round the part it is on, so it could not be put on.';
+export const THIN = 'A wall beside it would be too thin to print.';
+export const CLEANUP = 25;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -83,10 +92,12 @@ const END_CLEANUP = 12;
 const PULL_CLEANUP = 16;
 /** From this one what is held between two sides of the rest comes off with the skin that nobody sees (`lastTriesIn` in packages/mesh). */
 const LAST_TRIES_CLEANUP = 17;
+/** From it on what came loose with a part can be a part of its own (`ObjectStep.apart`): `JOIN_CLEANUP` of packages/mesh. */
+const JOIN_CLEANUP = 25;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
-export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2 } | null {
+export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
-  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }) };
+  return { fill: !!step.fill, kind: step.connector?.kind ?? 'none', gapMm: step.connector?.gapMm ?? splitterDefaults.pegs.gapMm, cleanup: step.cleanup ?? 1, ...(step.seat && { seatMm: step.seat.thickMm }), ...(step.plug && { plug: step.plug }), ...(step.stand && { stand: step.stand }), ...(step.end && { end: step.end }), ...(step.whole && { whole: step.whole }), ...(step.apart && { apart: true }) };
 }
 /** What a saved seat may be, whatever the settings are now, mm. */
 const SEAT_RANGE_MM = [0.2, 20] as const;
@@ -123,7 +134,9 @@ export interface PegChoice { on: boolean; gapMm: number; shape?: PegShape; joint
 export interface MagnetChoice extends MagnetAsk { mode: 'magnet' }
 /** What holds two parts, chosen by hand. `on`: the part that has the pins or the taper, by its key; what is cut from it later goes on with it. */
 export interface HandChoice extends Omit<PegOverride, 'on'> { on?: string }
-export type JointChoice = HandChoice | MagnetChoice;
+/** An eye other than as it was cut (packages/mesh/src/ballEye.ts): flat with a rounded edge, or a ball. A `mode` of its own, for the same reason as magnets. */
+export interface EyeChoice extends EyeAsk { mode: 'eye' }
+export type JointChoice = HandChoice | MagnetChoice | EyeChoice;
 /** The three connectors, the same everywhere (owner, 2026-12-23), and none. */
 export type JoinKind = 'peg' | 'pin' | 'taper' | 'none';
 /** The ends of the four sliders of a taper. A recipe with other numbers is refused. */
@@ -133,10 +146,17 @@ export type Tune = Omit<HandChoice, 'mode' | 'on' | 'shape'>;
 /** The gaps of the test piece for a joint with this gap: from a little less to a little more, each once. */
 export const testGapsFor = (gapMm: number): number[] => { const { hand, gapRangeMm: [least] } = splitterDefaults.pegs, first = Math.max(least, gapMm + hand.testStepsMm[0]); return hand.testStepsMm.map((s) => Math.round(100 * (first + s - hand.testStepsMm[0])) / 100); };
 export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice => o?.mode === 'magnet';
+export const isEye = (o: JointChoice | null | undefined): o is EyeChoice => o?.mode === 'eye';
+/** A peg, pins, a taper or none. */
+export const isHand = (o: JointChoice | null | undefined): o is HandChoice => !!o && !isMagnet(o) && !isEye(o);
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 8;
+export const PEG_LAYOUT = 11;
+/** Layouts of other work that is not in this version: a file with one of them is refused, as one from a newer version is, rather than given other pegs. */
+export const NO_LAYOUTS: readonly number[] = [9, 10];
+/** From this peg layout on a part's own connector holds only what it was cut out of (`ownSeats` in clean.ts). */
+export const OWN_SEATS = 11;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. 3 when the model was
@@ -162,6 +182,7 @@ export const TUNE_MOST = { betweenMm: 100, atMm: 200 } as const;
 /** What was chosen by hand for a joint, if it can be understood. */
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
+  if ((o as JointChoice | null)?.mode === 'eye') return readEye(o);
   const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= TUNE_MOST.betweenMm);
   if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
   return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
@@ -178,6 +199,13 @@ function readMagnet(o: unknown): MagnetChoice | null {
   const { magnet, hold } = o as Partial<MagnetChoice>, { diameter, thick } = magnetDefaults.customMm, size = (v: unknown, [least, most]: readonly [number, number]): boolean => typeof v === 'number' && v >= least && v <= most;
   if (!magnet || typeof magnet !== 'object' || !size(magnet.diameterMm, diameter) || !size(magnet.thickMm, thick) || !(hold === undefined || HOLDS.includes(hold))) return null;
   return { mode: 'magnet', magnet: { diameterMm: magnet.diameterMm, thickMm: magnet.thickMm }, ...(hold && { hold }) };
+}
+const EYES = ['flat', 'fixed', 'turn'] as const;
+/** An eye of a kind, and of a tightness, that can be made. */
+function readEye(o: unknown): EyeChoice | null {
+  const { eye, tight } = o as Partial<EyeChoice>;
+  if (!EYES.includes(eye as never) || !(tight === undefined || (eye !== 'flat' && Number.isInteger(tight) && tight >= 0 && tight < eyeDefaults.gripShares.length))) return null;
+  return { mode: 'eye', eye: eye!, ...(tight !== undefined && { tight }) };
 }
 /** Whether what a recipe says of its magnets as a whole can be made: a layout this version knows, and a room in the range the screen offers. Joints with magnets need it. */
 function soundMagnets({ magnets, joints }: PegChoice): boolean {
@@ -201,17 +229,21 @@ export type Props = boolean | 'steady' | 'large';
 /** Support of ours was asked for, for all parts that need it. */
 export const withOurs = (props: Props | undefined): boolean => props === true || props === 'large';
 /** `goal`: what all parts are laid for (W-65), and `hand`: what a part was laid for by hand instead, or 'own' for how it is laid by the rest of this. Both are missing until someone chooses; the parts lie as before then. */
-export interface LayChoice { on: boolean; stay: string[]; tilt?: Record<string, DomeWay>; props?: Props; goal?: Goal; hand?: Record<string, ByHandWay>; /** Of a part laid by hand as 'own': the side of it that lies down, a direction of length 1 (since 2026-12-29). */ down?: Record<string, [number, number, number]>; /** Laid on a flat side first, and hollow parts with the hollow side down (`flatWayUp`). Missing: as before 2026-12-28, so that an older split comes out the same. */ flat?: true; /** True: turned on by the Print page, not by a person, so it is not saved. False: turned off by hand. */ auto?: boolean; /** Support of ours holds by small necks that are one with the part, as a person chose. Missing: it only touches. */ necks?: true }
+export interface LayChoice { on: boolean; stay: string[]; tilt?: Record<string, DomeWay>; props?: Props; goal?: Goal; hand?: Record<string, ByHandWay>; /** Of a part laid by hand as 'own': the side of it that lies down, a direction of length 1 (since 2026-12-29). */ down?: Record<string, [number, number, number]>; /** Laid on a flat side first, and hollow parts with the hollow side down (`flatWayUp`). Missing: as before 2026-12-28, so that an older split comes out the same; true: by the first rule for it, 2: by the one since 2026-12-29 (`FlatRule`). */ flat?: FlatFirst; /** True: turned on by the Print page, not by a person, so it is not saved. False: turned off by hand. */ auto?: boolean; /** Support of ours holds by small necks that are one with the part, as a person chose. Missing: it only touches. */ necks?: true; /** Bambu Studio makes support, as a person chose while the model is open. Not saved: opened again, there is none. */ slicer?: true }
+/** By which rule parts lie on a flat side first, as it is saved: true is the first one. */
+export type FlatFirst = true | 2;
+/** What a new split is laid by. */
+export const FLAT_NOW: FlatFirst = 2;
 export type ByHandWay = Goal | 'own';
 const isGoal = (v: unknown): v is Goal => (GOALS as readonly unknown[]).includes(v);
 /** Parts laid for printing, held where they need it unless that was switched off. */
 export const laidAnew = (l: LayChoice): LayChoice => ({ ...l, on: true, props: l.props ?? 'steady' });
 /** After Split it for me: laid the best way up, with the support of Bambu Studio. Holders of our own only when they are asked for (owner, 2026-12-28). */
-export const laidFlat = (l: LayChoice): LayChoice => ({ ...l, on: true, ...(!l.on && { flat: true as const }) });
+export const laidFlat = (l: LayChoice): LayChoice => ({ ...l, on: true, ...(!l.on && { flat: FLAT_NOW }) });
 /** Nobody chose how the parts lie. */
 export const layOpen = (l: LayChoice): boolean => !l.stay.length && !l.tilt && l.props === undefined && !l.goal && !l.hand && !l.down;
 /** What of it is saved: what a person chose. Laid by the Print page alone, only how our support holds, as the page lays the parts again. */
-export function layKept({ auto, ...lay }: LayChoice): LayChoice | null {
+export function layKept({ auto, slicer: _, ...lay }: LayChoice): LayChoice | null {
   if (auto && layOpen(lay)) return lay.necks ? { on: false, stay: [], necks: true } : null;
   return lay.on || lay.stay.length > 0 || lay.tilt || lay.props !== undefined || lay.necks ? lay : null;
 }
@@ -294,7 +326,7 @@ function alike(v: unknown, like: object): boolean {
   });
 }
 /** Whether the model can still be made lighter after these steps: only when they left it whole and it was not made lighter yet. The button and the reader both go by this. */
-export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) => 'enhance' in c || 'smooth' in c || 'ready' in c || 'touch' in c || 'sculpt' in c || 'even' in c || 'free' in c || 'size' in c);
+export const uncutSteps = (cuts: readonly CutStep[]): boolean => cuts.every((c) => 'enhance' in c || 'smooth' in c || 'ready' in c || 'touch' in c || 'sculpt' in c || 'even' in c || 'free' in c || 'shift' in c || 'size' in c);
 /**
  * Colours of the whole model touched up by hand (CX-66): what was clicked and brushed, in the order it was done, each on what the ones before
  * it left. One step for all that was done in a row; each can still be undone by itself.
@@ -319,10 +351,19 @@ export const freeSizes = (gapMm: number, tallMm: number = splitterDefaults.free.
   const { clean, cleanTallMm } = splitterDefaults.free, f = tallMm / cleanTallMm;
   return { ...clean, bleedMm: f * clean.bleedMm, sharedMm: f * clean.sharedMm, ownMm2: f * f * clean.ownMm2, ...smallGapDefaults, gapMm };
 };
-/** One thing to free: its triangles and those beside it where it stays joined (`packChoice`), null where the engine is to choose. */
-export interface FreeThing { name: string; object: string; joined: string | null }
-/** Things of the whole model that touch something else were given a little air (`smallGaps`), one after the other: only those that came free. */
-export interface FreeStep { part: string; free: { things: FreeThing[]; sizes: FreeSizes } }
+/** One thing to free: its triangles and those beside it where it stays joined (`packChoice`), null where the engine is to choose. `slit`: it cannot be lifted off, so the gap was cut into what it lies on. */
+export interface FreeThing { name: string; object: string; joined: string | null; slit?: true }
+/** Part of the whole model was moved with a soft edge (`SoftMover`): `object` as `packChoice` gives it, and how far it went, mm. */
+export interface ShiftStep { part: string; shift: { object: string; softMm: number; offset: Vec3 } }
+/** The sizes a gap is cut with; how wide it is comes with the others. */
+export type SlitCut = Omit<SlitSizes, 'gapMm'>;
+/** Things of the whole model that touch something else were given a little air (`smallGaps`, or `slit`), one after the other: only those that came free. `slit`: the sizes for the second; a step from before it came has none, and does only the first. */
+export interface FreeStep { part: string; free: { things: FreeThing[]; sizes: FreeSizes; slit?: SlitCut } }
+/** Of what was tried only what came free, each with the way it did, so that it is made again the same. */
+export function cameFree({ things, sizes, slit }: FreeStep['free'], results: readonly (string | null)[], slits: readonly (object | null)[]): FreeStep['free'] {
+  const kept = things.flatMap(({ name, object, joined }, i): FreeThing[] => (results[i] === null ? [{ name, object, joined, ...(slits[i] && { slit: true as const }) }] : []));
+  return { things: kept, sizes, ...(slit && kept.some((t) => t.slit) && { slit }) };
+}
 const REJOIN_SIZES = ['hairMm', 'onMm', 'filmRoundings', 'offMm3', 'offMm2', 'sampleMm', 'edgeMm'] as const satisfies readonly (keyof RejoinSizes)[];
 /**
  * A correction after the cut: `part`, the body, and the parts in `gone` become one again, as `whole` was before the first cut that changes, less what each
@@ -338,7 +379,7 @@ export interface SizeStep { part: string; size: { factor: number } }
 export interface DropStep { part: string; drop: true }
 /** The parts that were deleted, by their keys. */
 export const deletedOf = (cuts: readonly { part: string }[]): string[] => cuts.flatMap((c) => ('drop' in c ? [c.part] : []));
-export type CutStep = (SizeStep | DropStep | FreeStep | TouchStep | SculptStep | EvenStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
+export type CutStep = (SizeStep | DropStep | FreeStep | ShiftStep | TouchStep | SculptStep | EvenStep | RejoinStep | StraightStep | ObjectStep | BaseStep | RepairStep | SmoothStep | SeamStep | LoopStep | EnhanceStep | LightenStep | ReadyStep | DivideStep | OutlineStep | BandStep) & Seamed & {
   /**
    * The volume of each part the step made, in their order, mm3: kept so that it shows when the step comes out otherwise when it is
    * made again (a newer version may cut otherwise). Then the steps after it, made for the parts as they were, are not made. Missing
@@ -401,7 +442,7 @@ export const LEFT_MOST = 500;
 const readLeft = (raw: unknown): LeftPlace[] => (Array.isArray(raw) ? raw.slice(-LEFT_MOST).flatMap((q: Partial<LeftPlace> | null) => (Array.isArray(q?.at) && q.at.length === 3 && q.at.every(Number.isFinite) && typeof q.hex === 'string' && /^#[0-9a-f]{6}$/.test(q.hex) ? [{ at: [...q.at] as Vec3, hex: q.hex }] : [])) : []);
 /** `checked`: 1 once its steps are kept with what they made (`CutStep.made`); missing in recipes from before 2026-12-21. */
 /** `pose`: how the 3D Editor turned or stretched it, before `tallMm` and `turns`. */
-export interface Recipe { version: 1 | 2 | 3 | 4; /** Parts that are finished, with the connectors and colors they keep. */ locks?: Locks; checked?: number; tallMm: number; turns: number; pose?: Pose; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice; /** Protected places: of the one part there is after so many cuts. No triangles: they could not be read. */ kept?: Spared & { cuts: number }; /** Places whose colour looked wrong and is right as it is. */ left?: LeftPlace[]; /** Which filaments its colours and its parts have. Missing: nothing was chosen. */ paint?: Paint; /** Missing for a model that was cut before 2026-12-27: its colours stay as they were. */ clean?: TidyColours; /** Other splits of the same model, kept to compare (`splitsKept.ts`). A version from before leaves them out. */ splits?: SavedSplit[] }
+export interface Recipe { version: 1 | 2 | 3 | 4; /** Parts that are finished, with the connectors and colors they keep. */ locks?: Locks; checked?: number; tallMm: number; turns: number; pose?: Pose; cuts: CutStep[]; names: Record<string, string>; pegs?: PegChoice; hollow?: Record<string, HollowChoice>; lay?: LayChoice; /** Protected places: of the one part there is after so many cuts. No triangles: they could not be read. */ kept?: Spared & { cuts: number }; /** Places whose colour looked wrong and is right as it is. */ left?: LeftPlace[]; /** Which filaments its colours and its parts have. Missing: nothing was chosen. */ paint?: Paint; /** Missing for a model that was cut before 2026-12-27: its colours stay as they were. */ clean?: TidyColours; /** Other splits of the same model, kept to compare (`splitsKept.ts`). A version from before leaves them out. */ splits?: SavedSplit[]; /** The plan of its parts, not cut yet; missing in a model kept before 2026-12-28. */ plan?: SavedPlan }
 
 /** What a model with these steps looks like, in a few letters: the same after a reload, and whatever its pegs, names and measured volumes are. How the colours of its parts are cleaned counts, and which filaments it is painted with: the 3D Editor shows them so. */
 export function stampOf({ tallMm, turns, pose, cuts, clean, paint }: Pick<Recipe, 'tallMm' | 'turns' | 'pose' | 'cuts' | 'clean' | 'paint'>): string {
@@ -489,7 +530,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!r || (r.version !== 1 && r.version !== 2 && r.version !== 4 && !(r.version === 3 && r.pose)) || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts) || (r.pose !== undefined && !isPose(r.pose))) return null;
   if (recipeProblem(raw)) return null;
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
-  const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
+  const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot))) && (c.bend === undefined || (Array.isArray(c.bend?.line) && c.bend.line.length > 2 && c.bend.line.length <= MOST_BEND && c.bend.line.every(vec)));
   const mask = (v: unknown): boolean => typeof v === 'string' && v.length > 1 && /^([A-Za-z0-9+/]+={0,2})?(~([A-Za-z0-9+/]+={0,2})?)?$/.test(v);
   const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
   const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')
@@ -498,6 +539,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     && (c.seat === undefined || (Number.isFinite(c.seat?.thickMm) && c.seat.thickMm >= SEAT_RANGE_MM[0] && c.seat.thickMm <= SEAT_RANGE_MM[1] && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 3))
     // A plug came with cleanup 6, for the automatic connector; from cleanup 16 for a taper asked for as well.
     && (c.plug === undefined || (Number.isFinite(c.plug?.share) && c.plug.share >= PLUG_SHARE[0] && c.plug.share <= PLUG_SHARE[1] && Number.isFinite(c.plug.deepMm) && c.plug.deepMm >= PLUG_DEEP_MM[0] && c.plug.deepMm <= PLUG_DEEP_MM[1] && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= 6))
+    && (c.apart === undefined || (c.apart === true && Number.isInteger(c.cleanup) && (c.cleanup as number) >= JOIN_CLEANUP))
     && (c.whole === undefined || ((c.whole === true || (c.whole === 2 && (c.cleanup as number) >= LAST_TRIES_CLEANUP)) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= PULL_CLEANUP))
     && (c.end === undefined || (vec(c.end?.normal) && Math.abs(Math.hypot(...c.end.normal) - 1) < 1e-3 && vec(c.end.point) && typeof c.object === 'string' && Number.isInteger(c.cleanup) && (c.cleanup as number) >= END_CLEANUP))
     && (c.stand === undefined || (vec(c.stand?.way) && Math.abs(Math.hypot(...c.stand.way) - 1) < 1e-3 && Number.isFinite(c.stand.at) && tapers(c.connector?.kind, c.cleanup) && Number.isInteger(c.cleanup)
@@ -571,10 +613,12 @@ export function readRecipe(raw: unknown): Recipe | null {
       && (m.radiusMm === undefined ? m.lines.length === 1 && (m.only || m.lines[0]!.length === 1) && m.eye === undefined && m.stay === undefined : num(m.radiusMm, 0.01, 100) && vec(m.eye) && (m.fill === undefined) === (m.stay === undefined) && m.turns === undefined && (m.stay === undefined || num(m.stay, 0, 1))) && (m.fill === undefined || num(m.fill, 0.001, 5)) && (m.fine === undefined || (m.fill !== undefined && m.turns === undefined && num(m.fine, 0.05, 1))) && (m.raised === undefined || (m.fill !== undefined && m.fine === undefined && m.turns === undefined && num(m.raised?.edgeMm, 0.01, 10) && num(m.raised.evenMm, 0.01, 10) && num(m.raised.restMm, 0, 10) && num(m.raised.ownShare, 0, 1))) && (m.turns === undefined || (m.fill !== undefined && (m.turns === true || whole(m.turns, 0, 1e9)))) && (m.to === undefined || whole(m.to, 0, 1e9)));
   };
   const text = (v: unknown, most: number): boolean => typeof v === 'string' && v.length > 0 && v.length <= most;
+  const shift = (c: ShiftStep): boolean => !!c.shift && typeof c.shift === 'object' && text(c.shift.object, 4e7) && num(c.shift.softMm, 0.01, 1000) && Array.isArray(c.shift.offset) && c.shift.offset.length === 3 && c.shift.offset.every((v) => num(v, -1000, 1000));
   const free = (c: FreeStep): boolean => {
     const f = c.free;
-    return !!f && typeof f === 'object' && Array.isArray(f.things) && f.things.length > 0 && f.things.length <= splitterDefaults.free.most && f.things.every((t) => !!t && typeof t === 'object' && text(t.name, 200) && text(t.object, 4e7) && (t.joined === null || text(t.joined, 4e7)))
-      && !!f.sizes && typeof f.sizes === 'object' && (Object.keys(freeSizes(1)) as (keyof FreeSizes)[]).every((k) => num(f.sizes[k], 1e-9, 1e7)) && f.sizes.gapMm <= splitterDefaults.free.gapRangeMm[1];
+    return !!f && typeof f === 'object' && Array.isArray(f.things) && f.things.length > 0 && f.things.length <= splitterDefaults.free.most && f.things.every((t) => !!t && typeof t === 'object' && text(t.name, 200) && text(t.object, 4e7) && (t.joined === null || text(t.joined, 4e7)) && (t.slit === undefined || (t.slit === true && f.slit !== undefined)))
+      && !!f.sizes && typeof f.sizes === 'object' && (Object.keys(freeSizes(1)) as (keyof FreeSizes)[]).every((k) => num(f.sizes[k], 1e-9, 1e7)) && f.sizes.gapMm <= splitterDefaults.free.gapRangeMm[1]
+      && (f.slit === undefined || (!!f.slit && typeof f.slit === 'object' && (Object.keys(slitDefaults) as (keyof SlitCut)[]).every((k) => num(f.slit![k], 1e-9, 1e7))));
   };
   // Each size by its own kind: a list where a list is meant, a number where a number is; anything else that it names is left out below.
   const sizes = (z: DivideSizes | undefined): boolean => z === undefined || (!!z && typeof z === 'object' && !Array.isArray(z) && DIVIDE_SIZE_KEYS.every((k) => {
@@ -608,23 +652,23 @@ export function readRecipe(raw: unknown): Recipe | null {
   // All of them, or it is refused: no released version ever joined parts without, and with others than it was made with it would come out otherwise unseen.
   const rejoinSized = (z: Partial<RejoinSizes> | undefined): boolean => !!z && typeof z === 'object' && REJOIN_SIZES.every((k) => Number.isFinite(z[k]) && z[k]! >= 0);
   const rejoined = (c: RejoinStep): boolean => !!c.rejoin && rejoinSized(c.rejoin.sizes) && key(c.rejoin.whole) && Array.isArray(c.rejoin.gone) && c.rejoin.gone.every(key) && Array.isArray(c.rejoin.gaps) && c.rejoin.gaps.every((g) => Array.isArray(g) && g.length > 0 && g.every(key));
-  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'sculpt', 'even', 'divide', 'outline', 'band', 'free', 'rejoin', 'drop', 'size'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
+  const KINDS = ['plane', 'object', 'base', 'repair', 'smooth', 'seam', 'loop', 'enhance', 'lighten', 'ready', 'touch', 'sculpt', 'even', 'divide', 'outline', 'band', 'free', 'shift', 'rejoin', 'drop', 'size'] as const, SPLIT_ONLY = ['smoothSeam', 'cleanup'] as const;
   const known = (c: CutStep): boolean => {
     if (KINDS.filter((k) => k in c).length !== 1) return false;
     if ('seams' in c && !((c.seams === true || (Number.isInteger(c.seams) && (c.seams as number) > 12 && (c.seams as number) <= CLEANUP)) && ['plane', 'object', 'seam', 'loop', 'divide', 'outline', 'band'].some((k) => k in c))) return false;
     // What only a split off keeps (its seams and its cleanup) on another kind of step: damaged. A cut with a foot and a drawn cut have a cleanup too.
     if (!('object' in c) && SPLIT_ONLY.some((k) => k in c && !(k === 'cleanup' && ('loop' in c || 'seam' in c)))) return false;
-    return 'size' in c ? num(c.size?.factor, 1e-3, 1e3) : 'drop' in c ? c.drop === true && key(c.part) : 'free' in c ? free(c) : 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'sculpt' in c ? sculpt(c) : 'even' in c ? even(c) : 'divide' in c ? divide(c) : straight(c);
+    return 'size' in c ? num(c.size?.factor, 1e-3, 1e3) : 'drop' in c ? c.drop === true && key(c.part) : 'free' in c ? free(c) : 'shift' in c ? shift(c) : 'rejoin' in c ? rejoined(c) : 'band' in c ? band(c) : 'outline' in c ? outline(c) : 'loop' in c ? loop(c) : 'seam' in c ? seam(c) : 'object' in c ? object(c) : 'base' in c ? base(c) : 'repair' in c ? repair(c) : 'smooth' in c ? smooth(c) : 'enhance' in c ? enhance(c) : 'lighten' in c ? lighten(c) : 'ready' in c ? ready(c) : 'touch' in c ? touch(c) : 'sculpt' in c ? sculpt(c) : 'even' in c ? even(c) : 'divide' in c ? divide(c) : straight(c);
   };
   if (!r.cuts.every((c) => typeof c?.part === 'string' && known(c))) return null;
   // Only the whole model is made lighter, and once, as the surface would move further each time: after a step that takes it apart, or gives it faces of a cut, that was never made.
   const light = (c: CutStep): boolean => 'lighten' in c || ('ready' in c && !!c.ready.done?.simplify), lightest = r.cuts.map(light).lastIndexOf(true);
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, lightest))) || r.cuts.filter(light).length > 1) return null;
   // It is made ready before it is cut, too.
-  if (!uncutSteps(r.cuts.slice(0, Math.max(0, r.cuts.map((c) => 'ready' in c || 'free' in c).lastIndexOf(true))).filter((c) => !('lighten' in c)))) return null;
-  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'peg' || r.pegs.all === 'pin' || r.pegs.all === 'taper') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
+  if (!uncutSteps(r.cuts.slice(0, Math.max(0, r.cuts.map((c) => 'ready' in c || 'free' in c || 'shift' in c).lastIndexOf(true))).filter((c) => !('lighten' in c)))) return null;
+  if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'peg' || r.pegs.all === 'pin' || r.pegs.all === 'taper') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT && !NO_LAYOUTS.includes(r.pegs.layout))) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
-  if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string') && (r.lay.tilt === undefined || (!!r.lay.tilt && typeof r.lay.tilt === 'object' && !Array.isArray(r.lay.tilt) && Object.values(r.lay.tilt).every((v) => typeof v === 'boolean' || v === 'brace' || v === 'best'))) && (r.lay.props === undefined || typeof r.lay.props === 'boolean' || r.lay.props === 'steady' || r.lay.props === 'large') && (r.lay.goal === undefined || isGoal(r.lay.goal)) && (r.lay.flat === undefined || r.lay.flat === true) && (r.lay.hand === undefined || (!!r.lay.hand && typeof r.lay.hand === 'object' && !Array.isArray(r.lay.hand) && Object.values(r.lay.hand).every((v) => v === 'own' || isGoal(v)))) && (r.lay.down === undefined || (!!r.lay.down && typeof r.lay.down === 'object' && !Array.isArray(r.lay.down) && Object.values(r.lay.down).every((d) => Array.isArray(d) && d.length === 3 && d.every(Number.isFinite) && Math.abs(Math.hypot(...d) - 1) < 0.01))) && (r.lay.necks === undefined || r.lay.necks === true))) return null;
+  if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string') && (r.lay.tilt === undefined || (!!r.lay.tilt && typeof r.lay.tilt === 'object' && !Array.isArray(r.lay.tilt) && Object.values(r.lay.tilt).every((v) => typeof v === 'boolean' || v === 'brace' || v === 'best'))) && (r.lay.props === undefined || typeof r.lay.props === 'boolean' || r.lay.props === 'steady' || r.lay.props === 'large') && (r.lay.goal === undefined || isGoal(r.lay.goal)) && (r.lay.flat === undefined || r.lay.flat === true || r.lay.flat === 2) && (r.lay.hand === undefined || (!!r.lay.hand && typeof r.lay.hand === 'object' && !Array.isArray(r.lay.hand) && Object.values(r.lay.hand).every((v) => v === 'own' || isGoal(v)))) && (r.lay.down === undefined || (!!r.lay.down && typeof r.lay.down === 'object' && !Array.isArray(r.lay.down) && Object.values(r.lay.down).every((d) => Array.isArray(d) && d.length === 3 && d.every(Number.isFinite) && Math.abs(Math.hypot(...d) - 1) < 0.01))) && (r.lay.necks === undefined || r.lay.necks === true))) return null;
   if (r.checked !== undefined && r.checked !== 1) return null;
   // Only colours: what cannot be read is left out, and the parts show as they were cut.
   const tidy = readTidy(r.clean);
@@ -640,8 +684,9 @@ export function readRecipe(raw: unknown): Recipe | null {
   const cuts = plain.map((c) => ('rejoin' in c ? { ...c, rejoin: { ...c.rejoin, sizes: Object.fromEntries(REJOIN_SIZES.map((k) => [k, c.rejoin.sizes[k]])) as unknown as RejoinSizes } } : 'divide' in c && c.divide.sizes ? { ...c, divide: { ...c.divide, sizes: Object.fromEntries(DIVIDE_SIZE_KEYS.map((k) => [k, c.divide.sizes![k]])) as unknown as DivideSizes } }
     // Strokes from before Smooth reached further on divided skin did none of that.
     : 'sculpt' in c ? { ...c, sculpt: { ...c.sculpt, sizes: { ...c.sculpt.sizes, smoothWide: c.sculpt.sizes.smoothWide ?? 0 } } } : c));
+  const plan = readPlan(r.plan, cuts.length);
   const paint = readPaint(r.paint), locks = readLocks(r.locks), splits = readSplits(r.splits), left = readLeft(r.left);
-  return { version: r.version, ...(splits && { splits }), ...(locks && { locks }), ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, ...(r.pose && { pose: r.pose }), cuts, ...(left.length > 0 && { left }), ...(!isBare(paint) && { paint }), ...(tidy && { clean: tidy }), ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay, ...(r.lay.tilt && { tilt: r.lay.tilt }), ...(r.lay.props !== undefined && { props: r.lay.props }), ...(r.lay.goal && { goal: r.lay.goal }), ...(r.lay.flat && { flat: true as const }), ...(r.lay.hand && { hand: r.lay.hand }), ...(r.lay.down && { down: r.lay.down }), ...(r.lay.necks && { necks: true as const }) } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), ...(r.kept !== undefined && { kept: spared(r.kept) && whole(r.kept.cuts, 0, cuts.length) ? { cuts: r.kept.cuts, faces: r.kept.faces, ...(r.kept.fineMm !== undefined && { fineMm: r.kept.fineMm }), ...(r.kept.pieces && { pieces: { points: r.kept.pieces.points, corners: r.kept.pieces.corners } }) } : { cuts: 0, faces: [] } }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
+  return { version: r.version, ...(plan && { plan }), ...(splits && { splits }), ...(locks && { locks }), ...(r.checked === 1 && { checked: 1 }), tallMm: r.tallMm, turns: r.turns, ...(r.pose && { pose: r.pose }), cuts, ...(left.length > 0 && { left }), ...(!isBare(paint) && { paint }), ...(tidy && { clean: tidy }), ...(r.lay && { lay: { on: r.lay.on, stay: r.lay.stay, ...(r.lay.tilt && { tilt: r.lay.tilt }), ...(r.lay.props !== undefined && { props: r.lay.props }), ...(r.lay.goal && { goal: r.lay.goal }), ...(r.lay.flat && { flat: r.lay.flat }), ...(r.lay.hand && { hand: r.lay.hand }), ...(r.lay.down && { down: r.lay.down }), ...(r.lay.necks && { necks: true as const }) } }), ...(r.pegs && { pegs: { on: r.pegs.on, gapMm: r.pegs.gapMm, ...(r.pegs.layout !== undefined && { layout: r.pegs.layout }), ...(r.pegs.shape && { shape: r.pegs.shape }), ...(r.pegs.all && { all: r.pegs.all }), ...(r.pegs.joints && { joints: Object.fromEntries(Object.entries(r.pegs.joints).map(([k, o]) => [k, readOverride(o)!])) }), ...(r.pegs.magnets && { magnets: { layout: r.pegs.magnets.layout, roomMm: r.pegs.magnets.roomMm } }) } }), ...(r.hollow && { hollow: r.hollow }), ...(r.kept !== undefined && { kept: spared(r.kept) && whole(r.kept.cuts, 0, cuts.length) ? { cuts: r.kept.cuts, faces: r.kept.faces, ...(r.kept.fineMm !== undefined && { fineMm: r.kept.fineMm }), ...(r.kept.pieces && { pieces: { points: r.kept.pieces.points, corners: r.kept.pieces.corners } }) } : { cuts: 0, faces: [] } }), names: Object.fromEntries(Object.entries(r.names ?? {}).filter(([, v]) => typeof v === 'string')) };
 }
 
 /** What was chosen for a part, or else for the part it was cut from. */

@@ -18,7 +18,7 @@ import type { TouchSizes } from './recipe';
 import type { Held, ModelWorkerApi, PartData, PartWay, PegData } from './worker';
 
 export type Mesh = TriMesh & { source: Int32Array };
-export interface Finished { parts: Map<string, Mesh>; joints: PegData['joints']; magnets: PegData['magnets']; /** With pegs and pockets, before the rooms inside: as they look. */ holed: Mesh[] }
+export interface Finished { parts: Map<string, Mesh>; joints: PegData['joints']; magnets: PegData['magnets']; eyes: PegData['eyes']; /** With pegs and pockets, before the rooms inside: as they look. */ holed: Mesh[] }
 /** What the worker holds, as far as a result has to be put back into it. */
 export interface Desk {
   parts: Map<string, Mesh>;
@@ -75,6 +75,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   smooth: { from: ([k]) => [k as string] },
   free: { from: ([k]) => [k as string], whole: (r) => !!r.part },
   sculpt: { from: ([k]) => [k as string] },
+  shift: { from: ([k]) => [k as string] },
   evenOut: { from: ([k]) => [k as string] },
   // The part it goes on from only saves time.
   touch: { from: ([k]) => [k as string], again: touchAs, whole: (r) => !!r.part },
@@ -272,7 +273,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
       if (mine !== turn) return null;
       if (kept && [...kept.parts, ...kept.holed].every((m) => !m || closedMesh(m)) && keys.every((k, i) => desk.parts.get(k) === before[i])) {
         const parts = keys.map((_, i): Mesh => kept.parts[i] ?? { ...before[i]! });
-        known = { kept, finished: { parts: new Map(keys.map((k, i) => [k, parts[i]!])), holed: parts.map((p, i) => kept.holed[i] ?? p), joints: kept.answer.joints, magnets: kept.answer.magnets } };
+        known = { kept, finished: { parts: new Map(keys.map((k, i) => [k, parts[i]!])), holed: parts.map((p, i) => kept.holed[i] ?? p), joints: kept.answer.joints, magnets: kept.answer.magnets, eyes: kept.answer.eyes ?? [] } };
         nameFinished(key, keys, known.finished, kept);
         recent.set(key, known, sizeOf(kept));
       }
@@ -300,9 +301,13 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   const shapeOf = (key: string, finished: boolean): Mesh | undefined => (finished && desk.finished()?.parts.get(key)) || desk.parts.get(key);
   /** Sides chosen by hand to lie down (`LayChoice.down`): what holds a part depends on them. */
   let downs: Readonly<Record<string, readonly number[]>> = {};
+  /** So do they on the rule parts lie by. Named only for the newer one (`FlatFirst`), as what was kept before is from the first. */
+  let rule: unknown = false;
+  const byRule = (): string[] => (rule === 2 ? ['flat 2'] : []);
   out.ways = async (...a) => {
-    const [keys, finished, , sides] = a as [string[], boolean, boolean?, typeof downs?], missing: [string, Mesh][] = [];
+    const [keys, finished, flat, sides] = a as [string[], boolean, unknown?, typeof downs?], missing: [string, Mesh][] = [];
     downs = sides ?? downs;
+    rule = flat ?? rule;
     for (const k of keys) {
       const mesh = shapeOf(k, finished), key = mesh && !desk.ways.has(mesh) ? nameOf('ways', [names.get(mesh)], []) : null;
       if (!key) continue;
@@ -318,7 +323,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   out.noHolding = () => { holding++; return plainApi.noHolding!(); };
   for (const what of ['tilt', 'brace', 'steady', 'lean'] as const) out[what] = async (...a) => {
     const [k, finished, how, ...more] = a as [string, boolean, unknown], mesh = shapeOf(k, finished), bare = desk.parts.get(k), held: Held = what === 'steady' ? (how ? 'stays' : 'turned') : what === 'lean' ? (how as Goal) : what, mine = holding;
-    const key = mesh && bare ? nameOf(what, [names.get(mesh), names.get(bare)], [mesh === bare, how, ...more, ...(what === 'steady' && !how && downs[k] ? [downs[k]] : [])]) : null, was = key && ((recent.get(key) ?? (await library.get(key))) as KeptHold | null);
+    const key = mesh && bare ? nameOf(what, [names.get(mesh), names.get(bare)], [mesh === bare, how, ...more, ...(what === 'steady' && !how ? [...(downs[k] ? [downs[k]] : []), ...byRule()] : [])]) : null, was = key && ((recent.get(key) ?? (await library.get(key))) as KeptHold | null);
     if (mine !== holding) return null;
     if (was && (!was.mesh || closedMesh(was.mesh))) {
       if (was.mesh) desk.held.set(mesh!, { ...desk.held.get(mesh!), [held]: was.mesh });
@@ -335,7 +340,7 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   // How one part lies for each purpose, or two that are each other's mirror image: what is known of them already decides it too.
   out.goals = async (...a) => {
     const [list, finished, tableMm] = a as [{ key: string }[], boolean, number], meshes = list.map(({ key: k }) => shapeOf(k, finished)), bare = list.map(({ key: k }) => desk.parts.get(k)), mine = holding;
-    const key = nameOf('goals', [...meshes, ...bare].map((m) => m && names.get(m)), [meshes.map((m, i) => m === bare[i]), list.map((p) => without(p, 'key')), tableMm, ...(list.some((p) => downs[p.key]) ? [list.map((p) => downs[p.key] ?? null)] : [])]), was = key && ((recent.get(key) ?? (await library.get(key))) as KeptGoals | null);
+    const key = nameOf('goals', [...meshes, ...bare].map((m) => m && names.get(m)), [meshes.map((m, i) => m === bare[i]), list.map((p) => without(p, 'key')), tableMm, ...(list.some((p) => downs[p.key]) ? [list.map((p) => downs[p.key] ?? null)] : []), ...byRule()]), was = key && ((recent.get(key) ?? (await library.get(key))) as KeptGoals | null);
     if (mine !== holding) return null;
     if (was && was.meshes.every((made) => Object.values(made).every(closedMesh))) {
       was.meshes.forEach((made, i) => { desk.held.set(meshes[i]!, { ...desk.held.get(meshes[i]!), ...made }); });

@@ -11,12 +11,13 @@
  * it should print, colours, order and support are in sight without scrolling.
  *
  * Split went from 357 to 672 px with the tiles (W-82, 2026-12-28): the four tools that floated over the model are rows in it. It does not scroll at 1440 x 900.
+ * With Natural parts or Every colour its own part, the first choice of Split it for me, 52 px more: it decides what is planned, so it is in sight.
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { split } from './balls';
 import { side } from './side';
-import { toEdit } from './places';
+import { toEdit, toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -25,7 +26,7 @@ test.setTimeout(240_000);
 const MEASURED = {
   'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: stamp, all': 1958, 'cookie: cutter, all': 1593, 'cookie: saving': 447,
   'print: a cookie': 1352, 'editor: a box': 790, 'settings: look': 513,
-  'splitter: prepare': 248, 'splitter: cut': 672, 'splitter: a joint': 707, 'splitter: print': 184,
+  'splitter: prepare': 248, 'splitter: cut': 724, 'splitter: a joint': 707, 'splitter: print': 184,
 };
 const id = (page: Page, t: string) => page.getByTestId(t);
 /** The height of all that is in the box, also where it is lower than the box. */
@@ -73,7 +74,7 @@ test('Cookie Cutter, saving, Print and Settings', async ({ page }) => {
   await expect(id(page, 'export-3mf')).toBeEnabled({ timeout: 90_000 });
   await within(page, 'cookie: saving', '.finish-body');
   await page.keyboard.press('Escape');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   await within(page, 'print: a cookie', '.print-choices');
   const [often, seen] = await page.locator('.print-choices').evaluate((e) => [e.querySelector('[data-testid="print-first"]')!.getBoundingClientRect().top - e.getBoundingClientRect().top, e.clientHeight]);
@@ -101,6 +102,7 @@ test('3D Splitter: the four steps', async ({ page }) => {
   await within(page, 'splitter: prepare', '.side-scroll');
   await side(page, 'cut', 'model-auto');
   await within(page, 'splitter: cut', '.side-scroll');
+  expect.soft(await page.locator('.side-scroll').evaluate((e) => e.scrollHeight - e.clientHeight), 'cutting needs no scrolling').toBeLessThanOrEqual(0);
   await side(page, 'join', 'model-pegs');
   await id(page, 'join-all-peg').click();
   await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 90_000 });

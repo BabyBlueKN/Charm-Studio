@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { colourByCode, filamentById, printerById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
 import { tinyFileDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
-import type { Clash } from '@charm-studio/bambu3mf';
 import { sheetCostInWorker, sheetLookInWorker } from '../export/client';
 import type { ArrangeBy, FileOf, SheetStay } from '../export/sheetRuns';
 import type { PrintCost } from '../export/shownPart';
@@ -12,7 +11,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { planInks, spoolsToPrint, type InkPlan } from '../printing/spools';
 import { plateOf, useSplitPrinter, useSplitWay, splitWayFor } from '../split/plates';
 import { useCosts } from './costs';
-import type { PlatesShown } from './plates';
+import { spotNow, type PlatesShown } from './plates';
 import { hexesOf, itemKey, itemsOf, runNames, useSheet, waysFor, type Sheet } from './sheet';
 import { platesOf } from './useSplitPlates';
 
@@ -21,15 +20,9 @@ export function placesNow({ runs }: Pick<SheetLook, 'runs'>, items: readonly She
   return Object.fromEntries(runs.flatMap(({ look, file, items: of }) => (!look.ok ? [] : look.parts.flatMap((p, i) => {
     const item = items[of[i]!];
     if (!item || p.filaments.length > 1) return [];
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (let k = 0; k < p.shape.positions.length; k += 3) { const x = p.shape.positions[k]!, y = p.shape.positions[k + 1]!; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    return [[itemKey(item), { plate: p.plate, at: { x: (x0 + x1) / 2 + p.by[0], y: (y0 + y1) / 2 + p.by[1], spin: p.spin ?? 0 }, ...(file && { file }) }]];
+    return [[itemKey(item), { plate: p.plate, at: spotNow(p), ...(file && { file }) }]];
   }))));
 }
-/** What is wrong, in words. `nameOf`: of a part by its place among those on the plates. */
-export const clashWords = ({ parts: [a, b], why }: Clash, nameOf: (i: number) => string): string =>
-  why === 'room' ? `${nameOf(a)} has no room on that plate. It got another one.` : why === 'load' ? 'A plate has more filaments than can be loaded at once. Move a part to another plate.' : why === 'tall' ? `${nameOf(a)} and ${nameOf(b)} are both tall: the printer would hit one while it prints the other. Move one to another plate.` : `${nameOf(a)} and ${nameOf(b)} are too close to each other. Move one of them.`;
-
 interface Known { of: readonly unknown[]; items: readonly SheetItem[]; hexes: readonly string[]; seen: SheetLook }
 /** One file, as it is named on the page. */
 export interface SheetSide { name: string; printerId: string; cost: PrintCost; file: FileOf; /** Its first plate among all of them, and how many it has. */ first: number; count: number }
@@ -51,11 +44,11 @@ export function drawnOf(seen: SheetLook, { catalog, printer, nozzleMm, two, hexe
   let first = 0;
   const all = seen.runs.flatMap((r, k): PlatesShown[] => {
     if (!r.look.ok) return [];
-    const { widthMm, depthMm } = plateOf(catalog, r.printerId), name = names[k]!, made = platesOf(r.look, { keys: Array.from({ length: count }, (_, i) => String(i)), hexes, places: {}, widthMm, depthMm, only: r.items });
+    const { widthMm, depthMm } = plateOf(catalog, r.printerId), name = names[k]!, made = platesOf(r.look, { keys: Array.from({ length: count }, (_, i) => String(i)), hexes, places: {}, widthMm, depthMm, only: r.items }), plates = made.plates.map((p, i) => { const t = r.each?.[i]; return t ? { ...p, takes: { ...t, about: true } } : p; });
     r.look.parts.forEach((p, i) => at.set(r.items[i]!, first + p.plate));
     sides.push({ name, printerId: r.printerId, cost: r.cost, file: r.file, first, count: r.look.plates.length });
     first += r.look.plates.length;
-    return [name ? { ...made, plates: made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k, name: `${name}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } })) } : made];
+    return [name ? { ...made, plates: plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k, name: `${name}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } })) } : { ...made, plates }];
   });
   return { shown: { ...all[0]!, plates: all.flatMap((p) => p.plates) }, plateAt: at, sides };
 }
@@ -90,7 +83,7 @@ export function useSheetPlates(catalog: BambuCatalog | null, held: ReadonlySet<s
   const drawnFor = useMemo((): DrawnFor => ({ catalog, printer, nozzleMm: way.nozzleMm, two: !!second, hexes: known?.hexes ?? [], count: known?.items.length ?? 0 }), [catalog, printer, way.nozzleMm, second, known]);
   const { shown, plateAt, sides } = useMemo(() => (seen ? drawnOf(seen, drawnFor) : { shown: null, plateAt: NO_PLATES, sides: NO_SIDES }), [seen, drawnFor]);
   // What each way would take, with only what is held in its place.
-  const asked = useMemo(() => (base ? { ...base, items: base.items.map(({ stay, ...i }) => (stay && held.has(itemKey(i)) ? { ...i, stay } : i)) } : null), [base, held]), basis = useMemo(() => [catalog, asked && JSON.stringify({ ...asked, catalog: null }), JSON.stringify(files.map((f) => f.parts.map((p) => [p.id, p.sizeMm, p.flat, p.support?.times])))], [catalog, asked, files]);
+  const asked = useMemo(() => (base ? { ...base, items: base.items.map(({ stay, ...i }) => (stay && held.has(itemKey(i)) ? { ...i, stay } : i)) } : null), [base, held]), basis = useMemo(() => [catalog, asked && JSON.stringify({ ...asked, catalog: null }), JSON.stringify(files.map((f) => f.parts.map((p) => [p.id, p.sizeMm, p.flat, p.away, p.support?.times])))], [catalog, asked, files]);
   const costs = useCosts({ basis, ways: items.length > 1 ? ways : [], now: arrange, of: null, cost: (w) => sheetCostInWorker({ ...asked!, arrange: w as ArrangeBy }), ready: ready && !!asked });
   const wrong = seen?.runs.flatMap((r) => (r.look.ok ? [] : r.look.issues)).find((i) => i.severity === 'error')?.message ?? (seen?.runs.some((r) => !r.look.ok) ? 'The plates could not be laid out.' : null);
   return { plan, to, job, items, seen, seenItems: known?.items ?? [], ready, shown, problem: failed?.of === of ? failed.text : ready ? wrong : null, of, printer, strategy: way.strategy, plateAt, sides, asked, ways, costs, drawnFor };

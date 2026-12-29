@@ -2,10 +2,10 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(400_000);
@@ -63,7 +63,7 @@ async function fits(page: Page): Promise<void> {
 }
 const idle = (page: Page) => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 200_000 });
 const saved = async (page: Page, button: string): Promise<Record<string, Uint8Array>> => {
-  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), page.getByTestId(button).click()]);
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 300_000 }), button === 'save-parts' ? exportAs(page) : page.getByTestId(button).click()]);
   await idle(page);
   return unzipSync(new Uint8Array(readFileSync((await file.path())!)));
 };
@@ -130,13 +130,13 @@ for (const theme of ['light', 'dark'] as const) {
     expect(Object.keys(await saved(page, 'save-parts')).sort()).toEqual(expect.arrayContaining(['Body.stl', 'Shell (own support).stl']));
     await page.getByTestId('undo').click();
     await expect(own).toBeChecked();
-    // In the project the slicer's supports are off for the part with the brace only.
+    // In the project the slicer makes no support, as nobody asked for it.
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     await page.getByTestId('project-printer').selectOption('N2S');
     const project = await saved(page, 'project-save'), support = settingOf(project, 'enable_support');
     expect(support['Shell']).toBe('0');
-    expect(support['Body']).toBeUndefined();
+    expect(support['Body']).toBe('0');
     // Kept with the split.
     await page.waitForTimeout(600);
     await page.reload();

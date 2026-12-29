@@ -1,0 +1,78 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import type { OwnChanges } from '@charm-studio/printopt';
+import { HowParts, useHow } from './HowParts';
+import type { Over } from './laidNow';
+import { valueOf, type SettingsHost } from './SettingRows';
+import type { PlatesShown } from './plates';
+
+vi.mock('../inventory/NeedLine', () => ({}));
+vi.mock('../ui/FilamentChoice', () => ({}));
+vi.mock('../export/client', () => ({}));
+
+// Keep the click handler of the rendered reset button for the two-plate check.
+let reset: (() => void) | undefined;
+vi.mock('react/jsx-dev-runtime', async (load) => {
+  const runtime = await load<typeof import('react/jsx-dev-runtime')>();
+  return { ...runtime, jsxDEV(...args: Parameters<typeof runtime.jsxDEV>) {
+    const props = args[1] as Record<string, unknown>;
+    if (props['data-testid'] === 'how-order-usual') reset = props.onClick as () => void;
+    return runtime.jsxDEV(...args);
+  } };
+});
+
+function page(loose = false, over: readonly Over[] = [], shared: string | null = null) {
+  reset = undefined;
+  const ids = ['a', 'b', 'c', 'd'], parts = ids.map((id) => ({ id, name: id }));
+  const own: OwnChanges = { all: { fill_places: 'strong' }, parts: {
+    a: { print_turn: '1', sparse_infill_density: '20%', fill_range: '5-10:60%' },
+    b: { print_turn: '2' }, c: { print_turn: '1' }, d: { print_turn: '2' },
+  } };
+  const setAll = vi.fn<(next: OwnChanges) => void>();
+  const h = { own, wanted: own, setAll, base: { all: { sparse_infill_density: '15%' }, parts: {} }, plan: { machinePreset: {} } } as unknown as SettingsHost;
+  const shown = { room: { underRodMm: 25, underLidMm: 100, aroundMm: 60 },
+    plates: ['first', 'second'].map((key, i) => ({
+      key, name: key, parts: parts.slice(i * 2, i * 2 + 2), objects: ids.slice(i * 2, i * 2 + 2).map((id, j) => ({
+        ids: [id], high: j ? 10 : 120, x0: j * 90, x1: j * 90 + 10, y0: 0, y1: 10,
+      })),
+    })),
+  } as unknown as PlatesShown;
+  function Page() {
+    const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: !!shared });
+    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, over, shared, even: [], whyEven: null, together: null, before: undefined, after: undefined, colorOf: () => null });
+  }
+  const html = renderToStaticMarkup(createElement(Page));
+  return { html, h, setAll };
+}
+
+it('describes the same origin as the range preview', () => {
+  expect(page().html.includes('bottom of the part')).toBe(true);
+});
+it('shows even filling for a manual percentage over Strong and the Strong base elsewhere', () => {
+  const { h, html } = page();
+  expect.soft(html.includes('how-fill-words')).toBe(false);
+  expect.soft(valueOf(h, 'sparse_infill_density', 'a')).toBe('20%');
+  expect(valueOf(h, 'sparse_infill_density', 'b')).toBe('25%');
+});
+it('clears both conflicting plates in one write and keeps other settings', () => {
+  const { setAll } = page();
+  reset!();
+  expect(setAll).toHaveBeenCalledTimes(1);
+  expect(setAll.mock.calls[0]![0].parts).toEqual({ a: { sparse_infill_density: '20%', fill_range: '5-10:60%' } });
+});
+it('keeps warnings but offers no moves on plates with loose objects', () => {
+  const { html } = page(true);
+  expect(html.includes('how-wrong')).toBe(true);
+  expect(html.includes('data-testid="how-grip"')).toBe(false);
+});
+it('says of a part that is too low for its own filling what became of it', () => {
+  const out = page(false, [{ key: 'a', highMm: 4, out: true }]), cut = page(false, [{ key: 'a', highMm: 8.2, out: false }]);
+  expect(out.html).toContain('a is 4.0 mm high. Its own filling from 5 to 10 mm begins above that, so it is not in the print.');
+  expect(cut.html).toContain('a is 8.2 mm high. Its own filling from 5 to 10 mm ends at its top.');
+  expect(cut.html).toContain('Set it to 8 mm');
+  expect(page().html).not.toContain('how-over');
+});
+it('says what becomes of a print order of one’s own when the parts are shared', () => {
+  expect(page(false, [], 'Your own print order counts in both files.').html).toContain('Your own print order counts in both files.');
+});

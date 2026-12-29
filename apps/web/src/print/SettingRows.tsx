@@ -5,8 +5,8 @@
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
 import { create } from 'zustand';
-import { ownPrintDefaults } from '@charm-studio/defaults';
-import { ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
+import { fillPlaceDefaults, ownPrintDefaults } from '@charm-studio/defaults';
+import { fillLevel, ownChoices, ownLimits, settingsNow, type OwnChanges, type OwnKey, type PlanResult, type PrintPlan, type Settings, type SettingsNow } from '@charm-studio/printopt';
 import { profileInWorker } from '../export/client';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
@@ -30,7 +30,8 @@ export interface SettingsHost {
   setAll: (own: OwnChanges) => void;
 }
 /** How many settings differ from the profile, and those of one part. */
-export const countOf = (o: OwnChanges): number => Object.keys(o.all).length + Object.values(o.parts).reduce((n, v) => n + Object.keys(v).length, 0);
+/** The turns of all parts are one change: an order. */
+export const countOf = (o: OwnChanges): number => { const parts = Object.values(o.parts); return Object.keys(o.all).length + parts.reduce((n, v) => n + Object.keys(v).filter((k) => k !== 'print_turn').length, 0) + (parts.some((v) => v.print_turn) ? 1 : 0); };
 
 /* ------------------------------------------------------------------ the profile's own values */
 
@@ -80,7 +81,11 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   reduce_crossing_wall: { label: 'Go around walls', help: 'When the nozzle moves without printing it goes around the outside walls where it can, not across them. That leaves fewer strings and marks, for hardly any more time.', slicer: 'the page Quality, Avoid crossing walls', names: YES },
   // No row: its button stands where the tip is named (LookAtThese.tsx).
   thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
-  follow_layers: { label: 'Layers follow the shape', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colours that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: YES },
+  follow_layers: { label: 'Variable layer height', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colours that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: YES },
+  follow_fine: { label: 'Finer or faster', help: 'How fine the layers are that follow the shape.', slicer: 'the tool Variable layer height', names: { '50': 'the middle' } },
+  fill_places: { label: 'Variable filling', help: 'Light, normal or strong, and denser where a part is weak.', slicer: 'shapes named "filling" inside the part', names: { even: 'Even', light: 'Light', normal: 'Normal', strong: 'Strong' } },
+  fill_range: { label: 'Filling between two heights', help: 'Denser or lighter between two heights.', slicer: 'a shape named "filling" inside the part', names: { none: 'none' } },
+  print_turn: { label: 'Print order', help: 'Which is printed first on a plate.', slicer: 'the list of objects, from the top', names: { none: 'lowest first, tallest last' } },
   own_cradle: { label: 'Our support', help: 'Support under the faces that are hidden later. It only touches the part at a few small places. In prints so far it was hard to take off and left rough skin.', slicer: 'the list of objects, inside its part', names: { ...YES, '2': 'Thin ribs', '3': 'Thin ribs' } },
   joined_foot: { label: 'Joined foot', help: 'A thin sheet round all places where this part stands.', slicer: 'the list of objects, inside its part', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
@@ -92,10 +97,25 @@ const written = (key: OwnKey, v: number): string => `${v}${key === 'sparse_infil
 /* ------------------------------------------------------------------ rows */
 
 /** The value of the profile, for all parts or as this part has it without a change of its own. Null: the parts differ. */
-export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => (part === null ? base?.all[key] ?? null : own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null);
+export const startOf = ({ base, own }: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
+  if (part === null) return base?.all[key] ?? null;
+  const level = fillLevel(own.all);
+  if (key === 'fill_places') return level ?? 'even';
+  if (key === 'sparse_infill_density' && level) return written(key, fillPlaceDefaults.levels[level].base);
+  return own.all[key] ?? base?.parts[part]?.[key] ?? base?.all[key] ?? null;
+};
 const changedOf = ({ own }: SettingsHost, key: OwnKey, part: string | null): string | null => (part === null ? own.all : own.parts[part])?.[key] ?? null;
 /** What is printed now. */
-export const valueOf = (h: SettingsHost, key: OwnKey, part: string | null = null): string | null => changedOf(h, key, part) ?? startOf(h, key, part);
+export const valueOf = (h: SettingsHost, key: OwnKey, part: string | null = null): string | null => {
+  const mine = part === null ? undefined : h.own.parts[part];
+  if (key === 'fill_places') return fillLevel(h.own.all, mine) ?? 'even';
+  if (key === 'sparse_infill_density') {
+    const level = fillLevel(h.own.all, mine);
+    if (level) return written(key, fillPlaceDefaults.levels[level].base);
+    if (mine?.fill_places === 'even' && !mine.sparse_infill_density) return h.base?.all[key] ?? null;
+  }
+  return changedOf(h, key, part) ?? startOf(h, key, part);
+};
 
 /** For someone at the keyboard: where to go on when the button that was pressed goes away with what it did. The first of these that is there. */
 export const goOn = (...to: string[]): void => { requestAnimationFrame(() => { for (const s of to) { const el = document.querySelector<HTMLElement>(s); if (el) { el.focus({ preventScroll: true }); return; } } }); };
@@ -103,7 +123,7 @@ export const goOn = (...to: string[]): void => { requestAnimationFrame(() => { f
 export const byKey = (e: { detail: number }): boolean => e.detail === 0;
 const idOf = (k: OwnKey, part: string | null): string => `${part === null ? 'set' : 'part'}-${k}`;
 /** One line, with the way back in the margin before it. */
-function Row({ h, k, part, start, children }: { h: SettingsHost; k: OwnKey; part: string | null; start: string | null; children: ReactNode }) {
+export function Row({ h, k, part, start, children }: { h: SettingsHost; k: OwnKey; part: string | null; start: string | null; children: ReactNode }) {
   const changed = changedOf(h, k, part) !== null, to = start === null ? 'the profile' : valueWords(k, start), { label } = WORDS[k];
   return (
     <div className={`print-set-row${changed ? ' changed' : ''}`} data-testid={idOf(k, part)} data-changed={changed}>
@@ -125,7 +145,7 @@ export function NumberRow({ h, k, part = null, label }: RowOf & { label?: string
   return (
     <Row h={h} k={k} part={part} start={start}>
       <NumberField label={say} description={`${w.help} ${slicer(w.slicer)}`} value={Number.parseFloat(now)} unit={w.unit ?? 'mm'} alwaysMm min={limits.min} max={limits.max} step={limits.step} integer={w.unit === 'count'} disabled={h.disabled} slider={[limits.min, limits.max]} testId={`${idOf(k, part)}-value`}
-        onCommit={(v) => { const to = written(k, v); h.change(part, k, same(to, start) ? null : to); }} />
+        onCommit={(v) => { const to = written(k, v), preset = k === 'sparse_infill_density' && valueOf(h, 'fill_places', part) !== 'even'; h.change(part, k, !preset && same(to, start) ? null : to); }} />
     </Row>
   );
 }

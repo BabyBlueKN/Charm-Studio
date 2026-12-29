@@ -56,6 +56,8 @@ a copy with a name of its own ("Toy (2)") and one line that says so. The check a
 - A GLB, OBJ or STL opened in the 3D Editor: the Splitter gets the file itself, unless it was repaired on opening. After a reload the file is gone from memory, and the
   design is written as a file as above.
 
+**One Undo (W-82, `state/oneUndo.ts`).** Undo and Redo take the last step of either side. A part deleted in the 3D Editor is deleted in the split too.
+
 **A split is never lost silently.** When a model that has steps comes back with another shape, the app asks. Steps that
 could not be made again count too: "Use the changed shape" or
 "Keep my split". With the first the changed model is opened as a new one, and the one with the split stays in Your 3D models. With the

@@ -59,8 +59,6 @@ test('one straight cut in the 3D Splitter, with Tab alone', async ({ page }) => 
   await page.goto('/');
   await press(page, 'tab-cookie', 'End');
   await press(page, 'tab-inventory', 'ArrowLeft');
-  await expect(id(page, 'print-nothing')).toBeVisible();
-  await press(page, 'tab-print', 'ArrowLeft');
   await expect(id(page, 'welcome')).toBeVisible();
   // A block of 20 x 20 x 40 mm.
   const at = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20}`).join('\n');
@@ -76,7 +74,9 @@ test('one straight cut in the 3D Splitter, with Tab alone', async ({ page }) => 
   await expect(page.getByTestId('model-part')).toHaveCount(2);
   await goesOn(page, 'the cut');
   const file = page.waitForEvent('download');
-  await press(page, 'save-parts');
+  await press(page, 'export-menu');
+  await expect(id(page, 'save-parts')).toBeFocused();
+  await page.keyboard.press('Enter');
   await file;
   await goesOn(page, 'saving the parts');
 });

@@ -2,7 +2,7 @@
 
 Owner, 2026-12-23: "the prepare print feature [...] should be where I configure the print settings, custom support, select custom print settings, pick a profile (speed, accuracy, or balanced). I should be able to see how each layer is printed, inspect for any issues that might arise. And I should be able to select colors either based on my inventory or known brand colors. Basically almost like an orca slicer but custom tailored to my specs." Roadmap: W-65. Design; built are the tab with today's functions (slice 1, 2026-12-23), the reader of the layers (last section) and, switched off, slicing on the owner's computer (Security). No page uses the last two yet.
 
-**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
+**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. (Since 2026-12-29 no tab of its own: the last tile of 3D Imagine and the last step of the Cookie Cutter, `ONE_3D_EDITOR.md`, step 4. "The tab" below is this page.) "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
 
 ## What the tab is to do by itself (list of 2026-12-26)
 
@@ -16,9 +16,10 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | **Alike shades as one filament** | Offered under "Colours" before slicing, with what it saves and its own Undo (`alike.ts`, `AlikeShades.tsx`), never for two that meet on the figure (`nearColours.ts`) | Judged on a screen, not on printed pieces |
 | **One object after another** where it saves flushing | Was there; our own support can now be printed that way too | Which order is best is shown, not chosen by itself |
 | **It stays on the plate.** Height against the width under the weight for every part, support included | "Will it hold on the plate?" (`hold.ts`, `HoldCheck.tsx`): said once beside Save, with one button for a brim or a joined foot; after slicing, whether the ring round a part is really there (`lookFor.ts`, "ring") | The limits come from **one** print that failed, and careful guesses |
+| **It can stand while it prints.** Named before saving: a part on a tip, a thin neck under a heavy top. A part that is only tall for its foot gets a quiet mark | `safe.ts`, `StandCheck.tsx`, `saferWay.ts`, `turnSafely.ts` (2026-12-29): "Turn the part" looks at all ways up, on a split too (kept in `lay.down`), then "Our support", then "Cut it"; the first press on Save only says so. The slicer's support is never counted | The limits come from two prints that failed; no print has proven that a turned part succeeds |
 | **Every piece stands on the plate** | Checked for each file we make; it is not saved otherwise | |
 | **Own support under hidden faces**, never against one that shows | `cradle.ts`, `OwnSupport.tsx`, see below | Only when a person chooses it, for each part or all at once, and the page says that it was hard to take off so far (2026-12-28). Never chosen by the app, never offered as a fix for a part of 15 mm or less |
-| **Layers that follow the shape** | "Layers follow the shape" (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
+| **Layers that follow the shape** | "How each part prints", for all parts or one, from finer to faster (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
 | **Smoother faces over the slicer's support** | "Lines under the part": apart, close, closed | Which is best with which filament |
 | **Support that touches in another material** | "Contact layers" (`touchFilament.ts`, `SupportContact.tsx`), offered with such a roll at home: PETG under PLA or the other way round, no gap. With the same material a gap is always kept | No print yet. On one nozzle: is enough flushed to keep the two apart? Not for designs, nor for parts printed one after another |
 | **Parts turned for the best surface** | The 3D Splitter's ways to lie | Together with the choice of printer: no |
@@ -32,7 +33,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 - **Where skin that shows is in the way below** a buttress leans in from the plate beside the part.
 - **Always** a joined foot 1.2 mm thick (0.4 mm where it also joins the part) and a brim of 6 mm without a gap. The rule of first layer against height is asked of part, support and foot together.
 - **A face that shows is touched only when the part would tip over without it:** at most four posts, as few as carry the weight, 2 mm from where two colours meet. They end 0.25 mm below the face, and a tip crosses that. The tips only touch (next section). They never count as holding: the page says that the part may let go early.
-- **What is left** hanging goes to Bambu Studio's support, which is kept off what the cradle holds. The page says so.
+- **What is left** hanging has no support, and the page says so. Only where somebody picked Bambu Studio's support does that hold it, kept off what the cradle holds.
 
 **Open:** cradles shaped by hand (tried outside the app, not printed either) hold more than these in places; a face or an eye is only kept clear by its colour border and by using few posts, the tab does not know what a face is; the first way up is not changed to avoid a post.
 
@@ -93,7 +94,7 @@ Cookie parts are left out: the standard says how they lie.
 
 *A bolt in place of the block?* Not at first. The piece must take a fixed amount of plastic in every layer with a change, in one closed area behind the part, or the wrong thing is printed first. A bolt is thin where the thread is, and a mix of colours, perhaps of materials, holds badly. What can work is a plain useful shape with a wide, even outline, such as a pen pot or a door wedge. That is slice 9, after a block has been printed.
 
-**Support.** Ours where we have one, Bambu Studio's, or none.
+**Support.** None, ours, or Bambu Studio's. Since 2026-12-29 the app never chooses Bambu Studio's by itself, for a split figure or for a list of files: two tall parts failed on it. Only a person picks it, and with ours it does not fill in what is left. Saved cookie sets and designs keep what they have.
 
 **The other settings** are below these, reached by scrolling and not behind a fold (owner, 2026-12-24), except two: "More about support", closed, which says how many were changed, and "Before you print", closed once it was read: see "The settings".
 
@@ -207,7 +208,11 @@ Owner, 2026-12-23: printed one after another the prime tower goes, and the colou
 
 - **Four orders side by side** for a painted figure: all together, one after another, one on each plate, one colour each, with changes, time and filament. One colour each is what "Colour the parts" was. The cards Fast, Balanced and Fine say time and filament too. Cookie parts have no choice of order, and their cards are as before.
 - **≈ is our estimate** (`bambu3mf/src/estimate.ts`): every layer of every part is cut once, and walls, solid layers and filling are laid at the speeds, flows and accelerations of the profile, with every change, flush and tower. What no profile says is in `printEstimateDefaults`, fitted on 2026-12-29 to 20 files of made-up shapes sliced with Bambu Studio's command line (`tools/bambu/numbers-check.ts`; both printers, 0.2 and 0.4 nozzle, one to four colors, together, by color, by object, support). On those time is 9 % off at most, weight 4 %, changes 2 at most; `tools/bambu/numbers.test.ts` keeps them within 10 %. On 42 sliced plates of figures that were not fitted, half are within 8 % of the time and 6 % of the weight, nine of ten within 19 % and 13 %; three parts on our own ribs are within 9 % and 1 %; the furthest off are small parts on much support under curved faces (time up to 62 %, weight up to 49 %). Not counted: support drawn by hand, and the changes for support with a filament of its own. The second nozzle of the X2D has slower speeds of its own, and shells that reach into each other count once. On a printer with two nozzles (X2D) only a nozzle that gets another filament is flushed, and the grouping with the least flushed is taken. "Show the layers" puts the slicer's own figures in place for the order that is on.
-- **Fewer changes of color** (W-70d, 2026-12-29): `fewestChanges` (`apps/web/src/export/colorWay.ts`) looks at every way up of a painted part and counts the layers that need a second filament (`changesOf`). Ways with little contact, too tall for it, with more support or with more marks on the skin that shows are left out; hidden faces do not count, as the file gives them a color that shows at their height. Then the usual estimate is made for all such parts turned at once, and for the two that save most alone: printed together, one part that stays as it is keeps changing on every layer. A row appears only from `lessChangingDefaults` on (10 changes, 10 minutes, a tenth of the time). Its button lays the parts by hand (`LayChoice.down`: the side that lies down), with one step to undo; the choice is saved with the design, and older designs open as before. A better order gets a row of its own. NOT TESTED in print.
+- **Fewer changes of color** (W-70d, 2026-12-29): `fewestChanges` (`apps/web/src/export/colorWay.ts`) looks at every way up of a painted part and counts the layers that need a second filament (`changesOf`). Ways with little contact, too tall for it, with more support, with more marks on the skin that shows, or that do not pass the check for standing (`riskAs`) are left out; hidden faces do not count, as the file gives them a color that shows at their height. Then the usual estimate is made for all such parts turned at once, and for the two that save most alone: printed together, one part that stays as it is keeps changing on every layer. A row appears only from `lessChangingDefaults` on (10 changes, 10 minutes, a tenth of the time). Its button lays the parts by hand (`LayChoice.down`: the side that lies down), with one step to undo; the choice is saved with the design, and older designs open as before. A better order gets a row of its own. NOT TESTED in print.
+- **What the changes cost** (W-70d, 2026-12-29): the estimate also keeps what a plate takes only because it has several filaments (`PlateEstimate.waste`: the changes, what is flushed, tower and purge pieces) and which object and which mm of height it is for (`causes`). There is no second count. On a layer that several parts share, each counts by how much it adds to the filaments the layer needs (`shares`). `wasteOf` keeps it as shares of all time and weight, so figures of the slicer, or corrected ones, can take the place of the estimate. A part is named from 60 % of the time on, a height when 70 % lies in at most 40 % of the part (`lessChangingDefaults`; choices of words, not measured). It says "about" until a real print confirms it.
+- **A color on another plate** (`FigureInput.away`, `apps/web/src/printing/colorAway.ts`): with "All together", the painted parts that have this filament get plates of their own. Only offered when the two groups share no filament: one that both need is changed on both, and nothing is saved. Kept while the app is open, not in the design.
+- **Fine layers only where they show**: with Fine chosen, the page offers Balanced with "Layers follow the shape" and the time that wins. Known gap: painted parts that share a tower keep even layers in Bambu Studio, so it is not offered there.
+- Each hint shows time and grams before and after, and what was taken stays as a row with Undo (`lessDone.ts`). None makes support by the slicer, uses the second nozzle or changes a filament.
 - **Fast, Balanced, Fine** are the same three profiles of Bambu Studio for figures and for designs: 0.28, 0.2 and 0.08 mm with a 0.4 nozzle. Cookie parts have their own three by the standard: Fast is 0.28 too but keeps finer layers in the picture, and the finest is 0.08 only there and 0.16 elsewhere. The words mean the same; the cookie's are left as they are.
 - **The purge piece on the plate** is drawn in the filaments it takes, in its true size, and is dragged or moved 5 mm at a time with arrows. It only goes where it is still printed first after every change (`PieceZones` in `purge.ts`: further from the part than the part's own areas are from each other, and not in front). The parts stay where they are as long as the print head keeps its room; else they are laid out anew, and where that does not work either the piece goes back. "Take away" and "None" print one after another without it, and the page says that the colours mix. A place is kept while the app is open, not in the design.
 - **Room for the print head** between parts comes from the printer's profile, and nothing on the page can make it less. The page says it in one line: "The print head has its room: 74 mm between parts."
@@ -222,7 +227,7 @@ What one wants of a plate, and what the page does by itself with "One colour eac
 - **Each colour is one object** (`bambu3mf/src/byColour.ts`, `FigureInput.byColour`): the parts of a filament are volumes of one object, so the slicer prints them together and changes filament once for each colour. Settings that Bambu Studio keeps for a volume stay with the part. A part changed in a way that only an object can have is an object by itself.
 - **As few plates as possible:** each colour's parts are turned in steps of 5 degrees and packed; the outlines of the colours are then set beside or behind each other with the room of `clearArea`. Up to 12 colours every division over plates is tried, above that the largest go first. Of what lies side by side one colour at most may be higher than the rod, and on a plate one at most higher than the lid.
 - **Lowest first, tallest last**, by the tallest part of each colour.
-- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits. The Print page turns it on where nobody chose how the parts lie, and does not save that. A hollow part lies on a flat side that turns it over, such as a top that was cut off, only when it needs no support at all that way (space under overhangs and marks both none, `noneMm3`, `noneMm2`) and stands firmly there (`standing`); if it would need any, it keeps its hollow side down (owner, 2026-12-28, 10:16 PM). A part that lies much as it stands in the figure, such as a dress on its hem, is not turned over and keeps its flat side. A solid part that was cut flat is not hollow (`cutFlat`: half of what is hidden is one flat face, and nothing stands out past it), so a block with a pin goes onto a side and the pin lies.
+- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits with the number of the rule: `true` is the first one, by which a split saved on 2026-12-28 still lies, 2 this one. The Print page turns it on where nobody chose how the parts lie, and does not save that. A hollow part lies on a flat side that turns it over, such as a top that was cut off, only when that face is truly flat (`levelMm`, `levelShare`), it needs no support at all that way and stands firmly there (`standing`). None means none: a little on the coarse grid is looked at three times as finely, and a tip that begins in the air beside the flat top counts, however steep it is (`startsInAir`). Else it keeps its hollow side down (owner, 2026-12-28, 10:16 PM), and is tilted where its flat rim would need support on what shows and a tilt needs none there. A part that lies much as it stands in the figure, such as a dress on its hem, is not turned over and keeps its flat side. A solid part that was cut flat is not hollow (`cutFlat`: half of what is hidden is one flat face, and nothing that shows stands out past it by 0.1 mm; with a rim it is a hollow), so a block with a pin goes onto a side and the pin lies.
 - **Support** is that of Bambu Studio in the part's own filament. A contact roll, the second nozzle and holders of our own are used only when chosen.
 - **Tiny parts** have their own file for the 0.2 mm nozzle unless that is unticked. A part with a small foot gets a brim that touches it (gap 0) and no elephant foot correction by itself, however the figure is printed (`smallBrim.ts`, `smallBrimDefaults`): how small comes from the foot's area against sliding, and its width against the height through the middle of the weight. The brim is as narrow as will do, 2 to 6 mm, and lies only in the holes when the outside shows, the holes do not, that is enough, and the part is not tall on little (a brim in a hole does not stop it tipping). "Leave it out" under the plates, or Brim set to None for one part, switches it off. Parts of one colour that are one object share the brim, as Bambu Studio has one for each object; a part set to None is an object by itself. A small part of which nothing hangs also goes without the slicer's support: Bambu Studio sets some round a tiny foot and then leaves the brim out.
 - **Parts to print** (`print/PartsToPrint.tsx`): what is printed already is unticked and kept for each model in this browser (`printing/printedAlready.ts`). Pegs are off until ticked. "Print together with another figure" keeps the parts in the export worker (`export/figureSet.ts`) until the page is closed.
@@ -239,6 +244,67 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - **By hand.** A part is dragged on its plate, its name is dragged to another plate, or the plate is chosen in the list. From then on all others stay where they are. "Hold" keeps a part or a whole plate in its place while "Arrange again" lays out the rest; nothing else comes onto a held plate by itself. A part put over the edge is set back onto the plate; one that has no room on the plate asked for gets another, and the page says so. Two parts too close to each other, or both too tall for the head to pass, are named, and nothing is saved until one is moved or all is arranged again. A part in several colours gets its place by itself and cannot be held.
 - **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
 - Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
+
+## How each part prints (W-83 c, 2026-12-28)
+
+One group on the page (`print/HowParts.tsx`), for all parts or for the one that is clicked on the plate, with what it takes before and after, both worked out here. It writes own changes (`ownChanges.ts`), so nothing chosen means a file as before.
+
+Each of the three has one row that is always there, in the words of a slicer: Layer height (Even or Variable), Filling (Even or Variable, then how much) and Print order. Where nothing is printed one after another, the row of the order says why, and where that can be chosen, one click does it.
+
+**Layer height that changes** (`follow_layers`, `follow_fine`): the layers follow the shape, as before, and a slider moves the rules between a fine end, the usual ones in the middle and a fast end (`shapeLayerEnds`). The plate shows the thickness in colors. The graphics card puts them on by height (`placeColours.ts`), and how a shape slopes is found once, in the worker (`slopesOf`), so dragging the slider goes through no triangles. All parts of one color are one object, and an object has one list of heights: a part that keeps even layers comes in with those, the thinnest counts at every height, right above the end of a part only the others count, and the page names the parts it counts for. Parts of several colors that share a prime tower keep even layers.
+
+Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-check.ts`: a turned shape 63 mm high with a flat foot, a neck, a ball and a peg.
+
+| Layers | Bambu Studio | Estimate here | Layers in all | On the neck | On top of the ball |
+|---|---|---|---|---|---|
+| Even, 0.2 mm | 46 min, 12.5 g | 49 min, 11.8 g | 315 | 0.20 mm | 0.20 mm |
+| Variable, finest | 72 min, 12.9 g | 76 min, 11.8 g | 535 | 0.13 to 0.14 mm | 0.08 mm |
+| Variable, middle | 55 min, 12.6 g | 57 min, 11.8 g | 396 | 0.14 to 0.20 mm | 0.08 to 0.11 mm |
+| Variable, fastest | 39 min, 12.9 g | 41 min, 12.5 g | 250 | 0.22 to 0.28 mm | 0.16 to 0.22 mm |
+
+Of one color and unequal height, sliced in both orders: beside a part of 10 mm with even layers a pillar of 30 mm at the fastest end has 0.20 mm, above it 0.28 mm; beside one at the finest end an even pillar has 0.08 to 0.09 mm, above it 0.20 mm.
+
+No print has shown how the ends of the slider look.
+
+**Filling that changes** (`fill_places`, `fill_range`, `densePlaces.ts`): light, normal or strong, each with a base and a denser filling where a part is weak (`fillPlaceDefaults`). The part is looked at in cells of about 1 mm. Thin is a cross-section of up to 80 mm² that goes on for 3 mm or more, along any of the three ways; under a flat top of 60 mm² or more the 3 mm below the solid layers count. Each place is a helper shape (`modifier_part`) with a filling of its own, cut to the outline of its part, so that it does not reach into the part beside it. It stays with its part, also in the object of a color. A place by hand is a range of heights in one part, and goes before the others. A number set by hand under "Filling" takes the place of a level, and the other way round.
+
+The same shape, sliced; the filling as mm of line for each mm of height:
+
+| Filling | Bambu Studio | Estimate here | Foot, low | Under its flat top | Neck | Ball |
+|---|---|---|---|---|---|---|
+| Even, 15 % | 46 min, 12.5 g | 49 min, 11.8 g | 2353 | 2257 | 101 | 1099 |
+| Light | 46 min, 11.8 g | 48 min, 11.0 g | 1667 | 3540 | 101 | 781 |
+| Normal | 49 min, 13.9 g | 50 min, 13.2 g | 2353 | 5649 | 195 | 1099 |
+| Strong | 52 min, 17.9 g | 53 min, 17.5 g | 3690 | 9669 | 305 | 1690 |
+| 80 % from 40 to 46 mm | 48 min, 15.0 g | 51 min, 14.4 g | 2353 | 2257 | 101 | 3610 |
+
+In the object of a color each part keeps its own: a strong shape beside an even pillar, and the other way round, came out of the slicer as chosen. No print has shown how much stronger a part gets.
+
+**Order by object** (`print_turn`, `turns.ts`): where the objects of a plate are printed one after another, the list "Print order" gives each a turn, dragged or moved with the arrow keys, with the numbers over the parts. Without turns it is as before, the lowest first and the tallest last. `turnClashes` tells at once what the rod of the head (in the same row) or the top of the printer would run into, with the clearances of the printer's profile; such a file is not made. An object counts as high as the top of its last layer, for this check and for planning the plates, so the plates never hold an order that the check refuses. Shared over two printers the usual order counts.
+
+Three pillars of 6, 12 and 20 mm, each in its color, were sliced in three orders. Read from the G-code they are printed as chosen: 6, 12, 20 mm as usual; 20, 12, 6 with the highest first; 12, 6, 20 with the middle one first. No print has been made in an order chosen by hand.
+
+**All of it on one plate** (2026-12-29, `how-parts-check.ts --only together`, A1, 0.4 mm): three parts, one after another in an order of one's own. The G-code has them in that order. Layers that change are within 0.002 mm of the list in the file, 0.08 to 0.20 mm. A Strong part with such layers is 29 % full in its foot and about 80 % under the flat top and in the neck; a part with 60 % between 6 and 12 mm is 69 % full there and 21 % elsewhere, and has the 4 walls that were chosen, the others 2. (Lines overlap the walls, so the shares come out a little above the setting.) Bambu Studio says 49 min, the estimate here 57 min.
+
+**Two parts that print together with different layers** take longer than with the same ones, also when only one of them is made faster, as every layer has a least time to cool and they share few (`--only pairs`, two shapes of 24 mm):
+
+| Layers of the two | Bambu Studio | Estimate here | Layers in all |
+|---|---|---|---|
+| Both even | 22 min | 22 min | 100 |
+| Both in the middle | 26 min | 26 min | 132 |
+| Both fastest | 19 min | 19 min | 81 |
+| One fastest, one in the middle | 32 min | 34 min | 212 |
+| One in the middle, one even | 29 min | 31 min | 174 |
+
+**A real figure** of 9 parts in 6 colors, 10 cm, by color on 2 plates, with the slicer's support:
+
+| | Bambu Studio | Estimate here |
+|---|---|---|
+| Even | 2.98 h, 47 g | 2.47 h, 46 g |
+| Variable layers | 5.10 h, 49 g | 3.97 h, 45 g |
+| Variable layers and filling (Normal) | 5.27 h, 50 g | 3.99 h, 47 g |
+
+No layer of a part is thinner than 0.08 mm, and from the third layer on they are within 0.005 mm of the list; the second one is up to 0.04 mm off. The slicer gives its support heights of its own (`independent_support_layer_height`). With even layers they fall together; with variable ones 364 more layers hold support alone, about 45 minutes, which the estimate does not know.
 
 ### Arrange by (W-83 b, 2026-12-28)
 
@@ -269,6 +335,14 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - **Seen in sliced files** (Bambu Studio's command line, plain test shapes, 2026-12-29): support comes only where it was painted green and leaves out what was painted red; own walls and smooth tops are on that part alone, also when it is joined with others of its colour; the outer wall starts on the hidden side, tried on all four sides of a block.
 - **Left out:** a pause for magnets. Bambu Studio keeps it on a plate with one object and drops it without a word on a plate with two that print one after the other, which is how plates are made here. A brim for one part is in the check that a part holds (W-83 c).
 - Not tested in print. Places without support can sag.
+
+### All plates beside each other (W-83 e, 2026-12-29)
+
+"All plates" over the stage of "Print several files" (`print/AllPlates.tsx`) shows every plate from above with its colours, time and grams, and a place for a new plate.
+
+- **A part is dragged from one picture to another**, one print of it at a time; a name dragged from the list, which moves all its copies, can be dropped there too. With the keyboard Tab goes to a part and the arrow keys move it to the plate before or after; the part keeps the keys on its new plate. A click chooses it in the list. The rules are those of W-83 a: the others stay where they are, a part without room there gets another plate and the page says so, a part in several colours gets its place by itself.
+- **One scale** for all pictures (`acrossAll`, `allPlatesDefaults`): as much round the middle of the plates as the outermost part needs, at least 40 %. So parts look equally large on every plate, and small ones are still big enough to take hold of.
+- **Time and grams** are the estimate of each plate (`SheetRun.each`), told with ≈, until the layers are known; then they are those of Bambu Studio. They are on the small plates over the 3D view as well.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 

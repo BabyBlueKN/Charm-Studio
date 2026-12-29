@@ -1,10 +1,10 @@
 /** Free what touches (CX-73), apart from the worker it runs in, so that it can be tested without one: what of a model touches something else, and the air under it. */
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { checkMesh, choiceShape, crossings, likeOf, loadEngine, madeLike, MeshError, packChoice, painted, pickPart, roundingOf, smallGaps, unpackChoice, type MeshHealth, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { checkMesh, choiceShape, crossings, likeOf, loadEngine, madeLike, MeshError, packChoice, painted, pickPart, roundingOf, slit, smallGaps, unpackChoice, type MeshHealth, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PickJob, PickShape } from './pickJob';
 import { cleanColours } from './freeColours';
-import type { FreeSizes, FreeThing } from './recipe';
+import type { FreeSizes, FreeThing, SlitCut } from './recipe';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** Where a thing stays joined: the skin beside its edge there, packed, a place on that edge, and what to light up. */
@@ -13,7 +13,7 @@ export interface Joint { joined: string; at: Vec3; shape: PickShape }
 export interface Touching { name: string; triangle: number; object: string; joined: string | null; sure: boolean; guess: Joint | null; touchMm: number; shape: PickShape }
 /** What became of one thing: null when it came free, or why not, in words. */
 export type FreeResult = string | null;
-export interface FreeMade { mesh: Mesh | null; health: MeshHealth | null; results: FreeResult[] }
+export interface FreeMade { mesh: Mesh | null; health: MeshHealth | null; results: FreeResult[]; /** For each thing: whether the gap was cut into what it lies on, and how much of that is left there, mm. */ slits: ({ leftMm: number } | null)[] }
 
 const D = splitterDefaults.free;
 const at = (p: ArrayLike<number>, v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
@@ -85,7 +85,7 @@ export class TouchFinder {
       if (!kinds.has(k)) kinds.set(k, opens(k));
       if (!kinds.get(k)) { joined[u] = 1; rest.mm += mm; rest.held ||= ARM.test(things[k]!.name ?? '') || HOLDS.test(things[k]!.name ?? ''); } else if (this.valley(t, u)) touchMm += mm;
     }
-    const known = rest.mm >= D.leastJoinMm, sure = known && (lies ? lies.size > 0 : rest.held || ARM.test(name ?? '') || /hair/i.test(name ?? '')), { shape } = picks.pick([{ triangle, out: false }]);
+    const known = rest.mm >= D.leastJoinMm, sure = known && (lies ? lies.size > 0 : rest.held || ARM.test(name ?? '') || /hair/i.test(name ?? '')), { shape } = picks.pick({ points: [{ triangle, out: false }], strokes: [] });
     return shape && { name: lies?.size ? 'Arms' : name ?? 'This part', triangle, object: packChoice(mesh, on), joined: known ? packChoice(mesh, joined) : null, sure, guess: sure ? null : known ? this.jointOf(on, joined) : this.guess(on), touchMm, shape };
   }
   /**
@@ -195,19 +195,29 @@ const WORSE = 'Freeing it would damage the surface somewhere, so it was left as 
 
 /**
  * Frees one thing after the other, each on what the ones before left. What is refused leaves the model as it was, and the others go on.
+ * A thing is lifted off a little (`smallGaps`); where that cannot be done, and `cut` says how, the gap goes into what it lies on (`slit`).
  * No mesh when nothing came free.
  */
-export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: FreeSizes, colours: Uint8Array | null, onThing?: (index: number) => void): Promise<FreeMade> {
-  const engine = await loadEngine(wasmUrl), results: FreeResult[] = [];
+export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: FreeSizes, colours: Uint8Array | null, onThing?: (index: number) => void, cut?: SlitCut): Promise<FreeMade> {
+  const engine = await loadEngine(wasmUrl), results: FreeResult[] = [], slits: FreeMade['slits'] = [];
   // The masks are worked out before anything changes, and carried along by the triangles each step came from.
   let mesh = input, health: MeshHealth | null = null, paint = colours, masks = things.map((t) => ({ on: unpackChoice(input, t.object), joined: t.joined ? unpackChoice(input, t.joined) : null }));
-  for (const [i] of things.entries()) {
+  for (const [i, thing] of things.entries()) {
     onThing?.(i);
-    const { on, joined } = masks[i]!;
+    const { on, joined } = masks[i]!, { positions, indices, source: was } = mesh, plain = { positions, indices, source: Int32Array.from(was.keys()) }, pin = joined ? { triangles: joined } : undefined;
+    // The engine takes one closed piece only, so that is what there was.
+    const tried = <R extends { mesh: Mesh }>(r: R): R & { now: MeshHealth } => { const now = checkMesh(engine, r.mesh); if (worse(mesh, r.mesh, r.mesh.source, now, 1)) throw new MeshError('held', WORSE); return { ...r, now }; };
     try {
-      const { positions, indices } = mesh, r = smallGaps({ positions, indices, source: Int32Array.from(mesh.source.keys()) }, on, sizes, joined ? { triangles: joined } : undefined, paint ? { colours: paint } : {}), from = painted(r.mesh).source, was = mesh.source, now = checkMesh(engine, r.mesh);
-      // The engine takes one closed piece only, so that is what there was.
-      if (worse(mesh, r.mesh, r.mesh.source, now, 1)) { results.push(WORSE); continue; }
+      let r: { mesh: Mesh; now: MeshHealth; leftMm?: number };
+      try {
+        if (thing.slit) throw new MeshError('held', WORSE);
+        r = tried(smallGaps(plain, on, sizes, pin, paint ? { colours: paint } : {}));
+      } catch (e) {
+        // A model with holes, or a choice that is none, is no better for the other way.
+        if (!cut || !(e instanceof MeshError) || e.code === 'not-closed') throw e;
+        try { r = tried(slit(engine, plain, on, sizes, { ...cut, gapMm: sizes.gapMm }, pin)); } catch (second) { throw second instanceof MeshError && !thing.slit ? e : second; }
+      }
+      const from = painted(r.mesh).source, { now } = r;
       health = now;
       // By what each triangle is shown as: skin beside the edge that went to the other side belongs to that side from here on, and has its colour.
       const carried = (m: Uint8Array): Uint8Array => Uint8Array.from(from, (s) => m[parent(s)]!);
@@ -219,11 +229,13 @@ export async function freeJob(input: Mesh, things: readonly FreeThing[], sizes: 
         mesh = { ...mesh, source: source.map((s, t) => (like[t]! < 0 ? s : madeLike(Math.max(0, parent(source[like[t]!]!))))) };
       }
       results.push(null);
+      slits.push(r.leftMm === undefined ? null : { leftMm: r.leftMm });
     } catch (e) {
       // A memory failure is not a refusal of this one thing.
       if (e instanceof RangeError) throw e;
       results.push(refused(e));
+      slits.push(null);
     }
   }
-  return { mesh: mesh === input ? null : mesh, health, results };
+  return { mesh: mesh === input ? null : mesh, health, results, slits };
 }

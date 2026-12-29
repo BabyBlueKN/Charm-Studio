@@ -18,8 +18,10 @@ import { applyLayout, BUILT_IN_LAYOUTS } from '../state/layouts';
 import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type KeyLike, type Resolved, type ShortcutContext } from '../state/shortcutRegistry';
 import { chooseGizmo } from '../state/split';
 import { clearFace } from '../state/face';
-import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
-import { isBeside, useUiMode, workspaceOf } from '../state/uiMode';
+import { redoOne, undoOne } from '../state/oneUndo';
+import { filesShown, undoFiles } from './filesShown';
+import { cancelModel, modelInView } from '../split/model';
+import { inEditor, isBeside, useUiMode, workspaceOf } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -122,8 +124,8 @@ function run({ id, shift }: Resolved): boolean {
     saveAs: () => void A.saveProject(true),
     newProject: () => void A.newProject(),
     export: () => openPage('export'),
-    undo: () => A.undo(),
-    redo: () => A.redo(),
+    undo: () => undoOne(),
+    redo: () => redoOne(),
     duplicate: () => A.duplicateSelection(),
     delete: () => A.deleteSelection(),
     selectAll: () => A.selectAll(),
@@ -206,8 +208,8 @@ export function useShortcuts(): void {
         if (isTextEntry(e.target)) return;
         // The inventory and the printers have nothing to do with the design, so no step of that is taken back unseen.
         if (useUiMode.getState().tab !== 'print') { if (r.id === 'help') useApp.setState({ helpOpen: true }); if (['help', 'save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault(); return; }
-        const split = workspaceOf('print') === 'splitter' && modelInView();
-        const there: Partial<Record<string, () => void>> = { undo: split ? undoModel : A.undo, redo: split ? redoModel : A.redo, help: () => useApp.setState({ helpOpen: true }) };
+        const in3d = inEditor(workspaceOf('print')), files = filesShown();
+        const there: Partial<Record<string, () => void>> = { undo: files ? undoFiles : in3d ? undoOne : A.undo, redo: files ? () => {} : in3d ? redoOne : A.redo, help: () => useApp.setState({ helpOpen: true }) };
         there[r.id]?.();
         if (there[r.id] || ['save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault();
         return;
@@ -217,7 +219,7 @@ export function useShortcuts(): void {
         if (isTextEntry(e.target)) return;
         // One press, one step back: Escape held down must not go on to throw away what is being set up.
         if (r.id === 'cancel' && e.repeat) return e.preventDefault();
-        const forModel: Partial<Record<string, () => void>> = { undo: undoModel, redo: redoModel, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
+        const forModel: Partial<Record<string, () => void>> = { undo: undoOne, redo: redoOne, cancel: cancelModel, open: () => openPage('designs'), newProject: () => A.newProject(), help: () => useApp.setState({ helpOpen: true }) };
         forModel[r.id]?.();
         if (forModel[r.id] || ['save', 'saveAs', 'export'].includes(r.id)) e.preventDefault();
         return;

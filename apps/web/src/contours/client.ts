@@ -11,7 +11,7 @@ import type { LineChange, LineMark } from '../state/designOps';
 import type { Checked, ContourWorkerApi, LoadedFile, ProcessResult, StepMessage, WidthOptions } from './worker';
 
 export type { Checked, LoadedFile, ProcessResult, WidthOptions };
-type Step = StepMessage['step'];
+type Step = NonNullable<StepMessage['step']>;
 
 interface Job {
   id: number;
@@ -19,6 +19,7 @@ interface Job {
   width: WidthOptions;
   hint?: MessagePort;
   onStep?: (step: Step) => void;
+  onOutline?: (outline: Region[]) => void;
   resolve: (r: ProcessResult | null) => void;
   reject: (e: unknown) => void;
 }
@@ -46,7 +47,10 @@ export class ContourClient {
 
   private start(): void {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'artwork' });
-    this.worker.addEventListener('message', ({ data }: MessageEvent<Partial<StepMessage> | null>) => { if (data?.step) this.running?.onStep?.(data.step); });
+    this.worker.addEventListener('message', ({ data }: MessageEvent<Partial<StepMessage> | null>) => {
+      if (data?.step) this.running?.onStep?.(data.step);
+      if (data?.outline) this.running?.onOutline?.(data.outline);
+    });
     this.api = Comlink.wrap<ContourWorkerApi>(this.worker);
   }
 
@@ -123,11 +127,11 @@ export class ContourClient {
   }
 
   /** Resolves with the result, or null if a newer request superseded this one. */
-  process(options: ContourOptions, width: WidthOptions, hint?: MessagePort, onStep?: (step: Step) => void): Promise<ProcessResult | null> {
+  process(options: ContourOptions, width: WidthOptions, hint?: MessagePort, onStep?: (step: Step) => void, onOutline?: (outline: Region[]) => void): Promise<ProcessResult | null> {
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
       if (this.queued) this.queued.resolve(null);
-      this.queued = { id, options, width, ...(hint ? { hint } : {}), ...(onStep ? { onStep } : {}), resolve, reject };
+      this.queued = { id, options, width, ...(hint ? { hint } : {}), ...(onStep ? { onStep } : {}), ...(onOutline ? { onOutline } : {}), resolve, reject };
       if (this.giveUp && (this.file || this.trace)) this.startOver();
       void this.pump();
     });
@@ -175,8 +179,17 @@ export class ContourClient {
     }
   }
 
+  /** Have the worker run once before there is a picture (see `warm.ts`). */
+  warm(): Promise<void> {
+    return this.api.warm();
+  }
+
   thinPieces(design: CookieDesign) {
     return this.api.thinPieces(design);
+  }
+
+  hasLinesUnder(regions: Region[], widthMm: number) {
+    return this.api.hasLinesUnder(regions, widthMm);
   }
 
   hasNarrowGaps(regions: Region[]) {

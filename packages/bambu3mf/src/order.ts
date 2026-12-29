@@ -12,7 +12,11 @@ import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExpo
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
 import type { PieceShape } from './pieceShape';
 import { lastTop } from './finalJob';
+import type { Slopes } from './shapeLayers';
+import type { Stood } from './turns';
 import { boundsOf, type Hold, type JoinedFoot } from './hold';
+import type { Risk } from './safe';
+import type { Stand } from './danger';
 import type { ThinPost } from './post';
 import type { PlateArea } from './layers';
 import type { ColourPlate } from './byColour';
@@ -73,6 +77,10 @@ export interface Ordered {
   feet?: PostBlock[];
   /** How each part holds on the plate, in the order they were given. */
   holds?: Hold[];
+  /** What speaks against each part standing while it prints, in the same order; the slicer's support is not counted. Only with `layoutOnly`. */
+  risks?: (Risk | null)[];
+  /** How each part stands, measured for the order of danger. With `layoutOnly` only for those that `holds` or `risks` say something of; null: not measured. */
+  stands?: (Stand | null)[];
   /** Support of our own for each part, in the same order. */
   cradles?: CradleSaid[];
   /** The colours of each part that are mostly tiny loops, with the filaments as they were given. */
@@ -81,6 +89,17 @@ export interface Ordered {
   parted?: true;
   /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
   even?: number[];
+  /** The layers of each part, as the list of heights of the object it is in; null: even ones. Only with `layoutOnly`, and only where some are not even. */
+  layering?: (string | null)[];
+  /** With `layering`: how each part that follows its shape slopes, so that other places between finer and faster can be shown at once (`layersFor`). */
+  slopes?: (Slopes | null)[];
+  /** Where the filling is denser, in the coordinates of each part as it lies, and how full each is elsewhere, %. Only with `layoutOnly`, and only where there is such a place or a level. */
+  dense?: { lo: [number, number, number]; hi: [number, number, number]; percent: number; /** A place by hand. */ own?: true }[][];
+  full?: number[];
+  /** Where one object is finished before the next: the objects as they are printed, each with its plate and its parts, and how it stands there. Only with `layoutOnly`. */
+  objects?: (Stood & { plate: number; parts: number[] })[];
+  /** The room that the head, the rod and the lid need. */
+  room?: HeadRoom;
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */
   headMm?: number;
 }
@@ -108,7 +127,7 @@ export interface PieceBlock {
   paint: Uint8Array;
 }
 /** `by`: how far a part is moved from where it was given, with the middle of its own plate at 0, 0. */
-export interface PartPlace { plate: number; by: [number, number, number]; /** Turned first by so many degrees about the vertical through 0, 0. */ spin?: number }
+export interface PartPlace { plate: number; by: [number, number, number]; /** Turned first by so many degrees about the vertical through 0, 0. */ spin?: number; /** Printed by colour: the middle of its box from the middle of the plate, with all that is printed with it, as `FigurePart.stay` is told it. */ mid?: [number, number] }
 
 type Area = { x0: number; y0: number; x1: number; y1: number };
 /** The largest straight area beside the places the printer keeps clear, with a margin. */
@@ -152,6 +171,7 @@ export function headRoom(presets: PresetData, machinePreset: string): HeadRoom {
   const head = resolvePreset(presets, 'machine', machinePreset), mm = (key: string): number => Number.parseFloat(String(head[key]));
   return { aroundMm: Math.max(mm('extruder_clearance_max_radius'), mm('extruder_clearance_dist_to_rod') || 0) + 1, underRodMm: mm('extruder_clearance_height_to_rod'), underLidMm: mm('extruder_clearance_height_to_lid') };
 }
+export const unknownClearance = (printer: string): string => `Bambu Studio does not say how much room the head of the ${printer} needs. Print layer by layer instead.`;
 /** Plates called after their colour. `plates`: the filaments of each, counted from 1. */
 export const platesNamed = (plates: readonly number[][], slots: readonly Pick<FilamentSlot, 'colourName'>[]): { id: string; name: string }[] =>
   plates.map((list, k) => ({ id: `plate-${k + 1}`, name: list.length === 1 ? slots[list[0]! - 1]!.colourName : `${list.length} colours` }));
@@ -178,6 +198,8 @@ export interface LayOutInput {
   coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
   /** Whether the filaments of these parts can all be loaded at once. Parts of several colours that cannot go to another plate. */
   loads?: (list: readonly number[]) => boolean;
+  /** Printed together: the parts of several colors that have this filament get plates apart from the others. */
+  away?: number;
 }
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
@@ -236,9 +258,13 @@ export function layOut(inp: LayOutInput): LaidOut {
   return best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
-  if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
+  if (inTurn || coloured?.plates.some((p) => p.length > 1)) {
+    const limits = { 'rod height': room.underRodMm, 'lid height': room.underLidMm, 'head clearance': room.aroundMm };
+    const missing = Object.entries(limits).filter(([, n]) => !Number.isFinite(n) || n <= 0).map(([key]) => key);
+    if (missing.length) return no('head', missing);
+  }
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
   const pieces = new Map<number, PurgePiece>(), /** Where a piece was put elsewhere: the one it would have. */ usual = new Map<number, PurgePiece>();
   if (inTurn && !noPiece) parts.forEach((p, i) => {
@@ -257,7 +283,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const one = usedBy[i]!.length === 1, key = alone && (!one || towered?.[i]) ? `part ${i}` : one ? String(usedBy[i]![0]) : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
-  const many = groups.get('several'), apart = many && loads && !inTurn ? byLoad(many, usedBy, loads) : [];
+  const many = groups.get('several'), sides = many && !inTurn ? [false, true].map((on) => many.filter((i) => usedBy[i]!.includes(away ?? 0) === on)).filter((l) => l.length > 0) : [], apart = sides.flatMap((l) => (loads ? byLoad(l, usedBy, loads) : [l]));
   if (apart.length > 1) { groups.delete('several'); apart.forEach((list, k) => groups.set(`several ${k}`, list)); }
   const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], feet: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
   const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
@@ -367,7 +393,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + inPiece(q), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts, feet, ...(apart.length > 1 && { parted: true as const }), ...(together.length && { joined: together }) };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts, feet, ...(apart.length > sides.length && { parted: true as const }), ...(together.length && { joined: together }) };
 }
 /** Several volumes as one, with the filament of each triangle. */
 function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) => number): { positions: Float32Array; indices: Uint32Array; paint: Uint8Array } {
@@ -406,9 +432,9 @@ function layerTops(first: number, normal: number, ranges: readonly { minZ: numbe
 
 const number = (v: unknown, or: number): number => { const n = Number.parseFloat(String(v)); return Number.isFinite(n) ? n : or; };
 /** The top of every layer of a part, from the plan and the print profile. */
-export function layersOfPart(presets: PresetData, plan: PrintPlan, b: PartFootprint): number[] {
+export function layersOfPart(presets: PresetData, plan: PrintPlan, b: PartFootprint, heightMm = b.max[2] - b.min[2]): number[] {
   const process = { ...resolvePreset(presets, 'process', plan.process.name), ...plan.globalSettings }, q = plan.objects.find((o) => o.id === b.id), normal = number(q?.settings.layer_height ?? process.layer_height, plan.structuralLayerMm);
-  return layerTops(number(process.initial_layer_print_height, normal), normal, (q?.ranges ?? []).map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, height: number(r.settings.layer_height, normal) })), b.max[2] - b.min[2]);
+  return layerTops(number(process.initial_layer_print_height, normal), normal, (q?.ranges ?? []).map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, height: number(r.settings.layer_height, normal) })), heightMm);
 }
 
 /** Solid layers above and below in a part, as its profile has them: thinner layers have more solid ones below a flat face. `least`: never fewer. */
@@ -436,7 +462,7 @@ export function buildOrderedProject(inp: BambuExportInput, { inTurn, alone, purg
   const laid = layOut({ parts, boxes, usedBy, geometry, numberOf: (f) => f, room, rules: { ...D, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf: (i) => layers[i]!, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, ids[i]!, layers[i]!, D.shells) }), inTurn: !!inTurn, alone: !!alone && !inTurn, ...(noPiece && { noPiece }) });
   if (!laid.ok) {
     const { names } = laid, one = names.length === 1, which = `${names.map((n) => `"${n}"`).join(', ')} ${one ? 'does' : 'do'} not fit on the plate of the ${name}`;
-    if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${name} needs between parts. Choose another print order.`);
+    if (laid.why === 'head') return fail(unknownClearance(name));
     if (laid.why === 'plates') return fail(`The parts need more than ${printingDefaults.maxPlates} plates in this print order. Choose another one.`);
     return fail(laid.why === 'piece' ? `${which} together with the purge piece. Choose another print order, or make ${one ? 'it' : 'them'} smaller.` : `${which}. Make ${one ? 'it' : 'them'} smaller first.`);
   }

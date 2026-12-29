@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
 import { axe, reach, settle } from './reach';
+import { toPrint } from './places';
 
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
@@ -25,14 +26,15 @@ test('plates by colour: what is printed already is left out, and another figure 
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   const parts = id(page, 'print-part-on');
   await expect(parts).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
   // The best way up without being asked.
   await expect(id(page, 'print-flat')).toBeChecked();
-  await expect(id(page, 'print-support')).toHaveValue('studio');
+  // Support of the slicer only when somebody picks it.
+  await expect(id(page, 'print-support')).toHaveValue('none');
   const both = await saved(page);
   expect(both.objects.reduce((n, k) => n + k, 0)).toBe(2);
   for (const [name, width, height] of [['1440', 1440, 900], ['768', 768, 1024]] as const) for (const theme of ['light', 'dark'] as const) {

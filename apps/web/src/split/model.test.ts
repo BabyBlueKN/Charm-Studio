@@ -8,6 +8,9 @@ vi.mock('../state/app', () => ({ toast }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
 import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { ownOf, setOwn, splitSubject } from '../printing/ownPrint';
+import { leaveOut, leftOutOf } from '../printing/printedAlready';
+import { piecesOf, putPiece } from '../printing/purgePlaces';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -60,6 +63,26 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
     expect(asked).toEqual([['red+black', 'green', 'eyes']]);
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('The joined part (red and black) could not be cut out, so it stays with the rest: It is too thin.'), 'warning', undefined);
     expect(useModel.getState().now.parts).toHaveLength(3);
+  });
+
+  it('gives nothing that was chosen for the parts of an undone cut to those of another one, but Redo has it again', async () => {
+    const store = splitSubject(useModel.getState().id), keys = () => useModel.getState().now.parts.map((p) => p.key), kept = { all: { wall_loops: '3' }, parts: { '0': { top_shell_layers: '6' }, '0.1': { wall_loops: '5', print_turn: '2' }, '0.2': { fill_range: '2-8:60%' } } };
+    worker([]);
+    await splitOff();
+    expect(keys()).toEqual(expect.arrayContaining(['0.1', '0.2']));
+    setOwn(store, kept);
+    leaveOut(store, { done: ['0.2'] }, store);
+    putPiece(store, '0.1', [4, 5]);
+    undoModel();
+    redoModel();
+    expect([ownOf(store), leftOutOf(store).done, piecesOf(store)]).toEqual([kept, ['0.2'], { '0.1': [4, 5] }]);
+    undoModel();
+    useModel.setState({ selected: '0', choice: { groups, picks: [], part: '0' } as never });
+    joinColours([1, 3]);
+    await splitOff();
+    expect(keys()).toEqual(expect.arrayContaining(['0.1', '0.2']));
+    expect([ownOf(store), leftOutOf(store).done, piecesOf(store)]).toEqual([{ all: { wall_loops: '3' }, parts: { '0': { top_shell_layers: '6' } } }, [], {}]);
+    setOwn(store, { all: {}, parts: {} });
   });
 
   it('names a colour that fails after another was left on the body, and the eyes as that', async () => {
@@ -256,7 +279,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect([names['0.2.1'], names['0.2.2']]).toEqual(['Shell', 'Shell rim']);
     expect(last.filter((k) => k !== '0.2.2').every((k) => (now().pegs.joints ?? {})[[k, '0.2.2'].sort().join('|')]?.mode === 'off')).toBe(true);
   });
-  it('cuts all that was planned within the most parts, also where small pieces come loose beside the cuts (CX-68)', async () => {
+  it.each([false, true])('cuts all that was planned within the most parts, also where small pieces come loose beside the cuts (CX-68); a number set on the plan counts instead (%s)', async (set) => {
     open();
     const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
     workerForTest({
@@ -265,8 +288,9 @@ describe('where the seam of a shell lies (CX-42)', () => {
       cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true), sized(`${key}.2`, 3000, false), sized(`${key}.3`, 9, false)], blocked: false }),
     } as never);
     const one = (name: string): PlanItem => ({ ...head, name, object: name, plane: undefined, edge: undefined }) as PlanItem;
-    useModel.setState({ plan: { ...now().plan!, most: 4, items: ['Arms', 'Face', 'Hair', 'Hat'].map(one) } });
+    useModel.setState({ plan: { ...now().plan!, most: 4, items: ['Arms', 'Face', 'Hair', 'Hat'].map(one), ...(set && { levels: { least: 3, most: 9, off: 0 } }) } });
     await cutPlan();
+    if (set) return expect(Object.values(now().names).sort()).toEqual(['Arms', 'Body', 'Face', 'Hair', 'Hat']);
     // Three and the body are four; the three loose ones take no place, and the fourth that was planned is one too many.
     expect(Object.values(now().names).sort()).toEqual(['Arms', 'Body', 'Face', 'Hair']);
     expect(now().now.parts).toHaveLength(7);
@@ -329,6 +353,33 @@ describe('where the seam of a shell lies (CX-42)', () => {
     asked.length = 0;
     for (const [connector, suggested] of [['auto', 'plug'], ['peg', 'plug'], ['taper', 'plug'], ['auto', 'seat'], ['taper', 'seat']] as const) await pegsAfter([{ kind: 'seat' }], connector, { suggested, tune: gaps });
     expect(asked.map((c) => [c.kind, c.gapMm])).toEqual([['auto', 0.18], ['peg', 0.18], ['plug', 0.25], ['auto', 0.25], ['plug', 0.25]]);
+  });
+  it('knows that a part still has its own peg after another was cut out of it', async () => {
+    open();
+    const sized = (key: string, volumeMm3: number, chosen: boolean, connectors: unknown[] = []) => ({ ...data(key), volumeMm3, chosen, ...(chosen && { clean: { filled: true, connectors, why: connectors.length ? null : 'no-room', supportMm3: null } }) });
+    workerForTest({
+      planShow: async () => ({}), locate: async (object: string) => (object === 'Hair' ? '0' : '0.1'), isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string) => ({ parts: [sized(`${key}.1`, 50, true, key === '0' ? [{ kind: 'peg', placed: 1 }] : []), sized(`${key}.2`, 3000, false)], blocked: false }),
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: ['Hair', 'Ribbon'].map((name) => ({ ...head, id: name, name, object: name, connector: 'auto', plane: undefined, edge: undefined }) as PlanItem) } });
+    await cutPlan();
+    expect(now().now.parts.map((p) => [p.key, p.sits])).toEqual([['0.1.1', undefined], ['0.1.2', { as: '0.1', from: '0' }], ['0.2', undefined]]);
+  });
+  it('leaves what came loose on the part it hung on, but as a part of its own where the two would hook behind the others', async () => {
+    const run = async (locks: boolean): Promise<unknown> => {
+      open();
+      const asked: unknown[] = [], looked: string[][] = [], forgotten: string[][] = [];
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async (keys: string[]) => { if (keys.length) forgotten.push(keys); }, prepare: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined,
+        cutOut: async (key: string, ...rest: unknown[]) => { const { apart } = rest[3] as { apart?: true }; asked.push(apart); return { parts: [{ ...data(`${key}.1`), chosen: true, out: [0, 0, 1] }, { ...data(`${key}.2`), volumeMm3: 3000, chosen: false }, ...(apart ? [{ ...data(`${key}.3`), chosen: false }] : [])], blocked: false, ...(!apart && { joined: true }) }; },
+        noPegs: async () => undefined, locked: async (list: { key: string }[]) => { looked.push(list.map((p) => p.key)); return locks; },
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Neck', object: 'Neck', connector: 'auto', plane: undefined, edge: undefined } as PlanItem] } });
+      await cutPlan();
+      return { asked, looked, forgotten, parts: now().now.parts.length, kept: (now().now.cuts.at(-1) as { apart?: true }).apart };
+    };
+    expect(await run(false)).toEqual({ asked: [undefined], looked: [['0.1', '0.2']], forgotten: [], parts: 2, kept: undefined });
+    expect(await run(true)).toEqual({ asked: [undefined, true], looked: [['0.1', '0.2']], forgotten: [], parts: 3, kept: true });
   });
   it('leaves a tiny part on that nothing can free, and does not cut it another way', async () => {
     const run = async (more: Partial<PlanItem>): Promise<unknown[]> => {

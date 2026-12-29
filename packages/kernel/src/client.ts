@@ -336,6 +336,16 @@ export class KernelClient {
     return this.call('STEP export', (api) => api.exportStep({ nodes: project.nodes, rootIds: project.rootIds, ...(only ? { only } : {}) }), this.hangTimeoutMs * 2 + openedAllowanceMs(project));
   }
 
+  /** Has the worker make a set and throw it away, so that the first one of a visit is not slower than the next. */
+  warmUp(project: Project): Promise<void> {
+    return this.call('Warming up', (api) => api.warmUp({ nodes: project.nodes, rootIds: project.rootIds }), this.hangTimeoutMs);
+  }
+
+  /** Has the worker build parts that will most likely be added next: then nobody waits for them. An edit made meanwhile goes first. */
+  prepare(project: Pick<Project, 'nodes' | 'rootIds'>, quality: RenderQuality): Promise<void> {
+    return this.call('Building ahead', (api) => api.prepare({ nodes: project.nodes, rootIds: project.rootIds, quality }), this.hangTimeoutMs);
+  }
+
   measureSet(...args: Parameters<typeof measureSet>) {
     return this.call('Measure cookie set', (api) => api.measureSet(...args), this.hangTimeoutMs);
   }
