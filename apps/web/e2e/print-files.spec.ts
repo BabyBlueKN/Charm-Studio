@@ -137,7 +137,7 @@ test('all plates beside each other: what each takes, and a part goes to another 
   await ready(page);
   await id(page, 'view-all').click();
   await expect(cards).toHaveCount(1);
-  await expect(part('')).toHaveCount(4);
+  await expect(page.locator('.plate-part')).toHaveCount(4);
   await expect(id(page, 'all-plate-takes')).toHaveText(/^≈ .*(min|h), \d+ g$/);
   await expect(cards.locator('.print-dots i')).toHaveCount(3);
   const before = await id(page, 'all-plate-takes').innerText();

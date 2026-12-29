@@ -9,7 +9,7 @@
 .print-from { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 18em; color: var(--text-2); font-size: var(--fs-xs); line-height: 1.35; }
 .print-from > strong { max-width: 100%; overflow: hidden; color: var(--text); font-size: var(--fs-md); text-overflow: ellipsis; white-space: nowrap; }
 .print-from .link-btn { min-height: 24px; font-size: var(--fs-xs); text-align: left; }
-.plate-list { flex: 1 1 12em; display: flex; gap: var(--sp-2); min-width: 0; padding: 2px; overflow: auto hidden; }
+.plate-list { flex: 1 1 auto; display: flex; gap: var(--sp-2); min-width: 0; padding: 2px; overflow: auto hidden; }
 @media (max-width: 900px) { .plate-list { flex-wrap: wrap; max-height: 11em; overflow: hidden auto; } }
 .plate-list button { flex: none; display: flex; align-items: center; gap: var(--sp-2); max-width: 22em; padding: 4px var(--sp-3) 4px 4px; border: 2px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .plate-list button:hover { border-color: var(--border-strong); }
