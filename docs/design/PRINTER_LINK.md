@@ -36,7 +36,7 @@ Owner, 2026-12-29: "perform filament matching when building print file and tell 
 - **From home or to buy:** as the list of filaments at home says.
 - **Several loads:** all orders of up to five different loads are tried, with more always the next that needs least; what a later plate needs comes out last.
 - **May run out:** the printer estimates what is left of a roll with a chip, in percent. A full one counts as 1000 g when it does not say how much it holds.
-- **Without a connection** the person says what is in each slot (`said.ts`, kept in this browser). What the printer says counts for more.
+- **Without a connection** the person says what is in each slot (`said.ts`, kept in this browser). A roll with the very name and color that is wanted is there, whatever its material; a slot is "not known" only when nothing was said of it. "I have loaded these" says it of the whole list at once, or of the next one when there are several, and can be undone. What the printer says counts for more.
 - **The saved file stays as it was.** A project does not say which slot of the AMS a filament comes from: Bambu Studio asks that when the print is sent, and proposes the slots itself.
 
 ## Built: the camera picture of the A1

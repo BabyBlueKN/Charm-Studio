@@ -43,10 +43,12 @@ const alike = (want: Wanted, r: Roll): boolean => { const m = materialOf(want.na
 const isPlain = (name: string): boolean => { const m = materialOf(name); return m !== null && plain(name).split(' ').every((w) => m.split(' ').includes(w) || w === 'basic' || w === 'generic'); };
 /** A roll without a chip whose filament was chosen on the printer says only its number: its line is in the catalogue. */
 export const named = (rolls: readonly Roll[], cat: BambuCatalog | null): Roll[] => rolls.map((r) => { const p = cat && !r.line && r.code ? filamentById(cat, r.code) : undefined; return p ? { ...r, line: p.name.replace(/^Bambu /, '') } : r; });
-/** The same filament as far as the printer can tell: by its line. One that says only its material can be any line of it, so it counts for the plain one alone. The colours have to look the same. */
+/** Whether anybody has said what it is: by its line or its material. */
+const told = (r: Roll): boolean => !!(r.line || r.type);
+/** The same filament as far as the printer can tell: by its line, and by the very name whatever its material is. One that says only its material can be any line of it, so it counts for the plain one alone. The colours have to look the same. */
 export function sameRoll(want: Wanted, r: Roll): boolean {
-  if (!r.filled || !r.type || !r.hex || !/^#[0-9a-f]{6}/i.test(want.hex)) return false;
-  return (r.line ? ` ${plain(want.name)} `.includes(` ${plain(r.line)} `) : isPlain(want.name) && alike(want, r)) && nearness(colourDistance(want.hex.slice(0, 7), r.hex)) === 'very close';
+  if (!r.filled || !told(r) || !r.hex || !/^#[0-9a-f]{6}/i.test(want.hex)) return false;
+  return (r.line === want.name || (!r.type ? false : r.line ? ` ${plain(want.name)} `.includes(` ${plain(r.line)} `) : isPlain(want.name) && alike(want, r))) && nearness(colourDistance(want.hex.slice(0, 7), r.hex)) === 'very close';
 }
 
 /** One list of what goes where, with the printer's own slots. A roll that this list needs stays where it is; the others go into an empty slot first, then into their own number, then into any other. `later`: what is needed after it, and is taken out last. */
@@ -74,7 +76,7 @@ export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: re
     if (slot === null && !over) {
       const outside = rolls.filter((r) => r.ams === null), w = wanted[filament - 1], there = w && outside.find((r) => sameRoll(w, r));
       if (!there && outside.length === 1) fill(outside[0]!, w);
-      return { ...more, at: 'Roll outside', there: !!there, out: there ? null : outside.length === 1 && outside[0]!.type ? outside[0]! : null, ...(there ? { roll: there } : nearOf(w, outside)) };
+      return { ...more, at: 'Roll outside', there: !!there, out: there ? null : outside.length === 1 && told(outside[0]!) ? outside[0]! : null, ...(there ? { roll: there } : nearOf(w, outside)) };
     }
     const known = found.get(filament);
     if (known) return { ...more, at: slotName(known, rolls), there: true, out: null, roll: known };
@@ -84,7 +86,7 @@ export function place(rows: readonly (LoadRow & { on?: number[] })[], wanted: re
     used.add(to);
     put.set(filament, to);
     fill(to, wanted[filament - 1]);
-    return { ...more, at: slotName(to, rolls), there: false, ...near.get(row), out: to.filled && to.type ? to : null, ...(to.filled && !to.type && { unknown: true as const }) };
+    return { ...more, at: slotName(to, rolls), there: false, ...near.get(row), out: to.filled && told(to) ? to : null, ...(to.filled && !told(to) && { unknown: true as const }) };
   });
   return { rows: placed, after: rolls.map((r) => after.get(r) ?? r) };
 }

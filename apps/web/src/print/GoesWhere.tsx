@@ -6,7 +6,9 @@ import { loadLists, type PlateLoad } from '@charm-studio/bambu3mf/load';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { shortSpool } from './words';
-import { LoadThese, SayLoaded, useThere } from '../printers/LoadThese';
+import { planLoads } from '../printers/load';
+import { LoadedThese, LoadThese, SayLoaded, useThere } from '../printers/LoadThese';
+import { slotName } from '../printers/place';
 
 /** One filament of the file, in the order of its numbers. */
 export interface Loaded { name: string; colour: string; hex: string; /** Null: there is no list of what is at home. */ have: boolean | null; near: { spool: Spool; words: string } | null; /** Prints with another one instead, where that can be changed here. */ use?: (spool: Spool) => void }
@@ -41,11 +43,15 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
 }) {
   const slots = splitterDefaults.project.amsSlots, lists = useMemo(() => loadLists(plates, slots), [plates, slots]);
   // What is in the printer now, when it is known: then its own slots take the place of the numbers of the file.
-  const { rolls, from } = useThere(printer);
+  const { rolls, from } = useThere(printer, outside), plan = useMemo(() => rolls && planLoads(lists, filaments, rolls), [lists, filaments, rolls]);
+  // The next list that is not all there, for "I have loaded these": each slot once, the roll outside after the last of them.
+  const step = plan?.steps.find((s) => s.rows.some((r) => !r.there && r.at)), todo = new Map<number, number>(), puts = (k: number, filament: number): void => { if (!todo.has(k)) todo.set(k, filament); };
+  if (!rolls) for (const r of lists[0]?.rows ?? []) { if (!r.over) puts(r.slot === null ? slots : r.slot - 1, r.filament); }
+  else for (const r of step?.rows ?? []) if (!r.there && r.at) { const k = rolls.findIndex((q) => slotName(q, rolls) === r.at); puts(k < 0 ? slots : k, r.filament); }
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
   const all = (
     <>
-      {rolls ? <LoadThese printer={printer} lists={lists} rolls={rolls} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} /> : lists.map(({ plates: on, rows }) => (
+      {plan ? <LoadThese printer={printer} plan={plan} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} /> : lists.map(({ plates: on, rows }) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
           <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
           <tbody>
@@ -64,6 +70,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
           </tbody>
         </table>
       ))}
+      {from !== 'printer' && <LoadedThese printer={printer} slots={todo} filaments={filaments} of={lists.length > 1 ? platesInWords(step?.plates ?? lists[0]!.plates, names).toLowerCase() : null} />}
       {missing.length > 0 && onUseNear && <button type="button" className="btn" disabled={disabled} data-testid="goes-near" onClick={onUseNear}>{missing.length > 1 ? 'Print with the nearest I have' : `Print with ${shortSpool(missing[0]!.near!.spool.product, missing[0]!.near!.spool.colour)}`}</button>}
       {!rolls && lists.some((l) => l.rows.some((r) => r.over)) && <p className="print-hint">One AMS has {slots} slots. Join colours above, or use a second AMS.</p>}
       {parted && <p className="print-hint" data-testid="goes-parted">The painted parts are on more plates because their colours do not fit into the printer at once.</p>}

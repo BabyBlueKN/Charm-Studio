@@ -19,16 +19,25 @@ export function readSaid(raw: string | null): All {
   } catch { return {}; }
 }
 const stored = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
-export const useSaid = create<{ all: All }>(() => ({ all: readSaid(stored()) }));
-/** `slot`: counted from 0; the one after the last of the AMS is the roll outside. */
-export function sayLoaded(printer: string, slot: number, what: SaidSlot): void {
-  const { [printer]: was = [], ...rest } = useSaid.getState().all, now = Array.from({ length: Math.max(was.length, slot + 1) }, (_, k) => (k === slot ? what : was[k] ?? null)), all = now.some((s) => s) ? { ...rest, [printer]: now } : rest;
-  useSaid.setState({ all });
+/** `before`: what was said before "I have loaded these", for its Undo. */
+export const useSaid = create<{ all: All; before: { printer: string; said: readonly SaidSlot[] } | null }>(() => ({ all: readSaid(stored()), before: null }));
+function put(printer: string, now: readonly SaidSlot[], before: readonly SaidSlot[] | null): void {
+  const { [printer]: _, ...rest } = useSaid.getState().all, all = now.some((s) => s) ? { ...rest, [printer]: now } : rest;
+  useSaid.setState({ all, before: before && { printer, said: before } });
   try { localStorage.setItem(KEY, JSON.stringify(all)); } catch { /* This visit only. */ }
 }
-/** As if the printer had said it. Null while nothing was said of the AMS. */
-export function rollsSaid(said: readonly SaidSlot[] | undefined, slots: number): Roll[] | null {
-  if (!said?.slice(0, slots).some((s) => s)) return null;
+const saidOf = (printer: string): readonly SaidSlot[] => useSaid.getState().all[printer] ?? [];
+/** `slot`: counted from 0; the one after the last of the AMS is the roll outside. */
+export const sayLoaded = (printer: string, slot: number, what: SaidSlot): void => saySlots(printer, new Map([[slot, what]]), false);
+/** Several at once; the other slots stay as they were said. */
+export function saySlots(printer: string, what: ReadonlyMap<number, SaidSlot>, undo: boolean): void {
+  const was = saidOf(printer);
+  put(printer, Array.from({ length: Math.max(was.length, ...[...what.keys()].map((k) => k + 1)) }, (_, k) => (what.has(k) ? what.get(k)! : was[k] ?? null)), undo ? was : null);
+}
+export function undoLoaded(): void { const { before } = useSaid.getState(); if (before) put(before.printer, before.said, null); }
+/** As if the printer had said it. Null while nothing was said. `outside`: the print takes a roll from outside, so what was said of that one counts too. */
+export function rollsSaid(said: readonly SaidSlot[] | undefined, slots: number, outside = false): Roll[] | null {
+  if (!said?.slice(0, slots + (outside ? 1 : 0)).some((s) => s)) return null;
   const roll = (s: SaidSlot, ams: number | null, slot: number): Roll => (s && s !== 'empty' ? { ams, slot, filled: true, type: materialOf(s.name) ?? '', line: s.name, code: '', hex: s.hex.toLowerCase(), left: null } : { ams, slot, filled: s === null, type: '', line: '', code: '', hex: null, left: null });
   const out = said[slots];
   return [...Array.from({ length: slots }, (_, k) => roll(said[k] ?? null, 1, k + 1)), ...(out && out !== 'empty' ? [roll(out, null, 1)] : [])];

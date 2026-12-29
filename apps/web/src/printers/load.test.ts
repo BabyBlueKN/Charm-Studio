@@ -3,7 +3,7 @@ import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { loadLists } from '@charm-studio/bambu3mf/load';
 import { planLoads, planWords, runsOut, spoolIn } from './load';
 import { materialOf, placeRows, sameRoll } from './place';
-import { readSaid, rollsSaid, sayLoaded, useSaid } from './said';
+import { readSaid, rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid } from './said';
 import { Reports, type Roll } from './status';
 
 const roll = (slot: number, hex: string | null = null, line = '', type = hex ? 'PLA' : ''): Roll => ({ ams: 1, slot, filled: !!type, type, line, code: '', hex, left: null });
@@ -92,7 +92,8 @@ it('the filament in a slot is found in the catalogue by its number, or not at al
 });
 
 describe('what a person says is loaded', () => {
-  afterEach(() => { useSaid.setState({ all: {} }); });
+  afterEach(() => { useSaid.setState({ all: {}, before: null }); });
+  const says = (name: string, hex = '#ffffff') => ({ name, colour: 'White', hex });
   it('counts as if the printer had said it; a slot nobody spoke of is not taken for empty', () => {
     expect(rollsSaid(undefined, 4)).toBeNull();
     sayLoaded('A1', 2, { name: 'Bambu PLA Basic', colour: 'Red', hex: '#C12E1F' });
@@ -103,6 +104,42 @@ describe('what a person says is loaded', () => {
     sayLoaded('A1', 2, null);
     sayLoaded('A1', 0, null);
     expect(useSaid.getState().all).toEqual({});
+  });
+  it.each(['PolyTerra', 'Support for PLA'])('is believed by its name and color, whatever its material: %s', (name) => {
+    const want = { name, hex: '#ffffff' }, rows = loadLists([{ filaments: [1, 2], outside: 2 }], 4)[0]!.rows;
+    // In the AMS.
+    const inside = placeRows(lists([1])[0]!.rows, [want], rollsSaid([null, says(name)], 4)!)[0]!;
+    expect(inside).toMatchObject({ there: true, at: 'Slot 2', out: null });
+    // Outside.
+    expect(placeRows(rows, [RED, want], rollsSaid(['empty', null, null, null, says(name)], 4)!)[1]).toMatchObject({ there: true, at: 'Roll outside' });
+    // Another color or another name is not it.
+    expect([says(name, '#0a2989'), says(`${name} Plus`)].map((s) => sameRoll(want, rollsSaid([s], 4)![0]!))).toEqual([false, false]);
+    // When it has to come out it is called by its name; "not known" is only a slot of which nothing was said.
+    const full = rollsSaid([says(name), says(name), says(name), null], 4)!, out = (r: Roll[]) => placeRows(lists([1])[0]!.rows, [RED], r)[0]!;
+    expect(out(full)).toMatchObject({ at: 'Slot 1', out: { line: name } });
+    expect(out(full).unknown).toBeUndefined();
+    expect(out([full[3]!])).toMatchObject({ at: 'Slot 4', out: null, unknown: true });
+    // Outside too.
+    expect(placeRows(rows, [RED, BLUE], rollsSaid([null, null, null, null, says(name)], 4, true)!)[1]).toMatchObject({ at: 'Roll outside', there: false, out: { line: name } });
+  });
+  it('of the roll outside alone counts, but only for a print that takes one', () => {
+    const said = [null, null, null, null, says('Bambu PLA Basic')];
+    expect(rollsSaid(said, 4)).toBeNull();
+    expect(rollsSaid(said, 4, true)!.map((r) => [r.ams, r.filled, r.line])).toEqual([...[1, 2, 3, 4].map(() => [1, true, '']), [null, true, 'Bambu PLA Basic']]);
+  });
+  it('can be said of all at once, and taken back', () => {
+    sayLoaded('A1', 1, says('PolyTerra'));
+    const before = useSaid.getState().all;
+    saySlots('A1', new Map([[0, says('Bambu PLA Basic')], [4, says('Support for PLA')]]), true);
+    expect(useSaid.getState().all['A1']!.map((s) => (s && s !== 'empty' ? s.name : s))).toEqual(['Bambu PLA Basic', 'PolyTerra', null, null, 'Support for PLA']);
+    undoLoaded();
+    expect(useSaid.getState()).toEqual({ all: before, before: null });
+    // One slot by hand: the Undo of before would undo that too, so it goes.
+    saySlots('A1', new Map([[0, says('Bambu PLA Basic')]]), true);
+    sayLoaded('A1', 2, 'empty');
+    expect(useSaid.getState().before).toBeNull();
+    undoLoaded();
+    expect(useSaid.getState().all['A1']).toHaveLength(3);
   });
   it('is read again without anything strange', () => {
     expect(readSaid('{"A1":["empty",{"name":"PLA","colour":"Red","hex":"#ff0000"},{"name":1},"x"],"B":3}')).toEqual({ A1: ['empty', { name: 'PLA', colour: 'Red', hex: '#ff0000' }, null, null] });

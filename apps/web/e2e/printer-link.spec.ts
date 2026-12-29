@@ -128,10 +128,22 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await shot(page, 'said-by-the-person');
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // One press for all of the list, and back.
+  await id(page, 'loaded-these').click();
+  await expect(sum).toHaveText('Everything is loaded.');
+  await expect(id(page, 'goes-there')).toHaveCount(all);
+  await expect(id(page, 'loaded-these')).toHaveCount(0);
+  await expect(id(page, 'loaded-undo')).toBeFocused();
+  await shot(page, 'loaded-these');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  await page.keyboard.press('Enter');
+  await expect(id(page, 'goes-there')).toHaveCount(1);
+  await expect(id(page, 'loaded-these')).toBeVisible();
   // What the printer says counts for more.
   h.list = [{ ...A1, rolls: [roll(1, null), roll(2, null), roll(3, null), roll(4, null)] }];
   await expect(sum).toHaveText(`Put in ${all}.`);
   await expect(id(page, 'say-loaded')).toHaveCount(0);
+  await expect(id(page, 'loaded-these')).toHaveCount(0);
 });
 
 test('on the phone the printers are on the first page, large enough for a finger', async ({ page }) => {
