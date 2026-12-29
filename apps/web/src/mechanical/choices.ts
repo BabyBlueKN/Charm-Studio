@@ -1,17 +1,15 @@
 /** What a mechanical part starts as, what another choice makes of it, and the part that goes with it (W-86). */
-import { eulerDegFromMat4, quatFromEulerDeg, quatMultiply, quatRotate, type Vec3 } from '@charm-studio/core';
+import { mat4, type Mat4 } from '@charm-studio/core';
 import { boltDefaults as D } from '@charm-studio/defaults';
-import { boltOf, gearOf, nutFor, nutOf, pairPlace, validateMechanical, washerOf, type BoltPart, type GearPart, type HardwarePart, type MechanicalPart, type NutPart, type Transform } from '@charm-studio/document';
+import { boltOf, gearOf, matrixToTransform, nutFor, nutOf, pairPlace, transformToMatrix, validateMechanical, washerOf, type BoltPart, type GearPart, type HardwarePart, type MechanicalPart, type NutPart, type Transform } from '@charm-studio/document';
 import type { MechKind } from './MechIcon';
 
 export const firstPart = (kind: MechKind): MechanicalPart => (kind === 'bolt' ? boltOf(D.size, 'hex') : kind === 'rod' ? boltOf(D.size, 'none') : kind === 'nut' ? nutOf(D.size, 'hex') : kind === 'washer' ? washerOf(D.size) : gearOf(kind === 'gear' ? 'wheel' : kind));
 
-/** Where a second gear runs with the first, teeth in teeth; or in words why it does not. */
-export function besidePlace(a: GearPart, t: Transform, b: GearPart): Transform | string {
+/** Where a second gear runs with the first, teeth in teeth; or in words why it does not. `world`: where the first is, with all groups it is in. When that is mirrored the second one is too, so slanted teeth still fit. */
+export function besidePlace(a: GearPart, world: Mat4, b: GearPart): Transform | string {
   const at = pairPlace(a, b);
-  if (typeof at === 'string') return at;
-  const q = quatFromEulerDeg(t.rotation), way = quatRotate(q, [at.x, at.y, 0]), to = quatMultiply(q, quatFromEulerDeg([0, 0, at.turnDeg])), [x, y, z] = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as Vec3[]).map((v) => quatRotate(to, v)) as [Vec3, Vec3, Vec3];
-  return { position: t.position.map((v, i) => v + way[i]!) as Vec3, rotation: eulerDegFromMat4([...x, 0, ...y, 0, ...z, 0, 0, 0, 0, 1]), mirror: [false, false, false] };
+  return typeof at === 'string' ? at : matrixToTransform(mat4.multiply(world, transformToMatrix({ position: [at.x, at.y, 0], rotation: [0, 0, at.turnDeg], mirror: [false, false, false] })));
 }
 
 /** The part that goes on this one. */
@@ -20,8 +18,12 @@ export function partner(p: BoltPart | NutPart): MechanicalPart {
   const b = boltOf(p.size ?? D.size, p.shape === 'thumb' ? 'thumb' : 'hex');
   if (p.size) return b;
   // Numbers of one's own: a head in the usual proportion to its thread.
-  const own: BoltPart = { ...b, size: null, wideMm: p.wideMm, pitchMm: p.pitchMm, headMm: Math.round(16 * p.wideMm) / 10, headHighMm: Math.round(6.5 * p.wideMm) / 10, lengthMm: Math.round(2.5 * p.wideMm) };
-  return validateMechanical(own) ? b : own;
+  return { ...b, size: null, wideMm: p.wideMm, pitchMm: p.pitchMm, headMm: Math.round(16 * p.wideMm) / 10, headHighMm: Math.round(6.5 * p.wideMm) / 10, lengthMm: Math.round(2.5 * p.wideMm) };
+}
+/** Why the part that goes on this one cannot be made, in words; null when it can. */
+export function noPartner(p: BoltPart | NutPart): string | null {
+  const why = validateMechanical(partner(p));
+  return why && `There is no ${p.type === 'bolt' ? 'nut' : 'bolt'} for these numbers. ${why}`;
 }
 
 /** Another choice of size, head or shape: the usual numbers of that, with what is one's own about it. */

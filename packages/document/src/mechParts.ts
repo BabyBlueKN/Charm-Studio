@@ -49,6 +49,8 @@ export interface WasherPart {
 }
 /** Those with a size from the lists of screws. */
 export type HardwarePart = BoltPart | NutPart | WasherPart;
+/** Bolts and nuts: what screws in only one way round. */
+export const isThreaded = (p: MechanicalPart): p is BoltPart | NutPart => p.type === 'bolt' || p.type === 'nut';
 export type MechanicalPart = HardwarePart | GearPart;
 
 export const HEADS: Record<BoltHead, string> = { hex: 'Six sides', socket: 'Round, with key', button: 'Low dome', flat: 'Flat', thumb: 'By hand', none: 'No head' };

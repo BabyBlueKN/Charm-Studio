@@ -1,6 +1,6 @@
 /** Exact solids of mechanical parts (W-86, docs/design/MECHANICAL.md). Threads are the cross-section of the profile, turned once for each pitch upward. */
 import { draw, drawCircle, drawPolysides, drawRectangle, makeSolid, type Drawing, type Face, type Shape3D } from 'replicad';
-import { boltMeasures, gripHollows, lyingAt, threadShape, validateMechanical, type BoltPart, type MechanicalPart, type NutPart, type ThreadShape } from '@charm-studio/document';
+import { boltMeasures, gripHollows, isThreaded, lyingAt, threadShape, validateMechanical, type BoltPart, type MechanicalPart, type NutPart, type ThreadShape } from '@charm-studio/document';
 import { Bench, type P2 } from './bench';
 import { buildGear } from './gears';
 import { joined } from './joining';
@@ -122,8 +122,15 @@ function nut(b: Bench, p: NutPart): Shape3D {
   return b.with(b.with(b.with(body, low, 'cut'), high, 'cut'), b.keep(threadSolid(t, p.pitchMm, deep, p.highMm - deep)), 'cut');
 }
 
-/** The part in its own frame: in the middle of X and Y, standing on Z 0 the way it prints. */
-export function buildMechanical(p: MechanicalPart): Shape3D {
+/** The same with its thread the other way round. For a part that is mirrored afterwards: then it is an ordinary thread again. */
+export const otherWay = (s: Shape3D): Shape3D => s.mirror('XZ', [0, 0, 0]) as Shape3D;
+
+/** The part in its own frame: in the middle of X and Y, standing on Z 0 the way it prints. `mirrored`: it will be, so its thread is made the other way round. All else of it is alike on both sides of XZ. */
+export function buildMechanical(p: MechanicalPart, mirrored = false): Shape3D {
+  const s = asMade(p);
+  return mirrored && isThreaded(p) ? otherWay(s) : s;
+}
+function asMade(p: MechanicalPart): Shape3D {
   const wrong = validateMechanical(p);
   if (wrong) throw new Error(wrong);
   const b = new Bench();

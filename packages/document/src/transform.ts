@@ -94,6 +94,13 @@ export function localUp(nodes: Readonly<Record<NodeId, SceneNode>>, id: NodeId):
   return [cleanNumber(u[0], 12), cleanNumber(u[1], 12), cleanNumber(u[2], 12)];
 }
 
+/** Whether a node is seen as in a mirror, by itself or by the groups it is in; twice mirrored is not. */
+export function isMirrored(nodes: Readonly<Record<NodeId, SceneNode>>, id: NodeId): boolean {
+  let odd = false;
+  for (let n: SceneNode | undefined = nodes[id]; n; n = n.parentId ? nodes[n.parentId] : undefined) for (const m of n.transform.mirror) if (m) odd = !odd;
+  return odd;
+}
+
 /** Matrix of the parent frame (identity for top-level nodes). */
 export function parentWorldMatrix(project: Project, id: NodeId): number[] {
   const p = project.nodes[id]?.parentId;

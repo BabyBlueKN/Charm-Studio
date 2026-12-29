@@ -7,7 +7,7 @@ import { vec3, type Vec3 } from '@charm-studio/core';
 import { holeFrame, holeProfile, holeThread, mouthMm, nutShape, threadMouth, type HardwareHole } from '@charm-studio/document';
 import { exactBounds } from './bounds';
 import { joined, volumeOf } from './joining';
-import { threadSolid } from './mechParts';
+import { otherWay, threadSolid } from './mechParts';
 
 /** So far the tool stands out of the face, and out of the side a nut slides in from, mm. */
 const OUT_MM = 0.05;
@@ -69,8 +69,8 @@ function onFace(shape: Shape3D, f: Frame, reach: number): Vec3 {
   }));
 }
 
-/** The part with the hole; `shape` stays the caller's. */
-export function cutHardware(shape: Shape3D, h: HardwareHole): Shape3D {
+/** The part with the hole; `shape` stays the caller's. `mirrored`: the part is mirrored afterwards, so a thread is cut the other way round and takes an ordinary bolt then. */
+export function cutHardware(shape: Shape3D, h: HardwareHole, mirrored = false): Shape3D {
   const b = exactBounds(shape.wrapped), size = Math.hypot(...b.max.map((v, d) => v - b.min[d]!)), f: Frame = { ...holeFrame(h), at: h.point };
   const far = size + Math.hypot(...h.point.map((v, d) => v - (b.min[d]! + b.max[d]!) / 2));
   f.at = onFace(shape, f, 2 * far);
@@ -89,7 +89,8 @@ export function cutHardware(shape: Shape3D, h: HardwareHole): Shape3D {
     if (t) {
       // As far as the hole goes, or out of the part on the other side.
       const low = h.depthMm === null ? along(shape, f.n)[0] - vec3.dot(f.at, f.n) - OUT_MM : -h.depthMm;
-      tools.push(placed(threadSolid(t, h.pitchMm!, low, -threadMouth(h)!.stepDeep), f));
+      const thread = threadSolid(t, h.pitchMm!, low, -threadMouth(h)!.stepDeep);
+      tools.push(placed(mirrored ? otherWay(thread) : thread, f));
     }
     const before = volumeOf(shape);
     let now = shape;
