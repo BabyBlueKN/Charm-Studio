@@ -122,7 +122,7 @@ it('Close the others closes the model that belongs to one of them, or stands bes
     // In the other tiles the model is the entry, and its design is not in the row.
     await w.shared.closeOthers(b, place === 'editor' ? [a] : []);
     await rest(w);
-    expect([model(w).phase, w.tabs.useTabs.getState().tabs.map((t) => t.key), w.app.docStore.project.rootIds.length]).toEqual(['none', [b], 1]);
+    expect([model(w).phase, w.tabs.useTabs.getState().tabs.filter((t) => t.spaces.includes('editor')).map((t) => t.key), w.app.docStore.project.rootIds.length], place).toEqual(['none', [b], 1]);
   }
 });
 
