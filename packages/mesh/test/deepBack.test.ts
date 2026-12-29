@@ -67,6 +67,15 @@ describe('the deep flat back of an eye', () => {
     expect(wide(eye.slice(18.5))).toBeGreaterThan(wide(eye.slice(16.5)) + 0.05);
   });
 
+  it('leaves no skin down in the pocket: all that counts as skin lies on the model', () => {
+    const model = partOf(engine.Manifold.sphere(20, 96).refineToLength(0.5));
+    for (const { mesh } of cut(model, eyeOn(model, 4)).parts) {
+      // The faces of the ball lie up to 0.02 mm inside its round; the room under the ledge is further down than that.
+      const off = Array.from(mesh.source!, (s, t) => (s < 0 ? 0 : 20 - Math.min(...cornersOf(mesh, t).map((q) => Math.hypot(...q)))));
+      expect(off.reduce((a, b) => Math.max(a, b), 0)).toBeLessThan(0.03);
+    }
+  });
+
   it('goes less deep where the body is thin, keeps the wall behind it, and tells so', () => {
     const model = partOf(engine.Manifold.sphere(20, 96).subtract(engine.Manifold.sphere(15.5, 64)).refineToLength(0.7)), outer = eyeOn(model, 4), chosen = outer.map((v, t) => (v && Math.hypot(...cornersOf(model, t)[0]!) > 18 ? 1 : 0)), made = cut(model, chosen), low = solidOf(made.parts[0]!.mesh).boundingBox().min[2];
     expect(made.deep).toMatchObject({ short: true });

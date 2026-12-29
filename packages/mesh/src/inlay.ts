@@ -466,6 +466,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       raw.forEach((q, i) => { const o = raw[(i + 1) % raw.length]!; edged += (dot(q, u) * dot(o, v) - dot(o, u) * dot(q, v)) / 2; });
       if (deep && Math.abs(edged) >= deep.edgeShare * faces) {
         const back0 = [u[0], v[0], w[0], 0, u[1], v[1], w[1], 0, u[2], v[2], w[2], 0, 0, 0, 0, 1] as Parameters<Manifold['transform']>[0], full = deepThick(faceMm2, deep), room = Math.max(deep.endGapMm, 0), here = own(whole.transform(back0));
+        // Where the room stops under the skin. Without the numbers of the body: what it leaves in the pocket is hidden, and would count as skin with them.
+        const lowered = (): Manifold => own(own(here.asOriginal()).translate([0, 0, -sizes.ledgeMm]));
         const lined = outline.toPolygons().flat() as [number, number][], hangsMm2 = deep.hangsMm2 ?? 0.1;
         const seenFace: Seen = [...mine].flatMap((yes, t) => {
           if (!yes) return [];
@@ -488,7 +490,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
             const back = [-q.up[0], -q.up[1], -q.up[2]] as Vec3, made: NonNullable<InlayCut['deep']> = { thickMm: top - floor, short: share < deep.tries[0]!, hangsMm2: q.hangsMm2, leanDeg: q.deg, up: [0, 1, 2].map((k) => q.up[0] * u[k]! + q.up[1] * v[k]! + q.up[2] * w[k]!) as Vec3, flatShares: [q.flatBefore, q.flatShare] };
             const cut = settle(own(own(column.trimByPlane(q.up, q.at)).transform(turned)), () => {
               const beside = [own(wide.trimByPlane(q.up, q.at - room)), above, own(own(foot.trimByPlane(q.up, q.at - room)).trimByPlane(back, -(q.at + deep.spreadHighMm)))];
-              return [own(own(own(engine.Manifold.union(beside)).intersect(own(here.translate([0, 0, -sizes.ledgeMm])))).transform(turned))];
+              return [own(own(own(engine.Manifold.union(beside)).intersect(lowered())).transform(turned))];
             }, floor, { depthMm: low - floor, deep: made }, (piece) => {
               const all = open ? own(piece.add(own(own(open.trimByPlane(q.up, q.at)).transform(turned)))) : piece, stands = standing(own(all.transform(back0)), q.up, own);
               if (startsInAir(stands, keep).length) {
@@ -516,7 +518,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           const cut = settle(plugged, () => {
             const beside = [stacked(engine, slabs, deep.gapMm, own, keep), own(own(keep(outline.offset(deep.gapMm, 'Round', 2, 16)).extrude(top - closes + 0.01)).translate([0, 0, closes - 0.01])), own(own(keep(last1.at.offset(deep.gapMm + deep.spreadMm, 'Round', 2, 16)).extrude(room + deep.spreadHighMm)).translate([0, 0, floor - room]))];
             // Only where the body goes on above it by the ledge: the seen edge stays as it is.
-            return [own(own(own(engine.Manifold.union(beside)).intersect(own(here.translate([0, 0, -sizes.ledgeMm])))).transform(turned))];
+            return [own(own(own(engine.Manifold.union(beside)).intersect(lowered())).transform(turned))];
           }, floor, { depthMm: low - floor, deep: made }, (piece) => {
             const mine = own(piece.transform(back0)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
             if (startsInAir(all, keep).length) {

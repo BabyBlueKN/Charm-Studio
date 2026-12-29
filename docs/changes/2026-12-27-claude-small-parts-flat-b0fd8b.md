@@ -38,3 +38,4 @@ A figure of 100 mm was printed whose flowers, 9 mm wide, had a square peg undern
 - In the browser an eye is split off flat and slanted, in both looks, at 768 and 1440 px, by keyboard and with axe (`held-by-size.spec.ts`).
 - Memory and flakes: a test of the room a leaning back takes beside a flat one (fails with the code before), `pinchLeft.test.ts`, and both eyes of a real figure of 740,000 triangles, which could not be cut before.
 - Whole suites run on GitHub for this pull request. NOT TESTED in print.
+- Room under the ledge of a deep pocket counted as skin of the body: it carried the numbers of the body's own faces. When another part was cut again the joining rightly told it apart, and the hidden face of a joint that had not changed was 7 mm2 smaller. It now counts as a face of the cut. New test: nothing that counts as skin lies more than 0.03 mm below the model (0.22 mm without the correction). `recut.test.ts` and `deepBack.test.ts`: 21 passed.
