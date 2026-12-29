@@ -7,7 +7,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import Module, { type ManifoldToplevel } from 'manifold-3d';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -61,7 +61,7 @@ async function fits(page: Page) {
 }
 /** The files that are saved, by name: the volume of each, mm3, and each a closed solid. */
 async function saved(page: Page): Promise<Record<string, number>> {
-  const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'save-parts').click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
   return Object.fromEntries(Object.entries(unzipSync(readFileSync(await file.path()))).map(([name, b]) => {
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength), edges = new Map<string, number>();
     let sum = 0;
