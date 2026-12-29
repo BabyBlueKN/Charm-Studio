@@ -33,7 +33,9 @@ function useChatArea() {
       let top = box.top, bottom = Math.min(innerHeight, box.bottom);
       const bar = target.querySelector('.art-bar')?.getBoundingClientRect();
       if (bar?.height) top = Math.max(top, bar.bottom);
-      if (!target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
+      // On a phone the button is at the left, away from the cube and from what is at the right edge below it (phone/small.css).
+      const atLeft = target.matches('.on-phone main.center');
+      if (!atLeft && !target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
         if (right - left > 470) {
           if (cube.left > (right + left) / 2) right = cube.left - 6;
           else left = cube.right + 6;
@@ -42,7 +44,7 @@ function useChatArea() {
       }
       // The bar over a chosen stamp is in the middle: in a narrow window it reaches to where the button is.
       const tools = target.querySelector('.picture-bar')?.getBoundingClientRect(), button = el.querySelector<HTMLElement>('.chat-bubble')?.offsetWidth ?? 0;
-      if (tools?.width && tools.right + 6 > right - 8 - button) top = Math.max(top, tools.bottom);
+      if (tools?.width && (atLeft ? tools.left < left + 8 + button : tools.right + 6 > right - 8 - button)) top = Math.max(top, tools.bottom);
       Object.assign(el.style, { left: left + 8 + 'px', top: top + 8 + 'px',
         width: Math.max(0, right - left - 16) + 'px', height: Math.max(0, bottom - top - 16) + 'px' });
     };

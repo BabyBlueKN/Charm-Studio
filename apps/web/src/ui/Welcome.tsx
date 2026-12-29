@@ -60,7 +60,7 @@ function openPhoto(): void {
 export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'name'; title: string; text: string; run: () => void }[] = [
   { id: 'shape', title: 'Pick a shape', text: 'Heart, star, gingerbread person and more.', run: () => openPage('studio') },
   { id: 'draw', title: 'Draw a shape', text: 'Put down corners and curves to make your own.', run: openCookieDrawing },
-  { id: 'picture', title: 'Use a picture', text: `A drawing or a logo from your ${onPhone() ? 'phone' : 'computer'}.`, run: () => openPage('picture') },
+  { id: 'picture', title: 'Use a picture', get text() { return `A drawing or a logo from your ${onPhone() ? 'phone' : 'computer'}.`; }, run: () => openPage('picture') },
   { id: 'photo', title: 'Turn a photo into a cookie', text: 'Turn a cookie photo into a clean drawing.', run: openPhoto },
   { id: 'name', title: 'Write a name', text: 'A name or a short message on your cookie.', run: () => openPage('text') },
 ];

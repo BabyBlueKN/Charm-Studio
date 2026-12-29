@@ -10,7 +10,8 @@ test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1, storageState: {
 test.setTimeout(240_000);
 
 const id = (page: Page, name: string) => page.getByTestId(name);
-const PHONES = [{ width: 375, height: 812 }, { width: 430, height: 932 }], SIDE = { width: 812, height: 375 };
+// The last three are what the bars of a browser leave of a phone.
+const PHONES = [{ width: 375, height: 812 }, { width: 430, height: 932 }, { width: 375, height: 667 }, { width: 360, height: 640 }, { width: 320, height: 568 }], SIDE = { width: 812, height: 375 };
 
 /** What is smaller than a finger. The sides of the turning cube are as large as they are seen; the button under it does the same. */
 const small = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, input:not([type="hidden"]), select, summary, a[href]')]
@@ -30,7 +31,6 @@ async function good(page: Page, where: string) {
 }
 /** From the phone page, through its menu. */
 async function start(page: Page, theme: 'light' | 'dark' = 'light') {
-  if (process.env.WIDE) await page.addInitScript(() => addEventListener('DOMContentLoaded', () => document.head.append(Object.assign(document.createElement('style'), { textContent: '*{letter-spacing:.055em}' }))));
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   await id(page, 'phone-menu').tap();
@@ -48,7 +48,7 @@ async function open(page: Page) {
 for (const [k, size] of PHONES.entries()) {
   test(`every tab and page fits a phone of ${size.width} x ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await start(page, k ? 'dark' : 'light');
+    await start(page, k % 2 ? 'dark' : 'light');
     await good(page, 'start 3d');
     // It says where a file goes, and nothing of a computer that is not there.
     await expect(page.locator('.center')).toContainText('It stays on this phone.');
@@ -137,6 +137,23 @@ test('a cookie of the phone page is in the middle of the view in the tabs', asyn
     });
     await expect.poll(async () => { const b = await seen(); return b.left > 0 && b.right < 1 && b.top > 0 && b.bottom < 1 && Math.abs((b.left + b.right) / 2 - 0.5) < 0.12; }, { timeout: 60_000 }).toBe(true);
     await good(page, `cookie in tabs${back ? ' again' : ''}`);
+  }
+  // The stamp is chosen: its settings are below the view, or beside it on its side, and what floats over the view lies on nothing else.
+  await page.evaluate(async () => {
+    const { useApp } = await import('/src/state/app.ts' as string), { project } = useApp.getState();
+    useApp.setState({ selection: [Object.values(project.nodes as Record<string, { id: string; kind: string }>).find((n) => n.kind === 'stamp')!.id] });
+  });
+  await expect(page.locator('.picture-bar')).toBeVisible();
+  for (const size of [...PHONES, { width: 667, height: 375 }]) {
+    await page.setViewportSize(size);
+    await good(page, 'stamp chosen');
+    const [view, props] = [(await page.locator('.viewport').boundingBox())!, (await page.locator('.props-window').boundingBox())!];
+    if (size.width < size.height) { expect(props.y).toBeGreaterThanOrEqual(view.y + view.height - 1); expect(props.width).toBeCloseTo(size.width, 0); }
+    else expect(props.x).toBeGreaterThanOrEqual(view.x + view.width - 1);
+    expect(await page.evaluate(() => {
+      const all = [...document.querySelectorAll('.picture-bar button, .chat-bubble, .cube-home, .view-cube, .plate-bar button, .parts-tile')].filter((e) => e.checkVisibility()).map((e) => ({ name: (e.textContent || e.className).trim(), r: e.getBoundingClientRect() }));
+      return all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1).map((b) => `${a.name} / ${b.name}`));
+    }), `${size.width} x ${size.height}`).toEqual([]);
   }
 });
 

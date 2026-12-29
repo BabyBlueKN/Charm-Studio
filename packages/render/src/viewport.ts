@@ -2,7 +2,7 @@ import { decorateSpool, type SpoolPattern } from './spool';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
-import { distanceFor, halfHeightAt } from './flatView';
+import { distanceFor, halfHeightAt, stepBack } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { MeshBVH, type SerializedBVH, acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
@@ -2044,20 +2044,7 @@ export class Viewport {
     this.controls.target.copy(c);
     this.frame(dir, halfHeightAt(dist, FOV_DEG));
     if (!box) return;
-    // That is room enough for the height. In a view that is narrower than it is high, what is wide would be cut off at the sides: then a little further
-    // away. Going back, near corners shrink faster than far ones: a few rounds settle it.
-    for (let round = 0; round < 3; round++) {
-      const out = this.sideReach(b) / 0.94;
-      if (out <= 1) return;
-      this.frame(dir, this.halfHeight() * out);
-    }
-  }
-
-  /** How far the corners of a box are from the middle of the view, to the sides: 1 is its edge. */
-  private sideReach({ min, max }: { min: Vec3; max: Vec3 }): number {
-    this.camera.updateMatrixWorld();
-    const corner = new THREE.Vector3();
-    return Math.max(...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => Math.abs(corner.set(i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]).project(this.camera).x)));
+    stepBack(this.camera, b, (by) => this.frame(dir, this.halfHeight() * by));
   }
 
   /**

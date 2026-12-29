@@ -7,7 +7,9 @@ export interface Room extends Box { over: Box[] }
 
 const measure = (view: HTMLElement): Room => {
   const v = view.getBoundingClientRect(), box = (el: Element | null | undefined) => { const r = el?.getBoundingClientRect(); return r?.width ? r : null; };
-  const tools = box(view.querySelector('.art-tools')), bar = box(view.querySelector('.art-bar, .picture-bar')), props = box(document.querySelector('.props-window'));
+  const tools = box(view.querySelector('.art-tools')), bar = box(view.querySelector('.art-bar, .picture-bar')), below = box(document.querySelector('.props-window'));
+  // On a phone they are below the view, not over it.
+  const props = below && below.top < v.bottom - 1 ? below : null;
   return {
     left: Math.round(tools ? tools.right - v.left + 6 : 4),
     top: Math.round(bar ? bar.bottom - v.top + 6 : 4),
