@@ -64,6 +64,8 @@ async function cutEye(page: Page, wide: number, high: number, theme: 'light' | '
 }
 async function openJoint(page: Page) {
   await side(page, 'join', 'model-pegs');
+  // With nothing chosen yet, one button leads to the joints.
+  if (await id(page, 'joints-eyes').count()) await id(page, 'joints-eyes').click();
   await ready(page);
   if (!(await id(page, 'peg-panel').count())) await id(page, 'peg-joint').click();
   await id(page, 'joint-more').click();
@@ -105,6 +107,7 @@ test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge;
   await expect(line).toContainText(/Ball, fixed, 1\d\.\d mm · set for this joint/);
   await expect(words).toContainText('Its flat side goes down, so it goes in one way only.');
   await expect(id(page, 'eye-choice')).toContainText('Not tried in print yet.');
+  await expect(id(page, 'pegs-found')).toContainText('1 eye is a ball.');
   await fits(page);
   await shot(page, 'fixed');
   const fixed = await saved(page);
@@ -150,7 +153,7 @@ test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge;
   const rounded = await saved(page);
   expect(rounded[1]!).toBeLessThan(flat[1]! - 0.5);
   expect(rounded[0]!).toBeGreaterThan(flat[0]!);
-  await id(page, 'model-undo').click();
+  await page.keyboard.press('Control+z');
   await ready(page);
   await expect(line).toContainText('Its own taper, made with the cut');
 });
@@ -161,6 +164,7 @@ test('an eye that is not round stays flat and says why', async ({ page }) => {
   await ready(page);
   await expect(id(page, 'own-seat')).toContainText(/This eye is not round \(.*\).*It stays flat\./);
   await expect(id(page, 'peg-joint')).toContainText('Flat, as it was cut');
+  await expect(id(page, 'eye-test')).toHaveCount(0);
   await fits(page);
   await shot(page, 'not-round');
   await page.setViewportSize({ width: 768, height: 900 });

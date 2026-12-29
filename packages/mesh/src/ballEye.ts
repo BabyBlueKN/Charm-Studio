@@ -35,6 +35,7 @@ export interface EyeSizes {
   /** How much narrower than the ball the lip is, on each side, for each tightness: a share of the ball's radius, and at least so much. */
   gripShares: readonly number[];
   leastGripsMm: readonly number[];
+  mostGripMm: number;
   /** Room round the ball behind the lip, room round it in the well, round the straight back of a fixed one, and under that. */
   roomMm: number;
   wellMm: number;
@@ -119,7 +120,7 @@ const mean = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0
 /** The measures of a ball and its socket, from the middle of the ball: `lip` the height of the narrowest place, `top` that of the lip's upper edge. */
 export interface EyeShape { r: number; grip: number; lip: number; top: number; well: number; ring: number; deep: number; back: number; low: number; roof: number }
 export function eyeShape(ballMm: number, { eye, tight }: EyeAsk, s: EyeSizes): EyeShape {
-  const r = ballMm / 2, k = tight ?? Math.floor(s.gripShares.length / 2), grip = Math.max(s.gripShares[k]! * r, s.leastGripsMm[k]!), room = r + s.roomMm, a = r - grip, lip = Math.sqrt(room * room - a * a), top = lip + s.landMm + Math.min(s.leadMm, s.leadShare * r);
+  const r = ballMm / 2, k = tight ?? Math.floor(s.gripShares.length / 2), grip = Math.min(s.mostGripMm, Math.max(s.gripShares[k]! * r, s.leastGripsMm[k]!)), room = r + s.roomMm, a = r - grip, lip = Math.sqrt(room * room - a * a), top = lip + s.landMm + Math.min(s.leadMm, s.leadShare * r);
   // A fixed ball is straight from where it is as narrow as the lip again, with a little to spare.
   const back = a - s.wellMm, low = Math.sqrt(r * r - back * back), deep = eye === 'fixed' ? Math.max(s.backShare * r, s.backMm, low + KEY_STEEP * (1 - s.flatShare) * back + 0.4) : r;
   return { r, grip, lip, top, well: r + s.wellMm, ring: room + s.lipMm, deep, back, low, roof: top + s.freeMm };
@@ -342,9 +343,11 @@ function asBall(work: Work, ask: EyeAsk, others: readonly Reach[]): { eye: Local
   const column = own(own(own(engine.Manifold.cylinder(2 * shape.r, shape.r, shape.r, 64)).translate([0, 0, rim - z + 0.5 * shape.r])).transform(at));
   if (common(column, left) > 0.5) return { why: 'in-the-way', text: 'Something of the head is in front of this eye, so a ball cannot be pressed in. It stays flat.' };
 
-  // The picture of the eye, seen from the front. Beyond its edge the ball goes on like the edge.
-  const looks = (x: number, y: number): number => { for (let f = Math.min(1, (seat.radius - s.insetMm) / (Math.hypot(x, y) || 1)); f > 0; f -= f > 0.8 ? 0.02 : 0.1) { const q = skinAt(x * f, y * f); if (q?.eye) return like(q.source); } return -1; };
-  const around = Array.from({ length: SIDES }, (_, i) => { const a = (2 * Math.PI * (i + 0.5)) / SIDES; for (const d of [0.2, 0.5, 1]) { const q = skinAt((shape.well + s.rimMm + d) * Math.cos(a), (shape.well + s.rimMm + d) * Math.sin(a)); if (q && !q.eye) return like(q.source); } return -1; });
+  // The picture of the eye, seen from the front. Beyond its edge the ball goes on like the edge. A triangle that the seam went through is in
+  // both, and its color is that of one of them only: what lies beside it is taken, so that no color of the face runs down the ball.
+  const inEye = new Set(work.eye.mesh.source), both = new Set(head.mesh.source.filter((q) => isSkin(q) && inEye.has(q)));
+  const looks = (x: number, y: number): number => { let last = -1; for (let f = Math.min(1, (seat.radius - s.insetMm) / (Math.hypot(x, y) || 1)); f > 0; f -= f > 0.8 ? 0.02 : 0.1) { const q = skinAt(x * f, y * f); if (!q?.eye) continue; if (!both.has(q.source)) return like(q.source); if (last === -1) last = like(q.source); } return last; };
+  const around = Array.from({ length: SIDES }, (_, i) => { const a = (2 * Math.PI * (i + 0.5)) / SIDES; for (const d of [0.2, 0.5, 1, 1.5]) { const q = skinAt((shape.well + s.rimMm + d) * Math.cos(a), (shape.well + s.rimMm + d) * Math.sin(a)); if (q && !q.eye && !both.has(q.source)) return like(q.source); } return -1; });
   const ball = own(ballSolid(engine, own, shape, ask.eye, s).transform(at)), seenTo = ask.eye === 'turn' ? Math.cos((s.roundDeg * Math.PI) / 180) : shape.lip / shape.r - 0.25;
   const made = sound(engine, readBack(ball, null, frame, ([x, y, h], out) => (Math.hypot(x, y, h) > 0.98 * shape.r && h / shape.r > seenTo && out[0] * x + out[1] * y + out[2] * h > 0.9 * shape.r ? looks(x, y) : -1)));
   const cut = readBack(left, head, frame, ([x, y, h]) => (h > shape.lip - 0.01 && Math.hypot(x, y) < shape.ring + s.freeMm + s.rimMm ? around[Math.floor(((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * SIDES) % SIDES]! : -1));

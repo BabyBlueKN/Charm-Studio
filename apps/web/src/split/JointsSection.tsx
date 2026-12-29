@@ -1,5 +1,5 @@
 /** What holds the parts together once they are cut (CX-57): one connector for all joints, or another for one of them. */
-import { Download, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
+import { Download, Eye, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PegShape } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
@@ -13,6 +13,7 @@ import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
 import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
+import { holdsItself } from './clean';
 import { EyeSection, eyeLine } from './EyeSection';
 import { flatBetween, isEye, isHand, isMagnet, type JoinKind } from './recipe';
 
@@ -46,8 +47,8 @@ export function JointsSection() {
   if (now.parts.length < 2) return null;
   const mine = joined?.now === now ? joined : null, count = mine?.pegs.length ?? 0;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.
-  const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0;
-  const found = [count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`].filter(Boolean).join(' ');
+  const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0, balls = mine?.joints.filter((j) => j.eye?.made && j.eye.ballMm).length ?? 0;
+  const found = [count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts as one file.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`, balls > 0 && `${balls === 1 ? '1 eye is a ball' : `${balls} eyes are balls`}.`].filter(Boolean).join(' ');
   return (
     <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square, a round pin comes in twos where there is room, so that the parts cannot turn. A taper is the shape of the cut itself, a little smaller toward its end. None: two flat faces, held by glue alone.')}>
       <span className="field-label">For all joints</span>
@@ -56,6 +57,7 @@ export function JointsSection() {
         <>
           <p className="hint">Flat faces, glued as they are.</p>
           {now.parts.some((p) => p.flats) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-holes" onClick={() => setPegs({ on: true })}><Puzzle aria-hidden /> Add holes for loose pegs</button>}
+          {now.parts.some((p) => holdsItself(p.clean)) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-eyes" onClick={() => setPegs({ on: true })}><Eye aria-hidden /> Choose for each joint, also ball eyes</button>}
         </>
       ) : (
         <>

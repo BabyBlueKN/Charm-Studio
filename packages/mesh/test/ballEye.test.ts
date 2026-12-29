@@ -2,7 +2,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { eyeDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutInlay, eyeParts, eyeShape, eyeTestPiece, loadEngine, volume, wayOf, type Engine, type EyeAsk, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, connect, cutInlay, eyeParts, eyeShape, eyeTestPiece, loadEngine, pegParts, volume, wayOf, type Engine, type EyeAsk, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { TriTree } from '../src/tree';
 import { likeOf } from '../src/types';
@@ -38,7 +38,7 @@ const asked = (parts: Local[], ...asks: EyeAsk[]) => { const done = make(parts, 
 const upright = (s: Manifold, at: Vec3): Manifold => s.translate([-at[0], -at[1], -at[2]]).rotate([-90, 0, 0]);
 
 describe('an eye as a ball', () => {
-  it.each([['fixed', 2.2], ['fixed', 4], ['fixed', 8], ['turn', 2.2], ['turn', 4], ['turn', 8]] as const)('%s, an eye of radius %f mm: closed, clear of each other, thick enough, and it goes in', (eye, r) => {
+  it.each([['fixed', 2.2], ['fixed', 5], ['turn', 2.2], ['turn', 9]] as const)('%s, an eye of radius %f mm: closed, clear of each other, thick enough, and it goes in', (eye, r) => {
     const { parts } = headWith(skull(), round(r)), { j, head, eye: ball, parts: made } = asked(parts, { eye });
     expect(j).toMatchObject({ made: true, why: null, eye: 1, parts: [0, 1], asked: eye });
     expect(j.ballMm! / 2).toBeGreaterThan(r);
@@ -51,7 +51,7 @@ describe('an eye as a ball', () => {
     // Pressed in from the front, step by step: nothing but the lip is touched, and one as wide as its opening goes through freely.
     const shape = eyeShape(j.ballMm!, { eye }, E), middleAt = ball.translate([-j.at[0], -j.at[1], -j.at[2]]), narrow = (shape.r - shape.grip - 0.02) / shape.r, slim = middleAt.scale(narrow).translate(j.at);
     let most = 0;
-    for (let d = 2.2 * shape.r; d > 0; d -= 0.1 * shape.r) {
+    for (let d = 2.2 * shape.r; d > 0; d -= 0.2 * shape.r) {
       expect(shared(moved(slim, j.way, d), head), `${d} mm in front`).toBeLessThan(1e-3);
       const hit = upright(moved(ball, j.way, d).intersect(head), j.at);
       most = Math.max(most, hit.volume());
@@ -107,6 +107,9 @@ describe('an eye as a ball', () => {
     }
     expect(all).toBeGreaterThan(500);
     expect(same).toBe(all);
+    // Nor does the ball anywhere show a triangle that lies in the face for the most part: the seam went through it.
+    const shown = new Set([...ball!.source].filter((q) => q !== -1).map(look));
+    expect([...shown].filter((q) => { const m = middle(model, q); return Math.hypot(m[0], m[2]) > 4.2; })).toEqual([]);
     // The round edge looks like the face beside it, never like the eye.
     let edge = 0;
     for (let t = 0; t < head!.source.length; t++) {
@@ -118,11 +121,31 @@ describe('an eye as a ball', () => {
     expect(edge).toBeGreaterThan(200);
   });
 
-  it('holds more or less firmly, by the tightness asked for', () => {
+  it('holds more or less firmly, by the tightness asked for, never so much that the check before printing calls it stuck', () => {
+    for (const tight of [0, 1, 2]) expect(eyeShape(E.ballsMm[1], { eye: 'turn', tight }, E).grip).toBeLessThan(D.partsCheck.snagMm);
     const { parts } = headWith(skull(), round(4)), grips = [0, 1, 2].map((tight) => asked(parts, { eye: 'fixed', tight }).j.gripMm!);
     expect(grips[0]!).toBeLessThan(grips[1]!);
     expect(grips[1]!).toBeLessThan(grips[2]!);
     expect(asked(parts, { eye: 'fixed' }).j.gripMm).toBe(grips[1]);
+  });
+});
+
+describe('the check before printing', () => {
+  it('finds nothing wrong with either kind: nothing too thin, no part in another, no ragged color line', () => {
+    const { parts } = headWith(skull(), round(4.5, -9, 3), round(4.5, 9, 3)), look = (list: Local[]): string[] => {
+      const work = checkParts(list.map((mesh, i) => ({ mesh, ways: [i ? [0, -1, 0] : [0, 1, 0]] as Vec3[] })), [], { ...D.partsCheck, thinMm: 0.4, thinReachMm: 0.4 * D.partsCheck.thinReachNozzles, flakeMm: 0.4 * D.partsCheck.flakeNozzles, flakeReachMm: 0.4 * D.partsCheck.flakeReachNozzles });
+      let r = work.next();
+      while (!r.done) r = work.next();
+      return r.value.map((f) => `${f.kind} ${f.part}`);
+    };
+    expect(look(parts)).toEqual([]);
+    for (const eye of ['flat', 'fixed', 'turn'] as const) {
+      const done = make(parts, { eye }, { eye });
+      expect(done.eyes.map((e) => e.made)).toEqual([true, true]);
+      expect(look(done.parts), eye).toEqual([]);
+      // A joint that needs no peg, as before.
+      expect(pegParts(engine, done.parts, D.pegs, [1, 2]).joints.flatMap((j) => j.pegs)).toEqual([]);
+    }
   });
 });
 

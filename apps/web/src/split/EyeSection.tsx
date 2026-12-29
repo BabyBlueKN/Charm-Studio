@@ -43,11 +43,11 @@ export function EyeSection({ jointKey, chosen, found, disabled }: { jointKey: st
       </div>
       {kind === 'flat' ? (
         <label className="check"><input type="checkbox" checked={!!ask} disabled={disabled} data-testid="eye-rim" onChange={(e) => (e.target.checked ? choose('flat') : chooseJoints({ [jointKey]: null }))} /> Round the edge of the socket ({L.len(eyeDefaults.rimMm, 1)})</label>
-      ) : (
+      ) : found?.made === false ? null : (
         <>
-          <div className="field"><span className="field-label">How tight</span>
+          <div className="field"><span className="field-label">How tight, 3 is tightest</span>
             <div className="segmented" role="group" aria-label="How tight the ball sits">
-              {grips.map((_, i) => <button key={i} type="button" className={i === tight ? 'on' : ''} aria-pressed={i === tight} disabled={disabled} data-testid={`eye-tight-${i + 1}`} onClick={() => { if (i !== tight) choose(kind, { tight: i }); }}>{i + 1}{i === 0 ? ' loose' : i === grips.length - 1 ? ' tight' : ''}</button>)}
+              {grips.map((_, i) => <button key={i} type="button" className={i === tight ? 'on' : ''} aria-pressed={i === tight} disabled={disabled} data-testid={`eye-tight-${i + 1}`} onClick={() => { if (i !== tight) choose(kind, { tight: i }); }}>{i + 1}</button>)}
             </div>
           </div>
           <p className="hint">Not tried in print yet. Print the test plate first, and choose the number that holds best.</p>

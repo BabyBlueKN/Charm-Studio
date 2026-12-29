@@ -2059,6 +2059,8 @@ export const eyeDefaults = {
    */
   gripShares: [0.012, 0.02, 0.028],
   leastGripsMm: [0.04, 0.07, 0.1],
+  /** Less than the check before printing takes for parts that do not go together (`partsCheck.snagMm`). */
+  mostGripMm: 0.24,
   /** Round the ball behind its lip, as `ballDefaults` has it for PLA; round it in the well in front of the lip; round the back of a fixed one, as round a peg; and under that. */
   roomMm: 0.05,
   wellMm: 0.1,
