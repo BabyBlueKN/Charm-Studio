@@ -53,6 +53,10 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   // Nothing changed: nothing to compare, and even layers in the file.
   await expect(id(page, 'how-cost')).toHaveCount(0);
   expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+  // What variable layers would take is said before they are switched on.
+  await expect(id(page, 'how-layer-time')).toContainText(/^Variable: (≈ .* more|hardly any more time)/, { timeout: 90_000 });
+  await shots(page, 'layers-before');
+  await clean(page);
   await id(page, 'how-layers-1').click();
   await expect(id(page, 'how-legend')).toBeVisible();
   await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less|same)/, { timeout: 90_000 });

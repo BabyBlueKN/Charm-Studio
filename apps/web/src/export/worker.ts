@@ -173,11 +173,12 @@ const api = {
     const list = given.parts ?? partsOf(key);
     return list && lookAt({ ...given, parts: kept(listOf(list, plain, spots), skip) });
   },
-  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. `without`: as if none of these had been changed. */
-  async figureCost({ key, plain, spots, skip, set, post, as, turned, without, ...asked }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
+  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. `without`: as if none of these had been changed. `layers`: with layers that follow the shape, at this place of the slider, for this part or for all. */
+  async figureCost({ key, plain, spots, skip, set, post, as, turned, without, layers, ...asked }: Way & { layers?: { part: number | null; fine: number }; post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
     const known = partsOf(key), bare = (own: OwnValues | undefined): { own?: OwnValues } => (own && without ? { own: withoutKeys(own, without) } : own ? { own } : {});
     if (!known) return null;
-    const given = { ...asked, ...bare(asked.own) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : known;
+    const follows = (own: OwnValues | undefined): { own: OwnValues } => ({ own: { ...own, follow_layers: '1', follow_fine: String(layers!.fine) } });
+    const given = { ...asked, ...(layers?.part === null ? follows(asked.own) : bare(asked.own)) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : layers ? known.map((p, i) => (i === layers.part ? { ...p, ...follows(p.own) } : p)) : known;
     const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, positions: turnedPoints(p.positions, t.turn) } : p; }) : all;
     const list = listOf(as ? inOther(lying, as) : lying, plain, spots), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
     return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));

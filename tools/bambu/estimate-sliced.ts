@@ -8,42 +8,12 @@
  */
 import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { strFromU8, unzipSync } from 'fflate';
-import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
-import { paintMark } from '@charm-studio/bambu3mf';
 import { LINE_KINDS } from '@charm-studio/bambu3mf/layers';
-import { estimatePlates, type EstimateFilament } from '../../packages/bambu3mf/src/estimate';
-import type { Config, ObjectInput, PlateInput } from '../../packages/bambu3mf/src/writer';
+import { estimatePlates } from '../../packages/bambu3mf/src/estimate';
 import { readGcode } from './figures';
+import { projectOf } from './slicedProject';
 
-const args = process.argv.slice(2), folders = args.filter((a) => !a.startsWith('--')).map((f) => resolve(f)), marks = new Map(Array.from({ length: 32 }, (_, i) => [paintMark(i + 1), i + 1]));
-const keys = (text: string): Record<string, string> => Object.fromEntries([...text.matchAll(/<metadata key="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
-
-function projectOf(file: string) {
-  const zip = unzipSync(readFileSync(file)), config = strFromU8(zip['Metadata/model_settings.config']!), settings = JSON.parse(strFromU8(zip['Metadata/project_settings.config']!)) as Record<string, string | string[]>, main = strFromU8(zip['3D/3dmodel.model']!), ids: number[] = [];
-  const objects = [...config.matchAll(/<object id="(\d+)">([\s\S]*?)<\/object>/g)].map(([, id, body]): ObjectInput => {
-    ids.push(Number(id));
-    const [head, ...parts] = body!.split('<part '), own = keys(head!), filament = Number(own.extruder ?? 1), positions: number[] = [], indices: number[] = [], paint: number[] = [];
-    // Turned or moved up as the plate has it; along the plate it makes no difference.
-    const place = new RegExp(`<item objectid="${id}"[^>]*transform="([^"]+)"`).exec(main)?.[1]!.split(' ').map(Number) ?? [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0];
-    for (const p of parts) {
-      if (!p.includes('subtype="normal_part"')) continue;
-      const part = Number(/^id="(\d+)"/.exec(p)![1]), ink = Number(keys(p).extruder ?? filament), text = strFromU8(zip[`3D/Objects/object_${part}.model`]!), from = positions.length / 3;
-      for (const m of text.matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)) { const [x, y, z] = [Number(m[1]), Number(m[2]), Number(m[3])]; for (let k = 0; k < 3; k++) positions.push(place[k]! * x + place[3 + k]! * y + place[6 + k]! * z + place[9 + k]!); }
-      for (const m of text.matchAll(/<triangle v1="(\d+)" v2="(\d+)" v3="(\d+)"(?: paint_color="([^"]+)")?/g)) { indices.push(from + Number(m[1]), from + Number(m[2]), from + Number(m[3])); paint.push((m[4] && marks.get(m[4])) || ink); }
-    }
-    let low = Infinity;
-    for (let k = 2; k < positions.length; k += 3) low = Math.min(low, positions[k]!);
-    for (let k = 2; k < positions.length; k += 3) positions[k]! -= low;
-    return { name: id!, filament, mesh: { positions, indices, paint: Uint8Array.from(paint) }, settings: own, ranges: [], transform: place } as unknown as ObjectInput;
-  });
-  const plates = config.split('<plate>').slice(1).map((body): PlateInput => { const k = keys(body.split('<model_instance>')[0]!); return { objects: [...body.matchAll(/key="object_id" value="(\d+)"/g)].map((m) => ids.indexOf(Number(m[1]))), printSequence: k.print_sequence ?? settings.print_sequence, filamentMapMode: k.filament_map_mode, filamentMaps: k.filament_maps?.split(' ').map(Number) } as unknown as PlateInput; });
-  const at = (key: string, i: number, or: number): number => { const v = settings[key], n = Number(Array.isArray(v) ? v[i] ?? v[0] : v); return Number.isFinite(n) ? n : or; }, hexes = settings.filament_colour as string[];
-  // What a file leaves out is in the profile of the filament; these are the ones of PLA there.
-  const filaments = hexes.map((hex, i): EstimateFilament => ({ hex, gramsPerCm3: at('filament_density', i, catalog.filaments.find((f) => f.id === (settings.filament_ids as string[])[i])?.densityGcm3 ?? 1.24), flow: at('filament_max_volumetric_speed', i, 21), coolSeconds: at('slow_down_layer_time', i, 4), primeMm3: at('filament_prime_volume', i, 30) }));
-  return { objects, plates, settings: settings as Config, filaments };
-}
-
+const args = process.argv.slice(2), folders = args.filter((a) => !a.startsWith('--')).map((f) => resolve(f));
 /** The grams of each filament as the slicer wrote them at the top. */
 function headOf(file: string): number[] {
   const f = openSync(file, 'r'), b = new Uint8Array(4000), out: number[] = [];
