@@ -1,0 +1,190 @@
+// @vitest-environment node
+/** The app's own server against a stand-in for the graphics computer and one for Codex: nothing leaves this computer. */
+import { createServer, type Server } from 'node:http';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { generateBridge } from '../../generateServer';
+import { standIn, type StandIn } from '../../../../tools/fixtures/image-to-3d-stand-in.mjs';
+
+const dir = mkdtempSync(join(tmpdir(), 'charm-generate-test-')), settings = join(dir, 'computer.json'), log = join(dir, 'codex.log'), secret = 's'.repeat(40);
+const box = readFileSync(new URL('../../../../tools/fixtures/image-to-3d-box.glb', import.meta.url));
+const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==', front = { data: png, type: 'image/png' };
+const env = { CHARM_I23D_SETTINGS: process.env.CHARM_I23D_SETTINGS, CHARM_CODEX: process.env.CHARM_CODEX };
+let server: Server, url = '', computer: StandIn | null = null;
+
+beforeAll(async () => {
+  // Draws by copying the picture; the check answers what CHARM_FAKE_CHECK says.
+  writeFileSync(join(dir, 'codex.js'), `
+    const fs = require('node:fs'), a = process.argv; let input = '';
+    process.stdin.on('data', (d) => { input += d; }).on('end', () => {
+      const pictures = a.flatMap((v, i) => (a[i - 1] === '-i' ? [v] : [])), out = (input.match(/as (new-\\w+\\.png)/) || [])[1];
+      fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: a[a.indexOf('-s') + 1], pictures }) + '\\n');
+      if (!pictures.every((p) => fs.existsSync(p))) process.exit(4);
+      if (process.env.CHARM_FAKE_CHECK === 'slow') return setTimeout(() => undefined, 60000);
+      if (process.env.CHARM_FAKE_CHECK === 'limit') { process.stderr.write('usage limit reached'); process.exit(1); }
+      if (out) fs.copyFileSync(pictures[0], out); else fs.writeFileSync(a[a.indexOf('-o') + 1], process.env.CHARM_FAKE_CHECK);
+    });`);
+  Object.assign(process.env, { CHARM_I23D_SETTINGS: settings, CHARM_CODEX: join(dir, 'codex.js') });
+  const bridge = generateBridge(secret, () => true);
+  server = createServer((req, res) => void bridge(req as never, res as never, () => undefined));
+  await new Promise<void>((go) => server.listen(0, '127.0.0.1', go));
+  url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+});
+afterEach(async () => { await computer?.end(); computer = null; rmSync(settings, { force: true }); rmSync(log, { force: true }); });
+afterAll(() => {
+  server.close();
+  for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  delete process.env.CHARM_FAKE_CHECK;
+  rmSync(dir, { recursive: true, force: true });
+});
+const rent = async (o: Partial<Parameters<typeof standIn>[0]> = {}, change: object = {}): Promise<StandIn> => {
+  computer = await standIn({ model: box, ...o });
+  writeFileSync(settings, JSON.stringify({ ...computer.settings, ...change }));
+  return computer;
+};
+const send = (action: string, data: object = {}, auth = secret): Promise<Response> => fetch(url, { method: 'POST', body: JSON.stringify({ action, ...data }), headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' } });
+const ask = async (action: string, data: object = {}) => { const r = await send(action, data); return { code: r.status, ...(await r.json()) }; };
+
+it('takes the pictures to a model and has the computer removed, without telling the page its address', async () => {
+  const c = await rent();
+  const status = await ask('status');
+  expect(status).toMatchObject({ code: 200, wishes: true, computer: { state: 'ready', gpu: 'Stand-in', pricePerHour: 0.59 } });
+  expect(JSON.stringify(status)).not.toContain(c.settings.token);
+  expect(JSON.stringify(status)).not.toContain(c.settings.url);
+  expect((await ask('limit', { limitUsd: 0.5 })).code).toBe(200);
+  // 0.50 dollars at 0.59 an hour are 50 minutes, less the time that removing takes.
+  expect(c.how.until).toBeGreaterThan(2900);
+  expect(c.how.until).toBeLessThan(2962);
+  const { job } = await ask('start', { pictures: { front, back: front }, heightMm: 90 });
+  expect(c.seen.at(-1)).toMatchObject({ url: '/jobs', sent: { image: png, options: { heightMm: 90 }, views: { back: png } } });
+  expect(await ask('check', { job })).toMatchObject({ state: 'done' });
+  expect(Buffer.from(await (await send('model', { job })).arrayBuffer()).equals(box)).toBe(true);
+  expect(await ask('drop', { job })).toMatchObject({ dropped: true });
+  expect(await ask('check', { job })).toMatchObject({ state: 'gone' });
+  expect(await ask('remove')).toMatchObject({ gone: true, computer: { pricePerHour: 0.59 } });
+  expect(c.how.gone).toBe(true);
+  expect(existsSync(settings)).toBe(false);
+  expect(await ask('status')).toMatchObject({ computer: null });
+  expect(await ask('remove')).toMatchObject({ gone: true, computer: null });
+});
+
+it('says that the computer is gone only after RunPod said so', async () => {
+  // RunPod refuses: the computer is still there and says it.
+  const c = await rent();
+  c.how.refuse = true;
+  expect(await ask('remove')).toMatchObject({ gone: false, computer: { pricePerHour: 0.59 } });
+  expect(await ask('status')).toMatchObject({ computer: { state: 'ready' } });
+  // Silent: it may be gone or not. Its address is kept, so that it can be asked again.
+  c.how.silent = true;
+  expect(await ask('remove')).toMatchObject({ gone: false });
+  expect(existsSync(settings)).toBe(true);
+  // One lost answer on the way to a yes is no yes either, and the next one is.
+  c.how.silent = c.how.refuse = false;
+  expect(await ask('remove')).toMatchObject({ gone: true });
+  expect(existsSync(settings)).toBe(false);
+});
+
+it('forgets a computer that somebody has seen to be gone, but none that answers, and no other one', async () => {
+  const c = await rent(), { startedAt } = c.settings;
+  expect(await ask('forget', { startedAt })).toMatchObject({ code: 409, error: expect.stringContaining('still running') });
+  c.how.silent = true;
+  await ask('forget', { startedAt: '2026-01-01T00:00:00.000Z' });
+  expect(existsSync(settings)).toBe(true);
+  expect((await ask('forget', { startedAt })).code).toBe(200);
+  expect(existsSync(settings)).toBe(false);
+});
+
+it('gives the same model for the same key, when the answer was lost', async () => {
+  await rent();
+  const send = (key: string) => ask('start', { pictures: { front }, key: key.repeat(32) });
+  const first = await send('a');
+  expect((await send('a')).job).toBe(first.job);
+  expect((await send('b')).job).not.toBe(first.job);
+});
+
+it('uses no computer that cannot keep a limit', async () => {
+  await rent({ old: true });
+  expect(await ask('limit', { limitUsd: 0.5 })).toMatchObject({ code: 409, error: expect.stringContaining('older version') });
+  // It still answers after it was asked to go: that is said, and it stays known.
+  expect(await ask('remove')).toMatchObject({ gone: false });
+  expect(existsSync(settings)).toBe(true);
+  await computer!.end();
+  await rent({}, { pricePerHour: undefined });
+  expect(await ask('limit', { limitUsd: 0.5 })).toMatchObject({ code: 409, error: expect.stringContaining('price') });
+  await computer!.end();
+  await rent({}, { startedAt: new Date(Date.now() - 3_600_000).toISOString() });
+  expect(await ask('limit', { limitUsd: 0.5 })).toMatchObject({ code: 409, error: 'The limit is reached.' });
+});
+
+it('says what went wrong on the computer, and that it does not answer', async () => {
+  const c = await rent({ fail: 'no figure in the picture' }), { job } = await ask('start', { pictures: { front } });
+  expect(await ask('check', { job })).toMatchObject({ state: 'failed', error: 'no figure in the picture' });
+  c.how.silent = true;
+  expect(await ask('check', { job })).toMatchObject({ state: 'away', pricePerHour: 0.59 });
+  expect(await ask('status')).toMatchObject({ computer: { state: 'away' } });
+  expect(await ask('remove')).toMatchObject({ gone: false });
+});
+
+it('refuses who is not paired, and what is no picture', async () => {
+  expect((await send('status', {}, 'x'.repeat(40))).status).toBe(403);
+  expect((await ask('nothing')).code).toBe(400);
+  expect((await ask('constructor')).code).toBe(400);
+  for (const pictures of [{}, { back: front }, { front, top: front }, { front: { data: png, type: 'image/svg+xml' } }]) expect((await ask('wishes', { drawing: number(), pictures, wishes: ['no hat'] })).code).toBe(400);
+  for (const wishes of [[], [' '], Array(9).fill('x'), ['x'.repeat(201)]]) expect((await ask('wishes', { drawing: number(), pictures: { front }, wishes })).code).toBe(400);
+});
+
+let numbers = 0;
+const number = (): string => (++numbers).toString(16).padStart(32, '0');
+const drawn = async (drawing: string) => { for (;;) { const d = await ask('drawn', { drawing }); if (d.state !== 'working') return d; await new Promise((go) => setTimeout(go, 50)); } };
+it('has the pictures changed by the wishes and looked at, and uses only those that fit', async () => {
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['front'], done: [true, false], unsure: ['The back of the shoes'] });
+  const { drawing } = await ask('wishes', { drawing: number(), pictures: { front, back: front }, wishes: ['white shoes', 'no hat'] });
+  expect(await drawn(drawing)).toMatchObject({ state: 'done', pictures: { front: png }, wishes: [true, false], unsure: ['The back of the shoes'] });
+  // The back is drawn beside the new front, so that both show the same figure; the check may write nothing.
+  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([
+    { mode: 'workspace-write', pictures: ['front.png'] }, { mode: 'workspace-write', pictures: ['back.png', 'new-front.png'] }, { mode: 'read-only', pictures: ['front.png', 'new-front.png', 'back.png', 'new-back.png'] },
+  ]);
+  // Another figure at the front: none is used, and no wish counts.
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['back'], done: [true, true], unsure: [] });
+  const other = await ask('wishes', { drawing: number(), pictures: { front, back: front }, wishes: ['white shoes', 'no hat'] });
+  expect(await drawn(other.drawing)).toMatchObject({ state: 'done', pictures: {}, wishes: [false, false] });
+});
+
+it('has the finished model looked at beside the pictures, and draws nothing for it', async () => {
+  const seen = { data: png, type: 'image/jpeg' }, wishes = ['white shoes', 'no hat'];
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [true, false], unsure: ['One hand is missing'] });
+  const { drawing } = await ask('look', { drawing: number(), pictures: { front }, model: { front: seen, back: seen }, wishes });
+  const answer = await drawn(drawing);
+  expect(answer).toMatchObject({ state: 'done', wishes: [true, false], unsure: ['One hand is missing'] });
+  expect(answer).not.toHaveProperty('pictures');
+  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ mode: 'read-only', pictures: ['front.png', 'model-front.jpg', 'model-back.jpg'] }]);
+  // No answer in the form that was asked for is said, and never counts as done.
+  process.env.CHARM_FAKE_CHECK = 'looks good';
+  expect(await drawn((await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes })).drawing)).toMatchObject({ state: 'failed' });
+  expect((await ask('look', { drawing: number(), pictures: { front }, model: {}, wishes })).code).toBe(400);
+});
+
+it('says when the allowance is used up, and can be stopped', async () => {
+  process.env.CHARM_FAKE_CHECK = 'limit';
+  expect(await drawn((await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] })).drawing)).toMatchObject({ state: 'failed', error: 'The ChatGPT allowance is used up for now.' });
+  process.env.CHARM_FAKE_CHECK = 'slow';
+  const { drawing } = await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] });
+  expect((await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] })).code).toBe(409);
+  expect(await ask('drawn', { drawing, stop: true })).toMatchObject({ state: 'gone' });
+  // Stopped before it was asked for, as when the request was still on its way: it never begins.
+  const late = number(), before = readFileSync(log, 'utf8');
+  await ask('drawn', { drawing: late, stop: true });
+  await ask('wishes', { drawing: late, pictures: { front }, wishes: ['no hat'] });
+  expect(await ask('drawn', { drawing: late })).toMatchObject({ state: 'gone' });
+  expect(readFileSync(log, 'utf8')).toBe(before);
+  // The next one can begin as soon as that one has ended.
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['front'], done: [true], unsure: [] });
+  for (let i = 0; ; i++) {
+    const next = await ask('wishes', { drawing: number(), pictures: { front }, wishes: ['no hat'] });
+    if (next.code === 200) { expect(await drawn(next.drawing)).toMatchObject({ state: 'done' }); break; }
+    expect(i).toBeLessThan(100);
+    await new Promise((go) => setTimeout(go, 50));
+  }
+});

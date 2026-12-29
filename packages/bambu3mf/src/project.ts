@@ -65,6 +65,8 @@ export interface BambuExportInput {
   meshes: ReadonlyMap<string, PartMesh>;
   /** More parts of an object, in the coordinates of its mesh (purge pieces). */
   extra?: ReadonlyMap<string, readonly PartInput[]>;
+  /** What the main volume of an object is called, where not as the object. */
+  volumeNames?: ReadonlyMap<string, string>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
   inTurn?: ReadonlySet<number>;
   /** The layers of an object where they are not even: height and thickness by turns, from its foot up. */
@@ -329,6 +331,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ranges: po ? po.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: r.settings })) : [],
       ...(po?.partSettings && { partSettings: po.partSettings }),
       ...(extra.length && { extra }),
+      ...(inp.volumeNames?.has(id) && { volumeName: inp.volumeNames.get(id)! }),
       ...(copy !== undefined && { copyOf: copy }),
       ...(mesh.origin && file?.layers[id] ? { layers: file.layers[id] } : inp.profiles?.has(id) && { layers: inp.profiles.get(id)! }),
       ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),

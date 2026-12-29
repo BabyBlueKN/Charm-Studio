@@ -3,6 +3,7 @@ import { chatBridge, devChatEnabled, localDevRequest } from './chatServer.ts';
 import { mcpBridge } from './mcpBridge.ts';
 import { splitterBridge } from './splitterBridge.ts';
 import { codexCommand, redrawBridge } from './redrawServer.ts';
+import { generateBridge } from './generateServer.ts';
 import type { Plugin } from 'vite';
 import { parseChanges, schema, toolName, units, type Kind } from './src/ai/contract.ts';
 import { designInstructions, designSchema, designToolName, looksLikeDesignEdit } from './src/ai/designContract.ts';
@@ -58,19 +59,19 @@ export function assistantServer(): Plugin {
     configureServer(server) {
       const listener = server.httpServer;
       if (!listener) return;
-      const bridge = chatBridge(randomBytes(32).toString('base64url'), undefined, localDevRequest);
+      const own = randomBytes(32).toString('base64url'), bridge = chatBridge(own, undefined, localDevRequest), generate = generateBridge(own, localDevRequest);
       server.middlewares.use((req, res, next) => {
-        if (!['/__charm_status', '/__charm_pair', '/__charm_chat'].includes(req.url ?? '')) return next();
+        if (!['/__charm_status', '/__charm_pair', '/__charm_chat', '/__charm_generate'].includes(req.url ?? '')) return next();
         const bound = listener.address();
         if (!bound || typeof bound === 'string' || !devChatEnabled(server.config.server.host, bound.address, process.env.CHARM_CHAT)) return next();
-        if (req.url !== '/__charm_status') return bridge(req, res, next);
+        if (req.url !== '/__charm_status') return bridge(req, res, () => void generate(req, res, next));
         res.setHeader('Cache-Control', 'no-store');
         if (req.method !== 'GET' || !localDevRequest(req)) {
           res.statusCode = 403;
           return res.end();
         }
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ chat: true, mcp: false, redraw: false, providers: [] }));
+        res.end(JSON.stringify({ chat: true, mcp: false, redraw: false, generate: true, providers: [] }));
       });
     },
     configurePreviewServer(server) {
@@ -92,6 +93,7 @@ export function assistantServer(): Plugin {
       }
       server.middlewares.use('/__charm_redraw', redrawBridge(secret, '127.0.0.1:4173'));
       const host = '127.0.0.1:4173';
+      server.middlewares.use('/__charm_generate', generateBridge(secret, (req) => req.socket.remoteAddress === '127.0.0.1' && req.headers.host === host && req.headers.origin === 'http://' + host));
       console.info('Open http://' + host + '/.');
       server.middlewares.use('/__charm_status', (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
@@ -100,7 +102,7 @@ export function assistantServer(): Plugin {
           return res.end();
         }
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ chat, mcp: !!client, redraw: !!codexCommand(), providers: chat ? [] : Object.keys(models).filter(name => models[name as Provider]) }));
+        res.end(JSON.stringify({ chat, mcp: !!client, redraw: !!codexCommand(), generate: true, providers: chat ? [] : Object.keys(models).filter(name => models[name as Provider]) }));
       });
       if (chat) return;
       let remaining = Number(process.env.CHARM_REQUEST_LIMIT ?? 10);

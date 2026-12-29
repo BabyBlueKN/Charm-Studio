@@ -1,14 +1,14 @@
-import { coloursOf } from './modelColours';
 import { matchPaint } from './meshPaint';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import { createProject, type Project } from '@charm-studio/document';
-import { MODEL_LIMITS, readModel, type ModelPicture } from '@charm-studio/io';
+import { MODEL_LIMITS } from '@charm-studio/io';
 import { checkMesh, connect, loadEngine, volume, type Engine } from '@charm-studio/mesh';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { addMeshNodes, bounds } from './meshNodes';
 import { marksAfterRepair } from './marks';
-import { read3mf, type Shape } from './read3mf';
-import { defaultRecipe, sizeSource, type FileSize } from '../split/recipe';
+import type { read3mf, Shape } from './read3mf';
+import { readShapes } from './readShapes';
+import { defaultRecipe, sizeSource } from '../split/recipe';
 import type { FileSettingsView, FoundSettings } from '../printing/fromFile';
 
 /**
@@ -35,58 +35,6 @@ async function understand(file: ReturnType<typeof read3mf>): Promise<FoundSettin
     console.warn('The print settings of this file could not be read.', e);
     return null;
   }
-}
-
-async function read(name: string, bytes: Uint8Array, companions: File[]): Promise<{ shapes: Shape[]; ignored: boolean; settings?: FoundSettings | null; file?: FileSize }> {
-  if (/\.3mf$/i.test(name)) {
-    const file = read3mf(bytes);
-    const settings = await understand(file);
-    return { shapes: file.shapes, ignored: file.ignored || (file.configured && !settings), settings };
-  }
-  const images = new Map<string, ModelPicture>();
-  let mtl = '';
-  for (const file of companions) {
-    if (/\.mtl$/i.test(file.name)) mtl += await file.text() + '\n';
-    else {
-      if (file.size > MODEL_LIMITS.pictureBytes) throw Error('Choose a picture under 100 MB.');
-      images.set(file.name.toLowerCase(), { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
-    }
-  }
-  const model = readModel(name, bytes, mtl, images);
-  const size: FileSize = { size: bounds([{ name, positions: model.positions, indices: model.indices }]).size, up: model.up, unitMm: model.unitMm };
-  let ignored = !!model.coloursElsewhere;
-  const rgb = await coloursOf(model, () => { ignored = true; }, true);
-  if (model.up === 'y') {
-    // Y up, as in the 3D Splitter. Rotate into Z up without changing handedness.
-    const p = model.positions;
-    for (let i = 0; i < p.length; i += 3) {
-      const y = p[i+1]!;
-      p[i+1] = -p[i+2]!;
-      p[i+2] = y;
-    }
-  }
-  const objects = [{ name, start: 0 }, ...model.objects ?? []];
-  if (objects.length > 10001) throw Error('Too many OBJ parts.');
-  const shapes: Shape[] = [];
-  for (const [i, obj] of objects.entries()) {
-    const indices = model.indices.subarray(obj.start, objects[i+1]?.start);
-    if (!indices.length) continue;
-    const paint = rgb && { rgb: rgb.subarray(obj.start, obj.start + indices.length) };
-    if (indices.length === model.indices.length) shapes.push({ ...paint, name: obj.name, positions: model.positions, indices });
-    else {
-      // OBJ indices are global, even for faces after an object declaration.
-      const positions: number[] = [], ids = new Map<number, number>();
-      const local = indices.map(id => {
-        if (!ids.has(id)) {
-          ids.set(id, ids.size);
-          positions.push(model.positions[3*id]!, model.positions[3*id+1]!, model.positions[3*id+2]!);
-        }
-        return ids.get(id)!;
-      });
-      shapes.push({ ...paint, name: obj.name, positions: Float32Array.from(positions), indices: local });
-    }
-  }
-  return { shapes, ignored, file: size };
 }
 
 function repair(engine: Engine, mesh: ReturnType<typeof connect>, duplicates: boolean, shape: Shape): Shape {
@@ -163,7 +111,7 @@ async function open({file, companions, list}: {file: File; companions: File[]; l
   if (file.size > MODEL_LIMITS.bytes) throw Error('This file is larger than 300 MB.');
   name = file.name;
   if (companions.reduce((n,f) => n+f.size,file.size) > MODEL_LIMITS.bytes) throw Error('Choose files under 300 MB in total.');
-  const { shapes, ignored, settings, file: said } = await read(name, new Uint8Array(await file.arrayBuffer()), companions);
+  const { shapes, ignored, settings, file: said } = await readShapes(name, new Uint8Array(await file.arrayBuffer()), companions, understand);
   original = shapes;
   found = settings ?? null;
   const { size } = bounds(shapes), high = said ? said.size[said.up === 'y' ? 1 : 2] : 0;

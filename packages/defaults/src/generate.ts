@@ -1,0 +1,27 @@
+/**
+ * Making a 3D model from pictures (W-74, docs/design/MODEL_GENERATOR.md). None of these is stored in a project.
+ *
+ * `usual`: what one model on our own rented computer took, measured 2026-12-20 on an A40 at 0.59 dollars an hour (docs/research/IMAGE_TO_3D.md):
+ * 12 minutes until a new computer is ready and about 5 for the model; the whole test with 22 minutes cost 0.21 dollars. An estimate, never a receipt.
+ * `limitUsd`: the most a run may cost. `reserveSeconds`: so long before the limit the computer is removed, as that takes a moment too.
+ * `staleMinutes`: a computer that was started longer ago and does not answer is one of before. `silentMinutes`: one that worked and says nothing for so long is given up.
+ * `wishStepMinutes`: the longest one picture may take to be changed. `pictureSide`: larger pictures are made smaller, the worker takes 4096 points.
+ */
+export const generateDefaults = {
+  heightMm: 100,
+  usual: { usd: 0.2, minutes: 20, measured: '2026-12-20', gpu: 'A40', pricePerHour: 0.59 },
+  limitUsd: { start: 0.5, min: 0.25, max: 3, step: 0.05 },
+  reserveSeconds: 90,
+  staleMinutes: 45,
+  silentMinutes: 5,
+  pollSeconds: { computer: 10, model: 3, wishes: 2 },
+  wishStepMinutes: 6,
+  mostWishes: 8,
+  wishLetters: 200,
+  pictureBytes: 15_000_000,
+  pictureSide: 4096,
+  /** Runs kept in the browser, the newest. */
+  keptRuns: 20,
+  /** A picture has a plain ground when this share of its edge points is within `ground` (0 to 255) of their middle colour. */
+  figure: { side: 256, ground: 24, plainShare: 0.9, leastShare: 0.05 },
+} as const;
