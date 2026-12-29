@@ -9,7 +9,7 @@ import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, offset, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cutterBore, cutterContours, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -262,7 +262,7 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     const span = (v: number[]) => v.reduce((m, x) => Math.max(m, x), -Infinity) - v.reduce((m, x) => Math.min(m, x), Infinity);
     Object.assign(r.sizeMm, { width: span(xs), depth: span(ys) });
   }
-  const cookie = offset(backing, n.settings.clearanceMm, 0.02);
+  const cookie = r.inner;
   const thin = thinDough(cookie);
   if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });
   return {
@@ -281,20 +281,28 @@ export function buildHandleNode(s: HandleSettings): NodeBuild {
 export interface CookiePreviewRegions {
   /** The cookie's outline: the cutter's inside edge. */
   outline: Region[];
+  /** Outer contours requested by the picture page. */
+  cutter?: { edge: Region[]; lip: Region[] };
   /** Areas left at full dough height (debossing: outside the pressed artwork; embossing: the artwork). */
   top: Region[];
   /** Parts of the cookie so narrow that the dough may tear (advice). */
   thin: Region[];
 }
 
-export function cookiePreviewRegions(stamp: StampNode, clearanceMm: number): CookiePreviewRegions {
+export function cookiePreviewRegions(stamp: StampNode, settings: number | CutterSettings): CookiePreviewRegions {
   const p = stampParams(stamp.settings, stamp.artwork);
   const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
-  const outline = offset(unmirror(stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p)), clearanceMm, 0.02);
+  const backing = stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p);
+  const plan = typeof settings === 'number'
+    ? { ...cutterBore(backing, settings), edge: null, lip: null }
+    : cutterContours(backing, settings);
+  const outline = unmirror(plan.inner);
   const art = union(stamp.artwork.detail, []);
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
-  return { outline, top, thin: thinDough(outline) };
+  const preview: CookiePreviewRegions = { outline, top, thin: thinDough(outline) };
+  if (plan.edge) preview.cutter = { edge: unmirror(plan.edge), lip: unmirror(plan.lip) };
+  return preview;
 }
 
 /** The shape this stamp's cookie should follow (reading orientation) so that no part of it is too thin to cut. */

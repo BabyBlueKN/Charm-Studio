@@ -3,11 +3,11 @@
  * stamp. Outlines come from the kernel worker (2D, cached per stamp edit); the viewport extrudes
  * them. Not a document node, so it is never saved, arranged or exported.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { placeParts, plateRect, type PartFootprint } from '@charm-studio/catalog';
 import { cookiePreviewDefaults, printingDefaults } from '@charm-studio/defaults';
 import type { Region } from '@charm-studio/contours';
-import { defaultCutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
+import { defaultCutterSettings, type CutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
 import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
 import type { CookieView } from '@charm-studio/render';
 import { kernel, useApp, viewportRef } from '../state/app';
@@ -133,21 +133,48 @@ export function useCookiePreview(hidden: boolean, always = false): void {
   }, [on, project, results]);
 }
 
+type PictureArt = { detail: Region[]; silhouette: Region[] } | null;
+const standardCutter = defaultCutterSettings();
+
 /**
  * The outline of the cookie a new set will cut, for the start pages: the same 2D boundary the 3D
  * preview uses, from artwork that is not in the project yet. Null until known, or when it cannot
  * be built (the page reports why). `art` and `settings` are compared by identity.
  */
-export function useCookieOutline(art: { detail: Region[]; silhouette: Region[] } | null, settings: StampSettings | null): Region[] | null {
-  const [found, setFound] = useState<{ art: object; settings: object; outline: Region[] } | null>(null);
+export function useCookieOutline(art: PictureArt, settings: StampSettings | null): Region[] | null {
+  return useCookiePlan(art, settings, standardCutter.clearanceMm).plan?.outline ?? null;
+}
+
+/** The picture canvas waits for the real edge and lip before drawing the cutter. `working`: they are still being worked out. */
+export function usePictureCookie(art: PictureArt, settings: StampSettings, showCutter: boolean, cutter = standardCutter) {
+  const { plan, working } = useCookiePlan(art, settings, showCutter ? cutter : cutter.clearanceMm);
+  return useMemo(() => ({
+    outline: plan?.outline ?? null,
+    growMm: settings.backingClearanceMm + cutter.clearanceMm,
+    cutter: plan?.cutter ?? null,
+    working: showCutter && working,
+  }), [plan, working, showCutter, settings, cutter]);
+}
+
+/** The last answer, and what it was for. `plan` is null when it could not be made. */
+export interface FoundPlan { art: object; settings: object; cutter: number | CutterSettings; plan: CookiePreviewRegions | null }
+
+/** An answer to an older question does not count; one that failed is no longer worked on. */
+export function planNow(found: FoundPlan | null, art: PictureArt, settings: StampSettings | null, cutter: number | CutterSettings): { plan: CookiePreviewRegions | null; working: boolean } {
+  if (found && found.art === art && found.settings === settings && found.cutter === cutter) return { plan: found.plan, working: false };
+  return { plan: null, working: !!art?.detail.length && !!settings };
+}
+
+function useCookiePlan(art: PictureArt, settings: StampSettings | null, cutter: number | CutterSettings) {
+  const [found, setFound] = useState<FoundPlan | null>(null);
   useEffect(() => {
     if (!art || !settings || !art.detail.length) return;
     let live = true;
     const artwork = { ...art, source: null, text: null };
-    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, defaultCutterSettings().clearanceMm).then((r) => {
-      if (live) setFound({ art, settings, outline: r.outline });
-    }, () => undefined);
+    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, cutter).then((r) => r, () => null).then((plan) => {
+      if (live) setFound({ art, settings, cutter, plan });
+    });
     return () => { live = false; };
-  }, [art, settings]);
-  return found && found.art === art && found.settings === settings ? found.outline : null;
+  }, [art, settings, cutter]);
+  return planNow(found, art, settings, cutter);
 }

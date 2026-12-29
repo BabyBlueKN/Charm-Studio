@@ -4,12 +4,12 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Maximize } from 'lucide-react';
-import { defaultCutterSettings, setPartsOf, type DesignEntity, type StampNode } from '@charm-studio/document';
+import { setPartsOf, type DesignEntity, type StampNode } from '@charm-studio/document';
 import type { DetailFlags } from '@charm-studio/render';
 import { useApp, viewportRef } from '../state/app';
 import { movePieces } from '../state/artwork';
 import { piecesBounds, piecesRegions } from '../state/designOps';
-import { regionsFor, useCookieOutline } from '../ui/cookiePreview';
+import { regionsFor, useCookieOutline, usePictureCookie } from '../ui/cookiePreview';
 import { OutlineCanvas } from '../ui/ImportArtwork';
 import type { EditTool } from '../ui/importEdits';
 import { boundsOfRegions, CookiePicture, regionsPath } from '../ui/StartParts';
@@ -107,9 +107,13 @@ export function Drawing({ work, onOther }: { work: Work; onOther: () => void }) 
 /** The picture before and after, and taking areas out of it or filling them in with a finger. */
 export function PictureStage({ n, made, work, tool, onHint }: { n: StampNode; made: Made & { traced: NonNullable<Made['traced']> }; work: Work; tool: EditTool | null; onHint: (hint: string | null) => void }) {
   const [side, setSide] = useState<'before' | 'after'>('after'), [image, setImage] = useState<HTMLImageElement | null>(null);
-  const { result, file, kind } = made.traced, cutter = useApp((s) => setPartsOf(s.project, n.id).cutterIds.length > 0);
+  const { result, file, kind } = made.traced, cutter = useApp((s) => {
+    const id = setPartsOf(s.project, n.id).cutterIds[0];
+    const node = id && s.project.nodes[id];
+    return node && node.kind === 'cutter' ? node.settings : undefined;
+  });
   const { detail, silhouette } = n.artwork, art = useMemo(() => ({ detail, silhouette }), [detail, silhouette]);
-  const outline = useCookieOutline(art, n.settings), edits = work.reading?.edits ?? [];
+  const cookie = usePictureCookie(art, n.settings, !!cutter, cutter), edits = work.reading?.edits ?? [];
   useEffect(() => {
     const url = URL.createObjectURL(file), img = new Image();
     let live = true;
@@ -117,7 +121,6 @@ export function PictureStage({ n, made, work, tool, onHint }: { n: StampNode; ma
     img.src = url;
     return () => { live = false; URL.revokeObjectURL(url); };
   }, [file]);
-  const cookie = useMemo(() => ({ outline, growMm: n.settings.backingClearanceMm + defaultCutterSettings().clearanceMm, cutter }), [outline, n.settings.backingClearanceMm, cutter]);
   const before = side === 'before' && !tool;
   return <div className="phone-stage" data-testid="phone-before-after">
     <div className="phone-picture" aria-busy={work.busy}>
