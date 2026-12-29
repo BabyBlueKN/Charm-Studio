@@ -14,6 +14,7 @@ import { ChosenRim } from './chosenRim';
 import type { CameraView } from './viewport';
 import { BEFORE, LightUp, LIT, PULL, seamLines, type LitPoint, type LitShape } from './lightUp';
 import { flatColours, flatShape, type PrintedPaint } from './printedLook';
+import { placeUniforms, setPlaces, shadePlaces, type PartPlaces, type PlaceUniforms } from './placeColours';
 import { goesOn, sendGoes, type Goes } from './goes';
 import { linear, reached, roomFor } from './skinRoom';
 import { SizeBox, type SizeShown } from './sizeBox';
@@ -53,6 +54,8 @@ export interface PartItem {
   visible: boolean;
   /** Colour when parts are shown each in one colour, and of its cut faces. */
   tint: string;
+  /** Places in colours of their own, over any others: only these change while a slider is dragged. */
+  places?: PartPlaces | undefined;
   /** Only shown: clicks go through it. */
   loose?: boolean;
   /** Loose, but a plain click on it still counts (a peg): not while choosing, drawing or putting dots. */
@@ -381,6 +384,19 @@ export class PartsView implements TurnedView {
   setApart(apart: number): void {
     this.apart = apart;
     this.restyle();
+  }
+
+  private tags: { el: HTMLElement; at: THREE.Vector3 }[] = [];
+  /** Small signs over places of the plates, such as the turn of each part. They have the class `parts-tag`, and `data-wrong` where something is wrong. */
+  setTags(list: readonly { at: Vec3; text: string; wrong?: boolean }[]): void {
+    while (this.tags.length > list.length) this.tags.pop()!.el.remove();
+    while (this.tags.length < list.length) { const el = document.createElement('span'); el.className = 'parts-tag'; el.setAttribute('aria-hidden', 'true'); this.host.appendChild(el); this.tags.push({ el, at: new THREE.Vector3() }); }
+    list.forEach(({ at, text, wrong }, i) => { const t = this.tags[i]!; t.at.set(...at); if (t.el.textContent !== text) t.el.textContent = text; t.el.toggleAttribute('data-wrong', !!wrong); });
+    this.draw();
+  }
+  private placeTags(): void {
+    const { clientWidth: w, clientHeight: h } = this.host, v = new THREE.Vector3();
+    for (const { el, at } of this.tags) { v.copy(at).project(this.camera); el.hidden = Math.abs(v.z) > 1; el.style.transform = `translate(${(((v.x + 1) / 2) * w).toFixed(1)}px, ${(((1 - v.y) / 2) * h).toFixed(1)}px) translate(-50%, -100%)`; }
   }
 
   /** Shows the parts as they lie on the plates; null: in their own places again. */
@@ -1045,6 +1061,7 @@ export class PartsView implements TurnedView {
 
   dispose(): void {
     this.gone = true;
+    this.setTags([]);
     this.sizes.drop();
     cancelAnimationFrame(this.frame);
     cancelAnimationFrame(this.tipping);
@@ -1099,6 +1116,7 @@ export class PartsView implements TurnedView {
     const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: (shape.used?.triangles ?? shape.indices.length / 3) < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
+      shadePlaces(shader, (skin.userData['places'] ??= placeUniforms()) as PlaceUniforms);
       goesOn(shader, shape.goes);
       shader.uniforms['cutPlane'] = this.plane;
       shader.uniforms['cutOn'] = (skin.userData['cutOn'] ??= { value: 0 }) as { value: number };
@@ -1131,6 +1149,7 @@ export class PartsView implements TurnedView {
     this.keptPieces(s, null);
     s.group.removeFromParent();
     s.plain.dispose();
+    (s.skin.userData['places'] as PlaceUniforms | undefined)?.placeRamp.value?.dispose();
     s.printed?.geometry.dispose();
     for (const m of [s.skin, s.cut]) {
       m.geometry.dispose();
@@ -1177,9 +1196,13 @@ export class PartsView implements TurnedView {
       // On the plate there is nothing but the parts.
       s.group.visible = s.item.visible && (!this.laid || !!lies);
       const m = s.skin.material, printed = s.skin.userData['printed'] === true, colours = printed || (!!s.item.shape.colours && !this.single), map = !printed && s.item.shape.uv && !this.single ? this.surface : null;
-      if (m.vertexColors !== colours || m.map !== map) {
+      const { places } = s.item, placed = !!places;
+      if (places) setPlaces((s.skin.userData['places'] ??= placeUniforms()) as PlaceUniforms, places);
+      if (m.vertexColors !== colours || m.map !== map || placed !== (m.defines?.['IN_PLACES'] !== undefined)) {
         m.vertexColors = colours;
         m.map = map;
+        if (placed) m.defines = { ...m.defines, IN_PLACES: '' };
+        else delete m.defines?.['IN_PLACES'];
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
@@ -1290,6 +1313,7 @@ export class PartsView implements TurnedView {
     // Not on small pictures, and not round a part that is seen through: there it would show from behind.
     this.rim.fit(!this.away && this.see.level === 1, this.host.clientWidth, this.host.clientHeight);
     this.renderer.render(this.scene, this.camera);
+    if (this.tags.length) this.placeTags();
     this.tellTurned();
   }
 

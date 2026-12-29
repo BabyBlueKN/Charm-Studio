@@ -19,6 +19,7 @@ import { finishedBox,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
 } from './model';
+import { SplitsRow } from './CompareSplits';
 import { LockButton, UnlockOffer } from './LockUi';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
@@ -111,7 +112,7 @@ export function ModelSplit() {
           </>
         )}
       </aside>
-      {!opening && <aside className="model-side parts-side" aria-label="Parts" hidden={!!tool}><PartsList /><CheckSummary /></aside>}
+      {!opening && <aside className="model-side parts-side" aria-label="Parts" hidden={!!tool}><PartsList /><SplitsRow /><CheckSummary /></aside>}
       {tool && <ToolPanel />}
     </section>
   );
@@ -754,7 +755,7 @@ function SheetSection() {
   return (
     <div className="simple-line">
       <button type="button" className="btn btn-main" disabled={!!s.busy} data-testid="save-sheet" onClick={() => void saveSheet()}><ListOrdered aria-hidden /> Save the assembly sheet</button>
-      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Save the parts, at the top, gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
+      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Export, at the top, then Save the parts gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
     </div>
   );
 }

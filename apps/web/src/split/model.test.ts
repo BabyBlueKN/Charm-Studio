@@ -657,6 +657,15 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
   beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  it('takes the places that were left along to another size before the first cut, and lets them go when the model is turned', async () => {
+    useModel.setState({ leftAlone: [{ at: [1, -2, 5], hex: '#ffcc00' }] });
+    await asks(false, async () => []);
+    expect(useModel.getState().leftAlone).toEqual([{ at: [1, -2, 5], hex: '#ffcc00' }]);
+    await resizeModel(20, 0);
+    expect(useModel.getState().leftAlone).toEqual([{ at: [2, -4, 10], hex: '#ffcc00' }]);
+    await resizeModel(20, 1);
+    expect(useModel.getState().leftAlone).toEqual([]);
+  });
   it('is the same plan as one asked for after: the rough places are made smooth first', async () => {
     const found = async (): Promise<number[][]> => [[7, 8], [3]];
     expect(await asks(false, found)).toEqual(['smooth 0 3,7,8', 'plan 0.1']);

@@ -55,6 +55,23 @@ describe('processArtwork', () => {
     expect(2 * bounds(done.result.detail)!.max[1]).toBeCloseTo(65 - 5.62, 3);
   });
 
+  it('gives the outline first, then the lines, then the rest; nothing once it is no longer wanted', async () => {
+    const said: string[] = [];
+    let live = true;
+    const client = { process: async (o: { size: { longestMm: number } }, w: { traceOnly: boolean }, _hint?: MessagePort, _onStep?: unknown, onOutline?: (r: Region[]) => void) => {
+      expect(!!onOutline).toBe(w.traceOnly);
+      onOutline?.(plain(o.size.longestMm).detail);
+      return plain(o.size.longestMm);
+    } };
+    const run = () => processArtwork({ client: client as never, settings, live: () => live, onOutline: () => said.push('outline'), onQuick: () => said.push('quick'), onStep: (s) => said.push(s) });
+    await run();
+    expect(said.slice(0, 4)).toEqual(['trace', 'outline', 'lines', 'quick']);
+    said.length = 0;
+    live = false;
+    expect(await run()).toBeNull();
+    expect(said).not.toContain('outline');
+  });
+
   it('gets a hint good enough for the second size to be made beside the first (jumpsuit)', () => {
     const { minFeatureWidthMm, minGapMm, thickenStepMm: stepMm } = contourDefaults, longestMm = 65;
     const image = decodePng(readFileSync(new URL('../../../../fixtures/artwork/jumpsuit-decoded.png', import.meta.url)));
