@@ -2,14 +2,17 @@
  * The owner's printers in the home network, for the Print page (W-85, docs/design/PRINTER_LINK.md): status, time left and what is in the AMS.
  * Reading only (mqttListen.ts, camera.ts). Off unless it is switched on (docs/DEPLOYMENT.md), and then only for the owner.
  *
+ * The sign-in in a header is not enough: tools/host.mjs hands on only what came through Tailscale with the key (door.mjs).
+ *
  * Address, serial number and access code are in one file outside the repository. They never go into an answer, a log or a message of
  * an error. A page cannot name an address: it gets the printers of the file or nothing. While no page asks, nobody listens.
  */
 import { randomBytes } from 'node:crypto';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIPv4 } from 'node:net';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Reports, type PrinterNow } from '../apps/web/src/printers/status';
 import { CAMERA, hasPictures, watchCamera } from './camera';
@@ -54,27 +57,72 @@ export function printerEntries(raw: string, address = homeAddress): PrinterEntry
     };
   });
   if (new Set(out.map((p) => p.serial)).size < out.length) throw new Error('two printers have the same serial number');
+  if (new Set(out.map((p) => p.name.toLowerCase())).size < out.length) throw new Error('two printers have the same name');
   return out;
 }
 
+/** Where a path really is, through every link, also when its last parts are not made yet. Throws for a link that leads nowhere. */
+function really(path: string): string {
+  try { return realpathSync.native(path); } catch (e) {
+    const up = dirname(path);
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT' || up === path || lstatSync(path, { throwIfNoEntry: false })) throw e;
+    return join(really(up), basename(path));
+  }
+}
+/** Its real place, outside the app and outside any other repository: it holds access codes. Looked at before anything is read or written there. */
+export function outside(path: string, repository = resolve(fileURLToPath(import.meta.url), '../..')): string {
+  let real: string, app: string;
+  try { [real, app] = [really(path), really(repository)]; } catch { throw new Error('the folder for the file of the printers cannot be found'); }
+  const from = relative(app, real);
+  let within = !isAbsolute(from) && from !== '..' && !from.startsWith(`..${sep}`);
+  for (let at = real, up = dirname(at); !within && up !== at; at = up, up = dirname(at)) within = existsSync(join(up, '.git'));
+  if (within) throw new Error('the file of the printers may not be in the folder of the app or of another repository: it holds access codes');
+  return real;
+}
+
 export interface PrintersSettings extends Owner { file: string }
-export function printersSettings(env: Record<string, string | undefined>, repository = resolve(fileURLToPath(import.meta.url), '../..')): PrintersSettings | null {
+export function printersSettings(env: Record<string, string | undefined>, repository?: string): PrintersSettings | null {
   const set = ownerSettings(env, 'CHARM_PRINTERS', 'CHARM_PRINTERS');
   if (!set) return null;
   if (!isAbsolute(set.main)) throw new Error('CHARM_PRINTERS must be the full path of the file of the printers');
-  const inside = relative(repository, set.main);
-  if (!inside.startsWith('..') && !isAbsolute(inside)) throw new Error('the file of the printers may not be in the folder of the app: it holds access codes');
-  return { file: set.main, login: set.login, site: set.site };
+  return { file: outside(set.main, repository), login: set.login, site: set.site };
 }
 
 /** The certificate that belongs to a printer. `saved` says true only when it is in the file. */
 interface Certificate {
-  /** Kept since the first report. */
+  /** The one of the first time. Only this one is given the access code, until the owner has it forgotten (`npm run printers:add`). */
   known(): string | null;
-  /** Seen, before the access code is sent: so that nothing is sent when it cannot be kept. Another one may still take its place. */
-  meet(print: string): Promise<boolean>;
-  /** The printer has taken the code and has said how it is: from now on only this one. */
+  /** The first time: kept before the access code is sent, so that nothing is sent when it cannot be kept. */
   keep(print: string): Promise<boolean>;
+}
+const seenOf = (file: string): string => `${file}.seen.json`;
+/** By serial number. Never taken for "nothing known yet" when it cannot be read: then anyone could take the place of a printer. */
+async function readSeen(file: string): Promise<Map<string, string>> {
+  const raw = await readFile(seenOf(file), 'utf8').catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw new Error('the certificates of the printers cannot be read'); });
+  if (raw === null) return new Map();
+  try {
+    const x = JSON.parse(raw) as unknown, all = typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.entries(x) : null;
+    if (!all?.every(([, v]) => typeof v === 'string' && /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(v))) throw new Error();
+    return new Map(all as [string, string][]);
+  } catch { throw new Error('the certificates of the printers cannot be read'); }
+}
+/** Whole or not at all, and never through a link that lies there. */
+export async function writeWhole(file: string, text: string): Promise<void> {
+  const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    await writeFile(tmp, text, { mode: 0o600, flag: 'wx' });
+    await rename(tmp, file);
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw e;
+  }
+}
+const writeSeen = (file: string, seen: ReadonlyMap<string, string>): Promise<void> => writeWhole(seenOf(file), JSON.stringify(Object.fromEntries(seen), null, 1));
+export const certificateKept = async (file: string, serial: string): Promise<boolean> => (await readSeen(file)).has(serial);
+/** For a new printer or mainboard, when the owner says so (add-printer.mjs): the next one it shows is the first again. */
+export async function forgetCertificate(file: string, serial: string): Promise<void> {
+  const seen = await readSeen(file);
+  if (seen.delete(serial)) await writeSeen(file, seen);
 }
 /** One printer: listens while somebody asks. */
 class Link {
@@ -83,30 +131,20 @@ class Link {
   private tries = 0;
   private reports = new Reports();
   private state: LinkState = 'connecting';
-  /** This time of listening: what comes later of an earlier one is not for it. */
-  private turn: object | null = null;
   constructor(readonly id: string, private readonly entry: PrinterEntry, private readonly ports: { reports: number; camera: number }, private readonly limits: Limits, private readonly certificate: Certificate) {}
 
   want(): void {
     if (this.stop || this.timer) return;
-    const { address, serial, code } = this.entry, turn = this.turn = {};
-    let shown = '', keeping = false;
+    const { address, serial, code } = this.entry;
     this.reports = new Reports();
     this.stop = listen({
       address, serial, code, port: this.ports.reports, known: this.certificate.known(), onLost: (why) => this.lost(why),
-      onCertificate: (print) => { shown = print; return this.certificate.meet(print); },
-      onReport: (m) => {
-        if (!this.reports.take(m) || keeping || this.state === 'on') return;
-        if (this.certificate.known() !== null) return this.heard();
-        keeping = true;
-        // Shown only when its certificate is kept: else any other would be taken after the next start.
-        void this.certificate.keep(shown).then((saved) => { if (this.turn !== turn) return; if (saved) this.heard(); else { this.stop?.(); this.lost('unsaved'); } });
-      },
+      onCertificate: (print) => this.certificate.keep(print),
+      onReport: (m) => { if (this.reports.take(m)) { this.state = 'on'; this.tries = 0; } },
     });
   }
-  private heard(): void { this.state = 'on'; this.tries = 0; }
   private lost(why: LostWhy): void {
-    this.stop = this.turn = null;
+    this.stop = null;
     this.away();
     this.state = why;
     const wait = why === 'off' || why === 'unsaved' ? this.limits.again[Math.min(this.tries++, this.limits.again.length - 1)]! : this.limits.wrong;
@@ -136,7 +174,7 @@ class Link {
   rest(): void {
     this.away();
     this.stop?.();
-    this.stop = this.turn = null;
+    this.stop = null;
     clearTimeout(this.timer);
     this.timer = undefined;
     this.tries = 0;
@@ -155,39 +193,29 @@ export async function printerRequests(settings: PrintersSettings, parts: Printer
   const raw = await readFile(settings.file, 'utf8').catch(() => { throw new Error('the file of the printers cannot be read'); });
   const entries = printerEntries(raw, parts.address);
   // The certificates of the first time are kept beside it, by serial number.
-  const seenFile = `${settings.file}.seen.json`, seen = new Map<string, string>();
-  const old = await readFile(seenFile, 'utf8').catch((e: NodeJS.ErrnoException) => { if (e.code === 'ENOENT') return null; throw new Error('the certificates of the printers cannot be read'); });
-  if (old !== null) {
-    // Never taken for "nothing known yet": then anyone could take the place of a printer.
-    try { for (const [k, v] of Object.entries(JSON.parse(old) as Record<string, unknown>)) { if (typeof v !== 'string') throw new Error(); seen.set(k, v); } } catch { throw new Error('the certificates of the printers cannot be read'); }
-  }
-  // One that has not said anything yet is there with this before it.
-  const FIRST = 'first:', told = new Set<number>(), say = parts.say ?? ((text: string) => { console.error(text); });
+  const seen = await readSeen(settings.file), told = new Set<number>(), say = parts.say ?? ((text: string) => { console.error(text); });
   let writing: Promise<unknown> = Promise.resolve();
-  const save = (k: number, serial: string, value: string): Promise<boolean> => {
-    const saved = writing.then(async () => {
-      if (seen.get(serial) === value) return true;
-      const tmp = `${seenFile}.${randomBytes(4).toString('hex')}.tmp`;
-      try {
-        await writeFile(tmp, JSON.stringify(Object.fromEntries(new Map(seen).set(serial, value)), null, 1), { mode: 0o600 });
-        await rename(tmp, seenFile);
-      } catch (e) {
-        await rm(tmp, { force: true }).catch(() => undefined);
-        // Once, until it works again. Without address, serial number and code.
-        if (!told.has(k)) say(`Printer ${k + 1} is NOT read: its certificate cannot be saved beside the file of the printers (${(e as NodeJS.ErrnoException).code ?? 'unknown'}). It is tried again while somebody looks.`);
-        told.add(k);
-        return false;
-      }
-      seen.set(serial, value);
-      told.delete(k);
-      return true;
-    });
-    writing = saved;
-    return saved;
-  };
   const certificate = (k: number, serial: string): Certificate => ({
-    known: () => { const s = seen.get(serial); return s === undefined || s.startsWith(FIRST) ? null : s; },
-    meet: (print) => save(k, serial, FIRST + print), keep: (print) => save(k, serial, print),
+    known: () => seen.get(serial) ?? null,
+    keep: (print) => {
+      const kept = writing.then(async () => {
+        const first = seen.get(serial);
+        if (first !== undefined) return first === print;
+        try {
+          await writeSeen(settings.file, new Map(seen).set(serial, print));
+        } catch (e) {
+          // Once, until it works again. Without address, serial number and code.
+          if (!told.has(k)) say(`Printer ${k + 1} is NOT read: its certificate cannot be saved beside the file of the printers (${(e as NodeJS.ErrnoException).code ?? 'unknown'}). It is tried again while somebody looks.`);
+          told.add(k);
+          return false;
+        }
+        seen.set(serial, print);
+        told.delete(k);
+        return true;
+      });
+      writing = kept;
+      return kept;
+    },
   });
   const links = entries.map((e, k) => new Link(`p${k + 1}`, e, { reports: parts.port ?? 8883, camera: parts.camera ?? CAMERA.port }, limits, certificate(k, e.serial)));
   let quiet: NodeJS.Timeout | undefined;

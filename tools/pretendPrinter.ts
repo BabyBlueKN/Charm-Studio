@@ -27,9 +27,12 @@ export interface Pretended {
   report: (print: object) => void;
   /** What it shows, for its camera. */
   certificate: { key: string; cert: string };
+  /** Any message to any topic, and any bytes at all: as something that is no printer could. */
+  publish: (topic: string, message: object) => void;
+  raw: (bytes: Buffer) => void;
   close: () => Promise<void>;
 }
-export async function pretendPrinter({ serial, code, first, named = serial, port = 0 }: { serial: string; code: string; /** What it says when it is asked for everything. Null: nothing. */ first: object | null; /** The name on its certificate. */ named?: string; port?: number }): Promise<Pretended> {
+export async function pretendPrinter({ serial, code, first, named = serial, port = 0, joins = true }: { serial: string; code: string; /** What it says when it is asked for everything. Null: nothing. */ first: object | null; /** The name on its certificate. */ named?: string; port?: number; /** Whether it says yes when somebody wants its reports. */ joins?: boolean }): Promise<Pretended> {
   const certificate = pretendCertificate(named), told: Pretended['told'] = [], codes: string[] = [], on = new Set<TLSSocket>();
   const topicOf = (t: string): Buffer => { const b = Buffer.from(t), n = Buffer.alloc(2); n.writeUInt16BE(b.length); return Buffer.concat([n, b]); };
   const say = (s: TLSSocket, print: object): void => void s.write(packet(0x30, topicOf(`device/${serial}/report`), Buffer.from(JSON.stringify({ print }))));
@@ -46,7 +49,7 @@ export async function pretendPrinter({ serial, code, first, named = serial, port
           for (let at = 10; at < body.length;) { const n = body.readUInt16BE(at); texts.push(body.toString('utf8', at + 2, at + 2 + n)); at += 2 + n; }
           codes.push(texts[2]!);
           s.write(Buffer.from([0x20, 2, 0, texts[1] === 'bblp' && texts[2] === code ? 0 : 5]));
-        } else if (kind === 8) s.write(Buffer.from([0x90, 3, body[0]!, body[1]!, 0]));
+        } else if (kind === 8) { if (joins) s.write(Buffer.from([0x90, 3, body[0]!, body[1]!, 0])); }
         else if (kind === 12) s.write(Buffer.from([0xd0, 0]));
         else if (kind === 3) {
           const n = body.readUInt16BE(0), message = body.toString('utf8', 2 + n);
@@ -60,6 +63,7 @@ export async function pretendPrinter({ serial, code, first, named = serial, port
   await new Promise<void>((done) => { server.listen(port, '127.0.0.1', done); });
   return {
     certificate, port: (server.address() as AddressInfo).port, told, codes, joined: () => on.size, report: (print) => { for (const s of on) say(s, print); },
+    publish: (topic, message) => { for (const s of on) s.write(packet(0x30, topicOf(topic), Buffer.from(JSON.stringify(message)))); }, raw: (bytes) => { for (const s of on) s.write(bytes); },
     close: () => new Promise((done) => { for (const s of on) s.destroy(); server.close(() => done()); }),
   };
 }

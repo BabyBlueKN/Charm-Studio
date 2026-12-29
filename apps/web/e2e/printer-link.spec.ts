@@ -15,12 +15,13 @@ const A1 = {
 const X2D = { id: 'p2', name: 'X2D', model: 'X2D', link: 'on', status: { phase: 'idle', percent: null, minutesLeft: null, layer: null, layers: null, job: '', fault: false }, rolls: [roll(1, '#ffffff', 'PLA Basic', 12)] };
 
 async function home(page: Page, printers: object[] | null) {
-  const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false };
+  const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false, no: false };
   await page.context().route('**/__charm_status', (r) => r.fulfill({ json: h.list ? { printers: true } : {} }));
   // A picture of one colour, drawn by the browser of the test.
   await page.context().route('**/__charm_printers/p1/picture', async (r) => {
     h.pictures++;
     expect(r.request().headers()['x-charm-printers']).toBe('1');
+    if (h.no) return r.fulfill({ status: 403, json: { error: 'not-allowed' } });
     if (h.dark) return r.fulfill({ status: 503, json: { error: 'no-picture' } });
     const jpeg = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d')!; g.fillStyle = '#567'; g.fillRect(0, 0, 320, 180); g.fillStyle = '#fc6'; g.fillRect(120, 90, 80, 60); return c.toDataURL('image/jpeg').split(',')[1]!; });
     return r.fulfill({ status: 200, contentType: 'image/jpeg', body: Buffer.from(jpeg, 'base64') });
@@ -29,6 +30,7 @@ async function home(page: Page, printers: object[] | null) {
     h.asked++;
     expect(r.request().method()).toBe('GET');
     expect(r.request().headers()['x-charm-printers']).toBe('1');
+    if (h.no) return r.fulfill({ status: 403, json: { error: 'not-allowed' } });
     return h.gone ? r.abort() : r.fulfill({ json: { printers: h.list } });
   });
   return h;
@@ -76,8 +78,11 @@ test('how the printers are, and what is in every slot; without printers nothing 
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   h.gone = true;
   await expect(id(page, 'printer-line').first()).toHaveText('WorkshopComputer not reachable');
+  // Not for this person any more: the names go too, without opening the page again.
+  [h.gone, h.no] = [false, true];
+  await expect(id(page, 'my-printers')).toHaveCount(0, { timeout: 20_000 });
 
-  h.gone = false;
+  h.no = false;
   h.list = null;
   await page.reload();
   await id(page, 'tab-print').click();
@@ -115,6 +120,27 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await id(page, 'goes-where').first().scrollIntoViewIfNeeded();
   await shot(page, 'slots-from-the-printer');
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // A second one of the same model: neither is taken by itself, also when only one of them answers.
+  const second = { ...A1, id: 'p2', name: 'Kitchen', rolls: [roll(1, null), roll(2, first, line), roll(3, null), roll(4, null)] };
+  h.list = [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'off' }, second];
+  const which = id(page, 'which-printer').first();
+  await expect(which).toBeVisible();
+  await expect(id(page, 'goes-there')).toHaveCount(0);
+  await expect(rows.first().locator('th')).toHaveText('Slot 1');
+  await expect(sum).toHaveCount(0);
+  // Nor can anything be said of them before it is known which is meant.
+  await expect(id(page, 'say-loaded')).toHaveCount(0);
+  await expect(id(page, 'loaded-these')).toHaveCount(0);
+  await shot(page, 'which-printer');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // Of the one that is not heard the person says it, and that is not taken for the other.
+  await which.selectOption({ label: 'Workshop' });
+  await id(page, 'loaded-these').click();
+  await expect(sum).toHaveText('Everything is loaded.');
+  await which.selectOption({ label: 'Kitchen' });
+  await expect(rows.first().locator('th')).toHaveText('Slot 2');
+  await expect(sum).toHaveText(new RegExp(`^Put in ${all - 1}`));
   // Out of reach: the numbers of the file again.
   h.list = [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'off' }];
   await expect(rows.first().locator('th')).toHaveText('Slot 1');

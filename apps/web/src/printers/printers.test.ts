@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadLists } from '@charm-studio/bambu3mf/load';
 import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { named, placeLists, placeRows, rollName, sameRoll, slotName } from './place';
-import { askPrinters, minutesWords, printerOf, stateWords, usePrinters, type Printer } from './printers';
+import { askPrinters, chooseWhich, minutesWords, printerOf, stateWords, stopAsking, usePrinters, type Printer } from './printers';
 import { Reports, type Roll } from './status';
 
 const roll = (ams: number | null, slot: number, hex: string | null = null, line = '', type = hex ? 'PLA' : ''): Roll => ({ ams, slot, filled: !!type, type, line, code: '', hex, left: null });
@@ -89,7 +89,7 @@ describe('what goes where, with what is in the printer', () => {
 });
 
 describe('the page', () => {
-  afterEach(() => usePrinters.setState({ there: null, list: [], lost: false }));
+  afterEach(() => usePrinters.setState({ there: null, list: [], lost: false, which: {} }));
   const one = (over: Partial<Printer> = {}): Printer => ({ id: 'p1', name: 'Workshop', model: 'A1', link: 'on', status: said({ gcode_state: 'RUNNING', mc_percent: 43, mc_remaining_time: 80 }).status, rolls: [], ...over });
   it('says how a printer is in a few words', () => {
     expect(stateWords(one())).toBe('Printing 43 %, 1 h 20 min left');
@@ -97,9 +97,11 @@ describe('the page', () => {
     expect(stateWords({ link: 'code' })).toBe('Wrong access code');
     expect([0, 59, 60, 125].map(minutesWords)).toEqual(['0 min', '59 min', '1 h', '2 h 5 min']);
   });
-  it('finds the printer of a model, one that answers first', () => {
-    const list = [one({ id: 'p1', link: 'off' }), one({ id: 'p2' }), one({ id: 'p3', model: 'X2D' })];
-    expect([printerOf(list, 'A1')?.id, printerOf(list, 'Bambu Lab X2D')?.id, printerOf(list, 'A1 mini')]).toEqual(['p2', 'p3', undefined]);
+  it('finds the printer of a model; of two only the one that was chosen, also when it does not answer', () => {
+    const list = [one({ id: 'p1', link: 'off' }), one({ id: 'p2' }), one({ id: 'p3', model: 'X2D' })], of = (model: string) => printerOf(list, model, usePrinters.getState().which)?.id;
+    expect([of('A1'), of('Bambu Lab X2D'), of('A1 mini')]).toEqual([undefined, 'p3', undefined]);
+    chooseWhich('Bambu Lab A1', 'p1');
+    expect([of('A1'), of('X2D')]).toEqual(['p1', 'p3']);
   });
   it('asks for printers only where there are some, and shows nothing old when the computer is gone', async () => {
     const asked: string[] = [], answer = (there: boolean, ok = true) => (async (url: string) => { asked.push(url); if (!ok) throw new Error(); return Response.json(url === '/__charm_status' ? (there ? { printers: true } : {}) : { printers: [one()] }); }) as typeof fetch;
@@ -110,6 +112,34 @@ describe('the page', () => {
     await askPrinters(answer(true));
     expect(usePrinters.getState().list[0]!.status!.percent).toBe(43);
     await askPrinters(answer(true, false));
-    expect(usePrinters.getState()).toEqual({ there: true, lost: true, list: [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' }] });
+    expect(usePrinters.getState()).toEqual({ there: true, lost: true, which: {}, list: [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' }] });
+  });
+  it('forgets everything, the names too, when it is not for this person any more', async () => {
+    usePrinters.setState({ there: true, list: [one()], which: { a1: 'p1' } });
+    for (const status of [403, 401]) {
+      await askPrinters((async () => new Response('{}', { status })) as typeof fetch);
+      expect(usePrinters.getState()).toEqual({ there: false, lost: false, list: [], which: {} });
+      usePrinters.setState({ there: true, list: [one()] });
+    }
+    await askPrinters((async () => new Response('{}', { status: 429 })) as typeof fetch);
+    expect(usePrinters.getState()).toMatchObject({ there: true, lost: true });
+  });
+  it('an answer that comes too late brings nothing back, whether it is good or not', async () => {
+    for (const late of [Response.json({ printers: [one()] }), new Response('', { status: 500 }), new Response('', { status: 403 })]) {
+      usePrinters.setState({ there: true, list: [], lost: false });
+      let answer!: (r: Response) => void;
+      const asked = askPrinters((() => new Promise<Response>((done) => { answer = done; })) as typeof fetch);
+      stopAsking();
+      answer(late);
+      await asked;
+      expect(usePrinters.getState()).toMatchObject({ there: true, list: [], lost: false });
+    }
+    // A newer question makes the older one obsolete.
+    let old!: (r: Response) => void;
+    const first = askPrinters((() => new Promise<Response>((done) => { old = done; })) as typeof fetch);
+    await askPrinters((async () => Response.json({ printers: [one({ name: 'New' })] })) as typeof fetch);
+    old(Response.json({ printers: [one({ name: 'Old' })] }));
+    await first;
+    expect(usePrinters.getState().list.map((p) => p.name)).toEqual(['New']);
   });
 });

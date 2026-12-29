@@ -14,6 +14,8 @@ export function Camera({ id, name }: { id: string; name: string }) {
       if (!document.hidden) {
         try {
           const r = await fetch(`${PRINTERS_AT}/${id}/picture`, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' }, signal: stop.signal });
+          // Not for this person any more: nothing of it stays, not even for a moment.
+          if (!stop.signal.aborted && (r.status === 401 || r.status === 403)) show(null);
           if (!r.ok) throw new Error();
           const blob = await r.blob();
           if (stop.signal.aborted) return;

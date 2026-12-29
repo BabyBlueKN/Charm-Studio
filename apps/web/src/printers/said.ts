@@ -1,4 +1,4 @@
-/** What a person says is loaded, for a printer that is not heard (W-85). Kept in this browser only: names and colours of filaments, nothing about the printer but its model. */
+/** What a person says is loaded, for a printer that is not heard (W-85). Kept in this browser only: names and colours of filaments, nothing about the printer but its model, and its name where there are several of one. */
 import { create } from 'zustand';
 import type { Roll } from './status';
 import { materialOf } from './place';

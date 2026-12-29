@@ -38,6 +38,7 @@
 .say-loaded { margin-top: var(--sp-2); font-size: var(--fs-sm); }
 .say-loaded summary { cursor: pointer; }
 .say-loaded label { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.which-printer { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-sm); }
 /* On the phone: one wide button on the first page, larger words, and the list as wide as the screen. */
 .phone .my-printers { margin: 0 0 var(--sp-3); }
 .phone .my-printers-open { justify-content: space-between; width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); }

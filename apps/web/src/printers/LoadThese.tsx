@@ -11,18 +11,18 @@ import { useOwned } from '../printing/ownedFilaments';
 import { usePrinting } from '../printing/printing';
 import { planWords, runsOut, spoolIn, type LoadPlan } from './load';
 import { named, rollName, type Placed } from './place';
-import { printerOf, useLivePrinters } from './printers';
+import { printerOf, printersOf, useLivePrinters, usePrinters } from './printers';
 import { rollsSaid, sayLoaded, saySlots, undoLoaded, useSaid, type SaidSlot } from './said';
 import type { Roll } from './status';
 import './printers.css';
 
 const SLOTS = splitterDefaults.project.amsSlots;
-/** What is in the printer now. `from`: who says so. `outside`: the print takes a roll from outside. */
-export function useThere(printer: string, outside = false): { rolls: Roll[] | null; from: 'printer' | 'person' | null } {
-  const { list } = useLivePrinters(), live = printerOf(list, printer), said = useSaid((s) => s.all[printer]), cat = usePrinting((s) => s.catalog);
+/** What is in the printer now. `from`: who says so. `mine`: under which name the person's word is kept; null: there are several of this model, and it was not said which is meant. `outside`: the print takes a roll from outside. */
+export function useThere(printer: string, outside = false): { rolls: Roll[] | null; from: 'printer' | 'person' | null; mine: string | null } {
+  const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), mine = printersOf(list, printer).length < 2 ? printer : live ? `${printer}: ${live.name}` : null, said = useSaid((s) => (mine === null ? undefined : s.all[mine])), cat = usePrinting((s) => s.catalog);
   const heard = useMemo(() => (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? named(live.rolls, cat) : null), [live, cat]);
   const rolls = useMemo(() => rollsSaid(said, SLOTS, outside), [said, outside]);
-  return heard ? { rolls: heard, from: 'printer' } : { rolls, from: rolls && 'person' };
+  return heard ? { rolls: heard, from: 'printer', mine } : { rolls, from: rolls && 'person', mine };
 }
 
 const Dot = ({ hex }: { hex: string | null | undefined }) => <i style={{ background: hex ?? 'transparent' }} aria-hidden />;

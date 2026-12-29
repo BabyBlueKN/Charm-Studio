@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter. One button does what the model needs; under it one for each job. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Wind, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Waves, Wind, type LucideIcon } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { MeshIssueKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
@@ -13,6 +13,8 @@ import { checkedNow, drawAround, enhanceModel, makeBase, partNamed, selectedPart
 import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
 import { RebuildPanel, RebuildStart } from './RebuildPanel';
 import { useRebuilt } from './rebuilt';
+import { useEven } from './even';
+import { EvenPanel, EvenStart } from './EvenPanel';
 import { useSculpt } from './sculpt';
 import { SculptPanel, SculptStart } from './SculptPanel';
 import { canTouch, useTouch } from './touch';
@@ -37,7 +39,7 @@ export function useReadyShape(): PartShape | null {
 }
 
 export function ReadySection() {
-  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), brushing = useSculpt((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
+  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), brushing = useSculpt((t) => t.open), evening = useEven((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
   const [stood, setStood] = useState(false);
   useEffect(() => { if (s.base) setStood(true); }, [s.base]);
   if (!health) return null;
@@ -58,6 +60,7 @@ export function ReadySection() {
   if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colours" id="model-ready"><TouchPanel /></Section>;
   if (freeing) return <Section kind="shape" icon={Wind} title="Free what touches" id="model-ready"><FreePanel /></Section>;
   if (brushing) return <Section kind="shape" icon={Paintbrush} title="Brush the shape" id="model-ready"><SculptPanel /></Section>;
+  if (evening) return <Section kind="shape" icon={Waves} title="Even out wide surfaces" id="model-ready"><EvenPanel /></Section>;
   if (s.around?.fresh || reviewing) return <Section kind="shape" icon={SquareDashedMousePointer} title="Rebuild a patch" id="model-ready"><RebuildPanel /></Section>;
   // Once started it stays where it is, so that the keyboard does not lose it.
   const offer = !!s.base || stood || (!!look && !look.stands && look.sound), tips = !!look && !look.stands && !s.base;
@@ -90,6 +93,7 @@ export function ReadySection() {
       {canTouch(s) && <TouchStart />}
       {canFree(s) && <FreeStart />}
       {whole && <SculptStart />}
+      {whole && <EvenStart />}
       {whole && <RebuildStart />}
       {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. <HelpMark name="What can I do about that?">If it should stand, give it a flat bottom last, when the rest is done.</HelpMark></p>}<StandFlat /></div>}
       <More open={!!s.spots}>
