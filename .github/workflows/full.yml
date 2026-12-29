@@ -1,0 +1,224 @@
+# The full run of the checks: called by ci.yml for a pull request that is ready, for main, for a tag and by hand. docs/development/CHECKS.md
+name: Full run
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # A pull request that is ready: does it change anything but documents? On main, for a tag and by hand everything runs, without asking.
+  kind:
+    name: What changed
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      documents: ${{ steps.kind.outputs.documents }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: kind
+        run: node tools/ci-plan.mjs kind
+
+  documents:
+    name: Documents
+    needs: kind
+    if: needs.kind.outputs.documents == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - id: plan
+        run: node tools/ci-plan.mjs short 1/1
+      - name: Unit tests that read these documents
+        if: steps.plan.outputs.unit != ''
+        run: npm test -- $FILES
+        env:
+          FILES: ${{ steps.plan.outputs.unit }}
+
+  # THE FULL RUN. Twenty machines share the work, so that two runs fit side by side in the forty jobs the account may have at once.
+  # tools/ci-share.mjs gives each about the same number of minutes, by the times in tools/ci-times.json; its test checks that every file runs
+  # on exactly one of them. When it cannot be told what changed, everything runs.
+  test:
+    needs: kind
+    if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        unit-part: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Current LTS: the duplicated-tab tests need the Web Locks API (navigator.locks), which Node 22 lacks.
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+        if: matrix.unit-part == '1/3'
+      - run: npm run typecheck
+        if: matrix.unit-part == '1/3'
+      - run: npm test -- $(node tools/ci-share.mjs unit ${{ matrix.unit-part }})
+
+  # The finished build, beside the unit tests: one after the other they took 37 minutes (16 and 19 of them).
+  build:
+    needs: kind
+    if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install Google Chrome for the browser tests (the owner's browser)
+        run: npx playwright install --with-deps chrome
+        working-directory: apps/web
+      - name: The splitter in the production build (strict CSP)
+        run: npx playwright test -c playwright.preview.config.ts "e2e/model-split" --fully-parallel --trace off --shard=${{ matrix.part }}
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chrome
+      - name: Smoke test of the production build (strict CSP)
+        if: always() && matrix.part == '1/2'
+        run: npx playwright test -c playwright.preview.config.ts "e2e/(?!model-split)" --trace off
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chrome
+      - name: Keep what the page showed when a test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-build-${{ strategy.job-index }}
+          path: apps/web/test-results
+          retention-days: 7
+      - name: Hand the production build on
+        if: startsWith(github.ref, 'refs/tags/v') && matrix.part == '1/2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unchecked-build
+          path: apps/web/dist
+          retention-days: 1
+
+  # A tag keeps the build, once everything has passed.
+  release:
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.passed.result == 'success' }}
+    needs: passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unchecked-build
+          path: dist
+      - name: Keep the production build
+        uses: actions/upload-artifact@v4
+        with:
+          name: charm-studio-${{ github.ref_name }}
+          path: dist
+          retention-days: 90
+
+  # The splitter's files take up to 20 minutes each, so their tests are shared out one by one (`--fully-parallel`; still one at a time on each
+  # machine). A slow machine can take half as long again, so the limit is an hour.
+  splitter:
+    needs: kind
+    if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Install Google Chrome for the browser tests (the owner's browser)
+        run: npx playwright install --with-deps chrome
+        working-directory: apps/web
+      - name: Browser tests (development server)
+        run: npx playwright test "e2e/((model|clean)-split|quick-reopen)" --fully-parallel --trace off --shard=${{ matrix.part }}
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chrome
+      - name: Keep what the page showed when a test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-splitter-${{ strategy.job-index }}
+          path: apps/web/test-results
+          retention-days: 7
+
+  # Every other browser test, a file at a time. The files shared-folder and shared-lists need the finished build: they run with it above.
+  browser:
+    needs: kind
+    if: ${{ !cancelled() && needs.kind.outputs.documents != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser-part: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - name: Install Google Chrome for the browser tests (the owner's browser)
+        run: npx playwright install --with-deps chrome
+        working-directory: apps/web
+      - name: Browser tests (development server)
+        run: npx playwright test $(node ../../tools/ci-share.mjs browser ${{ matrix.browser-part }}) --trace off
+        working-directory: apps/web
+        env:
+          PW_CHANNEL: chrome
+      - name: Keep what the page showed when a test failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-failures-app-${{ strategy.job-index }}
+          path: apps/web/test-results
+          retention-days: 7
+
+  # The one name to look for before merging.
+  passed:
+    name: All checks passed
+    needs: [kind, documents, test, build, splitter, browser]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the full run passed, or the checks for documents when nothing else changed
+        run: |
+          echo "What changed: $KIND, only documents: ${DOCUMENTS_ONLY:-false}, documents: $DOCUMENTS, everything: $ALL"
+          [ "$KIND" != failure ]
+          if [ "$DOCUMENTS_ONLY" = true ]; then [ "$DOCUMENTS" = success ]; else [ "$ALL" = "success success success success" ]; fi
+        env:
+          KIND: ${{ needs.kind.result }}
+          DOCUMENTS_ONLY: ${{ needs.kind.outputs.documents }}
+          DOCUMENTS: ${{ needs.documents.result }}
+          ALL: ${{ needs.test.result }} ${{ needs.build.result }} ${{ needs.splitter.result }} ${{ needs.browser.result }}
