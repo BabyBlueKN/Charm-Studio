@@ -70,8 +70,8 @@ it('smaller and larger: exact, with the corrections, the names and the gaps in m
     expect(gaps().slice(-room.length)).toEqual(room);
     // The knob a peg was chosen for is glued on flat while it is small, and gets its peg once it is no small part any more: that is said.
     const how = (p: { clean?: { connectors: { kind: string }[] } | null }): string | undefined => p.clean?.connectors[0]?.kind, other = was.parts.map((p, i) => how(p) !== how(s().now.parts[i]!));
-    expect(other).toEqual([k < 1, false, false]);
-    if (k < 1) expect(made.said.at(-1)).toContain('Held in another way, as their new size asks for it: knob ');
+    expect(other).toEqual([k > 1, false, false]);
+    if (k > 1) expect(made.said.at(-1)).toContain('Held in another way, as their new size asks for it: knob ');
     volumes().forEach((v, i) => other[i] || expect(Math.abs(v / (old[i]! * k ** 3) - 1), `part ${i} at ${k}`).toBeLessThan(0.25));
     const all = (l: number[]): number => l.reduce((a, b) => a + b, 0);
     expect(Math.abs(all(volumes()) / (all(old) * k ** 3) - 1)).toBeLessThan(0.005);
