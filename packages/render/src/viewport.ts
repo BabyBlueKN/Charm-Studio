@@ -9,7 +9,7 @@ import { MeshBVH, type SerializedBVH, acceleratedRaycast, computeBoundsTree, dis
 import type { Vec3 } from '@charm-studio/core';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createPlates, createWorkplaneGrid, type PlateLayout } from './plate';
-import { ACCENT, GROUND, themeName } from './themeColours';
+import { viewColours, type ViewColours } from '@charm-studio/defaults';
 import { FINISHES, type MaterialFinish } from './materials';
 import { PHOTO_EXPOSURE, PHOTO_TONE, ProgressiveRenderer, type PhotorealSettings } from './photoreal';
 import { decoratePhoto, type PrintLayers } from './photoSurface';
@@ -209,19 +209,17 @@ interface Entry {
   materialKey: string;
 }
 
-const EDGE_COLOR = new THREE.Color('#1d2330');
-const POINTED_COLOR = { light: new THREE.Color('#2f6bff'), dark: new THREE.Color(ACCENT.dark) };
 /**
  * Working light, set so that a surface facing up shows its own colour (checked by the "true colour"
  * test in render.spec.ts) and sides are evenly darker. White light only, so hues never shift.
  */
 const CAD_LIGHT = { sky: 1.9, skyPerformance: 1.95, key: 1.35, fill: 0.3, head: 0.1, environment: 0.04 };
-const SELECT_COLOR = new THREE.Color('#ffb020');
-const OVERLAY_COLOR = { light: '#33415c', dark: '#c9cccd' };
-const AXIS_COLORS = ['#e5484d', '#30a46c', '#2f6fed'] as const;
 const AXIS_NAMES = ['x', 'y', 'z'] as const;
-/** Guide lines of a snap, as `--guide` in the light and the dark theme. */
-const GUIDE_COLORS = { light: '#e0457b', dark: '#ff7aa8' };
+/** How light a colour is, 0 to 1, as the eye sees it. */
+const seenAs = new THREE.Color();
+const lightOf = (colour: string): number => { seenAs.set(colour); return 0.2126 * seenAs.r + 0.7152 * seenAs.g + 0.0722 * seenAs.b; };
+/** What is drawn over the model in a colour of the theme says which (`userData.themed`), so that a change of theme reaches it at once. */
+type Themed = 'accent' | 'overlay' | 'guide' | 'marks';
 /** Model length of the origin axis arrows before scaling, mm. */
 const AXIS_ARROW_MM = 30;
 /** The arrows keep a constant size on screen: their length is this fraction of the camera distance. */
@@ -304,6 +302,7 @@ export class Viewport {
   private disposed = false;
   private resizeObserver: ResizeObserver;
   private dark = false;
+  private colours: ViewColours = viewColours.light;
   private plateLayout: PlateLayout | null = null;
   private gizmoStart: { pivot: THREE.Matrix4; at: THREE.Vector3; turned: THREE.Quaternion; objects: Map<string, THREE.Matrix4> } | null = null;
   /** The drag of the handles as the pointer has it, before snapping. */
@@ -389,7 +388,7 @@ export class Viewport {
     this.labelLayer.setAttribute('aria-hidden', 'true');
     container.appendChild(this.labelLayer);
 
-    this.scene.background = new THREE.Color('#e9edf3');
+    this.scene.background = new THREE.Color(this.colours.ground);
     this.depthCamera.up.set(0, 0, 1);
     this.flatCamera.up.set(0, 0, 1);
     this.camera.position.set(180, -260, 200);
@@ -544,11 +543,15 @@ export class Viewport {
   /** Background behind the model for the light or dark interface theme (display only). */
   setTheme(theme: 'light' | 'dark'): void {
     this.dark = theme === 'dark';
-    this.scene.background = new THREE.Color(GROUND[theme]);
+    this.colours = viewColours[theme];
+    this.scene.background = new THREE.Color(this.colours.ground);
     if (this.plateLayout) this.setPlates(this.plateLayout);
     if (this.workplane) this.setWorkplane(this.workplane);
-    const lines = this.dimensionLinesObj;
-    if (lines instanceof THREE.LineSegments && lines.userData.plain) (lines.material as THREE.LineBasicMaterial).color.set(OVERLAY_COLOR[theme]);
+    this.overlays.traverse((o) => {
+      const themed = o.userData.themed as Themed | undefined;
+      if (themed) ((o as THREE.Line).material as THREE.LineBasicMaterial).color.set(this.colours[themed]);
+    });
+    this.axisArrows?.children.forEach((a, i) => (a as THREE.ArrowHelper).setColor(this.colours.axes[AXIS_NAMES[i]!]));
     for (const e of this.entries.values()) this.styleEntry(e);
     this.requestRender();
   }
@@ -856,7 +859,7 @@ export class Viewport {
     g.userData.detail = 'axes';
     const dirs: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     dirs.forEach((d, i) => {
-      const arrow = new THREE.ArrowHelper(new THREE.Vector3(...d), new THREE.Vector3(0, 0, 0.05), AXIS_ARROW_MM, AXIS_COLORS[i], 5, 2.5);
+      const arrow = new THREE.ArrowHelper(new THREE.Vector3(...d), new THREE.Vector3(0, 0, 0.05), AXIS_ARROW_MM, this.colours.axes[AXIS_NAMES[i]!], 5, 2.5);
       arrow.traverse((o) => {
         o.renderOrder = 10;
         const m = (o as THREE.Mesh).material as THREE.Material | undefined;
@@ -898,10 +901,10 @@ export class Viewport {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(d.segments, 3));
         if (m) geo.applyMatrix4(m);
-        const obj = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: pieces?.colour ?? OVERLAY_COLOR[themeName(this.dark)] })));
+        const obj = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: pieces?.colour ?? this.colours.overlay })));
         obj.renderOrder = 10;
         obj.userData.detail = 'dimensions';
-        obj.userData.plain = !pieces?.colour;
+        if (!pieces?.colour) obj.userData.themed = 'overlay' satisfies Themed;
         this.dimensionLinesObj = obj;
         this.overlays.add(obj);
       }
@@ -928,14 +931,16 @@ export class Viewport {
       g.userData.detail = 'measurements';
       const markers = new THREE.BufferGeometry();
       markers.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
-      const dots = new THREE.Points(markers, overlayMaterial(new THREE.PointsMaterial({ color: '#2f6fed', size: 8, sizeAttenuation: false })));
+      const dots = new THREE.Points(markers, overlayMaterial(new THREE.PointsMaterial({ color: this.colours.accent, size: 8, sizeAttenuation: false })));
       dots.renderOrder = 11;
+      dots.userData.themed = 'accent' satisfies Themed;
       g.add(dots);
       if (a && b) {
         const seg = new THREE.BufferGeometry();
         seg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...a, ...b]), 3));
-        const line = new THREE.LineSegments(seg, overlayMaterial(new THREE.LineBasicMaterial({ color: '#2f6fed' })));
+        const line = new THREE.LineSegments(seg, overlayMaterial(new THREE.LineBasicMaterial({ color: this.colours.accent })));
         line.renderOrder = 11;
+        line.userData.themed = 'accent' satisfies Themed;
         g.add(line);
         const dist = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
         this.addLabel('measurements', format(dist), [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], 'vp-label-measure', 'measure-label');
@@ -950,8 +955,9 @@ export class Viewport {
    * Edit marks drawn over the model (always on top): polylines and points in world space, for an
    * edit in progress such as the part of an artwork line a cut will remove. Empty clears them.
    */
-  setMarks(lines: readonly (readonly Vec3[])[], points: readonly Vec3[] = [], colour = '#d43b3b'): void {
-    const key = JSON.stringify([lines, points, colour]);
+  setMarks(lines: readonly (readonly Vec3[])[], points: readonly Vec3[] = [], own?: string): void {
+    const colour = own ?? this.colours.marks;
+    const key = JSON.stringify([lines, points, own]);
     if (key === this.marksKey) return;
     this.marksKey = key;
     if (this.marksObj) {
@@ -977,6 +983,7 @@ export class Viewport {
         dots.renderOrder = 12;
         g.add(dots);
       }
+      if (!own) for (const o of g.children) o.userData.themed = 'marks' satisfies Themed;
       this.marksObj = g;
       this.overlays.add(g);
     }
@@ -1098,7 +1105,7 @@ export class Viewport {
       this.dropObj.name = 'drop-preview';
       this.overlays.add(this.dropObj);
     }
-    const colour = '#0f9d4f', guide = '#d6336c';
+    const { place: colour, guide, grid } = this.colours.drop;
     this.dropAt = p.at;
     const loopSegments = (loops: readonly (readonly Vec3[])[]): Vec3[] => loops.flatMap((l) => l.flatMap((q, i) => [q, l[(i + 1) % l.length]!]));
     const lines = (pts: readonly Vec3[], color: string, opacity = 1, overlay = true): THREE.LineSegments | null => {
@@ -1111,7 +1118,7 @@ export class Viewport {
       return line;
     };
     this.dropPart('face', p.face, () => lines(loopSegments(p.face), colour));
-    this.dropPart('grid', p.grid ?? null, () => lines(p.grid!, this.dark ? '#e6e8e8' : '#2f4a86', 0.28, false));
+    this.dropPart('grid', p.grid ?? null, () => lines(p.grid!, grid, 0.28, false));
     this.dropPart('outline', p.outline ?? null, () => {
       const g = new THREE.Group();
       const edge = lines(loopSegments(p.outline!), colour);
@@ -1393,7 +1400,7 @@ export class Viewport {
         const mesh = new THREE.Mesh(g.tri, this.makeMaterial(item, g.tri));
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        const edges = new THREE.LineSegments(g.edges, new THREE.LineBasicMaterial({ color: EDGE_COLOR }));
+        const edges = new THREE.LineSegments(g.edges, new THREE.LineBasicMaterial({ color: this.colours.edge.line }));
         const group = new THREE.Group();
         group.matrixAutoUpdate = false;
         group.add(mesh, edges);
@@ -1506,7 +1513,7 @@ export class Viewport {
   private tintEntry(e: Entry): void {
     const tint = e.item.selected && !e.item.quiet && this.look !== 'photoreal' && !this.detail.edges;
     const pointed = e.item.id === this.pointedId && !e.item.selected && !e.item.quiet;
-    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? '#4a3200' : pointed ? (this.dark ? '#0f3d24' : '#16264f') : '#000000');
+    (e.mesh.material as THREE.MeshStandardMaterial).emissive.set(e.item.error ? '#7a0000' : tint ? this.colours.selectedTint : pointed ? this.colours.pointedTint : '#000000');
   }
 
   private pointedId: string | null = null;
@@ -1549,7 +1556,8 @@ export class Viewport {
     e.edges.visible = !photo && this.detail.edges;
     // A clean image in photorealistic mode: only errors are tinted (the gizmo shows the selection).
     this.tintEntry(e);
-    lm.color.copy(item.quiet ? EDGE_COLOR : item.selected ? SELECT_COLOR : item.id === this.pointedId ? POINTED_COLOR[themeName(this.dark)] : EDGE_COLOR);
+    const { edge, selected, pointed } = this.colours, plain = !m.vertexColors && lightOf(item.color) < edge.darkBelow ? edge.onDark : edge.line;
+    lm.color.set(item.quiet ? plain : item.selected ? selected : item.id === this.pointedId ? pointed : plain);
     lm.linewidth = 1;
     m.needsUpdate = true;
   }
@@ -1700,8 +1708,9 @@ export class Viewport {
     if (pts.length) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
-      const line = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: GUIDE_COLORS[this.dark ? 'dark' : 'light'] })));
+      const line = new THREE.LineSegments(geo, overlayMaterial(new THREE.LineBasicMaterial({ color: this.colours.guide })));
       line.name = 'snap-guides';
+      line.userData.themed = 'guide' satisfies Themed;
       line.renderOrder = 12;
       this.snapObj = line;
       this.overlays.add(line);

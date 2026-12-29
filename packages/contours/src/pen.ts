@@ -12,7 +12,7 @@ import { bounds, countHoles, FillRule, offset, ringArea, ringsToRegions, touchin
 import { narrowGaps } from './analysis';
 import { EdgeIndex, steadied, type FairOptions } from './fair';
 import { direction } from './middle';
-import { strokeArea, type Drawing, type Stroke } from './redraw';
+import { drawnFrom, strokeArea, type Drawing, type Stroke } from './redraw';
 import { pointInRing } from './stamp';
 import type { Region, Vec2 } from './types';
 
@@ -42,6 +42,8 @@ const LONG = 0.3;
 const HOME = 0.985;
 
 const dist = (a: Vec2, b: Vec2) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** The square of it, to tell which of two is nearer: `Math.hypot` takes several times as long, and these are the innermost loops. */
+const dist2 = (a: Vec2, b: Vec2) => { const x = a[0] - b[0], y = a[1] - b[1]; return x * x + y * y; };
 const smooth = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x); };
 const within = (g: Region, p: Vec2) => pointInRing(p, g.outer) && !g.holes.some((h) => pointInRing(p, h));
 
@@ -91,13 +93,22 @@ function railOf(p: Vec2[], half: readonly number[], closed: boolean): Pick<Rail,
 /** The largest value within `BEND` along the line, then evened out over the same length: never less than what was asked for. */
 function bend(v: Float64Array, r: Rail): Float64Array {
   if (!v.some((x) => x > 0)) return v;
-  const n = v.length, k = Math.max(1, Math.round((BEND * n) / Math.max(r.length, 1e-6))), id = (i: number) => (r.closed ? ((i % n) + n) % n : i);
+  const n = v.length, k = Math.max(1, Math.round((BEND * n) / Math.max(r.length, 1e-6))), half = Math.max(1, k >> 1);
+  // The line with what comes before and after it, so that no index has to be brought back into it.
+  const beyond = (from: Float64Array, by: number, ends: (i: number) => number) => { const x = new Float64Array(n + 2 * by); x.set(from, by); for (let i = 0; i < by; i++) { x[i] = ends(i - by); x[n + by + i] = ends(n + i); } return x; };
+  const round = (from: Float64Array) => (i: number) => from[((i % n) + n) % n]!;
+  // The largest within k: the last of a run of falling values that is still in reach.
+  const wide = beyond(v, k, r.closed ? round(v) : () => 0), queue = new Int32Array(wide.length);
   let out = new Float64Array(n);
-  for (let i = 0; i < n; i++) for (let j = i - k; j <= i + k; j++) if (r.closed || (j >= 0 && j < n)) out[i] = Math.max(out[i]!, v[id(j)]!);
-  const half = Math.max(1, k >> 1);
+  for (let j = 0, head = 0, tail = 0; j < wide.length; j++) {
+    while (tail > head && wide[queue[tail - 1]!]! <= wide[j]!) tail--;
+    queue[tail++] = j;
+    if (queue[head]! < j - 2 * k) head++;
+    if (j >= 2 * k) out[j - 2 * k] = Math.max(0, wide[queue[head]!]!);
+  }
   for (let pass = 0; pass < 2; pass++) {
-    const next = new Float64Array(n);
-    for (let i = 0; i < n; i++) { let s = 0; for (let j = i - half; j <= i + half; j++) s += out[r.closed ? id(j) : Math.max(0, Math.min(n - 1, j))]!; next[i] = s / (2 * half + 1); }
+    const was = out, all = beyond(was, half, r.closed ? round(was) : (i) => was[i < 0 ? 0 : n - 1]!), next = new Float64Array(n), many = 2 * half + 1;
+    for (let i = 0; i < n; i++) { let s = 0; for (let j = i; j < i + many; j++) s += all[j]!; next[i] = s / many; }
     out = next;
   }
   return out;
@@ -143,7 +154,11 @@ function keepStraight(s: number[], r: Rail): number[] {
   if (!r.runs.length) return s;
   // No kink where a straight run goes over into a bend.
   const n = s.length, k = Math.max(1, Math.round((0.8 * n) / r.length));
-  for (let pass = 0; pass < 2; pass++) s = s.map((_, i) => { const m = r.closed ? k : Math.min(k, i, n - 1 - i); let t = 0; for (let j = i - m; j <= i + m; j++) t += s[(j + n) % n]!; return t / (2 * m + 1); });
+  for (let pass = 0; pass < 2; pass++) {
+    const was = s;
+    s = new Array<number>(n);
+    for (let i = 0; i < n; i++) { const m = r.closed ? k : Math.min(k, i, n - 1 - i); let t = 0; for (let j = i - m; j <= i + m; j++) t += was[j < 0 ? j + n : j < n ? j : j % n]!; s[i] = t / (2 * m + 1); }
+  }
   return s.map((x, i) => x * Math.min(1, (4 * r.free[i]!) / LONG));
 }
 
@@ -158,6 +173,21 @@ function nearestOn(r: Rail, j: number, p: Vec2, line: readonly Vec2[] = r.now): 
     if (d < best.d) best = { q, d, i: (i + n) % n, t };
   }
   return best;
+}
+
+/** Whether a point `p` of `r` is so far from the line around point `j` of `o` that no room is missing, on the side it has always been on: most are, and this tells it quickly. */
+function clear(r: Rail, k: number, o: Rail, j: number, gap: number): boolean {
+  const p = r.now[k]!, line = o.now, n = line.length, first = line[j]!;
+  let x = first[0], y = first[1], d = dist2(first, p), at = j;
+  for (let i = j - 1; i <= j; i++) {
+    if (!o.closed && (i < 0 || i >= n - 1)) continue;
+    const a = line[(i + n) % n]!, b = line[(i + 1 + n) % n]!, ux = b[0] - a[0], uy = b[1] - a[1], l = ux * ux + uy * uy;
+    const t = l > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l)) : 0, qx = a[0] + ux * t, qy = a[1] + uy * t, e = (qx - p[0]) ** 2 + (qy - p[1]) ** 2;
+    if (e < d) { d = e; x = qx; y = qy; at = (i + n) % n; }
+  }
+  // A hair more than is needed: what is as good as at the limit is looked at exactly.
+  const need = r.half[k]! + o.half[at]! + gap + 0.0101, p0 = r.base[k]!, q0 = o.base[at]!;
+  return d > need * need && (p[0] - x) * (p0[0] - q0[0]) + (p[1] - y) * (p0[1] - q0[1]) >= 0;
 }
 
 /** Whether a point that is at `p` now, nearest to `q` at `i` on the line, has come from `from` on the other side of it. */
@@ -178,14 +208,20 @@ function nearest(o: Stroke, q: Vec2): { d: number; q: Vec2; i: number; t: number
   return best;
 }
 
-/** `a`: the picture, `all`: the lines it was drawn from. Null when it has no thin lines to draw with a pen, or when that did not work out. */
-export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number): Penned | null {
+/** How thick the pen is: a little more than the least that prints. */
+const penFor = (least: number) => least + contourDefaults.thickenCentreLineMarginMm;
+
+/** The lines as thick as the pen, where they are now: quickly made, and its outer edge is most often that of the finished lines already. */
+export const inkAtLeast = (d: Drawing, least: number): Region[] => drawnFrom({ ...d, strokes: d.strokes.map((s) => ({ ...s, half: s.half.map((h) => Math.max(h, penFor(least) / 2)) })) });
+
+/** `a`: the picture, `all`: the lines it was drawn from. Null when it has no thin lines to draw with a pen, or when that did not work out. `tried`: every attempt, for the tests. */
+export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number, tried: Tried[] = []): Penned | null {
   // Specks have been left out of the picture since, and a hair on another line, shorter than the pen is wide, would be a knob on it.
   const long = (s: Stroke) => s.p.reduce((l, q, i) => l + (i ? dist(q, s.p[i - 1]!) : 0), 0);
   const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && [s.p[0]!, s.p[s.p.length - 1]!].some((q) => nearest(t, q).d < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2));
   const d: Drawing = { strokes: all.strokes.filter((s) => s.p.some((q) => a.some((g) => within(g, q))) && !hair(s)), areas: all.areas.filter((x) => touching([x], a, 1e-6).length > 0) };
   if (!d.strokes.length) return null;
-  const wide = least + contourDefaults.thickenCentreLineMarginMm;
+  const wide = penFor(least);
   let short = 0, stuck = false;
   // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
   // same, down to the least that prints, and in the end rings with something in them get smaller, all alike.
@@ -193,7 +229,8 @@ export function penned(a: Region[], all: Drawing, fair: FairOptions, least: numb
     // Far too little room: smaller crosses do not make up for that, and beyond a point nothing does.
     if (short > 1) return null;
     if (w === wide && (short > 0.6 || short > HOPE && arms || (short > 0.3 || stuck) && !tight)) continue;
-    const r = drawn(a, d, fair, w, gap, arms * w, tight);
+    const r = drawn(a, d, fair, w, gap, arms * w, tight, tried);
+    tried[tried.length - 1]!.result ??= r;
     short = r.miss;
     stuck = !r.regions && short <= MISS;
     if (r.regions && short <= MISS) return { regions: r.regions, moved: r.moved };
@@ -257,7 +294,11 @@ function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i:
   });
 }
 
-function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: number): { regions: Region[] | null; moved: number[]; miss: number } {
+interface Drawn { regions: Region[] | null; moved: number[]; miss: number }
+/** What an attempt began with, and what came of it. */
+export interface Tried { pen: number; from: Vec2[][]; result?: Drawn }
+
+function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: number, tried: Tried[]): Drawn {
   const grain = fair.grainMm, small = 5 * (pen + gap);
   const outline = new EdgeIndex(union(a.map((g) => ({ outer: g.outer, holes: [] })), []).map((g) => g.outer), 0.5);
   // Which shape each line belongs to, and which small shapes move as one: those inside a ring go with it.
@@ -286,6 +327,11 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     const room = Math.min(...s.p.map((q) => dist(q, c))) - 2 * h - gap - 0.02, k = Math.min(1, Math.max(room, floor) / (reach || 1));
     for (const x of inside) x.p = x.p.map((q): Vec2 => [c[0] + (q[0] - c[0]) * k, c[1] + (q[1] - c[1]) * k]);
   });
+  // Without crosses or rings to change, this attempt begins as an earlier one did, and would end like it.
+  const from = strokes.map((s) => s.p), same = (p: Vec2[], o: Vec2[]) => p === o || p.length === o.length && p.every((q, k) => q[0] === o[k]![0] && q[1] === o[k]![1]);
+  const again = tried.find((x) => x.pen === pen && x.from.every((p, i) => same(p, from[i]!)));
+  tried.push(again ?? { pen, from });
+  if (again) return again.result!;
   // A ring grows round its own middle until what is inside it fits, and rings of one kind alike.
   const grows = new Map<number, number>(), before = strokes.map((s) => s.p), radius = (s: Stroke, c: Vec2) => Math.min(...s.p.map((q) => dist(q, c)));
   strokes.forEach((s, i) => {
@@ -330,12 +376,15 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     list.forEach((r, i) => r.now.forEach((p, k) => { const key = Math.floor(p[0] / CELL) * 65536 + Math.floor(p[1] / CELL), c = m.get(key); if (c) c.push(i, k); else m.set(key, [i, k]); }));
     return m;
   };
-  /** The nearest point of every other line within `far` of a point. */
+  /** The nearest point of every other line within `far` of a point, and the square of how far it is. */
   const around = (m: Map<number, number[]>, p: Vec2, far: number): Map<number, [number, number]> => {
     const out = new Map<number, [number, number]>(), k = Math.ceil(far / CELL), x = Math.floor(p[0] / CELL), y = Math.floor(p[1] / CELL);
     for (let i = x - k; i <= x + k; i++) for (let j = y - k; j <= y + k; j++) {
+      // Nothing in a cell that is farther off than that as a whole.
+      const u = Math.max(0, i * CELL - p[0], p[0] - (i + 1) * CELL), v = Math.max(0, j * CELL - p[1], p[1] - (j + 1) * CELL);
+      if (u * u + v * v > far * far) continue;
       const c = m.get(i * 65536 + j);
-      if (c) for (let q = 0; q < c.length; q += 2) { const s = dist(rails[c[q]!]!.now[c[q + 1]!]!, p); if (s < far && s < (out.get(c[q]!)?.[1] ?? Infinity)) out.set(c[q]!, [c[q + 1]!, s]); }
+      if (c) for (let q = 0; q < c.length; q += 2) { const s = dist2(rails[c[q]!]!.now[c[q + 1]!]!, p); if (s < far * far && s < (out.get(c[q]!)?.[1] ?? Infinity)) out.set(c[q]!, [c[q + 1]!, s]); }
     }
     return out;
   };
@@ -369,7 +418,7 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     const before = was?.get(key);
     if (before && !before.some((x) => x < Infinity)) return [key, before];
     const r = rails[Math.floor(key / N)]!, o = rails[key % N]!, n = r.now.length, on: number[] = [];
-    const apart = (k: number) => { const p = r.now[k]!; let m = 0, d = Infinity; o.now.forEach((q, j) => { const x = dist(q, p); if (x < d) { d = x; m = j; } }); return nearestOn(o, m, p).d - r.half[k]! - o.half[m]! - gap; };
+    const apart = (k: number) => { const p = r.now[k]!; let m = 0, d = Infinity; o.now.forEach((q, j) => { const x = dist2(q, p); if (x < d) { d = x; m = j; } }); return nearestOn(o, m, p).d - r.half[k]! - o.half[m]! - gap; };
     const met = new Set(list);
     for (const k of met) for (const way of [1, -1]) {
       const run: number[] = [];
@@ -409,7 +458,7 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
     settle();
   };
   // Who is near whom, looked up anew now and then; in between the nearest place is followed along the line.
-  const LOOK = 15, SPARE = 0.6, beside: { k: number; j: number; q: number }[][] = rails.map(() => []);
+  const LOOK = 15, SPARE = 0.6, beside: { k: number; j: number; q: number; from: number; shut: number }[][] = rails.map(() => []);
   let miss = 0, least = Infinity, since = 0, loose = true;
   /** Room is made step by step; false when there is far too little. `rounds` at most. */
   const makeRoom = (rounds: number): boolean => { for (let round = 0; round <= rounds; round++) {
@@ -422,7 +471,11 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
       rails.forEach((r, i) => {
         beside[i] = [];
         if (!r.stroke && r.part < 0) return;
-        r.now.forEach((p, k) => { for (const [j, [q]] of around(m, p, r.half[k]! + widest + gap + EVERY + SPARE)) if (j !== i && !(r.part >= 0 && r.part === rails[j]!.part) && (r.free[k]! > 0 || rails[j]!.free[q]! > 0)) beside[i]!.push({ k, j, q }); });
+        r.now.forEach((p, k) => { for (const [j, [q]] of around(m, p, r.half[k]! + widest + gap + EVERY + SPARE)) if (j !== i && !(r.part >= 0 && r.part === rails[j]!.part) && (r.free[k]! > 0 || rails[j]!.free[q]! > 0)) {
+            // How far it is along the line to where the two meet, and to where they part (-1: they never meet).
+            const key = i * N + j, from = near.get(key)?.[k] ?? -1;
+            beside[i]!.push({ k, j, q, from, shut: from < 0 ? 0 : shut.get(key)![k]! });
+          } });
       });
     }
     const last = round === rounds, push = new Map<number, [number, number, number, number]>();
@@ -431,9 +484,13 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
       const best = [new Float64Array(r.now.length), new Float64Array(r.now.length)] as const, pull = new Map<number, Vec2>();
       for (const c of beside[i]!) {
         const { k, j } = c, p = r.now[k]!, o = rails[j]!, n = o.now.length;
-        for (let d = dist(o.now[c.q]!, p), on = true; on; ) { on = false; for (const e of [c.q - 1, c.q + 1]) { const x = o.closed ? (e + n) % n : e, y = o.now[x]; if (y && dist(y, p) < d) { d = dist(y, p); c.q = x; on = true; break; } } }
+        for (let d = dist2(o.now[c.q]!, p), on = true; on; ) {
+          on = false;
+          for (let way = -1; way < 2; way += 2) { const e = c.q + way, x = o.closed ? (e + n) % n : e, y = o.now[x]; if (!y) continue; const f = dist2(y, p); if (f < d) { d = f; c.q = x; on = true; break; } }
+        }
         const q = c.q;
-        const x = nearestOn(o, q, p), need = r.half[k]! + o.half[x.i]! + gap + 0.01, from = near.get(i * N + j)?.[k], share = from === undefined ? 1 : Math.min(smooth(from / (JOINT * need) - 1), smooth(shut.get(i * N + j)![k]! / (0.6 * need)));
+        if (clear(r, k, o, q, gap)) continue;
+        const x = nearestOn(o, q, p), need = r.half[k]! + o.half[x.i]! + gap + 0.01, share = c.from < 0 ? 1 : Math.min(smooth(c.from / (JOINT * need) - 1), smooth(c.shut / (0.6 * need)));
         // Once across, it is on the wrong side: it has to come back all the way.
         const p0 = r.base[k]!, q0 = o.base[x.i]!, over = (p[0] - x.q[0]) * (p0[0] - q0[0]) + (p[1] - x.q[1]) * (p0[1] - q0[1]) < 0 && across(o, x.i, p, x.q, p0) ? -1 : 1;
         const short = (need - over * x.d) * share, mine = r.free[k]!, other = o.free[x.i]!;
@@ -476,6 +533,8 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
   // Drawn from where everything is now. Points put in only for the way there go again where they lie on a straight line.
   const moved: number[] = [];
   rails.forEach((r, i) => { if (r.stroke) at[i]!.forEach((k, m) => { const x = dist(r.now[k]!, before[i]![m]!); if (x > 1e-3) moved.push(x); }); });
+  // Too little room: nobody asks for the drawing.
+  if (miss > MISS) return { regions: null, moved, miss };
   const lines = rails.flatMap((r, i) => {
     if (!r.stroke) return [];
     const drawnPoints = new Set(at[i]), n = r.now.length, keep = r.now.map((q, k) => {

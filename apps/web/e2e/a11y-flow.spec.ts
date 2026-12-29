@@ -45,9 +45,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(id('print-nothing')).toBeVisible();
     await scan('Print');
     await activate(id('tab-print'), 'ArrowLeft');
+    await expect(id('welcome')).toBeVisible();
+    await scan('3D Editor');
+    await activate(id('tile-edit'), 'ArrowDown');
     await expect(id('split-start')).toBeVisible();
-    await scan('Splitter');
-    await activate(id('tab-splitter'), 'Home');
+    await expect(id('tile-split')).toBeFocused();
+    await scan('Split');
+    await activate(id('tab-editor'), 'Home');
     await enter('welcome-shape');
     await expect(id('studio')).toBeVisible();
     await scan('choose');

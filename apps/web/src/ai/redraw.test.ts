@@ -1,13 +1,15 @@
 // @vitest-environment node
-import { createServer, type Server } from 'node:http';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
 import { deflateSync } from 'node:zlib';
 import { checkPrompt, checkSpec, itemsPrompt, measuredProblems, parseAngle, parseCheck, parseItems, redrawPrompt, styleRules } from './redrawPrompt';
-import { redrawBridge } from '../../redrawServer';
+import { redrawBridge, redrawProviders } from '../../redrawServer';
 
 const style = readFileSync(new URL('../../../../docs/ARTWORK_STYLE.md', import.meta.url), 'utf8');
 const spec = { request: 'the brown bear on the bottom left, smaller tie', longestMm: 75, minLineMm: contourDefaults.minFeatureWidthMm, minGapMm: contourDefaults.minGapMm };
@@ -92,10 +94,10 @@ describe('redraw server', () => {
   const keep = join(dir, 'kept');
   const log = join(dir, 'calls.log');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==', 'base64');
-  let server: Server;
-  let host = '';
+  const host = '127.0.0.1:4173';
+  const handle = redrawBridge(pairing, host, keep);
 
-  beforeAll(async () => {
+  beforeAll(() => {
     // A stand-in for Codex. Drawing (workspace-write): checks the instruction and images, writes the
     // picture and an angle. Checking (read-only): the first check finds a hard problem, the second passes.
     const fake = join(dir, 'codex.js');
@@ -125,17 +127,20 @@ describe('redraw server', () => {
         setTimeout(() => { fs.writeFileSync('redraw.png', process.env.CHARM_FAKE_PNG ? fs.readFileSync(process.env.CHARM_FAKE_PNG) : Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 200);
       });`);
     process.env.CHARM_CODEX = fake;
-    let handle: ReturnType<typeof redrawBridge> | undefined;
-    server = createServer((req, res) => (handle ??= redrawBridge(pairing, host, keep))(req as never, res as never, () => {}));
-    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-    host = '127.0.0.1:' + (server.address() as { port: number }).port;
   });
-  afterAll(() => { server.close(); delete process.env.CHARM_CODEX; rmSync(dir, { recursive: true, force: true }); });
+  afterAll(() => { delete process.env.CHARM_CODEX; rmSync(dir, { recursive: true, force: true }); });
 
-  const post = (body: unknown, auth = pairing) => fetch(`http://${host}/`, {
-    method: 'POST', body: JSON.stringify(body),
-    headers: { Origin: 'http://' + host, Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' },
-  });
+  // Exercise the paired middleware in process, even where loopback connections are denied.
+  const post = async (body: unknown, auth = pairing) => {
+    const req = Object.assign(Readable.from([JSON.stringify(body)]), {
+      method: 'POST', socket: { remoteAddress: '127.0.0.1' },
+      headers: { host, origin: 'http://' + host, authorization: 'Bearer ' + auth, 'content-type': 'application/json' },
+    });
+    let result = '';
+    const res = { statusCode: 200, setHeader() {}, end(text: string) { result = text; } };
+    await handle(req as never, res as never, () => {});
+    return new Response(result, { status: res.statusCode });
+  };
   const start = { action: 'start', image: png.toString('base64'), type: 'image/png', ...spec };
   // Each round's measurement starts a tsx process (a few seconds under a loaded full run), so wait
   // up to 50 s; on timeout cancel the job, so the server is free for the next test.
@@ -153,6 +158,95 @@ describe('redraw server', () => {
     }
     throw new Error('timeout');
   };
+
+  /** Two bars too close together, as a picture. */
+  const closePng = () => {
+    // Two 8 px bars 2 px apart, 300 px long: at the 70 mm test size the gap is about 0.5 mm.
+    const W = 340, H = 80, rows: Buffer[] = [];
+    for (let y = 0; y < H; y++) {
+      const row = Buffer.alloc(W + 1, 255);
+      row[0] = 0;
+      if ((y >= 20 && y <= 27) || (y >= 30 && y <= 37)) row.fill(0, 21, 321);
+      rows.push(row);
+    }
+    const chunk = (type: string, data: Buffer) => {
+      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), data])));
+      return Buffer.concat([len, Buffer.from(type), data, crc]);
+    };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 0;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+  };
+
+  it('gives Claude one inline photo and no tools', async () => {
+    const fake = join(dir, 'claude.js');
+    writeFileSync(fake, `
+      const args = process.argv;
+      let data = '';
+      process.stdin.on('data', chunk => data += chunk).on('end', () => {
+        const blocks = JSON.parse(data).message.content;
+        if (blocks.length !== 2 || blocks[0].source.data !== '${png.toString('base64')}' ||
+            !blocks[1].text.includes('smallest gap of ${spec.minGapMm} mm') ||
+            !blocks[1].text.includes('smooth mirrored curves') ||
+            args[args.indexOf('--tools') + 1] !== '' || !args.includes('dontAsk') ||
+            !args.includes('--strict-mcp-config') || !args.includes('stream-json')) process.exit(1);
+        console.log(JSON.stringify({ type: 'result', result: '<svg></svg>' }));
+      });
+    `);
+    const prior = process.env.CHARM_CLAUDE;
+    process.env.CHARM_CLAUDE = fake;
+    try {
+      const forClaude = { ...start, provider: 'Claude' };
+      expect((await post({ ...forClaude, reference: start.image, referenceType: start.type })).status).toBe(400);
+      expect((await post({ ...forClaude, provider: 'other' })).status).toBe(400);
+      const { job } = await (await post(forClaude)).json();
+      expect(await finish(job)).toEqual({ state: 'done', svg: '<svg></svg>' });
+      // The page turns the text into a picture and sends that back: kept like one from ChatGPT, and measured with the same words.
+      const ask = (image: string, which = job) => post({ action: 'finish', job: which, image });
+      expect((await ask(png.toString('base64'), 'nope')).status).toBe(404);
+      expect((await ask(Buffer.from('no picture').toString('base64'))).status).toBe(400);
+      const close = closePng();
+      const [first, again] = await Promise.all([ask(close.toString('base64')), ask(close.toString('base64'))]);
+      const item = await first.json();
+      expect(await again.json()).toEqual(item);
+      expect(dirname(item.saved)).toBe(keep);
+      expect(readFileSync(item.saved).equals(close)).toBe(true);
+      expect(item.report).toMatchObject({ rounds: 1, checked: false, measured: true, pass: false });
+      expect(item.report.hard).toEqual([expect.stringMatching(/^Measured at 75 mm: 1 place where separate parts, or the inside of a small loop, are narrower than 0\.6 mm/)]);
+    } finally {
+      if (prior) process.env.CHARM_CLAUDE = prior;
+      else delete process.env.CHARM_CLAUDE;
+    }
+  }, 70_000);
+
+  it('answers over a real connection, and only this page with its code', async () => {
+    let answer: ReturnType<typeof redrawBridge>;
+    const server = createServer((req, res) => { void answer(req, res, () => {}); });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    try {
+      const port = (server.address() as AddressInfo).port, here = `127.0.0.1:${port}`;
+      answer = redrawBridge(pairing, here, keep);
+      const send = (body: unknown, headers: Record<string, string> = {}) => new Promise<{ status: number; body: Record<string, unknown> }>((ok, fail) => {
+        const req = request({ host: '127.0.0.1', port, method: 'POST', headers: { origin: 'http://' + here, authorization: 'Bearer ' + pairing, 'content-type': 'application/json', ...headers } }, (res) => {
+          let text = '';
+          res.setEncoding('utf8').on('data', (d) => { text += d; }).on('end', () => ok({ status: res.statusCode!, body: JSON.parse(text) }));
+        });
+        req.on('error', fail);
+        req.end(JSON.stringify(body));
+      });
+      expect((await send(start, { origin: 'http://elsewhere.example' })).status).toBe(403);
+      expect((await send(start, { host: 'elsewhere.example' })).status).toBe(403);
+      expect((await send(start, { authorization: 'Bearer wrong' })).status).toBe(403);
+      // A photo of some megabytes arrives in many pieces.
+      const { status, body } = await send({ ...start, image: Buffer.concat([png, Buffer.alloc(3_000_000, 7)]).toString('base64') });
+      expect(status).toBe(200);
+      expect((await send({ action: 'status', job: body.job })).body.state).toBe('running');
+      await send({ action: 'cancel', job: body.job });
+      let state: Record<string, unknown> = {};
+      for (let i = 0; i < 200 && (state = (await send({ action: 'status', job: body.job })).body).state === 'running'; i++) await new Promise((ok) => setTimeout(ok, 50));
+      expect(state).toEqual({ state: 'error', reason: 'Cancelled.' });
+    } finally { await new Promise((ok) => server.close(ok)); }
+  }, 70_000);
 
   it('redraws, checks, redraws with the fixes, and returns the checked picture with its report', async () => {
     writeFileSync(log, '');
@@ -187,22 +281,8 @@ describe('redraw server', () => {
   });
 
   it('counts lines the import measures as too close as a hard problem, and keeps redrawing', async () => {
-    // Two 8 px bars 2 px apart, 300 px long: at the 70 mm test size the gap is about 0.5 mm.
-    const W = 340, H = 80, rows: Buffer[] = [];
-    for (let y = 0; y < H; y++) {
-      const row = Buffer.alloc(W + 1, 255);
-      row[0] = 0;
-      if ((y >= 20 && y <= 27) || (y >= 30 && y <= 37)) row.fill(0, 21, 321);
-      rows.push(row);
-    }
-    const chunk = (type: string, data: Buffer) => {
-      const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
-      const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), data])));
-      return Buffer.concat([len, Buffer.from(type), data, crc]);
-    };
-    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 0;
     const file = join(dir, 'close.png');
-    writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]));
+    writeFileSync(file, closePng());
     process.env.CHARM_FAKE_PNG = file;
     try {
       writeFileSync(log, '');
@@ -261,4 +341,62 @@ describe('redraw server', () => {
     expect(again.job).toBeTruthy();
     await post({ action: 'cancel', job: again.job });
   }, 70_000);
+});
+
+describe('installed redraw programs', () => {
+  it('asks Windows once for newest first and checks the actual file', async () => {
+    const { codexCommand, storeLookup } = await import('../../codexCommand');
+    const latest = join(tmpdir(), 'fake store', '10'), older = join(tmpdir(), 'fake store', '9');
+    const exe = (dir: string) => join(dir, 'app', 'resources', 'codex.exe');
+    const scripts: string[] = [];
+    const lookup = storeLookup(script => { scripts.push(script); return [latest, older].join('\r\n'); });
+    expect(codexCommand({}, 'win32', () => true, lookup)?.command).toBe(exe(latest));
+    expect(codexCommand({}, 'win32', p => p === exe(older), lookup)?.command).toBe(exe(older));
+    expect(codexCommand({}, 'win32', () => false, lookup)).toBeNull();
+    expect(codexCommand({ CHARM_CODEX: 'missing.js' }, 'win32', () => false, lookup)).toBeNull();
+    expect(codexCommand({ APPDATA: latest }, 'win32', () => true, lookup)?.args[0]).toMatch(/codex\.js$/);
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toMatch(/Get-AppxPackage -Name OpenAI.Codex.*version.*-Descending.*InstallLocation/);
+  });
+
+  it('runs a script that may only be read, but no program that may not be run', async () => {
+    const { codexCommand, installed } = await import('../../codexCommand');
+    // Mac and Linux: a file may be read, but not run by itself. Node reads a script, so that is enough for one.
+    const readOnly = (_path: string, script?: boolean) => !!script;
+    const node = process.execPath, js = join(tmpdir(), 'codex.js');
+    expect(codexCommand({ CHARM_CODEX: js }, 'linux', readOnly)).toEqual({ command: node, args: [js] });
+    expect(installed({ command: node, args: [js] }, {}, 'linux', readOnly)).toEqual({ command: node, args: [js] });
+    expect(codexCommand({ APPDATA: tmpdir() }, 'win32', readOnly, () => [])?.args[0]).toMatch(/codex\.js$/);
+    expect(codexCommand({ CHARM_CODEX: join(tmpdir(), 'codex') }, 'linux', readOnly)).toBeNull();
+    expect(codexCommand({ PATH: tmpdir() }, 'linux', readOnly)).toBeNull();
+  });
+
+  it('offers no helper and starts nothing where neither program is installed', async () => {
+    const names = ['CHARM_CODEX', 'CHARM_CLAUDE'] as const, before = names.map((n) => process.env[n]);
+    for (const n of names) process.env[n] = join(tmpdir(), 'not-installed', n + '.js');
+    try {
+      expect(redrawProviders()).toEqual([]);
+      const host = '127.0.0.1:4173', code = 'c'.repeat(40), handle = redrawBridge(code, host, join(tmpdir(), 'not-installed'));
+      for (const provider of ['ChatGPT', 'Claude']) {
+        const req = Object.assign(Readable.from([JSON.stringify({ action: 'start', provider })]), { method: 'POST', socket: { remoteAddress: '127.0.0.1' },
+          headers: { host, origin: 'http://' + host, authorization: 'Bearer ' + code, 'content-type': 'application/json' } });
+        let answer = '';
+        const res = { statusCode: 200, setHeader() {}, end(text: string) { answer = text; } };
+        await handle(req as never, res as never, () => {});
+        expect([res.statusCode, JSON.parse(answer)]).toEqual([503, { reason: 'The selected helper is not installed.' }]);
+      }
+    } finally {
+      names.forEach((n, i) => { if (before[i] === undefined) delete process.env[n]; else process.env[n] = before[i]; });
+    }
+  });
+
+  it('caches failed queries and requires a real program on PATH', async () => {
+    const { codexCommand, storeLookup } = await import('../../codexCommand');
+    let tries = 0;
+    const lookup = storeLookup(() => { tries++; throw new Error('timeout'); });
+    expect(codexCommand({}, 'win32', () => false, lookup)).toBeNull();
+    expect(codexCommand({ PATH: tmpdir() }, 'win32', () => true, lookup)?.command).toBe(join(tmpdir(), 'codex.exe'));
+    expect(tries).toBe(1);
+    expect(codexCommand({}, 'linux', () => false)).toBeNull();
+  });
 });

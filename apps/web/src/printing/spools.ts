@@ -50,9 +50,9 @@ export function matchColour(hex: string, spools: readonly Spool[], bambu: boolea
   return { list: [liked, ...(closer ? [closer] : []), ...ours, ...rest].slice(0, more + 1), ...(closer && { closer }) };
 }
 
-/** The spools at hand of one plain colour and no special plastic that can be printed together: of PLA, or of anything when there is no PLA. Others are only taken by hand. */
+/** The spools at hand of one plain colour and no special plastic that can be printed together: of PLA, or of another kind when there is no PLA, but never PETG (owner, 2026-12-28). Others are only taken by hand. */
 export function atHand(owned: readonly OwnedSpool[], cat: BambuCatalog, finish: Finish | null = null): Spool[] {
-  const mine = new Set(owned.map((o) => `${o.productId} ${o.colour}`)), all = plainSpools(cat.filaments.filter((f) => owned.some((o) => o.productId === f.id))).filter((s) => mine.has(`${s.productId} ${s.colour}`) && !isOdd(s) && !isSpecial(s) && (!finish || s.finish === finish)), usual = all.filter((s) => s.type === TYPE);
+  const mine = new Set(owned.map((o) => `${o.productId} ${o.colour}`)), all = plainSpools(cat.filaments.filter((f) => owned.some((o) => o.productId === f.id))).filter((s) => mine.has(`${s.productId} ${s.colour}`) && !isOdd(s) && !isSpecial(s) && !PAINT.byHand.some((t) => s.type.startsWith(t)) && (!finish || s.finish === finish)), usual = all.filter((s) => s.type === TYPE);
   return usual.length ? usual : all;
 }
 /**

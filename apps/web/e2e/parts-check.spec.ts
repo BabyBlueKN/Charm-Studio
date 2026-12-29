@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(150_000);
@@ -37,7 +38,7 @@ const sails = () => objOf(engine.Manifold.cube([30, 30, 40]).add(engine.Manifold
 async function start(page: Page, theme: 'light' | 'dark') {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
 }
 async function open(page: Page, name: string, text: string) {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
@@ -132,7 +133,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await page.waitForTimeout(700);
       await show.click();
       await page.getByTestId('model-part').filter({ hasNotText: await part(i) }).click(); // the other part, then none
-      await page.mouse.click(b.x + 150, b.y + 20); // beside the tools
+      // An empty place beside the tools: which one is empty depends on the part. A click on a part would choose that one, never none.
+      for (const [x, y] of [[150, 20], [340, 60], [340, 250], [114, 4]] as const) if (await chosen.count()) { await page.mouse.click(b.x + x, b.y + y); await page.waitForTimeout(300); }
       await expect(chosen).toHaveCount(0);
       await page.getByTestId('before-print-go').click();
       await expect(show).toHaveAttribute('aria-pressed', 'false');

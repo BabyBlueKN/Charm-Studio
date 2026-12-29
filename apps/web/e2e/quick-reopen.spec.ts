@@ -1,6 +1,7 @@
 /** A split that was worked out once opens again from what is kept in the browser, the same as before, and its results go with the model (W-12). */
 import { expect, test, type Page } from '@playwright/test';
 import { loadEngine } from '../../../packages/mesh/src/engine';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 type Kept = { kind: string; used: number; key: string }[];
@@ -17,7 +18,7 @@ test('opens again from what is kept, the same as before, and deleting the model 
   test.setTimeout(180_000);
   const { vertProperties: p, triVerts: x } = (await loadEngine()).Manifold.cylinder(60, 12, 9, 64).refineToLength(3).getMesh(), obj = [...Array.from({ length: p.length / 3 }, (_, i) => `v ${p[3 * i]} ${p[3 * i + 2]} ${-p[3 * i + 1]!}`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${x[3 * t]! + 1} ${x[3 * t + 1]! + 1} ${x[3 * t + 2]! + 1}`)].join('\n');
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(obj) });
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -36,7 +37,7 @@ test('opens again from what is kept, the same as before, and deleting the model 
   const was = Math.max(...(await kept(page)).map((c) => c.used));
 
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').first().click();
   await expect(page.getByTestId('model-part')).toHaveCount(3);
   expect(await shown(page)).toBe(before);
