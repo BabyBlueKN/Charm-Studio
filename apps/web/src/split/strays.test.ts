@@ -31,7 +31,7 @@ beforeEach(() => {
     links: async () => [], places: async () => [], pieces: async () => [1],
   } as never);
   const health = { ready: true, bodies: 1, issues: [] } as never, whole: ModelPart = { key: '0', shape: { cut: { indices: [] } } as unknown as ModelPart['shape'], volumeMm3: 4000, min: [0, 0, 0], max: [20, 20, 20], way: [0, 0, 0], number: 1 };
-  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, info: { coloured: true } as never, health, now: { parts: [whole], cuts: [], health }, past: [], future: [], selected: '0' });
+  useModel.setState({ phase: 'open', inView: true, busy: null, finding: null, info: { coloured: true } as never, health, now: { parts: [whole], cuts: [], health }, past: [], future: [], leftAlone: [], selected: '0' });
   openTouch();
 });
 const idle = async (): Promise<void> => { do await tick(20); while (useTouch.getState().waiting || useTouch.getState().finding); };
@@ -81,7 +81,9 @@ it('does not name a place again that was left as it is, but on another model', a
   openTouch();
   await findStrays();
   expect(ids()).toEqual([0, 2]);
-  useModel.setState({ info: { coloured: true } as never });
+  // Kept with the model: what is there when it is opened again.
+  expect(useModel.getState().leftAlone).toEqual([{ at: [10, 0, 0], hex: '#ffcc00' }]);
+  useModel.setState({ leftAlone: [], info: { coloured: true } as never });
   await findStrays();
   expect(ids()).toEqual([0, 1, 2]);
 });

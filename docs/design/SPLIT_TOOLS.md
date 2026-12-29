@@ -217,8 +217,8 @@ The owner decided to have a rough split to look at and correct first, and the ex
 - A piece is the triangles of the model that the plan gives to that part, in their own colors (`packages/mesh/src/planPieces.ts`). Nothing is cut. The line between two parts is evened out by moving its points along the surface, for both sides at once, so neighbors always meet. No point moves further than `planPieces.mostMm`.
 - What lies open behind the line is closed by the skin with the least area over the edge, then stretched even. One skin serves both sides of a joint. An edge that ends where the model itself is open stays open: shown as it is, not guessed.
 - A correction makes only the pieces new that it touches. The preview is made in the model's worker and dropped when the plan goes or the model is closed.
-- "Cut it" starts the exact cut, which knows nothing of the preview. Each piece gives way to its exact part, with a count. Stop takes effect once the part being cut is done: the cutting library cannot be interrupted in the middle. Then the plan and its preview are there as before, and nothing is cut.
-- The cut is one operation (`operation` in `model.ts`). Until its last step nothing is stored. The parts from before wait in the worker (`holdParts`), because a new cut can give the names of undone parts to others: so Stop and a failure go back, with everything that could be redone. "Cut again" goes back by itself (`recutPlan`): the parts are as before, and the corrections wait under "Go over the parts". `gone()` is asked after every wait.
+- "Cut it" starts the exact cut, which knows nothing of the preview. Each piece gives way to its exact part, with a count. Stop takes effect once the part being cut is done: the cutting library cannot be interrupted in the middle. Before the first part is finished, the plan and its preview are there as before. Later the finished parts stay: see "A cut that is not finished".
+- The cut is one operation (`operation` in `model.ts`). Until its last step nothing is stored. The parts from before wait in the worker (`holdParts`), because a new cut can give the names of undone parts to others: so a cut that is stopped or fails before its first part is finished goes back, with everything that could be redone. "Cut again" goes back by itself (`recutPlan`): the parts are as before, and the corrections wait under "Go over the parts". `gone()` is asked after every wait.
 - A click or a stroke on a piece carries the name of that piece, and only its own skin is looked at (`skinOfPiece`). A ray that meets the skin from behind came through a closing face: that is no place on the model.
 - A part that hangs together in several places is shown as several pieces (`id~2`). What is smaller than `planPieces.crumb` of the largest stays with it. The exact cut can still give a part more or less, and the view says so.
 - The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
@@ -237,3 +237,26 @@ A lock beside each part in the list. A locked part keeps its shape, its seam, it
 - Kept with the design as `locks`, in a recipe of version 4. A version from before refuses that file: it would lay the connectors out anew, and a part that is printed already would not fit. Designs without a lock are kept as before. A damaged lock is left out and that part is not locked.
 - Locking and unlocking are one step of Undo each. Once a design is opened again its locks are no step any more, and Undo does not take a locked part away.
 - Not held: the room behind a seam (made when saving, from how the part beside it lies) and which filament stands for a color of the whole model.
+
+## A cut that is not finished (2026-12-29)
+
+A plan takes minutes. When it is stopped, or something breaks, what is finished stays, and a box under "Split it for me" says how much is cut and what is left.
+
+- Stop waits for the part being cut, with its name and connector, then ends. Out of memory, or the cutting library broken: the model goes back to the last finished part (`isSafe`, `backToSafe`). The part it broke at is told apart from those it never got to.
+- It is stored once, at the end, and is one step of Undo like a whole plan. A model whose library broke has to be opened again, with its finished parts.
+- **Cut the other 3** goes on (`cutRest`) from the parts there are: the same cuts in the same order, and the seams are made smooth once all are cut. The parts come out as if nothing had been stopped, to the last corner.
+- A part that could not be cut has a line with the reason. Its name shows the part it is still on, **Fix** opens "Go over the parts" right there, and only that part is cut. When it still does not work, the others stay and it is said again. The cross leaves it on the figure.
+- What is left is known (`PlanCut.open`) as long as "Go over the parts" is: until something else is changed or the model is closed. The finished parts are saved, the list is not.
+
+## Comparing two splits (2026-12-29)
+
+**Keep this split** below the list of parts keeps what is in view as "Split 1". **Compare** opens a window with the split now on the left and a kept one on the right.
+
+- Both views turn together. Front, Back, Left, Right, Below, a slider that moves the parts apart, and a check box for a color per part.
+- Told of each: parts, parts without support, thin spots, seams in plain skin, print time. All but the last are worked out from the shape without connectors, one after the other, and a check mark is beside the better one. The print time is what the Print tab worked out for these very parts; until then it says "Not known".
+- A seam runs in plain skin (`plainSeams.ts`) where both sides have the same color and the skin does not fold there. It is for comparing only and changes nothing.
+- **Use Split 1** takes it whole: one step of Undo, back to all the steps from before. The split that was in view is kept as well, so it is still there once the design is closed.
+- **Take only Hair and Body**: offered for a piece that had the very same shape in both before it was cut further, so the seams round it agree. Not offered when a step reached over several parts (joined again, fitted, enhanced), nor where the two differ from the first cut on.
+- A split that would take a locked part away or change it is refused, with Unlock.
+- A new height takes the kept splits along (`recipeAt`); their parts are made again when they are wanted. Turned or stretched, or where the whole model was changed before the first cut, a kept split stays as it is, and Compare says how the model has to stand to use it (`splitAway`).
+- Kept with the design as `splits`: the steps of each, at most 6. One that cannot be read is left out. A version from before ignores them. After the design is opened again **Make it again** works the steps out anew, from the last step both have in common; the split in view stays as it is, also when that is stopped.
