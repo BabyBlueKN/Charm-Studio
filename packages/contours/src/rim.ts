@@ -1,4 +1,5 @@
 import earcut from 'earcut';
+import { cutterSlopeLimitMm } from '@charm-studio/defaults';
 import type { P3, PolyFace } from './stamp';
 import type { BoundaryIndex } from './draft';
 import type { Ring } from './types';
@@ -64,7 +65,7 @@ export function raiseFlat(points: P3[], tri: number[], { twin, flip }: NonNullab
  * Only interior diagonals can flip. Prefer local, short connections between
  * contours over fans spanning the rim along its length.
  * `retry`: how often the refinement of this outline did not end so far. From the first time on see shorten(). From the second on the
- * rim may also lie three times as far beside the slope each time: along the bent middle of a long slot, where two slopes meet and
+ * rim may also lie three times as far beside the slope each time, up to `cutterSlopeLimitMm`: along the bent middle of a long slot, where two slopes meet and
  * no edge follows, tracing it more closely takes tens of thousands of points.
  */
 export function slopingRim(outside: Ring, roots: Ring[], low: number, high: number,
@@ -161,7 +162,8 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
     }
     const endless = pass === 29 || points.length + split.length > n + 50000;
     // Only then: an outline that settles by itself keeps the faces it always had.
-    if (endless && retry < 3) return slopingRim(outside, roots, low, high, bore, wide, narrow, retry ? 3 * tolerance : tolerance, filledPocket, retry + 1);
+    const looser = retry ? Math.min(3 * tolerance, cutterSlopeLimitMm) : tolerance;
+    if (endless && (!retry || looser > tolerance)) return slopingRim(outside, roots, low, high, bore, wide, narrow, looser, filledPocket, retry + 1);
     if (endless) throw new Error('The rim slope is too complex. Round sharp inside corners or widen narrow gaps in the picture.');
     for (const { i: there, point } of split.sort((x,y) => y.error - x.error)) {
       const m = points.push(point) - 1, back = twin[there]!, first = tri.length;

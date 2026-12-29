@@ -1113,6 +1113,12 @@ export const cutterContourTolerance = { sagMm: 0.002, simplifyMm: 0.001, arcMm: 
 export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
 /** A wall thinner than the cutting edge, or a slot narrower than `minBladeGapMm` between two walls, is closed when it is longer than this (mm). Shorter ones are the pointed ends of inside corners. */
 export const cutterTightLengthMm = 1.5;
+/** How such places are looked for (mm): the arcs of the search, and hairlines along the sides that are left out. Far below what is looked for. */
+export const cutterTightSearch = { arcMm: 0.01, hairMm: 0.02 } as const;
+/** Open space behind a neck that is closed, which the cutter then does not cut out (mm²): from the first it is said, from the second it is a warning. Advice, not a size of the standard. */
+export const closedSpaceAdvice = { sayMm2: 4, warnMm2: 100 } as const;
+/** The farthest a wall or lip slope may lie beside the true one, where it does not settle any closer (mm). */
+export const cutterSlopeLimitMm = 0.018;
 
 export const charmProcessTargets = {
   common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },

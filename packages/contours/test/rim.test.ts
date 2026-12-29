@@ -4,7 +4,9 @@ import { expect, it } from 'vitest';
 import { cookieShape, silhouetteCutter, type P3, type PolyFace, type Region } from '../src/index';
 import { normalize } from '../src/clip';
 import { boundaryGrid } from '../src/draft';
-import { edgesOf, raiseFlat } from '../src/rim';
+import { edgesOf, raiseFlat, slopingRim } from '../src/rim';
+import { cutterSlopeLimitMm } from '@charm-studio/defaults';
+import type { Ring } from '../src/types';
 import { defaultCutterSettings } from '@charm-studio/document';
 
 const wavy = (r: number, n: number, waves: number, deep: number): Region[] => [{
@@ -121,3 +123,12 @@ it.each([0, 1e-12, 1e-9])('a triangle %f mm high takes its height from the one b
   // The four outer edges are still there, and every other edge has its mate.
   expect(edgesOf(tri, points.length)!.twin.filter((j) => j < 0)).toHaveLength(4);
 });
+
+it('never lies farther beside the slope than the set limit: an outline that would need more is refused', () => {
+  // A distance that jumps by 0.04 mm from place to place follows no slope, however many points there are.
+  const square = (r: number): Ring => [[-r, -r], [r, -r], [r, r], [-r, r]];
+  const rough = (byMm: number) => ({ nearestOther: ([x, y]: readonly [number, number]) => 2 - (5 - Math.max(Math.abs(x), Math.abs(y))) * 1.5 + byMm * (Math.sin(x * 9173.3 + y * 5641.7) > 0 ? 1 : -1) });
+  const make = (byMm: number) => slopingRim(square(5), [square(4)], 0, 13, rough(byMm), 2, 0.5);
+  expect(make(cutterSlopeLimitMm * 0.4).length).toBeGreaterThan(0);
+  expect(() => make(cutterSlopeLimitMm * 2)).toThrow('too complex');
+}, 60000);

@@ -1,7 +1,8 @@
-import { cutterDefaults, cutterTightLengthMm } from '@charm-studio/defaults';
+import { cutterDefaults, cutterSlopeLimitMm, cutterTightLengthMm } from '@charm-studio/defaults';
 import { defaultCutterSettings } from '@charm-studio/document';
 import { expect, it } from 'vitest';
-import { crowdedGaps, cutterContours, difference, normalize, opening, rect, silhouetteCutter, thinLines, type PolyFace, type Region, type Vec2 } from '../src';
+import { boundaryGrid } from '../src/draft';
+import { cutterBore, crowdedGaps, cutterContours, difference, normalize, opening, rect, silhouetteCutter, thinLines, type PolyFace, type Region, type Vec2 } from '../src';
 
 const settings = defaultCutterSettings(), { clearanceMm } = settings, edge = settings.cuttingEdgeMm;
 const longest = (g: Region) => Math.max(...g.outer.flatMap((p) => g.outer.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
@@ -45,7 +46,7 @@ it.each(cases)('%s with %f mm between its two bores gets no thin wall and no nar
   expect(closed(r.solids[0]!.faces)).toBe(true);
   expect(r.clearanceMeasuredMm).toBeGreaterThanOrEqual(clearanceMm);
   expect(r.clearanceMeasuredMm).toBeLessThan(clearanceMm + 0.01);
-  expect(r.issues.some((i) => i.code === 'cutter-gap-joined')).toBe(mm < edge);
+  expect(r.issues.some((i) => /^cutter-(gap-joined|space-closed)$/.test(i.code))).toBe(mm < edge);
   // The stamp still goes through, and nothing but the crowded place is closed.
   expect(difference(stamp.map((g) => ({ outer: g.outer, holes: [] })), r.inner)).toEqual([]);
 }, 60000);
@@ -54,4 +55,54 @@ it('leaves cutters of an older standard as they were', () => {
   const old = { ...settings, standard: 'R23.3-P1' as const }, plan = cutterContours(bay(wall(0.25)), old);
   expect(plan.joined).toBe(false);
   expect(long(thinLines(difference(plan.edge, plan.inner), edge - 0.02))).toHaveLength(1);
+  // The same for its cookie alone: the preview and the shape it is widened from.
+  expect(cutterBore(bay(wall(0.25)), old)).toMatchObject({ joined: false, filled: false, behindMm2: 0 });
+  expect(cutterBore(bay(wall(0.25)), settings).joined).toBe(true);
 });
+
+/** A cookie like the letter C: a round open space of 24 mm behind a neck. */
+const letterC = (neckMm: number): Region[] => {
+  const disk = (r: number): Region => ({ outer: Array.from({ length: 180 }, (_, i): Vec2 => [r * Math.cos((Math.PI * i) / 90), r * Math.sin((Math.PI * i) / 90)]), holes: [] });
+  return difference([disk(32)], normalize([disk(12), rect(0, -neckMm / 2, 40, neckMm / 2)]));
+};
+it.each([0.1, 0.3, 0.45])('says that the open space behind a closed neck of %f mm is not cut out', (mm) => {
+  const stamp = letterC(wall(mm)), bore = cutterBore(stamp, settings), { issues } = silhouetteCutter(stamp, settings);
+  expect(bore).toMatchObject({ joined: true, filled: true });
+  expect(bore.behindMm2).toBeGreaterThan(400);
+  const said = issues.filter((i) => /joined|closed|filled/.test(i.code));
+  expect(said).toMatchObject([{ severity: 'warning', code: 'cutter-space-closed' }]);
+  expect(said[0]!.message).toContain('The open space behind it is not cut out.');
+});
+it('cuts the open space out as soon as a wall fits in the neck', () => {
+  const { issues, inner } = silhouetteCutter(letterC(wall(0.55)), settings);
+  expect(issues.some((i) => /gap-joined|space-closed/.test(i.code))).toBe(false);
+  expect(crowdedGaps(inner, 0.5)).toEqual([]);
+  expect(cutterBore(letterC(wall(0.55)), settings)).toMatchObject({ joined: false, behindMm2: 0 });
+});
+
+it('a slope that does not settle lies at most the set limit beside the true one', () => {
+  // 2.8 turns with 12.9 mm between them: more points than allowed at the usual closeness.
+  const turns = 2.8, w = 4, n = 160, at = (i: number, side: number): Vec2 => {
+    const a = (2 * Math.PI * turns * i) / n, r = 9 + ((2 * w + 12.9) * a) / (2 * Math.PI) + side * w;
+    return [r * Math.cos(a), r * Math.sin(a)];
+  }, steps = Array.from({ length: n + 1 }, (_, i) => i);
+  const stamp = normalize([{ outer: [...steps.map((i) => at(i, 1)), ...steps.reverse().map((i) => at(i, -1))], holes: [] }]);
+  const { solids } = silhouetteCutter(stamp, settings), plan = cutterContours(stamp, settings);
+  // In the middle of every edge of the blade's slope and the lip's, by its distance to the bore.
+  const { baseWallMm, cuttingEdgeMm, lipExtensionMm, heightMm, lipHeightMm, lipFlangeMm } = settings, bore = boundaryGrid(plan.inner, baseWallMm);
+  const farthest = (low: number, high: number, wide: number, narrow: number) => {
+    let worst = 0;
+    for (const f of solids[0]!.faces) {
+      if (f.outer.length !== 3 || f.outer.some((p) => p[2] < low - 1e-6 || p[2] > high + 1e-6) || f.outer.every((p) => p[2] === f.outer[0]![2])) continue;
+      f.outer.forEach((p, i) => {
+        const q = f.outer[(i + 1) % 3]!, z = (p[2] + q[2]) / 2, far = Math.max(narrow, bore.nearestOther([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], -1, wide));
+        worst = Math.max(worst, Math.abs(far - (wide - ((wide - narrow) * (z - low)) / (high - low))));
+      });
+    }
+    return worst;
+  };
+  const worst = Math.max(farthest(lipHeightMm, heightMm, baseWallMm, cuttingEdgeMm), farthest(lipFlangeMm, lipHeightMm, baseWallMm + lipExtensionMm, baseWallMm));
+  // It needed more than the usual 0.006 mm.
+  expect(worst).toBeGreaterThan(0.007);
+  expect(worst).toBeLessThan(cutterSlopeLimitMm + 0.004);
+}, 60000);
