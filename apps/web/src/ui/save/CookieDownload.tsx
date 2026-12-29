@@ -31,7 +31,7 @@ export function CookieDownload({ stamp, cutter }: { stamp: StampNode; cutter: Cu
     let current = true;
     setPreview(undefined);
     setFailed(false);
-    void regionsFor(stamp, cutter.settings.clearanceMm).then(result => {
+    void regionsFor(stamp, cutter.settings).then(result => {
       if (current && result.outline.length) setPreview(result);
       else if (current) setFailed(true);
     }, () => { if (current) setFailed(true); });

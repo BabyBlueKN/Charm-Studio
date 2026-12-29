@@ -3,6 +3,7 @@ import type { CradleSaid } from '@charm-studio/bambu3mf';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { HARD_TO_CLEAN } from '../split/holdWords';
 import { Group } from './parts';
+import { EDITOR_NAME } from '../state/uiMode';
 
 export interface AidedPart { key: string; name: string; said: CradleSaid; /** As it is chosen now; `said` follows once the plates are worked out again. */ on: boolean; /** The thin ribs are chosen. */ ribs: boolean }
 /** How it comes off, and what else to know, in one line each. */
@@ -34,7 +35,7 @@ export function ribWords({ fan, stay, only }: CradleSaid, better: boolean | null
   return fan.not ? `${words} So Bambu Studio supports it.` : `${words}${fan.points ? ` ${fan.points} small points touch it.` : ''}${fan.slicerToo ? ' Bambu Studio supports the rest.' : ''} ${tried}`;
 }
 /** For small pieces that need none: one line for all of them. */
-const flatWords = (flat: readonly AidedPart[]): string => `${flat.length === 1 ? flat[0]!.name : `${flat.length} small parts`} can lie flat without support. Turn ${flat.length === 1 ? 'it' : 'them'} in 3D Splitter.`;
+const flatWords = (flat: readonly AidedPart[]): string => `${flat.length === 1 ? flat[0]!.name : `${flat.length} small parts`} can lie flat without support. Turn ${flat.length === 1 ? 'it' : 'them'} in ${EDITOR_NAME}, under Prepare.`;
 export function OwnSupport({ parts, better, disabled, onSet, onRibs, onTest }: { parts: readonly AidedPart[]; /** What the test print said of the thin ribs, null without one. */ better: boolean | null; disabled: boolean; onRibs: (key: string, on: boolean) => void; onSet: (keys: readonly string[], on: boolean) => void; /** Saves the test piece for how support holds. */ onTest: () => void }) {
   const list = parts.filter((p) => p.said.can), off = list.filter((p) => !p.on && !p.ribs && !p.said.small && !p.said.only), used = list.flatMap((p) => (p.said.fan && !p.said.fan.not ? [p.said.fan] : [])), sum = (of: (f: (typeof used)[number]) => { grams: number; minutes: number }): { grams: number; minutes: number } => used.reduce((s, f) => ({ grams: s.grams + of(f).grams, minutes: s.minutes + of(f).minutes }), { grams: 0, minutes: 0 });
   const flat = parts.filter((p) => p.said.flat);

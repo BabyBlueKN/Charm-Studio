@@ -272,9 +272,9 @@ async function step(a: Step): Promise<Answer> {
     }
     case 'plan_cut': {
       if (!get().plan) stop('There is no plan. Use plan_parts first.');
-      await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
+      const cut = await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
       changed();
-      say(`Cut the parts of the plan: now ${get().now.parts.length} parts.`);
+      say(`Cut the parts of the plan: now ${get().now.parts.length} parts.${cut?.open?.length ? ` Not cut: ${cut.open.map((o) => `${o.name}${o.text ? ` (${o.text})` : ''}`).join(', ')}.` : ''}`);
       break;
     }
     case 'plan_cancel': dropPlan(); break;
@@ -423,7 +423,7 @@ export async function answer(name: string, given: unknown, ms = LIMITS.answerMs)
       late = null;
       return allowed(before.answer, before.of);
     }
-    if (!before && (!modelInView() || get().phase !== 'open')) stop('No model is open in the 3D Splitter. Ask the user to open one.');
+    if (!before && (!modelInView() || get().phase !== 'open')) stop('No 3D model is open. Ask the user to open one.');
     const what = name === 'splitter_step' ? (args as unknown as Step).step : name, of = before && !before.answer ? before.of : modelNow();
     const job = before && !before.answer ? before.job : work(name, args, of).catch(no), said = await inTime(job, ms);
     if (said) {

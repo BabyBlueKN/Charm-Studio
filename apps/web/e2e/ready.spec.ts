@@ -7,6 +7,7 @@ import { sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
 test.setTimeout(150_000);
@@ -35,7 +36,7 @@ function badBall(n: number): Buffer {
 async function start(page: Page, theme: 'light' | 'dark'): Promise<void> {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
 }
 async function open(page: Page, name: string, buffer: Buffer): Promise<void> {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
@@ -57,7 +58,7 @@ for (const theme of ['light', 'dark'] as const) {
     await open(page, 'bad ball.obj', badBall(160));
     const all = page.getByTestId('ready-all'), report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy');
     await expect(all).toBeEnabled({ timeout: 60_000 });
-    await expect(page.getByTestId('model-faults')).toContainText('“Do it all for me” below repairs it');
+    await expect(page.getByTestId('model-faults')).toContainText('“Do it all for me” in Prepare repairs it');
     await side(page, 'ready', 'model-ready');
     await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
     await expect(page.getByTestId('ready-loose')).toContainText('1 bit');
@@ -115,7 +116,7 @@ for (const theme of ['light', 'dark'] as const) {
     const said = (await report.textContent())!;
     await page.waitForTimeout(1500);
     await page.reload();
-    await page.getByTestId('tab-splitter').click();
+    await toSplit(page);
     await page.getByTestId('kept-model').click();
     await expect(report).toHaveText(said, { timeout: 90_000 });
     await expect(busy).toHaveCount(0);
@@ -159,7 +160,7 @@ test('a surface that goes through itself: found, repaired in one step, seen befo
   const said = (await report.textContent())!;
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(report).toHaveText(said, { timeout: 90_000 });
   await expect(page.getByTestId('model-faults')).toHaveCount(0);
@@ -266,7 +267,7 @@ test('a connector on a model made ready: seen through it, its sliders work, each
   // Kept, and opened again as it was.
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 90_000 });
   await idle();
@@ -318,7 +319,7 @@ test('Fix colours on a model painted by a picture: round spots stay round, undon
   await expect(busy).toHaveCount(0);
   await page.waitForTimeout(1500);
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('kept-model').click();
   await expect(report).toContainText('2 colour lines made even', { timeout: 60_000 });
   await expect(page.getByTestId('model-problem')).toHaveCount(0);

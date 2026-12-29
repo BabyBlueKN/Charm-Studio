@@ -2,9 +2,12 @@
 import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { toEdit, toSplit } from './places';
 import { openTools, openView, ribbonTool } from './ribbon';
 
-const tab = (page: Page, id: 'cookie' | 'splitter' | 'editor' | 'print' | 'inventory') => page.getByTestId(`tab-${id}`);
+const tab = (page: Page, id: 'cookie' | 'editor' | 'print' | 'inventory') => page.getByTestId(`tab-${id}`);
+/** A tab, or a tile of the 3D Editor for its two places. */
+const goTo = (page: Page, id: 'cookie' | 'splitter' | 'editor' | 'print' | 'inventory') => (id === 'splitter' ? toSplit(page) : id === 'editor' ? toEdit(page) : tab(page, id).click());
 const design = (page: Page) => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
 const addShape = (page: Page, kind: string) => page.getByTestId(`rb-${kind}`).press('Enter');
 /** The bars cut nothing off, and neighbours in the top bar do not touch. */
@@ -60,8 +63,8 @@ test('going to another workspace or place changes nothing in the design; the las
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'print')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
-  await expect(tab(page, 'splitter')).toBeFocused();
-  await expect(page.getByTestId('split-start')).toHaveCount(0);
+  await expect(tab(page, 'editor')).toBeFocused();
+  await expect(page.getByTestId('welcome')).toHaveCount(0);
   expect(await design(page)).toBe(before);
 
   await tab(page, 'cookie').click();
@@ -78,9 +81,9 @@ test('going to another workspace or place changes nothing in the design; the las
 
   await page.waitForFunction(() => !!(window.__charmStudio!.useApp as unknown as { getState: () => { autosavedAt: string | null } }).getState().autosavedAt);
   for (const id of ['splitter', 'cookie', 'editor'] as const) {
-    await tab(page, id).click();
+    await goTo(page, id);
     await page.reload();
-    await expect(tab(page, id)).toHaveAttribute('aria-selected', 'true');
+    await expect(id === 'cookie' ? tab(page, id) : page.getByTestId(id === 'editor' ? 'tile-edit' : 'tile-split')).toHaveAttribute('aria-selected', 'true');
     await expect.poll(() => design(page)).toBe(before);
   }
 });
@@ -161,9 +164,9 @@ test('a page covers the tools, with the open designs and the steps above it; ano
   const bar = await box(page.locator('.toolbar')), docs = await box(page.getByTestId('doc-tabs')), steps = await box(page.getByTestId('flowbar')), body = await box(page.getByTestId('studio'));
   for (const [over, under] of [[bar, docs], [docs, steps], [steps, body]] as const) expect(Math.abs(under.y - over.y - over.height)).toBeLessThanOrEqual(1);
   expect(body.x).toBe(0);
-  await tab(page, 'splitter').click();
+  await tab(page, 'cookie').click();
   await expect(page.getByTestId('studio')).toHaveCount(0);
-  await expect(page.getByTestId('split-start')).toBeVisible();
+  await expect(page.getByTestId('welcome')).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -177,7 +180,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       for (const width of [1440, 1280, 1024]) {
         await page.setViewportSize({ width, height: 768 });
         for (const id of ['cookie', 'splitter', 'editor'] as const) {
-          await tab(page, id).click();
+          await goTo(page, id);
           const at = `${id} ${width} ${font}`;
           bad.push(...(await misfits(page)).map((m) => `${at}: ${m}`));
           if (!font && width !== 1280) {
@@ -197,7 +200,7 @@ test('light or dark in one click in every tab, and it stays (W-78)', async ({ pa
   const html = page.locator('html'), was = (await html.getAttribute('data-theme'))!;
   let now = was;
   for (const id of ['cookie', 'splitter', 'editor', 'print', 'inventory'] as const) {
-    await tab(page, id).click();
+    await goTo(page, id);
     now = now === 'dark' ? 'light' : 'dark';
     await page.getByTestId('theme-toggle').click();
     await expect(html).toHaveAttribute('data-theme', now);
