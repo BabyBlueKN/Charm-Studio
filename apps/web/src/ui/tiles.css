@@ -164,3 +164,13 @@
 @media (max-width: 1080px) { .with-tiles .plate-list { flex-wrap: wrap; max-height: 11em; overflow: hidden auto; } }
 .with-tiles :is(.layers-key, .support-card) > .segmented { flex-wrap: wrap; }
 .with-tiles :is(.layers-key, .support-card) > .segmented button { flex: 1 0 auto; }
+/* A narrow window: the plate above, what is chosen and the button to save below it. */
+@media (max-width: 767px) {
+  .print-place > .print-tab { grid-template: minmax(0, 45fr) minmax(0, 55fr) / minmax(0, 1fr); }
+  .print-place .print-side { border-top: 1px solid var(--border); border-left: 0; }
+  .print-place .print-top { flex-wrap: nowrap; gap: var(--sp-2); padding: var(--sp-1) var(--sp-2); }
+  .print-place .print-from { max-width: 9em; }
+  .print-place .plate-list { flex-wrap: nowrap; overflow: auto hidden; }
+  /* The button back to the phone layout would float over what scrolls there; the other tiles have it. */
+  .app:has(> .print-place) > .to-phone { display: none; }
+}
