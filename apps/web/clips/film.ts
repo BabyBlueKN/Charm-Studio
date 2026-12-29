@@ -8,6 +8,8 @@ import { mp4, type Coded, type Colours } from './mp4';
 /** Size of a clip and pictures in a second. */
 export const SIZE = [480, 300] as const, PER_SECOND = 15;
 const STEP = 1000 / PER_SECOND;
+/** A little over one frame of the page's clock, ms. */
+const FRAME = 17;
 type Spot = readonly [number, number];
 /** `round`: of its corners, as a share of its height. */
 interface Pressed { picture: string; down: boolean; round: number }
@@ -32,9 +34,10 @@ export class Film {
   private on = ([x, y]: Spot): Spot => [this.area.x + x * this.area.width, this.area.y + y * this.area.height];
 
   async shoot(ms = STEP): Promise<void> {
-    await this.page.clock.runFor(Math.round(ms));
-    // What a worker answers comes in its own time.
+    await this.page.clock.runFor(Math.max(1, Math.round(ms) - FRAME));
+    // What a worker answers comes in its own time. The app draws again at its next frame, also after a small picture for the list of models, which is taken from another side.
     await this.page.waitForTimeout(20);
+    await this.page.clock.runFor(FRAME);
     const picture = await this.page.screenshot({ type: 'jpeg', quality: 95, clip: this.area });
     this.shots.push({ picture: picture.toString('base64'), at: this.at, ring: this.ring, button: this.button && { ...this.button }, ms });
   }
