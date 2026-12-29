@@ -100,6 +100,8 @@ export { nearestTo, under, heal, healFind, healPaint, type HealColour, type Heal
 export { strayPatches, type Stray, type StraySizes } from './strays';
 export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
 export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';
+export { partPictures, type SmallPicture } from './partPicture';
+export { findOneColour, type OneColour, type OneColourSizes } from './oneColour';
 export { asFixed, faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
 export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
 export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';

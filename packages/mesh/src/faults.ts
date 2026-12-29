@@ -74,7 +74,7 @@ const TRIES = 24, OPEN = 0.3, FAR = 1000;
 /** Ways to look from, evenly round a ball. */
 const WAYS: readonly Vec3[] = Array.from({ length: 60 }, (_, i) => { const z = 1 - (2 * i + 1) / 60, r = Math.sqrt(1 - z * z), a = i * Math.PI * (3 - Math.sqrt(5)); return [r * Math.cos(a), r * Math.sin(a), z]; });
 
-export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, leastMm: number): Fault[] {
+export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, leastMm: number, grooves = groovesOf(mesh, sizes)): Fault[] {
   const { positions: p, indices: x, source } = mesh, n = source.length, near = neighboursOf(x, p.length / 3), kind = Uint8Array.from(source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); }), area = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t));
   const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), differs = (a: number, b: number): number => Math.hypot(LIGHT * (lab[3 * a]! - lab[3 * b]!), lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!);
   const share = paint.colours.map(({ rgb }) => { const sum = rgb[0] + rgb[1] + rgb[2] || 1; return rgb.map((v) => v / sum); }), other = (a: number, b: number): number => Math.hypot(...share[a]!.map((v, k) => v - share[b]![k]!));
@@ -83,7 +83,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
     const at3 = (i: number, k: number): number => lab[3 * i + k]!, w = [0, 1, 2].map((k) => at3(b, k) - at3(a, k)), v = [0, 1, 2].map((k) => at3(c, k) - at3(a, k)), l = w.reduce((s, q) => s + q * q, 0) || 1, u = Math.max(0, Math.min(1, w.reduce((s, q, k) => s + q * v[k]!, 0) / l));
     return Math.hypot(...v.map((q, k) => q - u * w[k]!)) <= BLEND;
   };
-  const grooves = groovesOf(mesh, sizes), { deep } = grooves, at = platesOf(grooves, leastMm, sizes).of, plate = Int32Array.from({ length: n }, (_, t) => { const a = at[x[3 * t]!]!, b = at[x[3 * t + 1]!]!, c = at[x[3 * t + 2]!]!; return b === c ? b : a; });
+  const { deep } = grooves, at = platesOf(grooves, leastMm, sizes).of, plate = Int32Array.from({ length: n }, (_, t) => { const a = at[x[3 * t]!]!, b = at[x[3 * t + 1]!]!, c = at[x[3 * t + 2]!]!; return b === c ? b : a; });
   const long = (t: number, k: number): number => { const a = 3 * x[3 * t + k]!, b = 3 * x[3 * t + ((k + 1) % 3)]!; return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!); }, low = (t: number, k: number): number => (deep[x[3 * t + k]!]! + deep[x[3 * t + ((k + 1) % 3)]!]!) / 2;
   const middle = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
   // What each area is mostly made of.
@@ -149,35 +149,43 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   out.forEach((f, i) => { if (f.kind === 'patch') for (const t of f.triangles) owner[t] = i; });
   const part = (f: typeof out[number], i: number): boolean => f.kind === 'patch' && f.triangles.some((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]! < 0 ? -1 : owner[near[3 * t + k]!]!; return o >= 0 && o !== i && out[o]!.mm2 > f.mm2; }));
   for (const { is: _i, to0, high: _h, dim: _d, centre, ...f } of out.filter((q, i) => !part(q, i) && !out.some((o) => twin(q, o))).sort((a, b) => b.weight - a.weight)) {
-    const seen = inView(tree, f.triangles, centre);
+    const seen = inView(mesh, tree, f.triangles, centre);
     if (seen) named.push({ ...f, ...seen, ...asFixed(mesh, paint, near, f.triangles, to0, (t, o) => !eye[o] && (f.kind === 'patch' || plate[o] === plate[t])) });
     if (named.length >= sizes.most) break;
   }
   return named;
+}
 
-  /** A place nobody can see is not named. The point that is seen, near its middle first, and from where: as straight as may be. */
-  function inView(solid: TriTree, list: readonly number[], centre: Vec3): Pick<Fault, 'at' | 'way'> | null {
-    const off = (t: number): number => { const q = middle(t); return Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]); }, sorted = [...list].sort((a, b) => off(a) - off(b)), step = Math.max(1, Math.floor(sorted.length / TRIES));
-    let best: { at: Vec3; way: Vec3; seen: number } | null = null, free = 0, tried = 0;
-    for (let i = 0; i < sorted.length; i += step) {
-      const t = sorted[i]!, at = middle(t), n = facing(t);
-      let seen = 0, way: Vec3 | null = null;
-      for (const d of WAYS) {
-        const up = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-        if (up < 0.3 || solid.blocks([0, 1, 2].map((k) => at[k]! + 0.02 * n[k]!), [0, 1, 2].map((k) => at[k]! + FAR * d[k]!))) continue;
-        if (up > seen) { seen = up; way = d; }
-      }
-      tried++;
-      if (!way) continue;
-      free++;
-      if (!best || seen > best.seen + 0.15) best = { at, way, seen };
-    }
-    return best && free >= OPEN * tried ? { at: best.at, way: best.way } : null;
-  }
-  function facing(t: number): Vec3 {
+/** A place nobody can see is not named. The point that is seen, near its middle first, and from where: as straight as may be. */
+function inView(mesh: Local, solid: TriTree, list: readonly number[], centre: Vec3): Pick<Fault, 'at' | 'way'> | null {
+  const { positions: p, indices: x } = mesh, off = (t: number): number => { const q = middleAt(mesh, t); return Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]); }, sorted = [...list].sort((a, b) => off(a) - off(b)), step = Math.max(1, Math.floor(sorted.length / TRIES));
+  const facing = (t: number): Vec3 => {
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), n: Vec3 = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n) || 1;
     return [n[0] / l, n[1] / l, n[2] / l];
-  }}
+  };
+  let best: { at: Vec3; way: Vec3; seen: number } | null = null, free = 0, tried = 0;
+  for (let i = 0; i < sorted.length; i += step) {
+    const t = sorted[i]!, at = middleAt(mesh, t), n = facing(t);
+    let seen = 0, way: Vec3 | null = null;
+    for (const d of WAYS) {
+      const up = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+      if (up < 0.3 || solid.blocks([0, 1, 2].map((k) => at[k]! + 0.02 * n[k]!), [0, 1, 2].map((k) => at[k]! + FAR * d[k]!))) continue;
+      if (up > seen) { seen = up; way = d; }
+    }
+    tried++;
+    if (!way) continue;
+    free++;
+    if (!best || seen > best.seen + 0.15) best = { at, way, seen };
+  }
+  return best && free >= OPEN * tried ? { at: best.at, way: best.way } : null;
+}
+/** The same for a list of triangles, from its own middle. */
+export function seenFromOutside(mesh: Local, solid: TriTree, list: readonly number[], area: ArrayLike<number>): Pick<Fault, 'at' | 'way'> | null {
+  const centre: Vec3 = [0, 0, 0];
+  let all = 0;
+  for (const t of list) { const m = middleAt(mesh, t); all += area[t]!; for (let k = 0; k < 3; k++) centre[k]! += area[t]! * m[k]!; }
+  return inView(mesh, solid, list, centre.map((v) => v / all) as Vec3);
+}
 
 /** Where a dark colour touches a white patch as large as the white of an eye, with what lies round it: `near`, up to so many mm; `rim`: the triangles right beside that. */
 function roundEyes({ positions: p, indices: x }: TriMesh, kind: Uint8Array, lab: ArrayLike<number>, beside: Int32Array, mm: number): { near: Uint8Array; rim: number[] } {
