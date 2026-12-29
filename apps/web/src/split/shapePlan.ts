@@ -276,10 +276,14 @@ export function rootsAt(f: ShapeFigure, count: number): number[] {
   const to = new Map(f.joins.slice(0, Math.max(0, f.most - Math.round(count))).map((j) => [j.from, j.to]));
   return f.pieces.map((_, i) => { while (to.has(i)) i = to.get(i)!; return i; });
 }
-/** The order of the cuts with each sleeve after the arms. The sleeve waits, and not the arms go first: what the hands hold, a flower, comes off before them. */
+/** The order of the cuts with each sleeve after the arms. The sleeve waits, and not the arms go first: what the hands hold, a flower, comes off before them.
+ * With both arms in one part it waits for the hair too: cut before it, sleeves under long hair took the room for the connector of the hair. The bodice they sit on
+ * comes after them. */
 export function sleevesLast(order: readonly number[], names: readonly string[]): number[] {
-  const last = order.reduce((m, i, k) => (/( arm|Arms|arms)$/.test(names[i]!) ? k : m), -1), waits = (i: number): boolean => / sleeve$/.test(names[i]!), head = order.slice(0, last + 1);
-  return [...head.filter((i) => !waits(i)), ...head.filter(waits), ...order.slice(last + 1)];
+  const is = (i: number, what: RegExp): boolean => what.test(names[i]!), joined = order.some((i) => names[i] === 'Arms');
+  const last = order.reduce((m, i, k) => (is(i, /( arm|Arms|arms)$/) || (joined && names[i] === 'Hair') ? k : m), -1), head = order.slice(0, last + 1), tail = order.slice(last + 1);
+  const sleeves = head.filter((i) => is(i, / sleeve$/)), bodice = joined && sleeves.length ? head.filter((i) => names[i] === 'Bodice') : [];
+  return [...head.filter((i) => !sleeves.includes(i) && !bodice.includes(i)), ...sleeves, ...bodice, ...tail];
 }
 
 /** The parts of a figure by the part each piece is in, the body first and the rest in the order they come off in, with their names. */
