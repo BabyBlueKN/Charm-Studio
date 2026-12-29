@@ -653,7 +653,8 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
           if (look.otherMm2 <= dropsOtherMm2 || look.seenMm2 - look.otherMm2 > backShare * look.seenMm2 || (q.volume() >= looseMm3 && shows(bit, real) > looseSkin * areaOf(bit))) return false;
           const wrong = new Float64Array(skin.islands);
           bit.source.forEach((from, t) => { if (from >= 0 && skin.sure[from] && !mine[from]) wrong[skin.island[from]!]! += triangleArea(bit.positions, bit.indices, t); });
-          return wrong.some((mm2) => mm2 > 1.5 * 0.05 * chosenMm2());
+          const most = wrong.reduce((a, mm2) => Math.max(a, mm2), 0);
+          return most > 0 && most > 1.5 * 0.05 * chosenMm2();
         };
         const alone = pull.cutters(body, (keep) => pulled(engine, own, keep, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, pull)), loose = pull.takes ? looseOf(brief, cuts, alone, pull.sizes, (m) => looks(m).seenMm2) : [], blocks = loose.flatMap((q) => blocksRound(own, q));
         const made = blocks.length ? { cutter: own(engine.Manifold.union([alone.cutter, ...blocks])), rest: own(engine.Manifold.union([alone.rest, ...blocks])) } : alone, { off, gives, drops, scrapes } = pull.free ? caught(engine, own, whole, made, pull.frame[2], { ...pull.sizes, catchMm: pull.sizes.catchMm.map((mm) => mm * pull.free) }, looks, (m) => holds(skin, mine, read(m, originalId), true), cuts, astray) : { off: null, gives: [], drops: [], scrapes: [] };
