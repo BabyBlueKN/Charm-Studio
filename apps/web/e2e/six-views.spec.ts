@@ -20,12 +20,12 @@ const eye = (page: Page) => page.evaluate(() => (window as unknown as { __charmS
 /** Looks from there, within 10 degrees. */
 const from = async (page: Page, way: readonly [number, number, number]) => expect.poll(async () => { const e = await eye(page); return e.way.reduce((s, v, i) => s + v * way[i]!, 0); }).toBeGreaterThan(0.985);
 const SIDES = [['front', [0, -1, 0]], ['back', [0, 1, 0]], ['left', [-1, 0, 0]], ['right', [1, 0, 0]], ['top', [0, 0, 1]], ['bottom', [0, 0, -1]]] as const;
-/** Everything that lies over the model is inside the view, and none of it over another. */
+/** Everything that lies over the model (in the tile Split its tools are in the panel) is inside the view, and none of it over another. */
 async function apart(page: Page, what: string) {
   const wrong = await page.evaluate(() => {
-    const view = document.querySelector('.model-view')!.getBoundingClientRect(), all = ['.six-views', '.model-bar', '.tool-rail-3d', '.view-cube-corner', '.model-side:not([hidden])', '.tool-panel', '.tool-top', '.chat-bubble'].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility()).map((e) => ({ q, r: e.getBoundingClientRect() }))), out: string[] = [];
+    const view = document.querySelector('.model-view')!.getBoundingClientRect(), all = ['.six-views', '.model-bar', '.model-view > .tool-rail-3d', '.view-cube-corner', '.model-side:not([hidden])', '.tool-panel', '.tool-top', '.chat-bubble'].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility()).map((e) => ({ q, r: e.getBoundingClientRect() }))), out: string[] = [];
     for (const [i, a] of all.entries()) {
-      if (['.six-views', '.model-bar', '.tool-rail-3d'].includes(a.q) && (a.r.left < view.left || a.r.right > view.right || a.r.top < view.top || a.r.bottom > view.bottom)) out.push(`${a.q} sticks out`);
+      if (['.six-views', '.model-bar', '.model-view > .tool-rail-3d'].includes(a.q) && (a.r.left < view.left || a.r.right > view.right || a.r.top < view.top || a.r.bottom > view.bottom)) out.push(`${a.q} sticks out`);
       for (const b of all.slice(i + 1)) if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) out.push(`${a.q} over ${b.q}`);
     }
     if (!all.some((a) => a.q === '.six-views')) out.push('no six views');
