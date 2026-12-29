@@ -2,6 +2,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
+import { toSplit } from './places';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
 
@@ -35,7 +36,7 @@ async function doll(): Promise<Buffer> {
 
 test('every colour its own part: what stays is listed with its reason, and can be taken off anyway', async ({ page }) => {
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
