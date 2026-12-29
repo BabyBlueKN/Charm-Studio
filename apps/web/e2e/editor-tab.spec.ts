@@ -81,7 +81,7 @@ test('a 3D file opens from the tools, the start card, the list and Create, and b
   }
   await id(page, 'new-menu').click();
   await expect(id(page, 'context-menu').getByRole('menuitem').first()).toContainText('Open a 3D file');
-  await expect(id(page, 'context-menu').getByRole('menuitem').last()).toContainText('Cookie cutter');
+  await expect(id(page, 'context-menu').getByRole('menuitem').last()).toContainText('Sketch');
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, 'create-open').click()]);
   await chooser.setFiles({ name: 'tip.stl', mimeType: 'model/stl', buffer: Buffer.from(STL) });
   await id(page, 'open-shapes').click();
@@ -262,4 +262,111 @@ for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: noth
   await id(page, 'rb-names').click();
   bad.push(...await cut('names'), ...await scan('names'));
   expect(bad).toEqual([]);
+});
+
+const COOKIE_TOOLS = ['cookie-library', 'my-shapes', 'library-pumpkin', 'art-shape-heart', 'art-text'];
+/** Every word on the page about cookies, but not the name of the other tab. */
+const cookieWords = (page: Page) => page.evaluate(() => {
+  const said = new Set<string>(), about = /cookie|stamp|cutter|dough/i;
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.closest('script, style, [data-testid="tab-cookie"]') || !e.checkVisibility()) continue;
+    for (const v of [e.getAttribute('title'), e.getAttribute('aria-label'), e.getAttribute('placeholder'), ...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent)]) if (v && about.test(v)) said.add(v.trim());
+  }
+  return [...said];
+});
+
+test('no cookie tools without a cookie: start card, Create, Add, text, sketch, layouts and a dropped picture are about 3D models only', async ({ page }) => {
+  await start(page);
+  expect(await cookieWords(page), 'empty').toEqual([]);
+  await expect(id(page, 'start-cookie')).toHaveCount(0);
+  await id(page, 'new-menu').click();
+  await expect(id(page, 'new-shape')).toBeVisible();
+  await expect(id(page, 'open-studio')).toHaveCount(0);
+  expect(await cookieWords(page), 'Create').toEqual([]);
+
+  await id(page, 'new-shape').click();
+  const panel = id(page, 'add-panel');
+  await expect(panel.locator('h2.panel-title').nth(1)).toHaveText('Basic shapes');
+  await expect(id(page, 'add-box')).toBeInViewport({ ratio: 1 });
+  for (const t of COOKIE_TOOLS) await expect(id(page, t)).toHaveCount(0);
+  expect(await cookieWords(page), 'Add').toEqual([]);
+  await id(page, 'add-panel-close').click();
+
+  await openView(page);
+  await id(page, 'layouts').click();
+  await expect(id(page, 'layout-Default')).toBeVisible();
+  for (const t of ['panel-stepsOpen', 'layout-Artwork editing']) await expect(id(page, t)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+
+  // Text is 3D letters at once, with its height in reach.
+  await id(page, 'rb-text').click();
+  await expect(id(page, 'text-dialog').getByRole('heading', { name: 'Add text' })).toBeVisible();
+  for (const t of ['text-create', 'studio-name', 'text-with-cutter']) await expect(id(page, t)).toHaveCount(0);
+  await id(page, 'font-baloo-2').click();
+  await id(page, 'text-content').fill('Mia');
+  await id(page, 'text-extrude').fill('4');
+  await id(page, 'text-extrude').press('Enter');
+  expect(await cookieWords(page), 'text').toEqual([]);
+  await expect(id(page, 'text-apply')).toBeEnabled({ timeout: 60_000 });
+  await id(page, 'text-apply').click();
+  await expect.poll(() => roots(page)).toEqual(['text']);
+  await placed(page);
+  await expect(id(page, 'text-height')).toHaveValue('4');
+  expect(await cookieWords(page), 'with letters').toEqual([]);
+
+  // A picture let go over the 3D view stands there as a raised shape.
+  const at = await id(page, 'viewport').evaluate((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width * 0.3, y: r.y + r.height * 0.6 }; });
+  const dataTransfer = await page.evaluateHandle(() => { const d = new DataTransfer(); d.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M0 0H20V20H0Z"/></svg>'], 'square.svg', { type: 'image/svg+xml' })); return d; });
+  for (const type of ['dragover', 'drop']) await page.dispatchEvent('[data-testid="viewport"]', type, { dataTransfer, clientX: at.x, clientY: at.y, bubbles: true });
+  await expect.poll(() => roots(page)).toEqual(['text', 'profile']);
+  expect(await cookieWords(page), 'with a picture').toEqual([]);
+
+  await id(page, 'tab-sketch').click();
+  await id(page, 'sketch-sketch').click();
+  await expect(id(page, 'sketch-save')).toBeVisible();
+  await expect(id(page, 'sketch-to-cookie')).toHaveCount(0);
+});
+
+test('a cookie design opened in the 3D Editor keeps its tools: artwork below the 3D shapes, text for a stamp, the steps', async ({ page }) => {
+  await start(page);
+  const setId = await addSet(page).then(() => page.evaluate(() => (window.__charmStudio!.useApp!.getState().selection as string[])[0]!));
+  await placed(page);
+  await id(page, 'add-panel-open').click();
+  for (const t of COOKIE_TOOLS) await expect(id(page, t)).toHaveCount(1);
+  const top = async (t: string) => (await id(page, t).boundingBox())!.y;
+  expect(await top('add-box')).toBeLessThan(await top('cookie-library'));
+  expect(await top('cookie-library')).toBeLessThan(await top('art-shape-heart'));
+  // The keyboard adds artwork to the chosen stamp directly.
+  const pieces = () => page.evaluate((i) => (window.__charmStudio!.docStore!.project.nodes[i] as unknown as { artwork: { design?: { entities: unknown[] } } }).artwork.design?.entities.length ?? 0, setId);
+  const before = await pieces();
+  await id(page, 'art-shape-heart').press('Enter');
+  await expect.poll(pieces).toBeGreaterThan(before);
+  await expect(id(page, 'add-panel')).toHaveCount(0);
+
+  await openView(page);
+  await id(page, 'layouts').click();
+  for (const t of ['panel-stepsOpen', 'layout-Artwork editing']) await expect(id(page, t)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await id(page, 'rb-text').click();
+  await expect(id(page, 'text-create').locator('option')).toHaveCount(3);
+  await expect(id(page, 'studio-shape')).toBeVisible();
+});
+
+test('the Cookie Cutter still has everything: its starts, the cookie library and artwork for a stamp', async ({ page }) => {
+  await start(page);
+  await id(page, 'tab-cookie').click();
+  await id(page, 'new-menu').click();
+  for (const t of ['open-studio', 'create-draw', 'create-picture', 'create-photo', 'add-text', 'create-handles', 'new-shape']) await expect(id(page, t)).toBeVisible();
+  await id(page, 'new-shape').click();
+  await expect(id(page, 'library-pumpkin')).toBeVisible();
+  await expect(id(page, 'add-box')).toHaveCount(0);
+  await addSet(page);
+  for (const t of COOKIE_TOOLS) await expect(id(page, t)).toHaveCount(1);
+  await id(page, 'add-panel-close').click();
+  await id(page, 'new-menu').click();
+  await id(page, 'add-text').click();
+  await expect(id(page, 'text-dialog')).toBeVisible();
+  await expect(id(page, 'studio-shape')).toBeVisible();
 });

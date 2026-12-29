@@ -91,6 +91,17 @@ describe('painting with filaments', () => {
     expect(matchColour(skin, [shiny('#f7ada6'), plain], true).list.map((m) => m.spool.finish)).toEqual([plain.finish, 'Silk']);
     expect(matchColour(skin, [shiny(skin), plain], true).list[0]!.spool.finish).toBe('Silk');
   });
+  it('keeps a red red and a blue blue, and takes the usual kinds of PLA when they are about as close', () => {
+    const best = (hex: string) => spoolFor(planInks([hex], [], cat, null, {}, { from: 'all', bambu: true, auto: true })[0]!)!.spool;
+    for (const red of ['#ef1f2b', '#e81a26', '#ff3030']) expect(best(red).colour).toMatch(/red/i);
+    for (const blue of ['#2040c0', '#0040ff']) expect(best(blue).colour).toMatch(/blue/i);
+    // A less usual kind only where its colour is clearly nearer: this blue.
+    const lite = made(D.brand, '#0c4fa0'), usual = { ...made(D.brand, '#0a4c9a'), product: D.products[0]! }, other = { ...lite, product: D.paint.alsoOurs[1]!, colour: 'other' };
+    expect(matchColour('#0c4fa0', [other, usual], true).list[0]!.spool).toBe(usual);
+    expect(matchColour('#0c4fa0', [other, { ...usual, hex: '#0a2989' }], true).list[0]!.spool).toBe(other);
+    // Of what is there already the kind does not matter, and no grey stands for a strong colour while there is one of its hue.
+    expect(matchColour('#ff00ff', [{ ...usual, hex: '#a6a9aa' }, { ...usual, hex: '#ec008c' }], true).list[0]!.spool.hex).toBe('#ec008c');
+  });
   it('knows all plain PLA of Bambu Lab, so that light skin finds a skin colour', () => {
     for (const name of [...D.products, ...D.paint.alsoOurs]) expect(cat.filaments.some((f) => f.name === name), name).toBe(true);
     const best = spoolFor(planInks(['#fbc9bd'], [], cat, null, {}, { from: 'all', bambu: true, auto: true })[0]!)!;

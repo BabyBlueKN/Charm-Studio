@@ -1,4 +1,6 @@
-# One 3D Editor
+# One 3D workspace: "3D Imagine"
+
+The name of the joined tab is "3D Imagine" for now (owner, 2026-12-28). It may change, so it stands in one place in the code. Below, "3D Editor" is the tab as it was.
 
 Owner, 2026-12-28: "The 3D editor UI probably needs a redesign, to combine splitting and painting, maybe splitting options stay in a separate tile and painting stay in a separate tile, I would leave it up to you to design new UI, just make sure it is intuitive and have some design ideas from AiMia, such as when splitting a part, every else stay hidden. I also like their dark theme color compared to ours". And: Cookie Cutter stays a tab of its own, with its tools. Roadmap: W-82.
 
@@ -47,3 +49,7 @@ The light theme stays as it is.
 4. Print as the last tile of the 3D Editor and of the Cookie Cutter, with parts of other open designs on a plate.
 5. The Cookie Cutter in the same screen: its steps move as they are, its manufacturing defaults and its tests do not change. Last, because most of what works well today is there. Then the tabs go.
 6. A short clip of our own for each tool (W-77).
+
+## Generate (owner, 2026-12-28)
+
+The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same workspace, beside opening a file and starting a cookie cutter. It asks for pictures, size and wishes; the finished model opens in the same 3D view with Prepare, Edit, Split, Paint, Join and Print. This replaces the tab of its own that `MODEL_GENERATOR.md` planned. It is built after the tabs are joined and after the accuracy work on splitting.

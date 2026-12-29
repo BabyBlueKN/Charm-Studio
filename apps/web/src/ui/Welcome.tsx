@@ -240,7 +240,6 @@ export function Welcome() {
         {input}
         <div className="welcome-links">
           <button type="button" className="link-btn" data-testid="welcome-empty" onClick={leave}>Start with an empty plate</button>
-          <button type="button" className="link-btn" data-testid="start-cookie" onClick={() => goToTab('cookie')}>Make a cookie cutter</button>
         </div>
       </section>
     );

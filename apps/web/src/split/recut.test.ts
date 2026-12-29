@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { packCoats } from '@charm-studio/mesh';
 import type { FilamentCoat } from './handPaint';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { pairsNow } from './rooms';
 import { ballObj } from './testBall';
 import type { ModelWorkerApi, PartData } from './worker';
 
@@ -24,6 +25,23 @@ const seen = new Map<string, PartData>();
 const corners = (key: string): string => { const { positions, indices } = seen.get(key)!.picture; return Array.from(indices, (i) => positions.subarray(3 * i, 3 * i + 3).join()).join(' '); };
 const s = useModel.getState, keys = (): string[] => s().now.parts.map((p) => p.key);
 const named = (name: string): string => { const k = keys().find((q) => s().names[q] === name); if (!k) throw new Error(`no ${name} in ${JSON.stringify(s().names)}`); return k; };
+/** The hidden faces of a part: the middle and the area of each triangle. */
+function hiddenOf(key: string): { at: number[]; mm2: number }[] {
+  const { positions: p, indices: x } = seen.get(key)!.picture.cut;
+  return Array.from({ length: x.length / 3 }, (_, t) => {
+    const [a, b, c] = [0, 1, 2].map((k) => p.subarray(3 * x[3 * t + k]!, 3 * x[3 * t + k]! + 3)) as [Float32Array, Float32Array, Float32Array], u = [0, 1, 2].map((k) => b[k]! - a[k]!), w = [0, 1, 2].map((k) => c[k]! - a[k]!);
+    return { at: [0, 1, 2].map((k) => (a[k]! + b[k]! + c[k]!) / 3), mm2: Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!) / 2 };
+  });
+}
+/** Every knob has its joint with the body, by which the room behind its seam is made. Of each: its hidden faces, and those of the body across from it. */
+function jointsKept(names: readonly string[]): Record<string, { knob: number; body: number }> {
+  const all = keys(), body = all.find((k) => !names.some((n) => named(n) === k))!, pairs = pairsNow(all, s().now.seats ?? []), sum = (l: { mm2: number }[]): number => l.reduce((n, f) => n + f.mm2, 0);
+  const knobs = names.map((n) => { const faces = hiddenOf(named(n)), mm2 = sum(faces); return { n, mm2, mid: [0, 1, 2].map((k) => faces.reduce((v, f) => v + f.at[k]! * f.mm2, 0) / mm2), of: [] as { mm2: number }[] }; });
+  for (const n of names) expect(pairs.some((q) => all[q.goes] === named(n) && all[q.stays] === body), n).toBe(true);
+  const far = (a: number[], b: number[]): number => Math.hypot(...a.map((v, k) => v - b[k]!));
+  for (const f of hiddenOf(body)) knobs.reduce((a, b) => (far(f.at, b.mid) < far(f.at, a.mid) ? b : a)).of.push(f);
+  return Object.fromEntries(knobs.map((k) => [k.n, { knob: k.mm2, body: sum(k.of) }]));
+}
 /** A part of the plan cut from the body, by the way it looks. */
 /** Tidying up and the preview's own calls, which no cut waits for and which may fail without harm. */
 const ASIDE = new Set(['forget', 'prepare', 'planPieces', 'planPiecesDone']);
@@ -59,6 +77,7 @@ async function cutBall(rows = 60): Promise<{ names: string[]; calls: string[]; m
 it('cuts only the changed part again, keeps the others to the last corner, and Undo brings all of it back', async () => {
   const { names, calls } = await cutBall(), was = keys(), before = s().now, sides = (n: string): number => { const p = s().now.parts.find((q) => q.key === named(n))!; return p.max.reduce((a, v, k) => a + v - p.min[k]!, 0); }, small = sides(names[0]!);
   expect(names.length).toBeGreaterThanOrEqual(3);
+  const hidden = jointsKept(names);
   const [one, ...others] = names as [string, ...string[]], stays = others.map((n) => [n, named(n), corners(named(n))] as const);
   // Opened and left: as it was.
   expect(reopenPlan()).toBe(true);
@@ -79,6 +98,10 @@ it('cuts only the changed part again, keeps the others to the last corner, and U
   expect(calls).toContain('rejoin');
   expect(keys()).toHaveLength(was.length);
   for (const [n, key, look] of stays) { expect(named(n)).toBe(key); expect(corners(key)).toBe(look); }
+  // Across from the others the body has the same hidden faces still; across from the changed one as much as that one has, as its taper is new.
+  const first = jointsKept(names);
+  for (const n of others) expect(Math.abs(first[n]!.body - hidden[n]!.body), n).toBeLessThan(1);
+  expect(first[one]!.body).toBeGreaterThan(first[one]!.knob);
   // The changed one is larger, by about its edge: its volume says little, as the taper behind it is worked out anew.
   expect(sides(one) - small).toBeGreaterThan(2);
   // Nothing is lost or there twice: only the play round the parts is missing.
@@ -94,6 +117,9 @@ it('cuts only the changed part again, keeps the others to the last corner, and U
   expect(s()).toMatchObject({ busy: null, problem: null });
   for (const [n, key, look] of rest) { expect(named(n)).toBe(key); expect(corners(key)).toBe(look); }
   expect(Math.abs(sum(s().now.parts) / sum(before.parts) - 1)).toBeLessThan(0.02);
+  const second = jointsKept(names);
+  for (const n of names) if (n !== two) expect(Math.abs(second[n]!.body - first[n]!.body), n).toBeLessThan(1);
+  expect(second[two]!.body).toBeGreaterThan(second[two]!.knob);
   const last = keys();
 
   // One step back each, and forth.
@@ -101,10 +127,12 @@ it('cuts only the changed part again, keeps the others to the last corner, and U
   expect(keys()).toEqual(mid);
   await undoModel();
   expect(keys()).toEqual(was);
+  expect(jointsKept(names)).toEqual(hidden);
   expect(cutPlanOf(s())).not.toBeNull();
   await redoModel();
   await redoModel();
   expect(keys()).toEqual(last);
+  expect(jointsKept(names)).toEqual(second);
 
   // Kept and read again, all steps make the same parts.
   const kept = readRecipe(JSON.parse(JSON.stringify({ version: 1, checked: 1, tallMm: s().tallMm, turns: 0, cuts: s().now.cuts })));

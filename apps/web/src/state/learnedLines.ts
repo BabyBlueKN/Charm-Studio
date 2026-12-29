@@ -1,7 +1,8 @@
 /** The page What I learned in plain words (W-72): a sentence for each kind of thing that was learned from prints, sliced files and cuts, and one for each entry it goes by. */
-import { byCase, COLOUR, habits, HELD, learnFactor, PARTS, type Decision, type Value } from '@charm-studio/learning';
+import { byCase, COLOUR, habits, HELD, learnFactor, leverOf, PARTS, type Decision, type Value } from '@charm-studio/learning';
 import type { LearnedLine } from './learning';
-import { FIT, SURFACE } from './learnedUse';
+import { holdDefaults } from '@charm-studio/defaults';
+import { FIT, holdLimitFor, SURFACE } from './learnedUse';
 
 const count = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;
 const words = (code: Value): string => String(code).replace(/-/g, ' ');
@@ -22,13 +23,19 @@ function estimates(all: readonly Decision[], about: 'print-minutes' | 'print-gra
   return [{ about, title, text: `${text} From ${count(byCase(now).length, 'model')}.`, from: now.length }];
 }
 
+/** Where prints that came loose made the warning stricter: the printer, with or without a brim. */
+function strictPlaces(loose: readonly Decision[], all: readonly Decision[]): string[] {
+  const at = loose.flatMap(({ situation: { printer, material, brim } }) => (typeof printer === 'string' && (brim === 'yes' || brim === 'no') ? [{ printer, brim, ...(typeof material === 'string' && { material }) } as const] : []));
+  return [...new Set(at.flatMap((s) => (holdLimitFor(s, s.brim === 'yes' ? holdDefaults.lever.footFrom : holdDefaults.lever.brimFrom, all).learned ? [`${words(s.printer).replace(/^bambu lab /, '').toUpperCase()} ${s.brim === 'yes' ? 'with' : 'without'} a brim`] : [])))];
+}
+
 /** Sentences for what is not from pictures. */
 export function usedLines(all: readonly Decision[]): LearnedLine[] {
   const of = (about: string): Decision[] => all.filter((d) => d.about === about), held = of(HELD), surface = of(SURFACE), fit = of(FIT), parts = of(PARTS), colours = of(COLOUR);
   const out: LearnedLine[] = [];
   if (held.length) {
-    const loose = held.filter((d) => d.kept === 'came-loose'), blind = loose.filter((d) => d.situation.grip === undefined && d.situation.gripLeast === undefined).length;
-    out.push({ about: HELD, title: 'Holding on the plate', from: held.length, text: `${cap(loose.length ? count(loose.length, 'print') : 'no print')} came loose, ${held.length - loose.length} held. ${!loose.length ? 'The usual warning stays.' : blind === loose.length ? 'How it stood on the plate is not known, so the usual warning stays.' : 'Nothing is changed by it yet.'}` });
+    const loose = held.filter((d) => d.kept === 'came-loose'), blind = loose.filter((d) => leverOf(d.situation) === null).length, stricter = strictPlaces(loose, all);
+    out.push({ about: HELD, title: 'Holding on the plate', from: held.length, text: `${cap(loose.length ? count(loose.length, 'print') : 'no print')} came loose, ${held.length - loose.length} held. ${!loose.length ? 'The usual warning stays.' : blind === loose.length ? 'How it stood on the plate is not known, so the usual warning stays.' : stricter.length ? `The warning comes earlier now: ${list(stricter)}.` : 'Not enough to change the warning.'}` });
   }
   if (surface.length) {
     const rough = surface.filter((d) => d.kept !== 'smooth'), where = [...new Set(rough.map((d) => ROUGH[String(d.kept)] ?? words(d.kept)))];

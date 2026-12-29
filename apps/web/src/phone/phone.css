@@ -80,6 +80,8 @@
 /* A line with its "?" at the end. */
 .phone-line { display: flex; align-items: center; gap: 0.25rem; min-height: 1.75rem; }
 .phone-line > .help { flex: none; }
+.phone .phone-to-print { flex-wrap: wrap; }
+.phone .phone-to-print > .link-btn { width: auto; min-height: 2.75rem; padding: 0 0.5rem; border: none; background: none; color: var(--accent); text-decoration: underline; }
 .phone-tip > .phone-line { justify-content: center; }
 .phone p.phone-alert { padding: 0.625rem 0.75rem; border-radius: 0.75rem; background: var(--error-bg); color: var(--error-text); }
 .phone .hint { padding: 0; font-size: 0.9375rem; }

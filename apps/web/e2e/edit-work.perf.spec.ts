@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { openStudio } from './cookiePages';
 
 test.skip(!process.env.PERF, 'set PERF=1 to run the benchmark');
 test.use({ actionTimeout: 60_000, trace: 'off' });
@@ -71,8 +72,7 @@ test('work and time of small edits', async ({ page }) => {
   await listen(page);
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });

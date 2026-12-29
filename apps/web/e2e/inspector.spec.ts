@@ -22,9 +22,9 @@ async function panelIsSound(page: Page, where: string) {
   expect(wide, where).toEqual([]);
 }
 
-async function start(page: Page, theme = 'light', size = { width: 1440, height: 900 }) {
+async function start(page: Page, theme = 'light', size = { width: 1440, height: 900 }, stepsOpen = false) {
   await page.setViewportSize(size);
-  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+  await page.addInitScript((w) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify(w)); }, { theme, stepsOpen });
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__charmStudio?.kernel);
   await idle(page);
@@ -41,7 +41,8 @@ async function addText(page: Page, as?: 'text') {
   await page.getByTestId('add-text').click();
   await page.getByTestId('font-baloo-2').click();
   await page.getByTestId('text-content').fill('Mia');
-  if (as) await page.getByTestId('text-create').selectOption(as);
+  // 3D letters are all the 3D Editor makes of text, unless the design has a stamp or the cookie cutter steps are on.
+  await expect(page.getByTestId('text-create')).toHaveCount(as ? 0 : 1);
   await expect(page.getByTestId('text-apply')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('text-apply').click();
   await expect(page.getByTestId('words-content')).toHaveValue('Mia');
@@ -51,7 +52,7 @@ async function addText(page: Page, as?: 'text') {
 for (const as of ['stamp', 'text'] as const) {
   test(`words of a ${as === 'stamp' ? 'stamp' : '3D text'}: changed in the panel, one undo step each, in both ways of working`, async ({ page }) => {
     test.setTimeout(180_000);
-    await start(page);
+    await start(page, 'light', undefined, as === 'stamp');
     await addText(page, as === 'text' ? 'text' : undefined);
     const spec = async () => { const n = (await nodes(page)).find((x) => x.kind === as); return as === 'text' ? n.text : n.artwork.text; };
     const outline = async () => { const n = (await nodes(page)).find((x) => x.kind === as); return JSON.stringify(as === 'text' ? n.regions : n.artwork.detail); };

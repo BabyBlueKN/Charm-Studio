@@ -8,12 +8,14 @@
  * both ends. What is left hangs in the air.
  */
 import { LINE_KINDS, type LineKind, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import type { Labels } from '@charm-studio/bambu3mf/labels';
 import { brimRound } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, lookDefaults, propDefaults, standDefaults } from '@charm-studio/defaults';
+import { islandsOf } from './islands';
 import { growthOf, judge } from '@charm-studio/mesh/stand';
 
-/** `air`: starts in the air. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. */
-export type FaultKind = 'air' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring';
+/** `air`: starts in the air. `perch`: begins as a small piece on support alone. `sags`: a bridge that is too long. `falls`, `wobbles`: may be knocked over. `bare`: hardly touches the plate. `skin`: support on what shows. `hot`: no time to cool. `ring`: the brim that was asked for is not there. */
+export type FaultKind = 'air' | 'perch' | 'sags' | 'falls' | 'wobbles' | 'bare' | 'skin' | 'hot' | 'ring';
 export interface Place {
   /** The layer to look at, counted from 0. */
   layer: number;
@@ -23,14 +25,17 @@ export interface Place {
 }
 export interface Fault {
   kind: FaultKind;
-  /** The part it is on, as the page calls it; null when that is not known. */
+  /** The part it is on, as the page calls it; without an id as the file calls it, where the page has none like it. Null when neither is known. */
   part: { id: string; name: string } | null;
   /** The worst first. */
   places: Place[];
-  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `bare`), s for a layer (`hot`). */
+  /** How much of it: mm in the air (`air`, `sags`: the longest), mm2 (`skin`, `bare`, `perch`: the smallest), s for a layer (`hot`). */
   much: number;
   /** `falls`, `wobbles`: thin and tall, rather than on a small foot; and a brim would hold it, by our estimate. */
   thin?: boolean;
+  /** `air`, `perch`: whole pieces of it begin like that, and on a small part. */
+  piece?: boolean;
+  small?: boolean;
   brim?: boolean;
 }
 /** A part as the page shows it. Its corners are where it lies on the plate, but for `by`. */
@@ -75,7 +80,7 @@ function same(a: Box, b: Box): number {
 }
 
 /** Bits of trouble, put together where they are near each other. */
-interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number }
+interface Spot { part: number; layer: number; last: number; box: Box; z: number; much: number; /** A whole piece of a layer. */ piece?: true }
 function gather(spots: Spot[], next: Spot, nearMm: number, nearLayers: number, sum = (a: number, b: number): number => a + b): void {
   const near = (s: Spot): boolean => s.part === next.part && Math.abs(next.layer - s.last) <= nearLayers && s.box.x0 - nearMm <= next.box.x1 && next.box.x0 - nearMm <= s.box.x1 && s.box.y0 - nearMm <= next.box.y1 && next.box.y0 - nearMm <= s.box.y1;
   let into: Spot | null = null;
@@ -105,7 +110,8 @@ const placeOf = (s: Spot): Place => ({ layer: s.layer, at: [(s.box.x0 + s.box.x1
 /** A stretch of samples of this layer with nothing below. */
 interface Run { from: number; to: number; /** What it is part of: its first and last sample, and whether that is a ring. */ first: number; last: number; ring: boolean; line: number }
 
-export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: LookSizes = lookDefaults): Looked {
+/** `labels`: the names of the objects in the file. With them a part is known by its lines, never by its place: that only tells two of the same name apart. */
+export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], labels?: Labels, S: LookSizes = lookDefaults): Looked {
   const { kind, part, xy, width, height, layers, set } = p, isPart = (k: number): boolean => !BESIDE.has(k) && k !== SUPPORT && k !== SUPPORT_TOP && k !== BRIM;
   const all = none(), boxes = p.parts.map(none);
   for (let i = 0; i < p.count; i++) {
@@ -124,12 +130,24 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
     for (let i = 0; i < q.positions.length; i += 3) grow(b, q.positions[i]! + q.by[0], q.positions[i + 1]! + q.by[1]);
     return b;
   });
-  const who = boxes.map((b): number => {
+  const named = (k: number): readonly string[] => labels?.get(p.parts[k]!) ?? [], is = (k: number, i: number): boolean => !labels || named(k).includes(parts[i]!.name);
+  const who = boxes.map((b, k): number => {
+    if (!(b.x1 >= b.x0)) return -1;
+    const mine = labels ? parts.flatMap((_, i) => (is(k, i) ? [i] : [])) : [];
+    if (mine.length === 1) return mine[0]!;
     let best = -1, most = 0.3;
-    if (b.x1 >= b.x0) theirs.forEach((t, i) => { const s = same(b, t); if (s > most) [best, most] = [i, s]; });
+    theirs.forEach((t, i) => { const s = is(k, i) ? same(b, t) : 0; if (s > most) [best, most] = [i, s]; });
     return best;
   });
-  const called = (k: number): Fault['part'] => { const q = parts[who[k]!]; return q ? { id: q.id, name: q.name } : null; };
+  // A small part that is one with wide support of ours fills little of what the file has there: the part that lies in it, and is no other's.
+  const taken = new Set(who);
+  boxes.forEach((b, k) => {
+    if (who[k]! >= 0 || !(b.x1 >= b.x0)) return;
+    let most = 0;
+    theirs.forEach((t, i) => { const e = set.lineMm, s = same(b, t); if (!taken.has(i) && is(k, i) && s > most && t.x0 >= b.x0 - e && t.x1 <= b.x1 + e && t.y0 >= b.y0 - e && t.y1 <= b.y1 + e) [who[k], most] = [i, s]; });
+    taken.add(who[k]!);
+  });
+  const called = (k: number): Fault['part'] => { const q = parts[who[k]!]; return q ? { id: q.id, name: q.name } : named(k)[0] !== undefined ? { id: '', name: named(k)[0]! } : null; };
 
   /* ---------------------------------------------------------- the map */
   // Lower than this no support fits under it, and it comes to rest on the plate.
@@ -251,16 +269,39 @@ export function lookFor(p: SlicedPlate, parts: readonly LookPart[] = [], S: Look
   });
 
   /* ---------------------------------------------------------- what it comes to */
-  const out: Fault[] = [], put = (kindOf: FaultKind, spots: readonly Spot[], much: (s: readonly Spot[]) => number): void => {
+  // Its own size where the page has it: in the file it may be one with support of ours, which is wider.
+  const sizes = new Map<number, number>(), little = (k: number): boolean => {
+    let size = sizes.get(k);
+    if (size === undefined) {
+      const own = parts[who[k]!]?.positions, b = own ? none() : boxes[k]!;
+      if (own) for (let i = 0; i < own.length; i += 3) { b.x0 = Math.min(b.x0, own[i]!); b.x1 = Math.max(b.x1, own[i]!); b.y0 = Math.min(b.y0, own[i + 1]!); b.y1 = Math.max(b.y1, own[i + 1]!); }
+      sizes.set(k, size = Math.max(b.x1 - b.x0, b.y1 - b.y0));
+    }
+    return size <= S.smallMm;
+  };
+  const out: Fault[] = [], put = (kindOf: FaultKind, spots: readonly Spot[], much: (s: readonly Spot[]) => number, piece = false): void => {
     const by = new Map<string, Spot[]>();
     // Two pieces of one part of the page are one to the reader.
     for (const s of spots) { const name = who[s.part]! >= 0 ? `page ${who[s.part]}` : `file ${s.part}`; by.set(name, [...(by.get(name) ?? []), s]); }
     for (const list of by.values()) {
       list.sort((a, b) => b.much - a.much);
-      out.push({ kind: kindOf, part: called(list[0]!.part), places: list.slice(0, 50).map(placeOf), much: much(list) });
+      out.push({ kind: kindOf, part: called(list[0]!.part), places: list.slice(0, 50).map(placeOf), much: much(list), ...(piece && { piece }), ...(piece && list.some((s) => little(s.part)) && { small: true }) });
     }
   };
-  put('air', air.filter((s) => s.much >= S.airLines * line), (l) => l.reduce((sum, s) => sum + s.much, 0));
+  const islands = islandsOf(p, isPart, (k) => k === SUPPORT || k === SUPPORT_TOP, (k) => k === BRIM, all, S, S.slackLayers * set.layerMm, MOST_CELLS), perch: Spot[] = [];
+  const hangs = air.filter((s) => s.much >= S.airLines * line);
+  for (const { part: k, layer, to, z, box, mm2, carried } of islands) {
+    // On a larger part a speck that is part of it again after a few layers is a blemish at most.
+    if (!little(k) && to - z + set.layerMm <= S.aloneMm + 1e-3) continue;
+    if (carried >= 0.5) { if (mm2 < S.perchMm2) perch.push({ part: k, layer, last: layer, z, box, much: mm2 }); continue; }
+    // A place that its lines have shown already is that piece, and not another one.
+    const shown = hangs.filter((s) => s.part === k && Math.abs(s.layer - layer) <= S.nearLayers && s.box.x0 <= box.x1 && box.x0 <= s.box.x1 && s.box.y0 <= box.y1 && box.y0 <= s.box.y1);
+    for (const s of shown) s.piece = true;
+    if (!shown.length) hangs.push({ part: k, layer, last: layer, z, box, much: mm2 / line, piece: true });
+  }
+  // Whole pieces and lines that hang from a part are two things to the reader, also on one part.
+  for (const piece of [true, false]) put('air', hangs.filter((s) => !!s.piece === piece), (l) => l.reduce((sum, s) => sum + s.much, 0), piece);
+  put('perch', perch, (l) => l.at(-1)!.much, true);
   put('sags', sags, (l) => l[0]!.much);
   put('skin', onSkin(marks, p, parts, who, S), (l) => l.reduce((sum, s) => sum + s.much, 0));
   out.push(...tipsOf(p, called, isPart, S));

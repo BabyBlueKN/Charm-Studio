@@ -5,6 +5,7 @@
  */
 import { LayersError, type PlateArea } from '@charm-studio/bambu3mf/layers';
 import { checkInWorker, type CheckWorker } from './checkWorker';
+import { labelsOf, type Labels } from '@charm-studio/bambu3mf/labels';
 import type { LookPart } from './lookFor';
 import { SLICER_WORDS, type ShownPlate, type SlicerWord } from './shownLayers';
 import type { ReadPlateApi } from './sliceClient.worker';
@@ -37,7 +38,7 @@ type Fetch = typeof fetch;
 export interface SliceTools {
   fetch?: Fetch;
   /** Fetches a plate and reads it away from the page's own thread. */
-  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number) => Promise<ShownPlate>;
+  read?: (url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number, labels?: Labels) => Promise<ShownPlate>;
   /** Where purge pieces stand in the project; plates are counted from 0. */
   pieces?: readonly (PlateArea & { plate: number })[];
   /** The parts on a plate, counted from 1, for finding what may go wrong. */
@@ -46,8 +47,8 @@ export interface SliceTools {
   mostLines?: number;
   pauseMs?: number;
 }
-async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number): Promise<ShownPlate> {
-  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces, parts, mostLines), 0, signal, READ_MS);
+async function inWorker(url: string, signal: AbortSignal, pieces: readonly PlateArea[], parts: readonly LookPart[], mostLines?: number, labels?: Labels): Promise<ShownPlate> {
+  const r = await checkInWorker<ReadPlateApi, Awaited<ReturnType<ReadPlateApi['read']>>>(() => new Worker(new URL('./sliceClient.worker.ts', import.meta.url), { type: 'module' }) as CheckWorker, (api) => api.read(url, HEADERS, pieces, parts, mostLines, labels), 0, signal, READ_MS);
   if ('wrong' in r) throw new LayersError(r.wrong, 'The sliced plate could not be read.');
   return r;
 }
@@ -70,7 +71,7 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
     const said: unknown = await r.json().catch(() => null);
     return { ok: r.ok, said: typeof said === 'object' && said !== null ? said as Record<string, unknown> : {} };
   };
-  let job = '';
+  let job = '', labels: Labels | undefined;
   try {
     if (signal.aborted) return end({ state: 'stopped' });
     if (project.length > MOST_PROJECT) return end({ state: 'failed', why: 'too-big' });
@@ -95,7 +96,7 @@ export async function sliceProject(project: Uint8Array<ArrayBuffer>, tell: (s: S
         // One at a time: each may take a hundred megabytes while it is read.
         for (const plate of plates) {
           tell({ state: 'reading', ready: done.length, of: plates.length });
-          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1), tools.parts?.(plate) ?? [], most - lines), words = list.find((p) => p?.plate === plate)?.words;
+          const sliced = await read(new URL(`${SLICER_AT}/${job}/${plate}`, globalThis.location?.href ?? 'http://localhost').href, signal, (tools.pieces ?? []).filter((q) => q.plate === plate - 1), tools.parts?.(plate) ?? [], most - lines, labels ??= labelsOf(project)), words = list.find((p) => p?.plate === plate)?.words;
           if (Array.isArray(words)) sliced.words = SLICER_WORDS.filter((w): w is SlicerWord => words.includes(w));
           if ((lines += sliced.count) > most) return end({ state: 'failed', why: 'too-much' });
           done.push({ plate, sliced });

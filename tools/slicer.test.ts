@@ -266,6 +266,8 @@ describe('the project is opened first', () => {
       expect(await run(withSettings({ [k]: 'x' })), k).toMatchObject({ state: 'failed', why: 'not-a-project' });
     for (const more of [{ printer_model: '..\\..\\x' }, { printer_model: 'a/b' }, { printer_settings_id: '../x' }, { filename_format: 'C:/x.gcode' }, { filename_format: 'a/b.gcode' }, { default_print_profile: '\\\\server\\x' }, { print_settings_id: 'http://x' }, { filament_settings_id: ['/etc/x'] }, { wall_loops: 3 }, { wall_loops: { a: 1 } }])
       expect(await run(withSettings(more)), JSON.stringify(more)).toMatchObject({ why: 'not-a-project' });
+    // The number that names an object in the sliced lines is a number, and nothing else.
+    for (const v of ['x', '-1', '1e3', '../1', '1 2', '1234567890', '']) expect(await run(changed({ [PARTS]: (p) => p.replace(/(key="identify_id" value=")\d+/, (_, k: string) => k + v) })), `identify_id ${v}`).toMatchObject({ why: 'not-a-project' });
     expect(existsSync(join(root, 'given.json'))).toBe(false);
   });
 

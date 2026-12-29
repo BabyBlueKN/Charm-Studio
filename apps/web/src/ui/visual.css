@@ -164,7 +164,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 .check-swatch { width: 12px; height: 12px; border: 1px solid var(--swatch-line); border-radius: 3px; flex: none; }
 .check-swatch.paint-0 { background: var(--check-fine); }
 .check-swatch.paint-1 { background: var(--warn); }
-.check-swatch.paint-2 { background: var(--accent); }
+.check-swatch.paint-2 { background: var(--info); }
 .check-swatch.paint-3 { background: var(--error); }
 .check-issues { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: 1.4; }
 .check-issue { display: grid; gap: 2px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
@@ -177,7 +177,7 @@ input[type='color'] { width: 30px; height: var(--ctl-h); padding: 2px; border: 1
 
 /* Above the page footer and the print strip, so a message never covers an action. */
 .toasts { position: fixed; bottom: calc(var(--status-h) + 56px); left: 50%; z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateX(-50%); pointer-events: none; }
-.toast { --tone: var(--accent); max-width: min(560px, 90vw); padding: 7px 12px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); line-height: 1.4; pointer-events: auto; }
+.toast { --tone: var(--info); max-width: min(560px, 90vw); padding: 7px 12px; border: 1px solid var(--border); border-left: 3px solid var(--tone); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); line-height: 1.4; pointer-events: auto; }
 .toast-success { --tone: var(--ok); }
 .toast-warning { --tone: var(--warn); }
 .toast-error { --tone: var(--error); }
