@@ -1,0 +1,21 @@
+/* The short clips of the tools (W-77). */
+.tool-clip { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border-radius: var(--radius-sm); background: var(--bg); object-fit: cover; }
+.clip-pop { position: fixed; z-index: 1001; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); color: var(--text); pointer-events: none; }
+.clip-pop p { margin: 6px 2px 0; font-size: var(--fs-sm); line-height: 1.4; }
+.clip-pop strong, .clips-window p strong { display: block; }
+/* The clip takes the place of the small drawing that came at the same spot. */
+.with-clips .model-view > .tool-rail-3d .tool-about { display: none; }
+.tool-card .tool-clip { max-height: 190px; object-fit: contain; }
+.clips-ask { justify-self: center; display: grid; place-items: center; width: 32px; height: 32px; margin: 2px auto; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--panel); color: var(--text-2); font: inherit; font-weight: 700; cursor: pointer; }
+.clips-ask:hover { border-color: var(--accent); color: var(--text); }
+.clips-ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.modal.clips-window { display: grid; gap: 10px; width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; padding: var(--sp-3); }
+.clips-window > * { min-width: 0; margin: 0; }
+.clips-window .modal-head { display: flex; align-items: center; justify-content: space-between; }
+.clips-window p { min-height: 4.2em; font-size: var(--fs-md); line-height: 1.4; }
+.clips-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.clips-tools button { min-height: 34px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 17px; background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.clips-tools button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.clips-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .clips-tools button, .clips-window .check, .clips-window .icon-btn, .clips-ask { min-height: 44px; } .clips-window .icon-btn, .clips-ask { min-width: 44px; } }
+@media (max-width: 640px) { .model-split .tool-rail-3d .clips-ask { position: sticky; right: 2px; flex: none; align-self: center; min-width: 44px; } }

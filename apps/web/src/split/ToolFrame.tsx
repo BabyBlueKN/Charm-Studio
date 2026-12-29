@@ -21,7 +21,7 @@ import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatte
 import { toolCut } from './joinView';
 import { PlanSize } from './PlanSize';
 import { BehindSwitch, InTheWay, SeamDoubts } from './DotsPanel';
-import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, WAYS } from './model';
+import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planParts, renamePart, snapToEdges, togglePlace, useModel, viewOfModel, WAYS } from './model';
 import { useEvery } from './PlanColours';
 import { UnlockOffer } from './LockUi';
 import { plateOf, useSplitPrinter } from './plates';
@@ -34,6 +34,9 @@ import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { canPaint, closePaint, openPaint } from './byHand';
 import { useInks } from './inkChoice';
 import { ToolPicture, type PictureOf } from './ToolPictures';
+import { ClipsHelp } from '../clips/ClipsHelp';
+import { ToolClip } from '../clips/ToolClip';
+import { modelPlace } from '../clips/ClipPop';
 import './tools.css';
 
 const NAMES: Record<ToolKind, string> = { click: 'Click a part', draw: 'Draw around it', straight: 'Straight cut' };
@@ -56,6 +59,7 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
     const soon = setTimeout(() => { looked.current = model; lookAhead(); }, 1500);
     return () => clearTimeout(soon);
   }, [ready, model]);
+  useEffect(() => { modelPlace.of = () => viewOfModel.view?.modelOnScreen() ?? null; return () => { modelPlace.of = null; }; }, []);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of === 'click' && inPlan) return openInPlan(keys); if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
   return (
     <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid={under && away ? undefined : 'split-rail'} hidden={away && !under}>
@@ -76,6 +80,7 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
         <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
         <div className="tool-about" role="tooltip" id={`${id}-paint`}><p>See the model in real filaments, and choose which.</p></div>
       </div>}
+      <ClipsHelp />
     </div>
   );
 }
@@ -125,7 +130,7 @@ function Card({ of, children, help }: { of: PictureOf; children: string; help: R
         <button type="button" className="tool-card-fold" aria-expanded={open} data-testid="tool-card-fold" onClick={fold}><ChevronDown aria-hidden /> What to do</button>
         <HelpMark name="How does this work?" testId="tool-help">{help}</HelpMark>
       </div>
-      {open && <><ToolPicture of={of} moves /><p data-testid="tool-says">{children}</p></>}
+      {open && <><ToolClip of={of} instead={<ToolPicture of={of} moves />} /><p data-testid="tool-says">{children}</p></>}
     </section>
   );
 }
