@@ -22,6 +22,7 @@ const listed = (names: readonly string[]): string => names.map((n) => `â€œ${n}â€
 export const lockedWords = {
   self: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked, so nothing was changed.`,
   joint: (names: readonly string[]): string => `This cut goes through a connector of ${listed(names)}, or too close to it, and ${names.length === 1 ? 'that part is' : 'those parts are'} locked. Cut somewhere else, or unlock.`,
+  ball: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked, and a ball in it belongs to this part, so this part stays. Unlock first to delete it.`,
   undo: (names: readonly string[]): string => `This would take ${listed(names)} away, and ${names.length === 1 ? 'it is' : 'they are'} locked.`,
   pegs: (names: readonly string[]): string => `${listed(names)} ${verb(names)} locked with connectors, so they stay on.`,
   size: 'Parts are locked, so the size stays as it is.',
