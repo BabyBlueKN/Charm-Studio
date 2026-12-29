@@ -3,11 +3,18 @@
 | You do this | GitHub runs this | Machines |
 |---|---|---|
 | push to a **draft** pull request | the SHORT run | 4 |
-| mark a pull request **ready**, or push to a ready one | the FULL run | 13, and two very short jobs |
-| push to **main**, a tag `v*`, or Actions, CI, Run workflow | the FULL run | 13, and one very short job |
-| a ready pull request that changes **documents only** | lint and the unit tests that read those documents | 1, and two very short jobs |
+| mark a pull request **ready**, or push to a ready one | the FULL run | 13, and one very short job at the end |
+| push to **main**, a tag `v*`, or Actions, CI, Run workflow | the FULL run | 13, and one very short job at the end |
+| a ready pull request that changes **documents only** | lint and the unit tests that read those documents | 1; the others stop after a few seconds |
 
 **Before merging, look for the job "Full run / All checks passed".** It is there only after a full run (or after the checks for documents, when nothing else changed). A green draft is not enough: its run and its jobs are called "SHORT run, not enough to merge".
+
+That last job needs a machine of its own, and when many runs are waiting it can stand in line for half an hour after everything has passed. GitHub has no way to let one job go first. This gives the same answer as soon as the last machine is done:
+
+    node tools/ci-ready.mjs <branch>          # now
+    node tools/ci-ready.mjs <branch> --wait   # waits for the answer
+
+Only a line that begins with `OK TO MERGE` means yes. It asks for every machine of every part, of the newest commit of the branch, and never takes a short run.
 
 ## What the short run does
 
@@ -28,6 +35,8 @@ Things to know:
 ## How the full run is shared out
 
 - Three machines take the unit tests, two the finished build, eight the browser tests. `tools/ci-share.mjs` gives each about the same number of minutes, by the times in `tools/ci-times.json`. A test checks that every file runs on exactly one of them.
+- All machines start at once. No job waits for another one, as each wait is a second place in the line. Each machine asks by itself whether only documents changed.
+- Google Chrome is on GitHub's machines already; it is installed only where it is missing.
 - A browser machine works in two lanes side by side (`tools/ci-lanes.mjs`), each with a server of its own and one test at a time. In the log every line begins with its share, for example `[5/16]`; the end of a lane says `passed` or `FAILED`.
 - The longest browser file (`model-split`, 26 minutes) is cut into three parts, shared out like files.
 - When some machines take much longer than others, renew the times from one or two full runs that passed, and commit the file: `node tools/ci-times.mjs <run id> <run id>`. The run id is the number in the address of the run.
