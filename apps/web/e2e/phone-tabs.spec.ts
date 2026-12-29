@@ -50,6 +50,10 @@ for (const [k, size] of PHONES.entries()) {
     await page.setViewportSize(size);
     await start(page, k % 2 ? 'dark' : 'light');
     await good(page, 'start 3d');
+    // The names of the tabs fit also where the letters of a device are wide.
+    const wide = await page.addStyleTag({ content: ".app-tabs, .to-phone { font-family: Verdana, 'DejaVu Sans', sans-serif !important; } .app-tab { font-family: inherit !important; }" });
+    await good(page, 'wide letters');
+    await wide.evaluate((e) => (e as Element).remove());
     // It says where a file goes, and nothing of a computer that is not there.
     await expect(page.locator('.center')).toContainText('It stays on this phone.');
     await expect(page.locator('.center')).not.toContainText(/this computer|drop it/);

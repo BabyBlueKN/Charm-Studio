@@ -24,7 +24,10 @@
 .on-phone .to-phone > .lucide { width: 20px; height: 20px; }
 
 /* On the narrowest phones a name of two words has two lines, so that all fit also where letters are wider. */
-@media (max-width: 340px) { .app.app.on-phone .toolbar .app-tab { gap: 1px; padding: 0 1px; text-align: center; white-space: normal; } }
+@media (max-width: 340px) {
+  .app.app.on-phone .toolbar .app-tab { gap: 1px; min-width: min-content; padding: 0 1px; text-align: center; white-space: normal; }
+  .app.app.on-phone .toolbar .app-tab[data-testid='tab-print'] { min-width: 44px; }
+}
 
 /* What the line at the bottom says is shown when something is wrong; else it makes room. */
 .on-phone > .statusbar { display: none; }
