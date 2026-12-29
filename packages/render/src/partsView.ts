@@ -980,14 +980,20 @@ export class PartsView implements TurnedView {
       return [x - half, y - half, x + half, y + half];
     });
   }
-  /** The rectangle of the window that holds the parts as they are seen now, so that nothing is laid over them. Null with none. */
+  /** The rectangle of the window that holds the parts as they are seen now, so that nothing is laid over them. Null with none. By some thousand points of each: exact to a few px. */
   modelOnScreen(): { left: number; top: number; right: number; bottom: number } | null {
-    const box = this.box(), { left, top, width, height } = this.host.getBoundingClientRect();
-    if (box.isEmpty() || !width) return null;
+    const { left, top, width, height } = this.host.getBoundingClientRect(), p = new THREE.Vector3(), out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }, to = (v: number): number => Math.max(-1, Math.min(1, v));
     this.camera.updateMatrixWorld();
-    const ends = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(this.camera));
-    const xs = ends.map((p) => left + ((Math.max(-1, Math.min(1, p.x)) + 1) / 2) * width), ys = ends.map((p) => top + ((1 - Math.max(-1, Math.min(1, p.y))) / 2) * height);
-    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+    for (const s of this.shown.values()) if (s.group.visible) {
+      s.group.updateMatrixWorld();
+      const at = s.skin.geometry.getAttribute('position'), step = Math.max(1, Math.floor(at.count / 4000));
+      for (let i = 0; i < at.count; i += step) {
+        p.fromBufferAttribute(at, i).applyMatrix4(s.group.matrixWorld).project(this.camera);
+        const x = left + ((to(p.x) + 1) / 2) * width, y = top + ((1 - to(p.y)) / 2) * height;
+        out.left = Math.min(out.left, x); out.right = Math.max(out.right, x); out.top = Math.min(out.top, y); out.bottom = Math.max(out.bottom, y);
+      }
+    }
+    return width && out.left < Infinity ? out : null;
   }
   /** What a point of such a picture shows, as a ray like `onSpot`. Null for nothing. */
   pointIn(sight: Sight, x: number, y: number): { id: string; from: Vec3; way: Vec3 } | null {

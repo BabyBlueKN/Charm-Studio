@@ -8,14 +8,14 @@ test.setTimeout(180_000);
 const id = (page: Page, name: string) => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 const plays = (page: Page, name: string) => expect.poll(() => id(page, `clip-${name}`).evaluate((v: HTMLVideoElement) => v.readyState >= 2 && v.currentTime > 0 && v.muted && v.videoWidth === 480 && !v.error)).toBe(true);
-/** It lies on none of the tools and not on the model. */
+/** It lies close to the tools, on none of them, not on the model and not on the panel. */
 async function clear(page: Page) {
   const over = await page.evaluate(async () => {
     const at = '/src/clips/ClipPop.tsx', { modelPlace } = (await import(at)) as { modelPlace: { of: () => DOMRect } };
-    const pop = document.querySelector('[data-testid="clip-pop"]')!.getBoundingClientRect(), hits = (b: { left: number; top: number; right: number; bottom: number }) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
-    return { tools: hits(document.querySelector('.tool-rail-3d')!.getBoundingClientRect()), model: hits(modelPlace.of()), out: pop.left < 0 || pop.top < 0 || pop.right > innerWidth || pop.bottom > innerHeight };
+    const view = document.querySelector('.model-view')!.getBoundingClientRect(), pop = document.querySelector('[data-testid="clip-pop"]')!.getBoundingClientRect(), hits = (b: { left: number; top: number; right: number; bottom: number }) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
+    return { tools: hits(document.querySelector('.tool-rail-3d')!.getBoundingClientRect()), model: hits(modelPlace.of()), beside: pop.left - document.querySelector('.tool-rail-3d')!.getBoundingClientRect().right < 20, out: pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom };
   });
-  expect(over).toEqual({ tools: false, model: false, out: false });
+  expect(over).toEqual({ tools: false, model: false, beside: true, out: false });
 }
 
 test('pointed at, a tool shows its clip beside it; chosen for the first time too; and it can be switched off', async ({ page }) => {

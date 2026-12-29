@@ -52,6 +52,17 @@ describe('where a clip goes', () => {
   };
   it('is beside the button when there is room', () => expect(check(at(12, 100, 90, 60), at(600, 100, 400, 700), { width: 1440, height: 900 })).toEqual({ left: 112, top: 100, size: 0 }));
   it('gets smaller where there is no room for it as it is', () => expect(check(at(12, 100, 90, 60), at(310, 20, 420, 460), { width: 760, height: 500 }, at(8, 8, 98, 480))).toEqual({ left: 116, top: 100, size: 2 }));
+  it('is close to the tools in the view of the model, not over the panel: under them when the model is beside them', () => {
+    const tools = at(12, 90, 94, 474), view = at(0, 78, 1100, 794), model = at(310, 265, 450, 455), to = placeClip(at(17, 449, 84, 71), tools, model, sizes, { width: 1440, height: 900 }, view)!;
+    expect(to).toEqual({ left: 8, top: 574, size: 0 });
+    expect(apart(at(to.left, to.top, sizes[to.size]!.width, sizes[to.size]!.height), model)).toBe(true);
+  });
+  it('is a smaller one there before it goes over the panel', () => {
+    expect(placeClip(at(17, 449, 84, 71), at(12, 90, 94, 700), at(310, 265, 450, 455), sizes, { width: 1440, height: 900 }, at(0, 78, 1100, 794))).toEqual({ left: 116, top: 449, size: 2 });
+  });
+  it('is in the lower corner, not on the first buttons of the panel, when the model fills the view', () => {
+    expect(placeClip(at(17, 449, 84, 71), at(12, 90, 94, 474), at(110, 80, 980, 780), sizes, { width: 1440, height: 900 }, at(0, 78, 1100, 794))).toMatchObject({ left: 1144, size: 0 });
+  });
   it('stays inside at the lower edge', () => expect(check(at(12, 840, 90, 50), null, { width: 1440, height: 900 })!.top).toBeLessThan(840));
   it('is over the panel on a phone, with the model above and the button between', () => expect(check(at(80, 380, 66, 48), at(60, 60, 250, 300), { width: 375, height: 812 })!.top).toBeGreaterThan(420));
   it('does not come where it would cover the model anyway', () => expect(placeClip(at(12, 100, 90, 60), at(12, 100, 90, 60), at(0, 0, 700, 500), sizes, { width: 700, height: 500 })).toBeNull());
