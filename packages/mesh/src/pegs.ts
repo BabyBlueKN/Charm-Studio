@@ -1083,7 +1083,7 @@ export function pegMesh(engine: Engine, peg: Peg, sizes: PegSizes): TriMesh {
   return withSolids((own) => meshOf(own(growMm ? prism(engine, { ...plain, roofMm: peg.roofMm ?? 0.1 * peg.widthMm }, growMm, 0, 0, sizes.edge) : prism(engine, peg, 0, 0, 0, sizes.edge))));
 }
 /** One half of a round pin where it belongs, its flat side `glueMm` / 2 off the middle on one side or the other. Both ends are slanted, its flat side goes on to them. */
-function pinHalf(engine: Engine, { at, way, side, widthMm, lengthMm, roomMm = 0, growMm = 0 }: Peg, sizes: RoundPinSizes, up: 1 | -1): Manifold {
+export function pinHalf(engine: Engine, { at, way, side, widthMm, lengthMm, roomMm = 0, growMm = 0 }: Peg, sizes: RoundPinSizes, up: 1 | -1): Manifold {
   const third = cross(way, side), h = lengthMm / 2, tip = sizes.tip * widthMm, off = roomMm - growMm;
   const ring = (offMm: number, z: number): Vec3[] => halfPin(widthMm, offMm, sizes).map(([u, v]) => along(along(along(at, way, z), side, u), third, up * (v + sizes.glueMm / 2)));
   return engine.Manifold.hull([...ring(off + tip, -h), ...ring(off, tip - h), ...ring(off, h - tip), ...ring(off + tip, h)]);

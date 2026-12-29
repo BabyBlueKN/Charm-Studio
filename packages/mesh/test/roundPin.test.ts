@@ -119,13 +119,24 @@ describe('round pins before they are made', () => {
 });
 
 describe('the test piece', () => {
-  it('has a hole of the bit for each step, and two halves for it, longer the tighter they are', () => {
+  it('has a hole of the bit for each step, and two halves for it, each with the number of its hole', () => {
     const rooms = R.testStepsMm.map((s) => R.fit.roomMm + s), piece = roundPinTest(engine, [3, 4], rooms, sizes), all = solidOf(piece).decompose(), pins = all.filter((s) => s.boundingBox().max[2] < 5);
     expect(rooms.map((r) => Math.round(100 * r))).toEqual([5, 0, -5]);
     expect(all).toHaveLength(1 + 12);
     expect(pins).toHaveLength(12);
-    const long = pins.map((s) => { const b = s.boundingBox(); return Math.round(b.max[0] - b.min[0]); });
-    expect([...new Set(long)].sort((a, b) => a - b)).toEqual([12, 14, 16]);
+    // What is cut away at the numbers, in the four quarters round the middle of each: on the tag of a half its top points away from the pin.
+    const block = all.find((s) => s.boundingBox().max[2] > 8)!, { min, max } = block.boundingBox(), apart = (max[0] - min[0]) / 3;
+    const cutAt = (solid: Manifold, z: number, x: number, y: number, up: 'x' | 'y'): string => [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([right, high]) => {
+      const [dx, dy] = up === 'y' ? [right! * 1, high! * 1.5] : [high! * 1.5, -right! * 1], [w, d] = up === 'y' ? [2, 3] : [3, 2], tile = engine.Manifold.cube([w!, d!, 0.1], true).translate([x + dx, y + dy, z]);
+      return (10 * (tile.volume() - tile.intersect(solid).volume())).toFixed(1);
+    }).join(' ');
+    // Each number with how wide the half in front of it is: it shows which hole it was made for.
+    const onPins = pins.map((s) => { const b = s.boundingBox(), pin = s.trimByPlane([-1, 0, 0], 9 - b.max[0]).boundingBox(); return `${cutAt(s, 1.3, b.max[0] - 3.7, (b.min[1] + b.max[1]) / 2, 'x')} ${(pin.max[1] - pin.min[1]).toFixed(1)}`; });
+    let y = min[1];
+    const onBlock = [3, 4].flatMap((d) => { const wide = nextDrill(d, R), at = y + 1.6 + wide + 3.6; y += 1.6 + wide + 7.2; return [0, 1, 2].map((i) => cutAt(block, max[2] - 0.3, min[0] + (i + 0.5) * apart, at, 'y')); });
+    expect(new Set(onBlock).size).toBe(6);
+    // Two halves for each hole, with its number.
+    expect(onPins.sort()).toEqual(onBlock.flatMap((n, i) => { const at = `${n} ${([3, 4][Math.floor(i / 3)]! - 2 * rooms[i % 3]!).toFixed(1)}`; return [at, at]; }).sort());
     for (const s of pins) expect(s.boundingBox().min[2]).toBeCloseTo(0, 5);
     expect(checkMesh(engine, piece).ready).toBe(true);
   });
