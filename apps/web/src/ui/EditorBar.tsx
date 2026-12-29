@@ -11,7 +11,7 @@ import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
 import { cutsWait } from '../state/sharedModel';
 import { openPage, usePage } from '../state/pages';
 import { dotSteps, dropAt, hollowed, modelInView, saveParts, useModel } from '../split/model';
-import { useAppTab } from '../state/uiMode';
+import { useAppTab, useWorkspaceId } from '../state/uiMode';
 import { useHasStamp } from '../state/shownView';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
@@ -25,37 +25,39 @@ import { useOpenProject } from './Welcome';
 
 /** A 3D model is on screen, not a design. */
 function useModelShown(): boolean {
-  const inView = useModel(modelInView), tab = useAppTab();
-  return inView && tab === 'splitter';
+  const inView = useModel(modelInView), side = useWorkspaceId() === 'splitter';
+  return inView && side;
 }
 
 /** What can be done with the steps, and in which words. */
 function useSteps() {
   const { tip } = useKeyLabels(), model = useModelShown(), drawing = usePage() === 'draw', drawn = useDrawingSteps();
   const { canUndo, canRedo, undoLabel, redoLabel } = useApp(), oneBack = useCan('undo'), oneForth = useCan('redo'), backIn = useNextSide('undo'), forthIn = useNextSide('redo');
+  // On the Print page the last step can be a choice for printing, which no name of a cut fits.
+  const printing = useAppTab() === 'print';
   // While drawing dots the steps are those of the dots.
   const idle = useModel((s) => !s.busy), dots = useModel((s) => !!s.dots), dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
   const back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
   if (drawing) return { undo: { can: drawn.back, run: undoDrawing, title: tip(drawn.back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo') }, redo: { can: drawn.forth, run: redoDrawing, title: tip(drawn.forth ? 'Do it again' : 'Nothing to redo', 'redo') } };
   if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(backIn === 'model' ? 'Undo the last change to the model in the other tiles' : `Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(forthIn === 'model' ? 'Do the last change to the model again' : forthIn === 'none' && cutsWait() ? 'Nothing to redo here. The cuts made after this come back in the tile Split' : `Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
   return {
-    undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : 'Undo the last cut') : 'Nothing to undo', 'undo') },
-    redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : 'Make the cut again') : 'Nothing to redo', 'redo') },
+    undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : printing ? 'Undo it' : 'Undo the last cut') : 'Nothing to undo', 'undo') },
+    redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : printing ? 'Redo it' : 'Make the cut again') : 'Nothing to redo', 'redo') },
   };
 }
 
 /** Everything that leaves the app as a file, of the parts of a model or of a design. */
 function useExports(): () => MenuEntries {
-  const model = useModelShown(), has = useApp((s) => s.selection.length > 0), empty = useApp((s) => s.project.rootIds.length === 0);
+  const model = useModelShown(), printing = useAppTab() === 'print', has = useApp((s) => s.selection.length > 0), empty = useApp((s) => s.project.rootIds.length === 0);
   const idle = useModel((s) => !s.busy), several = useModel((s) => s.now.parts.length > 1), changed = useModel((s) => s.now.cuts.length > 0 || hollowed(s) || s.lay.on);
   if (model) return () => [
     { label: several ? 'Save the parts' : 'Save the model', hint: several ? 'One STL file for each part, in a ZIP' : 'One STL file', icon: Download, testId: 'save-parts', why: !idle ? 'Wait until it is ready' : !changed && 'Nothing is changed yet: it is still the file you opened', run: () => void saveParts() },
-    { label: 'Print page', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
+    !printing && { label: 'Print', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
   ];
   const none = empty && 'There is nothing here yet', why = none || (!has && 'Click a part first');
   return () => [
     { heading: 'For printing' },
-    { label: 'Print page', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
+    !printing && { label: 'Print', hint: 'Colors, quality and plates in one place', icon: Printer, testId: 'export-print', run: () => goToTab('print') },
     { label: 'Bambu Studio project…', hint: 'Parts placed on plates, ready to slice there', icon: Printer, testId: 'export-bambu', run: () => openPage('export') },
     { label: 'Printer, filaments and plates…', hint: 'What it is printed with', icon: Printer, testId: 'open-printing', run: () => openPage('printing') },
     'separator',

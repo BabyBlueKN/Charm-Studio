@@ -4,6 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
+import { toPrint } from './places';
 
 type W = { __charmStudio: { actions: { newProject(): void }; docStore: { project: { rootIds: string[]; nodes: Record<string, { name: string; brim?: string; seam?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 test.use({ actionTimeout: 30_000, storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -26,7 +27,7 @@ async function design(page: Page, what: 'boxes' | 'cross', first = true) {
     else { commands.addPrimitive!(docStore, 'box'); commands.addPrimitive!(docStore, 'sphere'); }
     await kernel.whenIdle();
   }, what);
-  if ((await id(page, 'tab-print').getAttribute('aria-selected')) !== 'true') await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'set-layers')).toBeVisible({ timeout: 90_000 });
 }
 
@@ -100,7 +101,7 @@ test('a design: changed with mouse and keyboard, in the file, for one part alone
   await page.waitForTimeout(1500);
   await page.reload();
   await expect(id(page, 'kernel-status')).toContainText('Ready', { timeout: 60_000 });
-  if (await id(page, 'tab-print').getAttribute('aria-selected') !== 'true') await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(value(page, 'layer_height')).toHaveValue('0.16', { timeout: 90_000 });
 
   await id(page, 'print-support').selectOption('off');
@@ -161,7 +162,7 @@ test('a split figure: profile, nozzle, plate and settings, for all parts and for
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await id(page, 'print-order-layers').click();
   await expect(value(page, 'layer_height')).toHaveValue('0.2', { timeout: 90_000 });
