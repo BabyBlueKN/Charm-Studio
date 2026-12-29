@@ -9,6 +9,7 @@
  * lies above a sheet comes straight off what lies below it. Last a square peg goes where both have solid material behind the sheet
  * (`pegsOn`).
  */
+import type { PartsCheckSizes } from './partsCheck';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 import type { UnseenSizes } from './unseen';
@@ -47,7 +48,7 @@ export interface PullSizes {
   /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
   pegBevelMm?: number;
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
-  flat?: { /** From cleanup 28 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
+  flat?: { /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
   wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
@@ -101,6 +102,10 @@ export interface PullSizes {
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
   ownTakeShare: number; ownSeenMm2: number;
+  /** From cleanup 25 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
+  join?: { share: number; seenShare: number };
+  /** From cleanup 25 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
+  comesOff?: PartsCheckSizes;
   /** Whether that is allowed. */
   own?: boolean;
   /** What comes loose of the rest and has so much of its skin, a share, from what was chosen goes back to the part: the tip of a lock on the wrong side of the cut. */
@@ -325,7 +330,7 @@ function flatten({ n, step, solid: asRead, rim: seam }: Columns, sheet: Float32A
       const spare = (i: number): number => air[i]! - (sizes.smooth && sizes.wedge * off[i]! >= wall ? wall + 0.5 : Math.min(wall, sizes.wedge * off[i]!) - 0.7);
       for (; k <= top[c]!; was = k++) { const i = at(c, k); if (spare(i) < 0 && air[i]! <= air[at(c, was)]!) { held[c] = Number(sizes.wedge * off[i]! >= wall); break; } }
       if (k <= top[c]!) {
-        // From cleanup 28 on between the two heights, where it is just thick enough: whole steps would go on inward as ridges.
+        // From cleanup 26 on between the two heights, where it is just thick enough: whole steps would go on inward as ridges.
         const room = sizes.smooth ? Math.max(0, spare(at(c, was))) : 0;
         top[c] = Math.max(sheet[c]!, was + (room && room / (room - spare(at(c, k)))));
       }
@@ -678,7 +683,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     }
     pieces.push(piece);
   }
-  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? Math.max(sizes.ownTakeShare, sizes.join?.share ?? 0) : sizes.takeShare) * part);
   const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
   if (!bad.length) return false;
   // Which piece a triangle that shows lies on: the one just under it.

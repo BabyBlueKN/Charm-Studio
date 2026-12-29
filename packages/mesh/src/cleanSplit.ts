@@ -70,7 +70,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 28;
+export const CLEANUP = 26;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -79,7 +79,7 @@ export const ROOM_CLEANUP = 19;
 export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= ROOM_CLEANUP;
 /**
  * Cleanup 23 (2026-12-28): the first layer of a part that is printed on a hidden flat face of a joint is set back, as it comes out wider than
- * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are taken by work that is not in here yet.
+ * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are not used here.
  */
 export const PLATE_CLEANUP = 23;
 export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= PLATE_CLEANUP;
@@ -143,6 +143,12 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
+/** Cleanup 25 (2026-12-28): a large piece that would come loose stays on the part it hung on, where little of it shows (`PullSizes.join`). One kept with 24 or before is made again without it. */
+export const JOIN_CLEANUP = 25;
+export const joinsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= JOIN_CLEANUP;
+/** Cleanup 26 (2026-12-29): the flat back of a cut has one short, even taper (`flat.smooth` in `pull.ts`), and its loose pegs go the way the part comes off. One kept with 24 or 25 keeps its own numbers and pegs. Nothing in this file changes with it; the app asks for it. */
+export const FLAT_BACK_CLEANUP = 26;
+export const flatBackIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLAT_BACK_CLEANUP;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
