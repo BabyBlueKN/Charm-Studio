@@ -12,6 +12,6 @@
 
 ### 2026-12-29 · Color cleanup (CX-85, branch `claude/colors-accurate`)
 
-- New tests on made-up bodies: shadow in folds (8), what is right stays right (2), no pattern named (2), a kept step without the new sizes is read as it was (1).
+- New tests on made-up bodies: shadow in folds (8), what is right stays right (2), no pattern named (3), a kept step without the new sizes is read as it was (1).
 - Vitest, the files concerned: `colourLines`, `alongPicture`, `foldedLines`, `faults`, `strays`, `ready`, `recipe`, `touch`, `touchLeave` passed; typecheck and lint clean. The long suites run on GitHub.
 - Measured on six private models of 150 mm against the same ones cut by hand. Not printed.
