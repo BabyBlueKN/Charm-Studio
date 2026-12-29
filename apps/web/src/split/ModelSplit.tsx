@@ -19,6 +19,7 @@ import { finishedBox,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
 } from './model';
+import { LockButton, UnlockOffer } from './LockUi';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
 import { FilamentSection } from './Filaments';
@@ -383,7 +384,7 @@ function Problem() {
   const through = !!problem?.includes(THROUGH_ITSELF), jobs = through && now ? readyToDo(now, s.now.cuts).filter((j) => j === 'repair' || j === 'through') : [];
   return (
     <>
-      {problem && !(beside && saving && holdAsked(s)) && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> <span>{problem}{!through ? null : !uncut(s) ? ' A model is repaired before it is cut: undo the cuts first.' : now?.stays && !jobs.length ? ' It cannot be repaired here without harm.' : jobs.length > 0 && <> <button type="button" className="btn" disabled={!!busy} data-testid="problem-repair" onClick={() => void readyModel(jobs, false)}>Repair it</button></>}</span></p>}
+      {problem && !(beside && saving && holdAsked(s)) && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> <span>{problem}{!through ? null : !uncut(s) ? ' A model is repaired before it is cut: undo the cuts first.' : now?.stays && !jobs.length ? ' It cannot be repaired here without harm.' : jobs.length > 0 && <> <button type="button" className="btn" disabled={!!busy} data-testid="problem-repair" onClick={() => void readyModel(jobs, false)}>Repair it</button></>}</span> <UnlockOffer text={problem} /></p>}
       {health && !health.ready && (
         <div className="model-warning" role="alert" data-testid="model-faults">
           <TriangleAlert aria-hidden />
@@ -763,6 +764,7 @@ function PartsList() {
                 </button>
               )}
               <OneColour of={p.key} name={name} />
+              <LockButton of={p.key} name={name} />
               <button type="button" className="icon-btn" title="Change the name" aria-label={`Change the name of ${name}`} ref={renaming === p.key ? back : undefined} onClick={() => setRenaming(p.key)}><Pencil size={16} /></button>
               <button type="button" className="icon-btn" title="Save only this part" aria-label={`Save only ${name}`} disabled={!!s.busy} onClick={() => void saveParts(p.key)}><Download size={16} /></button>
               <button type="button" className="icon-btn" title={hidden ? 'Show' : 'Hide'} aria-label={hidden ? `Show ${name}` : `Hide ${name}`} onClick={() => hidePart(p.key)}>{hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>

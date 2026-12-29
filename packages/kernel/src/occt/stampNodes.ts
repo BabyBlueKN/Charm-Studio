@@ -4,12 +4,13 @@
  * OCCT solids here.
  */
 import type { Hollow } from './cutFaces';
+import { isWasmFault } from './fault';
 import { isSeatRevision, seatDisplay, seatHollow, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
-import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, closedSpaceAdvice, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
+import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -271,7 +272,10 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     const span = (v: number[]) => v.reduce((m, x) => Math.max(m, x), -Infinity) - v.reduce((m, x) => Math.min(m, x), Infinity);
     Object.assign(r.sizeMm, { width: span(xs), depth: span(ys) });
   }
-  r.issues = [...r.issues, ...separateNote(st)];
+  // The stamp plate closed the neck before the cutter was drawn round it.
+  const { closedMm2 } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
+  const covered = closedMm2 >= closedSpaceAdvice.warnMm2 && !r.issues.some((i) => i.code === 'cutter-space-closed') ? [spaceClosedIssue(closedMm2, n.settings.cuttingEdgeMm)] : [];
+  r.issues = [...r.issues, ...covered, ...separateNote(st)];
   const cookie = r.inner;
   const thin = thinDough(cookie);
   if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });
@@ -281,6 +285,20 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     issues: r.issues,
     info: { widthMm: r.sizeMm.width, depthMm: r.sizeMm.depth, heightMm: r.sizeMm.height, clearanceMm: r.clearanceMeasuredMm },
   };
+}
+
+/** Whether every stamp and cutter among these parts can be made; nothing is kept. */
+export function canMake(nodes: Record<string, SceneNode>): boolean {
+  try {
+    for (const n of Object.values(nodes)) {
+      if (n.kind === 'stamp') buildStampNode(n, true);
+      else if (n.kind === 'cutter') buildCutterNode(n, nodes);
+    }
+    return true;
+  } catch (e) {
+    if (isWasmFault(e)) throw e;
+    return false;
+  }
 }
 
 export function buildHandleNode(s: HandleSettings): NodeBuild {
@@ -297,6 +315,8 @@ export interface CookiePreviewRegions {
   top: Region[];
   /** Parts of the cookie so narrow that the dough may tear (advice). */
   thin: Region[];
+  /** Open space of the cookie behind a neck with no room for a wall that is not cut out. With the cutter asked for, also the space over which it is solid at its cutting edge. Absent when there is none. */
+  lost?: Region[];
 }
 
 /** `withCutter`: also the outer contours of the cutter, which take longer. */
@@ -304,13 +324,15 @@ export function cookiePreviewRegions(stamp: StampNode, settings: CutterSettings,
   const p = stampParams(stamp.settings, stamp.artwork);
   const unmirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // The backing is in stamp coordinates (mirrored like the detail); the cookie reads like the artwork.
-  const backing = stampBacking(stamp.artwork.detail, stamp.artwork.silhouette, p);
-  const plan = withCutter ? cutterContours(backing, settings) : { ...cutterBore(backing, settings), edge: null, lip: null };
+  const { backing, closed } = stampBackingFit(stamp.artwork.detail, stamp.artwork.silhouette, p);
+  const plan = withCutter ? cutterContours(backing, settings) : { ...cutterBore(backing, settings), edge: null, lip: null, pressed: [] };
   const outline = unmirror(plan.inner);
   const art = union(stamp.artwork.detail, []);
   const top = stamp.settings.mode === 'emboss' ? intersection(outline, art) : difference(outline, art);
   const preview: CookiePreviewRegions = { outline, top, thin: thinDough(outline) };
   if (plan.edge) preview.cutter = { edge: unmirror(plan.edge), lip: unmirror(plan.lip) };
+  const lost = [...closed, ...plan.closed, ...plan.pressed];
+  if (lost.length) preview.lost = unmirror(lost);
   return preview;
 }
 

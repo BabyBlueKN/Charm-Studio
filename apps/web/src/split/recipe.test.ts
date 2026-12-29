@@ -676,7 +676,7 @@ it('keeps a model turned in the 3D Editor in a recipe of version 3, which a vers
   expect(recipeVersion(undefined, null)).toBe(1);
   expect(readRecipe(r)).toEqual(r);
   // Never one of a newer version still, nor one that lost its turn.
-  expect(readRecipe({ ...r, version: 4 })).toBeNull();
+  expect(readRecipe({ ...r, version: 5 })).toBeNull();
   expect(readRecipe({ ...r, pose: undefined })).toBeNull();
 });
 
