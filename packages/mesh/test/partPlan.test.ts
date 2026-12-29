@@ -220,6 +220,14 @@ describe('areas round a corner', () => {
     const b = box(), on = paintBy(b, (c) => Number((c[2] > 40 - 1e-3 && Math.abs(c[0] - 20) < 15) || (c[1] < 1e-3 && c[2] > 39 && Math.abs(c[0] - 20) < 15)));
     expect(wrapped(b, on, sizes)).toEqual([on]);
   });
+  it('leaves the round back of a figure whole: it only turns from left to right', () => {
+    const b = partOf(engine.Manifold.sphere(20, 96).scale([1, 0.8, 1.3])), on = paintBy(b, (c) => Number(c[1] > 4 && Math.abs(c[2]) < 18));
+    expect(wrapped(b, on, sizes)).toEqual([on]);
+  });
+  it('never cuts a small area in two, such as the end of a tail', () => {
+    const b = partOf(engine.Manifold.cube([40, 40, 40]).refine(40)), paint = paintBy(b, (c) => Number(Math.abs(c[0] - 20) < 5 && ((c[2] > 40 - 1e-3 && c[1] < 6) || (c[1] < 1e-3 && c[2] > 34))));
+    expect(colourCandidates(b, paint, sizes)).toHaveLength(1);
+  });
   it('leaves a flat area whole', () => {
     const b = box(), on = paintBy(b, (c) => Number(c[2] > 40 - 1e-3 && Math.abs(c[0] - 20) < 8));
     expect(wrapped(b, on, sizes)).toEqual([on]);

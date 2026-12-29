@@ -2218,6 +2218,16 @@ const api = {
     }
     const areaOf = (on: Uint8Array | undefined): number => { let a = 0; on?.forEach((v, t) => { if (v) a += skin.area[t]!; }); return a; };
     const small = (c: { kind: string; triangles?: Uint8Array; flat?: boolean }): boolean => c.kind === 'colour' && !c.flat && !ends.has(c.triangles!) && areaOf(c.triangles) < D.partPlan.smallShare * total;
+    // The main colour of an area or a limb.
+    const hueOf = (on: Uint8Array): number => { const by = new Map<number, number>(); on.forEach((v, t) => { if (v && paint![t] !== 255) by.set(paint![t]!, (by.get(paint![t]!) ?? 0) + skin.area[t]!); }); return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1; };
+    // A hand in the colour of its arm goes with the arm. The end of a tail in another colour comes off only when that pays.
+    if (paint && !many) for (let k = candidates.length - 1; k >= 0; k--) {
+      const c = candidates[k]!, mm2 = areaOf(c.triangles);
+      if (c.own || c.flat) continue;
+      const l = joints.find((o) => !o.stays && c.triangles.reduce((s, v, t) => s + (v && o.triangles[t] ? skin.area[t]! : 0), 0) >= D.partPlan.inlayShare * mm2);
+      if (l && hueOf(l.triangles) === hueOf(c.triangles)) candidates.splice(k, 1);
+      else if (l?.kind === 'tail' && small(c)) Object.assign(c, { name: 'Tail tip', pays: true });
+    }
     // No flat cut goes through a small area that is a part of its own, an eye or a mouth on a head: those come off whole.
     const whole = new Uint8Array(n), gone = new Uint8Array(n), stands = new Map<Uint8Array, { standsMm3?: number; touchesMm2?: number; turned?: boolean; line?: NonNullable<PlanItemData['line']>; lies?: NonNullable<PlanItemData['lies']>; shell?: NonNullable<PlanItemData['shell']>; notFlat?: NonNullable<PlanItemData['notFlat']> }>();
     if (paint) {
@@ -2238,7 +2248,9 @@ const api = {
       // Always flat (owner, 2026-12-21): the plane of the joint, turned and moved until the limb stands on its cut face without support,
       // and of such planes the one whose seam lies in a line the model already has there. A limb that needs support on a face in
       // that line but none lying another way, a leg on its sole, is cut in the line and said to lie that way.
-      const cut = l.neck ? null : printablePlane(mesh, l, flat, paint, whole, skin), triangles = cut ? cut.triangles : l.triangles;
+      const turned = l.neck ? null : printablePlane(mesh, l, flat, paint, whole, skin);
+      // Not one that takes a piece of the body along, the underside with a leg: then flat at the joint. Nor along an edge of colour that does.
+      const cut = turned && areaOf(turned.triangles) <= D.partNames.limbTimes * l.areaMm2 ? turned : null, triangles = cut ? cut.triangles : l.triangles;
       if (cut) stands.set(triangles, {
         standsMm3: cut.lies ? cut.lies.supportMm3 : cut.supportMm3, touchesMm2: cut.lies ? cut.lies.touchedMm2 : cut.touchedMm2, turned: cut.turnDeg > 0 || Math.abs(cut.moveMm) > 1e-6,
         ...(cut.ring && { line: { offMm: cut.ring.offMm, farMm: cut.ring.farMm, beforeMm: cut.ring.offBefore } }), ...(cut.lies && { lies: { onFaceMm3: cut.supportMm3 } }),
@@ -2247,8 +2259,9 @@ const api = {
       // not keep its root. One that lies against the shell has its edge in a groove, and is cut on outward through it as a rim is.
       // What its colour goes on for beyond the line, the end of its root under the rim, comes off with it as a foot.
       const flatPlane = cut ? cut.plane : l.plane, found = paint && near && !l.stays && E.kinds.includes(l.kind) ? limbLoop(mesh, paint, l, { ...D.limbEdge, outlineMm: D.partPlan.outlineMm, loop: E, grooveShare: E.grooveShare }, near) : null;
-      if (found) {
-        const { loop, way, root, foot } = found, all = root && foot ? Uint8Array.from(found.edge.triangles, (v, t) => (v || root[t] ? 1 : 0)) : found.edge.triangles;
+      const all = found && (found.root && found.foot ? Uint8Array.from(found.edge.triangles, (v, t) => (v || found.root![t] ? 1 : 0)) : found.edge.triangles);
+      if (found && all && areaOf(all) <= D.partNames.limbTimes * l.areaMm2) {
+        const { loop, way, root, foot } = found;
         stands.delete(triangles);
         edges.set(all, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }), ...(root && foot && { foot }) });
         all.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
@@ -2320,7 +2333,7 @@ const api = {
       stands.set(cut.triangles, { standsMm3: cut.supportMm3, touchesMm2: cut.touchedMm2, turned: true, shell: { leftMm2: cut.leftMm2, biteMm2: cut.biteMm2, unevenMm: cut.unevenMm, offMm: cut.offMm, farMm: cut.farMm } });
       const { slivers: _, whole: __, ...rest } = c;
       // On a body in one piece it is named by where it is, as a belly.
-      candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true, name: c.own ? '' : shells.length ? `Shell ${shells.length + 1}` : 'Shell' };
+      candidates[k] = { ...rest, triangles: cut.triangles, plane: cut.plane, flat: true, name: c.own || shells.length ? '' : 'Shell' };
       cut.triangles.forEach((v, t) => { if (v) gone[t] = 1; });
       shells.push(cut.triangles);
     }
@@ -2352,7 +2365,16 @@ const api = {
         if (name.endsWith(' arm')) Object.assign(candidate, { own: true, pair: 'arms' });
       }
     });
-    else nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
+    else {
+      nameAreas(mesh, candidates.filter((c) => c.kind === 'colour'), frame);
+      // No name twice: a second left arm is "Left arm 2".
+      const had = new Set<string>();
+      for (const c of candidates) {
+        let name = c.name;
+        for (let k = 2; had.has(name); k++) name = `${c.name} ${k}`;
+        had.add(c.name = name);
+      }
+    }
     const ranks = new Map(candidates.map((c) => [c, rank(c)]));
     // What lies on a thing, a flower on hair, comes off before it.
     candidates.sort((a, b) => ranks.get(a)! - ranks.get(b)! || (many ? areaOf(a.triangles) - areaOf(b.triangles) : 0));
@@ -2371,7 +2393,11 @@ const api = {
       for (const i of rest) { const mm2 = areaOf(i.triangles), colour = mainOf(i); if (taken.size < most - 1 && !taken.has(i) && things.some((q) => q.colour === colour && Math.max(q.mm2, mm2) <= D.manyColours.twinTimes * Math.min(q.mm2, mm2))) taken.add(i); }
     }
     const order = new Map(ideas.map((i, k) => [i, k]));
-    const list = ideas.slice().sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
+    // What is not in the plan and lies for the most part on what is, is not offered: the list stays short.
+    const inPlan = new Uint8Array(n);
+    if (!many) for (const i of taken) i.triangles?.forEach((v, t) => { if (v) inPlan[t] = 1; });
+    const again = (i: PartIdea): boolean => !many && i.kind === 'colour' && !taken.has(i) && i.triangles!.reduce((s, v, t) => s + (v && inPlan[t] ? skin.area[t]! : 0), 0) > D.partNames.sameShare * areaOf(i.triangles);
+    const list = ideas.filter((i) => !again(i)).sort((a, b) => rank(a) - rank(b) || order.get(a)! - order.get(b)!);
     if (many && near) {
       // The band under a bun waits until the bun is off, so that nothing comes loose on the way.
       const at = list.flatMap((i, k) => (taken.has(i) && i.kind === 'colour' && i.triangles ? [k] : [])), its = at.map((k) => list[k]!);

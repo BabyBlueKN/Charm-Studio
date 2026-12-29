@@ -39,6 +39,8 @@ export interface PlanSizes extends SplitSizes {
   /** An area whose faces turn more than this between two groups, each at least `turnShare` of it, is cut in two where it turns, degrees. */
   turnDeg: number;
   turnShare: number;
+  /** Only where one of the two faces up or down against the other: the least height in the turn between them, 0 (level, as a back round from left to right) to 1. */
+  turnUp: number;
   /** A small area (under `smallShare` of the part) takes in what lies within this of its edge in a hue unlike the hue around it, such as the silver rim of an eye, mm. */
   rimMm: number;
   /** How unlike: distance between hues (colour over brightness), 0 to about 0.8. */
@@ -78,6 +80,8 @@ export interface PartCandidate {
   whole?: number;
   /** One of the parts the figure is made of, whatever else is: a thing of its own colour on a figure whose body stays in one piece (`oneBody`). */
   own?: boolean;
+  /** A small area on a limb that is no part by itself, such as the light end of a tail: in the plan only when it pays. */
+  pays?: boolean;
   /** A limb of the colour of the body: it is offered, but the plan leaves it on (`oneBody`). */
   stays?: boolean;
 }
@@ -147,7 +151,7 @@ export function colourChanges({ positions: p, indices: x }: TriMesh, paint: Uint
  * largest. Each outline is smoothed (`outlineMm`); the slivers that leaves, under `leastPatchMm2`, take the colour around them when the parts
  * are saved, and are given with it so that the plan counts them so.
  */
-export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
+export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<PlanSizes, 'leastAreaMm2' | 'mostAreaShare' | 'outlineMm' | 'leastPatchMm2' | 'mostAreas' | 'turnDeg' | 'turnShare' | 'turnUp' | 'rimMm' | 'rimHue' | 'smallShare'>, rgb?: (t: number) => readonly [number, number, number] | null): PartCandidate[] {
   const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
   let all = 0;
   for (let t = 0; t < n; t++) all += triangleArea(p, x, t);
@@ -188,7 +192,8 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
     function mask(t: number): boolean { return !!whole[t]; }
     // An area that wraps round a corner, such as the yellow of a belly that goes on under a tail, is two parts, met where it turns: one
     // piece would print with support on its finished face (owner, 2026-12-21).
-    const pieces = wrapped(mesh, whole, sizes, near), id = wholes++;
+    // A small one never is: an eye, a mouth or the end of a tail is one part.
+    const pieces = area < sizes.smallShare * all ? [whole] : wrapped(mesh, whole, sizes, near), id = wholes++;
     return pieces.map((on) => {
       // Taken with it, of the main colour: what is small takes the colour of this piece. Left on the rest: only what is beside this piece.
       const toPiece = small(mesh, near, (t) => !!on[t] && paint[t] === main, sizes.leastPatchMm2), mine = pieces.length > 1 ? mainColour(mesh, paint, on, main) : colour;
@@ -200,9 +205,10 @@ export function colourCandidates(mesh: Local, paint: Uint8Array, sizes: Pick<Pla
 
 /**
  * An area as one piece, or as two when it wraps round a corner: its faces fall in two groups by the way they face, more than `turnDeg` apart,
- * each with at least `turnShare` of the area. The line between them is smoothed as an outline is.
+ * each with at least `turnShare` of the area, and one of them faces up or down against the other (`turnUp`): a back that is round from left to
+ * right is one part, and a cut down its middle would only be seen. The line between them is smoothed as an outline is.
  */
-export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3)): Uint8Array[] {
+export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, sizes: Pick<PlanSizes, 'turnDeg' | 'turnShare' | 'turnUp' | 'outlineMm' | 'leastAreaMm2'>, near = neighboursOf(x, p.length / 3)): Uint8Array[] {
   const ts: number[] = [], normals: Vec3[] = [], areas: number[] = [];
   on.forEach((v, t) => {
     if (!v) return;
@@ -234,6 +240,8 @@ export function wrapped({ positions: p, indices: x }: TriMesh, on: Uint8Array, s
   const total = areas.reduce((s, a) => s + a, 0), share = [0, 0];
   group.forEach((g, i) => { share[g]! += areas[i]!; });
   if (dot(ends[0], ends[1]) > Math.cos((sizes.turnDeg * Math.PI) / 180) || Math.min(share[0]!, share[1]!) < sizes.turnShare * total) return [on];
+  const across = ends[1].map((v, k) => v - ends[0][k]!) as Vec3;
+  if (Math.abs(across[2]) < sizes.turnUp * Math.hypot(...across)) return [on];
   const one = new Uint8Array(on.length);
   group.forEach((g, i) => { if (g) one[ts[i]!] = 1; });
   // Smoothed, and kept within the area.
@@ -295,7 +303,7 @@ export function naturalParts(part: TriMesh, candidates: readonly PartCandidate[]
   for (const i of order) {
     const c = candidates[i]!, area = areas[i]!;
     if (area < sizes.smallShare * all) {
-      if (limbs.some((l) => share(c.triangles, candidates[l]!.triangles, area) >= sizes.inlayShare)) out.add(i);
+      if (!c.pays && limbs.some((l) => share(c.triangles, candidates[l]!.triangles, area) >= sizes.inlayShare)) out.add(i);
       continue;
     }
     if (c.flat) continue;
