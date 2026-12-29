@@ -14,7 +14,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 // The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
-const { chooseTidy, colourAskNow, cutPlan, cutPlanOf, dropPlan, fixPlan, modelLibrary, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
+const { chooseTidy, colourAskNow, cutPlan, cutPlanOf, cutRest, dropPlan, fixPlan, modelLibrary, planParts, handOf, recutPlan, redoModel, reopenPlan, resizeModel, setPaint, setPlanItem, stopSplitting, toRecut, undoModel, useModel, workerForTest } = await import('./model');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -227,11 +227,13 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   only(whole);
   s().plan!.items.forEach((_, k) => setPlanItem(k, { name: `Knob ${k + 1}`, on: chosen.includes(k) }));
   let off = stopSoon();
-  expect(await cutPlan()).toBeNull();
+  // Stopped, the part that is finished stays, with its paint, and nothing else was painted.
+  expect(await cutPlan()).toMatchObject({ stopped: true });
   off();
+  expect(keys().length).toBeGreaterThan(1);
   expect(s().paint).toEqual(paint);
-  expect(await now()).toEqual(whole);
-  await cutPlan();
+  only(await now());
+  await cutRest();
   expect(s()).toMatchObject({ busy: null, problem: null, plan: null });
   const cut = await now(), cutPaint = s().paint, steps = s().past.length;
   expect(cut.keys.length).toBeGreaterThan(3);
@@ -320,9 +322,9 @@ it('refuses to cut again what has more filaments painted on it than one part can
   expect(s().paint).toBe(paint);
 }, 300_000);
 
-it('Stop leaves the plan and its quick preview, and nothing cut; stopped while cutting again, the corrections stay too', async () => {
+it('Stop keeps the parts that are finished, and the rest comes out as if it had never been stopped; stopped while cutting again, the corrections stay', async () => {
   const { quickReady, quickShown } = await import('./quick'), pieces = (): string[] => (quickShown(s())?.pieces ?? []).map((p) => p.id).sort();
-  const { names } = await cutBall(), was = keys();
+  const { names } = await cutBall(), was = keys(), whatWas = was.map(corners).sort();
   /** Stops as soon as the first part is ready. */
   const stopSoon = (): (() => void) => useModel.subscribe((n) => { if (n.splitting === 'on' && Object.keys(n.cutSoFar?.ready ?? {}).length) stopSplitting(); });
   reopenPlan();
@@ -349,23 +351,41 @@ it('Stop leaves the plan and its quick preview, and nothing cut; stopped while c
   const ready: number[] = [];
   off = useModel.subscribe((n) => { if (n.cutSoFar) { expect(n.quick).not.toBeNull(); ready.push(Object.keys(n.cutSoFar.ready).length); } });
   const stop = stopSoon();
-  expect(await cutPlan()).toBeNull();
+  const cut = await cutPlan();
   stop();
   off();
   expect(Math.max(...ready)).toBe(1);
-  expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null, problem: null });
-  expect(s().plan!.items).toBe(plan.items);
+  expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null, problem: null, plan: null });
+  expect(cut).toMatchObject({ stopped: true, rough: true });
+  expect(cut!.open!.map((o) => o.why)).toEqual(['stopped', 'stopped']);
+  expect(cutPlanOf(s())).toBe(cut);
+  expect(keys()).toHaveLength(2);
+  await quickReady();
+  expect(s().quick).toBeNull();
+  // One step back is the whole model, and one forward the part that was finished.
+  const first = keys();
+  await undoModel();
   expect(keys()).toEqual(whole);
-  await quickReady();
-  expect(pieces()).toEqual(shown);
-  // Cut to the end after that, the preview goes.
-  await cutPlan();
-  await quickReady();
-  expect(s()).toMatchObject({ plan: null, quick: null, problem: null });
-  expect(keys().length).toBe(was.length);
+  await redoModel();
+  expect(keys()).toEqual(first);
+  // The rest, stopped before its first part: nothing changes. Then to its end: every part is what it is without Stop, to the last corner.
+  off = useModel.subscribe((n) => { if (n.splitting === 'on') stopSplitting(); });
+  expect(await cutRest()).toBeUndefined();
+  off();
+  expect(keys()).toEqual(first);
+  expect(cutPlanOf(s())).toBe(cut);
+  await cutRest();
+  expect(s()).toMatchObject({ plan: null, quick: null, problem: null, busy: null });
+  expect(cutPlanOf(s())!.open).toBeUndefined();
+  expect(cutPlanOf(s())!.rough).toBeUndefined();
+  expect(keys().map(corners).sort()).toEqual(whatWas);
+  expect(Object.values(s().names)).toEqual(expect.arrayContaining(names));
+  // The step before is the cut that was stopped.
+  await undoModel();
+  expect(keys()).toEqual(first);
 }, 300_000);
 
-it('cutting a plan is one operation: stopped, failed or closed at any moment, nothing is stored, lost or left behind', async () => {
+it('cutting a plan is one operation: stopped, failed or closed at any moment, only parts that are finished stay, and Undo has all as it was', async () => {
   const { quickReady } = await import('./quick');
   const { moments, chosen } = await cutBall(), taken = s().now.parts.map((p) => p.key).sort();
   let seed = 7;
@@ -399,7 +419,8 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, no
   // A correction that Undo would take back, and one that Redo would make again.
   const other = (k: number) => s().plan!.items.map((i, o) => (o === chosen[k] ? { ...i, on: false } : i));
   useModel.setState({ plan: { ...s().plan!, back: [other(0)], forth: [other(1)] } });
-  const before = await all(), plan = s().plan!.items;
+  let before = await all();
+  const plan = s().plan!.items, root = keys(), outcomes: boolean[] = [];
   /** What was changed before is stored by now. */
   const settled = async (): Promise<void> => { do await new Promise((r) => setTimeout(r, 150)); while (s().keeping); };
   for (let round = 0; round < 5; round++) {
@@ -410,23 +431,45 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, no
     at = [Math.floor(moments / 2), 4, 6, 1, moments - 2][round]! + dice(2);
     // Undo or Redo pressed in the middle of the cut does nothing either.
     then = (): void => { void (round % 2 ? undoModel() : redoModel()); if (how === 'fail') throw new Error('Array buffer allocation failed'); if (how === 'close') during = JSON.stringify(kept.at(-1)); stopSplitting(); };
-    expect(await cutPlan(), `${how} at ${at}`).toBeNull();
+    const cut = await cutPlan();
     expect(calls, `${how} at ${at} came to pass`).toBeGreaterThan(at);
     at = Infinity;
     await quickReady();
     await settled();
-    expect(kept.slice(count).map((r) => JSON.stringify(r)), `${how}, round ${round}`).toEqual([]);
+    // Closed in the middle, what is stored is the model from before; something new is stored only once, at the end.
     if (how === 'close') expect(during).toBe(stored);
     expect(s()).toMatchObject({ busy: null, splitting: null, cutSoFar: null });
     expect(!!s().problem).toBe(how === 'fail');
+    outcomes.push(!!cut);
+    if (cut) {
+      expect(cut, `${how}, round ${round}`).toMatchObject({ stopped: true });
+      expect(cut.steps.length + (cut.open ?? []).length).toBe(3);
+      expect((cut.open ?? []).map((o) => o.why).filter((w) => w === 'failed')).toHaveLength(how === 'fail' && (cut.open ?? []).length ? 1 : 0);
+      expect(kept.length, `${how}, round ${round}`).toBeGreaterThan(count);
+      expect((kept.at(-1) as { cuts: { part: string }[] }).cuts).toHaveLength(s().now.cuts.length);
+      // Each part that stays is whole, in the worker too, and has its name.
+      for (const p of s().now.parts) expect(((await real.planPieces!(p.key, [], [], true)) as { pieces: { volumeMm3: number }[] }).pieces[0]!.volumeMm3 / p.volumeMm3).toBeCloseTo(1, 5);
+      expect(s().past.length).toBe(1);
+      // Back to the plan as it was, for the next round.
+      await undoModel();
+      expect(keys()).toEqual(root);
+      while (s().past.length) await undoModel();
+      await planParts(8, plate);
+      s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
+      useModel.setState({ problem: null, plan: { ...s().plan!, back: [other(0)], forth: [other(1)] } });
+      before = await all();
+      continue;
+    }
+    expect(kept.slice(count).map((r) => JSON.stringify(r)), `${how}, round ${round}`).toEqual([]);
     expect(s().plan!.items.map((i) => i.on), `${how}, round ${round}`).toEqual(plan.map((i) => i.on));
     expect(s().plan).toMatchObject({ back: [plan.map(() => ({}))], forth: [plan.map(() => ({}))] });
     useModel.setState({ problem: null });
     expect(await all(), `${how}, round ${round}`).toEqual(before);
   }
-  dropPlan();
-  // All that could be redone still can, with the parts it had.
-  while (s().future.length) await redoModel();
+  // Both came to pass: before the first part was finished, and after.
+  expect(new Set(outcomes).size).toBe(2);
+  // Cut to its end after all of that, the parts are those of the cut nothing happened to.
+  await cutPlan();
   expect(keys().sort()).toEqual(taken);
   for (const p of s().now.parts) expect(((await real.planPieces!(p.key, [], [], true)) as { pieces: { volumeMm3: number }[] }).pieces[0]!.volumeMm3 / p.volumeMm3).toBeCloseTo(1, 5);
 }, 600_000);

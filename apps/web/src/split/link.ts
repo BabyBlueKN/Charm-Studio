@@ -272,9 +272,9 @@ async function step(a: Step): Promise<Answer> {
     }
     case 'plan_cut': {
       if (!get().plan) stop('There is no plan. Use plan_parts first.');
-      await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
+      const cut = await cutPlan(a.most === undefined ? undefined : within(a.most, D.autoSplit.mostRange, 'most'));
       changed();
-      say(`Cut the parts of the plan: now ${get().now.parts.length} parts.`);
+      say(`Cut the parts of the plan: now ${get().now.parts.length} parts.${cut?.open?.length ? ` Not cut: ${cut.open.map((o) => `${o.name}${o.text ? ` (${o.text})` : ''}`).join(', ')}.` : ''}`);
       break;
     }
     case 'plan_cancel': dropPlan(); break;

@@ -107,10 +107,9 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   await expect.poll(async () => (await quick(page)).shown).toBe(true);
   const before = await quick(page);
 
-  // Stopped, the plan and its preview are as they were.
+  // Stopped before its first part is finished, the plan and its preview are as they were. Stopped later: keep-cut.spec.ts.
+  await page.evaluate(async () => { const { useModel, stopSplitting } = await import('/src/split/model.ts' as string), off = useModel.subscribe((n: { splitting: string | null }) => { if (n.splitting === 'on') { off(); stopSplitting(); } }); });
   await id(page, 'plan-cut').click();
-  await expect(id(page, 'quick-count')).toHaveText('0 of 3 parts ready');
-  await id(page, 'auto-stop').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   expect(await quick(page)).toEqual(before);
