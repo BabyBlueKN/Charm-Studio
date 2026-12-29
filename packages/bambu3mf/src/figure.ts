@@ -10,7 +10,7 @@ import { withHiddenColours } from './hiddenColour';
 import { outsideNozzle } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
 import { platemates, platesApart, type Arrange } from './arrange';
-import { asksHere, cutPainted, greenLeft, onRed, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
+import { asksHere, cutPainted, greenLeft, paintedHeld, type PaintedCut, type SupportMarks } from './paintCut';
 import { hullOf, joinedColour, RING, SETTLED, spunPoints, type ColourPlate, type Joining, type Values } from './byColour';
 import { platesAround, withoutClash, type Clash, type Stay } from './stay';
 import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
@@ -112,30 +112,35 @@ const paintingOf = (p: Pick<FigurePart, 'marks'>): SupportMarks | undefined => {
 const keptOff = ({ marks }: FigurePart, held: readonly number[], cut: PaintedCut | null): Map<string, ReadonlyMap<number, string>> => new Map([...(marks ?? []), ['paint_supports', cut ? paintedHeld(marks!.get('paint_supports')!, cut, held) : new Map(held.map((t) => [t, '8'] as const))]]);
 /** From where on green that ours does not reach goes to the slicer. */
 const GREEN = { leftMm2: cradleDefaults.leftMm2, leftShare: cradleDefaults.greenShare, onPlateMm: supportPaintDefaults.onPlateMm };
-/** Worked out once for each shape and what is painted on it, as the plates are laid again after every choice. */
-const PLAIN = {}, perPaint = <T,>(all: WeakMap<object, WeakMap<object, T>>, shape: object, p: FigurePart, make: () => T): T => {
-  const paint = paintingOf(p) ?? PLAIN;
-  let of = all.get(shape);
-  if (!of) all.set(shape, (of = new WeakMap()));
-  let known = of.get(paint);
-  if (!known) of.set(paint, (known = make()));
-  return known;
+/** Worked out once for each part as it lies, with its colors, its hidden faces and what is painted on it, as the plates are laid again after every choice. */
+type Known<T> = WeakMap<object, Known<T> | { is: T }>;
+const PLAIN = {}, once = <T,>(all: Known<T>, p: FigurePart, make: () => T): T => {
+  const of = [p.positions, p.paint, p.hidden, paintingOf(p)].map((o) => (o ?? PLAIN) as object);
+  let at = all;
+  for (const o of of.slice(0, -1)) { let next = at.get(o) as Known<T> | undefined; if (!next) at.set(o, (next = new WeakMap())); at = next; }
+  let known = at.get(of.at(-1)!) as { is: T } | undefined;
+  if (!known) at.set(of.at(-1)!, (known = { is: make() }));
+  return known.is;
 };
-const cradles = new WeakMap<object, WeakMap<object, { made: Cradled | null }>>();
-const fans = new WeakMap<object, WeakMap<object, Map<string, Fan | null>>>();
-const cuts = new WeakMap<object, WeakMap<object, { cut: PaintedCut | null }>>();
+const cradles: Known<Cradled | null> = new WeakMap();
+const fans: Known<Map<string, Fan | null>> = new WeakMap();
+const cuts: Known<PaintedCut | null> = new WeakMap();
 /** The part as it is painted for our own support, which holds nothing that is red. Null: nothing is painted. */
-const cutOf = (p: FigurePart, hidden: ArrayLike<number>): PaintedCut | null => perPaint(cuts, p.paint ?? p.positions, p, () => { const marks = paintingOf(p); return { cut: marks ? cutPainted(p, hidden, marks) : null }; }).cut;
-/** Which pieces nothing of ours may come close below. */
+const cutOf = (p: FigurePart, hidden: ArrayLike<number>): PaintedCut | null => once(cuts, p, () => { const marks = paintingOf(p); return marks ? cutPainted(p, hidden, marks) : null; });
+/** Which pieces nothing of ours may stand below. */
 const redOf = (cut: PaintedCut | null): ((q: number) => boolean) | undefined => (cut?.state.includes(2) ? (q) => cut.state[q] === 2 : undefined);
-const stays = new WeakMap<object, WeakMap<object, { stay: LeanRib | null }>>();
-const stayOf = (p: FigurePart, cut: PaintedCut | null): LeanRib | null => perPaint(stays, p.positions, p, () => { const red = redOf(cut); return { stay: leanRibFor(red ? cut!.mesh : p, fanDefaults, stayDefaults, red) }; }).stay;
+const stays: Known<{ stay: LeanRib | null; seen: boolean }> = new WeakMap();
+/** The rib against tipping. It touches hidden faces only, and what is painted green. `seen`: there would be one, if it were to touch what shows. */
+const stayOf = (p: FigurePart, cut: PaintedCut | null): { stay: LeanRib | null; seen: boolean } => once(stays, p, () => {
+  const red = redOf(cut), of = (may: (q: number) => boolean): LeanRib | null => leanRibFor(cut?.mesh ?? p, fanDefaults, stayDefaults, may, red), stay = of((q) => (cut ? !!cut.hidden[q] || cut.state[q] === 1 : !!p.hidden?.[q]));
+  return { stay, seen: !stay && !!of((q) => cut?.state[q] !== 2) };
+});
 /** The thin ribs that let go: `own_cradle` 2 is with points where the part holds badly by itself, 3 always with points. Used only where they take less than the slicer's support. */
 function fanned(p: FigurePart, all: ArrayLike<number>, weak: boolean, { layerMm, material, density }: Printed): { part: FigurePart; said: CradleSaid } {
-  const D = fanDefaults, points = (weak && !p.fanAnyway) || p.own?.own_cradle === '3' ? D.points : 0, gapMm = fanGap(layerMm, material, D), key = `${points} ${gapMm}`, known = perPaint(fans, p.positions, p, () => new Map<string, Fan | null>());
+  const D = fanDefaults, points = (weak && !p.fanAnyway) || p.own?.own_cradle === '3' ? D.points : 0, gapMm = fanGap(layerMm, material, D), key = `${points} ${gapMm}`, known = once(fans, p, () => new Map<string, Fan | null>());
   const cut = cutOf(p, all), body = cut?.mesh ?? p, hidden = cut?.hidden ?? all;
   // Against tipping one rib beside the part; what hangs gets ribs of its own below.
-  const leant = weak ? stayOf(p, cut) : null, stay = cut && leant?.nubs.some((n) => onRed(cut, n, D.ribMm)) ? null : leant, said = { can: true, asked: true, made: null, ...(cut?.state.includes(2) && { red: true as const }), ...(stay && { stay: { nubs: stay.nubs.length, grams: (D.cost.printed * stay.mm3 * density) / 1000, footMm2: stay.footMm2, touchMm2: stay.touchMm2 } }) };
+  const { stay, seen } = weak ? stayOf(p, cut) : { stay: null, seen: false }, said = { can: true, asked: true, made: null, ...(cut?.state.includes(2) && { red: true as const }), ...(seen && { leans: true as const }), ...(stay && { stay: { nubs: stay.nubs.length, grams: (D.cost.printed * stay.mm3 * density) / 1000, footMm2: stay.footMm2, touchMm2: stay.touchMm2 } }) };
   const own = (name: string, mesh: Mesh): PartInput => ({ name: `${p.name}, ${name}`, filament: p.filament, settings: { ...WEAK }, mesh }), beside = stay ? [own('rib beside it', stay.mesh)] : [], held1 = stay ? { ...p, with: [...(p.with ?? []), ...(p.fanAnyway ? beside : beside.map(unheld))] } : p;
   if (stay && hangingHidden(body, hidden, { hangDeg: D.hangDeg }) < D.leastMm2) return { part: { ...held1, ...(p.fanAnyway && { support: false as const }) }, said };
   if (!known.has(key)) known.set(key, fanFor(body, hidden, { points, gapMm }, D, redOf(cut)));
@@ -156,14 +161,13 @@ function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleS
   const R = cradleDefaults, none = { can: false, asked: false, made: null };
   if (!p.hidden || p.support === false || p.beside) return { part: p, said: none };
   const cut = cutOf(p, p.hidden), body = cut ? { ...cut.mesh, filament: p.filament } : p, hidden = cut?.hidden ?? p.hidden, never = cut && { never: cut.state.map((s) => (s === 2 ? 1 : 0)) };
-  // The same corners without their colours are another case: the colours say where nothing may touch.
-  const key = p.paint ?? p.positions, madeOf = (): Cradled | null => {
+  const madeOf = (): Cradled | null => {
     // Held up on its support alone where the part holds badly by itself, but only on necks that are one with it; else beside what it stands on.
-    return perPaint(cradles, key, p, () => ({ made: (weak ? cradleFor(body, hidden, { lift: true, ...never }, R, holdDefaults) : null) ?? cradleFor(body, hidden, { lift: false, weak, ...never }, R, holdDefaults) })).made;
+    return once(cradles, p, () => (weak ? cradleFor(body, hidden, { lift: true, ...never }, R, holdDefaults) : null) ?? cradleFor(body, hidden, { lift: false, weak, ...never }, R, holdDefaults));
   };
   const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', hangs = hangingHidden(body, hidden, R) >= R.worthMm2;
   // With only its sole hidden there is something for ours to do where it would tip over.
-  const can = asked || hangs || (weak && hangingHidden(body, hidden, R, true) >= R.worthMm2 && !!madeOf()), leans = weak && !can && !!stayOf(p, cut);
+  const can = asked || hangs || (weak && hangingHidden(body, hidden, R, true) >= R.worthMm2 && !!madeOf()), leans = weak && !can && !!stayOf(p, cut).stay;
   if ((p.own?.own_cradle === '2' || p.own?.own_cradle === '3')) return fanned(p, p.hidden, weak, how);
   // Only the rib beside it is of use: it leans, and nothing hidden hangs.
   if (leans) return { part: p, said: { ...none, can: true, only: 'ribs' } };

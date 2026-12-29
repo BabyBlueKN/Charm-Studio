@@ -16,7 +16,7 @@ import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
 import { howOf, partsOfShapes, sizeOf, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
-import { asPainted, greenSeen, shapeIdOf, type PartMarks } from './partMarks';
+import { asPainted, bareOf, greenSeen, shapeIdOf, type OnBare, type PartMarks } from './partMarks';
 import { asksSupport, hangs, type Marks, type PaintedShape } from './supportPaint';
 import { costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
 import { readShapes } from '../state/readShapes';
@@ -48,7 +48,7 @@ export type BuildResult = BambuExportResult & Partial<Ordered>;
 
 type LookPart = FigureInput['parts'][number] & { hidden?: Uint8Array };
 /** `painted`: the support that was painted on it, which `asPainted` puts into the part. */
-type GivenPart = LookPart & { painted?: Marks };
+type GivenPart = LookPart & OnBare;
 /** The painted parts of the figure in view, for working out what other ways to print them would take. */
 let held: { key: string; parts: readonly LookPart[]; /** As they came, without what is painted put into them. */ given: readonly GivenPart[] } | null = null;
 /** Figures that are printed together with the next one, each part in one filament. */
@@ -274,7 +274,7 @@ const api = {
   },
   /** Begins to paint support on a held part, by its place among them. `marks`: what is painted on it already. Null: another figure is in view by now. */
   splitPaint(key: string, part: number): PaintOpened | null {
-    const p = held?.key === key ? held.given[part] : undefined;
+    const given = held?.key === key ? held.given[part] : undefined, p = given && bareOf(given);
     if (!p) return null;
     painting = { id: '', part: p, on: new Painting({ positions: p.positions, indices: p.indices, ...(p.hidden && { hidden: p.hidden }), ...(p.painted && { marks: p.painted }) }) };
     const opened = painting.on.opened(), { colours } = opened.shape;

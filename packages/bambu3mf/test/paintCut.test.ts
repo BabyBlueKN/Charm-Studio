@@ -4,11 +4,13 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { paintDab, paintPieces } from '@charm-studio/io';
 import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { cradleDefaults, fanDefaults, stayDefaults, supportPaintDefaults } from '@charm-studio/defaults';
+import { cradleDefaults, fanDefaults, holdDefaults, stayDefaults, supportPaintDefaults } from '@charm-studio/defaults';
 import { buildFigureProject } from '../src';
 import { fanFor } from '../src/fan';
 import { leanRibFor } from '../src/leanRib';
-import { asksHere, cutPainted, greenLeft, onRed, paintedHeld } from '../src/paintCut';
+import { cradleFor } from '../src/cradle';
+import { asksHere, cutPainted, greenLeft, paintedHeld } from '../src/paintCut';
+import { meetsBox } from '../src/redArea';
 
 type P = [number, number, number];
 const quads = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
@@ -45,12 +47,10 @@ describe('a part cut as it is painted', () => {
     // One that is not painted is held as a whole.
     expect(paintedHeld(new Map(), cutPainted(table, table.hidden, new Map()), [12]).get(12)).toBe('8');
   });
-  it('knows what is asked for, what ours does not hold, and what lies on red', () => {
+  it('knows what is asked for, and what ours does not hold', () => {
     const green = new Map([[12, '4']]), cut = cutPainted(table, table.hidden, green);
     expect([asksHere(undefined), asksHere(red), asksHere(green)]).toEqual([false, false, true]);
     expect([greenLeft(cut, [], G), greenLeft(cut, [12], G), greenLeft(cutPainted(table, table.hidden, new Map([[0, '4'], [14, '4']])), [], G)]).toEqual([true, false, false]);
-    const r = cutPainted(table, table.hidden, red);
-    expect([onRed(r, [35, 12, 20], 0.4), onRed(r, [15, 12, 20], 0.4), onRed(r, [35, 12, 18], 0.4)]).toEqual([true, false, false]);
   });
   it('leaves a sliver of green that ours does not reach, but not a small green spot', () => {
     const cut = cutPainted(table, table.hidden, dabbed(table, [12, 13], [25, 12, 20], 7, 1)), green = [...cut.state.keys()].filter((q) => cut.state[q] === 1), small = green.reduce((a, b) => (mm2Of(cut.mesh, b) < mm2Of(cut.mesh, a) ? b : a));
@@ -60,7 +60,7 @@ describe('a part cut as it is painted', () => {
   });
 });
 
-describe('the thin ribs below red spots', () => {
+describe('our own support and red spots', () => {
   /** A slab of 50 by 26 mm on a leg, with a wavy underside. */
   const under = (x: number, y: number): number => 15 + 2 * Math.sin(x / 5) + 1.5 * Math.cos(y / 4);
   const slab = ((): typeof table => {
@@ -81,29 +81,53 @@ describe('the thin ribs below red spots', () => {
     for (const [x, y, r] of spots) for (let q = 0; q < slab.hidden.length; q++) if (slab.hidden[q]) { const m = paintDab(marks.get(q), cornersOf(slab, q), [x, y, under(x, y)], r, 2, 0.5); if (m) marks.set(q, m); }
     return cutPainted(slab, slab.hidden, marks);
   };
-  /** How near a wall comes below the red, half a millimetre inside of it. */
-  const near = (spots: readonly Spot[], p: ArrayLike<number> = []): number => {
-    let least = Infinity;
-    for (let i = 0; i < p.length; i += 3) if (spots.some(([x, y, r]) => Math.hypot(p[i]! - x, p[i + 1]! - y) < r - 0.5)) least = Math.min(least, under(p[i]!, p[i + 1]!) - p[i + 2]!);
-    return least;
+  type Shape = { positions: ArrayLike<number>; indices: ArrayLike<number> };
+  const flat = ({ positions: p, indices: x }: Shape, q: number): number[][] => [0, 1, 2].map((k) => [p[3 * x[3 * q + k]!]!, p[3 * x[3 * q + k]! + 1]!]);
+  /** Whether two triangles share a place, seen from above: no line parts them. */
+  const meet = (a: number[][], b: number[][]): boolean => [a, b].every((t) => t.every((u, k) => {
+    const v = t[(k + 1) % 3]!, n = [u[1]! - v[1]!, v[0]! - u[0]!], l = Math.hypot(n[0]!, n[1]!);
+    if (l < 1e-9) return true;
+    const on = (c: number[][]): number[] => c.map((w) => (w[0]! * n[0]! + w[1]! * n[1]!) / l), [f, g] = [on(a), on(b)];
+    return Math.min(...f) < Math.max(...g) - 1e-6 && Math.min(...g) < Math.max(...f) - 1e-6;
+  }));
+  /** How many triangles of a support stand, with any of their footprint, below what was painted red. */
+  const below = (cut: ReturnType<typeof cutPainted>, support: Shape): number => {
+    // By squares of 1 mm, as there are many of both.
+    const at = new Map<string, number[][][]>(), squares = (t: number[][]): string[] => { const [i, I, j, J] = [Math.min(...t.map((v) => v[0]!)), Math.max(...t.map((v) => v[0]!)), Math.min(...t.map((v) => v[1]!)), Math.max(...t.map((v) => v[1]!))].map(Math.floor) as [number, number, number, number], out: string[] = []; for (let a = i; a <= I; a++) for (let b = j; b <= J; b++) out.push(`${a} ${b}`); return out; };
+    for (const q of cut.state.keys()) if (cut.state[q] === 2) { const t = flat(cut.mesh, q); for (const k of squares(t)) { const l = at.get(k); if (l) l.push(t); else at.set(k, [t]); } }
+    let n = 0;
+    for (let q = 0; q < support.indices.length / 3; q++) { const t = flat(support, q); if (squares(t).some((k) => at.get(k)?.some((r) => meet(r, t)))) n++; }
+    return n;
   };
-  const isRed = (cut: ReturnType<typeof cutPainted>) => (q: number): boolean => cut.state[q] === 2, clear = fanDefaults.redMm - 0.2;
+  const isRed = (cut: ReturnType<typeof cutPainted>) => (q: number): boolean => cut.state[q] === 2, all = (): boolean => true;
+  // The first three are the case of the review: the spots that a rib ran below.
   const places: Spot[][] = [[[25.5, 13, 4.1], [29.8, 12.3, 5.5], [21.5, 9.3, 2.3]], [[33.4, 18.7, 7], [20.5, 15.5, 7.5], [16.4, 16.3, 2.9]], [[32.6, 5.7, 7.8], [16.7, 18.3, 2.5]], [[23.3, 7.3, 5.4], [22.3, 18.1, 6.6]], [[31.8, 5.8, 3.8], [18, 11.4, 4.4], [34.9, 15.3, 2.3]]];
-  it('stay well below it where they hold up what hangs', () => {
-    for (const spots of places.slice(1, 3)) {
-      const cut = painted(spots), made = (red?: (q: number) => boolean) => fanFor(cut.mesh, cut.hidden, { points: 0, pullDeg: 90 }, fanDefaults, red)!, now = made(isRed(cut));
-      // What was wrong: between two spots only the shape was looked at.
-      expect(near(spots, made().mesh.positions)).toBeLessThan(0.3);
-      expect(near(spots, now.mesh.positions)).toBeGreaterThan(clear);
-      expect(now.heldMm2).toBeGreaterThan(0.9 * now.hangMm2);
-    }
+  it.each(places.map((spots, i) => [i + 1, spots] as const))('none of ours stands below red, with any of its width: place %i', (_, spots) => {
+    const cut = painted(spots), red = isRed(cut);
+    // The same without looking at red does, or this would say nothing.
+    expect(below(cut, fanFor(cut.mesh, cut.hidden, { points: 0 }, fanDefaults)!.mesh)).toBeGreaterThan(0);
+    const fan = fanFor(cut.mesh, cut.hidden, { points: fanDefaults.points }, fanDefaults, red), rib = leanRibFor(cut.mesh, fanDefaults, stayDefaults, all, red);
+    if (fan) expect(below(cut, fan.mesh)).toBe(0);
+    if (rib) expect(below(cut, rib.mesh)).toBe(0);
+    const cradle = cradleFor({ ...cut.mesh, filament: 1 }, cut.hidden, { lift: false, weak: true, never: cut.state.map((s) => Number(s === 2)) }, cradleDefaults, holdDefaults);
+    if (cradle) expect([...cradle.parts, cradle.foot.part].map((p) => below(cut, p.mesh))).toEqual([...cradle.parts, cradle.foot.part].map(() => 0));
+    // Something of ours is left for the rest.
+    expect([!!fan, !!cradle]).toEqual([true, true]);
   });
-  it('stay well below it where one stands against tipping', () => {
-    for (const spots of places) {
-      const cut = painted(spots);
-      expect(near(spots, leanRibFor(slab, fanDefaults, stayDefaults)!.mesh.positions)).toBeLessThan(1);
-      expect(near(spots, leanRibFor(cut.mesh, fanDefaults, stayDefaults, isRed(cut))!.mesh.positions)).toBeGreaterThan(clear);
+  it('sees a red stroke that is narrower than the steps in which places are asked for', () => {
+    // A strip of 0.08 mm across the whole table, between two of those steps.
+    const at = 25.13, strip = boxes([[0, 0, 0], [10, 24, 20]], [[10, 0, 20], [at, 24, 24]], [[at, 0, 20], [at + 0.08, 24, 24]], [[at + 0.08, 0, 20], [40, 24, 24]]), cut = cutPainted(strip, strip.hidden, new Map([[24, '8'], [25, '8']]));
+    for (const pullDeg of [0, 45, 90, 135]) {
+      const made = (red?: (q: number) => boolean) => fanFor(cut.mesh, cut.hidden, { points: 0, pullDeg }, fanDefaults, red);
+      expect(below(cut, made()!.mesh)).toBeGreaterThan(0);
+      const now = made(isRed(cut));
+      if (now) expect(below(cut, now.mesh)).toBe(0);
     }
+    expect(fanFor(cut.mesh, cut.hidden, { points: 0 }, fanDefaults, isRed(cut))).not.toBeNull();
+  });
+  it('knows what reaches into a box', () => {
+    const t = [[0, 0, 0], [10, 0, 0], [0, 10, 0]] as const;
+    expect([meetsBox(t, [2, 2, -1], [3, 3, 1]), meetsBox(t, [6, 6, -1], [7, 7, 1]), meetsBox(t, [2, 2, 0.1], [3, 3, 1]), meetsBox(t, [-1, -1, -1], [11, 11, 1])]).toEqual([true, false, false, true]);
   });
 });
 

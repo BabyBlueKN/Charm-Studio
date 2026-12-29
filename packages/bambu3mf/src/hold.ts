@@ -227,7 +227,7 @@ export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has:
 
 export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }
 /** The joined foot round a part as it lies, in its coordinates; null when there is nothing on the plate. `thickMm`: another thickness, as under a support of our own. */
-export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>): JoinedFoot | null {
+export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>, /** Where it may not lie, but for what stands there already. */ barred?: (x: number, y: number) => boolean): JoinedFoot | null {
   const F = r.foot, { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
   if (!count) return null;
   // What stands over the sheet without standing on the plate: a belly that curves up, the arch of a foot.
@@ -252,7 +252,7 @@ export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thic
   // Above 0 inside the sheet, 0 on its edge: the edge is then drawn between the squares, not along them.
   const f = Float64Array.from({ length: w * h }, (_, i) => {
     const wide = out[i]! < F.outMm ? F.outMm - out[i]! : Math.max(F.outMm - out[i]!, F.barMm - inStrip(...at(i))), under = on[i] ? F.intoMm - into[i]! : Infinity, free = away[i]! >= 1e5 ? Infinity : away[i]! - F.clearMm;
-    const v = Math.min(wide, under, on[i] ? Infinity : free);
+    const v = Math.min(wide, under, on[i] ? Infinity : free, !on[i] && barred?.(...at(i)) ? -cell : Infinity);
     return Math.abs(v) < 1e-6 ? 1e-6 : v;
   });
   const mesh = sheetOf(f, g, z0, thickMm);

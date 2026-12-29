@@ -1826,7 +1826,7 @@ export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, step
  */
 export const cradleDefaults = {
   flat: { wideMm: 10, share: 0.3, offMm: 0.1 }, smallMm: 15,
-  cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, greenShare: 0.25, showDeg: 30, rimMm: 1.2,
+  redMm: 1, cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, greenShare: 0.25, showDeg: 30, rimMm: 1.2,
   neck: { mm: 0.8, flatNz: 0.6, everyMm: 5, most: 6, intoMm: 0, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,
   /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
@@ -1846,11 +1846,11 @@ export const cradleDefaults = {
  * - From 35 degrees off flat on, each layer rests on enough of the one below (the slicer's own limit for figures is 30).
  * - WEAK ON PURPOSE (owner, 2026-12-28: "harder than the parts themselves"): every wall is ONE line, no filling; what keeps it up is that two walls cross. Only the foot gets wider with the height.
  * - `tallMm`: how high a crossed line is taken to stand. No source; a print has to say.
- * - `redMm`: no wall comes nearer below a face that was painted against support: seven empty layers. Lead choice.
+ * - `redMm`: nothing stands below what was painted against support, nor nearer to it than this seen from above: half a line, and the steps in which places are asked for. Lead choice.
  * - A point is 1.1 mm long, the shortest single line that Bambu Studio keeps, and one line wide, and ENDS AT THE FACE. The necks that were hard to take off were 1 mm, rooted 0.25 mm deep, up to 16 of them.
  */
 export const fanDefaults = {
-  gapMm: 0.2, besideMm: 0.4, redMm: 1.5, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, leastLongMm: 1.1, postMm: 1.25, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
+  gapMm: 0.2, besideMm: 0.4, redMm: 1, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, leastLongMm: 1.1, postMm: 1.25, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
   foot: { overMm: 0.63, share: 0.04, highMm: 0.2 }, tab: { nearMm: 12, longMm: 5, highMm: 6, thickMm: 0.42, offMm: 2, farMm: 30, asideMm: 12, barMm: 0.84, barHighMm: 0.8 }, point: { longMm: 1.1, apartMm: 8, slope: 0.3 }, eachMm3: 30, leastHeld: 0.85, points: 3, tallMm: 45,
   /** From sliced shapes (tools/bambu/fan-check.ts, A1): thin walls go slowly, the slicer's tree support faster. On seven shapes with 50 to 730 mm² that hang it took
    * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: a single line comes out with about 1.17 of the plastic that is drawn. The tree support took 79 to 521 mm² of the plate. */

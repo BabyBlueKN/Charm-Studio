@@ -25,9 +25,9 @@ function written(marks: PartMarks['marks']): Record<string, string> {
   return out;
 }
 function readMarks(raw: unknown): PartMarks | null {
-  const { of, marks } = (raw ?? {}) as Record<string, unknown>, id = (Array.isArray(of) ? of : []) as unknown[], out = new Map<number, string>();
-  if (id.length !== 3 || !id.every((v) => Number.isSafeInteger(v) && (v as number) >= 0) || !marks || typeof marks !== 'object') return null;
-  const [triangles, form, lies] = id as [number, number, number];
+  const { of, marks } = (raw ?? {}) as Record<string, unknown>, [triangles, form, ...rest] = (Array.isArray(of) ? of : []) as number[], out = new Map<number, string>();
+  // Three corners, their places, and twelve sums.
+  if (rest.length !== 24 || ![triangles, form, ...rest.slice(0, 3)].every((v) => Number.isSafeInteger(v) && v! >= 0) || !rest.every(Number.isFinite) || !marks || typeof marks !== 'object') return null;
   for (const [m, runs] of Object.entries(marks)) {
     if (typeof runs !== 'string' || !paintStates(m, 2)) return null;
     let at = 0;
@@ -36,15 +36,15 @@ function readMarks(raw: unknown): PartMarks | null {
       if (gap === undefined) return null;
       at += parseInt(gap, 36);
       const end = at + (many === undefined ? 1 : parseInt(many, 36));
-      if (end > triangles) return null;
+      if (end > triangles!) return null;
       for (; at < end; at++) out.set(at, m);
     }
   }
-  return out.size ? { marks: out, of: { triangles, form, lies } } : null;
+  return out.size ? { marks: out, of: { triangles: triangles!, form: form!, corners: rest.slice(0, 3), places: rest.slice(3, 12), sums: rest.slice(12) } } : null;
 }
 /** As text, the one changed last at the end. When there is no room for all, the oldest go; one that is too large by itself is left out alone. `kept`: those that are in it. */
 export function writeAll(all: All): { text: string; kept: ReadonlySet<string> } {
-  const most: number = splitPaintDefaults.keepChars, list = Object.entries(all).map(([subject, parts]) => ({ subject, text: JSON.stringify([subject, Object.entries(parts).map(([key, { of, marks }]) => [key, { of: [of.triangles, of.form, of.lies], marks: written(marks) }])]) })).filter(({ text }) => text.length < most);
+  const most: number = splitPaintDefaults.keepChars, list = Object.entries(all).map(([subject, parts]) => ({ subject, text: JSON.stringify([subject, Object.entries(parts).map(([key, { of, marks }]) => [key, { of: [of.triangles, of.form, ...of.corners, ...[...of.places, ...of.sums].map((v) => Number(v.toPrecision(9)))], marks: written(marks) }])]) })).filter(({ text }) => text.length < most);
   let from = list.length, room = most;
   while (from > 0 && (room -= list[from - 1]!.text.length + 1) >= 0) from--;
   return { text: `[${list.slice(from).map(({ text }) => text).join(',')}]`, kept: new Set(list.slice(from).map(({ subject }) => subject)) };
@@ -61,32 +61,39 @@ export function readAll(text: string | null): All {
 }
 const stored = (): string | null => { try { return localStorage.getItem(KEY); } catch { return null; } };
 
+/** Which models this window knows to be kept as they are here: what is not there any more was cleared by another window. */
+let kept: ReadonlySet<string> = new Set(Object.keys(readAll(stored())));
 const useMarks = create<{ of: All }>(() => ({ of: readAll(stored()) }));
 /** The same object as long as nothing changes. */
 export const marksOf = (subject: string): SplitMarks => useMarks.getState().of[subject] ?? NONE;
 export const useMarksOf = (subject: string): SplitMarks => useMarks((s) => s.of[subject] ?? NONE);
-/** False: it is not kept by this browser, only until the page is closed. Another window may have painted another model since, so what is kept is read again first. */
-function setAll(subject: string, parts: SplitMarks): boolean {
-  const { [subject]: was, ...here } = useMarks.getState().of, some = Object.keys(parts).length > 0;
-  if (!some && !was) return true;
-  const { [subject]: _, ...there } = readAll(stored()), own = some ? { [subject]: parts } : {};
-  useMarks.setState({ of: { ...here, ...there, ...own } });
+/**
+ * Changes the painting of some parts of one model; null: that part has none. False: it is not kept by this browser, only until the page is closed. Another window may have painted since,
+ * another model or another part of this one, so what is kept is read again first, and only what is changed here goes over it.
+ */
+function change(subject: string, parts: Readonly<Record<string, PartMarks | null>>): boolean {
+  const { [subject]: here = NONE, ...others } = useMarks.getState().of, saved = readAll(stored()), { [subject]: there, ...theirs } = saved;
+  const own = Object.fromEntries(Object.entries({ ...(kept.has(subject) ? NONE : here), ...there, ...parts }).filter((e): e is [string, PartMarks] => !!e[1]?.marks.size)), some = Object.keys(own).length > 0;
+  if (!some && here === NONE && !there) return true;
+  useMarks.setState({ of: { ...others, ...theirs, ...(some && { [subject]: own }) } });
   try {
-    const { text, kept } = writeAll({ ...there, ...own });
+    const { text, kept: now } = writeAll({ ...theirs, ...(some && { [subject]: own }) });
     localStorage.setItem(KEY, text);
-    return !some || kept.has(subject);
+    kept = now;
+    return !some || now.has(subject);
   } catch {
+    kept = new Set([...kept].filter((k) => k !== subject));
     return false; // no storage in this browser, or no room in it
   }
 }
-/** Null, or nothing painted: the part is as it was before. False: this browser does not keep it, as in `setAll`. */
-export function setMarks(subject: string, part: string, marks: PartMarks | null): boolean {
-  const { [part]: _, ...others } = marksOf(subject);
-  return setAll(subject, marks?.marks.size ? { ...others, [part]: marks } : others);
-}
+/** Null, or nothing painted: the part is as it was before. False: this browser does not keep it, as in `change`. */
+export const setMarks = (subject: string, part: string, marks: PartMarks | null): boolean => change(subject, { [part]: marks });
 /** A model that got a name, or goes on as a copy, takes them along. `move`: the one before has none any more. */
 export function carryMarks(from: string, to: string, move: boolean): void {
-  if (Object.keys(marksOf(from)).length) setAll(to, marksOf(from));
-  if (move) setAll(from, NONE);
+  if (Object.keys(marksOf(from)).length) change(to, marksOf(from));
+  if (move) dropMarks(from);
 }
-export const dropMarks = (subject: string): void => void setAll(subject, NONE);
+export function dropMarks(subject: string): void {
+  const parts = { ...marksOf(subject), ...readAll(stored())[subject] };
+  change(subject, Object.fromEntries(Object.keys(parts).map((k) => [k, null])));
+}

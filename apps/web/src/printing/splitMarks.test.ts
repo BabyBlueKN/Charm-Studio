@@ -7,7 +7,7 @@ let full = false;
 vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new Error('full'); kept.set(k, v); } });
 /** The page, opened anew. */
 const opened = async () => { vi.resetModules(); return import('./splitMarks'); };
-const of = { triangles: 200_000, form: 4_000_000_000, lies: 7 }, painted = (...m: [number, string][]): PartMarks => ({ marks: new Map(m), of });
+const of = { triangles: 200_000, form: 4_000_000_000, corners: [0, 7, 150_000], places: [0, 0, 0, 10.5, 0, 0, 0, 3.25, 9], sums: Array.from({ length: 12 }, (_, i) => i / 8 - 1) }, painted = (...m: [number, string][]): PartMarks => ({ marks: new Map(m), of });
 
 describe('painted support after a reload', () => {
   it('is there again, with the part it belongs to', async () => {
@@ -26,13 +26,13 @@ describe('painted support after a reload', () => {
   it('opens a model from before as it was, and leaves out what is damaged', async () => {
     kept.clear();
     expect((await opened()).marksOf('model old')).toEqual({});
-    const { readAll } = await opened(), good = ['hat', { of: [12, 1, 2], marks: { 8: '0.2' } }];
+    const { readAll } = await opened(), id = [12, 1, 0, 1, 2, ...Array.from({ length: 21 }, () => 0.5)], good = ['hat', { of: id, marks: { 8: '0.2' } }];
     for (const bad of ['', '{', 'null', '5', '[5,[1]]', '[["model a",7]]']) expect(readAll(bad)).toEqual({});
-    for (const p of [{ of: [12, 1], marks: { 8: '0' } }, { of: [12, 1, 2], marks: { 8: '6.9' } }, { of: [12, 1, 2], marks: { F: '0' } }, { of: [12, 1, 2], marks: { 8: '-1' } }, { of: [12, 1, 2], marks: {} }, null]) expect(Object.keys(readAll(JSON.stringify([['model a', [['head', p], good]]]))['model a']!)).toEqual(['hat']);
+    for (const p of [{ of: [12, 1, 2], marks: { 8: '0' } }, { of: [...id.slice(0, -1), null], marks: { 8: '0' } }, { of: id, marks: { 8: '6.9' } }, { of: id, marks: { F: '0' } }, { of: id, marks: { 8: '-1' } }, { of: id, marks: {} }, null]) expect(Object.keys(readAll(JSON.stringify([['model a', [['head', p], good]]]))['model a']!)).toEqual(['hat']);
   });
   it('takes little room for a figure that is painted all over, and lets the oldest go', async () => {
     const { writeAll } = await opened(), red = (n: number, by: number): PartMarks => ({ of, marks: new Map(Array.from({ length: n }, (_, t) => [by * t, '8'] as const)) }), all = red(200_000, 1), torn = red(100_000, 2);
-    expect(writeAll({ a: { p: all } }).text.length).toBeLessThan(100);
+    expect(writeAll({ a: { p: all } }).text.length).toBeLessThan(200);
     const many = writeAll(Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`model ${i}`, { p: torn }]))).text;
     expect(many.length).toBeLessThanOrEqual(splitPaintDefaults.keepChars + 2);
     const names = (JSON.parse(many) as [string][]).map(([n]) => n);
@@ -61,6 +61,21 @@ describe('painted support after a reload', () => {
     const again = await opened();
     expect(['a', 'b', 'c'].map((m) => Object.keys(again.marksOf(`model ${m}`)))).toEqual([[], ['hat'], ['hat', 'shoe']]);
     expect(one.marksOf('model b').hat!.marks).toEqual(hat.marks);
+  });
+  it('keeps what two windows painted on two parts of the same model', async () => {
+    kept.clear();
+    const start = await opened(), hat = painted([1, '8']), shoe = painted([2, '8']), hair = painted([3, '8']);
+    start.setMarks('model a', 'hair', hair);
+    const one = await opened(), two = await opened();
+    one.setMarks('model a', 'hat', hat);
+    two.setMarks('model a', 'shoe', shoe);
+    expect(Object.keys((await opened()).marksOf('model a')).sort()).toEqual(['hair', 'hat', 'shoe']);
+    // Cleared in one window stays cleared, though the other one still showed it.
+    two.setMarks('model a', 'hair', null);
+    one.setMarks('model a', 'hat', shoe);
+    const again = (await opened()).marksOf('model a');
+    expect(Object.keys(again).sort()).toEqual(['hat', 'shoe']);
+    expect(again.hat!.marks).toEqual(shoe.marks);
   });
   it('goes along when a model gets its name or goes on as a copy, and stays until the page is closed when storage is full', async () => {
     kept.clear();

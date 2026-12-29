@@ -85,14 +85,3 @@ export function greenLeft({ mesh: { positions: p, indices: x }, state }: Painted
   });
   return left > Math.min(leftMm2, leftShare * all);
 }
-/** Whether a point on the part lies where none may come, or so near to it, mm. */
-export function onRed({ mesh: { positions: p, indices: x }, state }: PaintedCut, [X, Y, Z]: readonly [number, number, number], near: number): boolean {
-  return state.some((s, q) => {
-    if (s !== 2) return false;
-    const [a, b, c] = [3 * x[3 * q]!, 3 * x[3 * q + 1]!, 3 * x[3 * q + 2]!], u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), w = [X - p[a]!, Y - p[a + 1]!, Z - p[a + 2]!];
-    const dot = (e: number[], f: number[]): number => e[0]! * f[0]! + e[1]! * f[1]! + e[2]! * f[2]!, uu = dot(u, u), uv = dot(u, v), vv = dot(v, v), wu = dot(w, u), wv = dot(w, v), D = uu * vv - uv * uv;
-    if (D < 1e-12) return false;
-    const i = (vv * wu - uv * wv) / D, j = (uu * wv - uv * wu) / D, off = [0, 1, 2].map((k) => w[k]! - i * u[k]! - j * v[k]!), slack = near / Math.sqrt(Math.min(uu, vv));
-    return dot(off, off) <= near * near && i >= -slack && j >= -slack && i + j <= 1 + slack;
-  });
-}

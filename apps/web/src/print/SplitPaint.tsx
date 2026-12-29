@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitPaintCostInWorker, splitPaintEndInWorker, splitPaintInWorker } from '../export/client';
 import { asksSupport } from '../export/supportPaint';
-import type { MarksFit } from '../export/partMarks';
+import type { MarksFit, OnBare } from '../export/partMarks';
 import type { InkPlan } from '../printing/spools';
 import { setMarks, useMarksOf } from '../printing/splitMarks';
 import { splitJob } from '../split/inkChoice';
@@ -16,7 +16,7 @@ import { markWords, NOT_KEPT, seenWords } from './splitPaintWords';
 import { SupportStage } from './SupportStage';
 import { wayOf } from './useSplitPlates';
 
-export interface PaintParts { catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; subject: string; /** The parts on the plates. */ parts: readonly { key: string; name: string }[]; /** As in `useSplitPlates`. */ plates: { key: string | null; held: readonly string[]; fits: Readonly<Record<string, MarksFit>>; bare: readonly string[] }; disabled: boolean }
+export interface PaintParts { catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; subject: string; /** The parts on the plates. */ parts: readonly { key: string; name: string }[]; /** As in `useSplitPlates`. */ plates: { key: string | null; held: readonly string[]; fits: Readonly<Record<string, MarksFit>>; lost: Readonly<Record<string, OnBare['lost']>>; bare: readonly string[] }; disabled: boolean }
 /** `stage`: what takes the place of the plates while a part is painted; `rows`: for the panel. */
 export function useSplitPaint({ catalog, plan, subject, parts, plates, disabled }: PaintParts): { stage: ReactNode; rows: ReactNode; painting: boolean } {
   const marks = useMarksOf(subject), [on, setOn] = useState<{ subject: string; key: string; name: string; held: string; at: number; bare: boolean } | null>(null), [seen, setSeen] = useState(0);
@@ -52,7 +52,7 @@ export function useSplitPaint({ catalog, plan, subject, parts, plates, disabled 
               const fit = plates.fits[p.key];
               return (
                 <li key={p.key} data-testid="split-paint-row" data-fit={fit ?? 'same'}>
-                  <span>{p.name}<span className="goes-note">{markWords(fit, asksSupport(marks[p.key]!.marks))}</span></span>
+                  <span>{p.name}<span className="goes-note">{markWords(fit, asksSupport(marks[p.key]!.marks), plates.lost[p.key])}</span></span>
                   <span className="split-paint-do">
                     <button type="button" className="link-btn" disabled={disabled || !plates.key} aria-label={`Look at the support of ${p.name}`} data-testid="split-paint-look" onClick={() => open(p.key)}>{fit === 'other' ? 'Paint' : 'Look'}</button>
                     <button type="button" className="link-btn" disabled={disabled} aria-label={`Take the painted support off ${p.name}`} data-testid="split-paint-drop" onClick={() => setMarks(subject, p.key, null)}>Clear</button>

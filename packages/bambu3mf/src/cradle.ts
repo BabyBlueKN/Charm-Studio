@@ -7,6 +7,7 @@
  */
 import { boundsOf, joinedFoot, type HoldRules, type JoinedFoot } from './hold';
 import type { FanCost } from './fan';
+import { RedArea } from './redArea';
 import type { Mesh, PartInput } from './writer';
 
 /** What makes a volume of an object only touch the others: with another number of walls the slicer draws its outline by itself, so no line runs from one into the other. */
@@ -19,6 +20,8 @@ export const WEAK = { wall_loops: '1', detect_thin_wall: '1', sparse_infill_dens
 export const WEAK_BODY = { ...WEAK, sparse_infill_density: '10%', top_shell_layers: '2' } as const;
 
 export interface CradleRules {
+  /** Below what was painted against support nothing stands, nor nearer to it than this seen from above. */
+  redMm: number;
   cellMm: number; gapMm: number; clearMm: number; besideMm: number; edgeMm: number; hangDeg: number; steepNz: number; leastMm: number; leastMm2: number; worthMm2: number; rimMm: number; leftMm2: number;
   neck: { mm: number; flatNz: number; everyMm: number; most: number; intoMm: number; belowMm: number; least: number };
   liftMm: number; footMm: number; lowerMm: number; leastHighMm: number; leastBodyMm: number; fromMm: number; postEndMm: number;
@@ -47,7 +50,7 @@ export interface Cradled {
 }
 /** Support of our own for a part: whether it could be of use (`can`), and what there is. */
 export interface CradleSaid { can: boolean; /** Nothing hidden hangs: only the thin rib against tipping is of use. */ only?: 'ribs'; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; /** Some of it is painted against support, which ours keeps to. */ red?: true; asked: boolean; /** Ours was asked for, but nothing hidden hangs: it got a wide foot instead, or nothing. */ idle?: 'foot' | 'none'; /** The thin ribs that let go (fan.ts) were asked for: what they cost, or why there are none. */ fan?: FanCost & { points: number; /** What of it touches the part, mm². */ touchMm2: number; /** Bambu Studio supports what the ribs do not reach. */ slicerToo?: true; /** Not used: the slicer's support takes less, too little of what hangs could be reached, or one line would have to stand too high. */ not?: 'heavier' | 'no-room' | 'tall' };
-  /** One thin rib beside a part that leans, against tipping over, and at how many points it touches. Asked for with the ribs. */ stay?: { nubs: number; grams: number; footMm2: number; touchMm2: number }; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
+  /** It leans, and a rib against tipping could only touch what shows: there is none. */ leans?: true; /** One thin rib beside a part that leans, against tipping over, and at how many points it touches. Asked for with the ribs. */ stay?: { nubs: number; grams: number; footMm2: number; touchMm2: number }; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
 type V3 = [number, number, number];
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 
@@ -152,7 +155,7 @@ function islands(on: Uint8Array, ny: number): number[][] {
 }
 
 /** How a cradle is asked for. `lift`: hold the part above the plate, so that it stands on its support alone; only with necks that are one with the part (`neck.intoMm`), as else it would begin on a few loose dots. `weak`: it holds badly by itself, so one foot joins it to its support. */
-export interface CradleWish { lift: boolean; weak?: boolean; /** 1 for each triangle that nothing may touch, though the part would tip over. */ never?: ArrayLike<number> }
+export interface CradleWish { lift: boolean; weak?: boolean; /** 1 for each triangle that nothing may touch or stand below, though the part would tip over. */ never?: ArrayLike<number> }
 /** Triangles near the line between two colours, where nothing may touch what shows. */
 function atBorder({ positions: p, indices: t }: Shape, paint: ArrayLike<number> | undefined, mm: number): (x: number, y: number, z: number) => boolean {
   if (!paint) return () => false;
@@ -182,12 +185,15 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
     if (look.nz[q]! < -1e-6) over(f, p, a, b, c, (k, z) => { if (z < low[k]!) { low[k] = z; who[k] = q; } });
   }
   mx /= volume; my /= volume;
+  // As far as the plate sees it: the highest of the part within a step.
+  const seen = (x: number, y: number): number => { const i = Math.floor((x - f.x0) / h), j = Math.floor((y - f.y0) / h); let z = -Infinity; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) z = Math.max(z, low[(i + a) * f.ny + j + b] ?? Infinity); return z; };
+  const red = never?.length ? new RedArea(part, (q) => !!never[q], seen) : null, barred = (x: number, y: number, more = 0): boolean => !!red?.near(x, y, r.redMm + more);
   // A point of what shows is at most this far from the nearest of those that are kept.
   const skin = new Skin(part, hidden, r.clearMm + 0.65 * Skin.STEP), clear = r.clearMm + 0.6 * Skin.STEP, inner = 2 * f.ny + 2;
   const edge = disc(r.edgeMm, f), beside = disc(r.besideMm, f), top = new Float64Array(size).fill(-Infinity), on = new Uint8Array(size), floor = z0 + hold.atMm;
   for (let c = inner; c < size - inner; c++) {
     const q = who[c]!;
-    if (q < 0 || !hidden[q] || look.nz[q]! > -r.steepNz) continue;
+    if (q < 0 || !hidden[q] || look.nz[q]! > -r.steepNz || barred(xOf(f, c), yOf(f, c))) continue;
     if (beside.some(({ by }) => { const w = who[c + by]!; return w >= 0 && !hidden[w] && low[c + by]! < low[c]! + r.lowerMm; })) continue;
     let z = Infinity;
     for (const { by } of edge) z = Math.min(z, low[c + by]!);
@@ -210,7 +216,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
     for (let c = inner; c < size - inner; c++) {
       if (!flat(c, S.flatNz) || hidden[who[c]!] || never?.[who[c]!] || low[c]! < z0 + S.leastUpMm || foot.some(({ by }) => who[c + by]! < 0 || low[c + by]! < low[c]! - S.slope * S.postMm)) continue;
       const x = xOf(f, c), y = yOf(f, c);
-      if (!border(x, y, low[c]!) && free(x, y, z0, low[c]! - S.freeBelowMm)) can.push(c);
+      if (!border(x, y, low[c]!) && !barred(x, y, S.postMm / 2) && free(x, y, z0, low[c]! - S.freeBelowMm)) can.push(c);
     }
     // As few as carry it: always the one that reaches farthest the way it would tip.
     while (posts.length < S.most) {
@@ -251,7 +257,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
     const T = r.taper, wide = disc(T.mostMm, f), flare = new Float64Array(size).fill(-Infinity), taper = new Uint8Array(size);
     for (const c of cells) if (top[c]! - z0 > T.fromMm) for (const { by, d } of wide) if (!on[c + by]) flare[c + by] = Math.max(flare[c + by]!, top[c]! - 1 - T.perMm * d);
     for (let c = inner; c < size - inner; c++) {
-      if (flare[c] === -Infinity) continue;
+      if (flare[c] === -Infinity || barred(xOf(f, c), yOf(f, c))) continue;
       let v = flare[c]!;
       for (const { by } of edge) v = Math.min(v, low[c + by]! - r.gapMm - h);
       const x = xOf(f, c), y = yOf(f, c);
@@ -293,7 +299,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
   for (const { tip } of [...loose.values()].filter((l) => l.mm2 >= r.buttress.leastTouchMm2).sort((a, b) => b.mm2 - a.mm2)) {
     if (buttresses >= r.buttress.most) break;
     if (props.some((q) => Math.hypot(q[0] - tip[0], q[1] - tip[1], q[2] - tip[2]) < 4)) continue;
-    const b = buttressFor(part, hidden, look.nz, tip, z0, skin, clear, r);
+    const b = buttressFor(part, hidden, look.nz, tip, z0, skin, clear, r, barred);
     if (!b) continue;
     made.push(b.mesh);
     props.push(tip);
@@ -306,7 +312,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
   // Stands on the plate, all of it, or it is no support.
   if (low0 > z0 + 1e-6) return null;
   // One foot for both when the part holds badly by itself; thin then, as it lies against what shows.
-  const foot = weak && !lift ? joinedFoot({ ...joined([{ positions: Array.from(p), indices: Array.from(t) }, body]), filament: part.filament }, hold) : joinedFoot({ ...body, filament: part.filament }, hold, r.footMm, part);
+  const foot = weak && !lift ? joinedFoot({ ...joined([{ positions: Array.from(p), indices: Array.from(t) }, body]), filament: part.filament }, hold, undefined, undefined, barred) : joinedFoot({ ...body, filament: part.filament }, hold, r.footMm, part, barred);
   if (!foot) return null;
   foot.part.name = 'Joined foot of the support';
   let clearMm = Infinity;
@@ -316,7 +322,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
 }
 
 /** One buttress for a hidden place with skin below it: from the plate beside the part, over the skin without touching it, to just below the place. The lightest of several ways round. */
-function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<number>, nz: Float32Array, tip: V3, z0: number, skin: Skin, clear: number, r: CradleRules): { mesh: { positions: number[]; indices: number[] }; touchMm2: number } | null {
+function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<number>, nz: Float32Array, tip: V3, z0: number, skin: Skin, clear: number, r: CradleRules, barred: (x: number, y: number) => boolean): { mesh: { positions: number[]; indices: number[] }; touchMm2: number } | null {
   const B = r.buttress, h = r.cellMm, m = 2 * Math.ceil(B.reachMm / h), f: Field = { x0: tip[0] - (m / 2) * h, y0: tip[1] - (m / 2) * h, nx: m, ny: m, h }, size = m * m, split = tip[2] - B.splitMm;
   /** The highest of what lies below the place, and the lowest above it. */
   const below = new Float64Array(size).fill(-Infinity), above = new Float64Array(size).fill(Infinity), hid = new Uint8Array(size);
@@ -332,6 +338,8 @@ function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<numb
     under[c] = above[c]! < Infinity && hid[c] && !shows && skin.near(xOf(f, c), yOf(f, c), z - r.gapMm) >= clear ? 1 : 0;
     roof[c] = under[c] ? z - r.gapMm : z - clear - h;
   }
+  /** Asked once for each square: 1 free, 2 below red. */
+  const red = new Uint8Array(size);
   let best: { mesh: { positions: number[]; indices: number[] }; touchMm2: number; mm3: number } | null = null;
   for (let w = 0; w < B.ways; w++) {
     const a = (2 * Math.PI * w) / B.ways, ux = Math.cos(a), uy = Math.sin(a), on = new Uint8Array(size), top = new Float64Array(size), base = new Float64Array(size).fill(Infinity), todo: number[] = [];
@@ -340,7 +348,7 @@ function buttressFor({ positions: p, indices: t }: Shape, hidden: ArrayLike<numb
       const x = xOf(f, c) - tip[0], y = yOf(f, c) - tip[1], out = x * ux + y * uy, off = Math.abs(y * ux - x * uy);
       if (out < -B.tipMm || off > B.halfMm + Math.max(0, out - B.evenMm) * B.widerPerMm) continue;
       top[c] = Math.min(roof[c]!, tip[2] + B.overMm - Math.max(0, out - B.tipMm) * B.steep);
-      if (top[c]! - bottom[c]! < r.leastBodyMm) continue;
+      if (top[c]! - bottom[c]! < r.leastBodyMm || (red[c] ||= barred(xOf(f, c), yOf(f, c)) ? 2 : 1) === 2) continue;
       on[c] = 1;
       if (bottom[c]! <= z0) { base[c] = z0; todo.push(c); }
     }

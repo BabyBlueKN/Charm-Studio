@@ -11,7 +11,7 @@ import { spoolsToPrint, type InkPlan } from '../printing/spools';
 import { useLeftOut } from '../printing/printedAlready';
 import { usePiecesOf, type PiecePlaces } from '../printing/purgePlaces';
 import { useMarksOf } from '../printing/splitMarks';
-import type { MarksFit } from '../export/partMarks';
+import type { MarksFit, OnBare } from '../export/partMarks';
 import { useFigureSet } from './figureSet';
 import { splitJob, splitSubject, useInks, neededOf, useMissing } from '../split/inkChoice';
 import { orderOf, partsToPrint, useModel, type PrintJob } from '../split/model';
@@ -19,7 +19,7 @@ import { plateOf, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, use
 import { useOwnOf } from '../printing/ownPrint';
 import { shownPiece, shownPost, type PlatesShown } from './plates';
 
-interface Look { of: readonly unknown[]; /** The parts by their keys, and the name the worker keeps them under: as long as `basis` is the same. */ basis: readonly unknown[]; key: string; keys: readonly string[]; hexes: readonly string[]; look: FigureLook; /** How many parts bring support of their own, or a brim. */ own: number; /** Those whose support should only touch them, but would be joined. */ stuck: readonly string[]; /** There are loose pegs. */ loose: boolean; /** Of parts with painted support, whether it still fits; and which parts get none by themselves. */ fits: Readonly<Record<string, MarksFit>>; bare: readonly string[]; /** Which of the held parts are on the plates. */ only: readonly number[] }
+interface Look { of: readonly unknown[]; /** The parts by their keys, and the name the worker keeps them under: as long as `basis` is the same. */ basis: readonly unknown[]; key: string; keys: readonly string[]; hexes: readonly string[]; look: FigureLook; /** How many parts bring support of their own, or a brim. */ own: number; /** Those whose support should only touch them, but would be joined. */ stuck: readonly string[]; /** There are loose pegs. */ loose: boolean; /** Of parts with painted support, whether it still fits; and which parts get none by themselves. */ fits: Readonly<Record<string, MarksFit>>; /** Parts whose own support lost places, as they were below red. */ lost: Readonly<Record<string, OnBare['lost']>>; bare: readonly string[]; /** Which of the held parts are on the plates. */ only: readonly number[] }
 /** A job as the export worker is asked for it: the picture, the figures, the shares and the file are all of the same one. `keys`: the parts it holds under `key`, in their order. */
 export const wayOf = (job: PrintJob, key: string, keys: readonly string[]) => ({ title: '', key, plain: !job.painted, catalog: job.catalog, printerId: job.printerId, filaments: job.filaments, spots: keys.map((k) => job.pieceAt?.[k]), ...skipOf(job, keys), ...orderOf(job) });
 /** The parts that are left out, by their place among the held ones. The loose pegs come after the parts. */
@@ -28,10 +28,10 @@ const skipOf = ({ leave }: PrintJob, keys: readonly string[]): { skip?: number[]
 const useLook = create<{ last: Look | null; working: boolean }>(() => ({ last: null, working: false }));
 useModel.subscribe((s, was) => { if (s.phase !== was.phase && s.phase !== 'open') { useLook.setState({ last: null }); dropFigureInWorker(); } });
 let looks = 0;
-const NO_KEYS: readonly string[] = [], NO_NUMBERS: readonly number[] = [], NO_FITS: Look['fits'] = {}, NO_HOLDS: readonly Hold[] = [], NO_CRADLES: readonly CradleSaid[] = [], NO_TINY: readonly TinyColour[][] = [], NO_MORE: readonly MoreFilament[] = [];
+const NO_KEYS: readonly string[] = [], NO_NUMBERS: readonly number[] = [], NO_FITS: Look['fits'] = {}, NO_LOST: Look['lost'] = {}, NO_HOLDS: readonly Hold[] = [], NO_CRADLES: readonly CradleSaid[] = [], NO_TINY: readonly TinyColour[][] = [], NO_MORE: readonly MoreFilament[] = [];
 const same = (a: readonly unknown[], b: readonly unknown[] | undefined): boolean => !!b && a.length === b.length && a.every((v, i) => v === b[i]);
 
-export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces; /** The roll for the contact of the support, as it is at home now. */ roll: string | null; /** The parts that are on the plates by their keys, in the order of `holds`. */ keys: readonly string[]; /** All that are held, as their numbers on the plates go. */ held: readonly string[]; /** There are loose pegs. */ loose: boolean; /** As in `Look`. */ fits: Look['fits']; bare: readonly string[]; /** Filaments that only other figures have. */ more: readonly MoreFilament[]; /** Those with a thin post beside them. */ posts: readonly string[]; /** How each part holds on the plate, in the order of the keys. */ holds: readonly Hold[]; /** Support of our own for each. */ cradles: readonly CradleSaid[]; tiny: readonly TinyColour[][]; /** Of each filament of the file, its number among those of the job, from 1; and whether a roll outside feeds the second nozzle. */ given: readonly number[]; outside: boolean; /** Painted parts are on more plates, as their colours cannot be loaded at once. */ parted: boolean; /** Parts whose support should only touch them, but would be joined: to be asked about. */ stuck: readonly string[] } {
+export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkPlan[] | null): { shown: PlatesShown | null; problem: string | null; working: boolean; own: number; /** What the figures of other ways to print it are worked out from, once it is there. */ basis: readonly unknown[]; key: string | null; places: PiecePlaces; /** The roll for the contact of the support, as it is at home now. */ roll: string | null; /** The parts that are on the plates by their keys, in the order of `holds`. */ keys: readonly string[]; /** All that are held, as their numbers on the plates go. */ held: readonly string[]; /** There are loose pegs. */ loose: boolean; /** As in `Look`. */ lost: Look['lost']; /** As in `Look`. */ fits: Look['fits']; bare: readonly string[]; /** Filaments that only other figures have. */ more: readonly MoreFilament[]; /** Those with a thin post beside them. */ posts: readonly string[]; /** How each part holds on the plate, in the order of the keys. */ holds: readonly Hold[]; /** Support of our own for each. */ cradles: readonly CradleSaid[]; tiny: readonly TinyColour[][]; /** Of each filament of the file, its number among those of the job, from 1; and whether a roll outside feeds the second nozzle. */ given: readonly number[]; outside: boolean; /** Painted parts are on more plates, as their colours cannot be loaded at once. */ parted: boolean; /** Parts whose support should only touch them, but would be joined: to be asked about. */ stuck: readonly string[] } {
   const { now, pegs, hollow, lay, names, phase, health, id } = useModel(), { left, painted, noSupport, touch, touchSeen, contact, most } = useInks(), printer = useSplitPrinter((s) => s.id), order = useOrder((s) => s.order), piece = usePieceShape((s) => s.shape), way = useSplitWay(), partsToo = useSecondNozzle((s) => s.partsToo), changes = useOwnOf(splitSubject(id)), places = usePiecesOf(splitSubject(id)), paints = useMarksOf(splitSubject(id)), aside = useLeftOut(splitSubject(id)), others = useFigureSet((s) => s.list), { last, working } = useLook();
   const none = !!plan && !neededOf(plan, left).length, stuck = useMissing(plan).length > 0 || none, owned = useOwned((o) => o.list), home = useMemo(() => (catalog && plan && neededOf(plan, left).length ? contactOf(contact, owned, spoolsToPrint(plan, left).spools, catalog) : null), [catalog, plan, left, contact, owned]), roll = home && `${home.productId} ${home.colour}`;
   const basis = [now, pegs, hollow, lay, names, plan, left, noSupport, touch, touchSeen, most, printer, partsToo, way.nozzleMm, way.bedType, changes, paints], of = [...basis, roll, painted, order, piece, way, places, aside.done, aside.pegs, others], fresh = same(of, last?.of);
@@ -46,12 +46,12 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
       const job = gone ? null : splitJob(catalog, plan);
       if (!job) return;
       const was = useLook.getState().last, hexes = job.filaments.map((f) => f.hex);
-      let look: FigureLook | null = null, own = 0, loose = false, fits: Look['fits'] = NO_FITS, bare: readonly string[] = [], keys: readonly string[] = [], stuck: readonly string[] = [], key = '';
+      let look: FigureLook | null = null, own = 0, loose = false, fits: Look['fits'] = NO_FITS, lost: Look['lost'] = NO_LOST, bare: readonly string[] = [], keys: readonly string[] = [], stuck: readonly string[] = [], key = '';
       try {
         const way = (): Parameters<typeof figureLookInWorker>[0] => wayOf(job, key, keys);
         // Only another order or profile: the parts are still there.
         if (was && same(basis, was.basis) && was.look.ok) {
-          ({ own, keys, stuck, key, loose, fits, bare } = was);
+          ({ own, keys, stuck, key, loose, fits, lost, bare } = was);
           look = await figureLookInWorker(way());
         }
         if (!look && !gone) {
@@ -62,6 +62,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
           stuck = r.parts.flatMap((p) => (p.stuck && p.key ? [p.key] : []));
           loose = r.loose;
           fits = r.fits;
+          lost = Object.fromEntries(r.list.flatMap((l, i) => (r.parts[i]?.lost ? [[l.key, r.parts[i].lost]] : [])));
           bare = r.list.flatMap((l, i) => (r.parts[i]?.support === false ? [l.key] : []));
           key = String(++looks);
           look = await figureLookInWorker({ ...way(), parts: r.parts.map(({ pieceAt: _, ...p }) => p) });
@@ -69,7 +70,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
       } catch (e) {
         look = { ok: false, issues: [{ severity: 'error', message: e instanceof Error ? e.message : String(e) }] };
       }
-      if (!gone && look) useLook.setState({ last: { of, basis, key, keys, hexes: [...hexes, ...(look.ok ? look.more ?? [] : []).map((f) => f.hex)], look, own, stuck, loose, fits, bare, only: [...keys.map((_, i) => i), ...(loose ? [keys.length] : [])].filter((i) => !skipOf(job, keys).skip?.includes(i)) }, working: false });
+      if (!gone && look) useLook.setState({ last: { of, basis, key, keys, hexes: [...hexes, ...(look.ok ? look.more ?? [] : []).map((f) => f.hex)], look, own, stuck, loose, fits, lost, bare, only: [...keys.map((_, i) => i), ...(loose ? [keys.length] : [])].filter((i) => !skipOf(job, keys).skip?.includes(i)) }, working: false });
     }, 250);
     return () => { gone = true; clearTimeout(soon); useLook.setState({ working: false }); };
   }, [...of, catalog, phase, health, fresh, stuck]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,7 +78,7 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
   // Without what is left out, and without the parts of other figures, which come last.
   const keys = useMemo(() => (last ? last.only.flatMap((i) => last.keys[i] ?? []) : NO_KEYS), [last]), mine = <T,>(list: readonly T[]): readonly T[] => (list.length > keys.length ? list.slice(0, keys.length) : list);
   const posts = useMemo(() => (look?.ok ? look.posts.map((b) => last!.keys[last!.only[b.part] ?? -1] ?? String(b.part)) : NO_KEYS), [look]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: !stuck && (working || !fresh), own: last?.own ?? 0, basis, places, roll, keys, held: last?.keys ?? NO_KEYS, loose: !!last?.loose, fits: last?.fits ?? NO_FITS, bare: last?.bare ?? NO_KEYS, more: (look?.ok && look.more) || NO_MORE, posts, holds: look?.ok ? mine(look.holds) : NO_HOLDS, cradles: look?.ok ? mine(look.cradles) : NO_CRADLES, tiny: look?.ok ? mine(look.tiny) : NO_TINY, given: look?.ok ? look.given : NO_NUMBERS, outside: !!look?.ok && !!look.outside, parted: !!look?.ok && !!look.parted, stuck: fresh ? last?.stuck ?? NO_KEYS : NO_KEYS, key: fresh && look?.ok ? last!.key : null };
+  return { shown, problem: fresh && look && !look.ok ? look.issues.find((i) => i.severity === 'error')?.message ?? 'The plates could not be laid out.' : null, working: !stuck && (working || !fresh), own: last?.own ?? 0, basis, places, roll, keys, held: last?.keys ?? NO_KEYS, loose: !!last?.loose, fits: last?.fits ?? NO_FITS, lost: last?.lost ?? NO_LOST, bare: last?.bare ?? NO_KEYS, more: (look?.ok && look.more) || NO_MORE, posts, holds: look?.ok ? mine(look.holds) : NO_HOLDS, cradles: look?.ok ? mine(look.cradles) : NO_CRADLES, tiny: look?.ok ? mine(look.tiny) : NO_TINY, given: look?.ok ? look.given : NO_NUMBERS, outside: !!look?.ok && !!look.outside, parted: !!look?.ok && !!look.parted, stuck: fresh ? last?.stuck ?? NO_KEYS : NO_KEYS, key: fresh && look?.ok ? last!.key : null };
 }
 /** The plates to draw. `only`: which of the held parts these are; without, all. */
 export function platesOf(look: FigureLook & { ok: true }, { keys, hexes, places, widthMm, depthMm, only }: { keys: readonly string[]; hexes: readonly string[]; places: PiecePlaces; widthMm: number; depthMm: number; only?: readonly number[] }): PlatesShown {
