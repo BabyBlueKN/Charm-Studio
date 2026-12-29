@@ -4,7 +4,7 @@
 
 - **Mechanical** has a second row, **Parts of their own**: bolt, nut, washer and threaded rod. Press one and it lands on the plate. Bolts have a hexagon, socket, low, flat or thumb head; nuts are six-sided, square or for turning by hand.
 - Sizes M6 to M12 for threads, M3 to M12 for washers, and numbers of one's own. "Add a nut that fits" makes the other half with the same thread.
-- Bolts lie down for printing unless told otherwise, because they are much harder to break that way.
+- A bolt can print lying down, cut flat a little underneath. It is much harder to break that way. Bolts with a low head and rods start like that.
 - A new kind of hole, **Threaded hole**, for a bolt of plastic or metal, in shapes made here and in opened models. The other holes now go up to M12.
 - Parts with a thread are exact solids, also in STEP files. The room between bolt and nut (0.25 mm on each side) is a first value, not proven by a print yet.
 - The size of a part with trimmed free-form faces is now measured to its edges, no longer to the untrimmed face.

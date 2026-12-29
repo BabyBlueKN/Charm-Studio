@@ -10,7 +10,7 @@ General hardware only. Cookie parts, their handles and locks keep their own stan
 
 After each change the plastic round the hole is measured. When there is too little, or the hole comes out at the side or below, the panel says so and offers the shorter insert or the largest smaller size that fits.
 
-**Parts of their own** has bolt, nut, washer and threaded rod. Press one and it lands on the plate; the panel has its size, head and length, and "Add a nut that fits" (or a bolt). Its name follows its size until it is named by hand. A bolt lies down for printing, cut flat a little on its underside, because then the layers run along it. The panel can stand it up.
+**Parts of their own** has bolt, nut, washer and threaded rod. Press one and it lands on the plate; the panel has its size, head and length, and "Add a nut that fits" (or a bolt). Its name follows its size until it is named by hand. **Prints lying down** lays a bolt on its side, cut flat a little underneath: the layers then run along it and it is much harder to break. A low head and a rod always start that way, the others stand on their head.
 
 ## Sizes
 
