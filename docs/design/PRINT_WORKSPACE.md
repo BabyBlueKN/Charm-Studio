@@ -11,7 +11,9 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | Goal | Built | Open |
 |---|---|---|
 | **Two printers.** Which part goes on which, both ready at about the same time | "Two printers" (`TwoPrinters.tsx`, `packages/bambu3mf/src/share.ts`): each part is worked out on both, by time, room for colours and size; one click moves a part; one button saves both files, the plates of both are shown; one project for each printer | Times are ours until the layers are worked out, which "Show the layers" and Save do for both. Only for figures, not for cookie designs |
-| **What goes where.** Which slot of the AMS holds which colour, from the own inventory | `GoesWhere.tsx`, `load.ts`: the numbers of the saved file; on an X2D the colour that saves the most flushing hangs outside, on the second nozzle | More than one AMS; cookie designs leave the nozzle to Bambu Studio |
+| **What goes where.** Which slot of the AMS holds which colour, from the own inventory | `GoesWhere.tsx`, `load.ts`: the numbers of the saved file; on an X2D the roll outside feeds the auxiliary nozzle, which prints only the contact of the support unless it is chosen for parts (`SecondNozzle.tsx`, remembered for each printer; then it takes the colour that saves the most flushing, but no part of 15 mm or less and no thin stripe). Painted parts whose colours do not fit at once go on more plates, and the page says so | More than one AMS; cookie designs leave the nozzle to Bambu Studio |
+| **Tiny parts for a fine nozzle.** Eyes and the like on one plate for the 0.2 mm nozzle | "Tiny parts in their own file" (`TinyFile.tsx`): parts of 15 mm or less, by layer, one prime tower, never from the auxiliary nozzle; two files for the same printer | No print yet. Tiny parts of several figures in one file; together with two printers |
+| **Alike shades as one filament** | Offered under "Colours" before slicing, with what it saves and its own Undo (`alike.ts`, `AlikeShades.tsx`), never for two that meet on the figure (`nearColours.ts`) | Judged on a screen, not on printed pieces |
 | **One object after another** where it saves flushing | Was there; our own support can now be printed that way too | Which order is best is shown, not chosen by itself |
 | **It stays on the plate.** Height against the width under the weight for every part, support included | "Will it hold on the plate?" (`hold.ts`, `HoldCheck.tsx`): said once beside Save, with one button for a brim or a joined foot; after slicing, whether the ring round a part is really there (`lookFor.ts`, "ring") | The limits come from **one** print that failed, and careful guesses |
 | **Every piece stands on the plate** | Checked for each file we make; it is not saved otherwise | |
@@ -41,6 +43,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | Two colours in stripes 2 mm wide on a wall, a change of filament in every layer: holes and blobs, although each change went through a purge piece | `tinyColour.ts`: says so for a colour whose stretches in a layer are mostly under 3 mm, over 2 mm of height or more, and advises parts of their own, pressed in | A button that cuts them out. Whether 3 mm is the right limit |
 | Support under flowers 9 mm wide (gap 0.12 mm, layers 0.15 mm) was very hard to take off | Our own support is not offered for a piece up to 10 mm wide with a flat side; without one, the page says that it is hard to take off, and "all" leaves it out | Giving such pieces a flat back is a matter for the 3D Splitter |
 | A small open part, printed tilted on a pillar: its shell began as pieces of 0.2 to 1.4 mm², some over a gap of support, some over nothing. One of two came out | "Look at these" names such a part once the plate is sliced, with "Lay it flat" where another way to lie is known (`islands.ts`). The limits are from this one plate and careful guesses |
+| Much flushed between dark and light colours of small parts | "Thrown away" names the change that flushes most, with times and grams | Lowering it: of 160 to 500 mm³ asked, 0 to 6 go into hidden lines before a visible one, so nothing can be left out for certain. 200 mm³ into dark colours is set by hand on two plates and waits for their print |
 | Lines from support on the back of hair and head | "Lines under the part"; support kept to hidden faces | Which spacing is best: needs a print |
 | Edges of hair that began in the air became loops | After slicing, "Starts in the air" finds them | Counting such starts on faces that show **before** slicing, and choosing the way up by it |
 | Small parts pressed in (eyebrows, mouth) held without glue | | The gap that did it could be kept as the usual one for small parts |
@@ -210,6 +213,31 @@ Owner, 2026-12-23: printed one after another the prime tower goes, and the colou
 - **A part too large together with its piece** gets a plate of its own with Bambu Studio's tower. Before, the whole order was refused.
 
 **Before you print** has four lines: plate, that it is clean, nozzle, drying. Drying is what the list of filaments gives for the AMS. Below the colours, one line for each filament with something to say: weak across the layers (`impact_strength_z` of its profile below 8 kJ/m²; PLA Basic has 13.8), plates without a bed temperature, no profile for the nozzle. Other makers' filaments are never called weak: their profiles copy that value. When a peg or a pin of the design stands up in such a filament, the line says that it can snap; it is advice and changes nothing. "Test how tight it fits" under "Order and support" opens the test piece ([SPLIT_SIZES](SPLIT_SIZES.md)).
+
+## Plates by colour (owner, 2026-12-28)
+
+What one wants of a plate, and what the page does by itself with "One colour each":
+
+- **Each colour is one object** (`bambu3mf/src/byColour.ts`, `FigureInput.byColour`): the parts of a filament are volumes of one object, so the slicer prints them together and changes filament once for each colour. Settings that Bambu Studio keeps for a volume stay with the part. A part changed in a way that only an object can have is an object by itself.
+- **As few plates as possible:** each colour's parts are turned in steps of 5 degrees and packed; the outlines of the colours are then set beside or behind each other with the room of `clearArea`. Up to 12 colours every division over plates is tried, above that the largest go first. Of what lies side by side one colour at most may be higher than the rod, and on a plate one at most higher than the lid.
+- **Lowest first, tallest last**, by the tallest part of each colour.
+- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, never upside down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits. The Print page turns it on where nobody chose how the parts lie, and does not save that.
+- **Support** is that of Bambu Studio in the part's own filament. A contact roll, the second nozzle and holders of our own are used only when chosen.
+- **Tiny parts** have their own file for the 0.2 mm nozzle unless that is unticked. A foot below `smallFootMm2` gets a brim that touches it (gap 0) and no elephant foot correction.
+- **Parts to print** (`print/PartsToPrint.tsx`): what is printed already is unticked and kept for each model in this browser (`printing/printedAlready.ts`). Pegs are off until ticked. "Print together with another figure" keeps the parts in the export worker (`export/figureSet.ts`) until the page is closed.
+
+A painted figure keeps its other three orders as they were. Not tested in print.
+
+## Many files, many plates (W-83 a, owner, 2026-12-28)
+
+"Print several files" on the Print page (`print/SheetPrint.tsx`, `print/sheet.ts`): 3MF, STL, OBJ and GLB files, several at once by button or drop, and the parts of an open split by "Print together with other files". The list says from which file each part comes.
+
+- **What is a part.** Volumes of a 3MF object that touch are one part, those that stand by themselves are parts of their own. Helpers of the slicer (blockers, enforcers) and what the file marks as not printed are left out. Up to eight colours are kept as they are; a part with more prints in its main one, and says so.
+- **What is not taken over from a slicer project:** its print settings and where its parts were on a plate. The number of its plate is shown, and parts keep the way up they had. Cookie cutters and stamps are printed from their own page, as their tested settings would be lost here.
+- **Order.** The rules of "Plates by colour" for all files together. Copies, and one click to leave out what is printed already.
+- **By hand.** A part is dragged on its plate, its name is dragged to another plate, or the plate is chosen in the list. From then on all others stay where they are. "Hold" keeps a part or a whole plate in its place while "Arrange again" lays out the rest; nothing else comes onto a held plate by itself. A part put over the edge is set back onto the plate; one that has no room on the plate asked for gets another, and the page says so. Two parts too close to each other, or both too tall for the head to pass, are named, and nothing is saved until one is moved or all is arranged again. A part in several colours gets its place by itself and cannot be held.
+- **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
+- Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 

@@ -112,6 +112,7 @@ export const SHORTCUTS = def([
 
   { id: 'sketchChange', label: 'Change', group: 'Drawing a shape', context: 'sketch', keys: ['V'] },
   { id: 'sketchLine', label: 'Line', group: 'Drawing a shape', context: 'sketch', keys: ['L'] },
+  { id: 'sketchPencil', label: 'Pencil: draw by hand', group: 'Drawing a shape', context: 'sketch', keys: ['P'] },
   { id: 'sketchBox', label: 'Box', group: 'Drawing a shape', context: 'sketch', keys: ['B'] },
   { id: 'sketchCircle', label: 'Circle', group: 'Drawing a shape', context: 'sketch', keys: ['O'] },
   { id: 'sketchCurve', label: 'Curve', group: 'Drawing a shape', context: 'sketch', keys: ['C'] },

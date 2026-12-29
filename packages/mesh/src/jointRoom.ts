@@ -254,7 +254,7 @@ export function pegBoxes({ way, pegs }: { way: Vec3; pegs: readonly PullPeg[] },
   });
 }
 /** At a peg: on it, or on the wall or the floor of its hole. */
-const atPeg = ({ at, axes, half, roomMm }: KeptBox, v: Vec3): boolean => { const q: Vec3 = [v[0] - at[0], v[1] - at[1], v[2] - at[2]]; return axes.every((a, k) => Math.abs(dot(q, a)) <= half[k]! + roomMm); };
+export const atPeg = ({ at, axes, half, roomMm }: KeptBox, v: Vec3): boolean => { const q: Vec3 = [v[0] - at[0], v[1] - at[1], v[2] - at[2]]; return axes.every((a, k) => Math.abs(dot(q, a)) <= half[k]! + roomMm); };
 
 /** Two faces belong to one joint only when they look at each other: the way of one is against that of the other by this much at least (a cosine). */
 const FACING_COS = 0.5;

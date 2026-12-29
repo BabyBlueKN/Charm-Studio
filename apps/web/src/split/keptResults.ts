@@ -158,6 +158,12 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
     if (opened && mesh) names.set(mesh, sumOf([opened, a]));
     return r;
   };
+  // Quickly made, so it is only named: what is made from it is kept under that.
+  out.resize = (...a) => {
+    const was = desk.parts.get(a[0] as string), from = was && names.get(was), r = plainApi.resize!(...a), mesh = desk.parts.get(a[0] as string), key = nameOf('resize', [from], a);
+    if (key && mesh) names.set(mesh, key);
+    return r;
+  };
   out.check = async () => {
     const mesh = desk.parts.get('0'), key = mesh ? nameOf('check', [names.get(mesh)], []) : null, was = key && (await library.get(key)) as { answer: unknown; health: MeshHealth } | null;
     if (was && desk.parts.get('0') === mesh) {

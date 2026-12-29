@@ -45,6 +45,23 @@ export interface Hold {
   fine: boolean;
 }
 
+/** The limits of `HoldRules.lever`: from where a part needs a brim, and a joined foot. */
+export interface HoldLimits { brimFrom: number; footFrom: number }
+/** The same part by other limits, such as those that prints on this printer made stricter. */
+export function holdBy(h: Hold, l: HoldLimits, lowMm: number): Hold {
+  const need: HoldNeed = h.lever < Math.min(l.brimFrom, l.footFrom) ? 'ok' : h.lever < l.footFrom || h.heightMm <= lowMm ? 'brim' : 'foot';
+  return need === h.need ? h : holdWith({ ...h, need }, h.has);
+}
+/**
+ * What is kept of a saved file for learning how prints hold (W-72): the part nearest to its limit, or furthest over it. One with a joined foot, or a low one with a brim, has no limit to
+ * learn: without any other, only `warned` is known, which is whether a part was said to come loose.
+ */
+export function weakestOf(holds: readonly Hold[], l: HoldLimits, lowMm: number): { lever?: number; heightMm?: number; brim?: boolean; warned: boolean } | null {
+  if (!holds.length) return null;
+  const near = (h: Hold): number => h.lever / (h.has.brimMm ? l.footFrom : l.brimFrom), can = holds.filter((h) => !h.has.foot && !(h.has.brimMm && h.heightMm <= lowMm)), worst = can.length ? can.reduce((a, b) => (near(b) > near(a) ? b : a)) : null;
+  return { ...(worst && { lever: worst.lever, heightMm: worst.heightMm, brim: worst.has.brimMm > 0 }), warned: holds.some((h) => !h.fine) };
+}
+
 export interface Grid { x0: number; y0: number; w: number; h: number; cell: number }
 export const boundsOf = (m: readonly Pick<Mesh, 'positions'>[]): { lo: number[]; hi: number[] } => {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

@@ -1,6 +1,6 @@
 /** The list of shapes and dragging a line or a whole shape (W-63, slice 4). */
 import { describe, expect, it } from 'vitest';
-import { addConstraint, addEntity, addPoint, addRectangle, drawnShapes, emptySketch, moveLines, removeItems, resizeShape, setEntitySize, shapeAt, sketchExtent, solveSketch, wholeShape, type SketchData } from '../src';
+import { addConstraint, addEntity, addPoint, addRectangle, drawnShapes, emptySketch, moveLines, movePoints, removeItems, resizeShape, setEntitySize, shapeAt, sketchExtent, solveSketch, wholeShape, type SketchData } from '../src';
 
 const circle = (s: SketchData, x: number, y: number, r: number) => {
   const c = addPoint(s, x, y);
@@ -112,5 +112,15 @@ describe('dragging a whole shape', () => {
     s = addConstraint(s, { kind: 'fixed', point: 'p5', x: 60, y: 0 }).sketch;
     const t = ok(moveLines(s, all, 3, 8, true));
     expect([at(t, 'p1'), at(t, 'p3'), at(t, 'p5')]).toEqual([near(3, 0), near(33, 20), near(60, 0)]);
+  });
+});
+
+describe('several corners at once', () => {
+  it('go together, with level and upright lines kept, or not at all when one is pinned', () => {
+    const s = addRectangle(emptySketch(), 0, 0, 30, 20), at = (k: typeof s, id: string) => { const p = k.points.find((q) => q.id === id)!; return [p.x, p.y]; };
+    const up = movePoints(s, ['p3', 'p4'], 0, 5)!;
+    expect(['p1', 'p2', 'p3', 'p4'].map((id) => at(up, id).map((v) => Number(v!.toFixed(6))))).toEqual([[0, 0], [30, 0], [30, 25], [0, 25]]);
+    const pinned = addConstraint(s, { kind: 'fixed', point: 'p4', x: 0, y: 20 }).sketch;
+    expect(movePoints(pinned, ['p3', 'p4'], 0, 5)).toBeNull();
   });
 });

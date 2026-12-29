@@ -46,7 +46,7 @@ export function DrawPage() {
 
 function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   const { base, history } = drawing;
-  const { sketch, op } = history.now.data;
+  const { sketch, op, trace = null } = history.now.data;
   const made = drawnStamp(slot), cookie = slot === 'cookie' || !!made, part = slot.startsWith('part:') ? slot.slice(5) : null;
   /** Something is there already: the drawing changes it. */
   const change = !!part || !!made;
@@ -64,7 +64,8 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
 
   const edit = (patch: Partial<DrawWork>, pending?: Pending, goesOn?: boolean) => changeDrawing(slot, (h) => record(h, { ...h.now.data, ...patch }, pending ?? h.now.pending, 0, goesOn));
   const onBusy = useCallback((busy: boolean) => useDrawings.setState({ busy }), []);
-  const changed = !sameData(history.now.data, base);
+  // The picture to trace is no part of what is drawn.
+  const changed = !sameData([sketch, op], [base.sketch, base.op]);
 
   const back = () => {
     const kept = isUnfinished(slot, drawing);
@@ -164,6 +165,8 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
             sizes: !cookie,
             cookie,
             error,
+            trace,
+            onTrace: (t, goesOn) => edit({ trace: t ?? undefined }, undefined, goesOn),
             head: (
               <>
                 <button type="button" className="btn draw-back" title="Your drawing is kept" data-testid="sketch-close" onClick={back}><ChevronLeft size={18} aria-hidden /> Back</button>

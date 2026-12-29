@@ -7,7 +7,9 @@ import { EDITOR_NAME } from '../state/uiMode';
 
 /** `feet`: whether a joined foot can be made for it: only a figure's parts have a place for one. */
 /** `part`: its id on the plates that are drawn. */
-export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean }
+export interface HeldPart { key: string; part: string; name: string; hold: Hold; feet: boolean; /** Only the stricter limit names it, which prints that came loose have made. */ stricter?: boolean }
+/** Prints on this printer came loose, so the warning comes earlier. `back`: goes back to the usual one, offered once enough others held. */
+export interface Stricter { loose: number; back: (() => void) | null }
 /** Shows a part on its plate, by its id there; null: none any more. Without it there is no picture to show it in. */
 export const ShowPart = createContext<((part: string | null) => void) | null>(null);
 export const weakOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => !p.hold.fine);
@@ -23,16 +25,18 @@ export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'na
   return `${name}: ${Math.round(heightMm)} mm tall, ${wide < 1.5 ? 'and its weight is not over what it stands on' : `on about ${Math.round(wide)} mm of width under its weight`}.`;
 };
 
-export function HoldCheck({ parts, disabled, onFix, onRemove }: { parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away. */ onRemove: (keys: readonly string[]) => void }) {
+export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away. */ onRemove: (keys: readonly string[]) => void }) {
   const show = useContext(ShowPart), [last, setLast] = useState<string | null>(null);
-  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok');
+  const weak = weakOf(parts), next = weak[(weak.findIndex((p) => p.key === last) + 1) % weak.length], can = helpable(weak), early = stricter && weak.some((p) => p.stricter) ? stricter : null, helped = parts.filter((p) => p.hold.fine && p.hold.need !== 'ok');
   if (weak.length) return (
     <Problem severity="warning" testId="hold-warning" message={weakWords(weak)}>
       {can.length > 0 ? <button type="button" className="btn" disabled={disabled} data-testid="hold-fix" onClick={() => { show?.(null); onFix(can); }}>{fixWords(can)}</button> : 'Lay it on a wider side.'}{' '}
       {/* With several, each press goes to the next one. */}
       {show && <button type="button" className="link-btn" data-testid="hold-show" onClick={() => { setLast(next!.key); show(next!.part); }}>{weak.length > 1 ? `Show ${next!.name}` : 'Show it'}</button>}{' '}
+      {early?.back && <button type="button" className="link-btn" disabled={disabled} data-testid="hold-usual" onClick={early.back}>Back to the usual warning</button>}{' '}
       <HelpMark name="Why may it come off?" testId="hold-why">{helpLines(
         ...weak.map(whyWords),
+        early && `This warning comes earlier than usual: ${early.loose} prints came loose on this printer.${early.back ? ' Others like it held since, so you can go back to the usual one.' : ''}`,
         'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
         'The limits come from one real print that came off and are careful guesses. Not yet proven by a print.',
       )}</HelpMark>

@@ -195,6 +195,59 @@ export function bestWayUp(mesh: TriMesh, sizes: WaySizes, care = 1, hidden: Uint
   return { now, best: fewer >= Math.max(fewerMm2, fewerShare * least.skinTouchedMm2) && best.costMm3 < least.costMm3 ? best : least };
 }
 
+export interface FlatSizes {
+  /** A way lies flat when so much of what it covers of the plate touches it, and at least so many mm2. */
+  flatShare: number;
+  flatMm2: number;
+  /** A part whose longest side is at least so long keeps its hollow side down when so much of its surface is hidden: hair, not a small sleeve. */
+  bigMm: number;
+  hiddenShare: number;
+  /** The least cosine between the hollow side and the plate. */
+  hollowDown: number;
+  /** The most that a hollow part may be turned over, as the cosine between what was its top and the plate. */
+  over: number;
+  /** A big hollow part lies no higher than this where that costs at most `lowTimes` as much: the head of a printer passes over it, so more fits on a plate. */
+  lowMm: number;
+  lowTimes: number;
+}
+/** Where the hollow of a part opens, such as hair over a head: the mean normal of its hidden faces. Null: it has none, or it is small. */
+export function hollowSide(mesh: TriMesh, hidden: Uint8Array | null, { bigMm, hiddenShare }: Pick<FlatSizes, 'bigMm' | 'hiddenShare'>): Vec3 | null {
+  if (!hidden) return null;
+  const { p, x, n } = readyFor(mesh, 1, hidden, true), sum: Vec3 = [0, 0, 0], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, p[i]!); hi[i % 3] = Math.max(hi[i % 3]!, p[i]!); }
+  if (Math.max(...hi.map((v, k) => v - lo[k]!)) < bigMm) return null;
+  let covered = 0, all = 0;
+  for (let t = 0; t < x.length / 3; t++) {
+    const area = triangleArea(p, x, t);
+    all += area;
+    if (hidden[t] !== 1) continue;
+    covered += area;
+    for (let k = 0; k < 3; k++) sum[k] = sum[k]! + area * n[3 * t + k]!;
+  }
+  const l = Math.hypot(...sum);
+  return covered >= hiddenShare * all && l ? sum.map((v) => v / l) as Vec3 : null;
+}
+/**
+ * How a part lies for printing without help: on a flat side when it has one, the best of those; otherwise a hollow part with its hollow side
+ * down and never upside down; any other part the way that costs least. Of ways that are alike the one that costs least by `sizes`.
+ */
+export function flatWayUp(mesh: TriMesh, sizes: WaySizes, flat: FlatSizes, hidden: Uint8Array | null = null): WayUp {
+  const ready = readyFor(mesh, 1, hidden), found = around(ready, [{ ...sizes, closer: Math.max(2, sizes.closer ?? 1) }], 1)[0]!, least = (list: readonly Seen[]): Seen => list.reduce((a, b) => (cost(b, sizes) < cost(a, sizes) ? b : a));
+  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2);
+  if (even.length) return plain(least(even), sizes);
+  const side = hollowSide(mesh, hidden, flat), fits = ({ down }: Seen): boolean => !side || (down.reduce((s, v, k) => s + v * side[k]!, 0) >= flat.hollowDown && down[2] <= flat.over);
+  /** The best of these, with a closer look a little to every side of it. */
+  const near = (of: (w: Seen) => boolean): Seen | null => {
+    const some = found.seen.filter(of);
+    if (!some.length) return null;
+    const best = least(some), at: Found = { ...found, best, seen: [best] };
+    closest(ready, at, 1);
+    return least(at.seen.filter(of));
+  };
+  const best = near(fits) ?? found.best, low = side && best.heightMm > flat.lowMm ? near((w) => fits(w) && w.heightMm <= flat.lowMm) : null;
+  return plain(low && cost(low, sizes) <= flat.lowTimes * cost(best, sizes) ? low : best, sizes);
+}
+
 export type WayGoal = 'least' | 'none' | { force: Vec3 };
 
 /** Acute angle to the layer plane. Pulling and pressing along the same line are equivalent. */

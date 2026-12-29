@@ -65,6 +65,8 @@ export interface BambuExportInput {
   meshes: ReadonlyMap<string, PartMesh>;
   /** More parts of an object, in the coordinates of its mesh (purge pieces). */
   extra?: ReadonlyMap<string, readonly PartInput[]>;
+  /** What the main volume of an object is called, where not as the object. */
+  volumeNames?: ReadonlyMap<string, string>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
   inTurn?: ReadonlySet<number>;
   /** The layers of an object where they are not even: height and thickness by turns, from its foot up. */
@@ -77,6 +79,10 @@ export interface BambuExportInput {
   estimate?: boolean;
   /** Where a roll outside feeds the second nozzle: which filament that is, is chosen here for each plate, so that least is flushed. Else Bambu Studio chooses the nozzles. */
   chooseOutside?: boolean;
+  /** With `chooseOutside`: the second nozzle prints no part, only the layers of the support that the parts lie on. */
+  outsideContactOnly?: boolean;
+  /** Of an object, by its id, the filaments the second nozzle may not print. */
+  mainOnly?: ReadonlyMap<string, readonly number[]>;
 }
 
 export interface FilamentUse {
@@ -323,6 +329,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       ranges: po ? po.ranges.map((r) => ({ minZ: r.minZ, maxZ: r.maxZ, settings: r.settings })) : [],
       ...(po?.partSettings && { partSettings: po.partSettings }),
       ...(extra.length && { extra }),
+      ...(inp.volumeNames?.has(id) && { volumeName: inp.volumeNames.get(id)! }),
       ...(copy !== undefined && { copyOf: copy }),
       ...(mesh.origin && file?.layers[id] ? { layers: file.layers[id] } : inp.profiles?.has(id) && { layers: inp.profiles.get(id)! }),
       ...(mesh.origin && file?.ears[id] && { ears: file.ears[id] }),
@@ -463,9 +470,9 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
-    outside = outsideFilaments(plates, forEstimate.filaments, works!, projectSettings);
+    outside = inp.outsideContactOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, projectSettings, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))));
     // Where the parts leave the second nozzle free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
-    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && filamentsOf(on, joined).length === 1) outside![k] = touch; });
+    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on, joined).includes(touch) && (inp.outsideContactOnly || filamentsOf(on, joined).length === 1)) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
     // What the project says for all its plates is what the first one has.
     projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);

@@ -9,11 +9,12 @@ import { featureDefaults } from '@charm-studio/defaults';
 import { validateSketchData, validateSketchOperation, workplaneTransform, type NodeId, type SketchOperation, type StampNode, type Transform } from '@charm-studio/document';
 import { dropUnused, emptySketch, type SketchData } from '@charm-studio/sketch';
 import { canUndo, leavePending, record, redo, sameData, startHistory, undo, type DrawingHistory } from '../sketch/drawingHistory';
+import { checkTrace, keepPicture, pictureOf, type Trace } from '../sketch/trace';
 import { docStore, toast, useApp, type SketchDialogState } from './app';
 import { useUiMode, workspaceOf, type WorkspaceId } from './uiMode';
 
-/** What is drawn and what is made of it: one undo for both. */
-export interface DrawWork { sketch: SketchData; op: SketchOperation }
+/** What is drawn and what is made of it, and the picture under it: one undo for all. */
+export interface DrawWork { sketch: SketchData; op: SketchOperation; trace?: Trace | undefined }
 export interface Drawing {
   /** As it was when it was opened: empty, or the drawing of a part. */
   base: DrawWork;
@@ -40,15 +41,17 @@ interface State {
   open: Record<number, Opened | null>;
   /** A drag is still being worked out: no undo now. */
   busy: boolean;
+  /** Tabs whose picture to trace found no room in the browser: it would be gone after a reload. */
+  noRoom: Record<number, boolean>;
 }
-export const useDrawings = create<State>(() => ({ tab: 1, of: {}, open: {}, busy: false }));
+export const useDrawings = create<State>(() => ({ tab: 1, of: {}, open: {}, busy: false, noRoom: {} }));
 const get = useDrawings.getState;
 const here = () => workspaceOf(useUiMode.getState().tab);
 
-/** Something would be lost without it: a line at least, and not what was there when it was opened. */
+/** Something would be lost without it: a line or a picture to trace at least, and not what was there when it was opened. */
 export const isUnfinished = (slot: Slot, d: Drawing): boolean => {
   const now = d.history.now.data;
-  return (slot.startsWith('part:') || slot.startsWith(DRAWN) || now.sketch.entities.length > 0) && !sameData(now, d.base);
+  return (slot.startsWith('part:') || slot.startsWith(DRAWN) || now.sketch.entities.length > 0 || !!now.trace) && !sameData(now, d.base);
 };
 const unfinished = (tab: number): [Slot, Drawing][] => Object.entries(get().of[tab] ?? {}).filter(([slot, d]) => isUnfinished(slot, d));
 export const hasDrawing = (tab: number): boolean => unfinished(tab).length > 0;
@@ -95,7 +98,7 @@ export function beginDrawing(slot: Slot): boolean {
     if (!sameData(d.base, from.work)) {
       // The part was changed elsewhere since: that counts, except where the drawing has a change of its own.
       const now = d.history.now.data;
-      const mine: DrawWork = { sketch: sameData(now.sketch, d.base.sketch) ? from.work.sketch : now.sketch, op: sameData(now.op, d.base.op) ? from.work.op : now.op };
+      const mine: DrawWork = { sketch: sameData(now.sketch, d.base.sketch) ? from.work.sketch : now.sketch, op: sameData(now.op, d.base.op) ? from.work.op : now.op, ...(now.trace && { trace: now.trace }) };
       d = { ...d, base: from.work, history: record(startHistory(from.work), mine, d.history.now.pending) };
     }
   } else d = { base: from.work, history: startHistory(from.work), transform: from.transform };
@@ -180,7 +183,7 @@ const KEY = 'charm-studio:drawing:';
 const KEEP_MS = 60 * 24 * 3600_000;
 /** The name under which the drawings of a tab are stored. */
 const uids = new Map<number, string>();
-interface Stored { at: number; open: Opened | null; slots: Record<Slot, { base: DrawWork; now: DrawWork; transform: Transform }> }
+interface Stored { at: number; open: Opened | null; slots: Record<Slot, { base: DrawWork; now: DrawWork; transform: Transform }>; /** The pictures to trace, by name. */ pictures?: Record<string, string> }
 
 function store<T>(work: (l: Storage) => T): T | null {
   try {
@@ -207,7 +210,11 @@ useDrawings.subscribe((s, before) => {
     const name = uid ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
     uids.set(tab, name);
     const data: Stored = { at: Date.now(), open: s.open[tab] ?? null, slots: Object.fromEntries(kept.map(([slot, d]) => [slot, { base: d.base, now: finished(d), transform: d.transform }])) };
-    const done = store((l) => { l.setItem(KEY + name, JSON.stringify(data)); return true; });
+    const pictures = Object.fromEntries(kept.flatMap(([, d]) => { const pic = d.history.now.data.trace?.pic, src = pic && pictureOf(pic); return src ? [[pic, src]] : []; }));
+    const write = (what: Stored) => store((l) => { l.setItem(KEY + name, JSON.stringify(what)); return true; });
+    // The lines count more than the picture under them, when there is no room for both.
+    const all = write({ ...data, pictures }), done = all ?? write(data), noRoom = !all && Object.keys(pictures).length > 0;
+    if (noRoom !== !!s.noRoom[tab]) useDrawings.setState((now) => ({ noRoom: { ...now.noRoom, [tab]: noRoom } }));
     if (!done && !told) {
       told = true;
       toast('This browser has no room to keep your drawing over a reload. Finish it before you close the page.', 'warning', 8000);
@@ -223,10 +230,15 @@ export function readDrawings(tab: number, name: string, own: boolean): void {
   const raw = store((l) => l.getItem(KEY + name));
   if (!raw) return;
   try {
-    const { open, slots } = JSON.parse(raw) as Stored;
+    const { open, slots, pictures = {} } = JSON.parse(raw) as Stored;
     const kept = Object.entries(slots).filter(([, d]) => isWork(d?.base) && isWork(d.now) && isVec(d.transform?.position) && isVec(d.transform.rotation) && Array.isArray(d.transform.mirror));
     if (!kept.length) return;
     if (own) uids.set(tab, name);
+    for (const [, d] of kept) {
+      const src = pictures[(d.now.trace as Trace | undefined)?.pic ?? ''], trace = src ? checkTrace(d.now.trace, src) : null;
+      if (trace) keepPicture(src!, trace.pic);
+      d.now = { sketch: d.now.sketch, op: d.now.op, ...(trace && { trace }) };
+    }
     useDrawings.setState((s) => ({
       of: { ...s.of, [tab]: Object.fromEntries(kept.map(([slot, d]) => [slot, { base: d.base, transform: d.transform, history: record(startHistory(d.base), d.now, { tool: '', at: [] }) }])) },
       open: { ...s.open, [tab]: open && typeof open.slot === 'string' ? { slot: open.slot, space: open.space } : null },
