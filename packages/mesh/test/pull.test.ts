@@ -5,8 +5,8 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleArea, type Engine, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { planPulls, pullWays } from '../src/pull';
+import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
 import { looseWithRoom, lumpOf } from '../src/object';
@@ -49,6 +49,102 @@ describe('a part that comes straight off', () => {
     expect(cut.pegs[0]!.widthMm).toBeGreaterThanOrEqual(6);
     expect(inTheWay(cut)).toBeLessThan(0.5);
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
+  });
+
+  it('with a taper and a flat face: most of what is hidden lies in one plane, from the edge on the taper goes into the hair only, and all is as sound as before', () => {
+    // A ball with a cap, the edge of which goes up and down three times.
+    const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x)));
+    // How much of what was cut open lies in the plane that has the most of it, pegs left out of it.
+    const flatOf = (cut: PullCut): number => {
+      const { mesh } = cut.parts.find((p) => !p.chosen)!, faces: { n: Vec3; d: number; mm2: number }[] = [];
+      mesh.source.forEach((s, t) => {
+        if (s >= 0) return;
+        const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((e) => mesh.positions[3 * mesh.indices[3 * t + k]! + e]!)) as [Vec3, Vec3, Vec3], u = b.map((v, k) => v - a[k]!), v = c.map((w, k) => w - a[k]!);
+        const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n);
+        if (l > 1e-9) faces.push({ n: n.map((q) => q / l) as Vec3, d: (n[0]! * a[0] + n[1]! * a[1] + n[2]! * a[2]) / l, mm2: l / 2 });
+      });
+      const all = faces.reduce((q, g) => q + g.mm2, 0), large = [...faces].sort((p, q) => q.mm2 - p.mm2).slice(0, 40);
+      return Math.max(...large.map((h) => faces.reduce((q, g) => q + (g.n[0] * h.n[0] + g.n[1] * h.n[1] + g.n[2] * h.n[2] > 0.999 && Math.abs(g.d - h.d) < 0.2 ? g.mm2 : 0), 0))) / all;
+    };
+    const film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume();
+    sound(cut);
+    expect([film.flat, cut.flat]).toEqual([undefined, true]);
+    expect(flatOf(film)).toBeLessThan(0.2);
+    expect(flatOf(cut)).toBeGreaterThan(0.4);
+    // The face behind the seam only ever takes from the hair.
+    expect(volume(cut)).toBeLessThan(volume(film) + 1);
+    // Nothing stands on it: it can lie on that face.
+    expect([film.pegs.length > 0, cut.pegs]).toEqual([true, []]);
+    expect(inTheWay(cut)).toBeLessThan(0.5);
+    expect(astray(m, hair, cut)).toBeLessThan(0.05);
+  });
+  it('stays on the seam where a flat face would leave a long lock as a shell, and a peg is built as before where nothing became flat', () => {
+    // Hair on a head of 40 mm, with a wide lock far down one side.
+    const m = connect(sphere(20, 48)), hair = pick(m, ([x, y, z]) => z > 9 || (x > 0 && Math.abs(y) < 14 && z > -10));
+    const volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume(), film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), careless = cutPull(engine, m, hair, { ...sizes, flat: { ...splitterDefaults.pullFlat, wallMm: 1.2, mostThin: 1 } });
+    expect(careless.flat).toBe(true);
+    expect(volume(careless)).toBeLessThan(0.75 * volume(film));
+    expect(volume(cut)).toBeGreaterThan(0.9 * volume(film));
+    sound(cut);
+    if (!cut.flat) expect(cut.pegs.length).toBe(film.pegs.length);
+  }, 240_000);
+  it('a split saved before there were flat faces is cut again as it was', () => {
+    // The numbers are those of the version before, with cleanup 23.
+    const m = connect(sphere(15, 48)), cap = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), { leastAcrossMm, rimMm: gapMm, bevelMm: pegBevelMm } = splitterDefaults.jointRoom, cut = cutPull(engine, m, cap, { ...sizes, wide: { leastAcrossMm, gapMm, pegBevelMm } });
+    expect([cut.flat, cut.pegs.length]).toEqual([undefined, 1]);
+    expect(cut.parts.map((p) => [p.mesh.indices.length / 3, +solidOf(p.mesh).volume().toFixed(1)])).toEqual([[18618, 3985.0], [19942, 9943.8]]);
+  });
+  it('no peg stands on a flat face: a joint gets a loose one, with a hole in both parts', () => {
+    const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), { parts } = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat });
+    const meshes = parts.map((p) => p.mesh as Parameters<typeof pegParts>[1][number]), joint = (options: PegOptions): PegJoint & { less: number[] } => {
+      const made = pegParts(engine, meshes, splitterDefaults.pegs, [], options);
+      return { ...made.joints[0]!, less: made.parts.map((p, k) => solidOf(meshes[k]!).volume() - solidOf(p).volume()) };
+    };
+    // Nothing was asked for: it stays plain. Without the flat face to print on, a peg would be built on one of the two.
+    const flat = { loose: () => true }, bare = joint(flat);
+    expect([bare.why, bare.pegs, bare.posts, joint({}).posts?.length]).toEqual(['plain', [], undefined, 1]);
+    // One to three holes, the same in both parts, and well apart from each other.
+    for (const count of [1, 2, 3] as const) {
+      const made = joint({ ...flat, joints: () => ({ mode: 'on', count }) }), apart = made.pegs.flatMap((p, i) => made.pegs.slice(i + 1).map((q) => Math.hypot(...p.at.map((v, k) => v - q.at[k]!))));
+      expect([made.why, made.pegs.length, made.posts, made.smaller]).toEqual([null, count, undefined, undefined]);
+      for (const mm of apart) expect(mm).toBeGreaterThan(8);
+      for (const mm3 of made.less) expect(mm3).toBeGreaterThan(40 * count);
+    }
+    // Pegs for all joints: this one too, and loose as well.
+    expect([joint({ ...flat, kind: 'peg' })].map((j) => [j.pegs.length, j.posts])).toEqual([[1, undefined]]);
+  });
+  it('a flat face that leans from the way its part comes off: the pegs go along that way', () => {
+    // A plug with a flat end, in a hole that goes in 35 degrees aslant: square to the end its walls are in the way.
+    const { Manifold: M } = engine, lean = Math.tan((35 * Math.PI) / 180), way: Vec3 = [Math.sin((35 * Math.PI) / 180), 0, Math.cos((35 * Math.PI) / 180)];
+    const plate = (z: number, half: number) => M.cube([2 * half, 2 * half, 0.01], true).translate([z * lean, 0, z]), plug = M.hull([plate(0, 12), plate(8, 13)]);
+    const under = M.cube([70, 50, 28], true).translate([0, 0, -6]).subtract(plug), over = plug.add(M.cube([50, 40, 14], true).translate([5, 0, 14.99]));
+    const inPlug = (q: number[]): boolean => q[2]! > -0.1 && q[2]! < 7.9 && Math.abs(q[1]!) < 13.1 && Math.abs(q[0]! - q[2]! * lean) < 13.1;
+    const meshes = [over, under].map((solid) => {
+      const g = solid.getMesh(), positions = Float32Array.from({ length: (g.vertProperties.length / g.numProp) * 3 }, (_, i) => g.vertProperties[Math.floor(i / 3) * g.numProp + (i % 3)]!), indices = Uint32Array.from(g.triVerts);
+      return { positions, indices, source: Int32Array.from({ length: indices.length / 3 }, (_, t) => (inPlug([0, 1, 2].map((a) => [0, 1, 2].reduce((q, e) => q + positions[3 * indices[3 * t + e]! + a]! / 3, 0))) ? -1 : t)) };
+    }) as Parameters<typeof pegParts>[1];
+    const joint = (loose: Vec3 | true, order = meshes): PegJoint => pegParts(engine, order, splitterDefaults.pegs, [], { loose: () => loose, joints: () => ({ mode: 'on', count: 2 }) }).joints[0]!;
+    expect(joint(true).why).toBe('around');
+    // Whichever way round it is told, and whichever part comes first.
+    for (const made of [joint(way), joint(way.map((v) => -v) as Vec3), joint(way, [...meshes].reverse())]) {
+      expect([made.why, made.pegs.length]).toEqual([null, 2]);
+      for (const p of made.pegs) expect(Math.abs(p.way.reduce((q, v, k) => q + v * way[k]!, 0))).toBeGreaterThan(0.999);
+    }
+  });
+  it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
+    // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.
+    const n: Vec3 = [70, 41, 60], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 20, j - 20) < 16 || (h >= 20 && h < 64 && Math.abs(j - 20) <= 1), solid = new Uint8Array(many * n[2]), rim = new Float32Array(many).fill(NaN);
+    for (let j = 1; j < 40; j++) for (let h = 1; h < 69; h++) {
+      if (!on(h, j)) continue;
+      const c = j * n[0] + h;
+      for (let k = 0; k < 55; k++) solid[k * many + c] = 1;
+      if (!on(h - 1, j) || !on(h + 1, j) || !on(h, j - 1) || !on(h, j + 1)) rim[c] = 25 + 5 * Math.sin(3 * Math.atan2(j - 20, h - 20));
+    }
+    const grid = { n, step, solid, skin: new Uint8Array(many * n[2]), rim }, film = sheetOf(grid, sizes), told: { flat?: number } = {}, flat = sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat }, false, told);
+    const most = (yes: (h: number) => boolean): number => flat.reduce((q, z, c) => (yes(c % n[0]) && on(c % n[0], Math.floor(c / n[0])) ? Math.max(q, z - film[c]!) : q), 0);
+    expect(told.flat).toBeGreaterThan(0.4);
+    expect(most((h) => h < 34)).toBeGreaterThan(3);
+    expect(most((h) => h > 42)).toBeLessThan(0.01);
   });
 
   it('past a thin shelf: nothing catches on it at any distance, also not on what was left standing for it', () => {
