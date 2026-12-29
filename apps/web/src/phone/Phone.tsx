@@ -29,6 +29,7 @@ import { LayersChips, SaveStep } from './SaveStep';
 import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
+import { MyPrinters } from '../printers/MyPrinters';
 import './phone.css';
 import './small.css';
 import { useSmallScreen } from './small';
@@ -137,6 +138,7 @@ export function Phone({ computer }: { computer: () => void }) {
     <main>
       <h2 ref={title} tabIndex={-1} className="sr-only">{step === 'cookie' ? 'Choose a cookie' : step === 'make' ? 'Make it yours' : 'Save'}</h2>
       <div hidden={step !== 'cookie'} className="phone-panel" tabIndex={0}>
+        {step === 'cookie' && <MyPrinters />}
         <Choose shown={step === 'cookie'} way={way} setWay={setWay} bar={step === 'cookie' ? bar : null} goOn={goOn} onChoose={(s) => { work.choose(s); setTab('size'); go('make'); }} onOpened={() => go('make')} />
       </div>
       {make && (n || fresh ? <Tabs tab={shownTab} picture={picture} ready={!fresh} onTab={(t) => { setTab(t); setTool(null); setHint(null); }}>
