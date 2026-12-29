@@ -56,7 +56,9 @@ export function useSplitPlates(catalog: BambuCatalog | null, plan: readonly InkP
           look = await figureLookInWorker(way());
         }
         if (!look && !gone) {
-          const r = await partsToPrint({ ...job, leave: undefined, stays: undefined, painted: true } as PrintJob, () => gone);
+          // Nothing although it is still wanted: something else, such as saving, needed the same work and ended it. Then once more, or the page would wait for ever.
+          let r: Awaited<ReturnType<typeof partsToPrint>> = null;
+          while (!gone && !(r = await partsToPrint({ ...job, leave: undefined, stays: undefined, painted: true } as PrintJob, () => gone))) await new Promise((next) => setTimeout(next, 300));
           if (!r || gone) return;
           own = r.list.filter((l) => l.held || l.brimMm).length;
           keys = r.list.map((l) => l.key);
