@@ -123,7 +123,10 @@ test('filling that changes: a level, and a place of one’s own in the part that
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
   const modifiers = (cfg: string): string[] => cfg.split('<part ').slice(1).filter((p) => p.includes('subtype="modifier_part"')).map((p) => /key="sparse_infill_density" value="([^"]*)"/.exec(p)![1]!);
-  await id(page, 'how-fill-strong').click();
+  // Variable is the normal one first; how much is one more click.
+  await id(page, 'how-fill-on').click();
+  await expect(id(page, 'how-level-normal')).toHaveAttribute('aria-checked', 'true');
+  await id(page, 'how-level-strong').click();
   await expect(id(page, 'how-fill-words')).toContainText('70 %');
   await expect(id(page, 'how-legend')).toContainText('25 %');
   const cost = page.locator('[data-testid=how-cost][data-known=true]');
@@ -173,8 +176,15 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   await laid(page);
   // One color is one object: there is no order to choose.
   await expect(id(page, 'how-order')).toHaveCount(0);
-  await id(page, 'print-order-normal').click();
+  await expect(id(page, 'how-together')).toContainText('one piece on each plate');
+  // Printed all together there is none either, and one click changes that.
+  await id(page, 'print-order-layers').click();
   await laid(page);
+  await expect(id(page, 'how-together')).toContainText('all together');
+  await id(page, 'how-in-turn').click();
+  await expect(id(page, 'print-order-normal')).toHaveAttribute('aria-checked', 'true');
+  await laid(page);
+  await expect(id(page, 'how-order-now')).toHaveText('lowest first');
   await id(page, 'how-order').locator('summary').click();
   const rows = id(page, 'how-order-list').locator('li'), tags = page.locator('.parts-tag');
   await expect(rows).toHaveCount(2, { timeout: 90_000 });
@@ -188,6 +198,7 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   await laid(page);
   await expect(rows.locator('span')).toHaveText([...names].reverse());
   expect(await order()).toEqual([...names].reverse());
+  await expect(id(page, 'how-order-now')).toHaveText('your own');
   await shots(page, 'order');
   await clean(page);
   // Dragged back by its handle.

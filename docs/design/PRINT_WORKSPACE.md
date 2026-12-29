@@ -244,6 +244,8 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 
 One group on the page (`print/HowParts.tsx`), for all parts or for the one that is clicked on the plate, with what it takes before and after, both worked out here. It writes own changes (`ownChanges.ts`), so nothing chosen means a file as before.
 
+Each of the three has one row that is always there, in the words of a slicer: Layer height (Even or Variable), Filling (Even or Variable, then how much) and Print order. Where nothing is printed one after another, the row of the order says why, and where that can be chosen, one click does it.
+
 **Layer height that changes** (`follow_layers`, `follow_fine`): the layers follow the shape, as before, and a slider moves the rules between a fine end, the usual ones in the middle and a fast end (`shapeLayerEnds`). The plate shows the thickness in colors. The graphics card puts them on by height (`placeColours.ts`), and how a shape slopes is found once, in the worker (`slopesOf`), so dragging the slider goes through no triangles. All parts of one color are one object, and an object has one list of heights: a part that keeps even layers comes in with those, the thinnest counts at every height, right above the end of a part only the others count, and the page names the parts it counts for. Parts of several colors that share a prime tower keep even layers.
 
 Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-check.ts`: a turned shape 63 mm high with a flat foot, a neck, a ball and a peg.
@@ -251,9 +253,9 @@ Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-ch
 | Layers | Bambu Studio | Estimate here | Layers in all | On the neck | On top of the ball |
 |---|---|---|---|---|---|
 | Even, 0.2 mm | 46 min, 12.5 g | 49 min, 11.8 g | 315 | 0.20 mm | 0.20 mm |
-| By itself, finest | 72 min, 12.9 g | 76 min, 11.8 g | 535 | 0.13 to 0.14 mm | 0.08 mm |
-| By itself, middle | 55 min, 12.6 g | 57 min, 11.8 g | 396 | 0.14 to 0.20 mm | 0.08 to 0.11 mm |
-| By itself, fastest | 39 min, 12.9 g | 41 min, 12.5 g | 250 | 0.22 to 0.28 mm | 0.16 to 0.22 mm |
+| Variable, finest | 72 min, 12.9 g | 76 min, 11.8 g | 535 | 0.13 to 0.14 mm | 0.08 mm |
+| Variable, middle | 55 min, 12.6 g | 57 min, 11.8 g | 396 | 0.14 to 0.20 mm | 0.08 to 0.11 mm |
+| Variable, fastest | 39 min, 12.9 g | 41 min, 12.5 g | 250 | 0.22 to 0.28 mm | 0.16 to 0.22 mm |
 
 Of one color and unequal height, sliced in both orders: beside a part of 10 mm with even layers a pillar of 30 mm at the fastest end has 0.20 mm, above it 0.28 mm; beside one at the finest end an even pillar has 0.08 to 0.09 mm, above it 0.20 mm.
 
@@ -273,7 +275,7 @@ The same shape, sliced; the filling as mm of line for each mm of height:
 
 In the object of a color each part keeps its own: a strong shape beside an even pillar, and the other way round, came out of the slicer as chosen. No print has shown how much stronger a part gets.
 
-**Order by object** (`print_turn`, `turns.ts`): where the objects of a plate are printed one after another, the list "Print order" gives each a turn, dragged or moved with the arrow keys, with the numbers over the parts. Without turns it is as before, the lowest first and the tallest last. `turnClashes` tells at once what the rod of the head (in the same row) or the top of the printer would run into, with the clearances of the printer's profile; such a file is not made. Shared over two printers the usual order counts.
+**Order by object** (`print_turn`, `turns.ts`): where the objects of a plate are printed one after another, the list "Print order" gives each a turn, dragged or moved with the arrow keys, with the numbers over the parts. Without turns it is as before, the lowest first and the tallest last. `turnClashes` tells at once what the rod of the head (in the same row) or the top of the printer would run into, with the clearances of the printer's profile; such a file is not made. An object counts as high as the top of its last layer, for this check and for planning the plates, so the plates never hold an order that the check refuses. Shared over two printers the usual order counts.
 
 Three pillars of 6, 12 and 20 mm, each in its color, were sliced in three orders. Read from the G-code they are printed as chosen: 6, 12, 20 mm as usual; 20, 12, 6 with the highest first; 12, 6, 20 with the middle one first. No print has been made in an order chosen by hand.
 

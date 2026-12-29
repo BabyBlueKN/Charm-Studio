@@ -39,7 +39,7 @@ function page(loose = false) {
   } as unknown as PlatesShown;
   function Page() {
     const how = useHow({ h, shown, keyOf: (id) => loose && ['b', 'd'].includes(id) ? undefined : id, single: null, apart: false });
-    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, even: [], whyEven: null, before: undefined, after: undefined, colorOf: () => null });
+    return createElement(HowParts, { h, how: { ...how, part: 'a', high: 20 }, parts, even: [], whyEven: null, together: null, before: undefined, after: undefined, colorOf: () => null });
   }
   const html = renderToStaticMarkup(createElement(Page));
   return { html, h, setAll };

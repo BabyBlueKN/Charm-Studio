@@ -120,6 +120,7 @@ describe('a figure whose layers follow the shape', () => {
     expect(at(chosen({ follow_layers: '0' })).list.map((l) => l.split('|')[0])).toEqual(['object_id=2']);
     expect(at(chosen({ follow_fine: '0' })).list[0]!.length).not.toBe(at(chosen(undefined)).list[0]!.length);
     const sum = (r: ReturnType<typeof at>): number => r.r.estimate!.reduce((n, p) => n + p.seconds, 0), all = (follow_fine: string): number => sum(at(chosen(undefined), { own: { follow_layers: '1', follow_fine } }));
+    expect(sum(at(chosen({ follow_fine: '0' })))).toBeGreaterThan(all('50'));
     expect(all('0')).toBeGreaterThan(all('50'));
     expect(all('100')).toBeLessThan(all('50'));
     // Two parts that print together share no layer when their heights differ, and each layer then has to cool by itself: one part alone at the fast end saves nothing.

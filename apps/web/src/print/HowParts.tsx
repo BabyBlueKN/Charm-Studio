@@ -123,7 +123,7 @@ function FineRow({ h, part, drag, onDrag }: { h: SettingsHost; part: string | nu
 /** From one height to another, as full as one likes. */
 function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: string; high: number; drag: string | null; onDrag: (v: string) => void }) {
   const D = fillPlaceDefaults.own, kept = h.own.parts[part]?.fill_range, now = fillRange(drag ?? kept), top = Math.floor(high / D.stepMm) * D.stepMm, on = (v: number): number => Math.round(v / D.stepMm) * D.stepMm, change = (v: string | null): void => h.change(part, 'fill_range', v);
-  if (!now) return top < 3 * D.leastMm ? <p className="print-hint">This part is too low for that.</p> : <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-place-add" onClick={() => change(`${on(top / 3)}-${on((2 * top) / 3)}:${D.percent}%`)}>Add a place</button>;
+  if (!now) return top < 3 * D.leastMm ? <p className="print-hint">This part is too low for that.</p> : <button type="button" className="btn how-place" disabled={h.disabled} data-testid="how-place-add" onClick={() => change(`${on(top / 3)}-${on((2 * top) / 3)}:${D.percent}%`)}>Choose the heights</button>;
   const to = (v: Partial<typeof now>): void => { const n = { ...now, ...v }, from = v.from === undefined ? n.from : Math.min(n.from, n.to - D.leastMm), end = Math.max(n.to, from + D.leastMm); onDrag(`${from}-${end}:${n.percent}%`); }, done = (): void => { if (drag !== null && drag !== kept) change(drag); }, more = { disabled: h.disabled, onDone: done };
   return (
     <>
@@ -137,9 +137,11 @@ function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: stri
 
 const mm = (v: number): string => `${v < 10 ? v.toFixed(1) : Math.round(v)} mm`;
 /** What is printed first on each plate: dragged by its handle, or moved with the arrow keys. */
-function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<typeof useHow>; colorOf: (hex: string) => string | null }) {
+function PrintTurns({ h, how, colorOf, together }: { /** Where nothing is printed after another: why, and how to change that. */ together: { words: string; inTurn?: () => void } | null; h: SettingsHost; how: ReturnType<typeof useHow>; colorOf: (hex: string) => string | null }) {
   const { orders, move, setMove, setTurning } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
-  if (!orders.length) return null;
+  if (!orders.length) return together && (
+    <div className="print-row how-together" data-testid="how-together"><span>Print order</span><span>{together.words}{together.inTurn && <> <button type="button" className="link-btn" disabled={h.disabled} data-testid="how-in-turn" onClick={together.inTurn}>One after another</button></>}</span></div>
+  );
   const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
   const without = (plates: readonly PlateOrder[]): Record<string, OwnValues> => {
     const mine = new Set(plates.flatMap((o) => o.list.flatMap((q) => q.keys)));
@@ -161,7 +163,7 @@ function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<type
   return (
     <>
       <details className="how-more" data-testid="how-order" onToggle={(e) => setTurning(e.currentTarget.open)}>
-        <summary>Print order</summary>
+        <summary>Print order <small data-testid="how-order-now">{orders.some((o) => o.chosen) ? 'your own' : 'lowest first'}</small></summary>
         {orders.map((o) => (
           <div key={o.key}>
             {orders.length > 1 && <h4>{o.name}</h4>}
@@ -195,10 +197,10 @@ function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<type
   );
 }
 
-const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'By itself' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
+const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'Variable' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'on', name: 'Variable' }] as const, LEVELS = [{ id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
 type Level = keyof typeof fillPlaceDefaults.levels;
 /** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
-export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf }: { /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
+export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf, together }: { together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
   const { part: chosen, setPart, alone, apart, view, setView, drag, setDrag, range, setRange, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
   if (!h.base || !h.plan) return null;
   const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
@@ -210,21 +212,22 @@ export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf 
     if (v !== 'even') setView('filling');
   };
   return (
-    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Layers by themselves: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster.', 'Filling: light, normal or strong, and in each of them denser where a part is weak: in pegs and thin necks, and under flat tops. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
-      {!alone && <Pick label="For" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
+    <Group title="How each part prints" testId="how" help={<HelpMark name="What can be changed for each part?" testId="how-help">{helpLines('Click a part on the plate, or choose it here. What you choose for one part goes before what is chosen for all.', 'Variable layer height: thin on gentle curves and faces that show, where steps are seen most, thicker on steep walls. The slider moves all of that towards finer or towards faster.', 'Variable filling: denser where a part is weak, in pegs and thin necks and under flat tops. Light, normal or strong says how much. It stays with its part.', 'Print order: where parts are printed one after another, number 1 comes first. Drag them, or use the arrow keys. The lowest prints first and the tallest last unless you change the order.', 'In Bambu Studio: the tool Variable layer height, and shapes named "filling" inside the parts.', 'Times and grams are estimates made here. How it looks, and how much stronger a part gets, was not tested in print yet.')}</HelpMark>}>
+      {!alone && <Pick label="For" note="or click a part on the plate" value={part ?? ''} options={[{ id: '', name: 'All parts' }, ...parts.map((p) => ({ id: p.id, name: HOW_KEYS.some((k) => h.own.parts[p.id]?.[k] !== undefined) ? `${p.name} (its own)` : p.name }))]} disabled={h.disabled} testId="how-part" onChoose={(v) => setPart(v || null)} />}
       <Row h={h} k="follow_layers" part={part} start={start}>
-        <div className="print-row"><span>Layers</span><Segments label={`Layers of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v === '1') setView('layers'); }} /></div>
+        <div className="print-row"><span>Layer height</span><Segments label={`Layer height of ${what}`} value={follow} options={LAYERS} disabled={h.disabled} testId="how-layers" onChoose={(v) => { h.change(part, 'follow_layers', v === start ? null : v); if (v === '1') setView('layers'); }} /></div>
       </Row>
       {follow === '1' && <FineRow h={h} part={part} drag={drag} onDrag={(v) => { setDrag(v); if (v !== null) setView('layers'); }} />}
       <Row h={h} k="fill_places" part={part} start={fillStart}>
-        <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={chooseFill} /></div>
+        <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills === 'even' ? 'even' : 'on'} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={(v) => { if (v === 'even') chooseFill(v); else if (fills === 'even') chooseFill('normal'); }} /></div>
+        {fills !== 'even' && <div className="print-row how-level"><span>How much</span><Segments label={`How much filling in ${what}`} value={fills as Level} options={LEVELS} disabled={h.disabled} testId="how-level" onChoose={chooseFill} /></div>}
       </Row>
       {fills !== 'even' && <p className="print-hint" data-testid="how-fill-words">{fillPlaceDefaults.levels[fills as Level].base} % full, and {fillPlaceDefaults.levels[fills as Level].dense} % in pegs, thin necks and under flat tops.</p>}
       <details className="how-more" data-testid="how-more" onToggle={(e) => { if (e.currentTarget.open && place) setView('filling'); }}>
-        <summary>More: a place of your own</summary>
+        <summary>Filling between two heights</summary>
         {apart ? <p className="print-hint" data-testid="how-apart">First take away the check mark at “Share the parts over two printers”: the place is chosen on the part as it lies on the plate. It stays when you share them again.</p> : place ? <OwnPlace key={place} h={h} part={place} high={high} drag={range} onDrag={(v) => { setRange(v); setView('filling'); }} /> : <p className="print-hint">Choose one part first: click it on the plate, or choose it above.</p>}
       </details>
-      <PrintTurns h={h} how={how} colorOf={colorOf} />
+      {!apart && <PrintTurns h={h} how={how} colorOf={colorOf} together={together} />}
       {others.length > 0 && <p className="print-hint" data-testid="how-others">{listed(others)} {others.length === 1 ? 'has' : 'have'} the same color, so {others.length === 1 ? 'both' : 'all of them'} print as one object with one set of layers. Where they differ, the finer one counts.</p>}
       {(even.length > 0 || whyEven) && <p className="print-hint" role="status" data-testid="how-even">{whyEven ?? `${listed(even)} ${even.length === 1 ? 'keeps' : 'keep'} even layers: parts of several colors that share a tower need the same ones.`}</p>}
       {changed && <p className="how-cost" role="status" data-testid="how-cost" data-known={!!before && !!after}>{before && 'problem' in before || after && 'problem' in after ? 'What it takes could not be worked out.' : before && after ? <><span>Before <strong>{costNote(before)}</strong></span><span>Now <strong>{costNote(after)}</strong></span><span>{changeNote(after, before)}</span></> : 'Working out what it takes…'}</p>}

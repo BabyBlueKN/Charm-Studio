@@ -281,6 +281,11 @@
 .how-legend > i { flex: none; width: 90px; height: 12px; border-radius: 6px; }
 .how-legend > span { display: flex; align-items: center; gap: 6px; }
 .how-legend i[data-one] { display: inline-block; width: 16px; height: 16px; border: 1px solid var(--border-strong); border-radius: 4px; }
+.print-row-note, .how-more > summary > small, .how-together > span:last-child { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
+.print-row-note { margin-left: var(--sp-2); }
+.how-more > summary > small { margin-left: var(--sp-1); }
+.how-together > span:last-child { text-align: right; }
+.how-together .link-btn { min-height: 32px; margin-left: var(--sp-2); }
 .how-more > summary { min-height: 34px; padding: 7px 0; color: var(--accent-text, var(--accent)); font-size: var(--fs-sm); cursor: pointer; }
 .how-more .how-fine > label { min-width: 6em; }
 .how-more .how-fine > strong { min-width: 4.5em; }
