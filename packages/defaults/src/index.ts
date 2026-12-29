@@ -2190,3 +2190,6 @@ export const photoDefaults = {
    */
   sendSide: 2576, sendBytes: 3_750_000,
 } as const;
+
+/** Size and resolution of the synthetic ball for plan replay tests. */
+export const splitterTestMeshes = { ballRows: 24, planScale: 0.5 } as const;
