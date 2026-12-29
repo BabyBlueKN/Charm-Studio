@@ -12,3 +12,5 @@
 
 - `tools/spelling.mjs` finds no British word in a shown text any more. It changed 961 texts, tests among them, and a few were changed by hand.
 - `tools/spelling.test.ts` (3, new): what people read is changed; keys, kinds, class names, test ids, files, shaders and the settings of Bambu Studio are left alone.
+- Type check, lint and change notes: clean. Unit tests of the app and of the packages that hold texts: 3108 passed; two that waited for the old words were put right and passed when repeated, with the inventory (213 together).
+- Browser tests: on GitHub, with the whole suite. Their words were changed by the same tool.

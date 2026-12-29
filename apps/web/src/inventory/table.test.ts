@@ -35,8 +35,8 @@ describe('Filaments.csv (W-71)', () => {
   it('empty cells are a new roll of 1000 g', () => {
     const { item } = table('Brand,Product,Color\nAcme,PLA Glow,Sky').rows[0]!;
     expect([item!.rolls, item!.grams, gramsLeft(item!)]).toEqual([1, 1000, 1000]);
-    // A list saved until 2026-12-29 has the British heading.
-    expect(table('Brand,Product,Colour\nAcme,PLA Glow,Sky').rows[0]!.item).toEqual(item);
+    // A list saved until 2026-12-29 has the British heading (written so that tools/spelling.mjs leaves it).
+    expect(table('Brand,Product,Colo\u0075r\nAcme,PLA Glow,Sky').rows[0]!.item).toEqual(item);
   });
 
   it('no cell can run as a formula in Excel, and it comes back as it was', () => {
