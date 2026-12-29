@@ -77,6 +77,7 @@
 .print-fact strong { color: var(--text); }
 .print-problems { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .print-problems:empty { display: none; }
+.hand-said { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); align-self: stretch; margin: 0; }
 .print-problems > .problem { align-self: stretch; margin: 0; }
 .print-more > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-3); min-height: 36px; font-weight: 600; cursor: pointer; }
 .print-more > summary::before { content: '▸' / ''; }

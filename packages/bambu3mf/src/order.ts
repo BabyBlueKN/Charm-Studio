@@ -124,7 +124,7 @@ export interface PieceBlock {
   paint: Uint8Array;
 }
 /** `by`: how far a part is moved from where it was given, with the middle of its own plate at 0, 0. */
-export interface PartPlace { plate: number; by: [number, number, number]; /** Turned first by so many degrees about the vertical through 0, 0. */ spin?: number }
+export interface PartPlace { plate: number; by: [number, number, number]; /** Turned first by so many degrees about the vertical through 0, 0. */ spin?: number; /** Printed by colour: the middle of its box from the middle of the plate, with all that is printed with it, as `FigurePart.stay` is told it. */ mid?: [number, number] }
 
 type Area = { x0: number; y0: number; x1: number; y1: number };
 /** The largest straight area beside the places the printer keeps clear, with a margin. */

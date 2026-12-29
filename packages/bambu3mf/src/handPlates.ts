@@ -6,7 +6,7 @@
 import { platesApart } from './arrange';
 import { hullOf, type ColourArea, type ColourPart, type ColourPlate, type ColourRules, type HighOf } from './byColour';
 import type { HeadRoom } from './purge';
-import { platesAround, turnedSize, type Around, type Stay } from './stay';
+import { platesAround, turnedSize, withoutClash, type Around, type Stay } from './stay';
 
 type At = NonNullable<Stay['at']>;
 
@@ -19,8 +19,8 @@ export function platesByHand(parts: readonly ColourPart[], puts: readonly (Stay 
   const onOne = (list: readonly number[], keeps: (i: number) => boolean): Map<number, At> | null => {
     const of = list.map((i) => parts[i]!), can = (k: readonly number[]): boolean => loads(k.map((j) => list[j]!)), high: HighOf = (k) => highOf(k.map((j) => list[j]!));
     // Nothing is fixed: packed as the app packs them, which gets more on a plate than one after another round the others.
-    const made = list.some(keeps) ? platesAround(of, list.map((i) => ({ plate: 0, ...(keeps(i) && { at: puts[i]!.at! }) })), area, room, can, r, undefined, high) : platesApart(of, of.map(() => 0), area, room, can, r, high);
-    return made.plates?.length === 1 && !('clashes' in made && made.clashes.length) ? placesOn(made.plates[0]!, list) : null;
+    const made: Around = list.some(keeps) ? platesAround(of, list.map((i) => ({ plate: 0, ...(keeps(i) && { at: puts[i]!.at! }) })), area, room, can, r, undefined, high) : withoutClash(platesApart(of, of.map(() => 0), area, room, can, r, high));
+    return made.plates && made.plates.length === 1 && !made.clashes.length ? placesOn(made.plates[0]!, list) : null;
   };
   const together = (list: readonly number[]): Map<number, At> | null => (list.length ? onOne(list, (i) => !!puts[i]!.at) ?? onOne(list, (i) => !!puts[i]!.at && fixed(puts[i]!)) : new Map());
   for (const plate of new Set(puts.flatMap((s) => (s ? [s.plate] : [])))) {

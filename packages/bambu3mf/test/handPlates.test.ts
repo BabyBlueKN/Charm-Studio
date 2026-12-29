@@ -91,6 +91,14 @@ describe('a part of one model that is put on another plate', () => {
     expect(r.clashes).toBeUndefined();
     clear(b, parts);
   });
+  it('does not creep from one time to the next, whatever is printed with it', () => {
+    // Our own rib leans on one side only, so the middle of all of it is not the middle of the part.
+    const more = block('rib', [10, 8, 10], 1), list = [{ ...block('a', [30, 30, 20], 1), with: [{ name: 'rib', filament: 1, settings: {}, mesh: { positions: Array.from(more.positions, (v, k) => (k % 3 === 0 ? v + 35 : v)), indices: more.indices } }] }, block('b', [30, 30, 20], 2)] as FigurePart[];
+    let r = make(list);
+    const was = r.places!.map((p) => p.by);
+    for (let k = 0; k < 2; k++) { const places = r.places!; r = make(list.map((p, i): FigurePart => ({ ...p, stay: { plate: places[i]!.plate, at: { x: places[i]!.mid![0], y: places[i]!.mid![1], spin: places[i]!.spin ?? 0 }, by: 'app' } }))); }
+    r.places!.forEach((p, i) => [0, 1].forEach((k) => expect(p.by[k]).toBeCloseTo(was[i]![k]!, 6)));
+  });
   it('gets a plate of its own', () => {
     const list = [block('a', [30, 30, 20], 1), block('b', [30, 30, 20], 2)], was = make(list), parts = after(list, was, { 1: { plate: 1, by: 'plate' } });
     expect(boxes(parts, make(parts)).map((b) => b.plate)).toEqual([0, 1]);
