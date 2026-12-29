@@ -140,6 +140,7 @@
 .on-phone .print-buttons > .btn { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: 48px; }
 
 .app.app.on-phone .print-tab :is(button, select, summary, input:not([type='checkbox'], [type='radio'], [type='range'])) { min-height: 44px; }
+.app.app.on-phone .gen-body :is(label, input[type='range']) { min-height: 44px; }
 .on-phone .print-tab .print-fit { display: block; width: fit-content; }
 /* A tool that is open: the model above, what it asks below. */
 .on-phone > .model-split.tool-open { grid-template: auto minmax(0, 55fr) minmax(0, 45fr) / minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom); }

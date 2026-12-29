@@ -49,6 +49,11 @@ for (const [k, size] of PHONES.entries()) {
     await page.setViewportSize(size);
     await start(page, k ? 'dark' : 'light');
     await good(page, 'start 3d');
+    await id(page, 'generate-open').first().tap();
+    await expect(id(page, 'generate-start')).toBeVisible();
+    await good(page, 'from pictures');
+    await page.keyboard.press('Escape');
+    await expect(id(page, 'generate-start')).toHaveCount(0);
     for (const tab of ['cookie', 'print', 'inventory']) { await id(page, `tab-${tab}`).tap(); await good(page, `start ${tab}`); }
     expect(await axe(page)).toEqual([]);
     await id(page, 'open-settings').tap();

@@ -107,5 +107,3 @@
   .gen-needs p { flex-basis: 100%; }
   .gen-pictures { grid-template-rows: repeat(3, 110px); }
 }
-/* It would lie over the button that starts the run. It is there again when this page is closed. */
-body:has(.gen-body) .to-phone { display: none; }

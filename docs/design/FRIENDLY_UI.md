@@ -80,6 +80,15 @@ Names in the engine, files and tests keep their technical terms; only what is sh
 
 Warm light neutrals, one blue accent, soft 12 px corners, generous space, and one shadow level per surface. Cards for choices, plain rows for settings, no boxes inside boxes. Real thumbnails instead of icons when there is a shape to show. Motion is short (120 to 180 ms), only to show where something went, and off with `prefers-reduced-motion`. Every screen works in both themes, at 1024 × 768 and up, by keyboard, and passes WCAG AA contrast.
 
+## On a phone
+
+A window narrower than 768 px, or a phone on its side, opens the phone page for cookies. Its menu leads to the computer layout, which must work there too (`apps/web/src/phone/small.css`, class `on-phone`; [before and after](phone/before-after.jpg)):
+
+- The tabs are at the bottom. Nothing floats over a button.
+- The model has the whole width, and what belongs to it is below. One thing scrolls, never sideways. The main button stays in sight.
+- 44 px for everything a finger must hit. No words about keys or the mouse.
+- `e2e/phone-tabs.spec.ts` checks every tab at 375 x 812, 430 x 932 and 812 x 375. A new page or tool is added there.
+
 ## Done means
 
 - Someone who has never seen the screen can say what it is for and what to press next, from a screenshot.
