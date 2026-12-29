@@ -115,13 +115,13 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3 }
+export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3; /** Connectors that stay as they are, of parts that are locked (`keptJoints.ts`). */ kept?: readonly PegJoint[]; /** Parts that take no connector but those. */ closed?: readonly number[] }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
- * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
+ * together any more, one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21), or one is locked and had none here.
  * 'plain': a flat face, where nothing was asked for (`PegOptions.loose`).
  */
-export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off' | 'plain';
+export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off' | 'plain' | 'locked';
 /** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */
 export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ posts?: Post[]; pins?: Pin[]; taper?: Taper; why: NoPeg | null; /** The room round its connector, where that was chosen for this joint. */ gapMm?: number; smaller?: Smaller; /** Where its connector is, as `PegOverride` has it. Missing where there are several pegs, or none. */ place?: { at: [number, number]; turnDeg?: number; betweenMm?: number }; /** How its connectors lean, and the way out of the first part square to the face; the parts go together along `axisOf` of the two. */ tilt?: Tilt; square?: Vec3 }
 /** What was asked for by hand and could not be had. */
@@ -261,6 +261,20 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     // `group`: joined by pegs. `tied`: that, and what else holds parts together.
     const join = (a: number, b: number): void => { unite(group, a, b); unite(tied, a, b); };
     for (const [a, b] of options.held ?? []) unite(tied, a, b);
+    // What locked parts have already goes first, so that all else finds its place round it.
+    const shut = new Set(options.closed), fast = new Map<Contact, PegJoint>(), beyond: PegJoint[] = [];
+    for (const joint of options.kept ?? []) {
+      const [a, b] = joint.parts;
+      for (const { peg, add, holes: into } of keptSolids(engine, own, joint, given, 0)) {
+        if (add && add.on >= 0) holes[add.on]!.push({ peg, solid: add.solid, add: true });
+        for (const h of into) if (h.into >= 0) holes[h.into]!.push({ peg, solid: h.solid });
+      }
+      if (a < 0 || b < 0) continue;
+      const contact = contacts.find(({ parts: p }) => p.includes(a) && p.includes(b)), whole: PegJoint = { ...joint, ...(contact && { centre: joint.centre, areaMm2: contact.area }) };
+      if (contact) fast.set(contact, whole); else beyond.push(whole);
+      placed.push({ contact: contact ?? { parts: [a, b], faces: [], area: 0 }, way: outOf(joint, contact?.parts[0] ?? a), pegs: [] });
+      join(a, b);
+    }
     /** All of a solid lies in a part, clear of what was made in it before. */
     const inside = (i: number, solid: Manifold): boolean => !holes[i]!.some((h) => meet(solid, h.solid) && both(solid, h.solid) > 1e-6)
       && bodies(i).bodies.reduce((s, q) => s + (near(q.part, solid) ? both(q.solid(), solid) : 0), 0) >= solid.volume() * (1 - 1e-4);
@@ -567,14 +581,17 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const smaller: Smaller = { ...(want.count && want.count > joint.pegs.length && { count: want.count as 2 | 3 }), ...(want.widthMm !== undefined && first.widthMm < want.widthMm - 1e-6 && { widthMm: want.widthMm }), ...(want.depthMm !== undefined && first.lengthMm < want.depthMm - 1e-6 && { depthMm: want.depthMm }), ...missed(alone ? hand?.at : undefined, place), ...(off > 0.5 && { turnDeg: hand!.turnDeg! }) };
       return { ...joint, ...(Object.keys(smaller).length && { smaller }), ...(place && { place: { at: place, ...(turnDeg !== undefined && { turnDeg }) } }), ...(posts && { posts, pegs: [] }) };
     };
-    const done = new Map(order.map((contact): [Contact, PegJoint] => {
+    const free = order.filter((c) => !fast.has(c) && !c.parts.some((i) => shut.has(i)));
+    for (const c of order) if (!fast.has(c) && c.parts.some((i) => shut.has(i)) && walled(c)) join(...c.parts);
+    const done = new Map(free.map((contact): [Contact, PegJoint] => {
       const { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
       put.set(contact, made);
       return [contact, joint];
     }));
-    if (layout >= 8) for (const pinned of order) if (done.get(pinned)!.pins) for (const beside of order) makeWay(pinned, beside);
+    if (layout >= 8) for (const pinned of free) if (done.get(pinned)!.pins) for (const beside of free) makeWay(pinned, beside);
     leans.forEach((f) => f());
-    const joints = contacts.map((c) => done.get(c)!);
+    const lockedOut = (c: Contact): PegJoint => ({ parts: c.parts, centre: c.faces[0]!.centre, areaMm2: c.area, pegs: [], why: walled(c) ? 'seated' : tied[c.parts[0]] === tied[c.parts[1]] ? 'held' : 'locked' });
+    const joints = [...contacts.map((c) => fast.get(c) ?? done.get(c) ?? lockedOut(c)), ...beyond];
     const out = asGiven.map((p, i): Local => {
       if (!holes[i]!.length) return p;
       const { bodies: list, originalId } = bodies(i), tool = own(engine.Manifold.union(holes[i]!.filter((h) => !h.add).map((h) => h.solid))), adds = holes[i]!.filter((h) => h.add).map((h) => h.solid);
@@ -595,7 +612,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
 }
 
 type Own = <T extends Manifold>(m: T) => T;
-interface Leaning { add?: { on: number; solid: Manifold }; holes: { into: number; solid: Manifold }[]; free: { part: number; solid: Manifold }[] }
+export interface Leaning { add?: { on: number; solid: Manifold }; holes: { into: number; solid: Manifold }[]; free: { part: number; solid: Manifold }[] }
 /** A loose peg that leans: it has no foot, so the whole of it is turned about its middle. */
 function swung(p: Peg, tilt: Tilt): Peg {
   const way = axisOf({ way: p.way, tilt }), axis = cross(p.way, way), l = Math.hypot(...axis);
@@ -630,6 +647,30 @@ function connectorSolids(engine: Engine, own: Own, c: Post | Pin | Taper, sizes:
   const round = (m: Manifold, r: number): Manifold => own(m.intersect(own(roundOf(engine, c.at, c.way, sideOf(c.way), cornerOf(c.widthMm, 0, edge) + r, -root - wall - 1, far + c.lengthMm + endGapMm + wall + 1))));
   const foot = own(prism(engine, { at: along(c.at, c.way, -root / 2), way: c.way, side: c.side, widthMm: c.widthMm, lengthMm: root }, wall, wall, 0, edge)), room = own(prism(engine, { at: along(c.at, c.way, far / 2), way: c.way, side: c.side, widthMm: c.widthMm, lengthMm: 2 * c.lengthMm + far }, gapMm + wall, endGapMm + wall, 0, edge));
   return { add: { on: c.on, solid: lies(own(postSolid(engine, p, root, edge)), c.at) }, holes: [{ into: c.into, solid: lies(over(own(postHole(engine, p, sizes)), c.at, -0.5), c.at) }], free: [{ part: c.on, solid: lies(over(round(foot, wall), c.at, off, -1), c.at) }, { part: c.into, solid: lies(over(round(room, wall + gapMm), c.at, far + off), c.at) }] };
+}
+
+/** Every connector of a joint by itself, as it is made, with what has to be free for it and `wallMm` round it. `peg`: about where it is, for what is laid out beside it. */
+export interface KeptSolid extends Leaning { peg: Peg }
+export function keptSolids(engine: Engine, own: Own, { parts, pegs, posts = [], pins = [], taper, gapMm, tilt }: PegJoint, given: PegSizes, wallMm: number): KeptSolid[] {
+  const gap = gapMm ?? given.gapMm, sizes = { ...given, gapMm: gap, endGapMm: Math.max(given.endGapMm, gap) };
+  const about = (c: { at: Vec3; way: Vec3; widthMm: number; lengthMm: number }): Peg => ({ at: along(c.at, c.way, c.lengthMm / 2), way: c.way, side: sideOf(c.way), widthMm: c.widthMm, lengthMm: c.lengthMm, shape: 'round' });
+  /** One that stands upright is made just as it was the first time; `connectorSolids` cuts the foot of its hole off, which is for one that leans. */
+  const plain = (c: Post | Pin, made: Leaning): Leaning => {
+    if (c.tilt) return made;
+    const { add, hole } = 'side' in c ? { add: own(postSolid(engine, c, sizes.post!.rootMm, sizes.edge)), hole: own(postHole(engine, c, sizes)) } : pinSolids(engine, own, c, sizes.pin!, sizes);
+    return { ...made, add: { on: c.on, solid: add }, holes: [{ into: c.into, solid: hole }] };
+  };
+  return [
+    ...[...posts, ...pins].map((c): KeptSolid => ({ ...plain(c, connectorSolids(engine, own, c, sizes, wallMm)!), peg: about({ ...c, lengthMm: c.apartMm + c.lengthMm }) })),
+    ...(taper ? [connectorSolids(engine, own, taper, sizes, wallMm)].flatMap((made): KeptSolid[] => (made ? [{ ...made, peg: about({ at: taper.face.at, way: taper.way, widthMm: 2 * Math.sqrt(taper.areaMm2 / Math.PI), lengthMm: taper.shape.heightMm }) }] : [])) : []),
+    ...pegs.map((p): KeptSolid => ({ ...looseSolids(engine, own, p, sizes, parts, wallMm, tilt), peg: p })),
+  ];
+}
+/** The way a joint comes off part `from`, by any of its connectors. */
+function outOf({ parts, pegs, posts = [], pins = [], taper }: PegJoint, from: number): Vec3 {
+  const built = posts[0] ?? pins[0] ?? taper;
+  if (built) return built.on === from ? axisOf(built) : back(axisOf(built));
+  return parts[0] === from ? pegs[0]!.way : back(pegs[0]!.way);
 }
 
 /** A place or a distance this near to the one asked for counts as that, mm. */

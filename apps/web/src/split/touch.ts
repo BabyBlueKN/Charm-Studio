@@ -5,15 +5,15 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { HealMark, HealWhy } from '@charm-studio/mesh';
+import type { HealMark, HealWhy, SmallPicture } from '@charm-studio/mesh';
 import type { LitShape } from '@charm-studio/render';
-import { askModel, clearWork, correcting, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
+import { askModel, clearWork, correcting, endTouch, leaveAlone, NotTouched, touchModel, uncut, useModel } from './model';
 import { touchSizes } from './recipe';
 
 /** `fill`: a click fills the area between grooves (CX-67). */
 export type TouchWay = 'click' | 'brush' | 'fill';
 /** A place whose colour looks wrong, the colour it would take, and the mark that gives it that. */
-export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark }
+export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark; /** A whole part that would be one colour: how it looks now and how then. */ part?: { before: SmallPicture; after: SmallPicture } }
 interface TouchState {
   open: boolean;
   way: TouchWay;
@@ -110,7 +110,7 @@ export async function findStrays(): Promise<void> {
   const mine = turn, now = useModel.getState().now, key = now.parts[0]!.key;
   set({ finding: true, problem: null, strays: null, shown: null, since: false });
   try {
-    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults));
+    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults, splitterDefaults.oneColour));
     if (mine === turn && now === useModel.getState().now) set({ strays: found.filter((s) => !isLeft(s)), strayPart: key });
   } catch {
     if (mine === turn) set({ problem: 'The model could not be looked over for wrong patches.' });
@@ -118,16 +118,14 @@ export async function findStrays(): Promise<void> {
     if (mine === turn) set({ finding: false });
   }
 }
-/** Places that are to stay as they are, on the model that is open: they are not named again. */
-let left: { of: unknown; places: Pick<StrayPatch, 'at' | 'hex'>[] } = { of: null, places: [] };
 /** Changes elsewhere may name a place from a point beside the one before. */
 const SAME_MM = 1;
-const isLeft = (s: StrayPatch): boolean => left.of === useModel.getState().info && left.places.some((q) => q.hex === s.hex && Math.hypot(...q.at.map((v, k) => v - s.at[k]!)) < SAME_MM);
+const isLeft = (s: StrayPatch): boolean => useModel.getState().leftAlone.some((q) => q.hex === s.hex && Math.hypot(...q.at.map((v, k) => v - s.at[k]!)) < SAME_MM);
 /** It is right as it is: it goes from the list, and the model stays. */
 export function leaveStray(i: number): void {
-  const s = get().strays?.[i], of = useModel.getState().info;
+  const s = get().strays?.[i];
   if (!s) return;
-  left = { of, places: [...(left.of === of ? left.places : []), { at: s.at, hex: s.hex }] };
+  leaveAlone({ at: s.at, hex: s.hex });
   set((t) => ({ strays: t.strays!.filter((q) => q !== s), shown: t.shown === s ? null : t.shown }));
 }
 /** After a change those that it touched are no longer what was found: a place painted by hand is not painted over by an old Fix. */

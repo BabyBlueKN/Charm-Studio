@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -670,7 +670,7 @@ it('keeps a model turned in the 3D Editor in a recipe of version 3, which a vers
   expect(recipeVersion(undefined, null)).toBe(1);
   expect(readRecipe(r)).toEqual(r);
   // Never one of a newer version still, nor one that lost its turn.
-  expect(readRecipe({ ...r, version: 4 })).toBeNull();
+  expect(readRecipe({ ...r, version: 5 })).toBeNull();
   expect(readRecipe({ ...r, pose: undefined })).toBeNull();
 });
 
@@ -692,4 +692,13 @@ it('reads back wide surfaces made even (CX-82), before a split only as the whole
   expect(uncutSteps(readRecipe(r)!.cuts)).toBe(true);
   const { waveMm: _, ...less } = even.sizes;
   for (const bad of [null, {}, { ...even, share: 0 }, { ...even, share: 1.1 }, { ...even, share: '1' }, { ...even, sizes: less }, { ...even, sizes: { ...even.sizes, turnCos: 2 } }, { ...even, folds: null }, { ...even, protect: 5 }]) expect(readRecipe({ ...r, cuts: [{ part: '0', even: bad }] })).toBeNull();
+});
+
+it('keeps places whose colour is right as it is, leaves out those that cannot be read, and asks nothing of an older recipe', () => {
+  const r = { version: 1, tallMm: 100, turns: 0, cuts: [], names: {} }, left = [{ at: [1, 2, 3], hex: '#ffcc00' }], read = (l?: unknown) => readRecipe({ ...r, left: l });
+  expect(read(left)!.left).toEqual(left);
+  expect('left' in readRecipe(r)!).toBe(false);
+  expect(read([...left, null, { at: [1, 2], hex: '#ffcc00' }, { at: [1, 2, NaN], hex: '#ffcc00' }, { at: [1, 2, 3], hex: 'red' }])!.left).toEqual(left);
+  for (const bad of [null, 5, 'x', {}]) expect(read(bad)).toEqual(readRecipe(r));
+  expect(read(Array.from({ length: LEFT_MOST + 9 }, (_, i) => ({ at: [i, 0, 0], hex: '#ffcc00' })))!.left).toHaveLength(LEFT_MOST);
 });
