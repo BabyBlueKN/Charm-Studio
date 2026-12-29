@@ -31,7 +31,7 @@ describe('whether it prints that way', () => {
     for (const [height, foot] of [[10, 41], [8, 45], [11, 48], [12, 107], [39, 3819], [4, 25], [3, 7]] as const) expect(as(height, foot), `${height} mm on ${foot} mm2`).toBe('stands');
   });
   it('wants a foot under what is slim, and something under what hangs', () => {
-    expect(as(36, 18)).toBe('foot');
+    expect(as(26, 20)).toBe('foot');
     expect(as(7, 12)).toBe('foot');
     expect(as(20, 100, 1)).toBe('held');
     expect(as(20, 100, 0, 61)).toBe('held');
@@ -39,14 +39,16 @@ describe('whether it prints that way', () => {
     expect(as(30, 700, 0, 0, 'neck')).toBe('falls');
   });
   it('takes no foot for enough under a tall part', () => {
-    expect(tooTall({ heightMm: 45, footMm2: 30 })).toBe(false);
-    expect(tooTall({ heightMm: 97, footMm2: 35 })).toBe(true);
+    expect(tooTall({ heightMm: 30, footMm2: 30 })).toBe(false);
+    for (const [heightMm, footMm2] of [[97, 35], [62, 53], [36, 18], [25, 7]] as const) expect(tooTall({ heightMm, footMm2 }), `${heightMm} mm on ${footMm2} mm2`).toBe(true);
     expect(as(97, 35, 0, 0, 'top', true)).toBe('falls');
   });
 });
 
-it('puts printing before looks, looks before cost', () => {
-  const smooth = lying({ stands: 'foot', costMm3: 10 }), rough = lying({ seenMm2: 200, costMm3: 5000 });
+it('puts printing before looks, looks before cost, and a joined foot costs something', () => {
+  const smooth = lying({ stands: 'held', costMm3: 10 }), rough = lying({ stands: 'foot', seenMm2: 200, costMm3: 5000 });
+  expect(better(lying({ costMm3: 400 }), lying({ stands: 'foot', costMm3: 100 }))).toBe(true);
+  expect(better(lying({ costMm3: 700 }), lying({ stands: 'foot', costMm3: 100 }))).toBe(false);
   expect(better(rough, smooth)).toBe(true);
   expect(better(lying({ costMm3: 900 }), lying({ seenMm2: 50, costMm3: 100 }))).toBe(true);
   expect(better(lying({ costMm3: 90 }), lying({ costMm3: 100 }))).toBe(true);

@@ -5,7 +5,7 @@
  */
 import type { Risk } from '@charm-studio/bambu3mf';
 import { holdDefaults, positionDefaults as P, safeDefaults as S, splitterDefaults, standDefaults } from '@charm-studio/defaults';
-import { airStarts, bandBack, hangsOver, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
+import { airStarts, bandBack, coarser, hangsOver, laid, layDown, waysAround, type AirStart, type WayUp } from '@charm-studio/mesh';
 import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './saferWay';
 
 /**
@@ -13,7 +13,8 @@ import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './safer
  * `falls`: it stands on a tip, on a thin neck, or is top-heavy, and a foot would not save it.
  */
 export type Stands = 'stands' | 'foot' | 'held' | 'falls';
-const ORDER: readonly Stands[] = ['stands', 'foot', 'held', 'falls'];
+/** By itself or with a foot: both print. */
+const RANK: Readonly<Record<Stands, number>> = { stands: 0, foot: 0, held: 1, falls: 2 };
 export interface Lying {
   down: Vec3;
   stands: Stands;
@@ -34,15 +35,17 @@ export interface Lying {
 /** `best` is `now` when no other way is better by enough. */
 export interface Position { now: Lying; best: Lying; turned: boolean; looked: number }
 
+/** So many times as high as its foot is wide. */
+const slimBy = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>, times: number): boolean => heightMm > times * Math.sqrt(footMm2);
 /**
- * Whether the nozzle would push a part over although it has a joined foot: what it stands on with that sheet round it holds with the grip of PLA (`gripMPa`), against a knock at the top (`knockN`).
- * So 30 mm2 are enough for about 48 mm, and no foot of that size for a part 90 mm high.
+ * Whether the nozzle would push a part over although it has a joined foot: what it stands on with that sheet round it holds with the grip of PLA (`gripMPa`), against a knock at the top (`knockN`), `knockTimes`
+ * as hard to be sure. So 30 mm2 are enough for about 32 mm, 100 mm2 for 69 mm. On a tip no foot is enough for a slim part: so stood all three that failed.
  */
-export const tooTall = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): boolean => standDefaults.sizes.knockN * heightMm > (standDefaults.filaments.PLA.gripMPa * (Math.sqrt(footMm2) + 2 * holdDefaults.foot.outMm) ** 3) / 6;
+export const tooTall = (l: Pick<Risk, 'heightMm' | 'footMm2'>): boolean => (l.footMm2 < S.tipMm2 && slimBy(l, P.slimTimes)) || P.knockTimes * standDefaults.sizes.knockN * l.heightMm > (standDefaults.filaments.PLA.gripMPa * (Math.sqrt(l.footMm2) + 2 * holdDefaults.foot.outMm) ** 3) / 6;
 /** What `safetyOf` leaves alone, and still needs a foot: a low part on a tip, but for a button or an eye that is as wide as it is low, and any part so many times as high as its foot is wide, for which a brim alone is little. */
 const slim = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>): Risk | null => {
   const tip = footMm2 < S.tipMm2;
-  return heightMm <= (tip ? P.lowTimes : P.slimTimes) * Math.sqrt(footMm2) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
+  return !slimBy({ heightMm, footMm2 }, tip ? P.lowTimes : P.slimTimes) ? null : { why: tip ? 'tip' : 'top', heightMm, footMm2, ...(footMm2 >= S.footedMm2 && { footHelps: true as const }) };
 };
 /** `air`: how many pieces begin there. */
 export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footMm2'>, air: number, ceilingMm2: number): Stands {
@@ -53,37 +56,59 @@ export function standsAs(said: Risk | null, lies: Pick<Risk, 'heightMm' | 'footM
   return under ? 'held' : 'foot';
 }
 const hangs = (l: Pick<Lying, 'seenMm2'>): boolean => l.seenMm2 > P.cleanMm2;
+/** What a way costs, with what it takes to cut a joined foot off again. */
+const worth = (l: Pick<Lying, 'stands' | 'costMm3'>): number => l.costMm3 + (l.stands === 'foot' ? P.footMm3 : 0);
 export function better(a: Lying, b: Lying): boolean {
-  const stands = ORDER.indexOf(a.stands) - ORDER.indexOf(b.stands), clean = Number(hangs(a)) - Number(hangs(b));
-  return stands ? stands < 0 : clean ? clean < 0 : a.costMm3 < b.costMm3;
+  const stands = RANK[a.stands] - RANK[b.stands], clean = Number(hangs(a)) - Number(hangs(b));
+  return stands ? stands < 0 : clean ? clean < 0 : worth(a) < worth(b);
 }
+
+/** Looks at one part from any side. */
+function looks(shape: Shape) {
+  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm), ceilingOf = hangsOver(mesh, P.hangDeg);
+  /** Without the long look: `stands` is as well as it can stand at best, by its foot, its height and its ceiling. */
+  const quick = (way: WayUp): Lying => {
+    const down = [...way.down] as Vec3, ceilingMm2 = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };
+    return { down, stands: standsAs(null, lies, 0, ceilingMm2), why: slim(lies)?.why ?? null, air: [], ceilingMm2, ...lies, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
+  };
+  /** Null: it is not better than `than`, which is known half way for many. */
+  const look = (q: Lying, than: Lying | null): Lying | null => {
+    const risk = riskAs({ positions: laid(positions, layDown(positions, q.down)), indices }), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, l = { ...q, ...lies, why: (risk ?? slim(lies))?.why ?? null };
+    if (than && !better({ ...l, stands: standsAs(risk, lies, 0, q.ceilingMm2) }, than)) return null;
+    const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), said = { ...l, air, stands: standsAs(risk, lies, air.length, q.ceilingMm2) };
+    return than && !better(said, than) ? null : said;
+  };
+  return { all: () => all.map(quick), quick: (downs: readonly Vec3[]) => more(downs).map(quick), look };
+}
+const byWorth = (a: Lying, b: Lying): number => (better(a, b) ? -1 : better(b, a) ? 1 : 0);
 
 /** `now`: which side is down now. `known`: ways to look at for sure, such as the one the app lays it by. */
 export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly Vec3[] = []): Position {
-  const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, flatWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm), ceilingOf = hangsOver(mesh, P.hangDeg), band = bandBack(mesh, flatWay);
-  interface Quick { way: WayUp; down: Vec3; ceiling: number; seenMm2: number; cost: number; tip: boolean }
-  const quick = (ways: readonly WayUp[]): Quick[] => ways.map((way) => { const down = [...way.down] as Vec3; return { way, down, ceiling: ceilingOf(down), seenMm2: way.skinTouchedMm2, cost: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2), tip: footAt(shape, down) < S.tipMm2 }; });
-  // What a quick look tells of the same order.
-  const first = (a: Quick, b: Quick): number => Number(a.tip) - Number(b.tip) || Number(a.ceiling > P.hangMm2) - Number(b.ceiling > P.hangMm2) || Number(hangs(a)) - Number(hangs(b)) || a.cost - b.cost;
-  /** A real look takes long: a second for a large part. */
-  const look = ({ way, down, ceiling, cost }: Quick): Lying => {
-    const risk = riskAs({ positions: laid(positions, layDown(positions, down)), indices }), air = airOf(down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point }));
-    const lies = { heightMm: way.heightMm, footMm2: risk?.footMm2 ?? Math.max(way.contactMm2, footAt(shape, down)) };
-    return { down, stands: standsAs(risk, lies, air.length, ceiling), why: (risk ?? slim(lies))?.why ?? null, air, ceilingMm2: ceiling, ...lies, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: cost };
-  };
-  const [lies, ...others] = quick(more([now, ...known, ...(band ? [band] : [])])), was = look(lies!), round = quick(all).sort(first);
+  const { positions, indices, hidden } = shape, band = bandBack({ positions, indices }, splitterDefaults.flatWay), whole = looks(shape);
+  // Looked for on a coarser copy when the part has very many triangles. What is found there has to hold for the part itself.
+  const large = indices.length / 3 > P.coarse.from, { all, quick, look } = large ? looks(((c) => ({ ...c, hidden: c.hidden ?? undefined }))(coarser({ positions, indices }, P.coarse.cellMm, hidden ?? null))) : whole;
+  const was = whole.look(whole.quick([now])[0]!, null)!, round = all().sort(byWorth), first = quick([...known, ...(band ? [band] : [])]);
   // The ways looked at are far from each other: also a little to every side of the best ones.
-  const close = quick(more(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3))))));
+  const close = quick(round.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3)))));
+  const found: Lying[] = [];
   let best = was, looked = 1;
-  const list = [...others, ...[...round, ...close].sort(first)];
-  for (let i = 0; i < list.length && looked <= P.tries; i++) {
-    const q = list[i]!, most = q.ceiling > P.hangMm2 ? 'held' : 'stands';
+  for (const q of [...first, ...[...round, ...close].sort(byWorth)]) {
+    if (looked > P.tries) break;
     // Not even with the best answer would it be better.
-    if (!better({ ...best, stands: most, seenMm2: q.seenMm2, costMm3: q.cost }, best)) continue;
-    const l = look(q);
+    if (!better(q, best)) continue;
     looked++;
-    if (better(l, best)) best = l;
+    const l = look(q, best);
+    if (l) { best = l; found.unshift(l); }
   }
-  const turned = best !== was && (best.stands !== was.stands || (hangs(was) && !hangs(best)) || best.costMm3 <= was.costMm3 * (1 - P.leastShare) - P.leastMm3);
+  if (large) {
+    best = was;
+    for (const l of found.slice(0, P.coarse.sure)) {
+      const sure = whole.look(whole.quick([l.down])[0]!, best);
+      if (sure) best = sure;
+      if (sure && RANK[sure.stands] <= RANK[l.stands]) break;
+    }
+  }
+  // One that stands by itself is not turned to where it needs a foot only to save a little.
+  const saves = (was.stands !== 'stands' || best.stands === 'stands') && worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3, turned = best !== was && (RANK[best.stands] < RANK[was.stands] || (hangs(was) && !hangs(best)) || saves);
   return { now: was, best: turned ? best : was, turned, looked };
 }
