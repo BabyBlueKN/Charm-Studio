@@ -6,7 +6,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { HEIGHT_FIRST, cutsAt, remakeAt, slantBack, sayHeight, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { HEIGHT_FIRST, slantBack, sayHeight, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -624,7 +624,7 @@ describe('the height that connectors go by', () => {
       plan: async () => { said.push('plan'); return { items: [{ chosen: true, kind: 'colour', name: 'Eye', object: 'eye' }], straight: false }; },
       forget: async () => undefined, prepare: async () => undefined,
     } as never);
-    useModel.setState({ phase: 'open', inView: true, busy: null, problem: null, health: { ready: true } as never, plan: null, tallMm: 150, turns: 0, info: { size: [50, 50, 100], up: 'z', unitMm: 1 } as never, now: { parts: [{ ...(data('0') as never as ModelPart), way: [0, 0, 0], number: 1 }], cuts: [] }, past: [], future: [], rest: [], names: {}, heightSure: false, heightAsked: false, otherTall: null });
+    useModel.setState({ phase: 'open', inView: true, busy: null, problem: null, health: { ready: true } as never, plan: null, tallMm: 150, turns: 0, info: { size: [50, 50, 100], up: 'z', unitMm: 1 } as never, now: { parts: [{ ...(data('0') as never as ModelPart), way: [0, 0, 0], number: 1 }], cuts: [] }, past: [], future: [], rest: [], names: {}, heightSure: false, heightAsked: false });
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); useModel.setState({ heightSure: true }); });
   const step = (object: string, part = '0'): never => ({ part, object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 16, made: [1, 2] }) as never;
@@ -639,52 +639,41 @@ describe('the height that connectors go by', () => {
     await planParts(8, plate);
     expect(said).toContain('plan');
   });
-  it('makes the parts again at another height with connectors chosen anew, and keeps those chosen by hand', async () => {
+  const anew = (object: string, part = '0'): never => ({ part, object, fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP }) as never;
+  it('makes the parts again with a slanted back only when that is asked for, with connectors chosen anew, and keeps those chosen by hand', async () => {
     const hand = { '0.1|0.2': { mode: 'on' } } as never;
     useModel.setState((s) => ({ now: { ...s.now, cuts: [step('flower')] }, pegs: { ...s.pegs, layout: 8, joints: hand } }));
-    await remakeAt(300);
-    expect(said).toEqual(['shelve', 'settle 3', `cut flower ${CLEANUP}`, 'done']);
-    expect(useModel.getState()).toMatchObject({ tallMm: 300, busy: null, problem: null, otherTall: null, pegs: { layout: PEG_LAYOUT, joints: hand } });
-    expect(useModel.getState().now.cuts).toHaveLength(1);
-  });
-  it('leaves all as it was when a later cut cannot be made at that height, also its undo steps, and says so', async () => {
-    const plane = { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 10] }, at: [{ centre: [0, 0, 10], areaMm2: 9, reachMm: 2 }] } as never;
-    // Too thin there, or a straight cut that would go through other places than those chosen.
-    for (const [last, why] of [[step('fails', '0.2'), 'It is too thin.'], [plane, 'It would go through other places of the model.']] as const) {
-      said.length = 0;
-      const past = [useModel.getState().now], joints = { '0.1|0.2': { mode: 'pin' } } as never;
-      useModel.setState((s) => ({ problem: null, past, now: { ...s.now, cuts: [step('flower'), last] }, pegs: { ...s.pegs, layout: 8, joints } }));
-      const was = useModel.getState();
-      await remakeAt(300);
-      const is = useModel.getState();
-      expect(is.problem).toBe(`At this height cut 2 of 2 could not be made again: ${why} Nothing was changed.`);
-      expect(is).toEqual({ ...was, problem: is.problem });
-      expect(is.now).toBe(was.now);
-      expect(said.at(-1)).toBe('back');
-      // Another height can be tried at once.
-      expect(cutsAt(is, 200)).toHaveLength(2);
-    }
-  });
-  it('makes a part again with a slanted back only when that is asked for, all or nothing too', async () => {
-    const eye = { ...(step('flower') as object), fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP } as never;
-    useModel.setState((s) => ({ problem: null, now: { ...s.now, cuts: [eye] } }));
-    await remakeAt(300);
-    expect(useModel.getState().now.cuts[0]).not.toHaveProperty('slant');
     // No other part than the one that this cut took off.
-    said.length = 0;
     await slantBack('0.7');
     expect(said).toEqual([]);
     await slantBack('0.1');
-    expect(useModel.getState()).toMatchObject({ tallMm: 300, busy: null, problem: null, now: { cuts: [{ object: 'flower', slant: true }] } });
+    expect(said).toEqual(['shelve', 'settle 1.5', `cut flower ${CLEANUP}`, 'done']);
+    expect(useModel.getState()).toMatchObject({ tallMm: 150, busy: null, problem: null, now: { cuts: [{ object: 'flower', slant: true }] }, pegs: { layout: PEG_LAYOUT, joints: hand } });
     // It leans already.
     said.length = 0;
     await slantBack('0.1');
     expect(said).toEqual([]);
   });
-  it('leaves a model alone whose cuts belong to their size', async () => {
-    useModel.setState((s) => ({ now: { ...s.now, cuts: [{ part: '0', repair: { places: [0], aroundMm: 2, fit: false } }] as never } }));
-    await remakeAt(300);
+  it('leaves all as it was when a later cut cannot be made again, also its undo steps, and says so', async () => {
+    const plane = { part: '0.2', plane: { normal: [0, 0, 1], point: [0, 0, 10] }, at: [{ centre: [0, 0, 10], areaMm2: 9, reachMm: 2 }] } as never;
+    // Too thin there, or a straight cut that would go through other places than those chosen.
+    for (const [last, why] of [[anew('fails', '0.2'), 'It is too thin.'], [plane, 'It would go through other places of the model.']] as const) {
+      said.length = 0;
+      const past = [useModel.getState().now], joints = { '0.1|0.2': { mode: 'pin' } } as never;
+      useModel.setState((s) => ({ problem: null, past, now: { ...s.now, cuts: [anew('flower'), last] }, pegs: { ...s.pegs, layout: 8, joints } }));
+      const was = useModel.getState();
+      await slantBack('0.1');
+      const is = useModel.getState();
+      expect(is.problem).toBe(`Cut 2 of 2 could not be made again: ${why} Nothing was changed.`);
+      expect(is).toEqual({ ...was, problem: is.problem });
+      expect(is.now).toBe(was.now);
+      expect(said.at(-1)).toBe('back');
+    }
+  });
+  it('leaves a model alone whose cuts hang on their triangles', async () => {
+    useModel.setState((s) => ({ now: { ...s.now, cuts: [anew('flower'), { part: '0.2', repair: { places: [0], aroundMm: 2, fit: false } }] as never } }));
+    await slantBack('0.1');
     expect(said).toEqual([]);
-    expect(useModel.getState().tallMm).toBe(150);
+    expect(useModel.getState().now.cuts).toHaveLength(2);
   });
 });

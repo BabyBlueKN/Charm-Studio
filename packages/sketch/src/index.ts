@@ -9,3 +9,4 @@ export * from './corners';
 export * from './bend';
 export * from './readyMade';
 export * from './suggest';
+export * from './pencil';

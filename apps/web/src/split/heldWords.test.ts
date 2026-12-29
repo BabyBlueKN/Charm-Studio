@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { howHeld, type PartSize } from '@charm-studio/mesh/howHeld';
 import { heldOtherwise, whyHeld } from './heldWords';
-import { CLEANUP, heightLikely, scaledCuts, type CutStep } from './recipe';
+import { CLEANUP, heightLikely, madeAnew, type CutStep } from './recipe';
 
 const len = (mm: number, digits = 1): string => `${+mm.toFixed(digits)} mm`;
 const joint = (size: PartSize, more: object = {}): Parameters<typeof whyHeld>[0] => ({ between: ['0.1', '0.2'], pegs: 0, why: null, size: { ...size, ...howHeld(size, splitterDefaults.heldBy), key: '0.1' }, ...more });
@@ -28,15 +28,15 @@ describe('the height comes first', () => {
     const file = (tall: number, unitMm: number): boolean => heightLikely({ size: [tall / 2, tall / 2, tall], up: 'z', unitMm });
     expect([file(100, 1), file(0.1, 1000), file(2, 1000), file(1.9, 1000), file(100, 1000), file(800, 1), file(5, 1)]).toEqual([true, true, false, false, false, false, false]);
   });
-  it('makes cuts for another height, with places that grow and connectors chosen anew, or says that it cannot', () => {
+  it('makes cuts anew, with connectors chosen again, or says that it cannot', () => {
     const cuts: CutStep[] = [
       { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 18, end: { normal: [0, 1, 0], point: [0, 3, 1] }, made: [1, 2] },
       { part: '0.2', plane: { normal: [0, 0, 1], point: [1, 2, 3] }, at: null, seams: 18 },
     ];
-    expect(scaledCuts(cuts, 3)).toEqual([
-      { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, end: { normal: [0, 1, 0], point: [0, 9, 3] } },
-      { part: '0.2', plane: { normal: [0, 0, 1], point: [3, 6, 9] }, at: null },
+    expect(madeAnew(cuts)).toEqual([
+      { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, end: { normal: [0, 1, 0], point: [0, 3, 1] } },
+      { part: '0.2', plane: { normal: [0, 0, 1], point: [1, 2, 3] }, at: null },
     ]);
-    expect(scaledCuts([...cuts, { part: '0.1', repair: { places: [0], aroundMm: 2, fit: false } }], 3)).toBeNull();
+    expect(madeAnew([...cuts, { part: '0.1', repair: { places: [0], aroundMm: 2, fit: false } }])).toBeNull();
   });
 });
