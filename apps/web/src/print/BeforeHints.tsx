@@ -1,14 +1,38 @@
 /** Parts like one that came off the plate before, and support that was hard to take off, with what helped then (W-72g). Only said: the warnings and the file stay as they are. */
 import { useLearning } from '../state/learning';
-import { cameOffBefore, hardSupportBefore, type SupportKind } from '../state/learnedUse';
+import { cameOffBefore, hardSupportBefore, movedInPrint, type SupportKind } from '../state/learnedUse';
 import { HOLDERS, holderOf } from '@charm-studio/learning';
 import { HelpMark, helpLines } from '../ui/HelpMark';
+import { Problem } from '../ui/Problem';
 import { listed, type HeldPart } from './HoldCheck';
 
 interface Here { printer?: string; material?: string }
 const HELD_BY = { brim: 'a brim', foot: 'a joined foot' } as const;
 const KINDS: Readonly<Record<string, string>> = { studio: 'support from Bambu Studio', contact: 'a contact filament', own: 'our own support' };
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+
+export interface MovedHint { names: string[]; keys: string[]; prints: number; how: 'off-support' | 'shifted' | 'both' }
+/** The parts like one that moved while it printed. A brim does not help these, so they are not asked to have one. */
+export function movedHint(parts: readonly HeldPart[], here: Here, supportOf: (key: string) => SupportKind): MovedHint | null {
+  const all = parts.flatMap((p) => { const said = movedInPrint({ ...here, lever: p.hold.lever, heightMm: p.hold.heightMm, support: supportOf(p.key) }); return said ? [{ p, said }] : []; });
+  if (!all.length) return null;
+  const hows = new Set(all.map(({ said }) => said.how));
+  return { names: all.map(({ p }) => p.name), keys: all.map(({ p }) => p.key), prints: Math.max(...all.map(({ said }) => said.prints)), how: hows.size > 1 ? 'both' : all[0]!.said.how };
+}
+/** `lower`: those of them that a lower way to lie is known for. */
+export function MovedBeforeWarning({ hint, lower, disabled, onLower }: { hint: MovedHint; lower: readonly string[]; disabled: boolean; onLower: (keys: readonly string[]) => void }) {
+  const did = hint.how === 'shifted' ? 'shifted near the top' : hint.how === 'off-support' ? 'came loose from its support' : 'moved while it printed';
+  return (
+    <Problem severity="warning" testId="moved-before" message={`${listed(hint.names)}: a part like this ${did} ${times(hint.prints)} before. Lay it lower.`}>
+      {lower.length > 0 && <button type="button" className="btn" disabled={disabled} data-testid="moved-lower" onClick={() => onLower(lower)}>Lay {lower.length > 1 ? 'them' : 'it'} lower</button>}{' '}
+      <HelpMark name="Why lower?">{helpLines(
+        'It is tall for the little it stands on, as the one that moved. A brim holds only at the plate, so it does not stop the upper end from moving.',
+        lower.length > 0 ? 'The button lays it as with Simple, which is lower. You can undo it.' : 'Turn it under “For one part only”, How it lies, or cut it into two lower parts.',
+        'From what you said after your prints on this printer. A careful guess, not proven by a print.',
+      )}</HelpMark>
+    </Problem>
+  );
+}
 
 export interface CameOffHint { names: string[]; prints: number; helped: 'brim' | 'foot' | null; keys: string[] }
 /** One line for the parts that one of these prints is like; those that are warned of anyway are left out, as they have their button already. */

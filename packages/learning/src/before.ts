@@ -7,7 +7,7 @@ import { HELD, holdLearning, leverOf } from './hold';
 import type { Decision, Value } from './record';
 
 export const SUPPORT = 'support-removal';
-export const beforeLearning = { /** A part is like another from this share of its height against its width on. */ like: 0.9 } as const;
+export const beforeLearning = { /** A part is like another from this share of its height against its width on. */ like: 0.9, /** For one that moved higher up, also from this share of its height on. */ tall: 0.7 } as const;
 
 /** What holds a part on the plate, from the least to the most. */
 export const HOLDERS = ['nothing', 'brim', 'foot'] as const;
@@ -31,6 +31,24 @@ export function cameOff(decisions: readonly Decision[], here: Place & { lever: n
   if (like.filter((p) => !p.loose && p.by <= rank && p.lever >= beforeLearning.like * here.lever).length >= off.length) return null;
   const helped = ([1, 2] as const).find((by) => by > rank && count(by, false) > count(by, true));
   return { prints: off.length, helped: helped ? (HOLDERS[helped] as 'brim' | 'foot') : null };
+}
+
+/**
+ * Whether a part stood still while it printed: `firm`, `off-support` (it came loose from its support) or `shifted` (its upper end moved). Not the same as holding on the plate:
+ * a part on a thin tip can keep hold of the plate and still move higher up, and what helps there is lying lower, not a brim.
+ */
+export const STOOD = 'stood-still';
+/** How the support of a part counts here: that of the slicer, whatever its contact is printed in, or ours. A print without a word about it counts for both. */
+const madeBy = (support: Value | undefined): 'own' | 'slicer' | undefined => (support === undefined ? undefined : support === 'own' ? 'own' : 'slicer');
+export interface MovedBefore { prints: number; /** What most of them did. */ how: 'off-support' | 'shifted' }
+/** Parts about as tall for the width they stand on, and about as tall, that moved in earlier prints. */
+export function movedBefore(decisions: readonly Decision[], here: Place & { lever: number; heightMm: number; support?: string }): MovedBefore | null {
+  const all = printsOf(decisions, STOOD, here).flatMap(({ situation: s, kept }) => { const lever = leverOf(s); return lever === null || typeof s.heightMm !== 'number' || !known(madeBy(s.support), madeBy(here.support)) ? [] : [{ lever, tall: s.heightMm, kept }]; });
+  // One that stood wide moved for another reason, and lying lower would not help it.
+  const moved = all.filter((p) => p.kept !== 'firm' && p.lever >= holdLearning.odd * holdDefaults.lever.brimFrom && here.lever >= beforeLearning.like * p.lever && here.heightMm >= beforeLearning.tall * p.tall);
+  if (!moved.length || all.filter((p) => p.kept === 'firm' && p.lever >= beforeLearning.like * here.lever && p.tall >= beforeLearning.tall * here.heightMm).length >= moved.length) return null;
+  const off = moved.filter((p) => p.kept === 'off-support').length;
+  return { prints: moved.length, how: 2 * off > moved.length ? 'off-support' : 'shifted' };
 }
 
 export interface HardSupport { /** So many of `of` prints with this support said that it was hard to take off. */ hard: number; of: number; /** Another kind that came off well more often than not. */ better: string | null }

@@ -2,8 +2,8 @@
  * What other parts of the app ask of learning and tell it (W-72, docs/design/LEARNING.md), and how a print came out. Each answer is the fixed rule
  * until learning beats that rule on cases it has not seen, and while learning is off. Names of designs and parts are never kept, only codes.
  */
-import { answerCode, cameOff, codeOf, COLOUR, FIT, hardSupport, HELD, holdLimit, learnColour, learnFactor, learnGap, habits, PARTS, pairOf, readEvidence, SUPPORT, type CameOff, type Change, type Decision, type Evidence, type Factor, type Habit, type HardSupport, type HoldLimit, type LearnedGap, type Together, type Value } from '@charm-studio/learning';
-export { FIT, SUPPORT };
+import { answerCode, cameOff, codeOf, COLOUR, FIT, hardSupport, HELD, holdLimit, learnColour, learnFactor, learnGap, habits, PARTS, pairOf, movedBefore, readEvidence, STOOD, SUPPORT, type CameOff, type Change, type Decision, type Evidence, type Factor, type Habit, type HardSupport, type HoldLimit, type LearnedGap, type MovedBefore, type Together, type Value } from '@charm-studio/learning';
+export { FIT, STOOD, SUPPORT };
 import { create } from 'zustand';
 import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, learnedAgain, photoKey, takeBackChange } from './learning';
 
@@ -178,15 +178,17 @@ function keepIn(all: Map<string, Change>, of: string, entries: readonly New[]): 
 
 export const SURFACE = 'print-surface';
 export type Rough = 'over-support' | 'on-top' | 'on-the-sides' | 'underneath';
-export type Answer = 'well' | 'came-loose' | 'support-hard' | 'too-tight' | 'too-loose' | { rough: Rough };
+/** `off-support`: it came loose from its support; `shifted`: near its top it is out of place. Both can happen while it keeps hold of the plate. */
+export type Answer = 'well' | 'came-loose' | 'off-support' | 'shifted' | 'support-hard' | 'too-tight' | 'too-loose' | { rough: Rough };
 /** The parts that an answer can be about, by their number in the facts. Fewer than two: there is nothing to choose. */
 export function partsFor({ facts: { parts = [] } }: Pick<Ask, 'facts'>, a: Answer): number[] {
-  const can = (p: PartFacts): boolean => (a === 'support-hard' ? p.support !== undefined && p.support !== 'none' : a === 'too-tight' || a === 'too-loose' ? !!p.joints?.length : a !== 'well');
+  const can = (p: PartFacts): boolean => (a === 'support-hard' || a === 'off-support' ? p.support !== undefined && p.support !== 'none' : a === 'too-tight' || a === 'too-loose' ? !!p.joints?.length : a !== 'well');
   return parts.flatMap((p, i) => (can(p) ? [i] : []));
 }
 const jointKey = (j: JointFacts): string => `${j.kind} ${j.gapMm} ${j.lying}`;
 /** Connectors that are alike count once. */
 const alike = (joints: readonly JointFacts[]): JointFacts[] => [...new Map(joints.map((j) => [jointKey(j), j])).values()];
+const pick = (s: Record<string, Value>, ...keys: readonly string[]): Record<string, Value> => Object.fromEntries(Object.entries(s).filter(([k]) => keys.includes(k)));
 /** What all of them have in common, or nothing. */
 const common = <T,>(all: readonly (T | undefined)[]): T | undefined => (all.length && all.every((v) => v === all[0]) ? all[0] : undefined);
 /** Kinds of connector of one print that "came out well" is kept for. */
@@ -206,9 +208,12 @@ export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'> & Partia
   // Without a part, what every part with support, or with a connector, has.
   const supports = parts.filter((p) => p.support !== undefined && p.support !== 'none'), kind = common(supports.map((p) => p.support)), lies = (p: PartFacts | null): Record<string, Value> => { const way = p ? p.way : common(parts.map((q) => q.way)); return way ? { way } : {}; };
   const support = (p: PartFacts | null): Record<string, Value> => { const s = p ? p.support : kind; return { ...material(p), ...layer, ...(s && { support: s }), ...lies(p) }; };
+  // It moved, so nothing is said of how well it held on the plate.
+  const moved = (p: PartFacts | null): Record<string, Value> => { const { brim: _b, foot: _f, ...at } = stood(p); return { ...at, ...pick(support(p), 'support', 'way') }; };
+  if (a === 'off-support' || a === 'shifted') return about.map((p, i) => one(STOOD, 'firm', a, moved(p), i));
   const joint = (p: PartFacts | null, j: JointFacts | undefined): Record<string, Value> => ({ ...material(p), ...(j && { connector: j.kind, gapMm: Number(j.gapMm.toFixed(3)), lying: j.lying ? 'yes' : 'no', ...(j.sizeMm !== undefined && { sizeMm: Number(j.sizeMm.toFixed(1)) }) }) });
   const joints = alike(parts.flatMap((p) => p.joints ?? []));
-  if (a === 'well') return [held, one(SURFACE, 'smooth', 'smooth', { ...material(null), ...layer }), ...(kind && (kind === 'own' || facts.support) ? [one(SUPPORT, 'easy', 'easy', support(null))] : []), ...joints.slice(0, MOST_JOINTS).map((j, i) => one(FIT, 'fits', 'fits', joint(null, j), i))];
+  if (a === 'well') return [held, one(SURFACE, 'smooth', 'smooth', { ...material(null), ...layer }), ...(kind && good(plate.lever) ? [one(STOOD, 'firm', 'firm', moved(null))] : []), ...(kind && (kind === 'own' || facts.support) ? [one(SUPPORT, 'easy', 'easy', support(null))] : []), ...joints.slice(0, MOST_JOINTS).map((j, i) => one(FIT, 'fits', 'fits', joint(null, j), i))];
   if (a === 'support-hard') return [held, ...about.map((p, i) => one(SUPPORT, 'easy', 'hard', support(p), i))];
   if (typeof a === 'object') return [held, ...about.map((p, i) => one(SURFACE, 'smooth', a.rough, support(p), i))];
   // Of several kinds of connector nobody said which one it was.
@@ -245,6 +250,7 @@ export function noteTook({ minutes, grams }: { minutes?: number | undefined; gra
 /** The gap that prints ask for, for a connector of a figure on this printer in this filament; `now`: the usual gap, or that of a fit test. */
 export const gapFromPrints = (here: { printer: string; material: string; nozzle: number; connector: string; lying: boolean }, now: number, range: readonly [number, number]): LearnedGap => learnGap(decisionsInUse(), here, now, range);
 export const cameOffBefore = (here: Parameters<typeof cameOff>[1]): CameOff | null => cameOff(decisionsInUse(), here);
+export const movedInPrint = (here: Parameters<typeof movedBefore>[1]): MovedBefore | null => movedBefore(decisionsInUse(), here);
 export const hardSupportBefore = (here: Parameters<typeof hardSupport>[1]): HardSupport | null => hardSupport(decisionsInUse(), here);
 
 // ---------------------------------------------------------------- results from outside

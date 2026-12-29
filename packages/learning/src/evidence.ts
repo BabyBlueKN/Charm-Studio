@@ -42,6 +42,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   'held-on-plate': { from: ['print'], value: oneOf('held', 'came-loose'), needs: {}, may: { ...PRINT, brim: oneOf('yes', 'no'), foot: oneOf('yes', 'no'), lever: number(0, 1000), grip: MM, gripLeast: MM, gripMost: MM, heightMm: MM } },
   'print-surface': { from: ['print'], value: oneOf('smooth', 'over-support', 'on-top', 'on-the-sides', 'underneath'), needs: {}, may: { ...PRINT, side: word, way: word, support: word, supportGapMm: MM, heightMm: MM } },
   'connector-fit': { from: ['print'], value: oneOf('fits', 'too-tight', 'too-loose'), needs: {}, may: { ...PRINT, gapMm: MM, sizeMm: MM, connector: word, lying: oneOf('yes', 'no') } },
+  'stood-still': { from: ['print'], value: oneOf('firm', 'off-support', 'shifted'), needs: {}, may: { ...PRINT, support: word, way: word, lever: number(0, 1000), heightMm: number(0, 1000) } },
   'support-removal': { from: ['print'], value: oneOf('easy', 'hard'), needs: {}, may: { ...PRINT, support: word, way: word } },
   'parts-together': { from: ['hand-made', 'print'], value: PART, needs: { a: word, b: word }, may: {}, whole: ({ situation: { a, b } }) => a !== b },
 };

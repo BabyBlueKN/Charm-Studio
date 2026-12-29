@@ -58,7 +58,7 @@ a comes first, as every week without it is a week of decisions lost. b and c fol
 
 **The page What I learned** says one sentence for each kind, and under "What it goes by" each entry with its source and Remove. "Bring in results" reads an evidence file.
 
-**The question** (`inventory/HowItCameOut.tsx`) comes after Printed or Did not finish: came out well, came off the plate, support hard to remove, rough (and where), parts too tight, parts too loose. A photo is made small, kept in this browser only and removed with its entry, whichever device removed that. The code of a print comes from the design and when it was saved, so the phone and the computer answer about the same one. Undo takes the answer away too.
+**The question** (`inventory/HowItCameOut.tsx`) comes after Printed or Did not finish: came out well, moved or came loose (off the plate, from its support, or shifted near the top), support hard to remove, rough (and where), parts too tight, parts too loose. A photo is made small, kept in this browser only and removed with its entry, whichever device removed that. The code of a print comes from the design and when it was saved, so the phone and the computer answer about the same one. Undo takes the answer away too.
 
 | Use | Learner | Used when |
 |---|---|---|
@@ -91,20 +91,23 @@ A factor belongs to one version of the estimate, so `estimate` is part of the si
 
 **What is known of a file** (`split/printFacts.ts`, `split/fileFacts.ts`) is noted when it is saved, under `charm-studio:print-facts` on this device only: printer, nozzle, layer height, what it was worked out to take, and of each part its name, height against width, brim, foot, filament, support, what it was laid for and its connectors. The list has a version (2) since then; the bare list from before is read as it is, and one of a newer app is left alone. A cookie design has only the printer, nozzle, layers and estimate.
 
-**The answer.** One press is kept at once. After it "Which part was it?" can be pressed for one or more parts: then the entries are of those parts, each with a number behind the code of the print (`p-code-1`), and all of one print still count as one say and are replaced and undone together. Without a part only what all parts have in common is kept. "Came out well" is also kept as support that came off and connectors that fit, so that good prints speak too. No name goes into the record. All entries stay within its 8 facts, so its version stays and older apps read it. New kind: `support-removal` (`easy`, `hard`).
+**The answer.** One press is kept at once. After it "Which part was it?" can be pressed for one or more parts: then the entries are of those parts, each with a number behind the code of the print (`p-code-1`), and all of one print still count as one say and are replaced and undone together. Without a part only what all parts have in common is kept. "Came out well" is also kept as support that came off and connectors that fit, so that good prints speak too. No name goes into the record. All entries stay within its 8 facts, so its version stays and older apps read it. New kinds: `support-removal` (`easy`, `hard`) and `stood-still` (`firm`, `off-support`, `shifted`). The last one is not `held-on-plate`: a part can keep hold of the plate and still move higher up, so it says nothing about the limit of the plate warning.
 
 | Use | Learner | Used when |
 |---|---|---|
 | Gap of a connector (b) | `gap.ts`: for one printer, nozzle, filament, kind of connector, standing or lying, from the gap of the fit test or the usual one, 0.05 mm at a time, at most 0.15 mm from there and within the range of the slider | Two prints say the same of this gap or one further off, and they are two thirds of all that speak about it. Offered beside the connector, never put in |
 | Real minutes and grams (c) | `ratio.ts` as before, now with what the person typed. More than 5 times off is taken for a slip and not kept | As before. Offered on Print, counted in after one press for that printer (`print/byPrints.ts`), then it follows each print. Only figures worked out here, never those of the slicer |
 | A part like one that came off (g) | `before.ts`: 0.9 of its height against width or more, held no better | One print is enough for a hint, unless as many like it held. Says what such a part held with |
+| A part like one that moved higher up (g) | `before.ts`, `movedBefore`: 0.9 of its height against width or more, 0.7 of its height or more, the same maker of support (the slicer or ours) | One print is enough, unless as many like it stood still. Says "Lay it lower", with a button where lying as with Simple is at least a fifth lower. The plate warning, which offers a brim or foot, leaves these parts out: a brim holds only at the plate |
 | Support that was hard to take off (g) | `before.ts` | More prints with this kind of support say hard than easy. Names the kind that came off well |
 
 `printEstimateDefaults.version` says which way of working out the estimate is meant (3 since 2026-12-29). It has to go up with every change of the estimate, or a factor learned from the old one is put on the new one.
 
 A part with a joined foot, or a low one with a brim, no longer counts for the limit of the plate warning: it holds by that, not by its shape.
 
-All numbers here (two prints, two thirds, 0.05 mm, 0.9, 5 times) are careful guesses. They were tried on made-up histories only, no real print was answered yet.
+The first real answers are two parts of the owner's on an X2D with tree support of the slicer (2026-12-29): a long one on a thin tip shifted near the top, and a bent one on two tips came loose at the smaller one. The tests hold both as made-up shapes, as their real sizes were not measured. They are not put in for the owner: that is one press each once those prints are asked about.
+
+All numbers here (two prints, two thirds, 0.05 mm, 0.9, 0.7, a fifth, 5 times) are careful guesses. They were tried on made-up histories only. That lying lower helps is a guess too: neither part was printed again yet.
 
 ## Open
 

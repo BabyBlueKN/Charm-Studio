@@ -88,6 +88,7 @@ test('Undo takes the answer away too, the photo goes with the last entry, and a 
   const photos = () => page.evaluate(async () => { const at = '/src/state/printPhotos.ts'; return ((await import(at)) as { photosKept: () => Promise<string[]> }).photosKept(); });
   await stock(page);
   await page.getByRole('button', { name: 'Printed: Test cookie 2' }).click();
+  await id(page, 'print-ask-moved').click();
   await id(page, 'print-ask-loose').click();
   const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d')!.fillRect(0, 0, 40, 30); return c.toDataURL('image/png').split(',')[1]!; }), 'base64');
   const add = async () => { await id(page, 'print-ask-file').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png }); await expect(id(page, 'print-ask')).toContainText('The photo is kept with it.'); };
@@ -98,6 +99,7 @@ test('Undo takes the answer away too, the photo goes with the last entry, and a 
   expect(await kept(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Printed: Test cookie 2' }).click();
+  await id(page, 'print-ask-moved').click();
   await id(page, 'print-ask-loose').click();
   await add();
   await openLearned(page);

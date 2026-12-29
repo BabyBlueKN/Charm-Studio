@@ -11,17 +11,19 @@ import { aboutGrams, aboutTime } from '../print/costs';
 import { keepPhoto } from '../state/printPhotos';
 import '../ui/learnedEntries.css';
 
-const ANSWERS: { id: string; label: string; answer: Answer | 'rough' }[] = [
-  { id: 'well', label: 'Came out well', answer: 'well' }, { id: 'loose', label: 'Came off the plate', answer: 'came-loose' }, { id: 'support', label: 'Support hard to remove', answer: 'support-hard' }, { id: 'rough', label: 'Rough', answer: 'rough' },
+const ANSWERS: { id: string; label: string; answer: Answer | 'rough' | 'moved' }[] = [
+  { id: 'well', label: 'Came out well', answer: 'well' }, { id: 'moved', label: 'Moved or came loose', answer: 'moved' }, { id: 'support', label: 'Support hard to remove', answer: 'support-hard' }, { id: 'rough', label: 'Rough', answer: 'rough' },
   { id: 'tight', label: 'Parts too tight', answer: 'too-tight' }, { id: 'wobbly', label: 'Parts too loose', answer: 'too-loose' },
 ];
 const WHERE: { id: Rough; label: string }[] = [{ id: 'over-support', label: 'Where it lay on support' }, { id: 'on-top', label: 'On top' }, { id: 'on-the-sides', label: 'On the sides' }, { id: 'underneath', label: 'Underneath' }];
+
+const MOVED: { id: string; label: string; answer: Answer }[] = [{ id: 'loose', label: 'Came off the plate', answer: 'came-loose' }, { id: 'off-support', label: 'Came loose from its support', answer: 'off-support' }, { id: 'shifted', label: 'Shifted near the top', answer: 'shifted' }];
 
 export function HowItCameOut() {
   const ask = usePrintAsk((s) => s.ask);
   return ask && <Question key={ask.of} ask={ask} />;
 }
-const HEAD = { how: 'How did it come out?', where: 'Where is it rough?', thanks: 'Thank you, that is kept.', failed: 'This browser could not store that.' } as const;
+const HEAD = { how: 'How did it come out?', where: 'Where is it rough?', moved: 'What happened?', thanks: 'Thank you, that is kept.', failed: 'This browser could not store that.' } as const;
 /** Only spans: it is also shown inside a paragraph. */
 function Question({ ask }: { ask: Ask }) {
   const [step, setStep] = useState<keyof typeof HEAD>('how'), [photo, setPhoto] = useState<'none' | 'kept' | 'failed'>('none'), [said, setSaid] = useState<Answer | null>(null), [which, setWhich] = useState<readonly number[]>([]), [took, setTook] = useState<'no' | 'asked' | 'kept'>('no');
@@ -38,8 +40,9 @@ function Question({ ask }: { ask: Ask }) {
         <HelpMark name="What is this for?">{helpLines('It teaches the app, so that later it can warn better before a print, and offer a better gap for connectors.', 'It stays on your own devices, a photo only on this one. You can remove it in Settings, What I learned.')}</HelpMark>
         <button type="button" className="icon-btn" title="Close" aria-label="Close the question" onClick={stopAsking} data-testid="print-ask-close"><X aria-hidden /></button>
       </span>
-      {step === 'how' && <span className="print-ask-ways">{ANSWERS.map((a) => <button key={a.id} type="button" className="btn" data-testid={`print-ask-${a.id}`} onClick={() => (a.answer === 'rough' ? setStep('where') : say(a.answer))}>{a.label}</button>)}</span>}
+      {step === 'how' && <span className="print-ask-ways">{ANSWERS.map((a) => <button key={a.id} type="button" className="btn" data-testid={`print-ask-${a.id}`} onClick={() => (a.answer === 'rough' ? setStep('where') : a.answer === 'moved' ? setStep('moved') : say(a.answer))}>{a.label}</button>)}</span>}
       {step === 'where' && <span className="print-ask-ways">{WHERE.map((w) => <button key={w.id} type="button" className="btn" data-testid={`print-ask-${w.id}`} onClick={() => say({ rough: w.id })}>{w.label}</button>)}</span>}
+      {step === 'moved' && <span className="print-ask-ways">{MOVED.map((m) => <button key={m.id} type="button" className="btn" data-testid={`print-ask-${m.id}`} onClick={() => say(m.answer)}>{m.label}</button>)}</span>}
       {step === 'thanks' && (photo !== 'kept' || (canSayTook(ask) && took === 'no')) && (
         <span className="print-ask-ways">
           {photo !== 'kept' && <button type="button" className="btn" onClick={() => file.current?.click()} data-testid="print-ask-photo"><Camera aria-hidden /> Add a photo</button>}

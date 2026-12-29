@@ -1,6 +1,6 @@
 /** W-72 b and g: gaps and hints from what was said of real prints. All prints are made up. */
 import { describe, expect, it } from 'vitest';
-import { cameOff, FIT, hardSupport, HELD, holdLimit, learnGap, SUPPORT, type Decision, type Value } from '../src';
+import { cameOff, FIT, hardSupport, HELD, holdLimit, learnGap, movedBefore, STOOD, SUPPORT, type Decision, type Value } from '../src';
 
 let n = 0;
 const said = (about: string, kept: Value, situation: Record<string, Value>, over: Partial<Decision> = {}): Decision => { const of = `p-${++n}x`; return { about, of, when: n, app: '1.0.0', situation: { case: of, printer: 'one', material: 'pla', ...situation }, usual: 'fits', proposed: 'fits', kept, from: 'print', ...over }; };
@@ -80,5 +80,30 @@ describe('support that was hard to take off', () => {
     expect(hardSupport([took('hard', 'studio', { printer: 'two' })], here)).toBeNull();
     // Of a print without a word about its support nothing is known.
     expect(hardSupport([said(SUPPORT, 'hard', {})], here)).toBeNull();
+  });
+});
+
+/** As two real prints on an X2D: a long one on a thin tip whose upper end shifted, and a bent one on two tips that came loose at the smaller one. The shapes are made up. */
+describe('a part that moved while it printed', () => {
+  const still = (kept: string, lever: number, heightMm: number, more: Record<string, Value> = {}) => said(STOOD, kept, { lever, heightMm, support: 'studio', ...more });
+  const like = { printer: 'one', material: 'pla', lever: 9, heightMm: 70, support: 'studio' };
+  it('is known again after one print, with what it did', () => {
+    expect(movedBefore([], like)).toBeNull();
+    expect(movedBefore([still('shifted', 9, 72)], like)).toEqual({ prints: 1, how: 'shifted' });
+    expect(movedBefore([still('off-support', 6, 40)], like)).toEqual({ prints: 1, how: 'off-support' });
+    // Nothing is said of the plate, so the warning of a brim does not change by it.
+    expect(holdLimit([still('shifted', 2, 72), still('shifted', 2, 72)], { printer: 'one', material: 'pla', brim: 'no' }, 2.5)).toMatchObject({ limit: 2.5, loose: 0, held: 0 });
+    expect(cameOff([still('shifted', 9, 72)], { ...like, holder: 'nothing' })).toBeNull();
+  });
+  it('not when it lies lower or wider, on another printer, in another filament, or with our own support', () => {
+    for (const other of [{ heightMm: 25 }, { lever: 1.2 }, { printer: 'two' }, { material: 'petg' }, { support: 'own' }]) expect(movedBefore([still('shifted', 9, 72)], { ...like, ...other })).toBeNull();
+    // The contact filament does not change whose support it is.
+    expect(movedBefore([still('shifted', 9, 72)], { ...like, support: 'contact' })).not.toBeNull();
+    // A wide one moved for another reason.
+    expect(movedBefore([still('shifted', 0.6, 72)], like)).toBeNull();
+  });
+  it('not where as many like it stood still, and a low one that did says nothing about a tall one', () => {
+    expect(movedBefore([still('shifted', 9, 72), still('firm', 9, 72)], like)).toBeNull();
+    expect(movedBefore([still('shifted', 9, 72), still('firm', 9, 20), still('firm', 1, 72)], like)).toMatchObject({ prints: 1 });
   });
 });

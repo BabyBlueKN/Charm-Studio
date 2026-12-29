@@ -5,7 +5,7 @@ import type { PrintFacts } from './learnedUse';
 const kept = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const { decisionsKept, forget, setLearning } = await import('./learning');
-const { answerPrint, askAbout, cameOffBefore, canSayTook, estimateFactor, FACTS_VERSION, gapFromPrints, hardSupportBefore, notePrintFacts, noteTook, partsFor, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
+const { answerPrint, askAbout, cameOffBefore, canSayTook, estimateFactor, FACTS_VERSION, gapFromPrints, hardSupportBefore, movedInPrint, notePrintFacts, noteTook, partsFor, stopAsking, takeBack, usePrintAsk } = await import('./learnedUse');
 const { entryWords, usedLines } = await import('./learnedLines');
 const { byPrints, countIn, offWords, printsSay, useByPrints } = await import('../print/byPrints');
 const { printEstimateDefaults } = await import('@charm-studio/defaults');
@@ -70,7 +70,7 @@ describe('an answer about parts', () => {
   it('came out well speaks for support and connectors too; with two kinds of connector nobody knows which one was tight until the part is said', () => {
     start();
     answerPrint('well');
-    expect(words()).toEqual(['connector-fit fits', 'connector-fit fits', 'held-on-plate held', 'print-surface smooth', 'support-removal easy']);
+    expect(words()).toEqual(['connector-fit fits', 'connector-fit fits', 'held-on-plate held', 'print-surface smooth', 'stood-still firm', 'support-removal easy']);
     answerPrint('too-tight');
     expect(decisionsKept().find((d) => d.about === 'connector-fit')!.situation.gapMm).toBeUndefined();
     answerPrint('too-tight', [0]);
@@ -91,6 +91,30 @@ describe('an answer about parts', () => {
     expect(decisionsKept().map((d) => entryWords(d, String))).toContain('Support: hard to remove');
     setLearning(false);
     expect([gapFromPrints(peg, 0.15, [0, 0.6]).gapMm, hardSupportBefore({ ...here, support: 'studio' }), cameOffBefore({ ...here, lever: 2.6, holder: 'nothing' })]).toEqual([null, null, null]);
+  });
+});
+
+/** The first two real answers, given by the owner for an X2D with tree support of the slicer. The shapes and names are made up. */
+describe('a part that moved higher up', () => {
+  const tall = (name: string, lever: number, heightMm: number) => ({ name, lever, heightMm, brim: true, foot: false, material: 'PLA One', support: 'studio' as const, way: 'laid' });
+  const print = (id: string, at: number, parts: ReturnType<typeof tall>[]) => { notePrintFacts(id, { printer: 'Bambu Lab X2D', nozzle: 0.4, layerMm: 0.2, support: true, parts }); askAbout({ id, name: 'Secret Figure', materials: ['PLA One'], at }); };
+  const here = { printer: 'bambu-lab-x2d', material: 'pla-one', support: 'studio' };
+  it('takes "shifted near the top" of a long part on a thin tip, and "came loose from its support" of one on two tips', () => {
+    print('long', 1, [tall('Secret Tail', 14, 80), tall('Secret Block', 0.6, 20)]);
+    answerPrint('shifted', [0]);
+    print('bent', 2, [tall('Secret Curl', 7, 45), { ...tall('Secret Plate', 0.3, 5), support: 'none' as never }]);
+    expect(partsFor(ask(), 'off-support')).toEqual([0]);
+    answerPrint('off-support', [0]);
+    expect(words()).toEqual(['stood-still off-support', 'stood-still shifted']);
+    expect(decisionsKept().map((d) => d.situation).find((x) => x.lever === 14)).toEqual({ case: expect.any(String), printer: 'bambu-lab-x2d', nozzle: 0.4, material: 'pla-one', lever: 14, heightMm: 80, support: 'studio', way: 'laid' });
+    expect(JSON.stringify(decisionsKept())).not.toContain('ecret');
+    // The same shape again is known, whatever brim it has; laid flat it is not.
+    expect(movedInPrint({ ...here, lever: 14, heightMm: 80 })).toEqual({ prints: 2, how: 'shifted' });
+    expect(movedInPrint({ ...here, lever: 7, heightMm: 45 })).toEqual({ prints: 1, how: 'off-support' });
+    expect(movedInPrint({ ...here, lever: 0.8, heightMm: 18 })).toBeNull();
+    expect(cameOffBefore({ ...here, lever: 14, holder: 'nothing' })).toBeNull();
+    expect(decisionsKept().map((d) => entryWords(d, String)).sort()).toEqual(['While printing: came loose from its support', 'While printing: shifted near the top']);
+    expect(usedLines(decisionsKept())).toMatchObject([{ title: 'Standing still while it prints', text: 'Came loose from its support 1, shifted near the top 1, stood still 0. Print says so for a part like it.' }]);
   });
 });
 
