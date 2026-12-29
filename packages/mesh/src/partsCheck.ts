@@ -20,10 +20,12 @@
  *   A part with a peg has only the way of the peg; one without may come out any way there is.
  */
 import type { Peg } from './pegs';
+import { checkSeams, type SeamSizes } from './seamCheck';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
 export interface PartsCheckSizes {
+  seam?: SeamSizes;
   /** Points on a surface are at most this far apart, mm. */
   stepMm: number;
   /** A wall thinner than this is too thin: one line of the nozzle, mm. */
@@ -45,12 +47,13 @@ export interface PartsCheckSizes {
   clearMm: number;
 }
 /** `ways`: the ways out that the cuts of the part were planned with, the one to try first in front. */
-export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[] }
+export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** Its colors in the file: palette index per original triangle. */ palette?: Uint8Array; /** What each of its own triangles is printed in: goes before `palette`. */ printed?: Uint8Array }
 /** Two parts, by number, that loose pegs join. */
 export interface CheckedJoint { parts: readonly [number, number]; pegs: readonly Pick<Peg, 'way' | 'lengthMm' | 'apartMm'>[] }
 
 export interface PartsFinding {
-  kind: 'thin' | 'overlap' | 'stuck';
+  /** `long-seam`: too long to be looked at closely for ragged spots. */
+  kind: 'thin' | 'overlap' | 'stuck' | 'ragged' | 'leftover' | 'long-seam';
   part: number;
   /** The part that the place is on: with stuck also the one that is in the way. */
   on: number;
@@ -62,9 +65,11 @@ export interface PartsFinding {
   flake?: true;
   /** Stuck, and nothing is in the way: its pegs do not all point one way. The place is then where the two meet. */
   pegs?: true;
+  /** Ragged: a flat cut made this edge, so a smoother line is no help. */
+  flat?: true;
   /** Stuck: the way in that was planned, or the best one there is. */
   way?: Vec3;
-  /** Thin: how thick it is there. Overlap: how deep. Stuck: how far something stands in the way. Mm. */
+  /** Thin: how thick it is there. Overlap: how deep. Stuck: how far something stands in the way. Long seam: how long. Mm. */
   mm: number;
   areaMm2: number;
   /** The place, as triangles in the coordinates of the parts, and its middle. */
@@ -601,7 +606,7 @@ export function lockedIn(given: readonly CheckedPart[], one: number, sizes: Part
 }
 
 /**
- * Looks for all three. Gives up its turn often, with how far it is, so that whoever runs it can show that and stop it. Findings come
+ * Gives up its turn often, with how far it is, so that whoever runs it can show that and stop it. Findings come
  * worst first: parts that do not go together, then those that run into each other, then thin places, the largest first.
  */
 export function* checkParts(given: readonly CheckedPart[], joints: readonly CheckedJoint[], sizes: PartsCheckSizes): Generator<PartsCheckStage, PartsFinding[]> {
@@ -614,6 +619,17 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
     yield tell(0);
     for (const p of yield* thinPlaces(part, sizes, tell)) places.push({ i, p });
     done += share;
+  }
+  const seams: PartsFinding[] = [];
+  if (sizes.seam && n) {
+    const span = Math.max(...[0, 1, 2].map(k => Math.max(...parts.map(p => p.box[k + 3]!)) - Math.min(...parts.map(p => p.box[k]!))));
+    for (const [i, part] of given.entries()) {
+      yield { what: 'ragged', done: i, of: n };
+      for (const finding of checkSeams(part.mesh, part.palette, sizes.seam, span, sizes.thinMm, parts[i]!.tree, part.printed)) {
+        if (finding) seams.push({ ...finding, part: i, on: i });
+        else yield { what: 'ragged', done: i, of: n };
+      }
+    }
   }
   for (const { i, p } of places) {
     yield { what: 'thin', done: 1, of: 1 };
@@ -654,5 +670,5 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
     }
   }
   const by = (a: PartsFinding, b: PartsFinding): number => b.areaMm2 - a.areaMm2;
-  return [...stuck.sort(by), ...overlap.sort(by), ...thin.sort(by)];
+  return [...stuck.sort(by), ...overlap.sort(by), ...thin.sort(by), ...seams.sort(by)];
 }

@@ -138,6 +138,12 @@ export function simplify(rs: Region[], eps: number): Region[] {
   return run(ClipType.Union, simplifyPaths(regionsToPaths(rs), eps * SCALE, true), null, FillRule.NonZero);
 }
 
+/** Fill pockets sealed by an offset, absorbing any islands inside them. */
+export function fillPockets(rs: Region[]): Region[] {
+  if (!rs.some((g) => g.holes.length)) return rs;
+  return union(rs.map((g) => ({ outer: g.outer, holes: [] })), []);
+}
+
 /** Morphological opening: removes every part narrower than 2r. */
 export const opening = (rs: Region[], r: number, arcToleranceMm?: number) => offset(offset(rs, -r, arcToleranceMm), r, arcToleranceMm);
 /** Morphological closing: fills every gap narrower than 2r. */

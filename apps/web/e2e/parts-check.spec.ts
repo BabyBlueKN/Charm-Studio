@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(150_000);
@@ -37,7 +38,7 @@ const sails = () => objOf(engine.Manifold.cube([30, 30, 40]).add(engine.Manifold
 async function start(page: Page, theme: 'light' | 'dark') {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
 }
 async function open(page: Page, name: string, text: string) {
   await page.getByTestId('model-input').setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(text) });
@@ -132,7 +133,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await page.waitForTimeout(700);
       await show.click();
       await page.getByTestId('model-part').filter({ hasNotText: await part(i) }).click(); // the other part, then none
-      await page.mouse.click(b.x + 150, b.y + 20); // beside the tools
+      // An empty place beside the tools: which one is empty depends on the part. A click on a part would choose that one, never none.
+      for (const [x, y] of [[150, 20], [340, 60], [340, 250], [114, 4]] as const) if (await chosen.count()) { await page.mouse.click(b.x + x, b.y + y); await page.waitForTimeout(300); }
       await expect(chosen).toHaveCount(0);
       await page.getByTestId('before-print-go').click();
       await expect(show).toHaveAttribute('aria-pressed', 'false');
@@ -155,6 +157,25 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
   });
 }
 
+test('shows the ragged stretch of a cut on its part', async ({ page }) => {
+  await start(page, 'light');
+  const solid = engine.Manifold.extrude([[-20, -10], [-1.2, -10], [-0.8, -10.4], [-0.64, -9.8], [-0.4, -10.36], [0, -9.68], [0.2, -10.16], [0.4, -10], [20, -10], [20, 10], [-20, 10]], 40);
+  await open(page, 'edge.obj', objOf(solid));
+  await cutFlat(page);
+  await side(page, 'save', 'model-before-print');
+  await page.getByTestId('before-print-go').click();
+  const row = page.locator('[data-kind="ragged"]').first();
+  await expect(row).toContainText('Ragged seam');
+  // The cut was flat: a smoother line would not help.
+  await row.getByRole('button', { name: 'What can I do?' }).click();
+  await expect(page.getByText('move the plane a little, or draw a line along the edge')).toBeVisible();
+  await page.keyboard.press('Escape');
+  const show = row.getByTestId('before-print-show');
+  await show.click();
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-testid="model-part"][aria-pressed="true"]')).toContainText((await row.locator('strong').textContent())!);
+});
+
 test('says what was looked for when nothing was found, and looks again with pegs in the parts', async ({ page }) => {
   await start(page, 'light');
   await open(page, 'ball.obj', objOf(engine.Manifold.sphere(20, 96)));
@@ -162,7 +183,7 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await side(page, 'save', 'model-before-print');
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts');
-  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, and parts that cannot be pushed into place.');
+  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, ragged edges, and parts that cannot be pushed into place.');
   await expect(page.getByTestId('before-print-estimate')).toBeVisible();
   // With holes for pegs they are other parts: checked again, and the peg goes in.
   await side(page, 'join', 'model-pegs');
