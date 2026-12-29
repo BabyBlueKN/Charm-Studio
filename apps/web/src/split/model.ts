@@ -89,7 +89,7 @@ export interface Joined {
   /** How far those reach, with a pin or a taper that stands out. */
   boxes: Record<string, Box>;
   pegs: { id: string; shape: PartShape; between: [string, string] }[];
-  /** Pegs, pins and tapers that are part of `on`, for See inside only. */
+  /** Pegs, pins and tapers that are part of `on`, for See through only. */
   inner: { id: string; shape: PartShape; between: [string, string]; on: string }[];
   /** The holes for pegs, pins and tapers, in the part `into`. */
   holes: { shape: PartShape; between: [string, string]; into: string }[];
@@ -246,7 +246,7 @@ export interface ModelState {
   finding: string | null;
   apart: number;
   byPart: boolean;
-  /** See inside (CX-44): the model faded, the planned cuts and connectors drawn over it. Only the view. */
+  /** See through (CX-44): the model faded, the planned cuts and connectors drawn over it. Only the view. */
   seeInside: boolean;
   /** The parts that Split it for me would cut, to be looked at and changed first. Nothing is cut until it is confirmed. */
   plan: PlanState | null;

@@ -1,5 +1,5 @@
 /** Corrections to the plan of Split it for me, as the model's worker makes them. Plain functions, so that they can be tested and timed without it. */
-import { brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CutAway, brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { maskOf, near } from './planShape';
 
@@ -9,7 +9,7 @@ type Mesh = TriMesh & { source: Int32Array };
 export type PlanFix =
   /** `size`: which of the areas round the triangle, from small to large; missing: the one that stands out. */
   | { kind: 'click'; part: number; add: boolean; at: { from: Vec3; way: Vec3 } | { triangle: number }; size?: number; on?: string }
-  | { kind: 'brush'; part: number; add: boolean; eye: Vec3; ways: Vec3[]; radiusMm: number; on?: string; /** The edge goes to the groove or colour line beside the stroke. */ settle?: SettleSizes }
+  | { kind: 'brush'; part: number; add: boolean; eye: Vec3; ways: Vec3[]; cut?: CutAway | undefined; radiusMm: number; on?: string; /** The edge goes to the groove or colour line beside the stroke. */ settle?: SettleSizes }
   /** The edge all round, out by so many mm, or in. */
   | { kind: 'edge'; part: number; mm: number }
   /** -1: with the body. */
@@ -87,7 +87,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       return areas.length ? { objects: moved(areas[size]!, fix.part, fix.add), click: { triangle: t, size, of: areas.length } } : { objects: list };
     }
     case 'brush': {
-      const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm, only);
+      const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm, only, fix.cut);
       if (!area.includes(1) && only) throw new Error(INSIDE);
       if (!area.includes(1)) return { objects: list };
       const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settled(painted, area, fix.part, fix.settle, fix.radiusMm) : painted;

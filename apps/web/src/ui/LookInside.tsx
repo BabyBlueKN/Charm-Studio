@@ -3,6 +3,8 @@ import { ChevronDown, Eye, ScanEye, X } from 'lucide-react';
 import { create } from 'zustand';
 import { insideDirection, type InsideRange, type InsideSettings, type PartsView, type Viewport } from '@charm-studio/render';
 import { MenuButton } from './ContextMenu';
+import { toast } from '../state/app';
+import { useLengths } from '../state/units';
 import './lookInside.css';
 
 type View = PartsView | Viewport;
@@ -28,7 +30,7 @@ export function InsidePanel({ view }: { view: { current: View | null } }) {
 function Controls({ view }: { view: { current: View | null } }) {
   const [settings, set] = useState<InsideSettings>({ axis: 'y', reverse: false, share: 0.5 });
   const [range, report] = useState<InsideRange | null>(null);
-  const { axis, reverse, share } = settings;
+  const { axis, reverse, share } = settings, L = useLengths(), at = range && `${L.fixed(range.mm, 2).replace(/^-(?=0\.0*$)/, '')} ${L.unit}`;
   useEffect(() => {
     const v = view.current;
     if (!v) return;
@@ -48,10 +50,13 @@ function Controls({ view }: { view: { current: View | null } }) {
     };
   }, [view]);
   useEffect(() => {
-    view.current?.lookTo(insideDirection({ axis, reverse, share: 0.5 }), false);
+    const [x, y, z] = insideDirection({ axis, reverse, share: 0.5 });
+    // Straight from above there is no way up: a hair from the front, the front is below, as with the Top button.
+    view.current?.lookTo(axis === 'z' ? [0, -0.001, z] : [x, y, z], false);
   }, [view, axis, reverse]);
   useEffect(() => {
-    view.current?.inside.set(settings, (next) => {
+    view.current?.inside.set(settings, (next, tool) => {
+      if (tool) toast('Look inside is off while you draw around a place.');
       if (!next) return close();
       report((old) => old?.mm === next.mm && old.min === next.min && old.max === next.max ? old : next);
     });
@@ -68,9 +73,9 @@ function Controls({ view }: { view: { current: View | null } }) {
       </div>
       <div>
         <input type="range" aria-label="Look inside" min={0} max={10000} step={1} value={Math.round(share * 10000)}
-          aria-valuetext={range ? range.mm.toFixed(2) + ' mm' : undefined}
+          aria-valuetext={at ?? undefined}
           onChange={(e) => set({ ...settings, share: e.target.valueAsNumber / 10000 })} />
-        <output>{range && range.mm.toFixed(2) + ' mm'}</output>
+        <output>{at}</output>
       </div>
     </section>
   );

@@ -1961,7 +1961,7 @@ test('a split by colour is reviewed before it is made: a colour left on the body
 });
 
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]] as const) {
-  test(`See inside: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page, baseURL }) => {
+  test(`See through: the model faded, a planned cut in orange and the pegs in cyan over it, then off again (CX-44, ${theme}, ${width} px)`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'My ring.glb', ringGlb());
@@ -1976,7 +1976,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const button = page.getByTestId('see-inside');
     // Off to begin with, also with one part, and in plain words.
     await expect(button).toHaveAttribute('aria-pressed', 'false');
-    await expect(button).toHaveAccessibleName('See inside');
+    await expect(button).toHaveAccessibleName('See through');
     if (dev) expect(await seeing()).toMatchObject({ on: false, model: 1, cuts: 0, connectors: 0 });
 
     // A planned straight cut: its two places are drawn over the faded model.
@@ -2005,7 +2005,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     }
     await page.getByTestId('apart').fill('40');
     await page.waitForTimeout(300);
-    // All three controls of the bar (Together–Apart, See inside, Colour by part) fit inside the view, also at 1024 px.
+    // All three controls of the bar (Together–Apart, See through, Colour by part) fit inside the view, also at 1024 px.
     await expect(page.locator('.model-bar .btn')).toHaveCount(2);
     const [bar, view] = [(await page.locator('.model-bar').boundingBox())!, (await page.getByTestId('parts-view').boundingBox())!];
     expect(bar.x).toBeGreaterThanOrEqual(view.x);
@@ -2320,7 +2320,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.getByTestId('undo').click();
   await expect(list).toHaveCount(3);
 
-  // From the back: with See inside a dot is seen through the ball, and a click there takes hold of it.
+  // From the back: with See through a dot is seen through the ball, and a click there takes hold of it.
   await dot(1).click();
   await canvas.focus();
   for (let i = 0; i < 26; i++) await page.keyboard.press('ArrowLeft');
