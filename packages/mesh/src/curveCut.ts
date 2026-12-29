@@ -206,6 +206,8 @@ const HAIR_MM = 0.01;
 const STEEPEST = 0.02;
 /** A loop is followed in at least this many steps: then a round one bulges out between two points by far less than `OUT_MM`. */
 const LEAST_STEPS = 64;
+/** With `flatGapMm`: shares of the gap beside the wall that are tried where the whole of it has no room. */
+const LESS_GAP = [0.75, 0.5, 0.25];
 const endGap = ({ endGapMm, gapMm, flatGapMm }: CurveCutSizes): number => Math.max(0, flatGapMm ?? Math.max(endGapMm, gapMm));
 /** What is left over smaller than this is no part, mm3. */
 const CRUMB_MM3 = 1e-3;
@@ -244,7 +246,7 @@ interface Tool {
   depthMm: number;
   floorAt: Vec3;
   /** What the rest loses besides, so that its recess is deeper and wider than the piece: null when no room is asked for. */
-  room: () => Manifold | null;
+  room: (/** Of the gap beside the wall only so much, 0 to 1. */ share?: number) => Manifold | null;
 }
 
 /** Whether a point lies inside a flat outline. */
@@ -434,8 +436,8 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   // the gap, square to it, and between the floor and a floor that lies the end gap under it. A cone moved square to its side is the
   // same cone with its point lower. What lies under the wall within the ledge of the loop, seen along the cut, stays: there the
   // two touch. Only what lies under the wall and the floor is taken: all that the rest has over them is left as it is.
-  const recess = (): Manifold | null => {
-    const gap = Math.max(0, sizes.gapMm), end = endGap(sizes);
+  const recess = (share = 1): Manifold | null => {
+    const gap = share * Math.max(0, sizes.gapMm), end = endGap(sizes);
     if (!(end > 0)) return null;
     const under = floor - end, roof = high + 1, strip = Math.max(sizes.ledgeMm, 2 * OUT_MM);
     const moved = (by: number, to: number): Manifold | null => {
@@ -810,14 +812,16 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     }
     const others = bodies.filter((b) => b !== home).map((b) => b.part);
     // First as the two fit exactly, which is checked like any cut; then the recess is made deeper and wider than the piece.
-    const finish = (tried: Tried): { gates: GateReport; recess: Local | null; room: boolean } => {
+    const finish = (tried: Tried, share = 1): { gates: GateReport; recess: Local | null; room: boolean } => {
       const gates = checkCut(model, [tried.piece, concat([read(tried.rest, originalId), ...others])], null, false);
       if (!gates.passed) return { gates, recess: null, room: false };
-      const plug = tried.tool.room(), room = tried !== cur && pocket ? (plug ? own(engine.Manifold.union([plug, pocket])) : pocket) : plug, kept = room ? pieces(own(tried.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [tried.rest];
+      const plug = tried.tool.room(share), room = tried !== cur && pocket ? (plug ? own(engine.Manifold.union([plug, pocket])) : pocket) : plug, kept = room ? pieces(own(tried.rest.subtract(room))).sort((a, b) => b.volume() - a.volume()) : [tried.rest];
       const recess = kept.length && !kept.some((s, i) => i > 0 && s.volume() > SPECK_MM3) ? read(kept[0]!, originalId) : null;
       return { gates, recess: recess && (!room || checkMesh(engine, recess).ready) ? recess : null, room: !!room };
     };
     let done = finish(best);
+    // Where the skin leans in nearly as the wall does, the edge of the recess is so thin that the whole gap would cut it loose: less gap there, not no cut.
+    if (sizes.flatGapMm !== undefined) for (const share of LESS_GAP) if (done.gates.passed && !done.recess) done = finish(best, share);
     // With a foot that spoils the cut or its recess, the cut is made without it.
     if (footMm3 > 0 && !done.recess) {
       best = cur;

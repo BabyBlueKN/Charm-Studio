@@ -694,15 +694,15 @@ function tryLater(mine: number): void {
   }, TRY_AFTER_MS);
 }
 /**
- * A taper that cannot be made along this line. Chosen by hand it says so and waits. Else the cut goes along the whole edge of what is inside a
- * drawn line, which has a taper and a flat face of its own where the part comes straight off; and else another connector takes its place.
+ * A taper that cannot be made along this line. Chosen by hand it says so and waits. Else, round an uneven line, the cut goes along the whole edge of what
+ * is inside it, which has a taper and a flat face of its own where the part comes straight off; and else another connector takes its place.
  */
 async function noTaper(line: Vec3[], r: Extract<CutTried, { ok: false }>, mine: number): Promise<void> {
   const { join, cut } = get();
   if (!join || !cut) return;
   if (!r.thin && !join.by) {
-    if (await alongEdge(line, mine)) return;
-    const other = await withRoomFor(cut, { ...join, on: 'body' });
+    if (!cut.flat && (await alongEdge(line, mine))) return;
+    const next = await withRoomFor(cut, { ...join, on: 'body' }), other = edged(next) ? { ...next, kind: 'none' as const } : next;
     if (mine !== asked) return;
     set({ join: other, working: null });
     return preview(mine);
