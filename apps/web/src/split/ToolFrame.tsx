@@ -23,7 +23,8 @@ import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planPar
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
-import { showOthers, useOnlyPart } from './onlyPart';
+import { HideOthers } from './HideOthers';
+import { useEven } from './even';
 import { useSculpt } from './sculpt';
 import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { canPaint, closePaint, openPaint } from './byHand';
@@ -41,7 +42,7 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
 
 /** The four tools beside the model. `most`: how many parts Split it for me may make. */
 export function SplitToolRail({ most }: { most: number }) {
-  const brushing = useSculpt((t) => t.open), ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open), paints = useModel(canPaint), painting = useInks((i) => i.panel);
+  const brushed = useSculpt((t) => t.open), evening = useEven((t) => t.open), brushing = brushed || evening, ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open), paints = useModel(canPaint), painting = useInks((i) => i.panel);
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
@@ -272,11 +273,6 @@ function DoneCut() {
   );
 }
 
-/** Only the part that is cut is shown; this brings the others back, to see where it belongs. */
-function OtherParts() {
-  const mine = useCutTool((s) => (s.step === 'done' ? 2 : 1)), several = useModel((m) => m.now.parts.length > mine), others = useOnlyPart((o) => o.others);
-  return several ? <label className="check"><input type="checkbox" checked={others} data-testid="tool-others" onChange={(e) => showOthers(e.target.checked)} /> Show the other parts</label> : null;
-}
 /** The small panel beside the model. */
 export function ToolPanel() {
   const s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
@@ -305,7 +301,7 @@ export function ToolPanel() {
     <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
       <div className="tool-body">
         {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
-        <OtherParts />
+        <HideOthers />
       </div>
       <div className="tool-end">
         {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}
