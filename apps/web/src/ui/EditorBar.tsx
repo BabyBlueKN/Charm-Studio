@@ -17,7 +17,7 @@ import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton, type MenuEntries } from './ContextMenu';
-import { InsideMenu } from './LookInside';
+import { InsideMenu, useInside } from './LookInside';
 import { Gear, ThemeSwitch, ViewSwitch } from './Toolbar';
 import { ViewTools } from './ToolPanel';
 import { fitClass, useFit } from './useFit';
@@ -71,7 +71,9 @@ function useExports(): () => MenuEntries {
 
 export function EditorBar() {
   const { tip } = useKeyLabels(), model = useModelShown();
-  const steps = useSteps(), exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, 'editor');
+  // View comes once a model is shown: the bar then has to fit anew.
+  const inside = useInside((s) => s.ready);
+  const steps = useSteps(), exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, `editor ${!!model && inside}`);
   const kept = 'Kept on this computer by itself. To save files for printing, press Export', save = model ? kept : tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple editor-bar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
