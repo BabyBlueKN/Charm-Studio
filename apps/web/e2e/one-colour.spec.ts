@@ -2,6 +2,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { sphere } from '../../../packages/mesh/test/shapes';
+import { toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -41,7 +42,7 @@ for (const [theme, width, letters] of [['light', 1024, false], ['dark', 768, tru
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   if (letters) await page.addStyleTag({ content: '* { font-family: Verdana, sans-serif !important; }' });
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'balls.obj', mimeType: 'application/octet-stream', buffer: balls() });
   await side(page, 'ready', 'model-ready');
   await expect(page.getByTestId('touch-start')).toBeEnabled({ timeout: 60_000 });
