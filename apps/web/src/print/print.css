@@ -296,6 +296,7 @@
 /* The brush with its size beside it, or a click for a whole area. The name of the size is only heard. */
 .support-with { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
 .support-with > .segmented { margin: 0; }
+.support-with > .segmented button { flex: 1 0 auto; }
 .support-with .field.has-slider { display: grid; grid-template-columns: minmax(0, 1fr) 84px; align-items: center; gap: var(--sp-3); margin: 0; }
 .support-with .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .support-with .field.has-slider > .field-slider { grid-column: 1; grid-row: 1; }
