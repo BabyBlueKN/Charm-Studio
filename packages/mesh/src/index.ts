@@ -114,6 +114,7 @@ export { LookPlaces } from './lookPlaces';
 export { BrushSession, brushedThrough, fineFor, fineWithin, madeFine, middleOf, type BrushHow, type BrushLimits, type BrushWhy } from './brushSession';
 export type { RebuildSizes } from './rebuild';
 export { smallGaps, type SmallGapSizes, type GapAttachment, type SmallGapResult } from './smallGaps';
+export { slit, type SlitSizes, type SlitResult } from './slit';
 export { makeTexts, showText, textAt, textSurface, TEXT_STOPS, turnFor, withTexts, type TextOn, type TextOnMade, type TextOnSizes, type TextPlace, type TextProblem, type TextShown, type TextSurface } from './textOn';
 export { textFrame } from './textOnMap';
 export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoWay } from './letGoPiece';
