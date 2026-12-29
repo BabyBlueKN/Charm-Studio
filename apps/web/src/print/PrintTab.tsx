@@ -35,7 +35,6 @@ import { allWords, plateWords } from './words';
 import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
 import { MyPrinters } from '../printers/MyPrinters';
-import { OpenThere, useOpenThere } from '../printers/OpenThere';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
@@ -116,9 +115,8 @@ export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, 
     onDrop: (e: React.DragEvent) => { const id = e.dataTransfer.getData(PART_MIME); setOnto(null); if (id) { e.preventDefault(); hand.drop(id, k); } },
   } : {});
   const show = (): void => { if (source) void showLayers(source); };
-  const opening = useOpenThere(saving.busy, of ?? [shown]);
-  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: (made) => { opening.arm(); saving.save(made); }, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
-  const canShow = there === true && sliced.none === undefined, { busy } = saving, said = opening.said ?? saving.said ?? (fresh ? null : saving.wait);
+  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
+  const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
   const before = <HelpMark name="What should I do before I print?" testId="print-before">{helpLines(fresh ? 'This file is the one whose layers you see.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.', 'The layers are worked out, not printed: nothing here says that a print will succeed.')}</HelpMark>;
   const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage;
   return (
@@ -182,8 +180,7 @@ export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, 
           <p role="status" className="print-unchecked" data-testid="print-unchecked" hidden={!unchecked}>{unchecked && `This file was not checked: ${unchecked}. Look through its layers in Bambu Studio.`}</p>
           <div className="print-buttons">
             {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
-            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy || opening.busy || !!run} data-testid="print-save" onClick={() => { opening.want(false); checked.press(); }}><Download aria-hidden /> {busy && !run ? 'Saving…' : checked.checking ? 'Checking the layers…' : held ? 'Save anyway' : saving.label ?? 'Save for Bambu Studio'}</button>
-            <OpenThere opening={opening} disabled={(!!saving.wait && !fresh) || busy || !!run} held={!!held} press={checked.press} />
+            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy || !!run} data-testid="print-save" onClick={checked.press}><Download aria-hidden /> {busy && !run ? 'Saving…' : checked.checking ? 'Checking the layers…' : held ? 'Save anyway' : saving.label ?? 'Save for Bambu Studio'}</button>
             {fresh && before}
           </div>
         </div>

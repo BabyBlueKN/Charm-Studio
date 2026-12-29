@@ -12,7 +12,6 @@
  * only with one more switch (CHARM_DESIGNS_LISTS) My filaments and My shapes.
  * Only when it is switched on (CHARM_SLICER..., the same document) it also slices projects with Bambu Studio on this PC: tools/slicer.ts.
  * Only when it is switched on (CHARM_PRINTERS..., the same document) it also reads what the printers at home say: tools/printers.ts.
- * Only when it is switched on (CHARM_OPEN..., the same document) it also opens a project in Bambu Studio on this PC: tools/openStudio.ts.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -65,8 +64,8 @@ function allowed(headers) {
   return (!passedOn && LOCAL.has(nameOf(headers.host))) || !!headers['tailscale-user-login'];
 }
 
-/** `designs`: the folder for designs (tools/designFolder.ts), `slicer`: what slices (tools/slicer.ts), `printers`: what the printers say (tools/printers.ts), `studio`: what opens Bambu Studio (tools/openStudio.ts), each when it is switched on. */
-export function appServer({ files, rules }, designs = null, slicer = null, printers = null, studio = null) {
+/** `designs`: the folder for designs (tools/designFolder.ts), `slicer`: what slices (tools/slicer.ts), `printers`: what the printers say (tools/printers.ts), each when it is switched on. */
+export function appServer({ files, rules }, designs = null, slicer = null, printers = null) {
   return createServer(async (req, res) => {
     const end = (code, headers = {}, body = '') => {
       res.writeHead(code, { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', ...headers });
@@ -82,10 +81,9 @@ export function appServer({ files, rules }, designs = null, slicer = null, print
     if (designs && (path === '/__charm_designs' || path.startsWith('/__charm_designs/'))) return void designs.answer(req, res, path);
     if (slicer && (path === '/__charm_slicer' || path.startsWith('/__charm_slicer/'))) return void slicer.answer(req, res, path);
     if (printers && (path === '/__charm_printers' || path.startsWith('/__charm_printers/'))) return void printers.answer(req, res, path);
-    if (studio && (path === '/__charm_studio' || path.startsWith('/__charm_studio/'))) return void studio.answer(req, res, path);
     if (req.method !== 'GET' && req.method !== 'HEAD') return end(405, { Allow: 'GET, HEAD' });
     // The app asks if its AI helper is here. An empty answer is a no, without an error in the browser's log.
-    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true, ...(designs.lists && { lists: true }) }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }), ...(printers?.isOwner(req) && { printers: true }), ...(studio?.isOwner(req) && (await studio.there()) && { studio: true }) }));
+    if (path === '/__charm_status') return end(200, { 'Content-Type': TYPES['.json'], 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' }, JSON.stringify({ ...(designs?.isOwner(req) && { designs: true, ...(designs.lists && { lists: true }) }), ...(slicer?.isOwner(req) && (await slicer.there()) && { slicer: true }), ...(printers?.isOwner(req) && { printers: true }) }));
     const file = files.get(path);
     if (!file) return end(404, { 'Content-Type': TYPES['.txt'], 'Cache-Control': 'no-store' }, 'Not found');
     // The rules go with the page only: a worker takes them from its own file, and the geometry kernel's needs to make functions from text.
@@ -142,20 +140,6 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
       console.error('The printers are NOT read: it could not be started.');
     }
   }
-  let studio = null;
-  if (process.env.CHARM_OPEN || process.env.CHARM_OPEN_LOGIN || process.env.CHARM_OPEN_SITE) {
-    try {
-      const { tsImport } = await import('tsx/esm/api'), { studioRequests, studioSettings } = await tsImport('./openStudio.ts', import.meta.url), { PROGRAM } = await tsImport('./slicer.ts', import.meta.url);
-      try {
-        const settings = studioSettings(process.env);
-        if (settings) studio = studioRequests(settings, { program: PROGRAM });
-      } catch (e) {
-        console.error(`Opening in Bambu Studio is NOT switched on: ${e.message}.`);
-      }
-    } catch {
-      console.error('Opening in Bambu Studio is NOT switched on: it could not be started.');
-    }
-  }
   let slicer = null, makeSlicer = null;
   if (process.env.CHARM_SLICER || process.env.CHARM_SLICER_LOGIN || process.env.CHARM_SLICER_SITE) {
     try {
@@ -171,12 +155,11 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(h
       console.error('Slicing is NOT switched on: it could not be started.');
     }
   }
-  const server = appServer(app, designs, makeSlicer && { isOwner: (req) => !!slicer?.isOwner(req), there: async () => !!slicer && slicer.there(), answer: (req, res, path) => slicer.answer(req, res, path) }, printers, studio);
+  const server = appServer(app, designs, makeSlicer && { isOwner: (req) => !!slicer?.isOwner(req), there: async () => !!slicer && slicer.there(), answer: (req, res, path) => slicer.answer(req, res, path) }, printers);
   server.listen(port, '127.0.0.1', async () => {
     // Only now: it clears its folder, which belongs to the server on this port.
     slicer = makeSlicer?.() ?? null;
     console.info(`Charm Studio is ready on this PC: http://127.0.0.1:${port}${designs ? '. Designs are kept in the folder that was set.' : ''}${designs?.lists ? ' My filaments and My shapes too.' : ''}${printers ? ' The printers at home are read.' : ''}`);
-    if (studio) console.info((await studio.there()) ? 'Opening in Bambu Studio is switched on.' : 'Opening in Bambu Studio is switched on, but the program or the folder is not there.');
     if (slicer) console.info((await slicer.there()) ? 'Slicing is switched on.' : 'Slicing is switched on, but Bambu Studio is not there.');
   });
   // Nothing goes on slicing without the server. After a hard end the next start does this.

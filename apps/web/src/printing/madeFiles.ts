@@ -24,18 +24,9 @@ export interface Made {
 }
 /** Told of every file that was saved: it waits in the Inventory until it is printed (inventory/waiting.ts). */
 export const madeOutside = { saved: (_job: MadeJob, _side: PrintSide | undefined): void => undefined };
-/** Set for one save by "Open on the computer" (printers/studio.ts): it takes the projects, says itself what became of them, and answers whether they got there. Then nothing goes into the downloads. */
-export const madeTo: { take: ((files: readonly MadeFile[]) => Promise<boolean>) | null } = { take: null };
 /** Saves them and says so. The names, or null when nothing was made. */
 export async function saveMade(made: Made | null): Promise<string[] | null> {
   if (!made) return null;
-  const { take } = madeTo;
-  if (take && made.files.every((m) => (m.type ?? 'model/3mf') === 'model/3mf')) {
-    madeTo.take = null;
-    if (!(await take(made.files))) return null;
-    for (const m of made.files) if (m.job) madeOutside.saved(m.job, m.side);
-    return made.files.map((m) => m.file);
-  }
   for (const [i, m] of made.files.entries()) {
     // Browsers can drop a download that starts in the same moment as another.
     if (i) await new Promise((r) => setTimeout(r, 400));

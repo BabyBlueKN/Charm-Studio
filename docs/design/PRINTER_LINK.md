@@ -27,19 +27,11 @@ From away it is the same: the page asks the owner's own computer at home through
 
 Not yet: choosing filaments for a figure from what is in the printer; one printer of a kind only where there are several (the first that answers).
 
-## Built: "Open on the computer"
-
-- **On the Print page**, beside Save (`OpenThere.tsx`, `studio.ts`): the very file that Save would give, after the same look at its layers, opens in Bambu Studio on the owner's computer, also when the page is on another device. It is there only where it is switched on. It counts as saved for the Inventory; a file that did not open does not.
-- **Nothing prints.** The person looks at it there and presses Print there. The page says what to check first: the right printer, an empty plate, each filament in its slot. It cannot see whether a plate is empty.
-- **On the computer** (`tools/openStudio.ts`): puts the file into one folder by a name that is not there yet, and starts Bambu Studio with it.
-- **Bambu Connect is not built.** It takes only a sliced file, which we do not write, and it is not on the owner's computer. Bambu Studio does the same for a file that is not sliced.
-- Not there on the phone's own Save sheet yet.
-
 ## Built: the camera picture of the A1
 
 - **On the Print page**, in the opened list of the printers (`Camera.tsx`): a new picture every two seconds, only while the list is open and the page is seen. When none comes for a while the old one goes, because it would look like now.
 - **On the computer** (`tools/camera.ts`): signs in at port 6000 with the access code, reads one JPEG after another and keeps the newest in memory. It lets go 12 s after the last question. A1, A1 mini, P1P and P1S.
-- **Not the X2D:** it sends video (port 322), which needs a decoder such as ffmpeg on the computer, and "LAN Only Liveview" switched on at the printer. A decision for the lead.
+- **Not the X2D:** it sends video (port 322), which needs a decoder such as ffmpeg on the computer, and "LAN Only Liveview" switched on at the printer. Decided by the lead on 2026-12-29: not now.
 - If the camera shows another certificate than the printer does, there is no picture. Whether a real A1 shows the same one on both ports was not seen; if it does not, this part has to change before it can work.
 
 ## Security
@@ -50,11 +42,10 @@ Not yet: choosing filaments for a figure from what is in the printer; one printe
 - **The access code** is in one file on the computer, outside the folder of the app; the server does not start this part otherwise. `npm run printers:add` asks for it there and does not show it. It is in no answer, log or message of an error, and neither are the address and the serial number. Only addresses of a home network are taken.
 - **To whom the code is given:** the certificate of the printer has to be made out to its serial number, and be the same as the first time (kept in `<file>.seen.json`). Both are looked at before the code is sent. **Left:** the first time nobody can tell a printer from a device at home that pretends to be it, so the first connection should be made in a home network one trusts.
 - **What a printer says** is not trusted: 512 KB for a message, only known fields are kept, texts are cut and shown as text.
-- **Opening a file** (`POST /__charm_studio`) is a switch of its own (`CHARM_OPEN`), for the same person by the same checks, 12 times a minute at most and one at a time. No request names a folder, a program or an option. The project is read and written anew by the check of the slicer, which refuses settings that start programs, so Bambu Studio never gets the file that was sent. The name is cleaned; nothing is overwritten or deleted. Unlike the slicer it is the owner's own window, with the owner's own settings.
 - **The camera picture** can show a home. It goes to the owner only, by the same checks, is never written to the disk and not kept by the browser. The access code goes to the camera only when it shows the very certificate that the printer has shown; nothing but the sign-in is sent to it.
 - **Not covered:** a program on the owner's computer that can read the owner's files can read the access code too. It opens the view of the printer; with Developer Mode on, it opens everything.
 
-## Next
+## Decided against
 
-1. The camera of the X2D: a decision for the lead, see above.
-2. Sending by ourselves, only with Developer Mode and only if the owner wants it.
+- **Every way of sending** (owner, 2026-12-29): the app shows and advises only. Prints are started in Bambu Studio, from away over Remote Desktop. So there is no "Open in Bambu Studio" and no Developer Mode, and both printers stay in Bambu's cloud.
+- **The camera of the X2D** for now, see above.
