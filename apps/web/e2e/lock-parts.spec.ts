@@ -35,8 +35,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
     await openToy(page, 3);
     const parts = page.getByTestId('model-part'), locks = page.getByTestId('part-lock'), problem = page.getByTestId('model-problem'), offer = problem.getByTestId('unlock-offer');
+    // The upper half, the lower half and the tip of the tail.
     await cut(page, 'flat');
-    await expect(parts).toHaveCount(2);
+    await expect(parts).toHaveCount(3);
 
     // With the keyboard, as any button.
     await locks.first().focus();
@@ -50,7 +51,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await parts.nth(1).click();
     await cut(page, 'side');
     await expect(problem).toContainText('goes through a connector of');
-    await expect(parts).toHaveCount(2);
+    await expect(parts).toHaveCount(3);
     await expect(offer).toBeVisible();
     await shot('refused');
     await fits(page);
