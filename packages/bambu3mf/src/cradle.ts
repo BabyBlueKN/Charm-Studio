@@ -12,10 +12,10 @@ import type { Mesh, PartInput } from './writer';
 /** What makes a volume of an object only touch the others: with another number of walls the slicer draws its outline by itself, so no line runs from one into the other. */
 export const TOUCHES = { wall_loops: '3' } as const;
 /**
- * The same for support of our own, and weak on purpose, so that it can be crushed by hand (owner, 2026-12-28): one line round it, never as many as the part, and nothing inside. A thin
+ * The same for support of our own, and weak on purpose, so that it can be crushed by hand (owner, 2026-12-28): one line round it, never as many as the part, and nothing inside but in the one layer of its foot, which the walls stand on. A thin
  * rib is that one line: without `detect_thin_wall` it would be gone along twice, there and back. A body is hollow but for a thin lid, which the part needs to lie over, and few lines that carry the lid.
  */
-export const WEAK = { wall_loops: '1', detect_thin_wall: '1', sparse_infill_density: '0%', top_shell_layers: '0', bottom_shell_layers: '0' } as const;
+export const WEAK = { wall_loops: '1', detect_thin_wall: '1', sparse_infill_density: '0%', top_shell_layers: '0', bottom_shell_layers: '1' } as const;
 export const WEAK_BODY = { ...WEAK, sparse_infill_density: '10%', top_shell_layers: '2' } as const;
 
 export interface CradleRules {

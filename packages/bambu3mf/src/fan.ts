@@ -84,7 +84,7 @@ export class Field {
       }
     }
   }
-  /** How high a wall may reach at a point: the empty layer below the part, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib. */
+  /** How high a wall may reach at a point: the empty layer below the part, and clear of walls beside it. A slope that hangs is no such wall, but the layer stays empty over all the width of a rib, which comes out a little wider than drawn. */
   room(x: number, y: number): number {
     const c = this.r.cellMm, i = Math.round((x - this.x0) / c), j = Math.round((y - this.y0) / c), inside = i >= 0 && j >= 0 && i < this.nx && j < this.ny, known = inside ? this.rooms[j * this.nx + i]! : -1;
     if (known !== -1) return known;
@@ -98,7 +98,7 @@ export class Field {
     for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) {
       const u = i + a, v = j + b, far = c * Math.hypot(a, b);
       if (u < 0 || v < 0 || u >= this.nx || v >= this.ny || far > this.r.besideMm + 1e-9) continue;
-      z = Math.min(z, this.lowest[v * this.nx + u]! + slope * Math.max(0, far - this.r.ribMm / 2));
+      z = Math.min(z, this.lowest[v * this.nx + u]! + slope * Math.max(0, far - this.r.ribMm / 2 - 0.1));
     }
     return z - this.gap;
   }
