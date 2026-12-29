@@ -78,6 +78,11 @@ export interface PullCut extends ObjectCut {
   pegs: PullPeg[];
   /** Skin that lies on the wrong side of the way, mm2. */
   wrongMm2: number;
+  /**
+   * Triangles of the file on loose pieces of the rest that went with the part, as asked: something of another colour that hangs on it alone, or
+   * a piece inside of which little shows (`looseAlong`). Their skin is on another part than its colour says and is no fault of the seam.
+   */
+  along?: number[];
   /** Behind the seam it has a taper and then a flat face (`flat` of `PullSizes`). */
   flat?: true;
 }
@@ -139,7 +144,9 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
         if (sizes !== plain && !isWide(r.parts, pegBoxes({ way, pegs: pull.pegs }, sizes.pegGapMm, sizes.endGapMm), wide!.leastAcrossMm)) return 'narrow';
         const rest = cut(true).parts.filter((p) => !p.chosen);
-        const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, ...(pull.flat && { flat: true as const }) };
+        const gone = new Set<number>();
+        for (const shape of shapes.values()) for (const t of [...(shape.along ?? []), ...(shape.went ?? [])]) { const s = mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!; if (s >= 0) gone.add(s); }
+        const both: PullCut = { ...r, ...(gone.size && { along: [...gone] }), parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, ...(pull.flat && { flat: true as const }) };
         return !fits || fits(both) ? both : null;
       });
       const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last || finishing, plain) as PullCut | number | null) : cut; }, cut = sized(false);
@@ -508,7 +515,7 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
 /** What cuts each body, worked out once. */
 /** `stepped`: triangles of the model around which the seam kept its steps, though a smooth one was asked for. */
-type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold; /** What of the rest gives way for the part, and the triangles of the model on it. */ gives?: Manifold; gave?: number[]; /** What hangs on the part, would catch, and is left out of both. */ drops?: Manifold; scraped?: number[]; /** The part without its gap, mm3: both times what goes along is measured by the same. */ partMm3?: number }>;
+type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** The same, of loose pieces that the cut itself sent along. */ went?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold; /** What of the rest gives way for the part, and the triangles of the model on it. */ gives?: Manifold; gave?: number[]; /** What hangs on the part, would catch, and is left out of both. */ drops?: Manifold; scraped?: number[]; /** The part without its gap, mm3: both times what goes along is measured by the same. */ partMm3?: number }>;
 
 /** Straight back from every object that the cutter takes off a body. */
 function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, { depthMm, gapMm }: Deeper): Shaft[] {
@@ -620,19 +627,30 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   const object = found.find((q) => q.side === 'above'), base = found.find((q) => q.side === 'below');
   if (!object || !base) throw new MeshError('cut-failed', 'What was chosen is too thin to cut off.');
   type Found = (typeof found)[number];
-  const crumb = Math.min(CRUMB_MM3, 0.02 * object.volume), into = new Map<Found, Found>(), kept: Found[] = [], crumbs: Found[] = [], dropped = new Set<Found>(), seen = new Set<number>([base.body]), tips = new Map<number, number>();
+  const crumb = Math.min(CRUMB_MM3, 0.02 * object.volume), into = new Map<Found, Found>(), kept: Found[] = [], crumbs: Found[] = [], dropped = new Set<Found>(), seen = new Set<number>([base.body]), tips = new Map<number, number>(), quiet = new Set<Found>();
+  // A loose piece of the rest that goes with the part, as asked: its skin is a reason against nothing, and the cut says which it was.
+  const went = (q: Found): void => {
+    const shape = shapes.get(q.body), list = shape && (shape.went ??= []);
+    for (const s of q.mesh.source) if (s >= 0) { skin.sure[s] = 0; list?.push(s); }
+  };
   for (const q of found) {
     // Pulled straight off, a piece of the rest that hangs on nothing goes with the part, which comes off the same with it. One with skin that shows is no such piece: then the cut goes through the rest.
     const drops = pull && !room && q.side === 'below' && q !== base ? shapes.get(q.body)?.drops : undefined;
     if (drops && q.solid && here(q.solid.intersect(drops)).volume() > q.volume / 2) {
       // The checks still count it: only then it is left out.
-      for (const s of q.mesh.source) if (s >= 0) skin.sure[s] = 0;
+      went(q);
       into.set(q, object);
       dropped.add(q);
       continue;
     }
     const fits = pull && q.side === 'below' && q !== base ? q.volume >= pull.sizes.looseMm3 && shows(q.mesh, (s) => !source || source[model.source[s]!] !== -1) > pull.sizes.looseSkin * areaOf(q.mesh) : holds(skin, mine, q.mesh, q.side === 'above');
     const showsMm2 = (): number => ((seen) => q.mesh.source.reduce((s, from, t) => s + (from >= 0 && seen[from] ? triangleArea(q.mesh.positions, q.mesh.indices, t) : 0), 0))(pull!.seen());
+    // A large piece of the rest that came loose and shows too little for a part of its own, as one inside between faces of earlier cuts: it lies
+    // with what it has the largest cut face in common with, and the little of its skin that shows is no reason against the way.
+    if (pull?.sizes.looseAlong && !fits && q.side === 'below' && q !== base && q.body === base.body && q.volume >= pull.sizes.looseMm3) {
+      went(q);
+      quiet.add(q);
+    }
     if (pull && fits && q.side === 'below' && q !== base && q.body === base.body) {
       const back = pull.sizes.backShare;
       if (back !== undefined) {
@@ -644,7 +662,7 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
       }
       if (pull.takes && goesAlong(pull.sizes, q.volume, shapes.get(q.body)?.partMm3 ?? object.volume, showsMm2)) {
         // Its skin is on another part than its colour says, which is what was asked for.
-        for (const s of q.mesh.source) if (s >= 0) skin.sure[s] = 0;
+        went(q);
         crumbs.push(q);
         continue;
       }
@@ -676,6 +694,8 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   };
   if (crumbs.length) {
     const cuts = new Map(found.map((q) => [q, points(q)]));
+    // How much cut face two pieces have in common, mm2: the triangles of the one whose corners all lie on the other.
+    const faceWith = ({ mesh: { positions: p, indices: x, source } }: Found, on: Set<string>): number => source.reduce((sum, s, t) => (s < 0 && [0, 1, 2].every((k) => on.has(`${p[3 * x[3 * t + k]!]},${p[3 * x[3 * t + k]! + 1]},${p[3 * x[3 * t + k]! + 2]}`)) ? sum + triangleArea(p, x, t) : sum), 0);
     for (const q of crumbs) {
       let best: Found | undefined, most = 0;
       for (const o of found) {
@@ -683,7 +703,8 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
         if (o === q) break;
         if (o.side === q.side || o.body !== q.body) continue;
         let shared = 0;
-        for (const k of cuts.get(q)!) if (cuts.get(o)!.has(k)) shared++;
+        if (quiet.has(q)) shared = faceWith(q, cuts.get(o)!);
+        else for (const k of cuts.get(q)!) if (cuts.get(o)!.has(k)) shared++;
         if (shared > most) [best, most] = [o, shared];
       }
       if (best) into.set(q, best);
@@ -695,6 +716,9 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   if (pull && !room) for (const [body, shape] of shapes) {
     const along = [...into].flatMap(([q, to]) => (q.body === body && q.side === 'below' && to.side === 'above' && q.solid && q.volume >= pull.sizes.catchLeastMm3 ? [q.solid] : []));
     const blocks = along.flatMap((q) => blocksRound(own, q));
+    // The rest is cut without a piece that goes along quietly, and what shows of it is no reason against the way then either.
+    const still = [...into].flatMap(([q, to]) => (quiet.has(q) && q.body === body && to.side === 'above' ? [...q.mesh.source].filter((s) => s >= 0) : []));
+    if (still.length) shape.along = [...(shape.along ?? []), ...still];
     if (blocks.length && shape.rest) shape.rest = own(engine.Manifold.union([shape.rest, ...blocks]));
   }
   // Each is joined to something larger, so this ends at a part that is kept.

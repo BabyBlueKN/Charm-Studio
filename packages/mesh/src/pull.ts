@@ -90,6 +90,12 @@ export interface PullSizes {
   cells: number;
   /** The same for the sheet it is cut along in the end. */
   fineCells: number;
+  /**
+   * A large piece of the rest (`looseMm3`) that comes loose and shows too little for a part of its own (`looseSkin`) goes with the piece it has
+   * the largest cut face in common with, and its skin is never a reason against a way. Missing: it goes with the piece it shares the most points
+   * with, and what shows of it counts as skin on the wrong part.
+   */
+  looseAlong?: boolean;
   /** Only this one of the ways is tried, counted from the first (`at` of a cut), or all but these: for a cut made once more along the way it took, and for the next best ways. */
   onlyWay?: number;
   notWays?: readonly number[];

@@ -342,8 +342,10 @@ export const splitterDefaults = {
    * once more with it along the way it took, and that cut is kept when it passes the same checks and is not worse than the first: no more skin on the wrong side, no larger tooth of the seam and no less even a seam (`rough`: how a seam
    * is measured, `seamRough.ts`), each within what the measure itself is unsure of (`again`). `others`: when the first way that passes leaves more than `wrongMm2` of skin on the wrong side, so many further ways that pass are cut too,
    * and the one with the least such skin is taken, one with a flat face before one with a peg built in. `squareMm`: no square of the sheet a whole part is cut along is wider than this, however long the part is.
+   * `wholeShare`: an island of the rest's skin of which the chosen parts have this share went with them whole, as a bow on hair, and is not
+   * skin on the wrong side.
    */
-  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, squareMm: 0.4, jumpMm: 0.03, rough: { stepMm: 0.05, spanMm: 1.5, leastMm: 3 }, again: { mm2: 0.5, toothMm: 0.02, share: 0.005 }, others: { wrongMm2: 8, most: 2 }, splinterShare: 0.0005, backShare: 0.5, sharp: { sharpMm: 0.03, skinMm: 0.8 }, line: { curtainMm: 0.7 }, seamAfter: { stepMm: 0.1, evenMm: 1, mostMm: 0.35, cornerDeg: 50, cornerMm: 1.5, bandMm: 1 }, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, squareMm: 0.4, jumpMm: 0.03, rough: { stepMm: 0.05, spanMm: 1.5, leastMm: 3 }, again: { mm2: 0.5, toothMm: 0.02, share: 0.005 }, others: { wrongMm2: 8, most: 2 }, wholeShare: 0.9, splinterShare: 0.0005, backShare: 0.5, sharp: { sharpMm: 0.03, skinMm: 0.8 }, line: { curtainMm: 0.7 }, seamAfter: { stepMm: 0.1, evenMm: 1, mostMm: 0.35, cornerDeg: 50, cornerMm: 1.5, bandMm: 1 }, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
   handCutTime: { secondMs: 1000, minuteSeconds: 60, escapeAfterMs: 1000 },
   /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },

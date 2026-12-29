@@ -18,7 +18,7 @@ let bandToo = false;
 /** The sizes each cut had the seams of its parts made even with. */
 const evened: unknown[] = [], jumps: unknown[] = [];
 /** What each live cut was asked for besides its sizes. */
-const asks: { onlyWay?: number; notWays?: readonly number[]; squareMm?: number }[] = [];
+const asks: { onlyWay?: number; notWays?: readonly number[]; squareMm?: number; looseAlong?: boolean }[] = [];
 /** The real cut, while cuts are to be made and not only counted. */
 let live: ((...a: unknown[]) => unknown) | null = null;
 /** Whether the cut is made after all: along the seam, with a peg built on, as where no flat face fits. */
@@ -29,7 +29,7 @@ const real = vi.hoisted(() => ({ mesh: null as unknown as typeof import('@charm-
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); asks.push((({ onlyWay, notWays, squareMm }: (typeof asks)[number]) => ({ onlyWay, notWays, squareMm }))(sizes as never)); return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); } calls.push({ flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); asks.push((({ onlyWay, notWays, squareMm, looseAlong }: (typeof asks)[number]) => ({ onlyWay, notWays, squareMm, looseAlong }))(sizes as never)); return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); } calls.push({ flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -192,6 +192,8 @@ it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the
       expect(jumps[0]).toBeUndefined();
       expect(jumps.slice(1).filter((j) => j !== undefined)).toEqual(newest ? [jumpMm] : []);
       expect(new Set(asks.map((q) => q.squareMm))).toEqual(new Set([newest ? squareMm : undefined]));
+      // Any part cut straight off in a split of cleanup 28 or later lets a large loose piece of which little shows go along quietly.
+      expect(new Set(asks.map((q) => q.looseAlong))).toEqual(new Set([cleanup ? undefined : true]));
       // The first cut is asked of any way, the last of the one way that was taken; each cut that passed is measured with its seam made even.
       expect(asks[0]).toMatchObject({ onlyWay: undefined, notWays: undefined });
       if (newest) expect(typeof asks.at(-1)!.onlyWay).toBe('number');

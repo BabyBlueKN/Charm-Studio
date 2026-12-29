@@ -28,7 +28,7 @@ import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape'
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
-import { seamRough, wrongSkin } from '@charm-studio/mesh';
+import { seamRough, wentWhole, wrongSkin } from '@charm-studio/mesh';
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
@@ -950,7 +950,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
       return parts && seen && lostSkin(line.mesh, parts, seen) > mostLost() ? null : parts;
     };
     // A whole part by hand, from the cleanup that evens its seam: its sheet has squares of a size in mm, and the cut is weighed against others (`weighed`).
-    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: splitterDefaults.pullFlat }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
+    const whole2 = byHand === 2 && seamsIn(cleanup), sizes = { ...pull, pegGapMm: gapMm, ...(roomsIn(cleanup) && { wide: { leastAcrossMm: room.leastAcrossMm, gapMm: room.rimMm, pegBevelMm: room.bevelMm } }), ...(flatJointIn(cleanup) && { flat: splitterDefaults.pullFlat }), ...(seamsIn(cleanup) && { looseAlong: true as const }), ...(how === 2 && { own: true }), ...(how === 2.5 && { unseenLess: true as const, mostWrong: splitterDefaults.byHand.mostWrong }), ...(whole2 && { squareMm: splitterDefaults.byHand.squareMm }) };
     const once = (more: WayAsk, tried?: Set<number>): Made | null => {
       let parts: PullCut['parts'] | null = null;
       const cut = cutPull(engine, from.mesh, from.on, { ...sizes, ...more }, onStage, along, tried, seen ? (made) => (parts = kept(made)) !== null : undefined);
@@ -979,13 +979,14 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
 interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
  * The cut of a whole part taken off by hand, weighed against others (`weighed`): each is measured with the seam of its parts made even, which is
- * how they are kept; skin on the wrong side counts where it shows (`seen`). A way that cannot be cut, or does not pass, is no loss: what is there stays.
+ * how they are kept; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
+ * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays.
  */
 function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null): Made & { even: PullCut['parts'] } {
-  const { rough, seamAfter } = splitterDefaults.byHand;
+  const { rough, seamAfter, wholeShare } = splitterDefaults.byHand;
   const judge = (made: Made) => {
     const even = trueSeams(made.parts, from.mesh, seamAfter), seams = even.map((q) => seamRough(q.mesh, rough)), long = seams.reduce((sum, q) => sum + q.longMm, 0), smooth = seams.reduce((sum, q) => sum + q.smoothMm, 0);
-    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, wrongMm2: wrongSkin(from.mesh, from.on, even, seen), toothMm: Math.max(0, ...seams.map((q) => q.toothMm)), share: long / (smooth || 1) };
+    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, wrongMm2: wrongSkin(from.mesh, from.on, even, seen, [...(made.cut.along ?? []), ...wentWhole(from.mesh, from.on, even, wholeShare)]), toothMm: Math.max(0, ...seams.map((q) => q.toothMm)), share: long / (smooth || 1) };
   };
   return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand);
 }

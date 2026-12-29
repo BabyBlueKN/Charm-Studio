@@ -5,7 +5,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, wrongSkin, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { columnsOf, frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
@@ -491,5 +491,35 @@ describe('a whole part taken off by hand, weighed against other ways', () => {
     if (other) { expect(other.at).not.toBe(first.at); expect(other.way).not.toEqual(first.way); sound(other); }
     // No way is left: nothing is cut.
     expect(() => cutPull(engine, m, cap, { ...flat, onlyWay: 0, notWays: [0] })).toThrow(MeshError);
+  }, 600_000);
+});
+
+describe('a large piece of the rest that comes loose and shows little', () => {
+  // A lid reaches out over the side of a block; under the reach hangs a box, on the lid alone. Faces of earlier cuts are all round the box,
+  // as of a piece inside a figure: only a patch under it shows.
+  const scene = (): { m: TriMesh; on: Uint8Array; source: Int32Array } => {
+    const m = joinedBoxes([[[-20, -20, -20], [20, 20, 0]], [[-20, -20, 0], [46, 20, 8]], [[22, -11, -20], [44, 11, 0]]], 1.5), on = pick(m, ([x, , z]) => z > 0.01 || (x > 20 && z > -0.01));
+    return { m, on, source: Int32Array.from(on, (_, t) => { const [x, y, z] = middle(m, t); return x > 21.99 && z < -0.01 && !(z < -19.99 && Math.abs(x - 33) < 8.5 && Math.abs(y) < 8.5) ? -1 : t; }) };
+  };
+  it('goes with the part it lies on and is no reason against the way, and the cut says which skin went along', () => {
+    const { m, on, source } = scene(), hidden = { ...m, source }, cut = (more: object): PullCut => cutPull(engine, hidden, on, { ...sizes, own: true, ...more }, undefined, true, new Set());
+    // As ever: the patch counts as skin on the wrong part, and there is no way.
+    expect(codeOf(() => cut({}))).toBe('cut-failed');
+    const made = cut({ looseAlong: true });
+    expect(made.parts.map((p) => p.chosen)).toEqual([true, false]);
+    sound(made);
+    // The lid, 66 x 40 x 8 mm, has the box of 22 x 22 x 20 with it, and the block of 40 x 40 x 20 has nothing of it.
+    expect(made.parts[0]!.volumeMm3).toBeGreaterThan(21120 + 0.9 * 9680);
+    expect(made.parts[1]!.volumeMm3).toBeLessThan(32000 + 0.1 * 9680);
+    // The patch is skin of the rest on the part. Told as gone along, it is not skin on the wrong side.
+    const patch = [...source.keys()].filter((t) => source[t]! >= 0 && middle(m, t)[0] > 21.99 && middle(m, t)[2] < -19.99);
+    expect([...made.along!].sort((a, b) => a - b)).toEqual(patch);
+    expect(wrongSkin(hidden, on, made.parts)).toBeGreaterThan(250);
+    expect(wrongSkin(hidden, on, made.parts, null, made.along)).toBeLessThan(60);
+  }, 600_000);
+  it('is a part of its own all the same when enough of it shows', () => {
+    const { m, on } = scene(), cut = cutPull(engine, m, on, { ...sizes, own: true, looseAlong: true }, undefined, true, new Set());
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    expect(cut.along).toBeUndefined();
   }, 600_000);
 });

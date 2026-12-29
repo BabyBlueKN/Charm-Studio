@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { loadEngine, type Engine } from '../src/engine';
-import { lostSkin, lostSkinMost, wrongSkin, type TriMesh } from '../src/index';
+import { lostSkin, lostSkinMost, wentWhole, wrongSkin, type TriMesh } from '../src/index';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -48,4 +48,38 @@ it('counts skin on the wrong side: what was chosen and lies on the rest, what wa
   const seen = Uint8Array.from(m.source, (_, t) => Number(t !== 4 && t !== 7));
   expect(wrongSkin(m, on, [part(true, (t) => t < 4), part(false, (t) => t >= 8)], seen)).toBeCloseTo(100, 6);
   expect(wrongSkin(m, on, [part(true, (t) => t < 4), part(false, (t) => t >= 8)])).toBeCloseTo(200, 6);
+});
+
+it('leaves out skin that went with the part as asked, when it is told which', () => {
+  const m = cube(), on = Uint8Array.from(m.source, (_, t) => Number(t < 6)), part = (chosen: boolean, keep: (t: number) => boolean) => ({ chosen, ...only(m, keep) });
+  // Two triangles of the rest lie on the part, 100 mm2: a loose piece that the cut sent along.
+  const parts = [part(true, (t) => t < 8), part(false, (t) => t >= 8)];
+  expect(wrongSkin(m, on, parts)).toBeCloseTo(100, 6);
+  expect(wrongSkin(m, on, parts, null, [6])).toBeCloseTo(50, 6);
+  expect(wrongSkin(m, on, parts, null, [6, 7])).toBe(0);
+});
+
+it('finds an island of the rest that went with the part whole, as a bow on hair, and not a strip torn off the rest', () => {
+  const m = cube(), all = [...m.source.keys()];
+  // Which side of the cube a triangle is of: the one all three of its points lie in.
+  const sideOf = (t: number): number => { for (let k = 0; k < 3; k++) { const v = [0, 1, 2].map((c) => m.positions[3 * m.indices[3 * t + c]! + k]!); if (v[0] === v[1] && v[1] === v[2]) return 2 * k + Number(v[0]! > 5); } return -1; };
+  // One side is not chosen and all round it is: an island of 100 mm2. The one part has all of the cube.
+  const top = all.filter((t) => sideOf(t) === 5), on = Uint8Array.from(all, (t) => Number(!top.includes(t))), whole = [{ chosen: true, ...only(m, () => true) }];
+  expect(top).toHaveLength(2);
+  expect(wentWhole(m, on, whole, 0.9).sort((a, b) => a - b)).toEqual(top);
+  expect(wrongSkin(m, on, whole)).toBeCloseTo(100, 6);
+  expect(wrongSkin(m, on, whole, null, wentWhole(m, on, whole, 0.9))).toBe(0);
+  // Half of it on the part is torn off it, and counts.
+  const half = [{ chosen: true, ...only(m, (t) => t !== top[0]) }, { chosen: false, ...only(m, (t) => t === top[0]) }];
+  expect(wentWhole(m, on, half, 0.9)).toEqual([]);
+  expect(wentWhole(m, on, half, 0.4).sort((a, b) => a - b)).toEqual(top);
+  // Two sides that lie opposite are an island each: one went whole, the other stayed.
+  const two = all.filter((t) => sideOf(t) === 4 || sideOf(t) === 5), ends = Uint8Array.from(all, (t) => Number(!two.includes(t)));
+  expect(wentWhole(m, ends, [{ chosen: true, ...only(m, (t) => sideOf(t) !== 4) }, { chosen: false, ...only(m, (t) => sideOf(t) === 4) }], 0.9).sort((a, b) => a - b)).toEqual(top);
+  // A mesh in which every triangle has points of its own: islands go by where the points are.
+  const apart = { positions: Float32Array.from(all.flatMap((t) => [0, 1, 2].flatMap((c) => [...m.positions.subarray(3 * m.indices[3 * t + c]!, 3 * m.indices[3 * t + c]! + 3)]))), indices: Uint32Array.from({ length: 3 * all.length }, (_, i) => i), source: m.source };
+  expect(wentWhole(apart, on, whole, 0.9).sort((a, b) => a - b)).toEqual(top);
+  // A triangle of the large rest on the part is no island that went along: the rest is where it was.
+  const one = Uint8Array.from(all, (t) => Number(top.includes(t)));
+  expect(wentWhole(m, one, [{ chosen: true, ...only(m, (t) => top.includes(t) || t === all.find((o) => !top.includes(o))) }, { chosen: false, ...only(m, (t) => !top.includes(t)) }], 0.9)).toEqual([]);
 });

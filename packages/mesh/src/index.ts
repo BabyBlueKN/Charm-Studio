@@ -23,7 +23,7 @@ export { FIT_KINDS, fitPiece, lyingFitPiece, gapMark, type FitKind, type FitPiec
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { withBands, type BandSizes } from './bandsRound';
-export { lostSkin, lostSkinMost, wrongSkin } from './lostSkin';
+export { lostSkin, lostSkinMost, wentWhole, wrongSkin } from './lostSkin';
 export { seamRough, type SeamRough, type SeamRoughSizes } from './seamRough';
 export { straySpotsHome, type StraySpotSizes } from './straySpots';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
