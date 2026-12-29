@@ -214,8 +214,8 @@ const penFor = (least: number) => least + contourDefaults.thickenCentreLineMargi
 /** The lines as thick as the pen, where they are now: quickly made, and its outer edge is most often that of the finished lines already. */
 export const inkAtLeast = (d: Drawing, least: number): Region[] => drawnFrom({ ...d, strokes: d.strokes.map((s) => ({ ...s, half: s.half.map((h) => Math.max(h, penFor(least) / 2)) })) });
 
-/** `a`: the picture, `all`: the lines it was drawn from. Null when it has no thin lines to draw with a pen, or when that did not work out. */
-export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number): Penned | null {
+/** `a`: the picture, `all`: the lines it was drawn from. Null when it has no thin lines to draw with a pen, or when that did not work out. `tried`: every attempt, for the tests. */
+export function penned(a: Region[], all: Drawing, fair: FairOptions, least: number, gap: number, tried: Tried[] = []): Penned | null {
   // Specks have been left out of the picture since, and a hair on another line, shorter than the pen is wide, would be a knob on it.
   const long = (s: Stroke) => s.p.reduce((l, q, i) => l + (i ? dist(q, s.p[i - 1]!) : 0), 0);
   const hair = (s: Stroke) => !s.closed && (s.free[0] || s.free[1]) && long(s) < least && all.strokes.some((t) => t !== s && long(t) > 2 * long(s) && [s.p[0]!, s.p[s.p.length - 1]!].some((q) => nearest(t, q).d < 1.5 * fair.grainMm + Math.max(...t.half) + s.usual / 2));
@@ -223,7 +223,6 @@ export function penned(a: Region[], all: Drawing, fair: FairOptions, least: numb
   if (!d.strokes.length) return null;
   const wide = penFor(least);
   let short = 0, stuck = false;
-  const tried: Tried[] = [];
   // With too little room small crosses grow less, or not at all, and then what is inside a ring gets a little smaller first. Then every thin line gives way by the
   // same, down to the least that prints, and in the end rings with something in them get smaller, all alike.
   for (const [w, arms, tight] of [[wide, ARMS, 0], [wide, 0.8 * ARMS, 0], [wide, 0, 0], [wide, 0, 1], [least, 0, 1], [least, 0, 0.92], [least, 0, 0.86]] as const) {
@@ -297,7 +296,7 @@ function fork(strokes: Stroke[], shape: readonly number[], fixed: (s: Stroke, i:
 
 interface Drawn { regions: Region[] | null; moved: number[]; miss: number }
 /** What an attempt began with, and what came of it. */
-interface Tried { pen: number; from: Vec2[][]; result?: Drawn }
+export interface Tried { pen: number; from: Vec2[][]; result?: Drawn }
 
 function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: number, arm: number, tight: number, tried: Tried[]): Drawn {
   const grain = fair.grainMm, small = 5 * (pen + gap);

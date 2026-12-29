@@ -1,0 +1,17 @@
+## Changelog
+
+### 2026-12-29 Pictures with thin lines are ready sooner
+
+- A picture is traced at two sizes before its size is right. The second one now begins almost at once, beside the first: where the finished outer edge will be can be told within a few hundredths of a second. When that was not good enough, the second begins again as soon as the lines have grown, as it did before.
+- Thin lines: an attempt to make room that begins exactly like an earlier one is not made again (the jumpsuit at 50 mm made each of two attempts three times), and lines that are far apart are no longer measured to the last digit in every round.
+- The lines are the same as before, to the last digit, for the same size of trace.
+
+## Test results
+
+### 2026-12-29 Pictures with thin lines are ready sooner
+
+- SAMELINE
+- Processor time of the thickening, jumpsuit at 59 mm: 13 s before, 7 to 8 s now; at 80 mm 5.4 s before, 4 s now.
+- New tests: an attempt is not made again (fails without the change), the outer edge is known beforehand within 0.02 mm, the second size begins before the first is done, and begins again when a better answer comes.
+- CHROMELINE
+- Not run here: the whole test suite (GitHub runs it), slicing, a print.
