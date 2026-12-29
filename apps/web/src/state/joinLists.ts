@@ -63,9 +63,12 @@ export type FitKind = 'peg' | 'pin' | 'taper';
 /** The room on each side that fitted, mm; a connector that was not tried is missing. */
 type GapRow = Readonly<Partial<Record<FitKind, number>>>;
 export type FitGaps = GapRow & { readonly lying?: GapRow };
+// The lying pin probe is a semicircle. Round pins always use the standing row.
+const usesSide = (g: FitGaps, kind: FitKind, lying: boolean) => lying && kind !== 'pin' && g.lying?.[kind] !== undefined;
 export const testedGap = (g: FitGaps, kind: FitKind, lying: boolean): number | undefined =>
-  // The lying pin probe is a semicircle, so a round pin on its side goes by the pin that was tested standing up.
-  (lying && kind !== 'pin' ? g.lying?.[kind] : undefined) ?? g[kind];
+  usesSide(g, kind, lying) ? g.lying?.[kind] : g[kind];
+export const testedAt = (f: Fit, kind: FitKind, lying: boolean): number =>
+  (usesSide(f.gaps, kind, lying) ? f.times?.lying : f.times?.standing) ?? f.at;
 /** What fitted on one printer with one nozzle and one filament (a product, in any colour). Without a gap: removed. */
 export interface Fit {
   printerId: string; nozzleMm: number; productId: string; gaps: FitGaps; at: number;
@@ -108,6 +111,9 @@ export function readFit(v: unknown, removed = false, version = 2): Fit | null {
     if (times.standing === undefined && Object.keys(standing).length) return null;
     if (Math.max(times.standing ?? 0, times.lying) !== f.at) return null;
     fit.times = { ...(times.standing !== undefined && { standing: times.standing }), lying: times.lying };
+  } else if (version === 2) {
+    // Early combined tests replaced both rows at once, including any row cleared by the edit.
+    fit.times = { standing: f.at, lying: f.at };
   }
   return isEmptyFit(fit) === removed ? fit : null;
 }
@@ -158,8 +164,10 @@ export const fitsFile = (fits: Iterable<Fit>): object => {
 export function readFits(v: unknown): Fits | null {
   const f = fields(v);
   if (f?.format !== FITS_FILE_FORMAT || (f.version !== 1 && f.version !== 2) || !Array.isArray(f.tests) || !Array.isArray(f.removed) || f.tests.length > FITS_MAX || f.removed.length > REMOVED_MAX) return null;
-  const version = f.version;
-  const all = [...f.tests.map((t) => readFit(t, false, version)), ...f.removed.map((t) => readFit(t, true, version))];
+  // Current mixed files also contain plain version 1 rows for products never tested on their side.
+  const mixed = [...f.tests, ...f.removed].some((t) => fields(t)?.times !== undefined);
+  const version = (t: unknown) => mixed && fields(t)?.times === undefined && fields(fields(t)?.gaps)?.lying === undefined ? 1 : f.version as number;
+  const all = [...f.tests.map((t) => readFit(t, false, version(t))), ...f.removed.map((t) => readFit(t, true, version(t)))];
   return all.includes(null) ? null : joinFits(all as Fit[]);
 }
 

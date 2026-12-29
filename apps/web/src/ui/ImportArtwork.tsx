@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Cookie, Eraser, ImageUp, PaintBucket, Undo2, X } from 'lucide-react';
 import { stampDefaults } from '@charm-studio/defaults';
 import type { FinishedSize } from '@charm-studio/kernel/browser';
-import { commands, defaultCutterSettings, stampSettingsForMount } from '@charm-studio/document';
+import { commands, stampSettingsForMount } from '@charm-studio/document';
 import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
@@ -24,9 +24,9 @@ import { SetParts } from './SetParts';
 import { StampTypePicker } from './StampTypePicker';
 import { useSimple } from '../state/uiMode';
 import { initialSettings, mountOf, processArtwork, STEP_WORDS, technicalChanged, type ArtworkSettings, type Create, type ImportStep, type Use } from './artworkImport';
-import { useCookieOutline } from './cookiePreview';
+import { usePictureCookie } from './cookiePreview';
 import { plainError, plainNotes } from './plainIssues';
-import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions, cutterRing } from './StartParts';
+import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 import { useLengths } from '../state/units';
 
@@ -52,9 +52,9 @@ interface CanvasProps {
   onHint: (hint: string | null) => void;
   /**
    * Simple mode: draw the artwork as it looks pressed in a cookie. `outline` is the cookie's edge;
-   * until it is known, the artwork's shape grown by `growMm` stands in for it.
+   * until it is known, the artwork's shape grown by `growMm` stands in for it. `working`: the cutter around it is not known yet.
    */
-  cookie?: { outline: Region[] | null; growMm: number; cutter: boolean } | null;
+  cookie?: { outline: Region[] | null; growMm: number; cutter: { edge: Region[]; lip: Region[] } | null; working?: boolean } | null;
 }
 
 interface View {
@@ -102,9 +102,8 @@ export function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint,
     let minX = -art.widthMm / 2, maxX = art.widthMm / 2, minY = -art.heightMm / 2, maxY = art.heightMm / 2;
     const cookieShape = cookie ? (cookie.outline ?? art.silhouette) : [];
     const grow = cookie && !cookie.outline ? cookie.growMm : 0;
-    const ring = cutterRing();
     if (cookie) {
-      const b = boundsOfRegions(cookieShape), out = grow + (cookie.cutter ? ring.rim : 0);
+      const b = boundsOfRegions(cookie.cutter?.lip ?? cookieShape), out = grow;
       if (b) {
         minX = Math.min(minX, b.x0 - out); maxX = Math.max(maxX, b.x1 + out); minY = Math.min(minY, b.y0 - out); maxY = Math.max(maxY, b.y1 + out);
       }
@@ -124,10 +123,18 @@ export function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint,
     if (cookie && cookieShape.length) {
       const path = pathOf(cookieShape, tx, ty);
       ctx.lineJoin = 'round';
-      const band = (mm: number, colour: string, alpha = 1) => { ctx.globalAlpha = alpha; ctx.strokeStyle = token(colour); ctx.lineWidth = 2 * mm * k; ctx.stroke(path); ctx.globalAlpha = 1; };
-      if (cookie.cutter) band(grow + ring.rim, '--cookie-wall', 0.2);
-      if (cookie.cutter) band(grow + ring.edge / 2, '--cookie-wall');
-      if (grow) band(grow, '--cookie-dough');
+      if (cookie.cutter) {
+        ctx.fillStyle = token('--cookie-wall');
+        ctx.globalAlpha = 0.2;
+        ctx.fill(pathOf(cookie.cutter.lip, tx, ty), 'evenodd');
+        ctx.globalAlpha = 1;
+        ctx.fill(pathOf(cookie.cutter.edge, tx, ty), 'evenodd');
+      }
+      if (grow) {
+        ctx.strokeStyle = token('--cookie-dough');
+        ctx.lineWidth = 2 * grow * k;
+        ctx.stroke(path);
+      }
       ctx.fillStyle = token('--cookie-dough');
       ctx.fill(path, 'evenodd');
     }
@@ -237,6 +244,7 @@ export function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint,
         }}
         onPointerCancel={() => setLasso(null)}
       />
+      {cookie?.working && <p className="cutter-wait" role="status" data-testid="cutter-wait">Working it out…</p>}
       {lasso && lasso.length > 1 && (
         <svg className="import-lasso" aria-hidden="true">
           <polygon points={lasso.map((p) => p.join(',')).join(' ')} className={tool === 'remove' ? 'remove' : 'add'} />
@@ -506,9 +514,9 @@ function ImportArtworkBody() {
   const stampSettings = targetSettings ?? newStamp;
   const finished = simple && s.create !== 'outline' && !busy ? result : null;
   const cookieArt = useMemo(() => (finished ? { detail: s.use === 'detail' ? finished.detail : finished.artwork.silhouette, silhouette: finished.artwork.silhouette } : null), [finished, s.use]);
-  const outline = useCookieOutline(cookieArt, stampSettings);
   const hasCutter = replacing ? !!cutterSettings : s.withCutter;
-  const cookie = useMemo(() => (simple && s.create !== 'outline' ? { outline, growMm: stampSettings.backingClearanceMm + defaultCutterSettings().clearanceMm, cutter: hasCutter } : null), [simple, s.create, outline, stampSettings, hasCutter]);
+  const picture = usePictureCookie(cookieArt, stampSettings, hasCutter, cutterSettings);
+  const cookie = simple && s.create !== 'outline' ? picture : null;
   const stillThin = s.use === 'detail' && !!result?.thin.length;
   const notes = simple && result && !busy ? plainNotes(issues, { of: 'picture', thickened: s.use === 'detail' && result.added.length > 0, stillThin, canRemoveThin: result.alternatives.some((a) => a.code === 'remove-thin') }) : [];
 
@@ -691,7 +699,7 @@ function ImportArtworkBody() {
                   <Camera className="photo-icon" aria-hidden />
                   <span className="choice-text">
                     <strong>Only have a photo of a cookie?</strong>
-                    <span className="hint">ChatGPT can redraw it as a clean line drawing for you. It takes a few minutes.</span>
+                    <span className="hint">Turn it into a clean line drawing.</span>
                   </span>
                   <span className="btn">Use a photo…</span>
                 </summary>
