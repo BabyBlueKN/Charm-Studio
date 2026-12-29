@@ -47,6 +47,33 @@ describe('check before printing, in words', () => {
     expect(lookedFor(0.4)).toMatch(/thinner than a 0\.4 mm nozzle.*run into each other.*pushed into place/);
     expect(ESTIMATE).toMatch(/estimates from the shape, not a test print/);
   });
+  it('keeps cut warnings separate and starts at the worst place on each part', () => {
+    const faults = [
+      { kind: 'ragged', part: '0.1', mm: 0.4 }, { kind: 'leftover', part: '0.1', mm: 0.2 },
+      { kind: 'ragged', part: '0.1', mm: 0.6 }, { kind: 'leftover', part: '0.1', mm: 0 },
+    ] as const;
+    expect(groupedFaults(faults)).toEqual([[3, 1], [2, 0]]);
+    expect(verdictWords(faults, 1)).toEqual({ tone: 'warn', text: '4 places to look at' });
+    expect(faultWords(faults[0], name, mm, 0.4)).toMatchObject({ tag: 'Ragged seam', title: 'Head', fix: expect.stringContaining('smoother') });
+    expect(faultWords(faults[1], name, mm, 0.4)).toMatchObject({ tag: 'Piece left behind', title: 'Head', fix: expect.stringContaining('move the line') });
+    expect(checkStage({ what: 'ragged', done: 0, of: 1 })).toContain('cut edges');
+  });
+  it('says when a seam was too long to look at closely', () => {
+    const f = { kind: 'long-seam', part: '0.1', mm: 30_000 } as const;
+    expect(faultWords(f, name, mm, 0.4)).toMatchObject({ tag: 'Seam not checked closely', title: 'Head', what: expect.stringContaining('may have been missed') });
+    expect(verdictWords([f], 2).tone).toBe('warn');
+    expect(checkSummary([f])).toBe('1 place needs a look');
+    expect(groupedFaults([f, { kind: 'ragged', part: '0.1', mm: 1 }])).toEqual([[1], [0]]);
+  });
+  it('mentions leftover colors only when checked', () => {
+    expect(lookedFor(0.4)).not.toContain('another color');
+    expect(lookedFor(0.4, false, true)).toContain('another color');
+  });
+  it('gives a plane adjustment for flat cuts and a smoother line for drawn cuts', () => {
+    const f = { kind: 'ragged', part: '0.1', mm: 0.5 } as const;
+    expect(faultWords({ ...f, flat: true }, name, mm, 0.4).fix).toMatch(/move the plane.*draw a line along the edge/i);
+    expect(faultWords(f, name, mm, 0.4).fix).toContain('smoother');
+  });
   it('says how far it is', () => {
     expect(checkStage({ what: 'thin', done: 0.426, of: 1 })).toBe('Looking for thin walls… 42 %');
     expect(checkStage({ what: 'overlap', done: 1, of: 9 })).toMatch(/run into each other…$/);
