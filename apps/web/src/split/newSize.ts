@@ -83,16 +83,17 @@ export function planAt(p: PlanState, k: number): PlanState {
   return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
 }
 
-interface Boxed { key: string; min: Vec3; max: Vec3 }
+interface Boxed { key: string; min: Vec3; max: Vec3; clean?: { connectors: readonly { kind: string; depthMm: number }[] } | null }
+const heldBy = (p: Boxed | undefined): { kind: string; depthMm: number } => p?.clean?.connectors[0] ?? { kind: 'none', depthMm: 0 };
 /**
  * The first part that is not what it was, at `k` times the size: another place or another size than its connectors can account for (`slackMm` on a side, they keep
- * their mm). Null: all are there, under the same names.
+ * their mm; where a part is held in another way now, such as a small one that lay in a flat seat and has a peg at the new size, also by how deep that seat or that peg goes). Null: all are there, under the same names.
  */
 export function otherPart(was: readonly Boxed[], is: readonly Boxed[], k: number, slackMm: number): string | null {
-  const now = new Map(is.map((p) => [p.key, p]));
+  const now = new Map(is.map((p) => [p.key, p])), most = slackMm + Math.max(0, ...was.map((p) => { const a = heldBy(p), b = heldBy(now.get(p.key)); return a.kind === b.kind ? 0 : Math.max(k * a.depthMm, b.depthMm); }));
   for (const p of was) {
     const q = now.get(p.key);
-    if (!q || [0, 1, 2].some((c) => Math.abs(q.min[c]! - k * p.min[c]!) > slackMm || Math.abs(q.max[c]! - k * p.max[c]!) > slackMm)) return p.key;
+    if (!q || [0, 1, 2].some((c) => Math.abs(q.min[c]! - k * p.min[c]!) > most || Math.abs(q.max[c]! - k * p.max[c]!) > most)) return p.key;
   }
   return is.find((p) => !was.some((w) => w.key === p.key))?.key ?? null;
 }

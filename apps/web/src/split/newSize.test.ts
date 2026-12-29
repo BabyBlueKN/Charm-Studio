@@ -18,7 +18,7 @@ const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
 const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
-const { heldBack, pegsAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
+const { heldBack, otherPart, pegsAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
 const { TUNE_MOST, jointKey, readOverride, readRecipe } = await import('./recipe');
 const s = useModel.getState;
 
@@ -70,7 +70,7 @@ it('smaller and larger: exact, with the corrections, the names and the gaps in m
     // A small knob is glued flat, and gets a connector once it is no small part any more: then its back is another one, and that is said.
     const how = (p: { clean?: { connectors: { kind: string }[] } | null }): string | undefined => p.clean?.connectors[0]?.kind, other = was.parts.map((p, i) => how(p) !== how(s().now.parts[i]!));
     expect(other).toEqual([k > 1, false, false]);
-    if (k > 1) expect(made.said.at(-1)).toContain('Held in another way, as their new size asks for it: Part ');
+    if (k > 1) expect(made.said.at(-1)).toContain('Held in another way, as their new size asks for it: knob ');
     volumes().forEach((v, i) => other[i] || expect(Math.abs(v / (old[i]! * k ** 3) - 1), `part ${i} at ${k}`).toBeLessThan(0.25));
     const all = (l: number[]): number => l.reduce((a, b) => a + b, 0);
     expect(Math.abs(all(volumes()) / (all(old) * k ** 3) - 1)).toBeLessThan(0.005);
@@ -128,6 +128,17 @@ it('stopped or failed: the split is as it was, and only that is stored', async (
   expect(file.recipe).toEqual(last);
   expect(made.open.size).toBe(0);
 }, 900_000);
+
+it('a part that is held in another way at the new size may differ by how deep its seat or peg goes, and only then', () => {
+  const at = (kind: string, depthMm: number, y: number, rest: number): Parameters<typeof otherPart>[0] => [{ key: '0.1', min: [0, y, 0], max: [9, 60, 9], clean: { connectors: [{ kind, depthMm }] } }, { key: '0.2', min: [0, 0, 0], max: [90, rest, 90], clean: null }];
+  const big = (kind: string, y: number, rest: number): Parameters<typeof otherPart>[0] => at(kind, 8, y, rest).map((p) => ({ ...p, max: p.key === '0.1' ? [81, 540, 81] : [810, rest, 810] }));
+  const was = at('seat', 0.8, 50, 51);
+  expect(otherPart(was, big('peg', 440, 468), 9, 6)).toBeNull();
+  expect(otherPart(was, big('seat', 440, 468), 9, 6)).toBe('0.1');
+  expect(otherPart(was, big('peg', 430, 468), 9, 6)).toBe('0.1');
+  expect(otherPart(was, big('peg', 450, 480), 9, 6)).toBe('0.2');
+  expect(otherPart(was, big('peg', 450, 459).slice(0, 1), 9, 6)).toBe('0.2');
+});
 
 it('what is for the printer keeps its mm, places and lines go with the figure', () => {
   const at: [number, number, number] = [2, 4, 6], step = { part: '0', object: 'x', fill: true, connector: { kind: 'peg', gapMm: 0.15 }, plug: { share: 0.7, deepMm: 2 }, end: { normal: [0, 0, 1], point: at }, made: [1] } as unknown as ObjectStep;
