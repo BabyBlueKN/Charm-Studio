@@ -9,9 +9,11 @@ import { closeWithModel, isModel, tabOfModel, useShared } from '../state/sharedM
 import { closeTab, goToPlace, openIn, rowOfTabs, showTab, useTabs, type DocTab } from '../state/tabs';
 import { APP_TABS, inEditor, sameTab, useAppTab, useSimple, useWorkspaceId } from '../state/uiMode';
 import { closeModel, leaveModel, showModel, useModel } from '../split/model';
+import { openSheet, useSheet } from '../print/sheet';
 import { bringModel, goToTab, showOpenModel } from './AppTabs';
 import { EditView } from './EditorBar';
 import { showMenu } from './ContextMenu';
+import { hideFiles, useFilesShown } from './filesShown';
 import { PrintHalves } from './PrintPlace';
 import { modelToPrint } from './TileRail';
 
@@ -31,10 +33,13 @@ export function DocTabs() {
   useEffect(() => { host.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active, row.length, modelOn]);
 
   /** On the Print page another design is printed, and it stays the Print page. */
-  const printing = place === 'print';
+  const printing = place === 'print', files = useFilesShown(), someFiles = useSheet((s) => s.files.length > 0);
   const show = (key: number) => {
     if (key === active) leaveDrawing();
     closePages();
+    hideFiles();
+    // The design under the files is there already.
+    if (files && key === active && !modelOn) return;
     if (space !== 'cookie') leaveModel();
     // A tab is a design, so its place in this workspace makes way for it.
     if (!printing) goToTab(space);
@@ -78,7 +83,7 @@ export function DocTabs() {
     <nav className="doc-tabs" aria-label="Open designs" data-testid="doc-tabs">
       <ul ref={host}>
         {row.map((t) => {
-          const on = t.key === active && !modelOn;
+          const on = t.key === active && !modelOn && !files;
           return (
             <li key={t.key} className={`doc-tab${on ? ' on' : ''}`} data-testid="doc-tab" onContextMenu={(e) => menu(e, t)} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeWithModel(t.key); } }}>
               {on && renaming ? (
@@ -103,9 +108,14 @@ export function DocTabs() {
           );
         })}
         {model && (
-          <li className={`doc-tab${modelOn ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModelToo(); } }}>
-            <button type="button" className="doc-name" aria-current={modelOn ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { if (!printing) void showOpenModel(); else if (!modelOn) modelToPrint(); }}>{modelName}</button>
+          <li className={`doc-tab${modelOn && !files ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModelToo(); } }}>
+            <button type="button" className="doc-name" aria-current={modelOn && !files ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { hideFiles(); if (!printing) void showOpenModel(); else if (!modelOn) modelToPrint(); }}>{modelName}</button>
             <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModelToo}><X aria-hidden /></button>
+          </li>
+        )}
+        {printing && (files || someFiles) && (
+          <li className={`doc-tab${files ? ' on' : ''}`} data-testid="files-tab">
+            <button type="button" className="doc-name" aria-current={files ? 'page' : undefined} title="Files from this computer, printed together" onClick={() => openSheet(true)}>Several files</button>
           </li>
         )}
       </ul>

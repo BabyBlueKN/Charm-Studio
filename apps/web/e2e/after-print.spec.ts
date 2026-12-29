@@ -4,7 +4,7 @@
  */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fromList } from './inventoryUse';
-import { toSplit } from './places';
+import { toPrint, toSplit } from './places';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
 
@@ -90,7 +90,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   // Upright, as they stand in the model.
   const flat = id(page, 'print-flat');
   await expect(flat).toBeVisible({ timeout: 60_000 });
