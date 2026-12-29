@@ -21,8 +21,9 @@ export interface ListenTo {
   code: string;
   /** SHA-256 of the certificate of the first time; null: this is the first time. */
   known: string | null;
-  /** The first time only: whether the certificate is saved. The access code waits for it, and is not sent without it. */
+  /** The first time only: whether the certificate is saved, as the only one from now on. The access code waits for it, and is not sent without it. */
   onCertificate: (print: string) => Promise<boolean>;
+  /** What came under the printer's own name for its reports, after it had said yes to the question for them. */
   onReport: (message: unknown) => void;
   /** Once, at the end. */
   onLost: (why: LostWhy) => void;
@@ -58,6 +59,9 @@ export function packets(from: Buffer, most: number): { found: { head: number; bo
 
 /** Returns what ends it. */
 export function listen(to: ListenTo): () => void {
+  const reports = `device/${to.serial}/report`;
+  /** How far it is: nothing sent yet, signed in, asked for the reports, hears them. Each answer counts once and in its place only. */
+  let step: 'before' | 'signed' | 'asked' | 'hears' = 'before';
   let ended = false, rest: Buffer = Buffer.alloc(0), beat: NodeJS.Timeout | undefined, heard = Date.now();
   const socket: TLSSocket = connect({
     host: to.address, port: to.port,
@@ -82,6 +86,7 @@ export function listen(to: ListenTo): () => void {
     if (to.known === null && !(await to.onCertificate(print).catch(() => false))) return end('unsaved');
     if (ended) return;
     // User, password and a clean session.
+    step = 'signed';
     socket.write(packet(0x10, field('MQTT'), Buffer.from([4, 0xc2, 0, LISTEN.alive * 2]), field(`charm-${process.pid}-${Date.now().toString(36)}`), field('bblp'), field(to.code)));
   })());
   socket.on('data', (d: Buffer) => {
@@ -94,16 +99,22 @@ export function listen(to: ListenTo): () => void {
         if (ended) return;
         const kind = head >> 4;
         if (kind === 2) {
+          if (step !== 'signed' || body.length !== 2) return end('off');
           if (body[1] !== 0) return end(body[1] === 4 || body[1] === 5 ? 'code' : 'off');
-          socket.write(packet(0x82, Buffer.from([0, 1]), field(`device/${to.serial}/report`), Buffer.from([0])));
+          step = 'asked';
+          socket.write(packet(0x82, Buffer.from([0, 1]), field(reports), Buffer.from([0])));
         } else if (kind === 9) {
-          if (body.at(-1) === 0x80) return end('off');
+          // Only the yes to this one question, once: another would ask for everything again.
+          if (step !== 'asked' || body.length !== 3 || body.readUInt16BE(0) !== 1) continue;
+          if (body[2]! > 2) return end('off');
+          step = 'hears';
           clearTimeout(slow);
           socket.write(packet(0x30, field(`device/${to.serial}/request`), Buffer.from(ASK)));
           beat = setInterval(() => { if (Date.now() - heard > LISTEN.alive * 2500) end('off'); else socket.write(Buffer.from([0xc0, 0])); }, LISTEN.alive * 1000);
           beat.unref();
         } else if (kind === 3) {
-          const start = 2 + body.readUInt16BE(0) + ((head >> 1) & 3 ? 2 : 0);
+          const name = 2 + body.readUInt16BE(0), start = name + ((head >> 1) & 3 ? 2 : 0);
+          if (step !== 'hears' || body.toString('utf8', 2, name) !== reports) continue;
           let said: unknown;
           try { said = JSON.parse(body.toString('utf8', start)); } catch { continue; }
           to.onReport(said);

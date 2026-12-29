@@ -44,7 +44,7 @@ const text = (x: unknown, most: number): string => (typeof x === 'string' ? x.re
 
 /** Only these are kept of a report, so that a printer cannot fill the memory. */
 const KEPT = ['gcode_state', 'mc_percent', 'mc_remaining_time', 'layer_num', 'total_layer_num', 'subtask_name', 'print_error', 'hms'] as const;
-const MOST_UNITS = 16, MOST_SLOTS = 8;
+const MOST_UNITS = 16, MOST_SLOTS = 8, MOST_MINUTES = 60 * 24 * 60;
 type Tray = Plain;
 /** What is known so far. Some printers (A1) say everything once and then only what changes. */
 export class Reports {
@@ -52,10 +52,8 @@ export class Reports {
   private readonly units = new Map<number, Map<number, Tray>>();
   private readonly outside = new Map<number, Tray>();
   private exist: bigint | null = null;
-  /** Something was said about the print itself. */
-  any = false;
 
-  /** Takes one message. False: it says nothing about the printer's state. */
+  /** Takes one message. True: it says how the printer is, in a word or a number that is known. An empty one, or one with only strange things in it, does not. */
   take(message: unknown): boolean {
     const p = plain(message) ? message.print : null;
     if (!plain(p) || (p.command !== undefined && p.command !== 'push_status')) return false;
@@ -78,8 +76,7 @@ export class Reports {
     // Two nozzles: a list; one: a single one.
     if (Array.isArray(p.vir_slot)) for (const t of p.vir_slot) put(this.outside, t, 255);
     else if (plain(p.vt_tray)) put(this.outside, { id: 254, ...p.vt_tray }, 255);
-    this.any = true;
-    return true;
+    return phaseOf(p.gcode_state) !== null || num(p.mc_percent, 0, 100) !== null || num(p.mc_remaining_time, 0, MOST_MINUTES) !== null || num(p.layer_num, 0, 1e6) !== null;
   }
 
   read(): PrinterNow {
@@ -92,10 +89,10 @@ export class Reports {
       }
     });
     [...this.outside].sort(([a], [b]) => b - a).forEach(([, t], k) => { const r = rollOf(t, null); if (r.filled) rolls.push({ ams: null, slot: k + 1, ...r }); });
-    const phase = PHASES[text(n.gcode_state, 20).toUpperCase()] ?? null, busy = phase === 'printing' || phase === 'paused' || phase === 'preparing';
+    const phase = phaseOf(n.gcode_state), busy = phase === 'printing' || phase === 'paused' || phase === 'preparing';
     return {
       status: {
-        phase, percent: busy ? num(n.mc_percent, 0, 100) : null, minutesLeft: busy ? num(n.mc_remaining_time, 0, 60 * 24 * 60) : null,
+        phase, percent: busy ? num(n.mc_percent, 0, 100) : null, minutesLeft: busy ? num(n.mc_remaining_time, 0, MOST_MINUTES) : null,
         layer: busy ? num(n.layer_num, 0, 1e6) : null, layers: busy ? num(n.total_layer_num, 1, 1e6) : null,
         job: phase && phase !== 'idle' ? text(n.subtask_name, 120) : '', fault: (num(n.print_error, 1, 2 ** 53) !== null) || n.hms === true,
       },
@@ -105,6 +102,7 @@ export class Reports {
 }
 
 const PHASES: Readonly<Record<string, Phase>> = { IDLE: 'idle', PREPARE: 'preparing', SLICING: 'preparing', RUNNING: 'printing', PAUSE: 'paused', FINISH: 'finished', FAILED: 'failed' };
+const phaseOf = (x: unknown): Phase | null => PHASES[text(x, 20).toUpperCase()] ?? null;
 const FIELDS = ['tray_type', 'tray_sub_brands', 'tray_info_idx', 'tray_color', 'remain'] as const;
 function put(into: Map<number, Tray>, t: unknown, most: number): void {
   const id = plain(t) ? num(t.id, 0, most) : null;
