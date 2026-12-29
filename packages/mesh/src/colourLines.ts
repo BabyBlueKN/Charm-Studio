@@ -14,7 +14,7 @@
  * filament colours is first divided along the picture (alongPicture.ts), and the lines are those of the picture and not of the triangles.
  */
 import { alongPicture, type PaintedPicture } from './alongPicture';
-import { crossings } from './crossings';
+import { knownOf, metBeside } from './metBeside';
 import type { Local } from './cut';
 import { depthsOn, farFromDark, linesToGrooves, type GrooveLineSizes } from './grooveLines';
 import { paletteOf, withoutSpecks } from './palette';
@@ -89,32 +89,46 @@ export interface Along { picture: PaintedPicture; sizes: AlongSizes }
 
 /**
  * `rgb`: red, green and blue of each triangle of the original as `source` names it; `mixed`: 1 where several colours lie on one.
- * `most`: so many filament colours. Null when every line is even and clean already.
+ * `most`: so many filament colours. `stays`: the protected skin, where no line is moved into a groove. Null when every line is even and clean already.
  */
-export function colourLines(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, along: Along | null = null): ColourLines | null {
-  const start = painting(opened, rgb, mixed, most, sizes, along);
+export function colourLines(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, along: Along | null = null, stays?: (mesh: Local) => Uint8Array): ColourLines | null {
+  const start = painting(opened, rgb, mixed, most, sizes, along, stays);
   if (!start) return null;
-  const { mesh, first, near, own, blurred, piece: fine, colours: clean, specks, places, toGrooves } = start;
-  let { paint } = start;
+  const { mesh, first, near, own, blurred, piece: fine, colours: clean, specks, places, toGrooves, paint, moved, creased, kind } = start;
 
   // Each line between two colours, those of the smallest patches first: an eye before the head. Only the skin around them is gone through.
-  const whole: Local = { ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) }, reach = 2 * (2 * sizes.mostMm + 3.5) + 2, band = pieceOf(whole, paint, borderPoints(whole, paint, near, () => true), reach);
-  let piece = band.mesh, lines = 0;
-  const work = pairsOf(piece, band.paint);
-  let colours = band.paint;
-  for (const { a, b } of work) {
-    const made = evenPair(piece, colours, a, b, sizes, along?.sizes, undefined, start.moved);
-    if (!made) continue;
-    ({ mesh: piece, paint: colours } = made);
-    lines += made.at.length;
-    places.push(...made.at);
-  }
-  let now = whole;
-  if (lines) ({ mesh: now, paint } = putBack(whole, paint, band, piece, colours));
-  const { source, repaintedMm2 } = repaint(mesh, now, paint, first, own, blurred, clean, sizes, start.moved, fine && { piece: fine, rgb, mixed: mixed!, thin: along?.sizes.thin, kind: start.kind });
+  const whole: Local = { ...mesh, source: Int32Array.from(mesh.source, (_, t) => t) }, reach = 2 * (2 * sizes.mostMm + 3.5) + 2, band = pieceOf(whole, paint, borderPoints(whole, paint, near, () => true), reach), work = pairsOf(band.mesh, band.paint);
+  /** All lines laid but those that go by one of these places. */
+  const lay = (but: readonly Vec3[]): { now: Local; paint: Uint8Array; at: Vec3[] } => {
+    const at: Vec3[] = [];
+    let piece = band.mesh, colours = band.paint;
+    for (const { a, b } of work) {
+      const made = evenPair(piece, colours, a, b, sizes, along?.sizes, but.length ? (points) => !points.some((q) => but.some((o) => far(q, o) < AROUND_MM)) : undefined, moved);
+      if (!made) continue;
+      ({ mesh: piece, paint: colours } = made);
+      at.push(...made.at);
+    }
+    if (!at.length) return { now: whole, paint, at };
+    const back = putBack(whole, paint, band, piece, colours);
+    return { now: back.mesh, paint: back.paint, at };
+  };
+  let laid = lay([]), done = finished(laid);
+  // Where a line folds the skin over by a hair the whole model would be refused, with all its colours: that line stays as it was.
+  if (sizes.grooves) for (let round = 0, but: Vec3[] = []; done.met.length && round < MOST_TRIES; round++) { but = [...but, ...done.met]; laid = lay(but); done = finished(laid); }
+  const { mesh: made, repaintedMm2 } = done, lines = laid.at.length;
+  places.push(...laid.at);
   if (!lines && !specks && !toGrooves && repaintedMm2 < sizes.dotMm2) return null;
-  const made: Local = { positions: now.positions, indices: now.indices, source };
-  return { mesh: lines ? (along?.sizes.thin ? cleared(made, opened.positions, sizes.splinterMm) : withoutSplinters(made, opened.positions, sizes.splinterMm)) : made, lines, specks, repaintedMm2, toGrooves, places, ...(fine && { edged: edgedOf(mesh, fine, mixed!.length) }) };
+  return { mesh: made, lines, specks, repaintedMm2, toGrooves, places, ...(fine && { edged: edgedOf(mesh, fine, mixed!.length) }) };
+
+  /** With its colours and without splinters. `met`: where the lines themselves make the surface pass through itself. */
+  function finished({ now, paint: its, at }: ReturnType<typeof lay>): { mesh: Local; repaintedMm2: number; met: Vec3[] } {
+    const { source, repaintedMm2 } = repaint(mesh, now, its, first, own, blurred, clean, sizes, moved, creased, fine && { piece: fine, rgb, mixed: mixed!, thin: along?.sizes.thin, kind });
+    const made: Local = { positions: now.positions, indices: now.indices, source };
+    if (!at.length) return { mesh: made, repaintedMm2, met: [] };
+    if (!along?.sizes.thin && !sizes.grooves) return { mesh: withoutSplinters(made, opened.positions, sizes.splinterMm), repaintedMm2, met: [] };
+    const clear = cleared(made, opened, sizes.splinterMm);
+    return { ...clear, repaintedMm2 };
+  }
 }
 
 /** 1 for each triangle of the original that the picture shows an edge between two filament colours on. */
@@ -127,18 +141,15 @@ function edgedOf(mesh: Local, piece: Uint8Array, count: number): Uint8Array {
 /** So near to a place where the surface came to cross itself splinters stay, mm; and how often that is looked for. */
 const AROUND_MM = 0.3, MOST_TRIES = 4;
 /** `withoutSplinters`, but not where taking them out would make the surface go through itself, in a narrow crease: a model with that is refused. */
-function cleared(made: Local, before: Float32Array, mm: number): Local {
-  const spared: Vec3[] = [], old = new Set<string>();
-  for (let v = 0; v < before.length; v += 3) old.add(`${before[v]},${before[v + 1]},${before[v + 2]}`);
+function cleared(made: Local, opened: Local, mm: number): { mesh: Local; /** Where it passes through itself all the same. */ met: Vec3[] } {
+  const spared: Vec3[] = [], before = opened.positions, old = knownOf(opened);
   for (let round = 0; round < MOST_TRIES; round++) {
-    const out = withoutSplinters(made, before, mm, (x, y, z) => spared.some((q) => Math.hypot(q[0] - x, q[1] - y, q[2] - z) < AROUND_MM)), { positions: p, indices: i } = out;
-    // Only beside points that are new: elsewhere the surface is as it was.
-    const fresh = Uint8Array.from({ length: p.length / 3 }, (_, v) => (old.has(`${p[3 * v]},${p[3 * v + 1]},${p[3 * v + 2]}`) ? 0 : 1)), met = crossings(p, i, (t) => !!(fresh[i[3 * t]!] || fresh[i[3 * t + 1]!] || fresh[i[3 * t + 2]!]));
-    const more = met.flatMap((c) => [middleOf(out, c.a), middleOf(out, c.b)]).filter((q) => !spared.some((o) => far(q, o) < AROUND_MM / 3));
-    if (!more.length) return out;
+    const out = withoutSplinters(made, before, mm, (x, y, z) => spared.some((q) => Math.hypot(q[0] - x, q[1] - y, q[2] - z) < AROUND_MM));
+    const met = metBeside(out, old), more = met.filter((q) => !spared.some((o) => far(q, o) < AROUND_MM / 3));
+    if (!more.length) return { mesh: out, met };
     spared.push(...more);
   }
-  return made;
+  return { mesh: made, met: metBeside(made, old) };
 }
 
 /** How many lines are uneven, and how many specks there are, without changing anything: quick, to say whether there is something to do. */
@@ -154,9 +165,9 @@ export function unevenColours(opened: Local, rgb: Uint8Array, mixed: Uint8Array 
   return { lines, specks, places };
 }
 
-interface Painting { /** As it came in, or divided along the picture. */ mesh: Local; /** 1 for each piece of a triangle that was divided so. */ piece: Uint8Array | null; first: Uint8Array; paint: Uint8Array; near: Int32Array; own: Uint8Array; blurred: Uint8Array; colours: Vec3[]; /** The filament colour that a colour is nearest to. */ kind: (r: number, g: number, b: number) => number; specks: number; toGrooves: number; /** The points of the skin that changed sides for that. */ moved: ReadonlySet<string>; places: Vec3[] }
+interface Painting { /** As it came in, or divided along the picture. */ mesh: Local; /** 1 for each piece of a triangle that was divided so. */ piece: Uint8Array | null; first: Uint8Array; paint: Uint8Array; near: Int32Array; own: Uint8Array; blurred: Uint8Array; colours: Vec3[]; /** The filament colour that a colour is nearest to. */ kind: (r: number, g: number, b: number) => number; specks: number; toGrooves: number; /** The points of the skin that changed sides for that. */ /** 1 for each triangle in a groove, away from an eye. */ creased: Uint8Array | null; moved: ReadonlySet<string>; places: Vec3[] }
 /** Steps 1 and 2: the colour of each triangle, with the blends shared out and the specks gone. Null for a model of one colour. */
-function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, by: Along | null): Painting | null {
+function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, by: Along | null, stays?: (mesh: Local) => Uint8Array): Painting | null {
   let mesh = opened;
   const n = mesh.source.length, model = (s: number): number => Math.max(s, likeOf(s)), colour = new Uint8Array(3 * n), several = new Uint8Array(n);
   mesh.source.forEach((s, t) => { if (s !== -1) { colour.set(rgb.subarray(3 * model(s), 3 * model(s) + 3), 3 * t); several[t] = s >= 0 && mixed?.[s] ? 1 : 0; } });
@@ -185,18 +196,21 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
     paint.forEach((_, t) => show(t));
     thinBits(mesh, near, shown, own, Uint8Array.from(paint, (c) => (c === NONE ? 0 : 1)), { ...thin, same: 0 }, (t, o) => { if (paint[o] !== NONE) { paint[t] = paint[o]!; show(t); } });
   }
-  let moved: { places: number[] } | null = null;
+  let moved: { places: number[] } | null = null, creased: Uint8Array | null = null;
   const names = new Set<string>(), old = paint.slice();
   if (sizes.grooves) {
     const grooves = groovesOf(opened, sizes.grooves), free = farFromDark(mesh, paint, near, shades.rgb, sizes.grooves);
-    moved = linesToGrooves(mesh, paint, depthsOn(mesh, grooves.deep), near, free, sizes.grooves, NONE);
+    stays?.(mesh).forEach((v, t) => { if (v) free[t] = 0; });
+    const deep = depthsOn(mesh, grooves.deep), { leastMm } = sizes.grooves;
+    moved = linesToGrooves(mesh, paint, deep, near, free, sizes.grooves, NONE);
+    creased = free.map((v, t) => (v && [0, 1, 2].some((k) => deep[mesh.indices[3 * t + k]!]! >= leastMm) ? 1 : 0));
     // Two triangles around it too: so far the soft edge of the picture goes.
     for (let ring = Array.from(paint.keys()).filter((t) => paint[t] !== old[t]), seen = new Set(ring), round = 0; round < 3; round++) {
       for (const t of ring) for (let k = 0; k < 3; k++) { const v = 3 * mesh.indices[3 * t + k]!; names.add([mesh.positions[v]!, mesh.positions[v + 1]!, mesh.positions[v + 2]!].join()); }
       ring = ring.flatMap((t) => [0, 1, 2].map((k) => near[3 * t + k]!)).filter((o) => o >= 0 && !seen.has(o) && seen.add(o));
     }
   }
-  return { mesh, piece, first, paint, near, own, blurred, colours: shades.rgb, kind, specks: specks.length, moved: names, toGrooves: moved?.places.length ?? 0, places: [...specks.map((g) => g[0]!), ...(moved?.places ?? [])].map((t) => middleOf(mesh, t)) };
+  return { mesh, piece, first, paint, near, own, blurred, colours: shades.rgb, kind, specks: specks.length, moved: names, creased, toGrooves: moved?.places.length ?? 0, places: [...specks.map((g) => g[0]!), ...(moved?.places ?? [])].map((t) => middleOf(mesh, t)) };
 }
 
 /** The filament colour, by its place in `group`, that a colour is nearest to, as `paletteOf` measures it: lightness counts half. */
@@ -545,7 +559,7 @@ const usualSide = (points: readonly Vec3[]): number => { const sides = points.sl
 const toBeLaid = (points: readonly Vec3[], closed: boolean, sizes: ColourLineSizes, along?: AlongSizes): boolean => toothed(points, closed, sizes) || (!!along && usualSide(points) <= along.stepMm && points.slice(1).reduce((s, q, i) => s + far(q, points[i]!), 0) >= sizes.leastMm);
 
 /** Step 4: what each triangle is shown as. `now.source` names the triangles of `mesh`. */
-function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes, moved: ReadonlySet<string>, by: { piece: Uint8Array; rgb: Uint8Array; mixed: Uint8Array; thin: ThinSizes | undefined; kind: (r: number, g: number, b: number) => number } | null): { source: Int32Array; repaintedMm2: number } {
+function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, own: Uint8Array, blurred: Uint8Array, colours: readonly Vec3[], sizes: ColourLineSizes, moved: ReadonlySet<string>, creased: Uint8Array | null, by: { piece: Uint8Array; rgb: Uint8Array; mixed: Uint8Array; thin: ThinSizes | undefined; kind: (r: number, g: number, b: number) => number } | null): { source: Int32Array; repaintedMm2: number } {
   const n = paint.length, near = neighboursOf(now.indices, now.positions.length / 3), { positions: p, indices: x } = now, off = new Float64Array(n).fill(Infinity), other = new Uint32Array(n), todo: number[] = [];
   for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
     const o = near[3 * t + k]!;
@@ -588,13 +602,28 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
   const blended = (t: number): boolean => (by?.thin ? !!blend[now.source[t]!] : between(t));
   /** Along the picture, one with light and shade or a soft edge on it stays as the picture shows it, but its one colour is a mean that nothing else should be shown in. */
   const lendsNot = (t: number): boolean => !!by && (several(now.source[t]!) || blended(t));
+  /** A soft edge can be wider than `softMm`: what is on the way between two colours lends its own only to a patch that has nothing else, as a green iris between black and white. */
+  const onWay = (t: number): boolean => { const c = own.subarray(3 * now.source[t]!, 3 * now.source[t]! + 3); return soft < Number.MAX_VALUE && off[t]! > soft && colours.some((o, i) => { if (!(other[t]! & (1 << i))) return false; const { s: way, aside } = along(c, colours[paint[t]!]!, o); return way > sizes.clean && aside <= sizes.offLine; }); };
   /** Beside skin that changed sides the picture still has the soft edge of the line that was there. */
   const beside = (t: number): boolean => moved.size > 0 && [0, 1, 2].some((k) => { const v = 3 * x[3 * t + k]!; return moved.has([p[v]!, p[v + 1]!, p[v + 2]!].join()); });
+  /** Beside a line in a groove: the soft edge that the picture has there was no edge of either part. */
+  const rim = new Uint8Array(n);
+  if (creased && by) {
+    const way = new Float64Array(n).fill(Infinity), ring: number[] = [];
+    for (let t = 0; t < n; t++) if (off[t] === 0 && creased[now.source[t]!]) { way[t] = 0; rim[t] = 1; ring.push(t); }
+    for (const t of ring) for (let k = 0; k < 3; k++) {
+      const o = near[3 * t + k]!;
+      if (o < 0 || paint[o] !== paint[t]) continue;
+      const d = way[t]! + far(middleOf(now, t), middleOf(now, o));
+      if (d <= sizes.grooves!.edgeMm && d < way[o]! - 1e-9) { way[o] = d; rim[o] = 1; ring.push(o); }
+    }
+  }
   const clean = (t: number): boolean => {
     const s = now.source[t]!;
     if (first[s] !== paint[t]) return false;
     // Along the picture, only a piece has none: the triangle it is of has several colours. What the picture shows in one, stays as it shows it.
     // Away from its soft edge a piece may show the picture too, when its whole triangle counts as that filament: the speckled green of an iris became one flat brown.
+    if (rim[t] && (several(s) || between(t) || onWay(t))) return false;
     if (by) return !by.piece[s] || (sizes.softMm !== undefined && off[t]! > soft && !beside(t) && mesh.source[s]! >= 0 && by.kind(by.rgb[3 * mesh.source[s]!]!, by.rgb[3 * mesh.source[s]! + 1]!, by.rgb[3 * mesh.source[s]! + 2]!) === paint[t]);
     // What was given a colour before has a clean one.
     if (off[t] === Infinity || mesh.source[s]! < -1) return true;
@@ -605,12 +634,25 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
   // a claw and the sole under it are one filament, but the sole has its own shade, and the claw's would run down onto it.
   const sharp = sharpIn(now, sizes.foldDeg);
   const lends = new Int32Array(n).fill(-1), dirty: number[] = [];
-  const lenders: number[] = [];
-  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; if (!lendsNot(t)) lenders.push(t); } else dirty.push(t); }
-  for (const over of [false, true]) for (let ring = lenders.slice(); ring.length;) {
-    const next: number[] = [];
-    for (const t of ring) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && lends[o]! < 0 && paint[o] === paint[t] && (over || !sharp(t, o))) { lends[o] = lends[t]!; next.push(o); lenders.push(o); } }
-    ring = next;
+  const lenders: number[] = [], late: number[] = [];
+  for (let t = 0; t < n; t++) if (paint[t] !== NONE) { if (clean(t)) { lends[t] = now.source[t]!; if (!lendsNot(t)) (onWay(t) ? late : lenders).push(t); } else dirty.push(t); }
+  // Clean skin on the way between two colours lets that of others pass over it.
+  const waits = new Uint8Array(n), brings = lends.slice();
+  for (const t of late) { waits[t] = 1; brings[t] = -1; }
+  for (const [over, from] of [[false, lenders], [true, lenders], [false, late], [true, late]] as const) {
+    if (from === late) for (const t of late) if (brings[t]! < 0) brings[t] = lends[t]!;
+    for (let ring = from.slice(); ring.length;) {
+      const next: number[] = [];
+      for (const t of ring) for (let k = 0; k < 3; k++) {
+        const o = near[3 * t + k]!;
+        if (o < 0 || brings[o]! >= 0 || paint[o] !== paint[t] || (!over && sharp(t, o))) continue;
+        brings[o] = brings[t]!;
+        if (!waits[o]) lends[o] = brings[t]!;
+        next.push(o);
+        lenders.push(o);
+      }
+      ring = next;
+    }
   }
   // Where one filament has two shades beside each other, a pale claw flush with a darker sole, the nearest may be the wrong one: skin
   // that is clearly more like another shade its patch touches takes that. One triangle stands for all of nearly the same colour.
@@ -622,7 +664,7 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
       const o = near[3 * t + k]!;
       if (o < 0 || isDirty[o] || paint[o] !== paint[t]) continue;
       // A pattern in one filament, as on a sole, has a shade of its own all the same.
-      if (by?.thin ? blended(o) : lendsNot(o)) continue;
+      if (by?.thin ? blended(o) || onWay(o) : lendsNot(o)) continue;
       const q = now.source[o]!, key = (own[3 * q]! >> 4) * 256 + (own[3 * q + 1]! >> 4) * 16 + (own[3 * q + 2]! >> 4);
       if (!shades.has(key)) shades.set(key, q);
     }
@@ -685,7 +727,7 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
     for (let t = 0; t < n; t++) if (paint[t] !== NONE) { const s = now.source[t]!; pictured.set(own.subarray(3 * s, 3 * s + 3), 3 * t); shown.set(source[t]! < -1 ? meanOf(source[t]!) : pictured.subarray(3 * t, 3 * t + 3), 3 * t); }
     thinBits(now, near, shown, pictured, Uint8Array.from(source, (s) => (s < -1 ? 1 : 0)), by.thin, (t, o) => {
       // Beside a soft edge the picture itself goes on: the mean of a blend is a colour that nothing else should be shown in.
-      const soft = source[o]! >= 0 && blended(o);
+      const soft = source[o]! >= 0 && (blended(o) || onWay(o));
       source[t] = soft ? mesh.source[now.source[t]!]! : source[o]! < -1 ? source[o]! : madeLike(source[o]!);
       shown.set(soft ? pictured.subarray(3 * t, 3 * t + 3) : meanOf(source[t]!), 3 * t);
       // Only within a filament, or to the one that the picture shows all over a triangle: a thin line that was kept whole before it was laid even would be left in dashes.

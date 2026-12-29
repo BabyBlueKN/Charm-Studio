@@ -610,7 +610,7 @@ export const splitterDefaults = {
      * Lines brought into the groove beside them (packages/mesh/src/grooveLines.ts; owner, 2026-12-25: "color edges ... run in the grooves"). Chosen on six figures of
      * 150 mm: wider grooves put the edge of a 1.5 mm lace beside it, a share of 0.6 left a rim half in each colour. NOT TESTED on prints.
      */
-    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5 } },
+    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, edgeMm: 0.6 } },
   /**
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, less than the width of a line from a 0.4 mm nozzle: with 0.2 a figure kept 5 % more

@@ -157,6 +157,9 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
   // Undone, what was found is out of date: it is looked for again.
   await undo.click();
   await expect(undo).toBeDisabled();
+  // Fix turned the model to the place it put right.
+  await page.getByTestId('view-front').click();
+  await page.waitForTimeout(600);
   await expect.poll(() => yellow(page)).toBe(before);
   await page.getByTestId('stray-find').click();
   await expect(fixes).toHaveCount(3, { timeout: 30_000 });
@@ -166,7 +169,12 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
     await quiet(page);
   }
   await expect(page.getByTestId('stray-says')).toContainText('No colour looks wrong');
-  await expect.poll(() => yellow(page)).toBeLessThan(5);
+  await page.getByTestId('view-front').click();
+  await page.waitForTimeout(600);
+  // Both patches are gone, about 1,100 dots; the ball stays yellow below.
+  const without = await yellow(page);
+  expect(before - without).toBeGreaterThan(900);
+  expect(before - without).toBeLessThan(1400);
   // Each is undone by itself.
   await undo.click();
   await expect(undo).toBeEnabled();

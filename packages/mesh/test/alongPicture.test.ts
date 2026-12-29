@@ -120,6 +120,22 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(astray(mesh, body)).toBe(0);
   });
 
+  it('ends the soft edge of a picture where the line lies in a groove, and leaves it on flat skin', () => {
+    // From pink to purple over 1.2 mm; two parts of one model meet in the groove.
+    const PINK: Rgb = [250, 193, 206], PURPLE: Rgb = [189, 120, 195], ball2 = connect(sphere(R, 120));
+    const soft = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (off(c) - 4.4) / 1.2)); return PINK.map((v, k) => v + w * (PURPLE[k]! - v)) as Rgb; };
+    const left = (deepMm: number): number => {
+      const positions = ball2.positions.slice();
+      for (let v = 0; v < positions.length; v += 3) { const c: Vec3 = [positions[v]!, positions[v + 1]!, positions[v + 2]!], down = 1 - (deepMm * Math.exp(-(((off(c) - 5) / 0.45) ** 2))) / R; for (let k = 0; k < 3; k++) positions[v + k]! *= down; }
+      const body = { ...ball2, positions }, q = painted(soft, body), { mesh } = colourLines(body, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
+      expect(checkMesh(engine, mesh).ready).toBe(true);
+      // Skin beside the line that is shown in neither of the two.
+      return [...mesh.source.keys()].reduce((s, t) => { const c = shown(mesh, q, soft, t); return Math.abs(off(middle(mesh, t)) - 5) < 0.5 && Math.min(...[PINK, PURPLE].map((o) => Math.hypot(...o.map((v, k) => v - c[k]!)))) > 20 ? s + triangleArea(mesh.positions, mesh.indices, t) : s; }, 0);
+    }, groove = left(0.4), flat = left(0);
+    expect(flat).toBeGreaterThan(5);
+    expect(groove).toBeLessThan(0.15 * flat);
+  });
+
   it('gives a small patch the colour of what is near it, so that a choice of one spot does not take a bit of another', () => {
     // A dark dot too small for a triangle of its own beside one dark spot, and a second spot, a shade darker, on the other side.
     const at = (deg: number): Vec3 => { const a = 2 + (deg * Math.PI) / 180; return [Math.cos(0.3) * Math.cos(a), Math.cos(0.3) * Math.sin(a), Math.sin(0.3)]; }, from = (c: Vec3, o: Vec3): number => R * Math.acos(Math.max(-1, Math.min(1, (c[0] * o[0] + c[1] * o[1] + c[2] * o[2]) / Math.hypot(...c))));

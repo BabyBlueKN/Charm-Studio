@@ -319,7 +319,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
     let edged: Uint8Array | undefined;
     if (wants('colours') && paint) {
       onStage?.('colours');
-      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => { const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by); return c && guard ? { ...c, mesh: guard.coloursBack(c.mesh) } : c; };
+      const n = now.source.length, lay = (by: ReturnType<typeof alongOf>): ReturnType<typeof colourLines> => { const c = colourLines(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, by, guard ? (m) => guard.faces(m) : undefined); return c && guard ? { ...c, mesh: guard.coloursBack(c.mesh) } : c; };
       let along = alongOf(paint, sizes, wants('picture')), c = lay(along), laid = !!c && take('colours', c.mesh);
       if (c && !laid && along) {
         // Not sound along the picture: along the sides of the triangles then, rather than not at all.

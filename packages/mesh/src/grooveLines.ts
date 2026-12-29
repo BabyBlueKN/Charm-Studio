@@ -32,6 +32,8 @@ export interface GrooveLineSizes {
   darkLight: number;
   /** A patch that would lose more than this share of its skin keeps all of it. */
   mostLost: number;
+  /** Beside a line in a groove the soft edge of the picture is made clean so far, mm: two parts meet there. On flat skin, as round a cheek, it stays. */
+  edgeMm: number;
 }
 /** A line in a groove may be so many times as long as the one it was. */
 const LONGER = 1.15;
