@@ -16,12 +16,12 @@ import { MODEL_LIMITS, modelFormat } from '@charm-studio/io';
 import { showMade, splitMade } from './bring';
 import { askHelper } from './helper';
 import { dollars, lasted } from './money';
-import { computerRequest } from './ownComputer';
+import { computerRequest, earlierRequest } from './ownComputer';
 import { readPicture, shareAt, type Ready } from './pictures';
 import { AFTER, paid } from './run';
 import { wholeHeight } from './size';
 import { SERVICES, serviceOf } from './services';
-import { busyRun, endComputerOf, goOn, loadRuns, makeModel, removeRun, stopRun, useRuns } from './store';
+import { busyRun, computerIsGone, endComputerOf, goOn, loadRuns, makeModel, removeRun, stopRun, useRuns } from './store';
 import { Fault, type Measure, type Run, type Step, type StepId } from './types';
 import { SIDES, type Side } from './wishes';
 import './generate.css';
@@ -60,7 +60,7 @@ export const wishesOf = (text: string): string[] => text.split('\n').map((w) => 
 
 function Wanted() {
   const [d, setD] = useState(draft), [why, setWhy] = useState<Record<string, string | null>>({}), [canChange, setCanChange] = useState(false), [starting, setStarting] = useState(false);
-  const L = useLengths(), runs = useRuns((s) => s.runs), busy = busyRun(runs), service = serviceOf(d.service)!, front = d.pictures.front, wishes = wishesOf(d.wishes);
+  const L = useLengths(), runs = useRuns((s) => s.runs), elsewhere = useRuns((s) => s.elsewhere), busy = busyRun(runs), service = serviceOf(d.service)!, front = d.pictures.front, wishes = wishesOf(d.wishes);
   const set = (change: Partial<typeof draft>): void => { draft = { ...draft, ...change }; setD(draft); };
   useEffect(() => {
     let on = true;
@@ -96,7 +96,7 @@ function Wanted() {
 
   const pictures = service.needs === 'pictures', byLine = pictures && d.measure === 'height', upTo = byLine && d.line && front?.figure ? shareAt(d.down) : 1, whole = wholeHeight({ measure: d.measure, sizeMm: d.sizeMm, upTo }), changes = pictures && wishes.length > 0 && canChange && d.change;
   const sends = [...service.sendsTo, ...(changes ? ['ChatGPT'] : [])], high = splitterDefaults.heightRangeMm[1];
-  const missing = why[service.id] ?? (busy ? `“${busy.ask.name}” is being made. One goes after the other.` : pictures && !front ? 'Add a picture of the front.' : !pictures && !d.file ? 'Choose the file.' : whole !== null && whole > high ? `With the line there the whole model would be over ${L.len(high)} tall.` : null);
+  const missing = why[service.id] ?? (elsewhere ? 'A model is being made in another window of the app.' : busy ? `“${busy.ask.name}” is being made. One goes after the other.` : pictures && !front ? 'Add a picture of the front.' : !pictures && !d.file ? 'Choose the file.' : whole !== null && whole > high ? `With the line there the whole model would be over ${L.len(high)} tall.` : null);
   const start = async (): Promise<void> => {
     setStarting(true);
     try {
@@ -232,13 +232,14 @@ function useNow(on: boolean): number {
   }, [on]);
   return now;
 }
+const when = (at: string): string => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const took = (s: Step, now: number): number => s.seconds + (s.state === 'running' && s.beganAt !== undefined ? Math.max(0, now - s.beganAt) / 1000 : 0);
 
 function RunView({ run }: { run: Run }) {
-  const L = useLengths(), on = run.state === 'running', now = useNow(on), [ending, setEnding] = useState(false), [limit, setLimit] = useState(run.ask.limitUsd), stopping = on && ending;
-  const { cost } = serviceOf(run.ask.service) ?? { cost: null }, without = run.state === 'failed' || run.state === 'stopped' ? run.steps.find((s) => (s.state === 'failed' || s.state === 'stopped') && WITHOUT[s.id])?.id : undefined, opened = !on && !!run.modelId, onlyAfter = run.steps.every((s) => AFTER.includes(s.id) || s.state === 'done' || s.state === 'skipped'), least = run.atLimit ? Math.min(rangeOf.max, paid(run) + rangeOf.step) : rangeOf.min;
+  const L = useLengths(), elsewhere = useRuns((s) => s.elsewhere), on = run.state === 'running', now = useNow(on), [ending, setEnding] = useState(false), [limit, setLimit] = useState(run.ask.limitUsd), stopping = on && ending;
+  const { cost } = serviceOf(run.ask.service) ?? { cost: null }, without = run.state === 'failed' || run.state === 'stopped' ? run.steps.find((s) => (s.state === 'failed' || s.state === 'stopped') && WITHOUT[s.id])?.id : undefined, opened = !on && !!run.modelId, onlyAfter = run.steps.every((s) => AFTER.includes(s.id) || s.id === 'end' || s.state === 'done' || s.state === 'skipped'), least = run.atLimit ? Math.min(rangeOf.max, paid(run) + rangeOf.step) : rangeOf.min;
   useEffect(() => { if (!on) setEnding(false); }, [on]);
-  const copy = (): void => void navigator.clipboard.writeText(computerRequest(run.ask.limitUsd)).then(() => toast('Copied. Paste it to Claude Code or Codex.', 'success'), () => toast('It could not be copied. Select the text and copy it.', 'warning'));
+  const copy = (text: string): void => void navigator.clipboard.writeText(text).then(() => toast('Copied. Paste it to Claude Code or Codex.', 'success'), () => toast('It could not be copied. Select the text and copy it.', 'warning'));
   const remove = (): void => { if (confirm(`Delete “${run.ask.name}” from this list, with its pictures and its receipt? This cannot be undone.${run.modelId ? ' The model stays in Your 3D models.' : ''}`)) void removeRun(run.id); };
   const show = async (split: boolean): Promise<void> => { if (split) await splitMade(run.modelId, run.ask.name).catch((e: unknown) => toast(e instanceof Fault ? e.message : 'The parts could not be proposed.', 'warning', 8000)); else if (!(await showMade(run.modelId!))) toast('This model is no longer on this computer.', 'warning'); };
   return (
@@ -256,10 +257,14 @@ function RunView({ run }: { run: Run }) {
           </ol>
           {run.needs === 'computer' && on && <section className="gen-needs" data-testid="generate-needs">
             <p>Ask Claude Code or Codex to start the computer. It names the price first and waits for your yes. <HelpMark name="Why not by itself?">{helpLines('Only your signed-in RunPod connection can start a computer, and the app has no key for it.', 'As soon as the computer is there, this goes on by itself.')}</HelpMark></p>
-            <button type="button" className="btn btn-primary" onClick={copy} data-testid="generate-copy"><Copy aria-hidden /> Copy the request</button>
+            <button type="button" className="btn btn-primary" onClick={() => copy(computerRequest(run.ask.limitUsd))} data-testid="generate-copy"><Copy aria-hidden /> Copy the request</button>
+          </section>}
+          {(run.earlier || (run.computerOn && !on)) && <section className="gen-needs bad" role="alert" data-testid="generate-computer-on">
+            <p>{run.earlier ? `An earlier computer, started ${when(run.earlier)}, does not answer.` : 'The rented computer is not known to be gone.'} It may still be running and cost money. <HelpMark name="What to do?">{helpLines('Look in RunPod under Pods, or copy the request and let Claude Code or Codex look.', run.needs === 'earlier' && 'No other computer is asked for until this is known.', 'When it is no longer in the list there, press “It is gone”.')}</HelpMark></p>
+            {(run.earlier ?? run.since) && <button type="button" className="btn" onClick={() => copy(earlierRequest((run.earlier ?? run.since)!))} data-testid="generate-copy-look"><Copy aria-hidden /> Copy the request</button>}
+            {!elsewhere && <button type="button" className="btn" onClick={() => { if (confirm('Have you seen in RunPod that this computer is no longer there? The warning goes away with this.')) void computerIsGone(run.id); }} data-testid="generate-gone">It is gone</button>}
           </section>}
           {run.problem && <p className={`gen-problem${run.state === 'failed' ? ' bad' : ''}`} role="alert" data-testid="generate-problem">{run.problem}</p>}
-          {run.computerOn && !on && <p className="gen-problem bad" role="alert" data-testid="generate-computer-on">A rented computer may still be running and cost money.{run.costs.some((c) => c.stillOn) ? ' It was asked to go, but nobody could see that it did: look in RunPod.' : ''}</p>}
           {run.atLimit && <div className="gen-limit"><label htmlFor="gen-more">At most, in all</label><input id="gen-more" type="range" {...rangeOf} min={least} value={Math.max(limit, least)} aria-valuetext={dollars(Math.max(limit, least))} onChange={(e) => setLimit(Number(e.target.value))} data-testid="generate-more" /><output htmlFor="gen-more">{dollars(Math.max(limit, least))}</output></div>}
         </div>
         <div className="gen-ask">
@@ -281,21 +286,21 @@ function RunView({ run }: { run: Run }) {
           {!!run.unsure.length && <section><h3>Not sure about</h3><ul className="gen-list">{run.unsure.map((u) => <li key={u}>{u}</li>)}</ul></section>}
           {!!run.costs.length && <section data-testid="generate-receipt"><h3>Receipt <HelpMark name="How is this worked out?">{helpLines('Times are measured. The dollars are the time from the start of the rented computer until it was gone, at its price per hour. The bill of RunPod can differ by a cent or two.', 'ChatGPT and this computer cost no extra money, so only their time is here.')}</HelpMark></h3>
             <table className="gen-receipt"><tbody>
-              {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{c.usd !== null ? dollars(c.usd) : c.stillOn ? 'not known' : ''}</td></tr>)}
-              <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{dollars(paid(run))}</td></tr>
+              {run.costs.map((c, i) => <tr key={i}><th scope="row">{c.what}{c.about && <small>{c.about}</small>}</th><td>{lasted(c.seconds)}</td><td>{c.usd !== null ? `${c.stillOn || c.atLeast ? 'at least ' : ''}${dollars(c.usd)}` : c.stillOn ? 'not known' : ''}</td></tr>)}
+              <tr className="sum"><th scope="row">In all</th><td>{run.endedAt ? lasted(run.steps.reduce((n, s) => n + s.seconds, 0)) : ''}</td><td data-testid="generate-total">{run.costs.some((c) => c.stillOn || c.atLeast) && 'at least '}{dollars(paid(run))}</td></tr>
             </tbody></table>
           </section>}
         </div>
       </div>
       <div className="modal-actions finish-actions">
         {!on && <button type="button" className="btn" onClick={() => useRuns.setState({ shown: null })} data-testid="generate-new"><Plus aria-hidden /> New</button>}
-        {!on && !run.computerOn && <button type="button" className="btn" onClick={remove} data-testid="generate-remove"><Trash2 aria-hidden /> Delete</button>}
-        <span className="hint" role="status">{stopping ? 'Stopping, and removing what costs money…' : on ? 'You can close this page and work on. Keep the app open.' : ''}</span>
-        {on && <button type="button" className="btn" disabled={stopping} onClick={() => { setEnding(true); stopRun(run.id); }} data-testid="generate-stop"><Square aria-hidden /> Stop</button>}
-        {!on && run.computerOn && <button type="button" className="btn" disabled={ending} onClick={() => { setEnding(true); void endComputerOf(run.id).finally(() => setEnding(false)); }} data-testid="generate-end-computer">{ending ? 'Removing…' : 'Remove the computer'}</button>}
-        {without && <button type="button" className="btn" onClick={() => void goOn(run.id, { without })} data-testid="generate-without">{WITHOUT[without]}</button>}
-        {(run.state === 'stopped' || run.state === 'failed') && <button type="button" className={onlyAfter ? 'btn' : 'btn btn-primary btn-main'} disabled={ending} onClick={() => void goOn(run.id, run.atLimit ? { limitUsd: Math.max(limit, least) } : {})} data-testid="generate-go-on"><RotateCcw aria-hidden /> Take it up again</button>}
-        {run.state === 'ready' && <button type="button" className="btn btn-primary btn-main" onClick={() => void goOn(run.id)} data-testid="generate-open-model"><Box aria-hidden /> Open it</button>}
+        {!on && !elsewhere && !run.computerOn && !run.earlier && <button type="button" className="btn" onClick={remove} data-testid="generate-remove"><Trash2 aria-hidden /> Delete</button>}
+        <span className="hint" role="status">{elsewhere && on ? 'This goes on in another window of the app.' : stopping ? 'Stopping, and removing what costs money…' : on ? 'You can close this page and work on. Keep the app open.' : ''}</span>
+        {on && !elsewhere && <button type="button" className="btn" disabled={stopping} onClick={() => { setEnding(true); stopRun(run.id); }} data-testid="generate-stop"><Square aria-hidden /> Stop</button>}
+        {!on && !elsewhere && run.computerOn && <button type="button" className="btn" disabled={ending} onClick={() => { setEnding(true); void endComputerOf(run.id).finally(() => setEnding(false)); }} data-testid="generate-end-computer">{ending ? 'Removing…' : 'Remove the computer'}</button>}
+        {without && !elsewhere && <button type="button" className="btn" onClick={() => void goOn(run.id, { without })} data-testid="generate-without">{WITHOUT[without]}</button>}
+        {(run.state === 'stopped' || run.state === 'failed') && !elsewhere && <button type="button" className={onlyAfter ? 'btn' : 'btn btn-primary btn-main'} disabled={ending} onClick={() => void goOn(run.id, run.atLimit ? { limitUsd: Math.max(limit, least) } : {})} data-testid="generate-go-on"><RotateCcw aria-hidden /> Take it up again</button>}
+        {run.state === 'ready' && !elsewhere && <button type="button" className="btn btn-primary btn-main" onClick={() => void goOn(run.id)} data-testid="generate-open-model"><Box aria-hidden /> Open it</button>}
         {opened && run.state !== 'ready' && <>
           <button type="button" className="btn" onClick={() => void show(true)} data-testid="generate-split"><WandSparkles aria-hidden /> Split it for me</button>
           <button type="button" className="btn btn-primary btn-main" onClick={() => void show(false)} data-testid="generate-show"><Box aria-hidden /> Show it</button>

@@ -24,7 +24,7 @@ export interface Ask {
   limitUsd: number;
 }
 /** A line of the receipt: measured, never estimated. `usd` null: no money, or a price that nobody told. */
-export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean }
+export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean; /** It was gone some time after this, nobody knows when. */ atLeast?: boolean }
 export interface Result { tallMm: number; size: [number, number, number]; triangles: number; closed: boolean; done: string[]; left: string | null; /** The width or depth that was asked for would have made it taller than the app takes. */ capped?: boolean }
 export interface Run {
   version: 1;
@@ -40,8 +40,13 @@ export interface Run {
   /** A rented computer may be running for this run. */
   computerOn: boolean;
   spentUsd: number | null;
+  /** When that computer was started, and when `spentUsd` was true. */
+  since: string | null;
+  spentAt: number | null;
   /** The service has to have a computer started first; what to ask for. */
-  needs: 'computer' | null;
+  needs: 'computer' | 'earlier' | null;
+  /** When a computer was started that does not answer and is not known to be gone: it may still be running and cost money. */
+  earlier: string | null;
   /** What the service wants to find again when the run is taken up. */
   held: Record<string, string>;
   /** Whether each wish was carried out in the pictures; null: nobody looked. */
@@ -66,7 +71,7 @@ export interface Work {
   readonly limitUsd: number;
   picture(side: Side): Promise<{ data: Uint8Array; type: string } | null>;
   /** Changes what is known of the run, and stores it. */
-  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'needs'>>): Promise<void>;
+  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'since' | 'spentAt' | 'needs' | 'earlier'>>): Promise<void>;
   say(note: string): void;
   /** Ends at once when the run is stopped. */
   pause(seconds: number): Promise<void>;
@@ -97,6 +102,8 @@ export interface Service {
   stored?(work: Work): Promise<void>;
   /** Ends all that costs money. Called after the model, and after a stop, a fault or the limit. Null when there was nothing to end. */
   end?(work: Work): Promise<Cost | null>;
+  /** The person has seen that the computer that was started then is gone. A fault when it still answers. */
+  forget?(startedAt: string): Promise<void>;
 }
 
 /** A fault that is told as it is written. */
@@ -105,4 +112,6 @@ export class Fault extends Error {}
 export class StillThere extends Fault {}
 /** Going on would cost more than was allowed. */
 export class LimitReached extends Fault {}
+/** No answer to one request: nothing is known by it, and it can be asked again. */
+export class Unanswered extends Fault {}
 export class Stopped extends Error {}

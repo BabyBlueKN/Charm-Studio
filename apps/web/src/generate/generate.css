@@ -72,6 +72,8 @@
 .gen-needs { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: var(--sp-3) 14px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel); }
 .gen-needs p { margin: 0; }
 .gen-needs .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gen-needs.bad { border-color: var(--error); background: var(--error-bg); color: var(--error-text); }
+.gen-needs p { flex: 1; }
 .gen-problem { padding: 10px 14px; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-md); }
 .gen-problem.bad { background: var(--error-bg); color: var(--error-text); }
 .gen-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: var(--fs-sm); }

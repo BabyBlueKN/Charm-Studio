@@ -11,8 +11,8 @@ import { pathToFileURL } from 'node:url';
 
 /** `loadMs`, `workMs`: how long it gets ready and works. `fail`: what every model ends with. `old`: without /until and /remove. */
 export async function standIn({ model, loadMs = 0, workMs = 0, fail = '', old = false }) {
-  const token = randomBytes(36).toString('base64url'), began = Date.now(), jobs = new Map(), seen = [];
-  const how = { silent: false, gone: false, until: null, workMs, fail };
+  const token = randomBytes(36).toString('base64url'), began = Date.now(), jobs = new Map(), keys = new Map(), seen = [];
+  const how = { silent: false, refuse: false, gone: false, until: null, workMs, fail };
   const server = createServer((req, res) => {
     const reply = (code, body, kind = 'application/json') => { res.writeHead(code, { 'Content-Type': kind }); res.end(Buffer.isBuffer(body) ? body : JSON.stringify(body)); }, body = [];
     if (how.silent) return req.socket.destroy();
@@ -22,8 +22,8 @@ export async function standIn({ model, loadMs = 0, workMs = 0, fail = '', old = 
       if (req.headers.authorization !== 'Bearer ' + token) return reply(401, { error: 'unauthorised' });
       if (what === 'health') return reply(200, { model: 'stand-in', loaded: ready, busy: false });
       if (what === 'until' && !old) { how.until = sent.seconds; return reply(200, { seconds: sent.seconds }); }
-      if (what === 'remove' && !old) { reply(202, { removing: true }); return void end(); }
-      if (what === 'jobs' && !id && req.method === 'POST') { const made = randomBytes(16).toString('hex'); jobs.set(made, Date.now()); return reply(202, { id: made }); }
+      if (what === 'remove' && !old) { reply(200, { removed: !how.refuse }); return how.refuse ? undefined : void end(); }
+      if (what === 'jobs' && !id && req.method === 'POST') { const made = keys.get(sent.key) ?? randomBytes(16).toString('hex'); if (!jobs.has(made)) jobs.set(made, Date.now()); if (sent.key) keys.set(sent.key, made); return reply(202, { id: made }); }
       if (what !== 'jobs' || !job) return reply(404, { error: what === 'jobs' ? 'no such job' : 'not found' });
       if (req.method === 'DELETE') { jobs.delete(id); return reply(200, { deleted: id }); }
       if (file) return reply(200, Buffer.from(model), 'model/gltf-binary');

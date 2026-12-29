@@ -4,12 +4,14 @@ Why a Pod gateway: the owner reaches RunPod only through the RunPod MCP tools (O
 and those tools cannot carry megabytes of picture or model. The Pod's own HTTPS proxy can, with a
 bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_TO_3D.md.
 
-    POST /jobs                {"image": "<base64>", "options": {...}, "views": {"back"|"left"|"right": "<base64>"}}
-                              -> 202 {"id": "..."}; views are optional extra pictures for the colours
+    POST /jobs                {"image": "<base64>", "options": {...}, "views": {"back"|"left"|"right": "<base64>"}, "key": "<32 hex>"}
+                              -> 202 {"id": "..."}; views are optional extra pictures for the colours; the same key again
+                              gives the same job, for a client whose answer was lost
     GET  /jobs/<id>           -> {"status": "queued|working|done|failed", ...}
     GET  /jobs/<id>/model.glb -> the model (kept until DELETE, so a broken download can be retried)
     DELETE /jobs/<id>         -> drops the job and its model once the client has saved it
-    POST /remove              -> 202; removes this Pod now, also while a job runs (the client's Stop)
+    POST /remove              -> {"removed": true} once RunPod said yes, also while a job runs; false when it
+                              refused: the gateway then goes on answering and trying
     POST /until               {"seconds": 1200} -> the Pod removes itself then, whatever it is doing: the
                               money limit of a run, kept here so that it holds without the client
     GET  /health              -> {"model", "revision", "loaded", "busy"}
@@ -48,6 +50,8 @@ MAX_JOBS = 8
 MAX_BOX_FILES = 64
 MAX_BOX_BYTES = 4 * 1024**3
 REMOVE_TRIES = 10  # one try every `tick` seconds (30 on a Pod), then the gateway exits
+REMOVE_ANSWER = 70  # seconds /remove waits for what RunPod says (runpodctl gets 60)
+KEY = re.compile(r"[a-f0-9]{32}")
 
 
 class State:
@@ -66,6 +70,8 @@ class State:
         self.tick = tick
         self.until: float | None = None
         self.leaving = threading.Event()
+        self.answered = threading.Event()  # RunPod answered a removal: `removed` says what
+        self.removed = False
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -80,14 +86,18 @@ class State:
         with self.lock:
             return any(j["status"] in ("queued", "working") for j in self.jobs.values())
 
-    def submit(self, picture: bytes, options: dict, views: dict | None = None) -> str:
+    def submit(self, picture: bytes, options: dict, views: dict | None = None, key: str | None = None) -> str:
         with self.lock:
             self.expire()
+            # Sent again because the answer was lost: the same model, not a second one.
+            for job_id, job in self.jobs.items():
+                if key and job.get("key") == key:
+                    return job_id
             if len(self.jobs) >= MAX_JOBS:
                 raise OverflowError
             job_id = uuid.uuid4().hex
             self.jobs[job_id] = {"status": "queued", "picture": picture, "options": options, "views": views or {},
-                                 "made": time.monotonic()}
+                                 "made": time.monotonic(), "key": key}
         self.waiting.put(job_id)
         return job_id
 
@@ -135,10 +145,10 @@ class State:
         while True:
             if self.leaving.wait(self.tick):
                 print("asked to go: removing this Pod", flush=True)
-                return self.remove_or_exit(5)
+                return self.remove_until_gone()
             if self.until is not None and time.monotonic() > self.until:
                 print("limit reached: removing this Pod", flush=True)
-                return self.remove_or_exit(6)
+                return self.remove_until_gone()
             if self.hung():
                 print("job: over the time limit, removing this Pod", flush=True)
                 return self.remove_or_exit(3)
@@ -146,14 +156,37 @@ class State:
                 print("idle: removing this Pod", flush=True)
                 return self.remove_or_exit(4)
 
+    def remove_once(self) -> bool:
+        self.removed = bool(self.remove_pod())
+        self.answered.set()
+        return self.removed
+
+    def remove_until_gone(self):
+        """Removes the Pod, and keeps trying. The gateway goes on answering, so that the client hears
+        when RunPod refused: a silent Pod that still bills would look like a removed one."""
+        while True:
+            self.leaving.clear()
+            if self.remove_once():
+                return
+            self.leaving.wait(self.tick)
+
+    def ask_removal(self) -> bool:
+        """Has the Pod removed. True only when RunPod said yes."""
+        if not self.removed:
+            self.answered.clear()
+            self.leaving.set()
+            self.answered.wait(REMOVE_ANSWER)
+        return self.removed
+
     def remove_or_exit(self, code: int):
         """Removes the Pod, with retries. Exits only if that fails: RunPod can restart a container
         whose main process ended, and a restarted Pod bills until the idle limit or stopAt."""
         for attempt in range(REMOVE_TRIES):
-            if self.remove_pod():
+            if self.remove_once():
                 return
             if attempt + 1 < REMOVE_TRIES:
-                time.sleep(self.tick)
+                self.leaving.wait(self.tick)
+                self.leaving.clear()
         print("RunPod did not remove the Pod; stopping the gateway (RunPod may restart it)", flush=True)
         self.exit(code)
 
@@ -314,8 +347,12 @@ def make_handler(state: State):
                 return
             route = self.path.split("?")[0].rstrip("/")
             if route == "/remove":
-                self.refuse(202, {"removing": True})  # also drops a small body
-                return state.leaving.set()
+                try:
+                    self.rfile.read(min(1000, max(0, int(self.headers.get("Content-Length", "0")))))
+                except ValueError:
+                    pass
+                self.close_connection = True
+                return self.reply(200, {"removed": state.ask_removal()})
             if route == "/until":
                 return self.until()
             if route != "/jobs":
@@ -331,6 +368,9 @@ def make_handler(state: State):
                 picture = base64.b64decode(body["image"], validate=True)
                 options = body.get("options", {})
                 views = body.get("views", {})
+                key = body.get("key")
+                if key is not None and not (isinstance(key, str) and KEY.fullmatch(key)):
+                    raise TypeError
                 if not isinstance(options, dict) or not isinstance(views, dict):
                     raise TypeError
                 if set(views) - set(VIEW_NAMES):
@@ -339,7 +379,7 @@ def make_handler(state: State):
             except (ValueError, KeyError, TypeError, binascii.Error):
                 return self.reply(400, {"error": "send JSON with image as base64"})
             try:
-                job_id = state.submit(picture, options, views)
+                job_id = state.submit(picture, options, views, key)
             except OverflowError:
                 return self.reply(429, {"error": "too many jobs"})
             state.touch()

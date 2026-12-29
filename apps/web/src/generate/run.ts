@@ -12,8 +12,8 @@ export interface Kit {
   show(run: Run): void;
   /** Has the pictures changed by the wishes. */
   change(work: Work): Promise<Changed>;
-  /** Brings the model to one form and opens it. `seen`: pictures of it from its sides. */
-  open(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }>;
+  /** Brings the model to one form and opens it. `seen`: pictures of it from its sides. `know` is told its place in the list as soon as it has one: taken up again (`run.modelId`) that one is opened, not a second. */
+  open(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }>;
   /** Proposes the parts of the model that is open, and gives back how many. */
   split(run: Run, signal: AbortSignal): Promise<number>;
   /** Has the finished model looked at for the wishes. */
@@ -35,7 +35,7 @@ const wanted = (id: StepId, ask: Ask): boolean => (id === 'wishes' || id === 'ch
 
 export function newRun(id: string, ask: Ask, service: Service, now: number): Run {
   const steps = service.steps.filter((s) => wanted(s, ask)).map((s): Step => ({ id: s, state: 'waiting', seconds: 0 }));
-  return { version: 1, id, madeAt: now, ask, state: 'stopped', steps, problem: null, atLimit: false, computerOn: false, spentUsd: null, needs: null, held: {}, wishes: ask.wishes.map(() => null), seen: ask.wishes.map(() => null), unsure: [], costs: [], result: null, modelId: null, parts: null, endedAt: null };
+  return { version: 1, id, madeAt: now, ask, state: 'stopped', steps, problem: null, atLimit: false, computerOn: false, spentUsd: null, since: null, spentAt: null, needs: null, earlier: null, held: {}, wishes: ask.wishes.map(() => null), seen: ask.wishes.map(() => null), unsure: [], costs: [], result: null, modelId: null, parts: null, endedAt: null };
 }
 export const paid = (run: Run): number => run.costs.reduce((n, c) => n + (c.usd ?? 0), 0);
 export const isRun = (v: unknown): v is Run => { const r = v as Run | null; return !!r && r.version === 1 && typeof r.id === 'string' && !!r.ask && Array.isArray(r.steps) && Array.isArray(r.costs); };
@@ -113,7 +113,8 @@ export class Runner {
           await this.broke(id, e, service, signal);
           return this.run;
         }
-        this.finish(id, 'done');
+        // Going on is right although the computer may still be there, but the step was not done.
+        this.finish(id, id === 'end' && this.run.computerOn ? 'failed' : 'done');
         opened ||= id === 'form';
         await this.keep();
       }
@@ -133,14 +134,16 @@ export class Runner {
   private spent(cost: Cost | null): void { if (cost) this.set({ costs: [...this.run.costs.filter((c) => !(c.stillOn && c.what === cost.what)), cost] }); }
 
   private async broke(id: StepId, e: unknown, service: Service, signal: AbortSignal): Promise<void> {
-    const stopped = e instanceof Stopped || signal.aborted, limit = !stopped && e instanceof LimitReached, there = !stopped && e instanceof StillThere;
+    const stopped = e instanceof Stopped || signal.aborted, limit = !stopped && e instanceof LimitReached;
+    // What nobody foresaw, such as a full browser, does not throw away a model that is paid for: the limit still holds on its computer.
+    const paidFor = !(e instanceof Fault) && !!this.run.held['job'], there = !stopped && (e instanceof StillThere || paidFor);
     if (!(e instanceof Fault) && !stopped) console.warn('A step of making a model failed:', e);
     this.finish(id, stopped ? 'stopped' : 'failed');
     // What costs money ends first, before anything is said.
     if (!there && (id === 'computer' || id === 'model')) await this.end(service);
     this.set({
       state: stopped ? 'stopped' : 'failed', atLimit: limit, endedAt: this.kit.now(),
-      problem: stopped ? null : e instanceof Fault ? e.message : id === 'form' ? 'The model could not be opened. It is still here.' : AFTER.includes(id) ? 'This did not work. The model is not changed by it.' : 'Something went wrong here. Nothing you gave is lost.',
+      problem: stopped ? null : e instanceof Fault ? e.message : id === 'form' ? 'The model could not be opened. It is still here.' : there ? 'Something went wrong here, perhaps because the browser has no room left. The model may still be on the graphics computer: take the run up again.' : AFTER.includes(id) ? 'This did not work. The model is not changed by it.' : 'Something went wrong here. Nothing you gave is lost.',
     });
   }
   /** Ends the computer. Whether it is gone is in the receipt, and until that is known the run says that one may be running. */
@@ -153,7 +156,7 @@ export class Runner {
       gone = !cost?.stillOn;
     } catch { /* Not known to be gone. */ }
     this.spent(cost);
-    this.set({ computerOn: !gone, ...(gone && { spentUsd: null, held: {} }) });
+    this.set({ computerOn: !gone, ...(gone && { spentUsd: null, since: null, spentAt: null, held: {} }) });
     this.finish('end', gone ? 'done' : 'failed');
     await this.keep();
   }
@@ -184,7 +187,7 @@ export class Runner {
     form: async (_, work) => {
       const data = await this.kit.files.read(this.run.id, MODEL), began = this.kit.now();
       if (!data) throw new Fault('The model is no longer on this computer. Start again with the same pictures.');
-      const { result, modelId, seen } = await this.kit.open(this.run, data, this.run.held['fileName'] ?? this.run.ask.fileName ?? 'model.glb', work.signal);
+      const { result, modelId, seen } = await this.kit.open(this.run, data, this.run.held['fileName'] ?? this.run.ask.fileName ?? 'model.glb', work.signal, async (id) => { this.set({ modelId: id }); await this.keep(); });
       this.spent({ what: 'This computer', seconds: (this.kit.now() - began) / 1000, usd: null });
       this.set({ result, modelId });
       for (const [side, picture] of Object.entries(seen)) await this.kit.files.write(this.run.id, seenName(side as Side), picture);
@@ -221,6 +224,22 @@ export class Runner {
       this.working = false;
       await this.keep().catch(() => undefined);
     }
+  }
+  /** The person has looked: the computer that may have been running is not there any more. */
+  async sawGone(): Promise<void> {
+    const service = this.kit.service(this.run.ask.service), { earlier, computerOn, since, spentAt, spentUsd } = this.run, startedAt = earlier ?? since;
+    // What it had cost when it was last heard of belongs on the receipt.
+    if (computerOn && !this.working && since && spentAt && !this.run.costs.some((c) => c.stillOn)) this.spent({ what: 'RunPod', seconds: Math.max(0, (spentAt - Date.parse(since)) / 1000), usd: spentUsd, stillOn: true });
+    if (startedAt) await service?.forget?.(startedAt);
+    this.set({
+      earlier: null,
+      ...(computerOn && !this.working && {
+        computerOn: false, spentUsd: null, since: null, spentAt: null, held: this.run.held['fileName'] ? { fileName: this.run.held['fileName'] } : {},
+        steps: this.run.steps.map((s) => (s.id === 'end' ? { ...s, state: 'done' as const } : s)),
+        costs: this.run.costs.map(({ stillOn, ...c }) => (stillOn ? { ...c, atLeast: true } : c)),
+      }),
+    });
+    await this.keep();
   }
   allow(limitUsd: number): void { if (!this.working) this.set({ ask: { ...this.run.ask, limitUsd } }); }
 }

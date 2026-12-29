@@ -1,6 +1,6 @@
 /** Asks the app's own server on this computer (`generateServer.ts`). On a phone, or where the app is only handed out, there is none. */
 import { connect, pairingCode, post, useHelper } from '../ai/pairing';
-import { Fault, Stopped } from './types';
+import { Fault, Stopped, Unanswered } from './types';
 
 export const NO_HELPER = 'Works only in the app on your own computer, opened with its helper.';
 let pairing: Promise<void> | null = null;
@@ -18,7 +18,8 @@ export async function helperThere(): Promise<boolean> {
 }
 async function send(action: string, data: object, signal?: AbortSignal): Promise<Response> {
   if (!(await helperThere())) throw new Fault(NO_HELPER);
-  const once = (): Promise<Response> => post('/__charm_generate', { action, ...data }, signal);
+  // Without an answer `fetch` throws, for a server that is started anew as for a line that breaks.
+  const once = (): Promise<Response> => post('/__charm_generate', { action, ...data }, signal).catch((e: unknown) => { if (signal?.aborted) throw e; throw new Unanswered(SILENT); });
   let r = await once();
   if (r.status === 403) {
     // The helper was started anew since, and knows nothing of this page.
@@ -27,11 +28,13 @@ async function send(action: string, data: object, signal?: AbortSignal): Promise
   }
   if (r.ok) return r;
   const { error } = (await r.json().catch(() => ({}))) as { error?: string };
-  throw new Fault(error ?? NO_HELPER);
+  // 502: the server is there, but the graphics computer did not answer it.
+  throw r.status === 502 || r.status === 403 ? new Unanswered(error ?? SILENT) : new Fault(error ?? NO_HELPER);
 }
+const SILENT = 'The app’s own server on this computer did not answer.', broken = (): never => { throw new Unanswered(SILENT); };
 const unlessStopped = (signal: AbortSignal | undefined) => (e: unknown): never => { throw signal?.aborted ? new Stopped() : e; };
-export const askHelper = <T>(action: string, data: object = {}, signal?: AbortSignal): Promise<T> => send(action, data, signal).then((r) => r.json() as Promise<T>).catch(unlessStopped(signal));
-export const fetchFromHelper = (action: string, data: object, signal?: AbortSignal): Promise<Uint8Array> => send(action, data, signal).then(async (r) => new Uint8Array(await r.arrayBuffer())).catch(unlessStopped(signal));
+export const askHelper = <T>(action: string, data: object = {}, signal?: AbortSignal): Promise<T> => send(action, data, signal).then((r) => r.json().catch(broken) as Promise<T>).catch(unlessStopped(signal));
+export const fetchFromHelper = (action: string, data: object, signal?: AbortSignal): Promise<Uint8Array> => send(action, data, signal).then(async (r) => new Uint8Array(await r.arrayBuffer().catch(broken))).catch(unlessStopped(signal));
 
 /** Bytes as text for a request, in pieces, as a call takes only so many arguments. */
 export function asText(data: Uint8Array): string {

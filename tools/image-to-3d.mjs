@@ -174,6 +174,8 @@ export function readConnect(args, now = Date.now()) {
       facts.startedAt = new Date(at).toISOString();
     } else throw new Error('Unknown option. Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
   }
+  // It is paid from its creation on: counted from now, the limit would be passed by as long as it took to get here.
+  if (facts.pricePerHour && !args.includes('--started')) throw new Error('With --price also give --started, when the Pod was created');
   return facts;
 }
 
@@ -203,7 +205,8 @@ async function main([command, ...args]) {
   if (command === 'token') return console.log(newToken());
   if (command === 'connect') {
     const [pod, ...rest] = args, facts = readConnect(rest);
-    const gateway = { ...checkGateway({ url: podUrl(pod ?? ''), token: await readToken() }), ...facts };
+    const gateway = { ...checkGateway({ url: podUrl(pod ?? ''), token: await readToken() }), ...facts }, before = saved();
+    if (before.url && before.url !== gateway.url) console.log(`Another computer, started ${before.startedAt ?? 'earlier'}, was connected until now (${before.url}). Look with list-pods whether it still runs.`);
     mkdirSync(dirname(settingsFile()), { recursive: true });
     writeFileSync(settingsFile(), JSON.stringify(gateway, null, 2), { mode: 0o600 });
     return console.log(`Saved the Pod ${pod} for this computer.`);

@@ -3,7 +3,7 @@ import { closePages } from '../state/pages';
 import { goToTab } from '../ui/AppTabs';
 import { loadCatalog } from '../printing/printing';
 import { defaultRecipe } from '../split/recipe';
-import { cancelModel, openKeptModel, openWith, planParts, showModel, stopStep, useModel, viewOfModel, type ModelState } from '../split/model';
+import { cancelModel, keptId, modelLibrary, openKeptModel, openWith, planParts, showModel, stopStep, useModel, viewOfModel, type ModelState } from '../split/model';
 import { plateOf, useSplitPrinter } from '../split/plates';
 import { lookNow, readyAll, useReady } from '../split/ready';
 import { readyReport } from '../split/readyWords';
@@ -34,20 +34,29 @@ function until(of: string, good: () => boolean, signal: AbortSignal): Promise<bo
   });
 }
 
-export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
+export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
   const { name } = run.ask, state = useModel.getState, closed = new Fault('The model was closed before it was ready. Open it again to go on.');
   toModel();
   if (state().busy) throw new Fault(`Wait until “${state().name}” is ready, then go on here.`);
   let capped = false;
   const recipe = (info: Parameters<typeof defaultRecipe>[0]) => { const r = defaultRecipe(info), tall = tallFor(run.ask, info, splitterDefaults.heightRangeMm[1]); capped = !!tall?.capped; return { ...r, ...(tall && { tallMm: tall.tallMm }) }; };
-  if ((await openWith(fileName, name, data.slice().buffer, recipe)) === null) throw new Fault('The model could not be opened.');
+  // Stopped before while it was made ready: it is in the list already. A deleted one is made anew.
+  const again = run.modelId && (await modelLibrary.list()).some((m) => m.id === run.modelId) ? run.modelId : null;
+  if (again) {
+    await openKeptModel(again);
+    if (state().id !== again) throw new Fault('The model could not be opened.');
+  } else {
+    if ((await openWith(fileName, name, data.slice().buffer, recipe)) === null) throw new Fault('The model could not be opened.');
+    const id = await keptId();
+    if (id) await know(id);
+  }
   // Its look says what it needs. Without one it is opened as it came, and that is said.
-  if (!(await until(name, () => !!state().health && !state().busy && (!!lookNow(state(), useReady.getState()) || useReady.getState().failed), signal))) throw closed;
+  if (!(await until(state().name, () => !!state().health && !state().busy && (!!lookNow(state(), useReady.getState()) || useReady.getState().failed), signal))) throw closed;
   const stop = (): void => cancelModel();
   signal.addEventListener('abort', stop, { once: true });
   try { await readyAll(); } finally { signal.removeEventListener('abort', stop); }
   if (signal.aborted) throw new Stopped();
-  if (!(await until(name, () => !!state().health && !state().busy && (!!state().id || state().unsaved), signal))) throw closed;
+  if (!(await until(state().name, () => !!state().health && !state().busy && (!!state().id || state().unsaved), signal))) throw closed;
   const s = state(), report = readyReport(s.now.cuts), part = s.now.parts[0]!, size = part.max.map((v, k) => v - part.min[k]!) as Result['size'];
   return { modelId: s.id, result: { tallMm: size[2], size, triangles: part.shape.indices.length / 3, closed: s.health!.ready, done: report?.done ?? [], left: report?.left ?? null, ...((capped as boolean) && { capped: true }) }, seen: sidesOf() };
 }

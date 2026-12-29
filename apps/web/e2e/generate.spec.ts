@@ -104,6 +104,16 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   expect(sent.views).toBeUndefined();
   expect(sent.options.heightMm).toBeCloseTo(100);
   await look(page, 'running');
+  // Another window of the app shows it, and offers nothing that would end it.
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await other.getByTestId('tab-splitter').click();
+  await other.getByTestId('generate-open').first().click();
+  await other.getByTestId('generate-earlier').click();
+  await expect(other.getByTestId('generate-run')).toContainText('front view');
+  await expect(other.getByTestId('generate-page')).toContainText('This goes on in another window of the app.');
+  for (const button of ['stop', 'go-on', 'end-computer', 'remove']) await expect(other.getByTestId(`generate-${button}`)).toHaveCount(0);
+  await other.close();
   await page.getByTestId('generate-stop').click();
   await expect(run).toHaveAttribute('data-state', 'stopped');
   expect(c.how.gone).toBe(true);
@@ -114,7 +124,14 @@ test('makes a model from pictures and opens it, with the receipt, after a stop',
   await page.getByTestId('tab-splitter').click();
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-earlier').click();
+  // An earlier computer that does not answer is named, and no other one is asked for until somebody has looked.
+  writeFileSync(settings, JSON.stringify({ ...c.settings, startedAt: new Date(Date.now() - 7_200_000).toISOString() }));
   await page.getByTestId('generate-go-on').click();
+  await expect(page.getByTestId('generate-computer-on')).toContainText('It may still be running and cost money.');
+  await expect(page.getByTestId('generate-needs')).toHaveCount(0);
+  await look(page, 'earlier');
+  page.once('dialog', (d) => void d.accept());
+  await page.getByTestId('generate-gone').click();
   await expect(page.getByTestId('generate-needs')).toBeVisible();
   await look(page, 'needs');
   await rent({ workMs: 1000 });

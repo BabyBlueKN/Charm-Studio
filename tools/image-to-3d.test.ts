@@ -36,7 +36,7 @@ describe('image-to-3d client', () => {
     const now = Date.parse('2026-12-28T10:30:00Z');
     expect(readConnect([], now)).toEqual({ startedAt: '2026-12-28T10:30:00.000Z' });
     expect(readConnect(['--price', '0.59', '--gpu', 'A40', '--started', '2026-12-28T10:00:00Z'], now)).toEqual({ pricePerHour: 0.59, gpu: 'A40', startedAt: '2026-12-28T10:00:00.000Z' });
-    for (const bad of [['--price', 'free'], ['--price', '0'], ['--gpu', '<b>'], ['--started', 'yesterday'], ['--started', '2026-12-20T10:00:00Z'], [token]]) expect(() => readConnect(bad, now)).toThrow();
+    for (const bad of [['--price', '0.59'], ['--price', 'free'], ['--price', '0'], ['--gpu', '<b>'], ['--started', 'yesterday'], ['--started', '2026-12-20T10:00:00Z'], [token]]) expect(() => readConnect(bad, now)).toThrow();
   });
 
   it('sends the picture as base64 with the options, polls, then downloads the GLB once', async () => {

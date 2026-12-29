@@ -1,5 +1,4 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
@@ -48,14 +47,13 @@ async function healthOf(c: Computer): Promise<Health> {
   } catch { return { state: 'away' }; }
 }
 const facts = (c: Computer) => ({ gpu: c.gpu, pricePerHour: c.pricePerHour, startedAt: c.startedAt, spentUsd: spentUsd(c, Date.now()) });
-const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
 
 type Pictures = Partial<Record<Side, Buffer>>;
 type Given = Partial<Record<Side, { data: Buffer; kind: string }>>;
 const whyNot = (err: string): string | null => (/usage limit|rate limit|quota/i.test(err) ? 'The ChatGPT allowance is used up for now.' : /log ?in|auth/i.test(err) ? 'Codex is not signed in on this computer.' : null);
 interface Drawing { child: ChildProcess | null; stopped: boolean; began: number; ended: number; done?: object; error?: string }
 
-export function generateBridge(secret: string, local: (req: IncomingMessage) => boolean, { goneMs = 45_000, everyMs = 2000 } = {}): Connect.NextHandleFunction {
+export function generateBridge(secret: string, local: (req: IncomingMessage) => boolean): Connect.NextHandleFunction {
   const drawings = new Map<string, Drawing>();
 
   function codex(d: Drawing, dir: string, args: string[], prompt: string): Promise<{ code: number | null; err: string }> {
@@ -123,13 +121,16 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
-  /** Checks what is asked of Codex and begins it, one at a time. */
-  function begin(wishes: unknown, work: (d: Drawing, wishes: string[]) => Promise<void>): { drawing: string } {
+  /** Checks what is asked of Codex and begins it, one at a time. The page gives its number, so that it can stop it before this was answered; asked again with the same one it is begun once. */
+  function begin(given: unknown, wishes: unknown, work: (d: Drawing, wishes: string[]) => Promise<void>): { drawing: string } {
     if (!Array.isArray(wishes) || !wishes.length || wishes.length > generateDefaults.mostWishes || wishes.some((w) => typeof w !== 'string' || !w.trim() || w.length > generateDefaults.wishLetters)) throw new Say('Check the wishes.');
+    const id = String(given);
+    if (!JOB.test(id)) throw new Say('Unknown request.');
+    if (drawings.has(id)) return { drawing: id };
     for (const [id, d] of drawings) if (d.ended && Date.now() - d.ended > 600_000) drawings.delete(id);
     if ([...drawings.values()].some((d) => !d.ended)) throw new Say('ChatGPT is busy with other pictures.', 409);
     if (!codexCommand()) throw new Say('Codex is not installed on this computer.', 503);
-    const id = randomUUID(), d: Drawing = { child: null, stopped: false, began: Date.now(), ended: 0 };
+    const d: Drawing = { child: null, stopped: false, began: Date.now(), ended: 0 };
     drawings.set(id, d);
     void work(d, wishes as string[]);
     return { drawing: id };
@@ -162,10 +163,11 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       if (!r.ok) throw new Say('The graphics computer cannot keep a limit by itself: it runs an older version. Have it started again.', 409);
       return { seconds };
     },
-    async start({ pictures: given, heightMm }) {
+    /** `key`: the same one again gives the same model, when the answer was lost on its way. */
+    async start({ pictures: given, heightMm, key }) {
       const c = await connected(), { front, ...views } = pictures(given);
       if (!c) throw new Say('No graphics computer is connected.', 409);
-      const r = await ask(c, '/jobs', { image: front!.data.toString('base64'), options: { heightMm: Math.min(500, Math.max(5, Number(heightMm) || 60)) }, ...(Object.keys(views).length && { views: Object.fromEntries(Object.entries(views).map(([s, p]) => [s, p.data.toString('base64')])) }) }, 120_000);
+      const r = await ask(c, '/jobs', { image: front!.data.toString('base64'), options: { heightMm: Math.min(500, Math.max(5, Number(heightMm) || 60)) }, ...(Object.keys(views).length && { views: Object.fromEntries(Object.entries(views).map(([s, p]) => [s, p.data.toString('base64')])) }), ...(JOB.test(String(key)) && { key }) }, 120_000);
       const { id, error } = await r.json();
       if (r.status !== 202 || !JOB.test(id)) throw new Say(typeof error === 'string' ? error : 'The graphics computer did not take the pictures.');
       return { job: id };
@@ -191,29 +193,38 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       const c = await connected();
       return { dropped: !!c && JOB.test(String(job)) && await forgetJob(c, job as string).catch(() => false) };
     },
-    /** Has the computer removed, and looks whether it is gone. `gone: false`: it was asked but still answers, or never answered. */
+    /** Has the computer removed. `gone` only when RunPod said yes to that: one that is silent may still be running and cost money. */
     async remove() {
       const c = await connected();
-      if (!c) return { gone: true, computer: null };
-      const answered = await ask(c, '/remove', {}).then((r) => r.ok, () => false), until = Date.now() + goneMs;
-      let gone = false;
-      while (answered && !gone && Date.now() < until) { await wait(everyMs); gone = (await healthOf(c)).state === 'away'; }
-      const computer = facts(c);
+      if (!c) return { gone: !existsSync(settingsFile()), computer: null };
+      const gone = await ask(c, '/remove', {}, 90_000).then(async (r) => r.ok && (await r.json()).removed === true).catch(() => false), computer = facts(c);
       if (gone) await rm(settingsFile(), { force: true });
       return { gone, computer };
     },
-    async wishes({ pictures: given, wishes }) {
+    /** The person has looked in RunPod: the computer that was started then is no longer there. One that answers is. */
+    async forget({ startedAt }) {
+      const c = await connected();
+      if (!c || c.startedAt !== startedAt) return { forgotten: true };
+      if ((await healthOf(c)).state !== 'away') throw new Say('This computer still answers, so it is still running.', 409);
+      await rm(settingsFile(), { force: true });
+      return { forgotten: true };
+    },
+    async wishes({ pictures: given, wishes, drawing }) {
       const all = pictures(given);
-      return begin(wishes, (d, w) => draw(d, all, w));
+      return begin(drawing, wishes, (d, w) => draw(d, all, w));
     },
     /** `model`: pictures of the finished model from its sides. */
-    async look({ pictures: given, model, wishes }) {
+    async look({ pictures: given, model, wishes, drawing }) {
       const all = pictures(given), made = pictures(model);
-      return begin(wishes, (d, w) => lookAt(d, all, made, w));
+      return begin(drawing, wishes, (d, w) => lookAt(d, all, made, w));
     },
     async drawn({ drawing, stop }) {
       const d = drawings.get(String(drawing));
-      if (!d) return { state: 'gone' };
+      if (!d) {
+        // Stopped before it came here: it will not begin.
+        if (stop === true && JOB.test(String(drawing))) drawings.set(String(drawing), { child: null, stopped: true, began: Date.now(), ended: Date.now() });
+        return { state: 'gone' };
+      }
       if (stop === true && !d.ended) { d.stopped = true; d.child?.kill(); }
       return d.error ? { state: 'failed', error: d.error } : d.done ? { state: 'done', ...d.done } : { state: d.stopped ? 'gone' : 'working' };
     },

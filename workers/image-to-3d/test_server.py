@@ -267,12 +267,36 @@ class Gateway(unittest.TestCase):
         threading.Thread(target=http.serve_forever, daemon=True).start()
         self.addCleanup(http.shutdown)
         self.base = f"http://127.0.0.1:{http.server_address[1]}"
-        self.assertEqual(self.call("/remove", {})[0], 202)
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
+        # Asked again it says the same, and asks RunPod no second time.
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
+        self.assertEqual((self.removed, exits), ([1], []))
+
+    def test_a_refused_removal_is_said_and_the_gateway_goes_on_answering_and_trying(self):
+        tries, allowed = [], []
+        state, exits = self.watcher(lambda: tries.append(1) or bool(allowed))
+        http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(state))
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.shutdown)
+        self.base = f"http://127.0.0.1:{http.server_address[1]}"
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": false}'))
+        time.sleep(0.4)  # far more than the ten tries after which an idle gateway exits
+        self.assertGreater(len(tries), server.REMOVE_TRIES)
+        self.assertEqual(self.call("/health")[0], 200)
+        allowed.append(1)
         for _ in range(500):
-            if self.removed:
+            if state.removed:
                 break
             time.sleep(0.01)
-        self.assertEqual((self.removed, exits), ([1], []))
+        self.assertEqual(self.call("/remove", {}), (200, b'{"removed": true}'))
+        self.assertEqual(exits, [])
+
+    def test_the_same_key_gives_the_same_job(self):
+        picture = {"image": base64.b64encode(b"picture").decode()}
+        first, again, other = (json.loads(self.call("/jobs", {**picture, "key": k * 32})[1])["id"] for k in "aab")
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other)
+        self.assertEqual(self.call("/jobs", {**picture, "key": "short"})[0], 400)
 
     def test_the_limit_removes_the_pod_whatever_it_does(self):
         for bad in ({}, {"seconds": -1}, {"seconds": "9"}, {"seconds": True}, {"seconds": 90000}):

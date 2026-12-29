@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { changedName, MODEL, newRun, paid, reopened, Runner, seenName, type Kit } from './run';
 import { SERVICES, serviceOf } from './services';
-import { Fault, type Ask, type Run } from './types';
+import { Fault, Unanswered, type Ask, type Run } from './types';
 
 const { helper } = vi.hoisted(() => ({ helper: { ask: async (_a: string, _d: Record<string, unknown>): Promise<unknown> => ({}) } }));
 vi.mock('./helper', () => ({
@@ -12,7 +12,7 @@ vi.mock('./helper', () => ({
 
 let now = 0, asked: string[] = [], files: Map<string, Uint8Array>, kept: Run | null, runner: Runner, mayOpen = true;
 /** The rented computer: 0.60 dollars an hour, ready after 10 minutes, a model takes 5. */
-let box: { startedAt: number; readyAt: number; job: string | null; doneAt: number; silent: boolean; staysOn: boolean; until: number | null } | null;
+let box: { startedAt: number; readyAt: number; job: string | null; doneAt: number; silent: boolean; staysOn: boolean; until: number | null; key?: unknown } | null;
 let onAsk: (action: string) => void;
 let opened: { data: number[]; run: Run }[], openFault: Error | null, splitFault: Error | null, lookFault: Error | null, splits = 0;
 
@@ -21,19 +21,21 @@ const facts = () => ({ gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.s
 const answers: Record<string, (d: Record<string, unknown>) => unknown> = {
   status: () => ({ wishes: true, computer: box && { ...facts(), state: box.silent ? 'away' : now >= box.readyAt ? 'ready' : 'loading' } }),
   limit: ({ limitUsd }) => { box!.until = Number(limitUsd); return {}; },
-  start: () => { box!.job = `job-${now}`; box!.doneAt = now + 300_000; return { job: box!.job }; },
+  start: ({ key }) => { if (box!.key !== key) { box!.key = key; box!.job = `job-${now}`; box!.doneAt = now + 300_000; } return { job: box!.job }; },
+  forget: ({ startedAt }) => { if (box && facts().startedAt === startedAt) { if (!box.silent) throw new Fault('This computer still answers, so it is still running.'); box = null; } return {}; },
   check: ({ job }) => (!box || (box.job !== job && !box.silent) ? { state: 'gone' } : box.silent ? { ...facts(), state: 'away' } : { ...facts(), state: now >= box.doneAt ? 'done' : 'working' }),
   model: () => Uint8Array.of(7, 7),
   drop: () => ({ dropped: true }),
-  remove: () => { const c = box && facts(), on = !!box?.staysOn; if (!on) box = null; return { gone: !on, computer: c }; },
+  remove: () => { const c = box && facts(), on = !!box?.staysOn || !!box?.silent; if (!on) box = null; return { gone: !on, computer: c }; },
 };
+const stopLater = new Fault('stopped while it was made ready');
 const kit: Kit = {
   service: serviceOf,
   files: { read: async (r, w) => files.get(`${r}/${w}`) ?? null, write: async (r, w, d) => void files.set(`${r}/${w}`, d), drop: async (r, w) => void files.delete(`${r}/${w}`) },
   save: async (r) => { kept = structuredClone(r); },
   show: () => undefined,
   change: async () => ({ pictures: { front: Uint8Array.of(9) }, wishes: [true, false], unsure: ['its back'] }),
-  open: async (run, data) => { if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
+  open: async (run, data, _f, _s, know) => { if (openFault === stopLater) { await know('m1'); throw openFault; } if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', seen: { front: Uint8Array.of(3), back: Uint8Array.of(4) }, result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
   split: async () => { if (splitFault) throw splitFault; splits++; return 5; },
   look: async (_, seen) => { if (lookFault) throw lookFault; return { wishes: [true, seen.back![0] !== 4], unsure: ['its back', 'one hand'] }; },
   mayOpen: () => mayOpen,
@@ -182,11 +184,116 @@ describe('a run on the rented computer', () => {
     box!.staysOn = true;
     const r = await make().go();
     expect(r).toMatchObject({ state: 'done', computerOn: true, modelId: 'm1' });
+    // The list says the same as the warning.
+    expect(states(r)).toBe('computer done, model done, end failed, form done');
     expect(r.costs.find((c) => c.what === 'RunPod')).toMatchObject({ stillOn: true });
     box!.staysOn = false;
     await runner.endComputer();
     expect(runner.now.computerOn).toBe(false);
     expect(runner.now.costs.filter((c) => c.what === 'RunPod')).toEqual([expect.not.objectContaining({ stillOn: true })]);
+  });
+
+  it('asks again when single requests are lost, whichever they are, and makes one model', async () => {
+    start();
+    const lost = new Set<string>(), before = helper.ask;
+    // The first of each kind is lost on its way back: it was carried out.
+    helper.ask = async (a, d) => { const v = await before(a, d); if (!lost.has(a) && a !== 'remove') { lost.add(a); throw new Unanswered('no answer'); } return v; };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'done', modelId: 'm1', computerOn: false });
+    expect([...lost].sort()).toEqual(['check', 'drop', 'limit', 'model', 'start', 'status']);
+    // Sent twice with one key, made once.
+    expect(count('start')).toBe(2);
+    expect(count('remove')).toBe(1);
+    expect(opened).toHaveLength(1);
+  });
+
+  it('asks again to remove the computer when that request was lost', async () => {
+    start();
+    onAsk = (a) => { if (a === 'remove' && count('remove') < 3) throw new Unanswered('no answer'); };
+    expect(await make().go()).toMatchObject({ state: 'done', computerOn: false });
+    expect(count('remove')).toBe(3);
+    expect(box).toBeNull();
+  });
+
+  it('keeps the paid model when the app’s server stays away, and still counts the money', async () => {
+    start();
+    onAsk = (a) => { if (count('check') >= 3 && a !== 'forget') throw new Unanswered('no answer'); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: true, atLimit: false });
+    expect(r.held['job']).toBeTruthy();
+    onAsk = () => undefined;
+    expect(await runner.go()).toMatchObject({ state: 'done', modelId: 'm1' });
+    expect(count('start')).toBe(1);
+    // With little left the limit is seen without any answer, and the warning stays: nobody could be asked to remove it.
+    start();
+    asked = [];
+    onAsk = (a) => { if (count('check') >= 1) throw new Unanswered(a); };
+    const poor = await make({ limitUsd: 0.14 }).go();
+    expect(poor).toMatchObject({ state: 'failed', atLimit: true, computerOn: true });
+  });
+
+  it('keeps the paid model when it cannot be stored here', async () => {
+    start();
+    const write = kit.files.write, said = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    kit.files.write = async (r, w, d) => { if (w === MODEL) throw new Error('QuotaExceededError'); return write(r, w, d); };
+    const r = await make().go().finally(() => { kit.files.write = write; said.mockRestore(); });
+    expect(r).toMatchObject({ state: 'failed', computerOn: true });
+    expect(r.problem).toContain('no room');
+    expect(count('remove')).toBe(0);
+    expect(await runner.go()).toMatchObject({ state: 'done', computerOn: false });
+    expect(count('start')).toBe(1);
+  });
+
+  it('names an earlier computer that does not answer before it asks for another one', async () => {
+    start();
+    box!.silent = true;
+    now += 60 * 60_000;
+    const old = facts().startedAt, seen: (string | null)[] = [];
+    onAsk = (a) => {
+      if (a !== 'status') return;
+      seen.push(runner.now.needs);
+      if (count('status') === 4) void runner.sawGone();
+      if (!box && count('status') === 7) start();
+    };
+    const r = await make().go();
+    // First only the earlier one; another is asked for once somebody has seen that it is gone.
+    expect(seen.slice(0, 7)).toEqual([null, 'earlier', 'earlier', 'earlier', expect.anything(), 'computer', 'computer']);
+    expect(r).toMatchObject({ state: 'done', earlier: null });
+    // What it cost is not on this run.
+    expect(r.costs.filter((c) => c.what === 'RunPod')).toHaveLength(1);
+    expect(paid(r)).toBeLessThan(0.2);
+    expect(old).not.toBe(r.costs[0]!.about);
+  });
+
+  it('goes on warning of an earlier computer after a stop, and is not told that one is gone that answers', async () => {
+    start();
+    box!.silent = true;
+    now += 60 * 60_000;
+    const old = facts().startedAt;
+    onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'stopped', earlier: old, costs: [] });
+    box!.silent = false;
+    await expect(runner.sawGone()).rejects.toThrow('still running');
+    expect(runner.now.earlier).toBe(old);
+    box!.silent = true;
+    await runner.sawGone();
+    expect(runner.now.earlier).toBeNull();
+  });
+
+  it('keeps what a computer had cost when somebody has seen that it is gone', async () => {
+    start();
+    onAsk = (a) => { if (a === 'check' && count('check') === 2) box!.silent = true; };
+    const r = await make().go();
+    expect(r).toMatchObject({ computerOn: true, costs: [] });
+    await runner.sawGone();
+    expect(runner.now).toMatchObject({ computerOn: false, since: null, costs: [{ what: 'RunPod', atLeast: true }] });
+    expect(paid(runner.now)).toBeGreaterThan(0.1);
+    // A second one comes beside it on the receipt.
+    onAsk = (a) => { if (a === 'status' && !box) start(); };
+    const again = await runner.go();
+    expect(again.state).toBe('done');
+    expect(again.costs.filter((c) => c.what === 'RunPod')).toHaveLength(2);
   });
 
   it('does not use a computer whose price nobody told', async () => {
@@ -234,6 +341,14 @@ describe('after the model is open', () => {
     const done = await r.go().finally(() => { kit.open = was; });
     expect(states(done)).toBe('form done, split done');
     expect(done).toMatchObject({ state: 'done', parts: 5 });
+  });
+  it('knows its place in the list from the moment it has one, so that it is not opened as a second one', async () => {
+    openFault = stopLater;
+    const r = own();
+    expect(await r.go()).toMatchObject({ state: 'failed', modelId: 'm1' });
+    openFault = null;
+    await r.go();
+    expect(opened.at(-1)!.run.modelId).toBe('m1');
   });
   it('keeps the model when the parts cannot be proposed, and goes on with only that, or without', async () => {
     splitFault = new Fault('The model is not closed yet.');
