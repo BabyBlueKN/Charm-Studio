@@ -6,7 +6,7 @@
 - A part that is dragged to another plate, or moved there with the arrow keys, stays there. The others on that plate are laid round it: as they lie while there is room, else packed anew, else the smallest that is enough goes to another plate, and the page says which. Plates that nobody touched stay as they are.
 - A plate can be held: nothing on it moves any more. "Back to the app's plates" undoes everything that was moved or held.
 - After every move the room for the print head is checked again, and the page says so. Two parts that are in each other's way are named, and nothing is saved like that.
-- It is the same in the picture, the figures and the file, also where the small parts have a file of their own for a finer nozzle. A new cut forgets the places of the parts it makes anew.
+- It is the same in the picture, the figures and the file, also where the small parts have a file of their own for a finer nozzle. A new cut forgets the places of the parts it makes anew, and each kept split has its own.
 - Several files: a file is saved although a part had no room on the plate it was sent to and got another one, as the page says.
 - Not for painted parts, for figures that are printed together, and over two printers: there the app lays the plates.
 

@@ -37,9 +37,15 @@ export function staysIn(hand: PlatesByHand | null, file: 0 | 1): Readonly<Record
   const list = Object.entries(hand?.parts ?? {}).flatMap(([k, { file: f, by, plate, at }]): [string, Stay][] => (f !== file ? [] : [[k, hand!.held.includes(k) && at ? { plate, at, full: true } : { plate, ...(at && { at }), ...(by !== 'spot' && { by }) }]]));
   return list.length ? Object.fromEntries(list) : undefined;
 }
+/** Without these parts. The pegs are made for all joints together, so they are other ones then too. */
+export function platesWithout(was: PlatesByHand | null, gone: (key: string) => boolean): PlatesByHand | null {
+  if (!was || !Object.keys(was.parts).some(gone)) return was;
+  const stays = (k: string): boolean => !gone(k) && k !== PEGS;
+  return { parts: Object.fromEntries(Object.entries(was.parts).filter(([k]) => stays(k))), held: was.held.filter(stays) };
+}
 /** Another cut makes other parts under the same keys. */
 export function forgetPlaces(subject: string, gone: (key: string) => boolean): void {
-  const was = platesOfHand(subject);
-  // The pegs are made for all joints together, so they are other ones too.
-  if (was && Object.keys(was.parts).some(gone)) { const stays = (k: string): boolean => !gone(k) && k !== PEGS; putPlates(subject, { parts: Object.fromEntries(Object.entries(was.parts).filter(([k]) => stays(k))), held: was.held.filter(stays) }); }
+  const was = platesOfHand(subject), next = platesWithout(was, gone);
+  if (next !== was) putPlates(subject, next);
 }
+export const onPlates = (told: () => void): (() => void) => useHand.subscribe(told);
