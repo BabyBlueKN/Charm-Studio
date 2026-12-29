@@ -86,6 +86,8 @@ export interface CurveCutSizes {
   gapMm: number;
   /** The floor of the recess lies this far under the floor of the piece, mm; never less than the gap. */
   endGapMm: number;
+  /** The floor of the recess lies this far under the floor of the piece, also where that is less than the gap beside the wall: a taper with its flat faces nearly on each other (`cutTaper`). Missing: `endGapMm`. */
+  flatGapMm?: number;
   /** Under the loop the two walls touch for this far in, seen along the cut, mm: no gap shows on the skin. */
   ledgeMm: number;
   /** Room all round the foot of a piece in the rest, mm: more than the gaps of the plug and what pegs are looked for across (see `foot`). */
@@ -204,6 +206,7 @@ const HAIR_MM = 0.01;
 const STEEPEST = 0.02;
 /** A loop is followed in at least this many steps: then a round one bulges out between two points by far less than `OUT_MM`. */
 const LEAST_STEPS = 64;
+const endGap = ({ endGapMm, gapMm, flatGapMm }: CurveCutSizes): number => Math.max(0, flatGapMm ?? Math.max(endGapMm, gapMm));
 /** What is left over smaller than this is no part, mm3. */
 const CRUMB_MM3 = 1e-3;
 /**
@@ -255,7 +258,7 @@ function insideOutline(b: readonly [number, number][], [x, y]: [number, number])
 }
 
 /** How far the point of a flat outline that lies furthest inside it is from its edge. */
-function roomIn(b: readonly [number, number][]): number {
+export function roomIn(b: readonly [number, number][]): number {
   const n = b.length, lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
   for (const q of b) for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k]!, q[k]!); hi[k] = Math.max(hi[k]!, q[k]!); }
   let most = 0;
@@ -432,7 +435,7 @@ function toolFor(engine: Engine, own: Own, drawn: readonly Vec3[], way: Vec3, si
   // same cone with its point lower. What lies under the wall within the ledge of the loop, seen along the cut, stays: there the
   // two touch. Only what lies under the wall and the floor is taken: all that the rest has over them is left as it is.
   const recess = (): Manifold | null => {
-    const gap = Math.max(0, sizes.gapMm), end = Math.max(sizes.endGapMm, gap);
+    const gap = Math.max(0, sizes.gapMm), end = endGap(sizes);
     if (!(end > 0)) return null;
     const under = floor - end, roof = high + 1, strip = Math.max(sizes.ledgeMm, 2 * OUT_MM);
     const moved = (by: number, to: number): Manifold | null => {
@@ -827,6 +830,6 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, floor: floorRing(tool), lidMm2: left(best.taken, tool, points).lidMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, floor: floorRing(tool), lidMm2: left(best.taken, tool, points).lidMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? endGap(sizes) : 0, gates, footMm3 };
   });
 }
