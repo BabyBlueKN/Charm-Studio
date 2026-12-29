@@ -69,7 +69,7 @@ export const nutFor = (b: BoltPart, shape: NutShape = b.head === 'thumb' ? 'thum
 /** What it is called. */
 export function mechName(p: MechanicalPart): string {
   const mm = (v: number): string => String(Math.round(v * 100) / 100);
-  if (p.type === 'bolt') return `${p.head === 'none' ? 'Threaded rod' : 'Bolt'} ${p.size ?? `${mm(p.wideMm)} mm`} x ${mm(p.lengthMm)}`;
+  if (p.type === 'bolt') return `${p.head === 'none' ? 'Threaded rod' : 'Bolt'} ${p.size ?? `${mm(p.wideMm)} mm`} × ${mm(p.lengthMm)}`;
   return p.type === 'nut' ? `Nut ${p.size ?? `${mm(p.wideMm)} mm`}` : `Washer ${p.size ?? `${mm(p.innerMm)} mm`}`;
 }
 
