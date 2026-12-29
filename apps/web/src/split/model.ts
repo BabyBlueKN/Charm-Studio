@@ -32,7 +32,7 @@ import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { FLAT_NOW, type FlatFirst, deletedOf, touchSizes, type FreeStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep } from './recipe';
+import { FLAT_NOW, type FlatFirst, deletedOf, touchSizes, type FreeStep, type TouchStep, HELD, OWN_SEATS, ROUND, STAYS, THIN, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, heightLikely, slantedCuts, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, partedAt, MAGNET_LAYOUT, PEG_LAYOUT, LOOSE_LAYOUT, oneLayout, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, type DomeWay, type ByHandWay, laidFlat, layOpen, type FlatCut, layKept, withOurs, type Props, LEFT_MOST, type LeftPlace, type PartLooks, type StraightStep, outlineSizes, type OutlineStep } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
@@ -3097,9 +3097,9 @@ function pegsSince(was: Shown, step = true): boolean {
   const { now, pegs } = get(), had = new Set(was.cuts), since = new Set(now.cuts.filter((c) => !had.has(c)).map((c) => c.part)), newest = pegs.on && (pegs.layout ?? 1) >= LOOSE_LAYOUT;
   // Pegs off, and no cut before found room for one: those cuts made with the newest way of joining get what it gives now.
   const plain = !pegs.on && !placesIn(was.parts).length, waits = (c: CutStep): boolean => plain && 'object' in c && (c.cleanup ?? 0) >= PLACES_CLEANUP && c.connector?.kind !== 'none';
-  const cuts = [...new Set(newest ? pegs.older?.cuts ?? [] : was.cuts.filter((c) => now.cuts.includes(c) && !waits(c)).map((c) => c.part))].filter((k) => !since.has(k)), but = pegs.on ? pegs.older?.but : undefined;
+  const cuts = [...new Set(newest ? pegs.older?.cuts ?? [] : was.cuts.filter((c) => now.cuts.includes(c) && !waits(c)).map((c) => c.part))].filter((k) => !since.has(k)), but = pegs.on ? pegs.older?.but?.filter((k) => cuts.includes(partedAt(...(k.split('|') as [string, string])))) : undefined;
   if (newest && cuts.length === (pegs.older?.cuts.length ?? 0)) return false;
-  const next: PegChoice = { ...oneLayout(pegs), on: true, layout: PEG_LAYOUT, ...(cuts.length > 0 && { older: { ...(newest ? pegs.older!.layout !== undefined && { layout: pegs.older!.layout } : pegs.on && { layout: pegs.layout ?? 1 }), cuts, ...(but && { but }) } }) };
+  const next: PegChoice = { ...oneLayout(pegs), on: true, layout: PEG_LAYOUT, ...(cuts.length > 0 && { older: { ...(newest ? pegs.older!.layout !== undefined && { layout: pegs.older!.layout } : pegs.on && { layout: pegs.layout ?? 1 }), cuts, ...(but?.length && { but }) } }) };
   set((n) => ({ pegs: next, ...(step && { past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p.of ?? p, pegs: { there: p.pegs?.there ?? pegs, here: next } } : p)) }) }));
   return true;
 }
@@ -3136,7 +3136,8 @@ function holdWith(piece: string, was: ReadonlySet<string>, choice: HandChoice): 
 /** The same for joints by their keys. */
 function holdJoints(joints: Record<string, HandChoice>): void {
   set((n) => {
-    const { pegs } = withJoints(n.pegs, joints, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, get().now.cuts);
+    // What this step cut is no joint from before.
+    const before = new Set(n.past.at(-1)?.cuts), { pegs } = withJoints(n.pegs, joints, { peg: PEG_LAYOUT, magnet: MAGNET_LAYOUT }, n.now.cuts.filter((c) => before.has(c)));
     return { pegs, past: n.past.map((p, i) => (i === n.past.length - 1 ? { ...p, of: p.of ?? p, pegs: { there: p.pegs?.there ?? n.pegs, here: pegs } } : p)) };
   });
 }
@@ -5407,7 +5408,7 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     const rest = mostOf(fresh.filter((p) => !ofMade(p))), two = byHand ? [rest?.key, mostOf(fresh.filter(ofMade))?.key] : [];
     const strays = made.length ? fresh.filter((p) => !two.includes(p.key) && !get().names[p.key] && p.volumeMm3 >= splitterDefaults.strayPiece.leastMm3).map((p) => p.key) : [], known = Object.values(get().names).filter((n) => n.startsWith('Loose piece')).length;
     strays.forEach((k, i) => renamePart(k, i + known ? `Loose piece ${i + known + 1}` : 'Loose piece'));
-    if ((pegged && !get().pegs.on) || placesIn(get().now.parts.filter((p) => !before.has(p.key))).length) pegsSince(s.now, false);
+    if ((pegged && !get().pegs.on) || get().pegs.older || placesIn(get().now.parts.filter((p) => !before.has(p.key))).length) pegsSince(s.now, false);
     // Each keeps the colour and the place it had in the plan and its preview; what is left comes first.
     const order = colours ?? onto?.cut.order ?? coloured(items), tints = planTints(order), stepFor = (k: string): string | null => log.reduce<{ id: string; of: string } | null>((best, q) => q.pieces.reduce((b, of) => ((k === of || k.startsWith(`${of}.`)) && of.length > (b?.of.length ?? 0) ? { id: q.id, of } : b), best), null)?.id ?? null;
     const placed = new Map(get().now.parts.filter((p) => ours(p.key) && !before.has(p.key)).map((p) => [p.key, stepFor(p.key)])), at = (k: string): number => { const id = placed.get(k); return id ? order.indexOf(id) + 1 || order.length + 1 : 0; };

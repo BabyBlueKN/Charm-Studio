@@ -705,7 +705,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const cutWay = contact.out, lies = options.loose?.(a, b) ?? false;
       const byFaces = found.length ? { ...top, way: found[0]!.way } : layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
       // A flat face may lean from the way its part comes off: the walls round it then stand in the way of pegs square to it.
-      const comes = (!found.length || pulled(a, b)) && typeof lies === 'object' && (Math.hypot(...byFaces.way) < 0.5 || against(faces, byFaces.way)) ? [lies, back(lies)].find((w) => !against(faces, w)) : undefined;
+      const comes = (!found.length || pulled(a, b)) && typeof lies === 'object' && (pulled(a, b) || Math.hypot(...byFaces.way) < 0.5 || against(faces, byFaces.way)) ? [lies, back(lies)].find((w) => !against(faces, w)) : undefined;
       let main = cutWay && !against(faces, cutWay, AGAINST.steep, AGAINST.cut) ? { ...top, way: cutWay } : comes ? { ...byFaces, way: comes } : byFaces;
       if (cutWay && main.way !== cutWay && !clears(a, b, main.way)) main = { ...top, way: cutWay };
       const size = Math.hypot(...main.way) < 0.5 ? undefined : heldOf(contact, main.way);

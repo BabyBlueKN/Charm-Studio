@@ -42,12 +42,15 @@ describe('pegs', () => {
       return [local(box(44, 24, 12).subtract(box(28.3, 12.8, 20))), local(box(28, 10, 19).add(box(40, 6, 27)))];
     });
     const parts = [pair[0]![0]!, pair[1]![0]!, pair[0]![1]!, pair[1]![1]!];
-    const joint = (pulled: boolean, count: 1 | 2 | 3) => pegParts(engine, parts, sizes, [], {
+    const joint = (pulled: boolean, count: 1 | 2 | 3, layout?: number) => pegParts(engine, parts, sizes, [], {
+      ...(layout && { layout }),
       loose: () => [0, 0, 1], pulled: () => pulled,
       joints: (a, b) => a + b === 1 ? { mode: 'on', count } : undefined,
     }).joints.find((j) => j.parts[0] + j.parts[1] === 1)!;
-    expect(joint(false, 2).why).toBe('lock');
-    for (const count of [1, 2, 3] as const) expect(joint(true, count).pegs).toHaveLength(count);
+    expect(joint(false, 2, 12).why).toBe('lock');
+    // From layout 13 all that stands in the way goes along, with a flat back of before cleanup 26 too.
+    expect(joint(false, 2).pegs).toHaveLength(2);
+    for (const layout of [12, undefined]) for (const count of [1, 2, 3] as const) expect(joint(true, count, layout).pegs).toHaveLength(count);
   });
 
   it('counts parts cut apart with room between them as joined only when asked to look that far (a part in its seat)', () => {

@@ -31,8 +31,8 @@ it('leaves out what came loose inside and what is too small to print, and keeps 
 it('leaves out a splinter of what was chosen that has no skin, in a split of now only', () => {
   const parts = [cube(12, 6, true), cube(2.5, 0, true), cube(1.6, 0, true), cube(1.6, 12, true), cube(40, 12)].map((p) => (p.volumeMm3 === 1.6 ** 3 ? { ...p, mesh: { ...p.mesh, positions: p.mesh.positions.map((v, i) => (i % 3 ? v : v * 2.5)) } } : p));
   // Too large, a splinter, and one with skin of the figure, such as a claw.
-  expect(cutCrumbs(parts, { ...D.cutCrumbs, ...D.hiddenCrumb })).toEqual([false, false, true, false, false]);
-  expect(cutCrumbs(parts, D.cutCrumbs)).toEqual([false, false, false, false, false]);
+  expect(cutCrumbs(parts, { ...D.cutCrumbs, chosenShare: 0, ...D.hiddenCrumb })).toEqual([false, false, true, false, false]);
+  expect(cutCrumbs(parts, { ...D.cutCrumbs, chosenShare: 0 })).toEqual([false, false, false, false, false]);
 });
 it('leaves out a crumb beside the one large piece that was chosen, but no claw of a foot, and only from cleanup 25', () => {
   // The knob, and a crumb of less than a hundredth of it; one as long that is more; one that is longer than a crumb.
