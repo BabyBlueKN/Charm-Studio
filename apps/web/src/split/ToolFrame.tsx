@@ -25,7 +25,7 @@ import { useEvery } from './PlanColours';
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
-import { showOthers, useOnlyPart } from './onlyPart';
+import { HideOthers } from './HideOthers';
 import { useSculpt } from './sculpt';
 import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { canPaint, closePaint, openPaint } from './byHand';
@@ -256,7 +256,7 @@ function CheckCut() {
         <>
           <p className="tool-line" role="status" data-testid="tool-edge">{kind === 'click' && (picked?.areas.length ?? 0) > 1 ? 'The colored places come off, cut along their whole edge. Those that touch become one piece.' : 'The colored area comes off as one piece, cut along its whole edge.'}</p>
           <label className="check"><input type="checkbox" checked={area.hold} disabled={busy} data-testid="tool-edge-hold" onChange={(e) => holdArea(e.target.checked)} /> Add a connector where it fits</label>
-          <p className="hint">This cut takes one to three minutes on a large model.</p>
+          <p className="hint">On a detailed model this can take ten minutes or more. You can stop it at any time.</p>
         </>
       )}
       {cut && join && (
@@ -292,11 +292,6 @@ function DoneCut() {
   );
 }
 
-/** Only the part that is cut is shown; this brings the others back, to see where it belongs. */
-function OtherParts() {
-  const mine = useCutTool((s) => (s.step === 'done' ? 2 : 1)), several = useModel((m) => m.now.parts.length > mine), others = useOnlyPart((o) => o.others);
-  return several ? <label className="check"><input type="checkbox" checked={others} data-testid="tool-others" onChange={(e) => showOthers(e.target.checked)} /> Show the other parts</label> : null;
-}
 /** The small panel beside the model. */
 export function ToolPanel() {
   const s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
@@ -327,7 +322,7 @@ export function ToolPanel() {
     <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
       <div className="tool-body">
         {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
-        <OtherParts />
+        <HideOthers />
       </div>
       <div className="tool-end">
         {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}

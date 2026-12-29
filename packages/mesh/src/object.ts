@@ -77,6 +77,8 @@ export interface PullCut extends ObjectCut {
   pegs: PullPeg[];
   /** Skin that lies on the wrong side of the way, mm2. */
   wrongMm2: number;
+  /** Behind the seam it has a taper and then a flat face (`flat` of `PullSizes`). */
+  flat?: true;
 }
 /**
  * What is chosen cut so that it comes straight off the rest (`pull.ts`), with square pegs that stand on the rest. Throws where it has no
@@ -136,7 +138,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
         if (sizes !== plain && !isWide(r.parts, pegBoxes({ way, pegs: pull.pegs }, sizes.pegGapMm, sizes.endGapMm), wide!.leastAcrossMm)) return 'narrow';
         const rest = cut(true).parts.filter((p) => !p.chosen);
-        const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, wrongMm2: pull.wrongMm2, pegs: pull.pegs };
+        const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, wrongMm2: pull.wrongMm2, pegs: pull.pegs, ...(pull.flat && { flat: true as const }) };
         return !fits || fits(both) ? both : null;
       });
       const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last || finishing, plain) as PullCut | number | null) : cut; }, cut = sized(false);

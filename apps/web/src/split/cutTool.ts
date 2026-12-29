@@ -1,3 +1,4 @@
+import { HandStopped, RefusedCut, stopHandCut } from './handCut';
 /**
  * The splitting tools that take the whole window (CX-56): Click a part, Draw around it and Straight cut. Each goes the same three steps: choose
  * or draw, check the cut, done. This is what they know and do; `ToolFrame.tsx` shows it. The model, its dots and its steps stay in `model.ts`:
@@ -361,7 +362,9 @@ export function goOn(): void {
   const s = get(), m = model();
   if (!s.kind || !canGoOn(s, m)) return;
   if (s.step === 'done') return another();
-  if (s.step === 'check') return void cutNow();
+  if (s.step === 'check') return void cutNow().catch((e: unknown) => {
+    if (toolOpen()) set({ working: null, problem: e instanceof HandStopped ? null : { text: wordsOf(e) } });
+  });
   if (s.kind === 'draw') return closeDots(); // the loop closes, and that goes on to the check
   if (s.kind === 'straight') return void checkStraight();
   void (s.plan ? intoPlan() : checkPicked());
@@ -715,21 +718,14 @@ async function cutNow(): Promise<void> {
   // What is still being worked out for the check comes too late now.
   const mine = ++asked;
   set({ working: 'Cutting…', problem: null });
-  // A cut of these tools is tried first, where it was not yet: what is in its way is said here, with where and the way out, and the cut
-  // then takes what was made. Nothing of it is kept before that.
-  if (toolStep && !s.tried) {
-    const r = await tryCut(part, askOf(toolStep)).catch((e: unknown): CutTried => ({ ok: false, message: wordsOf(e), stretch: null }));
-    if (mine !== asked || !toolOpen()) return;
-    if (!r.ok && !r.thin && (await alongEdge(line, mine))) return;
-    if (!r.ok) return void (hidePreview(false), set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) }));
-  }
-  hidePreview();
+  const request = { since: performance.now(), ...(toolStep && !s.tried && { check: askOf(toolStep) }) };
   ours++;
   try {
-    const r = await cutWith(step, m.places?.length ?? 0, plug && join.kind === 'taper' ? null : (piece, body) => { const on = join.on === 'body' ? body : piece; return { ...choiceFor(join.kind, on, join.tune), ...(join.kind === 'peg' && { on }) }; });
+    const r = await cutWith(step, m.places?.length ?? 0, plug && join.kind === 'taper' ? null : (piece, body) => { const on = join.on === 'body' ? body : piece; return { ...choiceFor(join.kind, on, join.tune), ...(join.kind === 'peg' && { on }) }; }, request);
     if (!toolOpen()) return;
     if (!r) return backTo(round, model().problem ?? 'The cut could not be made. Move the line a little.');
     if ('places' in r) return backTo(round, `Looked at closely, the cut goes through ${r.places.length} places. Move it a little. Nothing was cut.`);
+    hidePreview();
     rounds.push({ ...round, made: r });
     forgetSteps();
     const name = picked?.areas[0]?.name;
@@ -737,26 +733,33 @@ async function cutNow(): Promise<void> {
     set({ ...FRESH, step: 'done', made: r });
     // The rest is looked over meanwhile, for the next one.
     if (kind === 'click') { set({ part: r.body }); look(r.body); }
+  } catch (e) {
+    if (!(e instanceof RefusedCut)) throw e;
+    if (mine !== asked || !toolOpen()) return;
+    const r = e.why;
+    if (!r.thin && (await alongEdge(line, mine))) return;
+    hidePreview(false);
+    set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });
   } finally { ours--; }
 }
-const STAGES = { shaping: 'Working out where to cut…', cutting: 'Cutting along its edge…', checking: 'Checking the parts…' };
 /** The cut along a whole edge: with a connector, else without one, and last as it is cut, as a part of a plan is. */
 async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
   const part = s.part!, round: Before = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots };
   noTry();
   asked++;
-  set({ working: STAGES.shaping, problem: null });
-  hidePreview();
+  set({ working: 'Working out where to cut\u2026', problem: null });
   ours++;
   try {
+    const since = performance.now();
     let r: Awaited<ReturnType<typeof cutWith>> = null;
     for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
       const step = i ? tried : { ...tried, whole: 2 as const };
-      r = await cutWith(step, 0, null, (stage) => { if (toolOpen() && get().area === area) set({ working: STAGES[stage] }); });
+      r = await cutWith(step, 0, null, { since });
       if (!toolOpen()) return;
       if (r) break;
     }
     if (!r || 'places' in r) return backTo(round, model().problem ?? 'The cut could not be made. Choose a little more or less.');
+    hidePreview();
     const made = nameArea(s, r.piece, r.body);
     rounds.push({ ...round, made });
     forgetSteps();
@@ -893,6 +896,7 @@ function back(): void {
 }
 /** Escape and Cancel: one step back, out of the tool from the first. */
 export function cancelTool(): boolean {
+  if (stopHandCut()) return true;
   const s = get(), m = model();
   if (!s.kind) return false;
   if (m.busy) return true;

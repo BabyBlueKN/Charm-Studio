@@ -81,7 +81,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   // No row: its button stands where the tip is named (LookAtThese.tsx).
   thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
   follow_layers: { label: 'Layers follow the shape', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colours that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: YES },
-  own_cradle: { label: 'Our support', help: 'Solid support under the faces that are hidden later, held by thin necks that snap off. Not yet proven by a print.', slicer: 'the list of objects, inside its part', names: YES },
+  own_cradle: { label: 'Our support', help: 'Support under the faces that are hidden later. It only touches the part at a few small places. In prints so far it was hard to take off and left rough skin.', slicer: 'the list of objects, inside its part', names: { ...YES, '2': 'Thin ribs', '3': 'Thin ribs' } },
   joined_foot: { label: 'Joined foot', help: 'A thin sheet round all places where this part stands.', slicer: 'the list of objects, inside its part', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
 };

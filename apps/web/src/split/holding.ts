@@ -107,7 +107,7 @@ export function bracePart(engine: Engine, part: Mesh, plain: Mesh | null, usual:
 /** A part laid for a purpose, and what keeps it from falling over then. `lies`: how, without that. */
 export type GoalLaid = Steady & { lies: { down: Vec3; lay: Lay; /** The support it needs. */ way: WayUp }; cost: GoalCost };
 /** `null` for a purpose: the usual way is the best for it too. The costs of that one, and of the part left as it stands. */
-export interface Goals { laid: Record<Goal, GoalLaid | null>; usual: GoalCost; stands: GoalCost; /** It has a narrow place, so there is something to win by layers along it. */ thin: boolean;
+export interface Goals { laid: Record<Goal, GoalLaid | null>; /** The same without anything of ours under a part: it stands by itself, or with a brim. */ bare: Record<Goal, GoalLaid | null>; usual: GoalCost; stands: GoalCost; /** It has a narrow place, so there is something to win by layers along it. */ thin: boolean;
   /** Nothing holds it the usual way: it may fall over while it prints. */
   loose: boolean;
   /** To look best it gets its brace or its tilt, which gains more than any other way; and so does its mirror image. */
@@ -171,11 +171,13 @@ export function goalParts(engine: Engine, list: readonly ToLay[], mirror: Vec3 |
   const parts = list.map((p) => {
     // The usual way may already be turned so that the part does not fall over: then that is what the others are compared with.
     const now = p.now ?? steadyPart(engine, p.part, p.plain, p.usual.lay, true).data, shows = showing(p.part, tableMm, S), ways = goalWays(p.part, shows, now.down ?? p.usual.down, WAY, STAND, S);
-    return { ...p, now, shows, ways, meshes: {} as Partial<Record<Goal, Mesh>>, held: new Map<string, { laid: GoalLaid; mesh: Mesh | null } | null>() };
+    return { ...p, now, shows, ways, meshes: {} as Partial<Record<Goal, Mesh>>, held: new Map<string, { laid: GoalLaid; mesh: Mesh | null } | null>(), stood: new Map<string, { laid: GoalLaid; mesh: Mesh | null } | null>() };
   });
   type Part = (typeof parts)[number];
+  /** Support of ours: nothing else, before all else, when nothing else holds it, or not at all. */
+  type Own = 'only' | 'first' | 'last' | 'never';
   /** Laid with this side down and held: by itself, by a support of ours, by a brim or props; null when nothing holds it. */
-  const hold = (p: Part, w: GoalWay, own: 'only' | 'first' | 'last'): { laid: GoalLaid; mesh: Mesh | null } | null => {
+  const hold = (p: Part, w: GoalWay, own: Own): { laid: GoalLaid; mesh: Mesh | null } | null => {
     const name = `${w.down.map((v) => v.toFixed(5)).join()} ${own}`, known = p.held.get(name);
     if (known !== undefined) return known;
     const lay = layDown(p.part.positions, w.down), lies = { down: w.down, lay, way: w };
@@ -186,15 +188,20 @@ export function goalParts(engine: Engine, list: readonly ToLay[], mirror: Vec3 |
       return { laid: { what: 'own', rough: true, ...(got.under && { under: true as const }), now: { verdict, why, atMm }, props: 0, seen: 0, grams, brimMm: 0, lies, cost: costOf(w, grams) }, mesh: null };
     };
     const others = (): { laid: GoalLaid; mesh: Mesh | null } | null => {
+      const name = w.down.map((v) => v.toFixed(5)).join(), known = p.stood.get(name);
+      if (known !== undefined) return known;
       const { data, mesh } = steadyPart(engine, p.part, p.plain, lay, false);
-      return data.what === 'none' ? null : { laid: { ...data, lies, cost: costOf(w, w.grams + data.grams) }, mesh };
+      const out = data.what === 'none' ? null : { laid: { ...data, lies, cost: costOf(w, w.grams + data.grams) }, mesh };
+      p.stood.set(name, out);
+      return out;
     };
-    const out = own === 'only' ? ours() : own === 'first' ? ours() ?? others() : others() ?? ours();
+    const alone = (): { laid: GoalLaid; mesh: Mesh | null } | null => { const h = others(); return h?.laid.what === 'prop' ? null : h; };
+    const out = own === 'never' ? alone() : own === 'only' ? ours() : own === 'first' ? ours() ?? others() : others() ?? ours();
     p.held.set(name, out);
     return out;
   };
   type Held = NonNullable<ReturnType<typeof hold>>;
-  const all = (down: Vec3, own: (p: Part, w: GoalWay) => 'only' | 'first' | 'last', fine: (w: GoalWay, i: number) => boolean = () => true): Held[] | null => {
+  const all = (down: Vec3, own: (p: Part, w: GoalWay) => Own, fine: (w: GoalWay, i: number) => boolean = () => true): Held[] | null => {
     const out: Held[] = [], ways = parts.map((p, i) => p.ways.rate(over(down, i)));
     if (!ways.every(fine)) return null;
     for (const [i, p] of parts.entries()) { const h = hold(p, ways[i]!, own(p, ways[i]!)); if (!h) return null; out.push(h); }
@@ -228,11 +235,14 @@ export function goalParts(engine: Engine, list: readonly ToLay[], mirror: Vec3 |
   const simple = first(both(listed('simple'), (w) => w.grams, 4), () => 'last') ?? here();
   const strong = first(both(listed('strong'), (w) => w.costMm3, 4), () => 'first') ?? here();
   const laid: Record<Goal, Held[] | null> = { looks: looks ?? (loose ? simple : null), simple, strong: strong ?? (loose ? simple : null) };
+  const bare: Record<Goal, Held[] | null> = {
+    looks: first(both(listed('looks'), (w) => looksCount(w, S), 4), () => 'never'), simple: first(both(listed('simple'), (w) => w.grams, 4), () => 'never'), strong: first(both(listed('strong'), (w) => w.costMm3, 4), () => 'never'),
+  };
   const dome = looks?.[0]!.laid.what !== 'own' && better((p, i) => looks?.[i]!.laid.cost ?? p.ways.usual);
   return parts.map((p, i) => {
     const meshes: Partial<Record<Goal, Mesh>> = {};
     for (const goal of ['looks', 'simple', 'strong'] as const) { const m = laid[goal]?.[i]!.mesh; if (m) meshes[goal] = m; }
     const as = p.ways.usual;
-    return { data: { laid: { looks: laid.looks?.[i]!.laid ?? null, simple: laid.simple?.[i]!.laid ?? null, strong: laid.strong?.[i]!.laid ?? null }, usual: costOf(as, as.grams + (p.now.grams ?? 0)), stands: ((w) => costOf(w, w.grams))(p.ways.rate([0, 0, -1])), thin: p.ways.weak.length > 0, loose: p.now.what === 'none', dome }, meshes };
+    return { data: { laid: { looks: laid.looks?.[i]!.laid ?? null, simple: laid.simple?.[i]!.laid ?? null, strong: laid.strong?.[i]!.laid ?? null }, bare: { looks: bare.looks?.[i]!.laid ?? null, simple: bare.simple?.[i]!.laid ?? null, strong: bare.strong?.[i]!.laid ?? null }, usual: costOf(as, as.grams + (p.now.grams ?? 0)), stands: ((w) => costOf(w, w.grams))(p.ways.rate([0, 0, -1])), thin: p.ways.weak.length > 0, loose: p.now.what === 'none', dome }, meshes };
   });
 }
