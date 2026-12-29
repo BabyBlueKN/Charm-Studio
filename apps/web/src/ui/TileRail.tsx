@@ -86,7 +86,7 @@ export function TileRail({ inert }: { inert: boolean }) {
         row.current?.querySelector<HTMLElement>(`[data-testid="tile-${can[to]!.test}"]`)?.focus();
       }}>
         {TILES.map(({ id, test, name, about: text, icon: Icon }) => (
-          <button key={id} type="button" role="tab" id={`side-tab-${id}`} aria-selected={open === id} tabIndex={open === id ? 0 : -1} disabled={!!why(id)} className="tile" title={why(id) ?? text} data-testid={`tile-${test}`} onClick={() => { if (open !== id || id === 'edit') goToTile(id); }}>
+          <button key={id} type="button" role="tab" id={`side-tab-${id}`} aria-selected={open === id} tabIndex={open === id ? 0 : -1} disabled={!!why(id)} className="tile" title={why(id) ?? text} data-testid={`tile-${test}`} onClick={() => { if (open !== id || id === 'edit' || id === 'save') goToTile(id); }}>
             <Icon aria-hidden /><span>{name}</span>{wrong === id && <TriangleAlert className="tile-warn" aria-label="Something to look at" />}
           </button>
         ))}
