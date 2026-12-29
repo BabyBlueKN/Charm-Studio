@@ -45,11 +45,8 @@ for (const theme of ['light','dark']) test('open shapes in '+theme, async ({page
   await expect(page.getByTestId('shape-height')).toHaveValue('50.8');
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-25.4,-25.4,0,25.4,25.4,50.8]]);
-  await page.evaluate(text => {
-    const dataTransfer = new DataTransfer();
-    dataTransfer.items.add(new File([text],'tip.obj'));
-    window.dispatchEvent(new DragEvent('drop',{dataTransfer}));
-  }, obj);
+  // One model that is dropped opens at Prepare, as from My designs (editor-tab.spec.ts).
+  await pick('tip.obj',Buffer.from(obj));
   await page.getByRole('button',{name:'cm',exact:true}).click();
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-5,-5,0,5,5,10]]);
