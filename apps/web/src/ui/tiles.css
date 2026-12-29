@@ -128,5 +128,5 @@
 .segmented.print-halves button { flex: 1 0 auto; min-height: 28px; padding-inline: var(--sp-3); }
 /* The tiles take some width: with large letters the two stand under each other sooner than cut off. */
 @media (max-width: 1080px) { .with-tiles .plate-list { flex-wrap: wrap; max-height: 11em; overflow: hidden auto; } }
-.with-tiles .layers-key > .segmented { flex-wrap: wrap; }
-.with-tiles .layers-key > .segmented button { flex: 1 0 auto; }
+.with-tiles :is(.layers-key, .support-card) > .segmented { flex-wrap: wrap; }
+.with-tiles :is(.layers-key, .support-card) > .segmented button { flex: 1 0 auto; }
