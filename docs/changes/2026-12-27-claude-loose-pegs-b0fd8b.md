@@ -22,6 +22,7 @@ Small pegs that are part of a part got damaged in real prints, and a peg under a
 - **No splinters as parts:** a piece of what was chosen without any skin of the figure, up to 5 mm3, is left out like the other crumbs of a cut (from cleanup 26).
 - **To choose per joint:** "Loose peg" or "Built in", with the reason behind the "?".
 - **Splits kept before** are made again with their own numbers and come out as they were. The newest layout applies once something new is cut in them or a connector is changed.
+- **A part that got a taper and one flat face** (cleanup 24) stays plain and is glued, as that change has it. Holes for one to three loose pegs, or filament, are made there when they are asked for. Everywhere else the rules above hold.
 - Tapers, seats and round pins are still part of their part.
 - The numbers are NOT TESTED in print.
 
