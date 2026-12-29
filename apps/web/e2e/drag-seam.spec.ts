@@ -34,11 +34,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await openToy(page, 3);
     const parts = page.getByTestId('model-part'), sizes = page.getByTestId('part-size'), section = page.getByTestId('section-model-seam'), panel = page.getByTestId('seam-points'), soon = page.getByTestId('seam-soon');
     await expect(section).toHaveCount(0);
-    // The upper half, the lower half and the tip of the tail.
+    // The head comes off at the neck, clear of the arms.
     await side(page, 'cut', 'model-cut');
     await page.getByTestId('model-cut-flat').click();
+    await page.getByTestId('model-cut-slide').fill('690');
+    await expect(page.getByTestId('model-cut-go')).toBeEnabled();
     await page.getByTestId('model-cut-go').click();
-    await expect(parts).toHaveCount(3);
+    await expect(parts).toHaveCount(2);
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     const before = await sizes.allTextContents();
 
@@ -53,13 +55,24 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await expect(page.getByTestId('seam-cut')).toBeDisabled();
     await page.getByTestId('seam-cancel').click();
     await expect(panel).toHaveCount(0);
-    await expect(parts).toHaveCount(3);
+    await expect(parts).toHaveCount(2);
     expect(await sizes.allTextContents()).toEqual(before);
 
     // A point is dragged down, and the joint is cut again by itself a moment after it is let go.
     await choose.click();
     await expect(panel).toBeVisible();
     await expect.poll(async () => (await points(page)).length, { timeout: 30_000 }).toBeGreaterThan(2);
+    // Only what is needed: the list of points waits behind its button, and the seam goes along edges unless that is turned off.
+    const list = page.getByTestId('dots-show');
+    await expect(list).toHaveAttribute('aria-expanded', 'false');
+    await list.click();
+    await expect(list).toHaveAttribute('aria-expanded', 'true');
+    await shot('list');
+    await list.click();
+    await expect(page.getByTestId('seam-snap')).toBeChecked();
+    await page.getByTestId('seam-snap').uncheck();
+    await expect(page.getByTestId('seam-snap')).not.toBeChecked();
+    await page.getByTestId('seam-snap').check();
     await shot('points');
     await fits(page);
     const canvas = (await page.locator('.parts-canvas').boundingBox())!, seen = await points(page), mid = canvas.x + canvas.width / 2, dot = seen.reduce((a, b) => (Math.abs(b.x - mid) < Math.abs(a.x - mid) ? b : a));
@@ -74,7 +87,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await expect(panel).toHaveCount(0, { timeout: 60_000 });
     await expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 60_000 });
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
-    await expect(parts).toHaveCount(3);
+    await expect(parts).toHaveCount(2);
     await expect(page.getByText(/^The seam of .* is moved/)).toBeVisible();
     await expect.poll(() => sizes.allTextContents()).not.toEqual(before);
     // The seam can be moved once more.

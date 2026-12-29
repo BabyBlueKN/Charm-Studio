@@ -3,6 +3,7 @@ export { checkMesh, soundAs } from './check';
 export { crossings } from './crossings';
 export { roundingOf } from './bodies';
 export { engineBytes, loadEngine, type Engine } from './engine';
+export { type Bend } from './bentPlane';
 export { findPlaces, cutAtPlane, Cutter, type Plane, type CutPlace, type CutPart, type CutResult } from './cut';
 export { checkCut, GATE_LIMITS, THROUGH_ITSELF, type Gate, type GateReport } from './gates';
 export { connect, volume } from './topology';
@@ -51,7 +52,7 @@ export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, ty
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
 export { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes } from './snapLine';
-export { hitOn, onSkin as placeOnSkin, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
+export { closedSeam, hitOn, onSkin as placeOnSkin, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';

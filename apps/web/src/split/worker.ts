@@ -30,7 +30,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
-import { edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
+import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, lostSkin, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -45,6 +45,7 @@ import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, strip
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
 import type { TouchSizes } from './recipe';
+import { followedLine } from './seamMove';
 import { checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom } from '@charm-studio/mesh';
 import { PartPaint, type PartColours } from './partPaint';
@@ -412,6 +413,15 @@ let cutter: { mesh: Mesh; tool: Cutter } | null = null;
 function dropCutter(): void {
   cutter?.tool.dispose();
   cutter = null;
+}
+/** Of places that changed a little, those nearest to the wanted ones; one that is no longer there is left out. Null when none is left. */
+function nearestSpots(wanted: readonly Spot[], places: readonly Spot[]): number[] | null {
+  const found = new Set<number>();
+  for (const w of wanted) {
+    const far = places.map((p, i) => (found.has(i) ? Infinity : Math.hypot(...p.centre.map((v, k) => v - w.centre[k]!)) + Math.abs(p.reachMm - w.reachMm))), at = far.indexOf(Math.min(...far));
+    if (at >= 0 && far[at]! < Math.max(1, w.reachMm)) found.add(at);
+  }
+  return found.size ? [...found] : null;
 }
 async function cutterOf(key: string): Promise<Cutter> {
   const engine = await ready(), mesh = part(key);
@@ -1297,12 +1307,14 @@ const api = {
     return outlines(part(key), normal, normal[0] * point[0] + normal[1] * point[1] + normal[2] * point[2]).map((p, id) => placeOf({ ...p, id }));
   },
 
-  /** Cuts one part. The new parts are called after it: 0.1, 0.2 and so on, largest first. */
-  async cut(key: string, plane: Plane, choice: Choice | null, fix = 0): Promise<CutData> {
-    const tool = await cutterOf(key), exact = tool.places(plane);
-    const spots = exact.map(spotOf), chosen = choice && (choice.of && choice.of !== exact.length ? null : findSpots(choice.at, spots));
-    if (choice && !chosen) return { parts: null, places: exact.map(placeOf), at: null, movedMm: 0 };
-    const r = tool.cut(plane, chosen ?? undefined), upper = roomsIn(fix) ? upperGoes(r.parts as { mesh: Mesh; side: number }[], plane.normal) : 1;
+  /** Cuts one part. The new parts are called after it: 0.1, 0.2 and so on, largest first. `line`: the seam as it was moved at one side; the cut is straight but near there. */
+  async cut(key: string, plane: Plane, choice: Choice | null, fix = 0, line?: Vec3[]): Promise<CutData> {
+    const bend = line && { line, ...splitterDefaults.seamDrag.bend }, tool = await cutterOf(key), exact = tool.places(plane, bend);
+    // The places of a face that was bent are those of the flat one, a little larger or smaller. What it meets besides, where it rises or falls, stays joined.
+    const flat = bend && !choice ? outlines(part(key), plane.normal, plane.normal.reduce((n, v, k) => n + v * plane.point[k]!, 0)).map(spotOf) : [];
+    const spots = exact.map(spotOf), chosen = bend ? nearestSpots(choice?.at ?? flat, spots) : choice && (choice.of && choice.of !== exact.length ? null : findSpots(choice.at, spots));
+    if ((choice || bend) && !chosen) return { parts: null, places: exact.map(placeOf), at: null, movedMm: 0 };
+    const r = tool.cut(plane, chosen ?? undefined, bend), upper = roomsIn(fix) ? upperGoes(r.parts as { mesh: Mesh; side: number }[], plane.normal) : 1;
     dropCutter();
     const { list, seams } = await sidesOf(r.parts as (typeof r.parts[number] & { mesh: Mesh })[], fix), made = list.map((p, i) => {
       const name = `${key}.${i + 1}`;
@@ -1849,6 +1861,12 @@ const api = {
   /** The smooth seam through the dots of a part, along its grooves when `groove`; a closed one with the plane to cut it flat along. */
   seam(key: string, dots: Vec3[], closed: boolean, groove: boolean): SeamData {
     const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, skin = seamSkinOf(key, groove), seam = seamThrough(skin, dots, closed, sizes, threadsOf(skin));
+    return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
+  },
+  /** The closed line of a seam that is dragged: beside the points that were moved it goes along the grooves and the borders of colours near it. */
+  async followed(key: string, dots: Vec3[], moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
+    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 }, { skin, marks } = await edgesOf(key), even = seamThrough(skin, dots, true, sizes, threadsOf(skin));
+    const seam = !even.closed || !moved.includes('yes') ? even : closedSeam(followedLine(even.points, dots, moved, (through) => snapLine(skin, marks, through, false, splitterDefaults.snap, legsOf(skin, marks, through)).points, (p) => placeOnSkin(skin, p).at, splitterDefaults.seamDrag.easeMm), sizes);
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */

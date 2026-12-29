@@ -6,11 +6,17 @@ import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { toast } from '../state/app';
 import { unfold } from '../ui/Section';
-import { cameOff, cutPlanOf, dotsDone, editPlanLine, handJointsNow, handPlan, holdsDot, keepPlanLine, letGo, partsOf, recutPlan, reopenPlan, stopDots, useModel, type ModelState } from './model';
+import { cameOff, cutPlanOf, dotsDone, editPlanLine, handJointsNow, handPlan, holdsDot, keepPlanLine, snapToEdges, letGo, partsOf, recutPlan, reopenPlan, stopDots, useModel, type ModelState } from './model';
 
 /** A joint whose seam can be moved. `part`: what came off there, `id`: its place in the plan. */
 export interface SeamJoint { id: string; name: string; part: string; /** Why its seam cannot be moved now. */ not?: string; /** Cut without a plan. */ hand?: Awaited<ReturnType<typeof handJointsNow>>[number] }
 interface SeamDragState { /** The seam that is shown with its points. */ name: string | null; /** A point was let go: it is cut in a moment. */ soon: boolean }
+/** Whether the line goes to the edges beside a point that is dragged. Kept from one seam to the next. */
+export const useSeamSnap = create<{ on: boolean }>(() => ({ on: true }));
+export function setSeamSnap(on: boolean): void {
+  useSeamSnap.setState({ on });
+  if (dragged()) snapToEdges(on);
+}
 const CLOSED: SeamDragState = { name: null, soon: false };
 export const useSeamDrag = create<SeamDragState>(() => CLOSED);
 const { getState: get, setState: set } = useSeamDrag;
@@ -74,7 +80,7 @@ export async function openSeam(joint: SeamJoint, edge = 0): Promise<void> {
   if (useModel.getState().now !== now || (joint.hand && !of) || !reopenPlan(of)) return set(CLOSED);
   const index = of ? 0 : useModel.getState().plan!.items.findIndex((i) => i.id === joint.id);
   try { await editPlanLine(index, edge, true); } catch (e) { useModel.setState({ problem: e instanceof Error ? e.message : String(e) }); }
-  if (dragged()) return;
+  if (dragged()) return void (!useSeamSnap.getState().on && snapToEdges(false));
   const { problem } = useModel.getState();
   leaveSeam();
   if (problem) useModel.setState({ problem });

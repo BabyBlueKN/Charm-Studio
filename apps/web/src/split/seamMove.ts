@@ -31,6 +31,21 @@ export function seamMoved(was: readonly Vec3[], is: readonly Vec3[], line: reado
   }
   return stays.length ? { moved, stays } : null;
 }
+/**
+ * For a straight cut whose seam is moved: the whole line, with the stretches that stayed on the plane, or where they were when it was moved before (`old`),
+ * and the moved ones going over to it within `easeMm` of the points that stayed. Null: nothing stayed to go by.
+ */
+export function bentLine(old: readonly Vec3[] | null, was: readonly Vec3[], is: readonly Vec3[], line: readonly Vec3[], { normal, point }: { normal: Vec3; point: Vec3 }, easeMm: number): Vec3[] | null {
+  const runs = runsOf(was, is), long = Math.hypot(...normal), n = normal.map((v) => v / long) as Vec3, high = (p: Vec3): number => n.reduce((s, v, k) => s + v * (p[k]! - point[k]!), 0), lift = (p: Vec3, by: number): Vec3 => p.map((v, k) => v + by * n[k]!) as Vec3;
+  if (!runs.some((r) => !r.was.length && !r.is.length)) return null;
+  const out: Vec3[] = [], stays = (p: Vec3): number => (old ? high(old[nearest(old, p)]!) : 0);
+  for (const r of runs) {
+    if (!r.was.length && !r.is.length) { out.push(...(old ? part(old, r) : part(line, r).map((p) => lift(p, -high(p)))).slice(0, -1)); continue; }
+    const l = part(line, r), run = lengths(l), all = run.at(-1)!, ease = Math.min(easeMm, all / 4), ends = [stays(r.from) - high(l[0]!), stays(r.to) - high(l.at(-1)!)] as const;
+    out.push(...l.slice(0, -1).map((p, i) => { const less = (mm: number): number => { const f = ease > 0 ? Math.min(1, mm / ease) : 1; return 1 - f * f * (3 - 2 * f); }; return lift(p, ends[0] * less(run[i]!) + ends[1] * less(all - run[i]!)); }));
+  }
+  return out;
+}
 const FINE_MM = 0.2;
 /** The line that was cut, with only the stretches that moved taken from the new one. */
 export function splicedLine(old: readonly Vec3[], was: readonly Vec3[], is: readonly Vec3[], line: readonly Vec3[]): Vec3[] {
@@ -55,6 +70,40 @@ function offOf(p: Vec3, line: readonly Vec3[]): number {
 }
 /** Whether a place goes with what moved: it lies nearer to that than to what stayed. */
 export const goesAlong = (p: Vec3, { moved, stays }: SeamMoved): boolean => Math.min(...moved.map((l) => offOf(p, l))) < Math.min(...stays.map((l) => offOf(p, l)));
+/**
+ * The closed line through the points, with the stretches beside a moved point on the edges near them, as Draw around it finds them. `line`: the even one
+ * through all points. `moved`: which points were moved, and which of those are to stay off the edges. `snapped`: the open line through some points, on the
+ * edges near it. At a point that stayed it begins on the even line and goes over to the edge within `easeMm`: the seam goes on without a step.
+ */
+export function followedLine(line: readonly Vec3[], points: readonly Vec3[], moved: readonly ('no' | 'yes' | 'free')[], snapped: (through: Vec3[]) => readonly Vec3[], onto: (p: Vec3) => Vec3, easeMm: number): Vec3[] {
+  const n = points.length, kept = points.flatMap((_, i) => (moved[i] === 'no' ? [i] : []));
+  if (kept.length < 2) return line.slice();
+  const out: Vec3[] = [];
+  kept.forEach((a, k) => {
+    const b = kept[(k + 1) % kept.length]!, through = [points[a]!], even = stretch(line, nearest(line, points[a]!), nearest(line, points[b]!));
+    let free = false;
+    for (let i = (a + 1) % n; i !== b; i = (i + 1) % n) { through.push(points[i]!); free ||= moved[i] === 'free'; }
+    through.push(points[b]!);
+    if (through.length < 3 || free) return void out.push(...even.slice(0, -1));
+    const edge = snapped(through), run = lengths(edge), all = run.at(-1)!, evenRun = lengths(even), ease = Math.min(easeMm, all / 4);
+    edge.forEach((q, i) => {
+      if (i === edge.length - 1) return;
+      const near = Math.min(run[i]!, all - run[i]!), f = ease > 0 ? Math.min(1, near / ease) : 1, w = f * f * (3 - 2 * f);
+      if (w >= 1) return void out.push([...q]);
+      const e = alongAt(even, evenRun, run[i]! <= all / 2 ? run[i]! : evenRun.at(-1)! - (all - run[i]!));
+      out.push(onto([0, 1, 2].map((c) => e[c]! + w * (q[c]! - e[c]!)) as Vec3));
+    });
+  });
+  return out;
+}
+/** How far along an open line each of its places lies. */
+const lengths = (l: readonly Vec3[]): number[] => { const out = [0]; for (let i = 1; i < l.length; i++) out.push(out[i - 1]! + far(l[i - 1]!, l[i]!)); return out; };
+function alongAt(l: readonly Vec3[], run: readonly number[], mm: number): Vec3 {
+  const i = run.findIndex((r) => r >= mm);
+  if (i <= 0) return i ? l.at(-1)! : l[0]!;
+  const a = l[i - 1]!, b = l[i]!, f = (mm - run[i - 1]!) / (run[i]! - run[i - 1]! || 1);
+  return [0, 1, 2].map((c) => a[c]! + f * (b[c]! - a[c]!)) as Vec3;
+}
 
 /**
  * The line to show at once while a point is dragged: the one there is, with the stretches on both sides of the point drawn as an even bend through the points.

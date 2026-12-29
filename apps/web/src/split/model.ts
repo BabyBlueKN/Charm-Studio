@@ -30,7 +30,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
-import { deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
+import { type StraightStep, deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, outlineSizes, type OutlineStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
@@ -41,7 +41,7 @@ import { sizeOf, tooLarge, type Box } from './partSize';
 import { heldBack, otherPart, planAt, recipeAt, sizeTries, tallNow } from './newSize';
 import { fitsHow, useSplitPrinter, useSplitWay, type PlateSize } from './plates';
 import { handJoints, type HandJoint } from './seamPlan';
-import { liveLine, seamMoved, splicedLine } from './seamMove';
+import { bentLine, liveLine, seamMoved, splicedLine } from './seamMove';
 import { added, inserted, lastRemoved, moved, NO_HISTORY, recorded, redone, removed, same, shut, undone, type DotHistory, type DotLoop } from './dotEdit';
 import { cleanWords, seamWords, joinSeams, cutUnits, holdsItself, lighterStage, lighterWords, skippedWords, type ColourPlan, type ShownColour } from './clean';
 export { unitsOf } from './clean';
@@ -285,6 +285,8 @@ export interface PlanItem extends PlanItemData {
   own?: true;
   /** Its seam was dragged on the finished parts: it is cut along that line, or not at all. */
   dragged?: true;
+  /** It was a straight cut before its seam was dragged: it stays one, but near the moved stretch. `at`: its places, all when null; missing: where its plane goes through it. */
+  bent?: { plane: Plane; at?: StraightStep['at']; line?: Vec3[] };
   /** It was cut by hand, or in a file that was closed since: made again like that step (`handPlan`). */
   hand?: HandCut;
 }
@@ -1121,13 +1123,27 @@ export function stopDots(): void {
  */
 let seamWork: Promise<void> | null = null, seamAgain = false;
 /** What each line was worked out for. Dots may have changed since, also in another file opened meanwhile. */
-const seamMade = new WeakMap<SeamData, { part: string; points: Vec3[]; closed: boolean; groove: boolean; snap: boolean }>();
+const seamMade = new WeakMap<SeamData, { part: string; points: Vec3[]; closed: boolean; groove: boolean; snap: boolean; follow: string }>();
 /** While it is drawn the line snaps as a whole; a closed one goes through its dots, which lie on the edges already. */
 const snaps = (d: { closed: boolean; snap?: boolean }): boolean => !!d.snap && !d.closed;
+/** Dots that were put beside an edge on purpose, with Alt held. */
+const freeDots = new WeakSet<Vec3>();
+/** Of the seam of a finished joint with Snap to edges: which of its points were moved, and which of those stay off the edges. Empty: the line is an even one. */
+const followOf = (d: NonNullable<ModelState['dots']>): ('no' | 'yes' | 'free')[] => {
+  const start = d.plan?.drag && d.snap && d.closed && !d.groove ? d.plan.start.points : null, moved = start ? d.points.map((p) => (start.includes(p) ? 'no' as const : freeDots.has(p) ? 'free' as const : 'yes' as const)) : [];
+  return moved.includes('yes') ? moved : [];
+};
+/** How long the worker took for the last line along the edges, ms: while a dot is dragged it is asked for at once only when that is quick. */
+let followMs = 0;
+async function followed(part: string, points: Vec3[], moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
+  const since = performance.now(), seam = await ask((a) => a.followed(part, points, moved));
+  followMs = performance.now() - since;
+  return seam;
+}
 /** The line shown is the one for the dots, open or closed and along grooves or not, as they are. */
 function seamFits(d: NonNullable<ModelState['dots']>): boolean {
   const m = d.seam && seamMade.get(d.seam);
-  return !!m && m.points === d.points && m.closed === d.closed && m.groove === d.groove && m.snap === snaps(d) && m.part === d.part;
+  return !!m && m.points === d.points && m.closed === d.closed && m.groove === d.groove && m.snap === snaps(d) && m.follow === followOf(d).join() && m.part === d.part;
 }
 /** The dots the line shown was worked out for: which gap of it was clicked is told by these. */
 export const seamDots = (d: NonNullable<ModelState['dots']>): Vec3[] => (d.seam && seamMade.get(d.seam)?.points) ?? d.points;
@@ -1147,13 +1163,13 @@ function redrawSeam(): void {
       const d = get().dots;
       if (!d) return;
       if (!d.part || d.points.length < 2) { set({ dots: { ...d, seam: null } }); continue; }
-      const { part, points, closed, groove } = d, snap = snaps(d);
+      const { part, points, closed, groove } = d, snap = snaps(d), follow = followOf(d);
       try {
-        const seam = await ask((a) => (snap ? a.snapped(part, points) : a.seam(part, points, closed, groove)));
-        seamMade.set(seam, { part, points, closed, groove, snap });
+        const seam = follow.length ? await followed(part, points, follow) : await ask((a) => (snap ? a.snapped(part, points) : a.seam(part, points, closed, groove)));
+        seamMade.set(seam, { part, points, closed, groove, snap, follow: follow.join() });
         const now = get().dots;
         if (me !== session || !now) return;
-        if (now.points === points && now.closed === closed && now.groove === groove && snaps(now) === snap && now.part === part) set({ dots: { ...now, seam } });
+        if (now.points === points && now.closed === closed && now.groove === groove && snaps(now) === snap && followOf(now).join() === follow.join() && now.part === part) set({ dots: { ...now, seam } });
         else seamAgain = true;
       } catch (e) {
         if (me !== session) return;
@@ -1305,14 +1321,15 @@ export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): voi
  * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was. The line is worked out
  * when the dot rests or is let go.
  */
-interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3 } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
+interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3; free: boolean } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
 let drag: Drag | null = null, resting: ReturnType<typeof setTimeout> | undefined;
 /** The dot rests this long, ms, before the line is worked out for where it is. */
 const REST_MS = 150;
 /** What is chosen as a drag goes on: its dot, unless another choice was made since it began. */
 const chosenIn = (mine: Drag, i: number): number | null => (mine.choice === choices ? i : editNow().chosen);
 const dragLive = (): boolean => !!drag && !drag.done && drag.me === session && !!get().dots;
-export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean): void {
+/** `free`: it is not to go to an edge, nor the line beside it. */
+export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done: boolean, free = false): void {
   const { dots: d, dotEdit, busy } = get();
   if (!d) return void (drag = null);
   if (busy) {
@@ -1335,7 +1352,7 @@ export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done
     if (!p) return;
     drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false, choice: choices };
   }
-  if (part === d.part) drag.aim = { part, from, way };
+  if (part === d.part) drag.aim = { part, from, way, free };
   drag.done ||= done;
   goDrag(drag);
 }
@@ -1352,12 +1369,12 @@ function goDrag(mine: Drag): void {
       const first = get().dots;
       if (first) mine.before ??= loopOf(first);
       while (mine.aim) {
-        const { part, from, way } = mine.aim, now = get().dots;
+        const { part, from, way, free } = mine.aim, now = get().dots;
         mine.aim = null;
         if (!now) break;
         let at: Vec3 | null = null;
         try {
-          at = await placeOn(part, from, way, now);
+          at = await placeOn(part, from, way, free ? { ...now, snap: false } : now);
         } catch (e) {
           // This place was not found: the drag goes on with the next one.
           if (mine.me === session) set({ problem: words(e) });
@@ -1366,11 +1383,13 @@ function goDrag(mine: Drag): void {
         if (mine.me !== session) return;
         if (!at || !then || then.part !== part || i < 0) continue;
         firstPlace.set(at, mine.id);
+        if (free) freeDots.add(at);
         changeDots(moved(loopOf(then), i, at), chosenIn(mine, i), false, false);
         // At once, through the dots; the one on the skin follows when the dot rests. No cut is made along this one (`seamFits`).
         const next = get().dots;
         if (next?.closed && next.seam && next.points !== then.points) {
-          const line = Float32Array.from(liveLine(threes(next.seam.line), then.points, next.points).flat()), on = await ask((a) => a.ontoSkin(part, line)).catch(() => line), shown = get().dots;
+          const line = Float32Array.from(liveLine(threes(next.seam.line), then.points, next.points).flat()), follow = followOf(next);
+          const on = follow.length && followMs < splitterDefaults.seamDrag.quickMs ? await followed(part, next.points, follow).then((q) => q.line, () => line) : await ask((a) => a.ontoSkin(part, line)).catch(() => line), shown = get().dots;
           if (mine.me !== session) return;
           if (shown?.seam && shown.points === next.points && shown.seam === next.seam) set({ dots: { ...shown, seam: { ...shown.seam, line: on } } });
         }
@@ -1415,7 +1434,8 @@ export function snapToEdges(on: boolean): void {
   const d = get().dots;
   if (!d) return;
   set({ dots: { ...d, groove: false, snap: on } });
-  if (on && d.closed) editDots(() => { const now = get().dots; return now?.closed ? tidied(loopOf(now)) : undefined; });
+  // The seam of a finished joint keeps its points: only the line beside those that were moved is another.
+  if (on && d.closed && !d.plan?.drag) editDots(() => { const now = get().dots; return now?.closed ? tidied(loopOf(now)) : undefined; });
   else redrawSeam();
 }
 /** Where a click meets the part; on a closed line with Snap to edges, moved onto an edge right beside it. */
@@ -1510,9 +1530,10 @@ export async function keepPlanLine(): Promise<void> {
   const { edge, line: _, shell: _s, standsMm3: _m, touchesMm2: _u, turned: _t, lies: _l, notFlat: _n, widest: _w, shellSeam: _c, ...rest } = item;
   // A cut that followed an edge goes on doing so. One that was flat stays flat while the line does.
   const cut = edge ? { seam: 'edge' as const, plane, edge: { ...edge, loop: ofParts ? splicedLine(seamLines(item)[0]!.loop, start.points, d.points, line) : line, flat: plane } } : seam.flat && (!ofParts || seam.unevenMm <= splitterDefaults.seamDrag.flatMm) ? { seam: 'flat' as const, plane } : { seam: 'edge' as const, plane, edge: { loop: line, way: plane.normal, offMm: 0, flat: plane } };
+  const flat = ofParts ? item.bent ?? (edge ? undefined : { plane: item.plane! }) : undefined, bent = flat && bentLine(flat.line ?? null, start.points, d.points, line, flat.plane, splitterDefaults.seamDrag.easeMm);
   asked++;
   drag = null;
-  set({ dots: null, dotEdit: null, problem: null, plan: stepped(plan, plan.items.map((it, i) => (i === index ? { ...rest, object: seamObject(item), ...cut, ...(ofParts && { dragged: true as const }), drawn: { points: d.points, groove: d.groove } } : it)), plan.items) });
+  set({ dots: null, dotEdit: null, problem: null, plan: stepped(plan, plan.items.map((it, i) => (i === index ? { ...rest, object: seamObject(item), ...cut, bent: flat && bent ? { ...flat, line: bent } : undefined, ...(ofParts && { dragged: true as const }), drawn: { points: d.points, groove: d.groove } } : it)), plan.items) });
 }
 /**
  * Cuts along the closed loop: flat, along the plane it lies on, through the place the loop goes round. The cut is set up as one drawn
@@ -2730,7 +2751,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     }
     said = `The part is whole again: ${size(Math.abs(r.addedMm3))} ${r.addedMm3 < 0 ? 'less' : 'more'} than before.${also.size ? ` ${also.size === 1 ? 'One other part' : `${also.size} other parts`} made room for it.` : ''}`;
   } else {
-    const r = await cutAsk((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of }, fix)), n = step.plane.normal;
+    const r = await cutAsk((a) => a.cut(step.part, step.plane, step.at && { at: step.at, of }, fix, step.bend?.line)), n = step.plane.normal;
     if (me !== session) return null;
     if (!r.parts) return r.places;
     ({ seams, seats } = r);
@@ -4730,6 +4751,18 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     if (!other) through = true;
     return other;
   };
+  /** A straight cut whose seam was dragged: straight still, with its flat back, but near the moved stretch. False when it cannot be made so. */
+  const bentCut = async (item: PlanItem, at: string): Promise<boolean> => {
+    const { plane, line, at: places } = item.bent!;
+    if (!item.dragged || !line) return false;
+    try {
+      const spots = places === undefined ? await ask((a) => a.limbPlace(at, plane)).then((p) => (p ? [p.at] : undefined)) : places;
+      return !gone() && spots !== undefined && !(await cutNow({ part: at, plane, at: spots, bend: { line } }, 0));
+    } catch (e) {
+      if (stops(e)) throw e;
+      return false;
+    }
+  };
   /** The model as it was after the last part that is finished. */
   let safe: { state: Aside; log: number } | null = null, current: PlanItem | null = null;
   const isSafe = (): void => { if (mine) safe = { state: asideNow(), log: log.length }; };
@@ -4815,6 +4848,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           const { step: { made: _m, looks: _l, withLast: _w, ...like }, mids, names } = item.hand, at = get().now.parts.filter((p) => body().includes(p.key)).sort((a, b) => b.volumeMm3 - a.volumeMm3)[0]!.key, was = new Set(get().now.parts.map((p) => p.key));
           if ('object' in like) await cutNow({ ...like, part: at, object: item.object }, 0);
           else if ('outline' in like) await cutNow({ ...like, part: at, outline: { ...like.outline, line: item.edge!.loop } }, 0);
+          else if (item.bent && await bentCut(item, at)) { /* Straight still, but near the moved stretch. */ }
+          else if (gone()) return null;
           else if (item.edge) try { await cutNow(loopStep(at, item.edge), 0); } catch (e) {
             if (gone()) return null;
             if (stops(e)) throw e;
@@ -4871,8 +4906,9 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
         if (item.plane) {
           const was = new Set(get().now.parts.map((p) => p.key));
           // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.
-          let along = false;
-          for (const line of seamLines(item)) {
+          let along = item.bent ? await bentCut(item, at) : false;
+          if (gone()) return null;
+          for (const line of along ? [] : seamLines(item)) {
             try {
               await cutNow(loopStep(at, line), 0);
               if (gone()) return null;
@@ -5141,7 +5177,10 @@ export async function handPlan(j: HandJoint & { at: Vec3 }): Promise<PlanCut> {
     const l = step.outline.line, m = middle(l), round = l.reduce((a, q, i) => { const p = l[(i + 1) % l.length]!, u = q.map((v, k) => v - m[k]!) as Vec3, w = p.map((v, k) => v - m[k]!) as Vec3; return [a[0] + u[1] * w[2] - u[2] * w[1], a[1] + u[2] * w[0] - u[0] * w[2], a[2] + u[0] * w[1] - u[1] * w[0]] as Vec3; }, [0, 0, 0] as Vec3), long = Math.hypot(...round) || 1;
     const flat = { normal: step.outline.way ?? toPiece(round.map((v) => v / long) as Vec3), point: m };
     line = { seam: 'edge', plane: flat, edge: { loop: l, way: flat.normal, offMm: 0, flat } };
-  } else if ('plane' in step) line = { seam: 'flat', plane: { normal: toPiece(step.plane.normal), point: j.at } };
+  } else if ('plane' in step) {
+    const flat = { normal: toPiece(step.plane.normal), point: j.at }, loop = step.bend?.line;
+    line = { ...(loop ? { seam: 'edge', plane: flat, edge: { loop, way: flat.normal, offMm: 0, flat } } : { seam: 'flat', plane: flat }), bent: { plane: step.plane, at: step.at, ...(loop && { line: loop }) } };
+  }
   else throw new Error('This kind of cut has no seam to drag.');
   const look = ({ number, tint }: ModelPart): Pick<ModelPart, 'number' | 'tint'> => ({ number, ...(tint && { tint }) });
   const item: PlanItem = { id: planId(), name: s.names[piece.key] ?? '', kind: 'colour', chosen: true, on: true, connector: 'auto', why: 'support', object, rgb: [200, 200, 200], suggested: 'peg', supportSavedMm3: 0, changesSaved: 0, gainMm3: 0, ...line, hand: { step, mids, names: [s.names[piece.key], s.names[body.key]], looks: [look(piece), look(body)] } };

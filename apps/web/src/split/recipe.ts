@@ -18,7 +18,10 @@ import { readySizes } from './readyWords';
 export interface Plane { normal: Vec3; point: Vec3 }
 export interface PlugChoice { share: number; deepMm: number }
 /** One straight cut. `at`: the places that were cut, null for all of them. */
-export interface StraightStep { part: string; plane: Plane; at: Spot[] | null }
+/** Places in the line of a moved seam at most, in a file that is read. */
+const MOST_BEND = 20000;
+/** `bend`: its seam was moved at one side: the closed line it goes along now, on the plane but near there. */
+export interface StraightStep { part: string; plane: Plane; at: Spot[] | null; bend?: { line: Vec3[] } }
 /** An object split off along its own edge: which triangles of the file were chosen, as text (`packChoice`), or a list for a colour split, one mask per colour after the largest. `deeper`: it takes more of the inside along, with room around that. */
 export interface ObjectStep {
   part: string;
@@ -483,7 +486,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!r || (r.version !== 1 && r.version !== 2 && r.version !== 4 && !(r.version === 3 && r.pose)) || !(r.tallMm > 0) || !Number.isInteger(r.turns) || !Array.isArray(r.cuts) || (r.pose !== undefined && !isPose(r.pose))) return null;
   if (recipeProblem(raw)) return null;
   const spot = (s: Spot | null): boolean => vec(s?.centre) && s!.areaMm2 > 0 && s!.reachMm > 0;
-  const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot)));
+  const straight = (c: StraightStep): boolean => vec(c.plane?.normal) && vec(c.plane?.point) && (c.at === null || (Array.isArray(c.at) && c.at.length > 0 && c.at.every(spot))) && (c.bend === undefined || (Array.isArray(c.bend?.line) && c.bend.line.length > 2 && c.bend.line.length <= MOST_BEND && c.bend.line.every(vec)));
   const mask = (v: unknown): boolean => typeof v === 'string' && v.length > 1 && /^([A-Za-z0-9+/]+={0,2})?(~([A-Za-z0-9+/]+={0,2})?)?$/.test(v);
   const [gapLeast, gapMost] = splitterDefaults.pegs.gapRangeMm;
   const clean = (c: ObjectStep): boolean => (c.fill === undefined || typeof c.fill === 'boolean')

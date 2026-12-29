@@ -1,11 +1,11 @@
 /** Move a seam (docs/design/DRAG_A_SEAM.md): which one, and, once its points are shown, what to do with them. */
 import { useEffect, useRef, useState } from 'react';
 import { Scissors, Spline } from 'lucide-react';
-import { helpLines } from '../ui/HelpMark';
+import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { DotsPanel } from './DotsPanel';
 import { useModel } from './model';
-import { allSeamJoints, cutSeam, leaveSeam, nextEdge, openSeam, seamChanged, seamJoints, useSeamDrag, type SeamJoint } from './seamDrag';
+import { allSeamJoints, cutSeam, leaveSeam, nextEdge, openSeam, seamChanged, seamJoints, setSeamSnap, useSeamDrag, useSeamSnap, type SeamJoint } from './seamDrag';
 
 export function SeamSection() {
   const parts = useModel((s) => s.now.parts.length), cuts = useModel((s) => s.now.cuts.length), drag = useModel((s) => !!s.dots?.plan?.drag), busy = useModel((s) => !!s.splitting || !!s.plan || (!!s.dots && !s.dots.plan?.drag)), under = useSeamDrag((d) => d.name !== null);
@@ -46,7 +46,7 @@ function SeamList() {
 /** The seam with its points on it: they are dragged on the model. */
 function SeamPoints() {
   const { name, soon } = useSeamDrag(), busy = useModel((s) => !!s.busy), changed = useModel(seamChanged), edges = useModel((s) => s.dots?.plan?.edges ?? 1), edge = useModel((s) => s.dots?.plan?.edge ?? 0), ready = useModel((s) => !!s.dots?.seam?.closed);
-  const top = useRef<HTMLParagraphElement>(null);
+  const snap = useSeamSnap((q) => q.on), top = useRef<HTMLParagraphElement>(null);
   // The button that was pressed is gone: the keyboard goes on from here.
   useEffect(() => { top.current?.focus(); }, []);
   return (
@@ -54,6 +54,7 @@ function SeamPoints() {
       <p className="hint" tabIndex={-1} ref={top}>The seam of <strong>{name}</strong>. Drag a point on the model.</p>
       <p className="hint" role="status" data-testid="seam-soon">{soon ? 'Cuts in a moment. Take hold of another point to go on.' : changed ? 'Not cut yet.' : ''}</p>
       {edges > 1 && <button type="button" className="btn" disabled={busy || changed} data-testid="seam-edge" onClick={() => void nextEdge()}>Another edge of it ({edge + 1} of {edges})</button>}
+      <label className="check"><input type="checkbox" checked={snap} disabled={busy} data-testid="seam-snap" onChange={(e) => setSeamSnap(e.target.checked)} /> Snap to edges <HelpMark what="Snap to edges">The point and the line beside it jump to the groove or color line next to them. Hold Alt while you drag to leave that off for one point.</HelpMark></label>
       <DotsPanel />
       <div className="row-buttons">
         <button type="button" className="btn btn-primary btn-main" disabled={busy || !changed || !ready} data-testid="seam-cut" onClick={() => void cutSeam()}><Scissors aria-hidden /> Cut now</button>

@@ -24,6 +24,14 @@ it('reads back a part that was deleted, and refuses a damaged one', () => {
   expect(of([cut, good])).not.toBe(of([cut]));
 });
 
+it('reads back a straight cut whose seam was moved, opens one from before as it was, and refuses a damaged line', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2] }, read = (bend?: unknown) => readRecipe({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [{ ...cut, ...(bend !== undefined && { bend }) }] });
+  const good = { line: [[4, 0, 5], [0, 4, 7], [-4, 0, 5]] };
+  expect(read(good)!.cuts[0]).toMatchObject({ bend: good });
+  expect(read()!.cuts[0]).toEqual(cut);
+  for (const bad of [null, {}, { line: [] }, { line: [[4, 0, 5], [0, 4, 7]] }, { line: [[4, 0, 5], [0, 4, 7], [-4, 0, null]] }, { line: Array.from({ length: 20001 }, () => [0, 0, 5]) }]) expect(read(bad)).toBeNull();
+});
+
 describe('first size of a model', () => {
   it('takes the height in the file, exactly', () => {
     expect(defaultRecipe(file([0.1, 0.1234567, 0.1]))).toMatchObject({ tallMm: 123.4567, turns: 1 });

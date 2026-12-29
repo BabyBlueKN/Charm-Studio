@@ -11,7 +11,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
 const { cutModel, cutPlan, cutPlanOf, dotsDone, dragDot, planParts, resizeModel, setPlanItem, undoModel, useModel, workerForTest } = await import('./model');
-const { allSeamJoints, cutSeam, leaveSeam, openSeam, seamJoints, useSeamDrag } = await import('./seamDrag');
+const { allSeamJoints, cutSeam, leaveSeam, openSeam, seamJoints, setSeamSnap, useSeamDrag } = await import('./seamDrag');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
 beforeEach(() => { vi.stubGlobal('window', { setTimeout: () => 0, clearTimeout: () => undefined }); });
@@ -69,7 +69,8 @@ it('drags one point: the line follows at once, only that joint is cut again, and
   const to = s().dots!.points[2]!;
   expect(Math.hypot(...to.map((v, k) => v - at[k]!))).toBeGreaterThan(0.5);
   expect(offOf(to, drawn)).toBeGreaterThan(0.4);
-  expect(offOf(to, line)).toBeLessThan(0.2);
+  // It lies on the edge, as the point does to within the way the edge is found.
+  expect(offOf(to, line)).toBeLessThan(0.4);
   expect([keys().length, useSeamDrag.getState().soon]).toEqual([1, true]);
   await cutSeam();
   expect(s()).toMatchObject({ problem: null, busy: null, dots: null, plan: null });
@@ -129,13 +130,54 @@ it('drags the seam of a cut made by hand: a straight cut becomes a line, a part 
   expect(keys()).toHaveLength(3);
   expect(corners(named('Cap'))).toBe(was[cap]);
   expect(Object.fromEntries(s().now.parts.map((q) => [s().names[q.key], q.number]))).toEqual(look);
-  // The low half reaches up to the point that was dragged.
-  expect(s().now.parts.find((q) => q.key === named('Low'))!.max[2]).toBeGreaterThan(high - 0.2);
+  // The low half reaches up to the line, which goes by the point that was dragged.
+  const step = s().now.cuts.find((c) => 'bend' in c)!;
+  const up = Math.max(...(step as { bend: { line: Vec3[] } }).bend.line.map((q) => q[2])), reach = s().now.parts.find((q) => q.key === named('Low'))!.max[2];
+  expect(Math.abs(up - high)).toBeLessThan(0.4);
+  expect(Math.abs(reach - up)).toBeLessThan(0.15);
   expect(s().past.length).toBe(past + 1);
+  // It is the straight cut still: its face is where it was, but near the moved stretch.
+  expect(step).toMatchObject({ plane: { point: [0, 0, 32] } });
+  const lowPart = s().now.parts.find((q) => q.key === named('Low'))!.shape, level = Array.from({ length: lowPart.positions.length / 3 }, (_, i) => lowPart.positions[3 * i + 2]!).filter((z) => Math.abs(z - 32) < 0.005).length;
+  expect(level).toBeGreaterThan(30);
   // No plan comes of it, and each seam can be dragged once more.
   expect(cutPlanOf(s())).toBeNull();
   expect((await allSeamJoints()).filter((j) => !j.not)).toHaveLength(2);
   undoModel();
   await vi.waitFor(() => expect(keys()).toEqual(before));
   for (const k of [low, mid, cap]) expect(corners(k)).toBe(was[k]);
+}, 300_000);
+
+it('goes along the edge beside a dragged point, and not where Alt was held or Snap to edges is off', async () => {
+  await cutBall(60, false);
+  // A flat cut that passes 1 to 2 mm above the groove round the lowest knob on the side: the groove is an edge, the round skin has none.
+  const a = made.api as Asked, part = keys()[0]!, plane = { normal: [0, 0, 1] as Vec3, point: [0, 0, 32] as Vec3 };
+  useModel.setState({ selected: part, plane, places: (await a.places!(part, plane)) as never, kept: [] });
+  await cutModel();
+  expect(s().problem).toBeNull();
+  const joint = (await allSeamJoints())[0]!, marked = async (free: boolean, on: boolean): Promise<{ line: Float32Array; points: Vec3[]; i: number }> => {
+    setSeamSnap(on);
+    await openSeam(joint);
+    await vi.waitFor(() => expect(s().dots?.seam?.closed).toBe(true), { timeout: 20_000 });
+    expect(s().dots!.snap).toBe(on);
+    // The point nearest to a knob, moved 1 mm along the skin.
+    const d = s().dots!, radius = (p: Vec3): number => Math.hypot(p[0], p[1], p[2] - 30), i = d.points.reduce((b, p, k) => (radius(p) > radius(d.points[b]!) ? k : b), 0), [x, y] = d.points[i]!, r = Math.hypot(x, y), way = [-x / r, -y / r, 0] as Vec3;
+    dragDot(i, d.part!, [-200 * way[0], -200 * way[1], 33.5], way, true, free);
+    await dotsDone();
+    await vi.waitFor(() => expect((s().dots!.seam!.line.length)).toBeGreaterThan(30));
+    const line = s().dots!.seam!.line, points = s().dots!.points;
+    return { line, points, i };
+  };
+  const snapped = await marked(false, true); leaveSeam();
+  const free = await marked(true, true); leaveSeam();
+  const off = await marked(false, false); leaveSeam();
+  setSeamSnap(true);
+  const apart = (p: Float32Array, q: Float32Array): number => Math.max(...Array.from({ length: p.length / 3 }, (_, i) => offOf([p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!], q)));
+  expect(apart(snapped.line, free.line)).toBeGreaterThan(0.4);
+  expect(apart(off.line, free.line)).toBeLessThan(0.05);
+  // Left off the edge, it goes through the point as it was put.
+  expect(offOf(free.points[free.i]!, free.line)).toBeLessThan(0.2);
+  // Beside the points that stayed, it is the same line.
+  const far = snapped.points.filter((_, k) => Math.min((k - snapped.i + snapped.points.length) % snapped.points.length, (snapped.i - k + snapped.points.length) % snapped.points.length) > 1);
+  for (const p of far) expect(offOf(p, snapped.line)).toBeLessThan(0.2);
 }, 300_000);

@@ -157,7 +157,7 @@ function View() {
         onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
-        onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
+        onDotDrag: (i, id, from, way, done, free) => dragDot(i, id, from, way, done, free),
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,

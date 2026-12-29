@@ -104,7 +104,7 @@ export interface PartsViewEvents {
    * While putting dots: a dot is dragged, as the ray from the eye through the pointer to the part under it, in the part's own place;
    * `done` when let go. `id` is empty when it was let go off the part (or the drag was broken off): the dot stays where it last was.
    */
-  onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean): void;
+  onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean, /** Alt is held: not to an edge. */ free: boolean): void;
   /** While putting dots: a click on the line between dot `gap` and the next one, as a ray, for a dot there. */
   onSeamInsert?(gap: number, id: string, from: Vec3, way: Vec3): void;
 }
@@ -204,7 +204,7 @@ export class PartsView implements TurnedView {
   /** Which point of the line belongs to each dot, once asked for. */
   private seamPlaces: number[] | null = null;
   /** A dot being dragged: which, where the pointer is, whether it has moved yet, and the picture waited for. */
-  private dragging: { index: number; at: Px; moved: boolean; pointer: number; wait: number } | null = null;
+  private dragging: { index: number; at: Px; moved: boolean; pointer: number; wait: number; free: boolean } | null = null;
   /** The right button went down on this dot, and has not moved since. */
   private pressed: { index: number; at: Px } | null = null;
   /** The pointer, not pressed, to be looked at with the next picture. */
@@ -1521,19 +1521,19 @@ export class PartsView implements TurnedView {
     // A right-click takes it away when it is let go, in `onUp`: here only the view is kept from moving.
     if (e.button !== 0 || e.ctrlKey) return void (this.pressed = { index: i, at });
     this.renderer.domElement.setPointerCapture(e.pointerId);
-    this.dragging = { index: i, at, moved: false, pointer: e.pointerId, wait: 0 };
+    this.dragging = { index: i, at, moved: false, pointer: e.pointerId, wait: 0, free: e.altKey };
     this.renderer.domElement.style.cursor = 'grabbing';
   };
   /** Only no menu of the browser: it is asked for when the button is let go on Windows, but when it is pressed on macOS and Linux, so nothing is done with it. */
   private readonly onMenu = (e: MouseEvent): void => { if (this.dotting) e.preventDefault(); };
   private readonly onLost = (e: PointerEvent): void => { if (e.pointerId === this.grabbed?.pointer) this.letGo(false); if (e.pointerId === this.dragging?.pointer) this.endDrag(); };
   /** Tells where a dragged dot goes: the part under the pointer, as a ray. Off the part, it stays where it was. */
-  private dragTo(index: number, at: Px | null, done: boolean): void {
+  private dragTo(index: number, at: Px | null, done: boolean, free: boolean): void {
     const hit = at && this.pick(at[0], at[1]);
     if (at && hit && 'part' in hit) {
       const { from, way } = this.rayTo(hit.part, at);
-      this.events.onDotDrag?.(index, hit.part, from, way, done);
-    } else if (done) this.events.onDotDrag?.(index, '', [0, 0, 0], [0, 0, 1], true);
+      this.events.onDotDrag?.(index, hit.part, from, way, done, free);
+    } else if (done) this.events.onDotDrag?.(index, '', [0, 0, 0], [0, 0, 1], true, free);
   }
   /** Ends a drag, however it came to its end. One that has moved is always told to be done, once. */
   private endDrag(at: Px | null = null): void {
@@ -1542,7 +1542,7 @@ export class PartsView implements TurnedView {
     cancelAnimationFrame(d.wait);
     this.dragging = null;
     this.renderer.domElement.style.cursor = this.dotting ? 'crosshair' : this.choosing ? 'pointer' : '';
-    if (d.moved) this.dragTo(d.index, at, true);
+    if (d.moved) this.dragTo(d.index, at, true, d.free);
   }
   private stopHover(): void {
     if (this.hover) cancelAnimationFrame(this.hover.wait);
@@ -1648,8 +1648,9 @@ export class PartsView implements TurnedView {
       if (!drag.moved && Math.hypot(at[0] - drag.at[0], at[1] - drag.at[1]) <= 4) return;
       drag.moved = true;
       drag.at = at;
+      drag.free = e.altKey;
       // Once a frame at most: each is a picture of the parts to read, and a question to the worker.
-      if (!drag.wait) drag.wait = requestAnimationFrame(() => { drag.wait = 0; if (this.dragging === drag) this.dragTo(drag.index, drag.at, false); });
+      if (!drag.wait) drag.wait = requestAnimationFrame(() => { drag.wait = 0; if (this.dragging === drag) this.dragTo(drag.index, drag.at, false, drag.free); });
       return;
     }
     if (this.pressed) {
