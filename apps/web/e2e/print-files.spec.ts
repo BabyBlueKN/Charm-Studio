@@ -10,6 +10,8 @@ const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7], FACES = [[1, 3, 4], [1, 4, 2], [5, 6, 
 const corner = (i: number, [w, d, h]: number[]): number[] => [i & 1 ? w! : 0, i & 2 ? d! : 0, i & 4 ? h! : 0];
 const obj = (name: string, size: number[], rgb: string) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from([...CORNERS.map((i) => `v ${corner(i, size).join(' ')} ${rgb}`), ...FACES.map((f) => `f ${f.join(' ')}`)].join('\n')) });
 const stl = (name: string, size: number[]) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(`solid a\n${FACES.map((f) => `facet normal 0 0 0\nouter loop\n${f.map((v) => `vertex ${corner(v - 1, size).join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid a`) });
+/** A table on one leg: its top hangs over all round. In this kind of file y is up. */
+const TABLE = { name: 'Red table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from([[[-6, -6, 0], [12, 12, 20]], [[-25, -25, 19], [50, 50, 5]]].map(([at, size], k) => [...CORNERS.map((i) => corner(i, size!).map((v, a) => v + at![a]!)).map(([x, y, z]) => `v ${x} ${z} ${-y!} 0.9 0.1 0.1`), ...FACES.map((f) => `f ${f.map((v) => v + 8 * k).join(' ')}`)].join('\n')).join('\n')) };
 const FILES = [obj('Red box.obj', [30, 30, 12], '0.9 0.1 0.1'), obj('Blue box.obj', [20, 40, 8], '0.1 0.2 0.9'), stl('Plain block.stl', [25, 25, 20])];
 const ready = (page: Page) => expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
 const row = (page: Page, name: string) => id(page, 'sheet-part').filter({ hasText: name });
@@ -216,23 +218,27 @@ test('each way to arrange says what it takes before it is taken, one Undo goes b
 
 test('support is painted at the part, single parts print their own way, and it is known the next time', async ({ page }) => {
   test.setTimeout(300_000);
-  const errors: string[] = [], painted = async () => Number(await id(page, 'support-view').getAttribute('data-painted')), marks = async () => (strFromU8((await saved(page))['3D/3dmodel.model']!).match(/paint_supports="[^"]+"/g) ?? []).length;
+  const errors: string[] = [], painted = async () => Number(await id(page, 'support-view').getAttribute('data-painted')), marks = async () => Object.entries(await saved(page)).filter(([n]) => n.endsWith('.model')).reduce((n, [, b]) => n + (strFromU8(b).match(/paint_supports="[^"]+"/g) ?? []).length, 0);
   page.on('pageerror', (e) => errors.push(e.message));
   await open(page);
-  await id(page, 'sheet-input').setInputFiles(FILES.slice(0, 2));
+  await id(page, 'sheet-input').setInputFiles([TABLE, FILES[1]!]);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
   await ready(page);
-  await row(page, 'Red box').getByTestId('sheet-name').click();
+  await row(page, 'Red table').getByTestId('sheet-name').click();
+  // On its leg, so that its top hangs over.
+  await id(page, 'sheet-flat').click();
+  await expect(id(page, 'sheet-flat')).not.toBeChecked();
+  await ready(page);
   await id(page, 'sheet-paint').click();
   await expect(id(page, 'support-stage')).toBeVisible();
   await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
   await expect(id(page, 'print-save')).toBeDisabled();
-  const stroke = async () => { const box = (await id(page, 'support-view').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x - 12, y); await page.mouse.down(); await page.mouse.move(x, y, { steps: 4 }); await page.mouse.move(x + 12, y, { steps: 4 }); await page.mouse.up(); };
+  const stroke = async () => { const box = (await id(page, 'support-view').boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2; await page.mouse.move(x - 60, y - 70); await page.mouse.down(); await page.mouse.move(x, y - 80, { steps: 4 }); await page.mouse.move(x + 60, y - 70, { steps: 4 }); await page.mouse.up(); };
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
-  await expect(id(page, 'support-cost')).toContainText('than without painting', { timeout: 60_000 });
   await settle(page);
   await shot(page, 'support-light');
+  await expect(id(page, 'support-cost')).toContainText('less than without painting', { timeout: 15_000 });
   expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   await id(page, 'support-undo').click();
   await expect.poll(painted).toBe(0);
@@ -242,14 +248,14 @@ test('support is painted at the part, single parts print their own way, and it i
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   await id(page, 'support-cancel').click();
   await expect(id(page, 'support-stage')).toHaveCount(0);
-  await expect(row(page, 'Red box')).not.toContainText('painted support');
+  await expect(row(page, 'Red table')).not.toContainText('painted support');
   expect(await marks()).toBe(0);
   await id(page, 'sheet-paint').click();
   await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   await id(page, 'support-done').click();
-  await expect(row(page, 'Red box')).toContainText('painted support');
+  await expect(row(page, 'Red table')).toContainText('painted support');
   // It stays when the plates are arranged again.
   await id(page, 'arrange-colour').click();
   await expect(plates(page)).toHaveCount(2, { timeout: 60_000 });
@@ -259,17 +265,17 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'sheet-how').locator('summary').click();
   await id(page, 'sheet-walls').selectOption('5');
   await id(page, 'sheet-smooth').check();
-  await expect(row(page, 'Red box')).toContainText('own settings');
+  await expect(row(page, 'Red table')).toContainText('own settings');
   await shot(page, 'part-more');
   const cfg = strFromU8((await saved(page))['Metadata/model_settings.config']!);
   expect(cfg).toMatch(/key="wall_loops" value="5"/);
   expect(cfg).toMatch(/key="ironing_type" value="top"/);
   // The same file the next time: one click for what it had.
-  await page.getByRole('button', { name: 'Remove Red box.obj' }).click();
+  await page.getByRole('button', { name: 'Remove Red table.obj' }).click();
   await expect(id(page, 'sheet-file')).toHaveCount(1);
-  await id(page, 'sheet-input').setInputFiles(FILES[0]!);
+  await id(page, 'sheet-input').setInputFiles(TABLE);
   await expect(id(page, 'sheet-file')).toHaveCount(2, { timeout: 60_000 });
-  await row(page, 'Red box').getByTestId('sheet-name').click();
+  await row(page, 'Red table').getByTestId('sheet-name').click();
   await expect(id(page, 'sheet-last')).toContainText('No support, 5 walls, smooth top');
   await id(page, 'sheet-last-use').click();
   await expect(id(page, 'sheet-last')).toHaveCount(0);
@@ -342,5 +348,13 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 700]]
   await expect(id(page, 'arrange-ways')).toHaveAttribute('data-known', 'true', { timeout: 120_000 });
   await settle(page);
   await shot(page, `files-${theme}-${width}`);
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // The same for painting support, and for how one part prints.
+  await id(page, 'sheet-how').locator('summary').click();
+  await id(page, 'sheet-paint').click();
+  await expect(id(page, 'support-done')).toBeEnabled({ timeout: 60_000 });
+  await expect(id(page, 'support-cost')).toContainText('This part alone', { timeout: 60_000 });
+  await settle(page);
+  await shot(page, `support-${theme}-${width}`);
   expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
 });

@@ -83,7 +83,7 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
       <div className="print-view" ref={host} role="img" aria-label={`${name} from ${below ? 'below' : 'above'}, with its painted support`} data-testid="support-view" data-painted={shape?.indices.length ?? 0}>{lost && <p className="print-note">This browser shows no 3D here, so support cannot be painted.</p>}</div>
       <div className="support-card" role="group" aria-label={`Support of ${name}`}>
         <div className="support-head"><strong title={name}>{name}</strong><HelpMark name="How do I paint support?" testId="support-help">{helpLines(
-          off ? 'This part gets support only where you paint it green.' : 'Yellow places hang over: they get support by themselves. Paint them red to keep it away, or paint other places green to add some.',
+          off ? 'This part gets support only where you paint it green.' : 'Brown places hang over: they get support by themselves. Paint them red to keep it away, or paint other places green to add some.',
           'Drag on the part to paint. Drag beside it to turn the view, or use the right button.',
           'What you paint stays with the part when the plates are arranged again. If you turn the part, look at it once more.',
           'Places without support can sag. Whether they come out well shows only in a print.',

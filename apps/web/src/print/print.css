@@ -288,11 +288,13 @@
 .sheet-paint .lucide { width: var(--icon-sm); height: var(--icon-sm); }
 .sheet-more .sheet-guess, .sheet-how { flex-basis: 100%; }
 .sheet-how > summary, .sheet-printer > summary { min-height: 32px; line-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
-.sheet-how[open] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); }
-.sheet-how > summary { flex-basis: 100%; }
+.sheet-how > :is(label, .help) { display: inline-flex; margin-right: var(--sp-4); vertical-align: middle; }
 .sheet-printer > .btn { margin-top: var(--sp-2); }
 .support-stage { position: absolute; inset: 0; background: var(--bg); }
 .support-card { position: absolute; left: var(--sp-3); bottom: var(--sp-3); display: grid; gap: var(--sp-2); width: min(380px, calc(100% - 2 * var(--sp-3))); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); }
+.support-card { --sec: var(--accent); --sec-line: var(--border); }
+.support-card .field.has-slider { display: grid; grid-template-columns: auto minmax(0, 1fr) 84px; align-items: center; gap: var(--sp-3); }
+.support-card .field.has-slider > .field-slider { grid-column: 2; grid-row: 1; }
 .support-head, .support-tools, .support-end { display: flex; align-items: center; gap: var(--sp-2); }
 .support-head > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .support-head > .link-btn { flex: none; min-height: 32px; margin-left: auto; font-size: var(--fs-sm); }
@@ -312,6 +314,7 @@
 .compare-facts > div { display: flex; justify-content: space-between; gap: var(--sp-2); padding: 3px 0; border-bottom: 1px solid var(--border); }
 .compare-facts dt { color: var(--text-2); }
 .compare-facts dd { margin: 0; }
+.compare-facts dd .lucide { width: var(--icon-sm); height: var(--icon-sm); margin-left: 4px; vertical-align: -2px; }
 .compare-facts [data-less='true'] dd { color: var(--ok-text, var(--text)); font-weight: 600; }
 .compare-plates { display: grid; flex: 1; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); align-content: start; gap: var(--sp-2); max-height: 44vh; margin: 0; padding: 0; overflow: auto; list-style: none; font-size: var(--fs-xs); }
 .compare-plates > li { min-width: 0; overflow-wrap: anywhere; }
