@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { holdDefaults as R } from '@charm-studio/defaults';
-import { brimRound, holdOf, joinedFoot, notOnPlate } from '../src';
+import { brimRound, holdOf, joinedFoot, notOnPlate, holdBy, weakestOf, type Hold } from '../src';
 
 type M = { positions: number[]; indices: number[]; filament: number };
 /** Boxes: from, to. */
@@ -106,5 +106,24 @@ describe('the brim in the sliced file', () => {
     expect(brimRound(part, [50, 60, 0], 6, ring(4), R)).toBeGreaterThan(0.95);
     expect(brimRound(part, [50, 60, 0], 6, ring(2), R)).toBeCloseTo(0.5, 1);
     expect(brimRound(part, [50, 60, 0], 6, [], R)).toBe(0);
+  });
+});
+
+describe('for learning how prints hold', () => {
+  const of = (lever: number, brimMm: number, over: Partial<Hold> = {}): Hold => holdBy({ areaMm2: 100, heightMm: 20, places: 1, lever, need: 'ok', has: { brimMm, foot: false }, fine: true, ...over }, R.lever, R.lowMm), weakest = (...h: Hold[]) => weakestOf(h, R.lever, R.lowMm);
+  it('judges a part by stricter limits, and says the same as before by the usual ones', () => {
+    expect([of(2.4, 0).need, of(2.6, 0).need, of(3, 0).need, of(3, 0, { heightMm: 8 }).need]).toEqual(['ok', 'brim', 'foot', 'brim']);
+    const strict = { brimFrom: 2.2, footFrom: 2.9 };
+    expect(holdBy(of(2.4, 0), strict, R.lowMm)).toMatchObject({ need: 'brim', fine: false });
+    expect(holdBy(of(2.4, 6), strict, R.lowMm)).toMatchObject({ need: 'brim', fine: true });
+    expect(holdBy(of(2.6, 6), { brimFrom: 2.5, footFrom: 2.4 }, R.lowMm)).toMatchObject({ need: 'foot', fine: false });
+  });
+  it('keeps the part nearest to its own limit, with or without a brim, and none that a foot holds', () => {
+    expect(weakest()).toBeNull();
+    // 2.4 of 2.5 is nearer than 2.6 of 2.9.
+    expect(weakest(of(2.4, 0), of(2.6, 6))).toEqual({ lever: 2.4, heightMm: 20, brim: false, warned: false });
+    expect(weakest(of(1, 0), of(2.6, 6), of(5, 6, { has: { brimMm: 6, foot: true } }))).toEqual({ lever: 2.6, heightMm: 20, brim: true, warned: false });
+    expect(weakest(of(3, 0), of(1, 0))).toMatchObject({ lever: 3, warned: true });
+    expect(weakest(of(4, 6, { heightMm: 6 }))).toEqual({ warned: false });
   });
 });

@@ -4,7 +4,7 @@
  */
 import { codeOf, COLOUR, HELD, holdLimit, learnColour, learnFactor, habits, PARTS, pairOf, readEvidence, type Change, type Decision, type Evidence, type Factor, type Habit, type HoldLimit, type Together, type Value } from '@charm-studio/learning';
 import { create } from 'zustand';
-import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, photoKey, takeBackChange } from './learning';
+import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, learnedAgain, photoKey, takeBackChange } from './learning';
 
 type New = Omit<Decision, 'when' | 'app'>;
 /** Words of the catalogue as a code: 'PLA Basic' is 'pla-basic'. */
@@ -12,8 +12,18 @@ export const wordCode = (text: string): string => text.toLowerCase().replace(/[^
 
 // ---------------------------------------------------------------- for the Print tab and the estimates
 
-/** The limit of `holdDefaults` (mm2 of first layer for each mm of height) as prints on this printer moved it. Never lower than `fixed`. */
-export const holdLimitFor = (situation: { printer?: string; material?: string; brim?: 'yes' | 'no' }, fixed: number): HoldLimit => holdLimit(decisionsInUse(), situation, fixed);
+export interface HoldHere { printer?: string; material?: string; brim?: 'yes' | 'no' }
+const USUAL = 'charm-studio:hold-usual';
+const usualSince = (): Record<string, number> => { try { const v = JSON.parse(localStorage.getItem(USUAL) ?? '{}') as unknown; return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, number>) : {}; } catch { return {}; } };
+const placeOf = ({ printer, material, brim }: HoldHere): string => [printer, material, brim].map((v) => v ?? '').join('|');
+/** A limit of `holdDefaults.lever` (height against the width it stands on) as prints on this printer made it stricter. Never looser than `usual`. */
+export const holdLimitFor = (here: HoldHere, usual: number, all: readonly Decision[] = decisionsInUse()): HoldLimit => { const since = usualSince()[placeOf(here)]; return holdLimit(all, { ...here }, usual, typeof since === 'number' ? since : 0); };
+/** The person wants the usual limit back: what came loose until now counts no more. Only on this device. Returns what takes that back. */
+export function backToUsual(here: HoldHere, now = Date.now()): () => void {
+  const place = placeOf(here), was = usualSince()[place], put = (v: number | undefined): void => { try { const { [place]: _, ...rest } = usualSince(); localStorage.setItem(USUAL, JSON.stringify(v === undefined ? rest : { ...rest, [place]: v })); } catch { /* storage is off */ } learnedAgain(); };
+  put(now);
+  return () => put(was);
+}
 /** Times the worked out minutes or grams of a plate; 1 until that is nearer. `estimate`: which version of the estimate they are from. */
 export const estimateFactor = (about: 'minutes' | 'grams', situation: { printer: string; colours: 'one' | 'two' | 'more'; estimate: number }): Factor => learnFactor(decisionsInUse(), `print-${about}`, situation);
 
@@ -63,12 +73,14 @@ export function filamentFor<T extends FilamentKey>(rgb: readonly [number, number
 /** What the Print tab knows of a file when it is saved. All of it may be missing: then the answer is kept and moves no limit. */
 export interface PrintFacts {
   printer?: string;
-  /** The part with the least first layer against its height, mm2 for each mm. */
-  grip?: number;
+  /** Of the weakest part: its height against the width it stands on. */
+  lever?: number;
   heightMm?: number;
   brim?: boolean;
   /** The app had warned that it may come loose. */
   warned?: boolean;
+  /** The filament that only the contact of the support is printed in: no part is of it. */
+  contact?: string;
 }
 const FACTS = 'charm-studio:print-facts', MOST_FACTS = 60;
 type Kept = [subject: string, facts: PrintFacts][];
@@ -89,11 +101,11 @@ export const usePrintAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
  */
 export function askAbout({ id, name, materials, at }: { id: string; name: string; materials: readonly string[]; at: number }): string | null {
   if (!isLearning()) return null;
-  const f = factsOf(id), kinds = [...new Set(materials.map(wordCode).filter(Boolean))], good = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const f = factsOf(id), contact = f.contact && wordCode(f.contact), kinds = [...new Set(materials.map(wordCode).filter((m) => m && m !== contact))], good = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
   const of = `p-${codeOf(`${id}|${at}`)}`;
   usePrintAsk.setState({ ask: { id, name, of, warned: f.warned === true, situation: {
     ...(f.printer && wordCode(f.printer) && { printer: wordCode(f.printer) }), ...(kinds.length === 1 && { material: kinds[0]! }), ...(f.brim !== undefined && { brim: f.brim ? 'yes' : 'no' }),
-    ...(good(f.grip) && { grip: Number(f.grip.toFixed(2)) }), ...(good(f.heightMm) && { heightMm: Number(f.heightMm.toFixed(1)) }),
+    ...(good(f.lever) && { lever: Number(f.lever.toFixed(2)) }), ...(good(f.heightMm) && { heightMm: Number(f.heightMm.toFixed(1)) }),
   } } });
   return of;
 }
