@@ -204,7 +204,7 @@ test('shows a computer that is connected after the run has stopped, and removes 
     const answer = await route.fetch();
     return route.fulfill({ response: answer, json: { ...(await answer.json()), wishes: true } });
   });
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('generate-open').first().click();
   await page.getByTestId('generate-input-front').setInputFiles({ name: 'two.png', mimeType: 'image/png', buffer: picture });
   await expect(page.getByTestId('generate-look')).toBeChecked();
@@ -219,7 +219,7 @@ test('shows a computer that is connected after the run has stopped, and removes 
   await look(page, 'late');
   // Closed and opened again, also on the empty form.
   await page.reload();
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('generate-open').first().click();
   await expect(page.getByTestId('generate-computer-on')).toContainText('is on and costs money');
   await page.getByTestId('generate-end-computer').click();
