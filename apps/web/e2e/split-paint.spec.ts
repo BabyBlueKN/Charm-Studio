@@ -94,6 +94,16 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await laid(page);
   await kept.scrollIntoViewIfNeeded();
   await shot(page, 'split-paint-turned');
+  // Still there after the page was opened anew.
+  await page.waitForTimeout(3000);
+  await page.reload();
+  await id(page, 'tab-splitter').click();
+  await id(page, 'kept-model').first().click();
+  await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
+  await id(page, 'tab-print').click();
+  await laid(page);
+  await expect(kept).toHaveAttribute('data-fit', 'turned', { timeout: 90_000 });
+  expect(await marks(page)).toBeGreaterThan(0);
   await kept.getByTestId('split-paint-drop').click();
   await expect(kept).toHaveCount(0);
   await laid(page);

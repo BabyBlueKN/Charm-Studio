@@ -19,7 +19,7 @@ import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, t
 import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
-import { marksOf } from '../printing/splitMarks';
+import { carryMarks, dropMarks, marksOf } from '../printing/splitMarks';
 import { leftOutOf } from '../printing/printedAlready';
 import { askSet, useFigureSet } from '../print/figureSet';
 import type { SetAsk } from '../export/figureSet';
@@ -119,12 +119,15 @@ useModel.subscribe((s, was) => {
   if (s.phase !== was.phase && s.phase !== 'open') {
     useInks.setState(START);
     setOwn(nameless, NO_CHANGES);
-  } else if (!was.id && s.id && !isUnchanged(ownOf(nameless))) {
-    setOwn(splitSubject(s.id), ownOf(nameless));
+    dropMarks(nameless);
+  } else if (!was.id && s.id) {
+    if (!isUnchanged(ownOf(nameless))) setOwn(splitSubject(s.id), ownOf(nameless));
     setOwn(nameless, NO_CHANGES);
+    carryMarks(nameless, splitSubject(s.id), true);
   } else if (was.id && s.id && was.id !== s.id && s.phase === 'open') {
     // It goes on as a copy, because another window changed the one it was (`keep`).
     setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
+    carryMarks(splitSubject(was.id), splitSubject(s.id), false);
   }
   // Opened with it, or taken back.
   if (s.phase === 'open' && (was.phase !== 'open' || s.lay.necks !== was.lay.necks)) useInks.setState((i) => (i.touch === !s.lay.necks ? i : { touch: !s.lay.necks, joinOk: null }));
