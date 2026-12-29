@@ -38,6 +38,11 @@ async function open(page: Page, theme: 'light' | 'dark', fault: Fault | undefine
   await page.getByTestId('tool-click').hover();
   await page.waitForTimeout(4000);
   await page.addStyleTag({ content: BARE });
+  // The small pictures from six sides are drawn on the same canvas. In the app that is put right before anybody sees it; a picture taken in between would show it.
+  await page.evaluate(async () => {
+    const at = '/src/split/model.ts', { viewOfModel } = (await import(at)) as { viewOfModel: { view: object } };
+    (Object.getPrototypeOf(viewOfModel.view) as { look: () => string }).look = () => 'data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=';
+  });
 }
 
 for (const [name, scene] of Object.entries(SCENES)) for (const theme of themes) {
