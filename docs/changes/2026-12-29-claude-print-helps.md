@@ -13,4 +13,6 @@
 ### Painted support and choices for one part, 2026-12-29
 
 - `packages/io/test/brushPaint.test.ts` (4), `apps/web/src/export/supportPaint.test.ts` (5), `apps/web/src/export/painting.test.ts` (4), `apps/web/src/export/sheetRuns.test.ts`, `apps/web/src/export/sheetParts.test.ts`, `apps/web/src/print/sheet.test.ts`, `apps/web/src/print/partHow.test.ts` (5), `packages/bambu3mf/test/estimate.test.ts`, `packages/bambu3mf/test/ownSettings.test.ts`. Browser: `apps/web/e2e/print-files.spec.ts` (7).
+- Sliced with Bambu Studio's command line (15 small files): painted support, own walls, smooth tops and the seam on a hidden face are taken over. A pause at a height is lost on a plate with two objects, so it is not offered.
+- The estimate gives support too much: 7.3 g for a table shape where the slicer needs 3.8 g, and 0.5 g less for a red spot where it is 0.2 g. The page says "about".
 - Not tested in print.

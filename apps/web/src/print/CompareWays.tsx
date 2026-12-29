@@ -1,6 +1,6 @@
 /** Two ways to arrange the parts beside each other, with a picture of each plate, before one is taken (W-83 d). */
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import { sheetLookInWorker } from '../export/client';
 import type { PrintCost } from '../export/shownPart';
 import type { ArrangeBy } from '../export/sheetRuns';
@@ -39,7 +39,7 @@ export function CompareWays({ ways, now, here, asked, draw, onTake, onClose }: {
               <section key={k} aria-label={k ? 'Right' : 'Left'} data-testid={`compare-${k}`} data-known={!!laid}>
                 <select aria-label={k ? 'Way on the right' : 'Way on the left'} value={w} data-testid={`compare-way-${k}`} onChange={(e) => setPicked(k ? [picked[0], e.target.value as Way] : [e.target.value as Way, picked[1]])}>{list.map((v) => <option key={v} value={v}>{WAY_NAMES[v]}{v === now ? ' (now)' : ''}</option>)}</select>
                 {laid && 'problem' in laid.cost ? <p className="print-hint">{laid.cost.problem}</p> : (
-                  <dl className="compare-facts">{FACTS.map((f) => { const less = !!cost && !!than && f.much(cost) < f.much(than); return <div key={f.name} data-less={less}><dt>{f.name}</dt><dd>{cost ? f.of(cost) : '…'}{less && <span> less</span>}</dd></div>; })}</dl>
+                  <dl className="compare-facts">{FACTS.map((f) => { const less = !!cost && !!than && f.much(cost) < f.much(than); return <div key={f.name} data-less={less}><dt>{f.name}</dt><dd>{cost ? f.of(cost) : '…'}{less && <><Check aria-hidden /><span className="sr-only">, the lower of the two</span></>}</dd></div>; })}</dl>
                 )}
                 <ul className="compare-plates">{laid?.shown?.plates.map((p) => <li key={p.key}><PlatePicture shown={p.size ?? laid.shown!} plate={p} /><span><strong>{p.name}</strong> {plateWords(p.parts.length, p.filaments)}</span></li>) ?? (laid ? null : <li role="status">Working it out…</li>)}</ul>
                 <button type="button" className={`btn${w === now ? '' : ' btn-primary'}`} disabled={w === now || !laid?.shown} data-testid={`compare-take-${k}`} onClick={() => { if (w !== 'hand') onTake(w); }}>{w === now ? 'This is how it is now' : 'Take this one'}</button>
