@@ -38,6 +38,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]]
     await expect(id('cut-rest')).toBeEnabled();
     const parts = id('model-part'), some = await parts.count();
     expect(some).toBeGreaterThan(1);
+    await expect(page.getByTestId('cut-rough')).toContainText('The seams are still rough');
     await shot('stopped');
     await fits(page);
 
