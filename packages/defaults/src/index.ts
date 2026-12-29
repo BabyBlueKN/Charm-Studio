@@ -118,7 +118,8 @@ export const splitterDefaults = {
   partsCheck: {
     stepMm: 0.6, thinReachNozzles: 3.75, flakeNozzles: 0.25, flakeReachNozzles: 1.5, overlapMm: 0.1, overlapLeastMm2: 1, snagMm: 0.25, snagLeastMm2: 1.5, nearMm: 0.6, clearMm: 0.5,
     // Scale the line check with the whole figure. The area and neck of a loose piece stay in print units.
-    seam: { figureMm: 100, windowMm: 4, stepMm: 0.1, deviationMm: 0.25, stretchMm: 6, oppositeCos: -0.35, repeatTolerance: 0.22, leftoverMm2: 2, nearbyMm: 2 },
+    // `batch` and `sampleLimit` bound the time between two pauses and the memory of one long seam.
+    seam: { batch: 4096, sampleLimit: 250_000, flatMm: 0.01, figureMm: 100, windowMm: 4, stepMm: 0.1, deviationMm: 0.25, stretchMm: 6, oppositeCos: -0.35, repeatTolerance: 0.22, leftoverMm2: 2, nearbyMm: 2 },
   },
   /**
    * Flakes that the cut through the groove of a shell leaves are taken off (cleanup 14; packages/mesh/src/flakes.ts, where each number is explained), where

@@ -47,7 +47,7 @@ export interface PartsCheckSizes {
   clearMm: number;
 }
 /** `ways`: the ways out that the cuts of the part were planned with, the one to try first in front. */
-export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** Palette index per original triangle. */ palette?: Uint8Array }
+export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** Its colors in the file: palette index per original triangle. */ palette?: Uint8Array; /** What each of its own triangles is printed in: goes before `palette`. */ printed?: Uint8Array }
 /** Two parts, by number, that loose pegs join. */
 export interface CheckedJoint { parts: readonly [number, number]; pegs: readonly Pick<Peg, 'way' | 'lengthMm' | 'apartMm'>[] }
 
@@ -64,6 +64,8 @@ export interface PartsFinding {
   flake?: true;
   /** Stuck, and nothing is in the way: its pegs do not all point one way. The place is then where the two meet. */
   pegs?: true;
+  /** Ragged: a flat cut made this edge, so a smoother line is no help. */
+  flat?: true;
   /** Stuck: the way in that was planned, or the best one there is. */
   way?: Vec3;
   /** Thin: how thick it is there. Overlap: how deep. Stuck: how far something stands in the way. Mm. */
@@ -615,7 +617,10 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
     const span = Math.max(...[0, 1, 2].map(k => Math.max(...parts.map(p => p.box[k + 3]!)) - Math.min(...parts.map(p => p.box[k]!))));
     for (const [i, part] of given.entries()) {
       yield { what: 'ragged', done: i, of: n };
-      for (const finding of checkSeams(part.mesh, part.palette, sizes.seam, span, sizes.thinMm, parts[i]!.tree)) seams.push({ ...finding, part: i, on: i });
+      for (const finding of checkSeams(part.mesh, part.palette, sizes.seam, span, sizes.thinMm, parts[i]!.tree, part.printed)) {
+        if (finding) seams.push({ ...finding, part: i, on: i });
+        else yield { what: 'ragged', done: i, of: n };
+      }
     }
   }
   for (const { i, p } of places) {

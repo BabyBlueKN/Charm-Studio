@@ -3,11 +3,13 @@ import { splitterDefaults as D } from '@charm-studio/defaults';
 import { cutAtPlane } from '../src/cut';
 import { loadEngine } from '../src/engine';
 import { paletteOf } from '../src/palette';
-import { checkSeams } from '../src/seamCheck';
+import { checkSeams as steps } from '../src/seamCheck';
 import { checkParts } from '../src/partsCheck';
 import type { TriMesh } from '../src/types';
 
 const sizes = D.partsCheck.seam;
+/** The findings, without the pauses between them. */
+const checkSeams = (...ask: Parameters<typeof steps>) => [...steps(...ask)].filter(f => f !== undefined);
 type Point = [number, number];
 /** Closed prism. Only the bottom cap came from the cut. */
 function prism(ring: Point[], rows = 1): TriMesh {
@@ -46,8 +48,24 @@ describe('cut edges', () => {
     for (const { mesh } of cut.parts) {
       const result = [...checkSeams(mesh, undefined, sizes, 40, 0.4)];
       expect(result.map(f => f.kind)).toEqual(['ragged']);
+      expect(result[0]).toMatchObject({ flat: true });
       expect(result[0]!.centre[2]).toBeCloseTo(20);
     }
+  });
+  it('does not take a crooked line for a flat cut, on a round wall or on a flat one', () => {
+    // On a round wall the line leaves every plane.
+    const mesh = prism(rough);
+    expect(find(rough)[0]).toMatchObject({ flat: true });
+    for (let i = 0; i < rough.length; i++) mesh.positions[3 * i + 2] = 0.1 * mesh.positions[3 * i]! ** 2;
+    const bent = checkSeams(mesh, undefined, sizes, 100, D.project.nozzleMm);
+    expect(bent.map(f => f.kind)).toContain('ragged');
+    expect(bent.some(f => 'flat' in f)).toBe(false);
+    // On a flat wall it lies in one plane, but so does the skin beside it: here the bottom is the skin and the sides are the cut.
+    const wall = prism(rough);
+    wall.source!.forEach((s, t) => { wall.source![t] = s === -1 ? 0 : -1; });
+    const drawn = checkSeams(wall, undefined, sizes, 100, D.project.nozzleMm).filter(f => f.centre[2] < 0.5);
+    expect(drawn.map(f => f.kind)).toContain('ragged');
+    expect(drawn.some(f => 'flat' in f)).toBe(false);
   });
   it('leaves a straight run alone however unevenly divided', () => {
     expect(find(side([[-11.99, -8], [0, -8], [0.01, -8], [5, -8]]))).toEqual([]);

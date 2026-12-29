@@ -20,15 +20,15 @@ export function verdictWords(faults: readonly Pick<PartsFault, 'kind'>[], parts:
   return { tone: faults.some((f) => f.kind === 'overlap' || f.kind === 'stuck') ? 'fail' : 'warn', text: `${plural(faults.length, 'place')} to look at` };
 }
 
-/** What was looked for: said when nothing was found, so that it is clear what that covers. */
-export const lookedFor = (nozzleMm: number, magnets = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, seams that stay open, ragged edges, small pieces of another color left by a cut, ${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
+/** What was looked for: said when nothing was found, so that it is clear what that covers. `colors`: the parts have several, and pieces of another one were looked for. */
+export const lookedFor = (nozzleMm: number, magnets = false, colors = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, seams that stay open, ragged edges, ${colors ? 'small pieces of another color left by a cut, ' : ''}${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
 export const ESTIMATE = 'These are estimates from the shape, not a test print. Parts are only tried in a straight line, so a part may still go in at an angle. How tight they fit, how strong they are and the support they need are not checked.';
 
 export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string; what: string; fix: string }
 /** `name`: of a part, by its key. `len`: a length as it is shown on screen. The nozzle stays in mm, as nozzles are sold. */
-export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'flake' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
+export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'flake' | 'flat' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
   const part = name(f.part), other = f.other === undefined ? 'another part' : name(f.other);
-  if (f.kind === 'ragged') return { tag: 'Ragged seam', tone: 'warn', title: part, what: 'The cut edge zigzags here.', fix: 'Undo the cut and draw a smoother line here.' };
+  if (f.kind === 'ragged') return { tag: 'Ragged seam', tone: 'warn', title: part, what: 'The cut edge zigzags here.', fix: f.flat ? 'Undo the cut and move the plane a little, or draw a line along the edge.' : 'Undo the cut and draw a smoother line here.' };
   if (f.kind === 'leftover') return { tag: 'Piece left behind', tone: 'warn', title: part, what: 'A tiny piece of another color may break off here.', fix: 'Undo the cut and move the line around this piece.' };
   if (f.kind === 'thin' && f.flake) {
     // Something to look at, not a fault: the part fits and prints without it.

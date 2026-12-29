@@ -58,6 +58,15 @@ describe('check before printing, in words', () => {
     expect(faultWords(faults[1], name, mm, 0.4)).toMatchObject({ tag: 'Piece left behind', title: 'Head', fix: expect.stringContaining('move the line') });
     expect(checkStage({ what: 'ragged', done: 0, of: 1 })).toContain('cut edges');
   });
+  it('mentions leftover colors only when checked', () => {
+    expect(lookedFor(0.4)).not.toContain('another color');
+    expect(lookedFor(0.4, false, true)).toContain('another color');
+  });
+  it('gives a plane adjustment for flat cuts and a smoother line for drawn cuts', () => {
+    const f = { kind: 'ragged', part: '0.1', mm: 0.5 } as const;
+    expect(faultWords({ ...f, flat: true }, name, mm, 0.4).fix).toMatch(/move the plane.*draw a line along the edge/i);
+    expect(faultWords(f, name, mm, 0.4).fix).toContain('smoother');
+  });
   it('says how far it is', () => {
     expect(checkStage({ what: 'thin', done: 0.426, of: 1 })).toBe('Looking for thin walls… 42 %');
     expect(checkStage({ what: 'overlap', done: 1, of: 9 })).toMatch(/run into each other…$/);

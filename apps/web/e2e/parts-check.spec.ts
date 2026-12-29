@@ -164,6 +164,10 @@ test('shows the ragged stretch of a cut on its part', async ({ page }) => {
   await page.getByTestId('before-print-go').click();
   const row = page.locator('[data-kind="ragged"]').first();
   await expect(row).toContainText('Ragged seam');
+  // The cut was flat: a smoother line would not help.
+  await row.getByRole('button', { name: 'What can I do?' }).click();
+  await expect(page.getByText('move the plane a little, or draw a line along the edge')).toBeVisible();
+  await page.keyboard.press('Escape');
   const show = row.getByTestId('before-print-show');
   await show.click();
   await expect(show).toHaveAttribute('aria-pressed', 'true');
@@ -177,7 +181,7 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await side(page, 'save', 'model-before-print');
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts');
-  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, ragged edges, small pieces of another color left by a cut, and parts that cannot be pushed into place.');
+  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, ragged edges, and parts that cannot be pushed into place.');
   await expect(page.getByTestId('before-print-estimate')).toBeVisible();
   // With holes for pegs they are other parts: checked again, and the peg goes in.
   await side(page, 'join', 'model-pegs');
