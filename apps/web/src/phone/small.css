@@ -121,6 +121,9 @@
 .on-phone .welcome-start > strong { align-self: end; margin: 10px 0 0; }
 .on-phone .welcome-start > span:last-child { padding-bottom: 10px; }
 .on-phone .welcome header h1 { font-size: 20px; }
+/* "Made one before?" is below the ready-made ones, not beside them. */
+.on-phone .welcome-more { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+.on-phone .welcome-more > section:last-child { padding: var(--sp-4) 0 0; border: solid var(--border-strong); border-width: 1px 0 0; }
 .app.app.on-phone [data-testid='welcome-all'] { flex: none; min-width: 72px; min-height: 44px; white-space: nowrap; }
 .on-phone:has(> :is(.welcome, .model-split)) .chat-area > .chat-bubble { top: auto; bottom: 0; }
 
