@@ -2,7 +2,7 @@
 
 ### 2026-12-29 Two cookies in one picture
 
-- A picture with two or more cookies in it was made into one set: one stamp plate and one cutter around all of them. Up to about 5.5 mm apart nothing said so. The panel of the stamp and of the cutter now says it in plain words, with one button, "Make separate cookies". Each cookie then gets its own stamp, cutter and handle, at the size it had and with the same settings. Small shapes beside a cookie go with the cookie they are nearest to. It is one undo step.
+- A picture with two or more cookies in it was made into one set: one stamp plate and one cutter around all of them. Up to about 5.5 mm apart nothing said so. The panel of the stamp and of the cutter now says it in plain words, with one button, "Make separate cookies". Each cookie then gets its own stamp, cutter and handle, at the size it had and with the same settings. Small shapes beside a cookie go with the cookie they are nearest to. It is one undo step. The drawing behind the picture and a handle placed by hand go away, and the note says so.
 - A shape counts as a cookie of its own from 20 mm wide and deep, and from a quarter of the area of the largest one (`separateCookieAdvice`). This is advice, not a size of the standard: no size of a stamp or cutter changes.
 - The button is not offered for words, for a stamp of a fixed shape, or while a part or a piece is locked.
 - The message for two outlines that fit neither one blade nor two is in plain words too. The stamp plate always joins its pieces, so it is not expected on a normal set.

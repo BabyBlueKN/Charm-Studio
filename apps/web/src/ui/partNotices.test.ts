@@ -26,6 +26,7 @@ describe('plain notices', () => {
   it('two cookies in one picture: says what happened and offers to take them apart', () => {
     const n = plainNotice({ severity: 'info', code: 'separate-cookies', message: 'The picture has 2 separate outlines.' });
     expect(n).toMatchObject({ fix: 'apart', detail: 'The picture has 2 separate outlines.' });
+    expect(n.text).toContain('The drawing behind the picture and a handle you placed by hand go away then; Undo brings them back.');
     expect(n.text).not.toMatch(/outline|blade|backing|plate/i);
   });
 
