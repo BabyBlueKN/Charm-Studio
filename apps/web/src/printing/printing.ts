@@ -30,7 +30,7 @@ import { cutterPrintDefaults, handlePlateDefaults, handlePrintDefaults, modeling
 import { commands, fileNameFor, joinedSet, onSide, rootOf, sideOf, sidesOf, type ChangeKind, type FilamentSlot, type NodeId, type Plate, type PrinterSetup, type PrintSide, type Project, type Transform } from '@charm-studio/document';
 import { PrintingLibrary, type SavedFilament, type SavedPrinter } from '@charm-studio/persistence';
 import { fileHeldBack, fileInUse, isUnchanged, ownLayers, planFromFile, planPrint, primeTowerGroups, processesFor, projectFeatures, withOwnChanges, type OwnChanges, type PlanResult, type PrintPlan } from '@charm-studio/printopt';
-import type { BambuExportSummary, ExportIssue, FilamentNeed, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, BambuExportSummary, ExportIssue, PartMesh, PartPlace, PieceBlock, PieceShape, PrintOrder } from '@charm-studio/bambu3mf';
 import { stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { PrintLayers } from '@charm-studio/render';
@@ -43,6 +43,7 @@ import type { NodeResult } from '@charm-studio/kernel/browser';
 import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewportRef } from '../state/app';
 import { rememberPrinter } from '../state/lastPrinter';
 import { splitResults } from '../split/splitResults';
+import { fileFacts } from '../split/fileFacts';
 import { handPlaced } from '../state/placement';
 import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
@@ -386,7 +387,7 @@ const onlyLocks = (p: Project): boolean => p.rootIds.length > 0 && p.rootIds.eve
 const gapFor = (p: Project): number => (savesHandles(p) || onlyLocks(p) ? handlePlateDefaults.gapMm : printingDefaults.arrangeSpacingMm);
 
 /** What a saved file takes, for the Inventory. */
-const jobFor = (p: Project, { needs }: { needs?: readonly FilamentNeed[] | undefined }): Pick<MadeFile, 'job'> => (needs?.length ? { job: { subject: designSubject(p), name: designName(p), about: true, uses: needs } } : {});
+const jobFor = (p: Project, r: Extract<BambuExportResult, { ok: true }>): Pick<MadeFile, 'job'> => (r.needs?.length ? { job: { subject: designSubject(p), name: designName(p), about: true, uses: r.needs, ...(p.printing.printer && { facts: fileFacts(p.printing.printer.modelName, p.printing.printer.nozzles[0]?.diameterMm ?? 0.4, r) }) } } : {});
 
 /** Stamps and cutters apart: a file for each (and one for handles). Everything is made before anything is saved, so there is never half a set. */
 async function makeApart(p: Project, results: Map<NodeId, NodeResult>, cat: BambuCatalog | null, only?: PrintSide): Promise<Made | null> {
