@@ -100,9 +100,9 @@ export interface PullSizes {
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
   ownTakeShare: number; ownSeenMm2: number;
-  /** From cleanup 24 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
+  /** From cleanup 25 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
   join?: { share: number; seenShare: number };
-  /** From cleanup 24 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
+  /** From cleanup 25 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
   comesOff?: PartsCheckSizes;
   /** Whether that is allowed. */
   own?: boolean;

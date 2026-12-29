@@ -68,7 +68,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 24;
+export const CLEANUP = 25;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -136,8 +136,8 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
-/** Cleanup 24 (2026-12-28): a large piece that would come loose stays on the part it hung on, where little of it shows (`PullSizes.join`). One kept with 23 or before is made again without it. */
-export const JOIN_CLEANUP = 24;
+/** Cleanup 25 (2026-12-28): a large piece that would come loose stays on the part it hung on, where little of it shows (`PullSizes.join`). One kept with 24 or before is made again without it. */
+export const JOIN_CLEANUP = 25;
 export const joinsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= JOIN_CLEANUP;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;

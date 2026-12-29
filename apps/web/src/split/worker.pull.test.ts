@@ -66,7 +66,7 @@ it('a split kept with cleanup 16 is made again with the tries of then', async ()
   expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
 }, 120_000);
 
-it('waits for the others where its straight cut fails, as a glove under the hair, and only from cleanup 24', async () => {
+it('waits for the others where its straight cut fails, as a glove under the hair, and only from cleanup 25', async () => {
   calls.length = 0;
   why = 'cut-failed';
   await expect(cut(true)).rejects.toThrow(HELD);
@@ -76,15 +76,15 @@ it('waits for the others where its straight cut fails, as a glove under the hair
   expect((await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup: 18 }, false, undefined, 0, true)).parts.length).toBeGreaterThan(1);
 }, 120_000);
 
-it('a split kept with cleanup 23, before this, is made again without the joining and without another way out', async () => {
+it('a split kept with cleanup 23 or 24, before this, is made again without the joining and without another way out', async () => {
   why = 'held';
-  for (const [cleanup, now] of [[23, false], [24, true]] as const) {
+  for (const [cleanup, now] of [[23, false], [24, false], [25, true]] as const) {
     calls.length = 0;
     await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false);
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((c) => c.looks === now && c.joins === now), `${cleanup}`).toBe(true);
   }
-  expect([joinsIn(23), joinsIn(24)]).toEqual([false, true]);
+  expect([23, 24, 25].map(joinsIn)).toEqual([false, false, true]);
 }, 120_000);
 
 it('what is chosen by hand goes straight off only where it keeps nearly all of its skin', async () => {

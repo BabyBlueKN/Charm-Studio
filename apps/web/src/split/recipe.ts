@@ -42,7 +42,7 @@ export interface ObjectStep {
    * 2 (2026-12-28): and where the rest holds it between two sides, hair round a head, it takes what nobody sees along and comes off too.
    */
   whole?: true | 2;
-  /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 24. Missing: it stays on. */
+  /** What came loose with it is a part of its own: kept on it, it would not come off the others any more. From cleanup 25. Missing: it stays on. */
   apart?: true;
   /**
    * Which cleanup filled and connected it (`CLEANUP` in packages/mesh): kept so that it is made again exactly so, and the steps after
@@ -74,7 +74,7 @@ export const STAYS = 'It is held from all around, and too small to be a part of 
 /** Of an area cut off only for its colour (`colourCut.ts`): made a part, it could not be put on, or a wall beside it would be too thin. */
 export const ROUND = 'It lies round the part it is on, so it could not be put on.';
 export const THIN = 'A wall beside it would be too thin to print.';
-export const CLEANUP = 24;
+export const CLEANUP = 25;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -88,7 +88,7 @@ const PULL_CLEANUP = 16;
 /** From this one what is held between two sides of the rest comes off with the skin that nobody sees (`lastTriesIn` in packages/mesh). */
 const LAST_TRIES_CLEANUP = 17;
 /** From it on what came loose with a part can be a part of its own (`ObjectStep.apart`): `JOIN_CLEANUP` of packages/mesh. */
-const JOIN_CLEANUP = 24;
+const JOIN_CLEANUP = 25;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
 export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;
