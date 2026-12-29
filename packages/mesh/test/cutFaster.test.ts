@@ -35,6 +35,34 @@ describe('how far each point of a grid is from the nearest 0', () => {
   });
 });
 
+describe('the sheet between the two', () => {
+  /** Every place in every round. */
+  const plain = ([X, Y]: Vec3, sheet: Float32Array, least: Float32Array, most: Float32Array, bulges: ArrayLike<number>, swell: number): void => {
+    const many = X * Y;
+    for (let round = 0, change = 1; round < 3000 && change > 1e-3; round++) {
+      change = 0;
+      for (let c = 0; c < many; c++) {
+        const h = c % X, l = h ? c - 1 : c + 1, r = h < X - 1 ? c + 1 : c - 1, d = c >= X ? c - X : c + X, u = c < many - X ? c + X : c - X;
+        const to = Math.min(most[c]!, Math.max(least[c]!, sheet[c]! + 1.9 * ((sheet[l]! + sheet[r]! + sheet[d]! + sheet[u]!) / 4 + (bulges[c] ? swell : 0) - sheet[c]!)));
+        change = Math.max(change, Math.abs(to - sheet[c]!));
+        sheet[c] = to;
+      }
+    }
+  };
+  it.each([[[2, 2, 9]], [[23, 31, 9]], [[40, 17, 9]]] as [Vec3][])('settles the same to the last digit on %j', (n) => {
+    let seed = 5;
+    const next = (): number => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    for (const [held, swell] of [[0.1, 0], [0.5, 0.02], [0.9, 0.3]] as const) {
+      // Some lie fast, some have room, a few bounds are the wrong way round, as at a thin wall.
+      const least = Float32Array.from({ length: n[0] * n[1] }, () => next() * 9), most = least.map((v) => (next() < held ? v - (next() < 0.1 ? next() : 0) : v + next() * 1e6 ** next())), bulges = least.map(() => Number(next() < 0.7));
+      const was = least.map((v, i) => Math.min(most[i]!, Math.max(v, 4.5))), now = was.slice();
+      plain(n, was, least, most, bulges, swell);
+      pull.relax(n, now, least, most, bulges, swell);
+      expect(now).toEqual(was);
+    }
+  });
+});
+
 describe('a choice that has no way', () => {
   const boxes = (list: readonly (readonly [Vec3, Vec3])[]): TriMesh => { const { Manifold: M } = engine, q = M.union(list.map(([a, b]) => M.cube([b[0] - a[0], b[1] - a[1], b[2] - a[2]]).translate(a))).refineToLength(1.5).getMesh(); return connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }); };
   const pick = (m: TriMesh, yes: (c: Vec3) => boolean): Uint8Array => Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number(yes([0, 1, 2].map((k) => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0)) as Vec3)));

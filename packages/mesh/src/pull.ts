@@ -249,18 +249,30 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
   }
   const middle = count ? sum / count : n[2] / 2;
   for (let c = 0; c < many; c++) sheet[c] = Math.min(most[c]!, Math.max(least[c]!, middle));
-  const swell = swells ? step / (2 * sizes.swellMm) : 0;
+  relax(n, sheet, least, most, high.map((v) => Number(v < FAR / 2)), swells ? step / (2 * sizes.swellMm) : 0);
+  if (sizes.flat && !swells) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
+  return sheet;
+}
+
+/** Lets the sheet settle between `least` and `most` as a film would, bulged by `swell` where `bulges` says so. */
+export function relax([X, Y]: Vec3, sheet: Float32Array, least: Float32Array, most: Float32Array, bulges: ArrayLike<number>, swell: number): void {
+  const many = X * Y, free = new Int32Array(many), by = Float64Array.from({ length: many }, (_, c) => (bulges[c] ? swell : 0));
+  let frees = many;
+  for (let c = 0; c < many; c++) free[c] = c;
   for (let round = 0, change = 1; round < 3000 && change > 1e-3; round++) {
     change = 0;
-    for (let c = 0; c < many; c++) {
-      const h = c % X, l = h ? c - 1 : c + 1, r = h < X - 1 ? c + 1 : c - 1, d = c >= X ? c - X : c + X, u = c < many - X ? c + X : c - X;
-      const to = Math.min(most[c]!, Math.max(least[c]!, sheet[c]! + 1.9 * ((sheet[l]! + sheet[r]! + sheet[d]! + sheet[u]!) / 4 + (high[c]! < FAR / 2 ? swell : 0) - sheet[c]!)));
-      change = Math.max(change, Math.abs(to - sheet[c]!));
+    // Where there is no room between the two it took that height in the first round, and stays: only the others are gone over again.
+    if (round === 1) { frees = 0; for (let c = 0; c < many; c++) if (least[c]! < most[c]!) free[frees++] = c; }
+    for (let i = 0; i < frees; i++) {
+      const c = free[i]!, h = c % X, l = h ? c - 1 : c + 1, r = h < X - 1 ? c + 1 : c - 1, d = c >= X ? c - X : c + X, u = c < many - X ? c + X : c - X, was = sheet[c]!, lo = least[c]!, hi = most[c]!;
+      let to = was + 1.9 * ((sheet[l]! + sheet[r]! + sheet[d]! + sheet[u]!) / 4 + by[c]! - was);
+      if (to < lo) to = lo;
+      if (to > hi) to = hi;
+      const far = to > was ? to - was : was - to;
+      if (far > change) change = far;
       sheet[c] = to;
     }
   }
-  if (sizes.flat && !swells) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
-  return sheet;
 }
 
 /**
@@ -570,8 +582,8 @@ export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen:
   // First what leaves the rest in one piece: flat, and else swollen. Then the same ways as they are, for the cut itself to tell.
   const best = list.sort((a, b) => a.score - b.score).slice(0, sizes.tries);
   return best.map((l) => {
-    const flat = once(() => l.make(false)), swollen = once(() => l.make(true)), whole = once(() => wholeOf(mesh, on, flat().frame, sizes)), holds = (plan: PullPlan, along: boolean, own?: boolean): boolean => !fallsApart(mesh, on, whole(), plan, { ...sizes, own }, seen, along);
-    return (along, own = sizes.own) => (holds(flat(), along, own) ? flat() : holds(swollen(), along, own) ? swollen() : null);
+    const flat = once(() => l.make(false)), swollen = once(() => l.make(true)), whole = once(() => wholeOf(mesh, on, flat().frame, sizes)), pieces = [flat, swollen].map((plan) => once(() => restOf(mesh, on, whole(), plan(), seen))) as [() => Rest, () => Rest], holds = (rest: Rest, along: boolean, own?: boolean): boolean => !fallsApart(rest, { ...sizes, own }, along);
+    return (along, own = sizes.own) => (holds(pieces[0](), along, own) ? flat() : holds(pieces[1](), along, own) ? swollen() : null);
   });
 }
 /** The whole model on a grid turned so that the way out is up. `joined`: for a point and one of the three ways (0, 1, 2), whether the next point that way is in the model as well with no skin between: two that only touch, such as hair on a back, are not joined. */
@@ -588,8 +600,9 @@ function wholeOf(mesh: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], s
   }
   return { n, step, from, solid, joined };
 }
-/** Whether a cut along the sheet would leave a piece of the rest by itself that shows skin. `along`: a small one may go with the part. */
-function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joined }: Whole, plan: PullPlan, sizes: PullSizes, seen: Uint8Array | null, along: boolean): boolean {
+/** What a cut along the sheet would leave of the rest, on a grid: its pieces, and how much of the skin that shows lies on each, asked for only when one may come off. */
+interface Rest { step: number; part: number; pieces: { cells: number; faces: number }[]; skin: () => { skinMm2: number; mineMm2: number }[] }
+function restOf(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joined }: Whole, plan: PullPlan, seen: Uint8Array | null): Rest {
   const X = n[0], many = X * n[1], cells = many * n[2], of = new Int32Array(cells), [lo, hi] = plan.box;
   // 1: of the part, 2: of the rest and not looked at yet.
   for (let i = 0; i < cells; i++) {
@@ -597,10 +610,10 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     const a = from[0] + (i % X) * step, b = from[1] + (Math.floor(i / X) % n[1]) * step, c = from[2] + Math.floor(i / many) * step;
     of[i] = a > lo[0] && a < hi[0] && b > lo[1] && b < hi[1] && c < hi[2] && plan.above(a, b, c) > 0 ? 1 : 2;
   }
-  const pieces: { cells: number; faces: number; skinMm2: number; mineMm2: number }[] = [], stack: number[] = [];
+  const pieces: { cells: number; faces: number }[] = [], stack: number[] = [];
   for (let s = 0; s < cells; s++) {
     if (of[s] !== 2) continue;
-    const piece = { cells: 0, faces: 0, skinMm2: 0, mineMm2: 0 }, name = 3 + pieces.length;
+    const piece = { cells: 0, faces: 0 }, name = 3 + pieces.length;
     of[s] = name;
     stack.push(s);
     while (stack.length) {
@@ -613,27 +626,36 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     }
     pieces.push(piece);
   }
-  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
+  // Which piece a triangle that shows lies on: the one just under it.
+  const skin = (): { skinMm2: number; mineMm2: number }[] => {
+    const { positions: p, indices: x } = mesh, on1 = pieces.map(() => ({ skinMm2: 0, mineMm2: 0 }));
+    for (let t = 0; t < on.length; t++) {
+      if (seen && !seen[t]) continue;
+      const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, e: Vec3 = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], f: Vec3 = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!], m = unit(cross(e, f));
+      for (const deep of [0.6, 1.2]) {
+        const q = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3 - deep * step * m[k]!) as Vec3, [i, j, k] = plan.frame.map((w, d) => Math.round((dot(q, w) - from[d]!) / step)) as Vec3, name = of[k * many + j * X + i];
+        if (!name) continue;
+        if (name >= 3) {
+          const piece = on1[name - 3]!, mm2 = triangleArea(p, x, t);
+          piece.skinMm2 += mm2;
+          if (on[t]) piece.mineMm2 += mm2;
+        }
+        break;
+      }
+    }
+    return on1;
+  };
+  let known: ReturnType<typeof skin> | undefined;
+  return { step, part: of.reduce((m, v) => m + Number(v === 1), 0), pieces, skin: () => (known ??= skin()) };
+}
+/** Whether a piece of the rest that shows skin would be by itself. `along`: a small one may go with the part. */
+function fallsApart({ step, part: ofPart, pieces, skin }: Rest, sizes: PullSizes, along: boolean): boolean {
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? ofPart : 0, loose = pieces.map((q, i) => ({ ...q, i })).filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
   const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
   if (!bad.length) return false;
-  // Which piece a triangle that shows lies on: the one just under it.
-  const { positions: p, indices: x } = mesh;
-  for (let t = 0; t < on.length; t++) {
-    if (seen && !seen[t]) continue;
-    const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, e: Vec3 = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!], f: Vec3 = [p[c]! - p[a]!, p[c + 1]! - p[a + 1]!, p[c + 2]! - p[a + 2]!], m = unit(cross(e, f));
-    for (const deep of [0.6, 1.2]) {
-      const q = [0, 1, 2].map((k) => (p[a + k]! + p[b + k]! + p[c + k]!) / 3 - deep * step * m[k]!) as Vec3, [i, j, k] = plan.frame.map((w, d) => Math.round((dot(q, w) - from[d]!) / step)) as Vec3, name = of[k * many + j * X + i];
-      if (!name) continue;
-      if (name >= 3) {
-        const piece = pieces[name - 3]!, mm2 = triangleArea(p, x, t);
-        piece.skinMm2 += mm2;
-        if (on[t]) piece.mineMm2 += mm2;
-      }
-      break;
-    }
-  }
   // Counted in little squares, a slanting face is about half as large again as it is.
-  return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
+  const on1 = skin();
+  return bad.some(({ i, faces }) => { const q = on1[i]!; return !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * faces * step ** 2; });
 }
 function planAlong({ grid, from }: ReturnType<typeof columnsOf>, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
   const told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid;
