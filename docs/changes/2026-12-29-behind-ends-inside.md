@@ -4,4 +4,4 @@ While you draw around a part, looking behind something now ends Look inside. Bef
 
 ## Test results
 ### Look behind and Look inside take turns
-Browser test in both orders (`curve-behind.spec.ts`).
+Browser test: Look inside is open, then the drawing tool, then Look behind; the dot lands on the skin behind (`curve-behind.spec.ts`).

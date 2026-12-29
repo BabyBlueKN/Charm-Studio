@@ -6,11 +6,11 @@ import * as Comlink from 'comlink';
 import type { MeshHealth, TriMesh } from '@charm-studio/mesh';
 import type { FreeWorkerApi } from './free.worker';
 import type { FreeMade, FreeResult } from './freeJob';
-import type { FreeStep } from './recipe';
+import { cameFree, type FreeStep } from './recipe';
 import type { Health, PartData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
-export interface FreeTried { results: FreeResult[]; /** The model as it would be; null when nothing came free. */ part: PartData | null; /** The surface goes through itself somewhere, as it did before. */ older: boolean }
+export interface FreeTried { results: FreeResult[]; slits: FreeMade['slits']; /** The model as it would be; null when nothing came free. */ part: PartData | null; /** The surface goes through itself somewhere, as it did before. */ older: boolean }
 interface Given {
   part(key: string): Mesh;
   dataOf(key: string, mesh: Mesh): PartData;
@@ -23,7 +23,7 @@ interface Given {
   keep(key: string, mesh: Mesh, health: MeshHealth, from: Mesh): void;
 }
 const STOPPED = 'This needs more memory than this browser gives. Nothing was changed.';
-const about = ({ things, sizes }: FreeStep['free']): string => JSON.stringify([things, sizes]);
+const about = ({ things, sizes, slit }: FreeStep['free']): string => JSON.stringify([things, sizes, slit]);
 
 export function freeDesk({ part, dataOf, buffersOf, colours, against, keep }: Given) {
   let end: (() => void) | null = null;
@@ -31,7 +31,7 @@ export function freeDesk({ part, dataOf, buffersOf, colours, against, keep }: Gi
   let tried: { from: Mesh; about: string; mesh: Mesh; health: MeshHealth } | null = null;
   const stop = (): void => { end?.(); end = null; };
   /** Null when it was stopped. */
-  async function run(mesh: Mesh, { things, sizes }: FreeStep['free'], onThing?: (index: number) => void): Promise<FreeMade | null> {
+  async function run(mesh: Mesh, { things, sizes, slit }: FreeStep['free'], onThing?: (index: number) => void): Promise<FreeMade | null> {
     stop();
     const worker = new Worker(new URL('./free.worker.ts', import.meta.url), { type: 'module', name: 'free' });
     let mine!: () => void;
@@ -40,7 +40,7 @@ export function freeDesk({ part, dataOf, buffersOf, colours, against, keep }: Gi
     try {
       const paint = await Promise.race([colours(mesh), stopped]);
       if (end !== mine) return null;
-      const { positions, indices, source } = mesh, job = Comlink.wrap<FreeWorkerApi>(worker).free({ positions, indices, source }, things, sizes, paint, onThing && Comlink.proxy((i: number) => { if (end === mine) onThing(i); }));
+      const { positions, indices, source } = mesh, job = Comlink.wrap<FreeWorkerApi>(worker).free({ positions, indices, source }, things, sizes, paint, onThing && Comlink.proxy((i: number) => { if (end === mine) onThing(i); }), slit);
       return await Promise.race([job as Promise<FreeMade>, stopped]).catch((e: unknown) => { throw e instanceof Error && /memory|allocation|array length|array buffer/i.test(e.message) ? new Error(STOPPED) : e; });
     } finally {
       worker.terminate();
@@ -55,12 +55,12 @@ export function freeDesk({ part, dataOf, buffersOf, colours, against, keep }: Gi
       tried = null;
       const r = await run(from, step, onThing);
       if (!r) return null;
-      if (!r.mesh || !r.health) return { results: r.results, part: null, older: false };
+      if (!r.mesh || !r.health) return { results: r.results, slits: r.slits, part: null, older: false };
       const why = against(from, r.mesh);
-      if (why) return { results: r.results.map((w) => w ?? why), part: null, older: false };
-      tried = { from, about: about({ ...step, things: step.things.filter((_, i) => r.results[i] === null) }), mesh: r.mesh, health: r.health };
+      if (why) return { results: r.results.map((w) => w ?? why), slits: r.slits, part: null, older: false };
+      tried = { from, about: about(cameFree(step, r.results, r.slits)), mesh: r.mesh, health: r.health };
       const d = dataOf(key, r.mesh);
-      return Comlink.transfer({ results: r.results, part: d, older: r.health.issues.some((i) => i.count > 0) }, buffersOf(d));
+      return Comlink.transfer({ results: r.results, slits: r.slits, part: d, older: r.health.issues.some((i) => i.count > 0) }, buffersOf(d));
     },
     /** Does it for good: what was tried when it is the same, else, as when a saved model is opened, once more. All of it has to come free, as it did then. */
     async free(key: string, step: FreeStep['free']): Promise<{ part: PartData; health: Health } | null> {

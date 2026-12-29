@@ -62,13 +62,14 @@ export function coatsOnto(to: readonly Mesh[], from: readonly { mesh: Mesh; coat
     return packCoats<FilamentCoat>(kinds.map((c) => (c === 255 ? 0 : c)), coats);
   });
 }
-/** The same on the part with its holes for pegs and its room inside. */
-export function coatsOnFinished(mesh: Mesh, coated: Coated | null, finished: Mesh): Uint8Array | null {
+/** The same on the part with its holes for pegs and its room inside. `ball`: an eye that became a ball. Its front lies elsewhere than the eye was, so it has the coat of what it looks like. */
+export function coatsOnFinished(mesh: Mesh, coated: Coated | null, finished: Mesh, ball = false): Uint8Array | null {
   if (!coated || !coated.coats.length) return null;
   if (mesh === finished) return coated.of;
   const had = carried.get(finished);
   if (had?.from === coated) return had.of;
-  const of = carryCoats([{ mesh, of: coated.of }], finished, splitterDefaults.filaments.paint.carryMm);
+  const looks = (s: number): number => Math.max(s, likeOf(s)), like = new Map(ball ? Array.from(mesh.source, (s, t) => [looks(s), coated.of[t]!] as const).filter(([s]) => s >= 0) : []);
+  const of = ball ? Uint8Array.from(finished.source, (s) => like.get(looks(s)) ?? 0) : carryCoats([{ mesh, of: coated.of }], finished, splitterDefaults.filaments.paint.carryMm);
   carried.set(finished, { from: coated, of });
   return of;
 }
