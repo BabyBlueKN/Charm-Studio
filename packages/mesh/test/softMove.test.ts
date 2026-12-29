@@ -2,13 +2,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { brushArea, checkMesh, connect, loadEngine, neighboursOf, SoftMover, TriTree, type Engine, type TriMesh, type Vec3 } from '../src';
 
 type Mesh = TriMesh & { source: Int32Array };
-let engine: Engine, mesh: Mesh, near: Int32Array;
+let engine: Engine, mesh: Mesh;
 /** An arm, 4 mm thick and 30 long, that stands out of a block. */
 beforeAll(async () => {
   engine = await loadEngine();
   const { cube, cylinder } = engine.Manifold, raw = cube([20, 20, 10], true).translate([0, 0, -5]).add(cylinder(31, 2, 2, 32).translate([0, 0, -1])).refineToLength(0.6).getMesh();
   mesh = connect({ positions: Float32Array.from(raw.vertProperties), indices: raw.triVerts });
-  near = neighboursOf(mesh.indices, mesh.positions.length / 3);
 });
 const mid = (m: TriMesh, t: number, k: number): number => [0, 1, 2].reduce((s, c) => s + m.positions[3 * m.indices[3 * t + c]! + k]! / 3, 0);
 const arm = (): Uint8Array => Uint8Array.from({ length: mesh.indices.length / 3 }, (_, t) => Number(mid(mesh, t, 2) > 1e-4));
