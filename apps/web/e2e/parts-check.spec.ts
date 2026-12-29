@@ -133,7 +133,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await page.waitForTimeout(700);
       await show.click();
       await page.getByTestId('model-part').filter({ hasNotText: await part(i) }).click(); // the other part, then none
-      await page.mouse.click(b.x + 114, b.y + 4); // beside the tools, over the part
+      // An empty place beside the tools: which one is empty depends on the part. A click on a part would choose that one, never none.
+      for (const [x, y] of [[150, 20], [340, 60], [340, 250], [114, 4]] as const) if (await chosen.count()) { await page.mouse.click(b.x + x, b.y + y); await page.waitForTimeout(300); }
       await expect(chosen).toHaveCount(0);
       await page.getByTestId('before-print-go').click();
       await expect(show).toHaveAttribute('aria-pressed', 'false');
