@@ -1044,7 +1044,7 @@ test.describe('in both looks', () => {
   test('which filaments the colours need: none at hand, one added, and the buying list', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await start(page, 'both');
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
     // Between the balls the colours of the points run into each other: those few are left out.
@@ -1138,7 +1138,7 @@ test.describe('in both looks', () => {
 test.describe('in both looks', () => {
   test('spots made smooth: chosen, taken away, a ball gone, undone and kept', async ({ page }) => {
     await start(page, 'both');
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     const count = page.getByTestId('spot-count'), canvas = page.getByTestId('parts-view').locator('canvas');
     /** Height of the saved model, and its volume. */
     const save = async () => {
@@ -1153,7 +1153,7 @@ test.describe('in both looks', () => {
     await page.getByTestId('spot-start').click();
     await expect(count).toHaveText('Nothing chosen');
     await expect(page.getByTestId('spot-go')).toBeDisabled();
-    await page.getByTestId('spot-size').fill('10');
+    await page.getByTestId('spot-size').fill('5');
     await page.getByTestId('spot-size').press('Enter');
     // With the keys, and the same place again takes it away.
     await canvas.focus();
@@ -1175,7 +1175,7 @@ test.describe('in both looks', () => {
     await page.mouse.click(box.x + red[0]!, box.y + red[1]!);
     await expect(count).toHaveText('1 spot chosen');
     await side(page, 'ready', 'model-ready');
-    await page.getByTestId('spot-size').fill('42');
+    await page.getByTestId('spot-size').fill('21');
     await page.getByTestId('spot-size').press('Enter');
     await page.waitForTimeout(400);
     await looks(page, 'spot');
@@ -1183,8 +1183,8 @@ test.describe('in both looks', () => {
     await expect(page.getByText(/The spot is smooth now/)).toBeVisible();
     await expect(page.getByTestId('model-problem')).toHaveCount(0);
     const smooth = await save();
-    expect(smooth.tall).toBeGreaterThan(94);
-    expect(smooth.tall).toBeLessThan(106);
+    expect(smooth.tall).toBeGreaterThan(47);
+    expect(smooth.tall).toBeLessThan(53);
     await shot(page, 'spot-done');
     await page.getByTestId('undo').click();
     await expect(page.getByTestId('redo')).toBeEnabled();
@@ -1197,7 +1197,7 @@ test.describe('in both looks', () => {
     await page.getByRole('button', { name: /balls/ }).first().click();
     await expect(page.getByTestId('model-busy')).toHaveCount(0);
     await expect(page.getByTestId('undo')).toBeEnabled();
-    expect((await save()).volume).toBeCloseTo(smooth.volume, 0);
+    expect((await save()).volume).toBeCloseTo(smooth.volume, 1);
     await more(page);
     await page.getByTestId('spot-start').click();
     await page.keyboard.press('Escape');
@@ -1208,7 +1208,7 @@ test.describe('in both looks', () => {
 test('a place drawn around is made smooth: only what is seen inside the loop, and drawn again or given up', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, 'light');
-  await open(page, 'balls.obj', Buffer.from(ballsObj()));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
   const count = page.getByTestId('spot-count'), view = page.getByTestId('parts-view');
   await more(page);
   await side(page, 'ready', 'model-ready');
@@ -1564,7 +1564,7 @@ test('review joints and colours before splitting the balls, undo each batch once
   test.setTimeout(240_000);
   await start(page, 'light');
   // The small balls stand out more than half of each (out 50): a piece wider than it is long is no joint (CX-35g).
-  await open(page, 'balls.obj', Buffer.from(ballsObj(50)));
+  await open(page, 'balls.obj', Buffer.from(ballsObj(50, { size: 0.5 })));
   const parts = page.getByTestId('model-part');
   await side(page, 'cut', 'model-object');
   await page.getByTestId('auto-joints').click();
@@ -1644,7 +1644,7 @@ test('review joints and colours before splitting the balls, undo each batch once
 });
 
 /** A blue ball with a red cap on top and five smaller balls on short necks around it, all blue: five limbs and two colours on the body. */
-function limbsObj(): string {
+function limbsObj(size = 0.5): string {
   const m = sphere(1, 64), v: string[] = [], f: string[] = [], limbs = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, -1]];
   for (let i = 0; i < m.positions.length; i += 3) {
     const d = [...m.positions.subarray(i, i + 3)];
@@ -1654,7 +1654,7 @@ function limbsObj(): string {
       if (inside > 0 && to > 0) far = Math.max(far, 55 * to + Math.sqrt(inside));
     }
     // OBJ has y up: the cap is on top.
-    v.push(`v ${d[0]! * far} ${d[2]! * far} ${-d[1]! * far} ${d[2]! > 0.8 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
+    v.push(`v ${d[0]! * far * size} ${d[2]! * far * size} ${-d[1]! * far * size} ${d[2]! > 0.8 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`);
   }
   for (let t = 0; t < m.indices.length; t += 3) f.push(`f ${m.indices[t]! + 1} ${m.indices[t + 1]! + 1} ${m.indices[t + 2]! + 1}`);
   return [...v, ...f].join('\n');
@@ -1678,8 +1678,8 @@ test('a split by colour still works once the model has as many parts as "Parts, 
   await expect(parts).toHaveCount(6, { timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // Six parts, as many as allowed in all before: the body can still be split by its colours.
-  // The body is by far the largest, about 98 mm wide where its limbs came off flat; a limb is about 34 mm.
-  const body = parts.filter({ hasText: /(9\d|\d{3})\.\d × (9\d|\d{3})\.\d ×/ });
+  // The body is by far the largest, about 49 mm wide where its limbs came off flat; a limb is about 17 mm.
+  const body = parts.filter({ hasText: /(4[5-9]|5\d)\.\d × (4[5-9]|5\d)\.\d ×/ });
   await expect(body).toHaveCount(1);
   await body.click();
   await expect(body).toHaveAttribute('aria-pressed', 'true');
@@ -2583,7 +2583,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
 test.describe('in both looks', () => {
   test('the assembly sheet: one page with every part, that opens on a phone, prints, and loads nothing (CX-50)', async ({ page, context }, info) => {
     await start(page, 'both');
-    await open(page, 'balls.obj', Buffer.from(ballsObj()));
+    await open(page, 'balls.obj', Buffer.from(ballsObj(45, { size: 0.5 })));
     // One part has nothing to be put together.
     await side(page, 'save');
     await expect(page.getByTestId('save-sheet')).toHaveCount(0);
