@@ -33,15 +33,18 @@ function FitTest() {
   const [picked, setPicked] = useState<Partial<FitOn>>({}), [saving, setSaving] = useState(false);
   useOwnedData();
   useEffect(() => { void loadCatalog(); }, []);
+  const [lying, setLying] = useState(false);
   const kept = fitList(all), printerId = picked.printerId ?? now.printerId ?? kept[0]?.printerId ?? '', model = catalog && printerId ? printerById(catalog, printerId) : undefined;
   const nozzles = [...new Set(model?.presets.map((p) => p.nozzleMm) ?? [])].sort((a, b) => a - b), wanted = picked.nozzleMm ?? now.nozzleMm, nozzleMm = nozzles.includes(wanted) ? wanted : (nozzles.find((n) => n === splitterDefaults.project.nozzleMm) ?? nozzles[0] ?? wanted);
   const products = catalog ? testProducts(catalog, owned) : { mine: [], rest: [] }, productId = picked.productId ?? now.productIds?.[0] ?? products.mine[0]?.id ?? kept[0]?.productId ?? '';
-  const on: FitOn | null = catalog && model && filamentById(catalog, productId) ? { printerId, nozzleMm, productId } : null, gaps = on ? (fitOf(all, on)?.gaps ?? {}) : {};
+  const on: FitOn | null = catalog && model && filamentById(catalog, productId) ? { printerId, nozzleMm, productId } : null, saved: FitGaps = on ? (fitOf(all, on)?.gaps ?? {}) : {};
+  const { lying: side = {}, ...standing } = saved, gaps = lying ? side : standing;
   const keep = (o: FitOn, g: FitGaps): void => { if (!keepFit(o, g)) toast('This browser does not keep the test. It lasts until you close the page.', 'warning'); };
   const choose = (kind: FitKind, v: number | null): void => {
     if (!on) return;
     const { [kind]: _, ...rest } = gaps;
-    keep(on, v === null ? rest : { ...rest, [kind]: v });
+    const row = v === null ? rest : { ...rest, [kind]: v }, next = lying ? row : side;
+    keep(on, { ...(lying ? standing : row), ...(Object.keys(next).length && { lying: next }) });
     // The test is for this printer: with none chosen yet it is the one of the design too, so that the test is offered there.
     if (!now.printerId) choosePrinter(on.printerId);
     if (!now.productIds) sayFilament(on.productId);
@@ -50,7 +53,7 @@ function FitTest() {
     if (!on || !catalog) return;
     setSaving(true);
     try {
-      await saveFitPiece(catalog, on);
+      await saveFitPiece(catalog, on, lying);
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), 'error');
     } finally {
@@ -76,32 +79,37 @@ function FitTest() {
           </select></label>
         </div>
         <section>
-          <h3><b>1</b> Print the piece <small>about 14 g, 50 min</small> <HelpMark name="How do I print it?">{helpLines('Use the same filament and the same settings as for your figure. The file has them already.', 'Print it as it lies, without support. Take off any rim at the edges of the holes, as you would on the figure.')}</HelpMark></h3>
+          <h3><b>1</b> Print the piece <small>{lying ? 'about 8 g, 32 min' : 'about 14 g, 50 min'}</small> <HelpMark name="How do I print it?">{helpLines('Use the same filament and the same settings as for your figure. The file has them already.', 'Print it as it lies, without support. Take off any rim at the edges of the holes, as you would on the figure.')}</HelpMark></h3>
+          <label>Test piece <select data-testid="fit-lying" value={lying ? 'side' : 'standing'} onChange={(e) => setLying(e.target.value === 'side')}>
+            <option value="standing">Standing</option><option value="side">Lying on its side</option>
+          </select></label>
+          {lying && <p className="hint">Read the gaps on top. Try the square peg and half-round pin flat side down. The separate strip shows hole diameters for {splitterDefaults.fitTest.lying.filamentMm} mm filament.</p>}
           <div className="fit-save">
             <button type="button" className="btn btn-primary" disabled={!on || !ready || busy || saving} data-testid="fit-save" onClick={() => void save()}><Download aria-hidden /> {saving ? 'Making it…' : 'Save for Bambu Studio'}</button>
             <span className="hint">Same filament and settings as your figure.</span>
           </div>
         </section>
         <section>
-          <h3><b>2</b> Tap the hole that fits <HelpMark name="What does fits mean?">{helpLines('It goes in by hand and does not fall out when you turn it over.', 'If two holes do that, take the looser one: a joint that is too tight cannot be put together, and glue holds one that is a little loose.', 'Hold each piece with its groove toward the numbers. They are on the underside, beside the holes.', 'Between two holes? Type a number between them.')}</HelpMark></h3>
+          <h3><b>2</b> Tap the hole that fits <HelpMark name="What does fits mean?">{helpLines('It goes in by hand and does not fall out when you turn it over.', 'If two holes do that, take the looser one: a joint that is too tight cannot be put together, and glue holds one that is a little loose.', lying ? 'Read the number above the hole.' : 'Hold each piece with its groove toward the numbers. They are on the underside, beside the holes.', 'Between two holes? Type a number between them.')}</HelpMark></h3>
           <p className="hint">Fits: goes in by hand, stays in when turned over.</p>
-          {FIT_KIND_LIST.map((k) => {
+          {FIT_KIND_LIST.filter((k) => !lying || k !== 'taper').map((k) => {
+            const label = lying && k === 'pin' ? 'Half-round pin' : FIT_NAMES[k];
             const range = fitRange(k), v = gaps[k], own = v !== undefined && !GAPS.some((g) => g === v), near = own ? GAPS.reduce((a, g) => (Math.abs(g - v) < Math.abs(a - v) ? g : a)) : null;
             return (
-              <div key={k} className="fit-row" role="group" aria-label={`${FIT_NAMES[k]}: which hole fits`} data-testid={`fit-${k}`}>
-                <span>{FIT_NAMES[k]}{own && <small>your number</small>}</span>
+              <div key={k} className="fit-row" role="group" aria-label={`${label}: which hole fits`} data-testid={`fit-${k}`}>
+                <span>{label}{own && <small>your number</small>}</span>
                 <div className="fit-holes">
                   {GAPS.map((g) => (
                     <button key={g} type="button" className={v === g ? 'on' : near === g ? 'near' : ''} aria-pressed={v === g} aria-label={L.len(g, 2)} disabled={!on} data-testid={`fit-${k}-${g.toFixed(2)}`} onClick={() => choose(k, v === g ? null : g)}>
-                      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">{HOLE[k]}</svg>{g.toFixed(2).slice(1)}
+                      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">{lying && k === 'pin' ? <path d="M3 14a7 7 0 0 1 14 0Z" /> : HOLE[k]}</svg>{g.toFixed(2).slice(1)}
                     </button>
                   ))}
                 </div>
-                <NumberField label={`${FIT_NAMES[k]}, your own number`} value={v ?? null} min={range[0]} max={range[1]} step={splitterDefaults.fitTest.stepMm} disabled={!on} testId={`fit-${k}-mm`} onCommit={(n) => choose(k, n)} />
+                <NumberField label={`${label}, your own number`} value={v ?? null} min={range[0]} max={range[1]} step={splitterDefaults.fitTest.stepMm} disabled={!on} testId={`fit-${k}-mm`} onCommit={(n) => choose(k, n)} />
               </div>
             );
           })}
-          <p className="hint" data-testid="fit-side">Joints that print on their side can come out tighter. <HelpMark name="What about joints on their side?">In this piece the pegs stand and the holes open to the plate. In a figure many lie on their side, where a roof can sag a little. If such a joint is too tight, give it the next larger gap.</HelpMark></p>
+          <p className="hint" data-testid="fit-side">{lying ? 'Your test offers the square peg gap for sideways holes. The half-round result is only for a matching half-round peg.' : <>Joints that print on their side can come out tighter. <HelpMark name="What about joints on their side?">In this piece the pegs stand and the holes open to the plate. In a figure many lie on their side, where a roof can sag a little. If such a joint is too tight, give it the next larger gap.</HelpMark></>}</p>
         </section>
         {kept.length > 0 && (
           <section>
@@ -111,7 +119,10 @@ function FitTest() {
                 const name = fitWords(catalog, f);
                 return (
                   <li key={`${f.printerId} ${f.nozzleMm} ${f.productId}`}>
-                    <span>{name}<small>{FIT_KIND_LIST.flatMap((k) => (f.gaps[k] === undefined ? [] : [`${FIT_NAMES[k]} ${L.len(f.gaps[k]!, 2)}`])).join(' · ')}</small></span>
+                    <span>{name}<small>{FIT_KIND_LIST.flatMap((k) => {
+                      const a = f.gaps[k], b = f.gaps.lying?.[k];
+                      return [...(a === undefined ? [] : [`${FIT_NAMES[k]} ${L.len(a, 2)}`]), ...(b === undefined ? [] : [`${k === 'pin' ? 'Half-round pin' : FIT_NAMES[k]} lying ${L.len(b, 2)}`])];
+                    }).join(' · ')}</small></span>
                     <button type="button" className="icon-btn" aria-label={`Remove the test of ${name}`} title="Remove" onClick={() => keep(f, {})}><Trash2 size={16} /></button>
                   </li>
                 );
