@@ -22,8 +22,8 @@ it('takes flame, belly, eyes and the claws of each foot as one piece, and keeps 
   const claws = ['Claws, left foot', 'Claws, right foot'];
   expect(named(false)).toEqual(['Head', 'Left arm', 'Left leg', 'Right arm', 'Right leg', 'Tail']);
   expect(items.filter((i) => !i.chosen).every((i) => i.why === 'same')).toBe(true);
-  // The two that are left are the eyes.
-  expect(named(true).filter((n) => !/eye|^Area/.test(n))).toEqual(['Belly', ...claws, 'Tail tip'].sort());
+  // The two that are left are the eyes, and are called so.
+  expect(named(true).filter((n) => !/ eye$/.test(n))).toEqual(['Belly', ...claws, 'Tail tip'].sort());
   expect(named(true)).toHaveLength(6);
 
   // Cut as the app cuts them: the claws of each foot as one piece, straight down; each eye on its seat.

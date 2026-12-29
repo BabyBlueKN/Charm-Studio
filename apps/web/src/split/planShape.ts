@@ -27,23 +27,30 @@ export function maskOf(mesh: Mesh, object: string): Uint8Array {
   return on;
 }
 
+const BODY_TINT = [70, 84, 120];
 /**
  * The planned parts as triangles of their own, each with its tint. `only`: the part being changed; the others are faint, and only its
  * edge is drawn. A triangle in two parts of the plan goes with the one that is cut first; blank ones are not in the plan. `whole`: all
- * of that one part is seen, also what lies in a part that is cut before it.
+ * of that one part is seen, also what lies in a part that is cut before it. `lit` can also be several parts that were chosen, -1 the body.
  */
-export function planShape(mesh: Mesh, objects: readonly string[], tints: readonly [number, number, number][] = PLAN_TINTS, only?: number, whole = false): PlanShown {
+export function planShape(mesh: Mesh, objects: readonly string[], tints: readonly [number, number, number][] = PLAN_TINTS, lit?: number | readonly number[], whole = false): PlanShown {
   const x = mesh.indices, p = mesh.positions, beside = near(mesh), count = x.length / 3, owner = new Int32Array(count).fill(-1), tint: number[][] = [];
-  const masks: (Uint8Array | null)[] = [];
+  const masks: (Uint8Array | null)[] = [], several = typeof lit === 'object' ? lit : null, only = typeof lit === 'object' ? undefined : lit, faint = (i: number): boolean => (several ? !several.includes(i < objects.length ? i : -1) : only !== undefined && only !== i);
   let shade = 0, shown = 0;
   objects.forEach((object, i) => {
     masks.push(null);
     if (!object) return tint.push([]);
     const on = maskOf(mesh, object), linear = tints[shade++ % tints.length]!.map((v) => (v / 255) ** 2.2);
-    tint.push(only === undefined || only === i ? linear : linear.map((v) => 0.4 * v + 0.35));
+    tint.push(!faint(i) ? linear : linear.map((v) => 0.4 * v + 0.35));
     masks[i] = on;
     for (let t = 0; t < count; t++) if (on[t] && owner[t]! < 0) { owner[t] = i; shown++; }
   });
+  // The body, chosen with others or alone.
+  if (several?.includes(-1)) {
+    const rest = Uint8Array.from(owner, (o) => (o < 0 ? 1 : 0)), i = masks.push(rest) - 1;
+    tint.push(BODY_TINT.map((v) => (v / 255) ** 2.2));
+    rest.forEach((v, t) => { if (v) { owner[t] = i; shown++; } });
+  }
   if (whole && only !== undefined) masks[only]?.forEach((v, t) => { if (v) { if (owner[t]! < 0) shown++; owner[t] = only; } });
   const positions = new Float32Array(9 * shown), colour = new Float32Array(9 * shown), edge: number[] = [], mine = only === undefined ? null : masks[only];
   let at = 0;
@@ -60,7 +67,7 @@ export function planShape(mesh: Mesh, objects: readonly string[], tints: readonl
   // The edge of each part shown (or of the one being changed): sides whose neighbour is not in that part.
   for (let t = 0; t < count; t++) {
     const i = owner[t]!;
-    if (i < 0 || (only !== undefined && i !== only)) continue;
+    if (i < 0 || faint(i)) continue;
     const on = mine ?? masks[i]!;
     for (let k = 0; k < 3; k++) {
       const o = beside[3 * t + k]!;

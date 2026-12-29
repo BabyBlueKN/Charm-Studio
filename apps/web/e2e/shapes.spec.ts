@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { makeAndShowInEditor, pictureSet } from './cookiePages';
+import { create } from './places';
 
 test('saves a piece as a custom shape, adds it to the design, keeps it after a reload, deletes it', async ({ page }) => {
   await page.goto('/');
@@ -44,15 +45,13 @@ test('shapes saved by an earlier version are taken over once and still work', as
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
   await page.getByTestId('tab-cookie').click();
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('new-shape').click();
+  await create(page, 'new-shape');
   await expect(page.getByTestId('mine-add')).toHaveText(['Old square']);
   expect(await page.evaluate(() => localStorage.getItem('charm.shapeLibrary.v1'))).toBeNull();
   await page.reload();
   // It comes back in the Cookie Cutter, whose words are shorter.
   await expect(page.getByTestId('kernel-status')).toHaveText(/^Ready/);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('new-shape').click();
+  await create(page, 'new-shape');
   await expect(page.getByTestId('mine-add')).toHaveText(['Old square']);
   // In an empty design it becomes a cookie, the way a ready-made shape does.
   await page.getByTestId('mine-add').click();

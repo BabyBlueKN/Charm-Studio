@@ -3,7 +3,7 @@ import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openCard } from './open';
-import { toEdit } from './places';
+import { create, toEdit } from './places';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the page's own test handle */
 const cs = <T = any>(page: Page, f: (cs: any, a: any) => unknown, a?: unknown) => page.evaluate(`(${f.toString()})(window.__charmStudio, ${JSON.stringify(a ?? null)})`) as Promise<T>;
@@ -38,8 +38,7 @@ async function clickAt(page: Page, p: number[]) {
 }
 
 async function addText(page: Page, as?: 'text') {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   await page.getByTestId('font-baloo-2').click();
   await page.getByTestId('text-content').fill('Mia');
   // 3D letters are all the 3D Editor makes of text, unless the design has a stamp or the cookie cutter steps are on.
