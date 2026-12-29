@@ -60,6 +60,9 @@ describe('the dark 3D view', () => {
     const parts = createBuildPlate(100, 100, true).children;
     // The small lines are under the others, which they would cut into dashes.
     expect(parts.slice(1).map((o) => [o.renderOrder, ((o as THREE.LineSegments).material as THREE.LineBasicMaterial).transparent])).toEqual([[-1.5, true], ...Array.from({ length: 4 }, () => [-1, true])]);
+    // From below they lie over the model, and are fainter.
+    const small = parts[1] as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>, from = (z: number): number => { const eye = new THREE.PerspectiveCamera(); eye.position.z = z; eye.updateMatrixWorld(); small.onBeforeRender(null!, null!, eye, small.geometry, small.material, null!); return small.material.opacity; };
+    expect([from(50), from(-50), from(50)]).toEqual([plate.minorShare, plate.minorBelow, plate.minorShare]);
     const colours = parts.map((o) => `#${((o as THREE.Mesh).material as THREE.MeshBasicMaterial).color.getHexString()}`);
     expect(colours).toEqual([plate.surface, plate.minor, plate.major, plate.outline, axes.x, axes.y]);
   });

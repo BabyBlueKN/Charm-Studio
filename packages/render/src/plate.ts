@@ -36,6 +36,8 @@ export function createBuildPlate(width: number, depth: number, dark = false): TH
   );
   surface.renderOrder = -2;
   const minor = lines(gridLines(width, depth, 1, 10), c.minor, c.minorShare);
+  const eye = new THREE.Vector3();
+  minor.onBeforeRender = (_r, _s, camera) => { (minor.material as THREE.LineBasicMaterial).opacity = minor.worldToLocal(eye.setFromMatrixPosition(camera.matrixWorld)).z < 0 ? c.minorBelow : c.minorShare; };
   const major = lines(gridLines(width, depth, 10), c.major, c.majorShare);
   const outline = lines(
     new Float32Array([
