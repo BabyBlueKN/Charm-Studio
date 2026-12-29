@@ -1939,7 +1939,7 @@ export const shapeLayerAuto = { ...shapeLayerDefaults, stepMm: 0.06, share: 0.03
  * Edges that must fit and lie on the plate (`free_edge`, packages/bambu3mf/src/firstLayer.ts). They are set back by the sizes of the Splitter (`splitterDefaults.jointRoom.firstLayer`). A first layer comes out
  * up to about `wideMm` wider than drawn: from what others have measured, not from prints of ours.
  */
-export const fitEdgeDefaults = { atMm: 0.1, aboveMm: 0.8, wideMm: 0.2, leastMm: 3, cellMm: 0.1, steps: 4 } as const;
+export const fitEdgeDefaults = { atMm: 0.1, aboveMm: 0.8, wideMm: 0.2, leastMm: 3, lineMm: 0.42, cellMm: 0.1, steps: 4 } as const;
 /** Parts of one object with layers of their own: so near above the end of one the others go on by themselves, and ends closer to each other than this count as one, mm. */
 export const layerEndDefaults = { justAboveMm: 0.001 } as const;
 /** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */

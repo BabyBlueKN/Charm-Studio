@@ -78,6 +78,6 @@ it('says what becomes of a print order of one’s own when the parts are shared'
 });
 
 it('says which hidden edges were set back, and which are to be trimmed by hand', () => {
-  expect(fitWords([{ name: 'Head', mm: 20, leftMm: 0 }, { name: 'Lace', mm: 50, leftMm: 50 }, { name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('Set back a little in the first layer: Head. Too little would stand on the plate, so trim the edge by hand: Lace.');
+  expect(fitWords([{ name: 'Head', mm: 20, leftMm: 0 }, { name: 'Lace', mm: 50, leftMm: 50 }, { name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('Set back a little in the first layer: Head. As drawn where too little would stand on the plate: Lace. Trim the edge there by hand if it jams.');
   expect(fitWords([{ name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('No hidden edge on the plate is in the way.');
 });

@@ -21,7 +21,7 @@ import { Row, startOf, valueOf, type SettingsHost } from './SettingRows';
 /** What became of the hidden edges on the plate. */
 export function fitWords(parts: readonly { name: string; mm: number; leftMm: number }[]): string {
   const least = fitEdgeDefaults.leastMm, back = parts.filter((p) => p.mm - p.leftMm >= least).map((p) => p.name), left = parts.filter((p) => p.leftMm >= least).map((p) => p.name);
-  return [back.length ? `Set back a little in the first layer: ${listed(back)}.` : left.length ? '' : 'No hidden edge on the plate is in the way.', left.length ? `Too little would stand on the plate, so trim the edge by hand: ${listed(left)}.` : ''].filter(Boolean).join(' ');
+  return [back.length ? `Set back a little in the first layer: ${listed(back)}.` : left.length ? '' : 'No hidden edge on the plate is in the way.', left.length ? `As drawn where too little would stand on the plate: ${listed(left)}. Trim the edge there by hand if it jams.` : ''].filter(Boolean).join(' ');
 }
 
 export type HowView = 'colors' | 'layers' | 'filling';
