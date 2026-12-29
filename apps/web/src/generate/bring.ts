@@ -1,4 +1,5 @@
 /** Brings a model to one form (W-74): opened in the 3D workspace upright, on the ground and at the height that was asked for, then all that "Get your model ready" does, as one step that can be undone. */
+import { closePages } from '../state/pages';
 import { goToTab } from '../ui/AppTabs';
 import { loadCatalog } from '../printing/printing';
 import { defaultRecipe } from '../split/recipe';
@@ -12,6 +13,11 @@ import { tallFor } from './size';
 import { Fault, Stopped, type Result, type Run } from './types';
 import type { Side } from './wishes';
 
+/** The place of the model, with nothing over it: going to the tab one is on already closes no page. */
+function toModel(): void {
+  closePages();
+  goToTab('splitter');
+}
 /** Waits until something is true of the model that is open. False when it was closed or another one was opened. */
 function until(of: string, good: () => boolean, signal: AbortSignal): Promise<boolean> {
   return new Promise((go, no) => {
@@ -30,7 +36,7 @@ function until(of: string, good: () => boolean, signal: AbortSignal): Promise<bo
 
 export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
   const { name } = run.ask, state = useModel.getState, closed = new Fault('The model was closed before it was ready. Open it again to go on.');
-  goToTab('splitter');
+  toModel();
   if (state().busy) throw new Fault(`Wait until “${state().name}” is ready, then go on here.`);
   let capped = false;
   const recipe = (info: Parameters<typeof defaultRecipe>[0]) => { const r = defaultRecipe(info), tall = tallFor(run.ask, info, splitterDefaults.heightRangeMm[1]); capped = !!tall?.capped; return { ...r, ...(tall && { tallMm: tall.tallMm }) }; };
@@ -53,7 +59,7 @@ function sidesOf(): Partial<Record<Side, Uint8Array>> {
 
 /** Shows the model of a run again. False when it is no longer in the list. */
 export async function showMade(modelId: string): Promise<boolean> {
-  goToTab('splitter');
+  toModel();
   if (useModel.getState().id === modelId) showModel();
   else await openKeptModel(modelId);
   return useModel.getState().id === modelId;

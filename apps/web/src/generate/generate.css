@@ -1,6 +1,8 @@
 /* Make a 3D model from pictures (W-74). Tokens only. */
 .make-from-pictures { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--ctl-h); }
 .split-start > .make-from-pictures { justify-self: center; min-height: 40px; padding: 0 18px; }
+.welcome-files { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+.welcome-files > .btn { min-height: 44px; white-space: nowrap; }
 .gen-wait { padding: var(--sp-4) 0; }
 .gen-body { flex: 1 1 0 !important; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: var(--sp-5); min-height: 0; margin: 0 calc(-1 * var(--sp-4)); padding: var(--sp-4); overflow: auto; background: var(--bg); }
 .gen-give, .gen-going { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; min-height: 300px; }

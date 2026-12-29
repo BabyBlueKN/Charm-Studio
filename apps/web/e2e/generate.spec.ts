@@ -14,7 +14,8 @@ test.setTimeout(240_000);
 let computer: StandIn | null = null, model: Buffer;
 const errors: string[] = [];
 test.beforeAll(async () => { model = asGenerated(paintedFigure(await loadEngine(), 3)); });
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('charm-studio:computer-layout', 'yes'));
   errors.length = 0;
   rmSync(settings, { force: true });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -28,13 +29,14 @@ test.afterEach(async () => {
 });
 const rent = async (o: { loadMs?: number; workMs?: number }): Promise<StandIn> => { computer = await standIn({ model, ...o }); writeFileSync(settings, JSON.stringify(computer.settings)); return computer; };
 
-/** Both window sizes in light and dark, each looked at and checked for what stands out of it. */
+/** Both window sizes and the computer layout on a phone, in light and dark, each looked at and checked for what stands out of it. */
 async function look(page: Page, name: string) {
   for (const theme of ['light', 'dark']) {
     await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
-    for (const [width, height] of [[1366, 768], [1920, 1080]] as const) {
+    for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]] as const) {
       await page.setViewportSize({ width, height });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      expect(await page.locator('.gen-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThanOrEqual(0);
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/generate-${name}-${theme}-${width}.png` });
     }
     expect((await new AxeBuilder({ page }).include('[data-testid=generate-page]').analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join()}`)).toEqual([]);

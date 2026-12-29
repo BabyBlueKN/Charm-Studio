@@ -230,9 +230,11 @@ export function Welcome() {
     return (
       <section className="welcome-card" aria-labelledby="editor-start" data-testid="welcome">
         <h1 id="editor-start">What would you like to make?</h1>
-        <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
+        <div className="welcome-files">
+          <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
+          <MakeFromPictures short />
+        </div>
         <p>STL, OBJ, GLB, 3MF or STEP. You can also drop it anywhere here.</p>
-        <MakeFromPictures />
         <h2>Or start with a shape</h2>
         <div className="welcome-quick">
           {BASICS.map((s) => <button key={s.kind} type="button" className="welcome-mini" data-testid={`start-${s.kind}`} onClick={() => void A.addPrimitive(s.kind)}><PrimitiveIcon kind={s.kind} size={30} /><span>{s.word}</span></button>)}
