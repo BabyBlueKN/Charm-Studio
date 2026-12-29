@@ -13,22 +13,28 @@ bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_T
     POST /remove              -> {"removed": true} once RunPod said yes, also while a job runs; false when it
                               refused: the gateway then goes on answering and trying
     POST /until               {"seconds": 1200} -> the Pod removes itself then, whatever it is doing: the
-                              money limit of a run, kept here so that it holds without the client
+                              money limit of a run, kept here so that it holds without the client. Told
+                              again it only moves earlier; later only with "more": true, which the client
+                              sends when the owner has named a new amount. Answers with what holds now
     GET  /health              -> {"model", "revision", "loaded", "busy"}
     PUT  /box/<name>          -> stores a file in CHARM_BOX (model comparisons only; off when unset)
     GET  /box/<name>          -> sends it back
 
-Every request needs "Authorization: Bearer <CHARM_GATEWAY_TOKEN>". Pictures and models live only
-in memory, are never logged, and are dropped when the client deletes the job or after RESULT_TTL
-seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. With no request for
-CHARM_IDLE_MINUTES, or when a job hangs, the Pod removes itself, so it stops billing. If RunPod will
-not remove it, the gateway exits; RunPod may then restart the container, so the Pod's stopAt is the
-last stop.
+Every request needs "Authorization: Bearer <key>". The Pod knows only the key's fingerprint
+(CHARM_GATEWAY_KEY_SHA256), so whoever creates the Pod or reads its settings never sees the key.
+Pictures and models live only in memory, are never logged, and are dropped when the client deletes
+the job or after RESULT_TTL seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. After
+CHARM_IDLE_MINUTES without work, or when a job hangs, the Pod removes itself, so it stops billing.
+Work is sending a picture, and asking for, fetching or dropping a job that is there. A question about
+the Pod itself (/health, /until, a job that is not there) is not: a page that is left open would
+otherwise keep it on. If RunPod will not remove it, the gateway exits: a Pod created with restarts
+NEVER and terminateOnExit is removed by that, and its stopAt is the last stop.
 """
 from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import json
 import os
@@ -54,11 +60,20 @@ REMOVE_ANSWER = 70  # seconds /remove waits for what RunPod says (runpodctl gets
 KEY = re.compile(r"[a-f0-9]{32}")
 
 
+FINGERPRINT = re.compile(r"[a-f0-9]{64}")
+
+
+def fingerprint(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
 class State:
-    def __init__(self, generator, token: str, idle_minutes: float, remove_pod=None, job_minutes: float = 30,
+    """`key`: the fingerprint of the key that every request has to bring."""
+
+    def __init__(self, generator, key: str, idle_minutes: float, remove_pod=None, job_minutes: float = 30,
                  exit=None, tick: float = 30):
         self.generator = generator
-        self.token = token.encode()
+        self.key = key
         self.jobs: dict[str, dict] = {}
         self.waiting: queue.Queue[str] = queue.Queue()
         self.lock = threading.Lock()
@@ -79,8 +94,16 @@ class State:
         self.last_seen = time.monotonic()
 
     def allowed(self, header: str | None) -> bool:
-        given = (header or "").removeprefix("Bearer ").encode()
-        return bool(header and header.startswith("Bearer ")) and hmac.compare_digest(given, self.token)
+        given = fingerprint((header or "").removeprefix("Bearer "))
+        return bool(header and header.startswith("Bearer ")) and hmac.compare_digest(given, self.key)
+
+    def limit(self, seconds: float, more: bool) -> float:
+        """Sets when the money is used up, and gives back how long that is from now."""
+        now = time.monotonic()
+        with self.lock:
+            if self.until is None or more or now + seconds < self.until:
+                self.until = now + seconds
+            return max(0.0, self.until - now)
 
     def busy(self) -> bool:
         with self.lock:
@@ -269,7 +292,6 @@ def make_handler(state: State):
                 return
             parts = self.parts()
             if parts == ["health"]:
-                state.touch()
                 return self.reply(200, {**state.generator.info(), "busy": state.busy()})
             if len(parts) == 2 and parts[0] == "box":
                 path = box_path(parts[1])
@@ -333,14 +355,14 @@ def make_handler(state: State):
         def until(self):
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                seconds = json.loads(self.rfile.read(length))["seconds"] if 0 < length <= 1000 else None
-            except (ValueError, KeyError, TypeError):
-                seconds = None
+                sent = json.loads(self.rfile.read(length)) if 0 < length <= 1000 else {}
+                seconds, more = sent["seconds"], sent.get("more") is True
+            except (ValueError, KeyError, TypeError, AttributeError):
+                seconds, more = None, False
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= 86400:
                 self.close_connection = True
                 return self.reply(400, {"error": "send seconds, 0 to 86400"})
-            state.until = time.monotonic() + seconds
-            self.reply(200, {"seconds": seconds})
+            self.reply(200, {"seconds": round(state.limit(seconds, more), 1)})
 
         def do_POST(self):
             if not self.gate():
@@ -389,13 +411,13 @@ def make_handler(state: State):
 
 
 def main():
-    token = os.environ.get("CHARM_GATEWAY_TOKEN", "")
-    if len(token) < 32:
-        sys.exit("Set CHARM_GATEWAY_TOKEN to at least 32 random characters")
+    key = os.environ.get("CHARM_GATEWAY_KEY_SHA256", "")
+    if not FINGERPRINT.fullmatch(key):
+        sys.exit("Set CHARM_GATEWAY_KEY_SHA256 to the fingerprint that tools/image-to-3d.mjs rent gives")
     from pipeline import Generator
 
     generator = Generator()
-    state = State(generator, token, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
+    state = State(generator, key, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
                   job_minutes=float(os.environ.get("CHARM_JOB_MINUTES", "30")))
     # Load the models now, so the first picture does not wait for them. CHARM_PRELOAD=0 keeps the
     # GPU free for the model comparison scripts in compare/.

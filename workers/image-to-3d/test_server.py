@@ -42,7 +42,7 @@ class Gateway(unittest.TestCase):
     def setUp(self):
         self.removed, self.exits = [], []
         self.generator = StandIn()
-        self.state = server.State(self.generator, TOKEN, 0, remove_pod=lambda: self.removed.append(1),
+        self.state = server.State(self.generator, server.fingerprint(TOKEN), 0, remove_pod=lambda: self.removed.append(1),
                                   exit=self.exits.append)
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.state))
         threading.Thread(target=self.http.serve_forever, daemon=True).start()
@@ -165,13 +165,38 @@ class Gateway(unittest.TestCase):
         self.state.jobs["a" * 32] = {"status": "working", "made": time.monotonic(), "began": time.monotonic()}
         self.assertEqual(self.call("/jobs/" + "a" * 32, method="DELETE")[0], 409)
 
-    def test_unknown_jobs_do_not_keep_the_pod_awake(self):
+    def test_no_question_about_the_pod_keeps_it_awake_only_work_does(self):
         self.state.last_seen = 0
         self.assertEqual(self.call("/jobs/" + "b" * 32)[0], 404)
+        self.assertEqual(self.call("/jobs/" + "0" * 32)[0], 404)
         self.assertEqual(self.call("/nothing")[0], 404)
+        self.assertEqual(self.call("/health")[0], 200)
+        self.assertEqual(self.call("/until", {"seconds": 600})[0], 200)
+        self.assertEqual(self.call("/until", {"seconds": 700, "more": True})[0], 200)
         self.assertEqual(self.state.last_seen, 0)
-        self.call("/health")
+        job = json.loads(self.call("/jobs", {"image": base64.b64encode(b"png").decode()})[1])["id"]
         self.assertGreater(self.state.last_seen, 0)
+        self.wait(job)
+        self.state.last_seen = 0
+        self.assertEqual(self.call(f"/jobs/{job}")[0], 200)
+        self.assertGreater(self.state.last_seen, 0)
+
+    def test_a_limit_only_moves_earlier_unless_the_owner_named_more(self):
+        left = lambda: self.state.until - time.monotonic()
+        self.call("/until", {"seconds": 600})
+        code, body = self.call("/until", {"seconds": 3000})  # a second window with a larger allowance
+        self.assertLess(left(), 601)
+        self.assertLess(json.loads(body)["seconds"], 601)  # and it is told what holds
+        self.call("/until", {"seconds": 3000, "more": "yes"})
+        self.assertLess(left(), 601)
+        self.call("/until", {"seconds": 60})
+        self.assertLess(left(), 61)
+        self.call("/until", {"seconds": 3000, "more": True})
+        self.assertGreater(left(), 2900)
+
+    def test_the_pod_knows_only_the_fingerprint_of_its_key(self):
+        self.assertNotIn(TOKEN, repr(vars(self.state)))
+        self.assertEqual(self.call("/health", token=server.fingerprint(TOKEN))[0], 401)
 
     def test_too_large_a_picture_gets_413(self):
         old = server.MAX_BODY
@@ -213,7 +238,7 @@ class Gateway(unittest.TestCase):
 
     def watcher(self, remove, **settings):
         exits = []
-        state = server.State(self.generator, TOKEN, 0, remove_pod=remove, exit=exits.append, tick=0.01, **settings)
+        state = server.State(self.generator, server.fingerprint(TOKEN), 0, remove_pod=remove, exit=exits.append, tick=0.01, **settings)
         return state, exits
 
     def test_an_idle_pod_retries_removal_then_exits(self):
