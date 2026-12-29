@@ -234,7 +234,8 @@ describe('a model that is put away or opened again', () => {
     // One without a name is called by its number.
     renamePart(s().now.parts.find((p) => s().names[p.key]?.startsWith('Knob'))!.key, '');
     const tell = (): string[] => { const tints = partTints(s().now.parts); return s().now.parts.map((p) => `${p.key} ${partNamed(s(), p)} ${p.number} ${tints.get(p.key)}`); };
-    const steps = (): string[][] => { const all = [tell()]; while (s().past.length) { undoModel(); all.push(tell()); } while (s().future.length) redoModel(); return all; };
+    // Undo shows the plan of a cut again, but not after the model was opened again: that step is left out.
+    const steps = (): string[][] => { const all = [tell()]; while (s().past.length) { undoModel(); if (!s().plan) all.push(tell()); } while (s().future.length) redoModel(); return all; };
     const was = steps();
     await vi.waitFor(() => expect(s().keeping).toBe(false));
     const recipe = stored.at(-1)!;

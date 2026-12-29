@@ -9,4 +9,16 @@
 .print-ask-head > strong { flex: 1; min-width: 0; font-weight: 600; }
 .print-ask-ways { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-1); }
 .print-ask-ways > .btn { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-sm); white-space: nowrap; }
-.phone .print-ask-ways > .btn { min-height: 44px; }
+.print-ask-ways > .btn.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.print-ask-more { display: block; margin-top: var(--sp-2); }
+.print-ask-more [role='alert'] { color: var(--error-text); }
+.print-ask-took { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-1); }
+.print-ask-took input { width: 4.5em; min-height: 32px; padding: 0 var(--sp-2); }
+.print-ask-took > .btn { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+/* On the phone a button fills its row and a field has a frame of its own, which is too much here. */
+.phone .print-ask.print-ask .print-ask-head > .icon-btn { flex: none; width: 44px; min-width: 44px; min-height: 44px; padding: 0; border: none; background: none; }
+.phone .print-ask.print-ask .print-ask-head > strong { color: var(--text); }
+.phone .print-ask.print-ask .print-ask-ways > .btn { flex: 1 1 auto; width: auto; min-height: 44px; }
+.phone .print-ask.print-ask .print-ask-took label { flex: 1 1 4.5em; margin: 0; font-size: var(--fs-sm); }
+.phone .print-ask.print-ask .print-ask-took input { display: block; width: 100%; min-height: 44px; }
+.phone .print-ask.print-ask .print-ask-took > .btn { flex: 1 0 100%; min-height: 44px; }

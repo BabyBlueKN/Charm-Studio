@@ -6,9 +6,9 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { side } from './side';
+import { planCut, side } from './side';
 import { openToy } from './toy';
-import { toSplit } from './places';
+import { exportAs, toSplit, toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
 test.setTimeout(400_000);
@@ -61,7 +61,7 @@ function outlines(b: Uint8Array, z: number): [number, number, number, number][] 
 const heights = (b: Uint8Array): [number, number] => { const v = new DataView(b.buffer, b.byteOffset, b.byteLength), z = Array.from({ length: 3 * v.getUint32(80, true) }, (_, i) => v.getFloat32(84 + 50 * Math.floor(i / 3) + 12 + 12 * (i % 3) + 8, true)); return z.reduce(([a, c], n) => [Math.min(a, n), Math.max(c, n)], [Infinity, -Infinity]); };
 /** Half of what the hole is wider than what goes in, `deep` mm behind the cut face, on the saved parts. */
 async function room(page: Page, deep: number): Promise<number[]> {
-  const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'save-parts').click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
   const parts = Object.values(unzipSync(readFileSync(await file.path()))).map((b) => ({ b, z: heights(b) })).sort((p, q) => (q.z[1] - q.z[0]) - (p.z[1] - p.z[0])), [plug, hole] = [parts[0]!, parts[1]!];
   expect(parts).toHaveLength(2);
   expect(hole.z[1] - hole.z[0]).toBeCloseTo(25, 3);
@@ -191,8 +191,7 @@ for (const [patch, name] of (['Right arm', 'Tail'] as const).entries()) {
       await shot(page, 'plan');
     }
     await id(page, 'plan-cut').click();
-    await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 200_000 });
-    await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+    await planCut(page);
     const made = () => page.evaluate(async () => {
       const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { joined: { joints: { why: string | null; made?: { ask: { kind: string; gapMm?: number; shape?: { gapMm: number } } } }[] } | null; now: { cuts: { connector?: { kind: string; gapMm: number } }[] } } } }, s = useModel.getState();
       return { ready: !!s.joined, joints: (s.joined?.joints ?? []).filter((j) => j.made && j.why !== 'seated').map((j) => `${j.made!.ask.kind} ${j.made!.ask.gapMm ?? j.made!.ask.shape?.gapMm ?? ''}`.trim()), seats: s.now.cuts.flatMap((c) => (c.connector && c.connector.kind !== 'none' ? [c.connector.gapMm] : [])) };
@@ -208,7 +207,7 @@ for (const [patch, name] of (['Right arm', 'Tail'] as const).entries()) {
 test('on the Print page: the test, and a word about pins that stand up in a filament that is weak across its layers', async ({ page }) => {
   await start(page, { [KEPT]: testOf({ pin: 0.18 }), 'charm-studio:splitter-printer': 'N2S' });
   await two(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const note = id(page, 'print-filament-note'), rows = id(page, 'print-filament');
   for (let k = 0; k < (await rows.count()); k++) {
@@ -229,7 +228,7 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
   await expect(id(page, 'fit-save')).toBeEnabled();
   // The test there is, is for another filament: not offered, and the gap is the usual one.
   await page.keyboard.press('Escape');
-  await id(page, 'tab-editor').click();
+  await side(page, 'join', 'model-pegs');
   await expect(id(page, 'gap-which')).toContainText('There is a test for PLA Tough+ on A1');
   await expect(id(page, 'gap-test')).toHaveCount(0);
   await expect(id(page, 'fit-mine')).toHaveCount(0);

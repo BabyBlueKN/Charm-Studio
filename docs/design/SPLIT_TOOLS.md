@@ -16,7 +16,7 @@ On 2026-12-22, in the editor itself, on its own example model (a reindeer) of 10
 | Click a part | One click takes an antler or the tail to its joint. More clicks add; "Exclude" clicks take away | One click takes a region; Smaller and Larger step through the regions round it |
 | A leg that runs into the body in one colour | **Fails**: one click takes the whole body, and with the body excluded only a sliver of the leg is left | The limb finder is made for this (`limbs.ts`), but only Split it for me and Split at joints use it |
 | Draw around a part | Click dots, close with Enter or on the first dot; the line smooths itself; the far side shows faintly through the model | The same, and with Snap to edges it goes to grooves and colour borders and is made tidy when it closes, takes and gives back single dots, and undoes each step |
-| Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See inside on |
+| Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See through on |
 | Changing the line | Drag it, with an influence radius; a small one leaves a spike | Drag dots; the line stays smooth |
 | Before the cut | The cut face is drawn in green through the model; flat, or a plug with height, taper, size and gap | A sentence says whether the loop is flat. The cut face and the connector are seen after the cut only |
 | When it does not work | "Unable to fit a surface to the curve. Please adjust the curve." | Says what is wrong and what to do |
@@ -95,6 +95,18 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
   - **Measured on the second real figure** (150 mm, in Node, the whole plan with the item ticked): 12 parts, all closed; shell 180.4 cm3, ring 23.7 cm3; room between ring and shell 0.148 mm at the median with 76 % of the face between 0.14 and 0.16 mm, between ring and body 0.150 mm at the median with 55 % between 0.14 and 0.16, 11 % touching and 9 % at 0.3 to 0.5 mm, both where the body's old groove cut is the other face; least section of the ring 20 mm2 (6.2 x 6.7 mm) where the tail comes in, 30 mm2 and more elsewhere; 15 mm2 of the band's colour stay on the shell, and the ring keeps 707 mm2 of darker skin on its underside, in the groove out of sight. The app's check before printing names no thin wall on shell or ring. A stricter measure of our own, straight in from each face, finds 3 % of the ring's faces under 1.2 mm, at the sharp edge of the lip and at the tail.
   - **Open.** The ring is a saddle, not flat: it needs support wherever it lies. Nothing was printed: whether the ring goes on, stays, and whether the seam closes is not known.
 - **Not yet.** Dots cannot be set by keyboard. One click takes one claw, not all of a foot at once.
+
+## Split it for me: parts by shape and colour
+
+Owner, 2026-12-27. For a figure of several large colours that fits the plate. Nothing here was printed.
+
+- **Pieces and joins.** `shapeFigure` (`apps/web/src/split/shapePlan.ts`) makes the smallest pieces once, and a list of joins from the weakest to the strongest line. A plan of any number of parts is the first joins of that list, so more or fewer parts need no new planning.
+- **Colour first.** Hair with its braid, stripes, flowers and eyes with their lashes come from the colours (`figureParts`, `faceParts.ts`). **Shape then** places seams in grooves and tells apart what has one colour: arm and bodice, two hands, collar and dress (`shapeParts.ts`). It works on a light copy: folds and local thickness (shape diameter, Shapira and others 2008), a smallest cut along concave edges (Golovinskiy and Funkhouser 2008), and the line is settled again on the full model.
+- **By hand stays.** A part that was renamed, unticked, given a connector or split off by hand is left as it is at every number of parts (`byHand` in `model.ts`).
+- **Split a part further** takes the next best line in that one part or in the body, and says so when there is none.
+- **Before.** `splitterDefaults.shapeParts.on: false` gives the plan there was. Figures of one body colour and figures too large for the plate always get it. Kept splits store the parts themselves and do not plan again.
+- **Every colour its own part** (`everyColour.ts`, owner, 2026-12-27) is the same plan with each connected area of one colour as a piece, the eyes excepted. What is too thin, too small, hidden, on bare skin or a shade has next to no worth, so it joins its neighbour first; `mixedIn` works out from the list as it stands which part has a second colour and why, and `planTake` takes that off all the same. Sizes: `splitterDefaults.shapeParts.every`, NOT TESTED in print.
+- **Click a part, then put it right** (`pickArea.ts` in packages/mesh, `pickJob.ts`, `cutTool.ts`; owner, 2026-12-27). A click gives one of the areas round it, from small to large: the things that were found on the model and the regions of its tree; the slider goes through them. Each stroke of the brush is kept by itself, as the skin it put on and took off after its edge settled, and is laid over whatever area the clicks give, so that it stays. What is clicked to stay behind is told from the rest by the border search that Leave out always had. With a plan open the same tool works on the skin of the one part that was clicked, and its result goes into the plan as a part of its own.
 
 ## Done means
 
@@ -222,7 +234,7 @@ The owner decided to have a rough split to look at and correct first, and the ex
 - A part that hangs together in several places is shown as several pieces (`id~2`). What is smaller than `planPieces.crumb` of the largest stays with it. The exact cut can still give a part more or less, and the view says so.
 - The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
 - Saving, the assembly sheet and the Print page refuse a preview and say why.
-- While a part is changed by dots or clicks, or with "See inside", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
+- While a part is changed by dots or clicks, or with "See through", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
 
 ## Locking a part (2026-12-29)
 
@@ -259,3 +271,7 @@ A plan takes minutes. When it is stopped, or something breaks, what is finished 
 - A split that would take a locked part away or change it is refused, with Unlock.
 - A new height takes the kept splits along (`recipeAt`); their parts are made again when they are wanted. Turned or stretched, or where the whole model was changed before the first cut, a kept split stays as it is, and Compare says how the model has to stand to use it (`splitAway`).
 - Kept with the design as `splits`: the steps of each, at most 6. One that cannot be read is left out. A version from before ignores them. After the design is opened again **Make it again** works the steps out anew, from the last step both have in common; the split in view stays as it is, also when that is stopped.
+
+## Moving a seam after the cut (2026-12-29)
+
+**Move a seam** in Split shows the points on the seam of a finished joint. One is dragged on the model, and only that joint is cut again. How it works, and what it does not do: [DRAG_A_SEAM.md](DRAG_A_SEAM.md).

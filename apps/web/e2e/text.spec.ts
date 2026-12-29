@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { WITH_STEPS } from './ribbon';
+import { create } from './places';
 
 // With the cookie cutter steps on, the 3D Editor offers text for a stamp and 3D letters; without them and without a stamp only 3D letters (editor-tab.spec.ts).
 test.use({ storageState: WITH_STEPS });
@@ -81,8 +82,7 @@ async function settled(page: Page): Promise<string> {
 }
 
 test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-small manual size and the fix', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   await expect(page.getByTestId('font-but-lua')).toHaveAttribute('aria-selected', 'true');
   await page.getByTestId('text-content').fill('Bánh quy');
   const summary = await settled(page);
@@ -137,8 +137,7 @@ test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-
 });
 
 test('3D text on an arc in DejaVu Sans; an imported font is listed, used, and kept out of the project file', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   await page.getByTestId('font-file').setInputFiles(dejavu);
   const imported = page.locator('[data-testid^="font-user:"]');
   await expect(imported).toHaveCount(1, { timeout: 30_000 });
@@ -173,8 +172,7 @@ test('3D text on an arc in DejaVu Sans; an imported font is listed, used, and ke
 });
 
 test('a name cookie without the twist lock gets the plain handle', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   await page.getByTestId('text-content').fill('Emma');
   await settled(page);
   await page.getByTestId('text-handle-type').click();
@@ -192,8 +190,7 @@ test('a name cookie without the twist lock gets the plain handle', async ({ page
 });
 
 test('a font is picked with the keyboard, drawn in its bold weight, and built on a heart', async ({ page }) => {
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   await settled(page);
   await page.getByTestId('font-but-lua').focus();
   await page.keyboard.press('ArrowRight');
@@ -216,8 +213,7 @@ test('typing on while the words before are still being drawn: Apply takes the le
   // The drawing of the words before can come in at any time after the change. It was taken for the new one: the click was lost, or the
   // stamp got the old letters under the new name.
   for (const wait of [200, 220, 240, 260, 280, 320]) {
-    await page.getByTestId('new-menu').click();
-    await page.getByTestId('add-text').click();
+    await create(page, 'add-text');
     await settled(page);
     await mark(page);
     await page.getByTestId('text-content').fill('Bánh quy bơ');

@@ -33,15 +33,18 @@ export function codeOf(text: string): string {
 type Fits = (v: Value) => boolean;
 const number = (least: number, most: number): Fits => (v) => typeof v === 'number' && v >= least && v <= most, word: Fits = (v) => typeof v === 'string', oneOf = (...l: readonly string[]): Fits => (v) => typeof v === 'string' && l.includes(v);
 interface Kind { from: readonly Source[]; /** What it can be, for the rule and for what turned out. */ value: Fits; /** What it has to say of the situation, beside `case`. */ needs: Readonly<Record<string, Fits>>; may: Readonly<Record<string, Fits>>; /** Whether it makes sense as a whole. */ whole?: (d: Decision) => boolean }
-const PRINT = { printer: word, material: word, layerMm: number(0.01, 2) }, PART = oneOf('one-piece', 'apart'), MM = number(0, 10_000);
+const PRINT = { printer: word, material: word, layerMm: number(0.01, 2), nozzle: number(0.1, 2) }, PART = oneOf('one-piece', 'apart'), MM = number(0, 10_000);
 /** An estimate is never this many times off: then something else was measured. */
 const OFF = 20;
 const measured: Kind = { from: ['print', 'slice'], value: number(0.001, 1_000_000), needs: { printer: word, colours: oneOf('one', 'two', 'more'), estimate: number(1, 1000) }, may: { plate: number(0, 1000), size: word }, whole: ({ usual, kept }) => Number(kept) <= OFF * Number(usual) && Number(usual) <= OFF * Number(kept) };
 const KINDS: Readonly<Record<string, Kind>> = {
   'print-minutes': measured, 'print-grams': measured,
-  'held-on-plate': { from: ['print'], value: oneOf('held', 'came-loose'), needs: {}, may: { ...PRINT, brim: oneOf('yes', 'no'), lever: number(0, 1000), grip: MM, gripLeast: MM, gripMost: MM, heightMm: MM } },
-  'print-surface': { from: ['print'], value: oneOf('smooth', 'over-support', 'on-top', 'on-the-sides', 'underneath'), needs: {}, may: { ...PRINT, side: word, support: word, supportGapMm: MM, heightMm: MM } },
-  'connector-fit': { from: ['print'], value: oneOf('fits', 'too-tight', 'too-loose'), needs: {}, may: { ...PRINT, gapMm: MM, sizeMm: MM, connector: word } },
+  'held-on-plate': { from: ['print'], value: oneOf('held', 'came-loose'), needs: {}, may: { ...PRINT, brim: oneOf('yes', 'no'), foot: oneOf('yes', 'no'), lever: number(0, 1000), grip: MM, gripLeast: MM, gripMost: MM, heightMm: MM } },
+  'print-surface': { from: ['print'], value: oneOf('smooth', 'over-support', 'on-top', 'on-the-sides', 'underneath'), needs: {}, may: { ...PRINT, side: word, way: word, support: word, supportGapMm: MM, heightMm: MM } },
+  'connector-fit': { from: ['print'], value: oneOf('fits', 'too-tight', 'too-loose'), needs: {}, may: { ...PRINT, gapMm: MM, sizeMm: MM, connector: word, lying: oneOf('yes', 'no') } },
+  'stood-still': { from: ['print'], value: oneOf('firm', 'off-support', 'shifted'), needs: {}, may: { ...PRINT, support: word, way: word, lever: number(0, 1000), heightMm: number(0, 1000) } },
+  'part-measures': { from: ['print'], value: oneOf('firm', 'off-support', 'shifted', 'came-loose'), needs: { lever: number(0, 1000) }, may: { heightMm: number(0, 1000), airPlaces: MM, airMm2: number(0, 1_000_000), legSlim: number(0, 1000), beside: number(0, 1), passes: number(0, 1_000_000) } },
+  'support-removal': { from: ['print'], value: oneOf('easy', 'hard'), needs: {}, may: { ...PRINT, support: word, way: word } },
   'parts-together': { from: ['hand-made', 'print'], value: PART, needs: { a: word, b: word }, may: {}, whole: ({ situation: { a, b } }) => a !== b },
 };
 /** With only the fields its kind has, or why not. */
