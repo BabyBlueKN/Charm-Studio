@@ -51,9 +51,9 @@ interface CanvasProps {
   onHint: (hint: string | null) => void;
   /**
    * Simple mode: draw the artwork as it looks pressed in a cookie. `outline` is the cookie's edge;
-   * until it is known, the artwork's shape grown by `growMm` stands in for it.
+   * until it is known, the artwork's shape grown by `growMm` stands in for it. `working`: the cutter around it is not known yet.
    */
-  cookie?: { outline: Region[] | null; growMm: number; cutter: { edge: Region[]; lip: Region[] } | null } | null;
+  cookie?: { outline: Region[] | null; growMm: number; cutter: { edge: Region[]; lip: Region[] } | null; working?: boolean } | null;
 }
 
 interface View {
@@ -243,6 +243,7 @@ export function OutlineCanvas({ result, use, image, edits, tool, onEdit, onHint,
         }}
         onPointerCancel={() => setLasso(null)}
       />
+      {cookie?.working && <p className="cutter-wait" role="status" data-testid="cutter-wait">Working it out…</p>}
       {lasso && lasso.length > 1 && (
         <svg className="import-lasso" aria-hidden="true">
           <polygon points={lasso.map((p) => p.join(',')).join(' ')} className={tool === 'remove' ? 'remove' : 'add'} />

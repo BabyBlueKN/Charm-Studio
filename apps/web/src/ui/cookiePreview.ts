@@ -142,29 +142,39 @@ const standardCutter = defaultCutterSettings();
  * be built (the page reports why). `art` and `settings` are compared by identity.
  */
 export function useCookieOutline(art: PictureArt, settings: StampSettings | null): Region[] | null {
-  return useCookiePlan(art, settings, standardCutter.clearanceMm)?.outline ?? null;
+  return useCookiePlan(art, settings, standardCutter.clearanceMm).plan?.outline ?? null;
 }
 
-/** The picture canvas waits for the real edge and lip before drawing the cutter. */
+/** The picture canvas waits for the real edge and lip before drawing the cutter. `working`: they are still being worked out. */
 export function usePictureCookie(art: PictureArt, settings: StampSettings, showCutter: boolean, cutter = standardCutter) {
-  const plan = useCookiePlan(art, settings, showCutter ? cutter : cutter.clearanceMm);
+  const { plan, working } = useCookiePlan(art, settings, showCutter ? cutter : cutter.clearanceMm);
   return useMemo(() => ({
     outline: plan?.outline ?? null,
     growMm: settings.backingClearanceMm + cutter.clearanceMm,
     cutter: plan?.cutter ?? null,
-  }), [plan, settings, cutter]);
+    working: showCutter && working,
+  }), [plan, working, showCutter, settings, cutter]);
+}
+
+/** The last answer, and what it was for. `plan` is null when it could not be made. */
+export interface FoundPlan { art: object; settings: object; cutter: number | CutterSettings; plan: CookiePreviewRegions | null }
+
+/** An answer to an older question does not count; one that failed is no longer worked on. */
+export function planNow(found: FoundPlan | null, art: PictureArt, settings: StampSettings | null, cutter: number | CutterSettings): { plan: CookiePreviewRegions | null; working: boolean } {
+  if (found && found.art === art && found.settings === settings && found.cutter === cutter) return { plan: found.plan, working: false };
+  return { plan: null, working: !!art?.detail.length && !!settings };
 }
 
 function useCookiePlan(art: PictureArt, settings: StampSettings | null, cutter: number | CutterSettings) {
-  const [found, setFound] = useState<{ art: object; settings: object; cutter: number | CutterSettings; plan: CookiePreviewRegions } | null>(null);
+  const [found, setFound] = useState<FoundPlan | null>(null);
   useEffect(() => {
     if (!art || !settings || !art.detail.length) return;
     let live = true;
     const artwork = { ...art, source: null, text: null };
-    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, cutter).then((r) => {
-      if (live) setFound({ art, settings, cutter, plan: r });
-    }, () => undefined);
+    void kernel.cookiePreview({ kind: 'stamp', artwork, settings } as StampNode, cutter).then((r) => r, () => null).then((plan) => {
+      if (live) setFound({ art, settings, cutter, plan });
+    });
     return () => { live = false; };
   }, [art, settings, cutter]);
-  return found && found.art === art && found.settings === settings && found.cutter === cutter ? found.plan : null;
+  return planNow(found, art, settings, cutter);
 }
