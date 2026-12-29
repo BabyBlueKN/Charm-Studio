@@ -130,13 +130,13 @@ for (const theme of ['light', 'dark'] as const) {
     expect(Object.keys(await saved(page, 'save-parts')).sort()).toEqual(expect.arrayContaining(['Body.stl', 'Shell (own support).stl']));
     await page.getByTestId('undo').click();
     await expect(own).toBeChecked();
-    // In the project the slicer's supports are off for the part with the brace only.
+    // In the project the slicer makes no support, as nobody asked for it.
     await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
     await page.getByTestId('project-printer').selectOption('N2S');
     const project = await saved(page, 'project-save'), support = settingOf(project, 'enable_support');
     expect(support['Shell']).toBe('0');
-    expect(support['Body']).toBeUndefined();
+    expect(support['Body']).toBe('0');
     // Kept with the split.
     await page.waitForTimeout(600);
     await page.reload();

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** The app's own server against a stand-in for the graphics computer and one for Codex: nothing leaves this computer. */
 import { createServer, type Server } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
@@ -41,10 +41,10 @@ afterAll(() => {
 });
 const rent = async (o: Partial<Parameters<typeof standIn>[0]> = {}, change: object = {}): Promise<StandIn> => {
   computer = await standIn({ model: box, ...o });
-  writeFileSync(settings, JSON.stringify({ ...computer.settings, ...change }));
+  writeFileSync(settings, JSON.stringify({ ...computer.settings, run: 'gen_a', ...change }));
   return computer;
 };
-const send = (action: string, data: object = {}, auth = secret): Promise<Response> => fetch(url, { method: 'POST', body: JSON.stringify({ action, ...data }), headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' } });
+const send = (action: string, data: object = {}, auth = secret): Promise<Response> => fetch(url, { method: 'POST', body: JSON.stringify({ action, run: 'gen_a', ...data }), headers: { Authorization: 'Bearer ' + auth, 'Content-Type': 'application/json' } });
 const ask = async (action: string, data: object = {}) => { const r = await send(action, data); return { code: r.status, ...(await r.json()) }; };
 
 it('takes the pictures to a model and has the computer removed, without telling the page its address', async () => {
@@ -86,6 +86,120 @@ it('says that the computer is gone only after RunPod said so', async () => {
   expect(existsSync(settings)).toBe(false);
 });
 
+it('lets only the run that rented a computer use it, tell it a limit and remove it', async () => {
+  const c = await rent(), other = { run: 'gen_b' }, { computer: own } = await ask('status');
+  expect(own).toMatchObject({ run: 'gen_a', state: 'ready' });
+  // Another run is told that there is one, and nothing more.
+  expect(await ask('status', other)).toMatchObject({ computer: null, other: { run: 'gen_a', state: 'ready' } });
+  expect(await ask('on', { ...other, limitUsd: 0.1 })).toMatchObject({ computer: null });
+  for (const by of [other, { ...other, id: own.id }]) {
+    expect((await ask('limit', { ...by, limitUsd: 0.1 })).code).toBe(409);
+    expect((await ask('start', { ...by, pictures: { front } })).code).toBe(409);
+    expect(await ask('remove', by)).toMatchObject({ gone: true, computer: null });
+  }
+  // Nobody's page may show it, but not tell it a limit; nothing said removes nothing.
+  expect(await ask('on', { run: undefined, limitUsd: 0.1 })).toMatchObject({ computer: { state: 'on', told: false } });
+  expect(await ask('remove', { run: undefined })).toMatchObject({ computer: null });
+  expect(c.how).toMatchObject({ gone: false, until: null });
+  // Given on by the device that has both runs.
+  await ask('give', { from: ['gen_z'], to: 'gen_b' });
+  expect(await ask('status', other)).toMatchObject({ computer: null });
+  await ask('give', { from: ['gen_z', 'gen_a'], to: 'gen_b' });
+  expect(await ask('status')).toMatchObject({ computer: null });
+  expect(await ask('remove', other)).toMatchObject({ gone: true, computer: { run: 'gen_b' } });
+  expect(c.how.gone).toBe(true);
+});
+
+it('gives one without a number to no run, unless that knows it by name, and the person can remove it', async () => {
+  const c = await rent({}, { run: undefined });
+  expect(await ask('status')).toMatchObject({ computer: null, other: { run: null } });
+  expect(await ask('remove')).toMatchObject({ computer: null });
+  expect(c.how.gone).toBe(false);
+  const { computer: seen } = await ask('on', { run: undefined });
+  expect(await ask('limit', { id: seen.id, limitUsd: 0.5 })).toMatchObject({ code: 200 });
+  expect(await ask('remove', { run: undefined, id: seen.id })).toMatchObject({ gone: true, computer: { id: seen.id } });
+});
+
+it('says while a run waits that a record cannot be read, which is not "none"', async () => {
+  writeFileSync(settings, '{');
+  expect(await ask('status')).toMatchObject({ computer: null, unsure: true });
+});
+
+it('removes only the computer that is meant, also when another one is connected while it goes', async () => {
+  const a = await rent(), { computer: first } = await ask('on'), b = await standIn({ model: box });
+  try {
+    a.how.meanwhile = () => writeFileSync(settings, JSON.stringify({ ...b.settings, run: 'gen_a' }));
+    expect(await ask('remove', { id: first.id, startedAt: first.startedAt })).toMatchObject({ gone: true, computer: { startedAt: a.settings.startedAt } });
+    // The record of the second one is still there, and it is still on.
+    expect(JSON.parse(readFileSync(settings, 'utf8'))).toMatchObject({ url: b.settings.url });
+    expect(await ask('on')).toMatchObject({ computer: { state: 'on', startedAt: b.settings.startedAt } });
+    // Asked for the first one again, it does not take the second one instead.
+    expect(await ask('remove', { id: first.id })).toMatchObject({ gone: true, computer: null });
+    expect(b.how.gone).toBe(false);
+  } finally { await b.end(); }
+});
+
+it('keeps two rentals apart, names the older one, and knows one whose answer was lost', async () => {
+  const folder = join(dir, 'computer-rentals'), a = await rent(), later = new Date(Date.now() + 1000).toISOString();
+  mkdirSync(folder);
+  try {
+    // Kept before it was created: nobody knows its Pod yet.
+    writeFileSync(join(folder, 'charm-3d-abc123.json'), JSON.stringify({ id: 'charm-3d-abc123', run: 'gen_a', token: 'b'.repeat(48), pricePerHour: 0.6, limitUsd: 0.5, startedAt: later }));
+    expect(await ask('on', { run: undefined })).toMatchObject({ computer: { id: 'charm-3d-abc123', connected: false, state: 'away', older: a.settings.startedAt } });
+    expect(await ask('remove', { id: 'charm-3d-abc123' })).toMatchObject({ gone: false });
+    expect((await ask('forget', { startedAt: later })).code).toBe(200);
+    expect(await ask('on')).toMatchObject({ computer: { state: 'on', older: null, startedAt: a.settings.startedAt } });
+  } finally { rmSync(folder, { recursive: true }); }
+});
+
+it('leaves its run a word of one that is gone, until that has counted it, and no other run', async () => {
+  const over = join(dir, 'computer-over'), record = { id: 'charm-3d-abc123', run: 'gen_a', token: 'b'.repeat(48), pricePerHour: 0.6, limitUsd: 0.5, startedAt: '2026-12-29T10:00:00.000Z' }, { startedAt } = record;
+  try {
+    for (const ran of [true, false, undefined]) {
+      writeFileSync(settings, JSON.stringify(record));
+      expect(await ask('forget', { startedAt, ran })).toMatchObject({ code: 200 });
+      const word = { id: record.id, startedAt, pricePerHour: 0.6, ran: ran !== false };
+      for (const action of ['on', 'status', 'remove']) expect(await ask(action)).toMatchObject({ computer: null, over: [word] });
+      expect(await ask('on', { run: 'gen_b' })).not.toHaveProperty('over');
+      expect(readFileSync(join(over, `${record.id}.json`), 'utf8')).not.toContain(record.token);
+      await ask('counted', { id: record.id, run: 'gen_b' });
+      expect(await ask('on')).toMatchObject({ over: [word] });
+      await ask('counted', { id: record.id });
+      expect(await ask('on')).not.toHaveProperty('over');
+    }
+    // Removed by a person on another device: its own run did not hear the answer. One that its run removes needs no word.
+    const c = await rent({}, { id: record.id });
+    expect(await ask('remove', { run: undefined, id: record.id })).toMatchObject({ gone: true });
+    expect(await ask('on')).toMatchObject({ over: [{ startedAt: c.settings.startedAt, ran: true }] });
+    await ask('counted', { id: record.id });
+    await c.end();
+    await rent({}, { id: record.id });
+    expect(await ask('remove')).toMatchObject({ gone: true });
+    expect(await ask('on')).not.toHaveProperty('over');
+    // A word that cannot be read is not "none".
+    writeFileSync(join(over, 'charm-3d-xxxxxx.json'), '{');
+    expect(await ask('status')).toMatchObject({ computer: null, unsure: true });
+  } finally { rmSync(over, { recursive: true, force: true }); }
+});
+
+it('moves a limit only earlier, unless a new amount was named, and never beyond what the computer was rented for', async () => {
+  const c = await rent();
+  await ask('limit', { limitUsd: 0.3 });
+  const first = c.how.until!;
+  // Another window with a larger allowance.
+  await ask('on', { limitUsd: 3 });
+  await ask('limit', { limitUsd: 3 });
+  expect(c.how.until).toBe(first);
+  await ask('limit', { limitUsd: 0.5, more: true });
+  expect(c.how.until).toBeGreaterThan(first + 600);
+  writeFileSync(settings, JSON.stringify({ ...c.settings, run: 'gen_a', stopAt: new Date(Date.now() + 600_000).toISOString() }));
+  await ask('limit', { limitUsd: 3, more: true });
+  expect(c.how.until).toBeLessThanOrEqual(510);
+  writeFileSync(settings, JSON.stringify({ ...c.settings, run: 'gen_a', limitUsd: 0.1 }));
+  await ask('limit', { limitUsd: 3, more: true });
+  expect(c.how.until).toBeLessThanOrEqual(521);
+});
+
 it('forgets a computer that somebody has seen to be gone, but none that answers, and no other one', async () => {
   const c = await rent(), { startedAt } = c.settings;
   expect(await ask('forget', { startedAt })).toMatchObject({ code: 409, error: expect.stringContaining('still running') });
@@ -94,6 +208,23 @@ it('forgets a computer that somebody has seen to be gone, but none that answers,
   expect(existsSync(settings)).toBe(true);
   expect((await ask('forget', { startedAt })).code).toBe(200);
   expect(existsSync(settings)).toBe(false);
+});
+
+it('sees a computer that is on without using it, so that it still removes itself, and tells it the limit', async () => {
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: null, unsure: false });
+  const c = await rent({ loadMs: 60_000 });
+  expect(await ask('on', { limitUsd: null })).toMatchObject({ computer: { state: 'on', told: false, pricePerHour: 0.59 } });
+  expect(c.how.until).toBeNull();
+  // Also while it is still getting ready.
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: { state: 'on', told: true } });
+  expect(c.how.until).toBeGreaterThan(2900);
+  // Each answer of /health counts as use there.
+  expect(c.seen.filter((s) => s.url === '/health')).toEqual([]);
+  c.how.silent = true;
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: { state: 'away', told: false } });
+  // Where one is cannot be read: that is not "none".
+  writeFileSync(settings, '{');
+  expect(await ask('on', { limitUsd: 0.5 })).toMatchObject({ computer: null, unsure: true });
 });
 
 it('gives the same model for the same key, when the answer was lost', async () => {
@@ -150,6 +281,25 @@ it('has the pictures changed by the wishes and looked at, and uses only those th
   process.env.CHARM_FAKE_CHECK = JSON.stringify({ fits: ['back'], done: [true, true], unsure: [] });
   const other = await ask('wishes', { drawing: number(), pictures: { front, back: front }, wishes: ['white shoes', 'no hat'] });
   expect(await drawn(other.drawing)).toMatchObject({ state: 'done', pictures: {}, wishes: [false, false] });
+});
+
+it('has the pictures looked at before anything is rented, and draws nothing for it', async () => {
+  const answer = { pictures: [{ from: 'front', figures: 1, whole: true }, { from: 'front', figures: 1, whole: true }], same: true, about: 'A bear.', parts: [{ name: 'body', color: 'brown' }], hidden: [] };
+  process.env.CHARM_FAKE_CHECK = JSON.stringify(answer);
+  const { drawing } = await ask('figure', { drawing: number(), pictures: { front, back: front } });
+  expect(await drawn(drawing)).toMatchObject({ state: 'done', figure: { about: 'A bear.', parts: [{ name: 'body', color: 'brown' }], trouble: 'The picture of the back seems to show it from the front.' } });
+  expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l))).toEqual([{ mode: 'read-only', pictures: ['front.png', 'back.png'] }]);
+  process.env.CHARM_FAKE_CHECK = 'a bear';
+  expect(await drawn((await ask('figure', { drawing: number(), pictures: { front } })).drawing)).toMatchObject({ state: 'failed' });
+  expect((await ask('figure', { drawing: number(), pictures: { back: front } })).code).toBe(400);
+});
+
+it('looks for the parts on the finished model, also without wishes', async () => {
+  const seen = { data: png, type: 'image/jpeg' };
+  process.env.CHARM_FAKE_CHECK = JSON.stringify({ done: [], parts: ['yes', 'no'], unsure: [] });
+  const { drawing } = await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts: ['brown body', 'red scarf'] });
+  expect(await drawn(drawing)).toMatchObject({ state: 'done', wishes: [], parts: [true, false] });
+  for (const parts of [Array(13).fill('arm'), ['x'.repeat(200)], [7]]) expect((await ask('look', { drawing: number(), pictures: { front }, model: { front: seen }, wishes: [], parts })).code).toBe(400);
 });
 
 it('has the finished model looked at beside the pictures, and draws nothing for it', async () => {

@@ -4,6 +4,7 @@ import { bandBack, flatWayUp, hollowSide, wayOf } from '../src/wayUp';
 import type { TriMesh, Vec3 } from '../src/types';
 
 const SIZES = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, F = { ...splitterDefaults.flatWay, stand: { ...standDefaults.sizes, ...standDefaults.filaments.PLA } };
+interface Part { mesh: TriMesh; hidden: Uint8Array }
 /** Points turned so that what was below looks along `down`. */
 function turned(m: TriMesh, down: Vec3): TriMesh {
   const up = down.map((v) => -v) as Vec3, k = Math.abs(up[0]) < 0.6 ? 0 : 1, e: Vec3 = k ? [0, 1, 0] : [1, 0, 0], u = e.map((v, i) => v - up[k]! * up[i]!), l = Math.hypot(...u), a = u.map((v) => v / l), b = [up[1] * a[2]! - up[2] * a[1]!, up[2] * a[0]! - up[0] * a[2]!, up[0] * a[1]! - up[1] * a[0]!];
@@ -12,7 +13,7 @@ function turned(m: TriMesh, down: Vec3): TriMesh {
   return { ...m, positions: p };
 }
 /** A bowl standing on its rim: a half ball outside, a smaller one inside, whose faces are hidden. */
-function bowl(outer: number, inner: number): { mesh: TriMesh; hidden: Uint8Array } {
+function bowl(outer: number, inner: number): Part {
   const p: number[] = [], x: number[] = [], hidden: number[] = [], N = 48, M = 12, at = (s: number, i: number, j: number): number => s * (M + 1) * N + i * N + (j % N);
   for (const r of [outer, inner]) for (let i = 0; i <= M; i++) for (let j = 0; j < N; j++) { const a = (i / M) * Math.PI / 2, b = (2 * Math.PI * j) / N, q = Math.max(1e-3, Math.sin(a)); p.push(r * q * Math.cos(b), r * q * Math.sin(b), r * Math.cos(a)); }
   const quad = (a: number, b: number, c: number, d: number, h: number): void => { x.push(a, b, c, a, c, d); hidden.push(h, h); };
@@ -38,7 +39,7 @@ function head(r: number, back: number, neck: number): { mesh: TriMesh; hidden: U
   return { mesh: { positions: Float32Array.from(p), indices: Uint32Array.from(x) } as TriMesh, hidden };
 }
 /** Turned on a lathe, open below: from the top down along the outside, and the same along the inside, whose faces are hidden. Radius and height. */
-function lathe(outer: readonly [number, number][], inner: readonly [number, number][]): { mesh: TriMesh; hidden: Uint8Array } {
+function lathe(outer: readonly [number, number][], inner: readonly [number, number][]): Part {
   const N = 64, line = [...outer, ...[...inner].reverse()], p: number[] = [], x: number[] = [], hidden: number[] = [];
   for (const [r, z] of line) for (let j = 0; j < N; j++) { const b = (2 * Math.PI * j) / N; p.push(Math.max(1e-3, r) * Math.cos(b), Math.max(1e-3, r) * Math.sin(b), z); }
   for (let i = 0; i + 1 < line.length; i++) for (let j = 0; j < N; j++) { const a = i * N + j, b = i * N + (j + 1) % N; x.push(a, a + N, b + N, a, b + N, b); hidden.push(...Array<number>(2).fill(Number(i >= outer.length))); }
@@ -46,6 +47,12 @@ function lathe(outer: readonly [number, number][], inner: readonly [number, numb
 }
 /** A ball down to its middle, from the height `top` on, which is flat when it was cut there. */
 const ball = (r: number, top: number): [number, number][] => [...(top < r ? [[0, top] as [number, number]] : []), ...Array.from({ length: 25 }, (_, i): [number, number] => { const a = Math.acos(top / r) + (i / 24) * (Math.PI / 2 - Math.acos(top / r)); return [r * Math.sin(a), r * Math.cos(a)]; })];
+/** Two pieces that go into each other. */
+const both = (a: Part, b: Part): Part => ({ mesh: { positions: Float32Array.from([...a.mesh.positions, ...b.mesh.positions]), indices: Uint32Array.from([...a.mesh.indices, ...[...b.mesh.indices].map((i) => i + a.mesh.positions.length / 3)]) } as TriMesh, hidden: Uint8Array.from([...a.hidden, ...b.hidden]) });
+/** A solid piece of a lathe, moved. */
+const piece = (line: readonly [number, number][], by: Vec3): Part => { const { mesh, hidden } = lathe(line, []); return { mesh: { ...mesh, positions: mesh.positions.map((v, i) => v + by[i % 3]!) }, hidden }; };
+/** A cap with a flat top of 28 mm and a brim of 48 mm round its middle, which hangs in the air upside down. */
+const BRIM: [number, number][] = [...ball(20, 14).filter(([, z]) => z > 8.5), [18.3, 8], [24, 8], [24, 7], [18.8, 7], ...ball(20, 14).filter(([, z]) => z < 6.5)];
 const UP: Vec3 = [0, 0, 1];
 const dot = (a: Vec3, b: Vec3): number => a.reduce((s, v, k) => s + v * b[k]!, 0);
 
@@ -65,7 +72,7 @@ describe('how parts lie for printing without help', () => {
     const { mesh, hidden } = lathe(ball(20, 14), ball(17, 11)), w = flatWayUp(mesh, SIZES, F, hidden);
     expect(dot(hollowSide(mesh, hidden, F)!, [0, 0, -1])).toBeGreaterThan(0.99);
     expect(dot(w.down, UP)).toBeGreaterThan(0.999);
-    expect([w.supportMm3 <= F.noneMm3, w.touchedMm2 <= F.noneMm2, w.contactMm2 > 400]).toEqual([true, true, true]);
+    expect([w.supportMm3, w.touchedMm2, w.contactMm2 > 400]).toEqual([0, 0, true]);
     // Where nobody can say whether it stands, it is not turned over.
     expect(dot(flatWayUp(mesh, SIZES, splitterDefaults.flatWay, hidden).down, [0, 0, -1])).toBeGreaterThanOrEqual(F.hollowDown - 1e-6);
   });
@@ -97,6 +104,47 @@ describe('how parts lie for printing without help', () => {
     const wide: [number, number][] = [...ball(20, 14).filter(([, z]) => z > 8.5), [18.3, 8], [27, 8], [27, 7], [18.8, 7], ...ball(20, 14).filter(([, z]) => z < 6.5)], { mesh, hidden } = lathe(wide, [[0, 6], [18.5, 6], [19.4, 0]]), w = flatWayUp(mesh, SIZES, F, hidden);
     expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
   });
+  it('takes a hollow with a rim for no solid cut, however shallow', () => {
+    // 0.8 mm deep: it went upside down with thousands of mm3 of support under the brim.
+    const { mesh, hidden } = lathe(BRIM, [[0, 0.8], [19.5, 0.8], [19.6, 0]]), w = flatWayUp(mesh, SIZES, F, hidden);
+    expect(wayOf(mesh, UP, SIZES, 1, hidden).supportMm3).toBeGreaterThan(4000);
+    expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
+  });
+  it('tilts a hollow part whose flat rim would need support on what shows, where a tilt needs none there', () => {
+    const { mesh, hidden } = lathe(BRIM, [[0, 6], [14, 6], [14.5, 0]]), side = hollowSide(mesh, hidden, F)!, w = flatWayUp(mesh, SIZES, F, hidden), onRim = wayOf(mesh, [0, 0, -1], SIZES, 1, hidden);
+    expect([onRim.contactMm2 > 500, onRim.skinTouchedMm2 > 500]).toEqual([true, true]);
+    expect(wayOf(mesh, w.down, SIZES, 3, hidden).skinTouchedMm2).toBe(0);
+    expect(dot(w.down, side)).toBeGreaterThanOrEqual(F.hollowDown);
+  });
+  it('turns a bowl over only where it needs no support at all, not a little', () => {
+    // A knob of 0.8 mm2 that stands out of the wall 1 mm over the plate.
+    const cut = lathe(ball(20, 14), ball(17, 11)), { mesh, hidden } = both(cut, piece([[0, 2], [0.45, 2], [0.45, 0], [0, 0]], [16.9, 0, 11])), over = wayOf(mesh, UP, SIZES, 1, hidden);
+    expect([over.supportMm3 > 0, over.supportMm3 < F.doubtMm3]).toEqual([true, true]);
+    expect(dot(flatWayUp(mesh, SIZES, F, hidden).down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
+  });
+  it('sees that a pointed lock beside the flat top would begin in the air', () => {
+    const cut = lathe(ball(20, 14), ball(17, 11)), way = (h: number): number => { const { mesh, hidden } = both(cut, piece([[0, h], [1.6, 0], [0, 0]], [19, 0, 2])); expect(wayOf(mesh, UP, SIZES, 1, hidden).supportMm3).toBe(0); return flatWayUp(mesh, SIZES, F, hidden).down[2]; };
+    // Its tip 4 mm and 1 mm over the plate; and right on it, where it needs nothing.
+    expect([way(8), way(11)].map((z) => z < 0)).toEqual([true, true]);
+    expect(way(12)).toBeGreaterThan(0.99);
+    // The same as one skin with the bowl: a point of it pulled out, steep on every side.
+    const { mesh, hidden } = lathe(ball(20, 14), ball(17, 11)), p = mesh.positions.slice(), at = 3 * (64 * 12);
+    p[at] = 21; p[at + 2] = 12.5;
+    const pulled = { ...mesh, positions: p };
+    expect(flatWayUp(pulled, SIZES, F, hidden).down[2]).toBeLessThan(0);
+  });
+  it('does not take a slightly curved top for flat', () => {
+    // It rises 0.08 mm over a radius of 14 mm.
+    const { mesh, hidden } = lathe([[0, 14.08], ...ball(20, 14).slice(1)], ball(17, 11)), over = wayOf(mesh, UP, SIZES, 1, hidden);
+    expect([over.contactMm2 > 600, over.supportMm3]).toEqual([true, 0]);
+    expect(dot(flatWayUp(mesh, SIZES, F, hidden).down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
+  });
+  it('lays a part of a split that was saved before as it lay then', () => {
+    // By the first rule a flat side counted whatever it needed.
+    const { mesh, hidden } = lathe(BRIM, ball(19.4, 13.4));
+    expect(flatWayUp(mesh, SIZES, F, hidden, 1).down[2]).toBeGreaterThan(0.99);
+    expect(flatWayUp(mesh, SIZES, F, hidden).down[2]).toBeLessThan(0);
+  });
   it('keeps the hollow side down when the top is round', () => {
     const { mesh, hidden } = lathe(ball(20, 20), ball(17, 17)), w = flatWayUp(mesh, SIZES, F, hidden);
     expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
@@ -104,8 +152,11 @@ describe('how parts lie for printing without help', () => {
   it('does not turn a tall one over onto a small flat top', () => {
     // A steep cone, open below, cut near its tip: no support, but it would fall.
     const { mesh, hidden } = lathe([[0, 90], [3, 90], [20, 0]], [[0, 86], [1.5, 86], [18.5, 0]]), w = flatWayUp(mesh, SIZES, F, hidden), over = wayOf(mesh, UP, SIZES, 1, hidden);
-    expect([over.supportMm3 <= F.noneMm3, over.contactMm2 >= F.flatMm2]).toEqual([true, true]);
+    expect([over.supportMm3 === 0, over.contactMm2 >= F.flatMm2]).toEqual([true, true]);
     expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
+    // With enough of the plate under it, and only standing firmly in question.
+    const tall = (r: number): Vec3 => { const { mesh, hidden } = lathe([[0, 150], [r, 150], [20, 0]], [[0, 146], [r - 1.4, 146], [18.5, 0]]), { contactMm2 } = wayOf(mesh, UP, SIZES, 1, hidden); expect(contactMm2).toBeGreaterThan(F.flatShare * Math.PI * 400); return flatWayUp(mesh, SIZES, F, hidden).down; };
+    expect([tall(7.4)[2] < 0, tall(9)[2] > 0.99]).toEqual([true, true]);
   });
   it('keeps a thin bowl with a small flat top off that top when it would need support there', () => {
     const { mesh, hidden } = bowl(20, 19.6), p = mesh.positions, half = p.length / 2;
@@ -138,6 +189,11 @@ describe('how parts lie for printing without help', () => {
     const lean: Vec3 = [0, 0.4, -Math.sqrt(1 - 0.16)], leaning = turned(mesh, lean), back = bandBack(leaning, F)!;
     expect(back[1]).toBeGreaterThan(0.5);
     expect(flatWayUp(leaning, SIZES, F, hidden).heightMm).toBeCloseTo(8, 0);
+  });
+  it('leaves a band of a split that was saved with the first rule as it lay', () => {
+    const { mesh, hidden } = halfRing(30, 27.5, 8), back = bandBack(mesh, F)!, on = (rule: 1 | 2): number => flatWayUp(mesh, SIZES, F, hidden, rule).down.reduce((s, v, k) => s + v * back[k]!, 0);
+    expect(on(2)).toBeGreaterThan(0.95);
+    expect(on(1)).toBeLessThan(0.95);
   });
   it('takes a collar, a bowl or a box for no band', () => {
     // Lying round a neck its narrow sides look up and down.
