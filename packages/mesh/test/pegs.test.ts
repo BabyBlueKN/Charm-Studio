@@ -340,6 +340,10 @@ describe('pegs chosen by hand', () => {
     expect(by({ mode: 'off' }).joints[0]).toMatchObject({ pegs: [], why: 'off' });
     const seated = pegParts(engine, box(), sizes, [1]);
     expect(seated.joints[0]).toMatchObject({ pegs: [], why: 'seated' });
+    // Its seat is in another part than this one: here it needs a peg. A model kept before goes on without.
+    expect(pegParts(engine, box(), sizes, [1], { seats: [], layout: 11 }).joints[0]!.why).toBeNull();
+    expect(pegParts(engine, box(), sizes, [1], { seats: [[1, 0]], layout: 11 }).joints[0]).toMatchObject({ pegs: [], why: 'seated' });
+    expect(pegParts(engine, box(), sizes, [1], { seats: [], layout: 8 }).joints[0]).toMatchObject({ pegs: [], why: 'seated' });
     expect(pegParts(engine, box(), sizes, [1], { joints: () => ({ mode: 'on' }) }).joints[0]!.pegs).toHaveLength(1);
     // Too little room is still too little room.
     expect(pegParts(engine, halves(engine.Manifold.cube([40, 4, 40], true), 2), sizes, [], { joints: () => ({ mode: 'on', widthMm: 10 }) }).joints[0]).toMatchObject({ pegs: [], why: 'no-room' });

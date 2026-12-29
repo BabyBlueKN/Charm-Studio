@@ -439,6 +439,80 @@ for (const [theme, width, height, letters] of [['light', 1024, 768, 1], ['dark',
   });
 }
 
+test('a part put right before it is cut: smaller and larger, the brush, what stays behind, each step undone, with nothing cut off', async ({ page }) => {
+  await openToy(page);
+  await id(page, 'tool-click').click();
+  await look(page, 'front');
+  await click(page, ARM);
+  await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.', { timeout: 60_000 });
+  const size = id(page, 'tool-size'), first = await size.innerText(), area = id(page, 'tool-area'), at = await area.inputValue();
+  expect(first).toMatch(/about [\d.]+ × [\d.]+ × [\d.]+ mm/);
+  await sound(page);
+  // Dragged by its keys: another size, one step back to the first.
+  await area.focus();
+  await page.keyboard.press(at === '0' ? 'ArrowRight' : 'ArrowLeft');
+  await expect(size).not.toHaveText(first);
+  await shot(page, 'T-size');
+  await id(page, 'tool-undo').click();
+  await expect(size).toHaveText(first);
+  await expect(area).toHaveValue(at);
+
+  // The brush: from the shoulder over the body.
+  await id(page, 'tool-does-brush').click();
+  await sound(page);
+  const from = await spot(page, 0.62, 0.47), to = await spot(page, 0.52, 0.52), kept = () => page.evaluate(() => (window as unknown as { __charmStudio: { cutTool: { getState(): { strokes: unknown[]; painting: number } } } }).__charmStudio.cutTool.getState()).then((s) => [s.strokes.length, s.painting]);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(kept).toEqual([1, 0]);
+  await expect(size).not.toHaveText(first);
+  const painted = await size.innerText();
+  await shot(page, 'T-painted');
+  // Alt paints off as long as it is held.
+  await page.keyboard.down('Alt');
+  await expect(id(page, 'tool-paint-less')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.up('Alt');
+  await expect(id(page, 'tool-paint-more')).toHaveAttribute('aria-checked', 'true');
+
+  // What should stay behind, and a right click takes that back. A drag with the right button only moves the view.
+  await id(page, 'tool-does-out').click();
+  await click(page, [0.4, 0.6]);
+  await expect(id(page, 'tool-points').locator('li')).toHaveCount(2);
+  const beside = await spot(page, 0.4, 0.6);
+  await page.mouse.move(beside.x, beside.y);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(beside.x + 40, beside.y, { steps: 4 });
+  await page.mouse.up({ button: 'right' });
+  await expect(id(page, 'tool-points').locator('li')).toHaveCount(2);
+  await page.mouse.click(beside.x, beside.y, { button: 'right' });
+  await expect(id(page, 'tool-points').locator('li')).toHaveCount(1);
+  await expect(size).toHaveText(painted);
+  // Undo: the right click, the click, the stroke.
+  for (let i = 0; i < 3; i++) await id(page, 'tool-undo').click();
+  await expect(size).toHaveText(first);
+
+  // Every word is there with wide letters, in both themes and at all widths.
+  const letters = await page.addStyleTag({ content: 'body, body * { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await id(page, 'tool-does-brush').click();
+  for (const colorScheme of ['light', 'dark'] as const) for (const width of [768, 1024, 1440]) {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width, height: 900 });
+    await sound(page, true);
+    await shot(page, `T-wide-${width}-${colorScheme}`);
+  }
+  await letters.evaluate((e) => (e as HTMLElement).remove());
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // One main button goes on to the cut.
+  await expect(id(page, 'tool-go')).toBeEnabled();
+  await id(page, 'tool-go').click();
+  await checked(page);
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible({ timeout: 60_000 });
+  expect(await parts(page)).toBe(2);
+});
+
 test('stop a hand cut by button and Escape, then cut again', async ({ page }) => {
   // Hold the first two worker replies so even a fast cut stays in flight until Stop.
   await page.addInitScript(() => {

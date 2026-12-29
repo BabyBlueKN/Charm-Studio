@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { CLEANUP, checkMesh, connect, cutInlay, inlaysIn, loadEngine, pegParts, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { CLEANUP, checkMesh, connect, cutInlay, engineBytes, inlaysIn, loadEngine, pegParts, MeshError, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import { TriTree } from '../src/tree';
 import { onePost } from './onePost';
 
@@ -56,6 +56,13 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     expect(gone).toBeGreaterThan(sizes.endGapMm * cut.areaMm2);
     expect(gone).toBeLessThan(1.3 * sizes.gapMm * 2 * Math.PI * 7 * (cut.depthMm + 4) + 1.2 * sizes.endGapMm * Math.PI * 49);
   });
+
+  it('that is refused at every depth leaves no room behind in the library: each try is freed before the next', async () => {
+    // A library of its own, as its memory never gets less. A large piece, so that each try that stayed would show: 232 MB with all 30 of them, 112 without.
+    const fresh = await loadEngine(), part = partOf(fresh.Manifold.sphere(20, 96).refineToLength(0.4)), chosen = Uint8Array.from({ length: part.indices.length / 3 }, (_, t) => { const c = mid(part, t); return Number(c[1] > 0 && Math.hypot(c[0], c[2]) < 15); });
+    expect(() => cutInlay(fresh, part, chosen, { ...sizes, mostAstray: -1, depthsMm: Array.from({ length: 30 }, (_, i) => 3 + i / 100) })).toThrow(MeshError);
+    expect(engineBytes(fresh)).toBeLessThan(170 * 2 ** 20);
+  }, 120_000);
 
   it('takes no peg: it sits in its seat, and nothing comes through its face', () => {
     // An eye or a mouth is tapered and glued into its seat, and needs no peg (owner, 2026-12-21). Pegs look across the room under

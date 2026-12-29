@@ -250,7 +250,7 @@ test('an eye chosen by itself is cut straight back as an inlay: a flat back to p
   await expect(toasts).toContainText('The small part got a flat back, so it lies flat to print.');
   const files = await saved(page), volumes = files.map(stlVolume).sort((a, b) => a - b);
   for (const f of files) expect(closed(f)).toBe(true);
-  // From cleanup 26 it keeps all of its outline of 10 mm on the way back, 7.5 mm deep in all, its sides closing by 3 degrees: 79 mm2 in front, about 65 at
+  // From cleanup 27 it keeps all of its outline of 10 mm on the way back, 7.5 mm deep in all, its sides closing by 3 degrees: 79 mm2 in front, about 65 at
   // its back, some 530 mm3. The tapered plug before was half as wide in area, 252 mm3.
   console.log(`inlay volumes: ${volumes.map((v) => v.toFixed(0)).join(' + ')} mm3`);
   expect(volumes[0]!).toBeGreaterThan(420);
