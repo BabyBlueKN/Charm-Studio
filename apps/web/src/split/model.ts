@@ -30,7 +30,7 @@ import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
 import { deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
-import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
+import { LEFT_MOST, type LeftPlace, HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
 import type { Spared } from './keptDesk';
 import { axisOf } from '@charm-studio/mesh';
@@ -187,6 +187,8 @@ export interface ModelState {
   stagedSpared: ModelState['spared'];
   /** What is protected, to be saved with the design (`Recipe.kept`). */
   spared: Recipe['kept'] | null;
+  /** Places whose colour is right as it is (`touch.ts`): saved with the design. */
+  leftAlone: LeftPlace[];
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
@@ -313,7 +315,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, pose: null, health: null, rough: null, busy: null, stoppable: false, askHold: null, unsaved: false, keeping: false, cutPlans: 0, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, paint: NO_PAINT, joined: null, tidyColours: { on: false, one: [] }, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, cameWithOurs: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, handSteps: null, tried: null, staged: null, stagedSpared: null, spared: null, quick: null, cutSoFar: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, paint: NO_PAINT, joined: null, tidyColours: { on: false, one: [] }, leftAlone: [], lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, cameWithOurs: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, handSteps: null, tried: null, staged: null, stagedSpared: null, spared: null, quick: null, cutSoFar: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
@@ -509,7 +511,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const recipe = typeof known === 'function' ? known(info) : known, r = recipe ?? defaultRecipe(info);
     if (r.pose) info.size = await ask((a) => a.sizeWith(r.pose!));
     if (!mine()) return;
-    set({ info, pose: r.pose ?? null, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, paint: r.paint ?? NO_PAINT, tidyColours: r.clean ?? (r.cuts.length ? { on: false, one: [] } : usualTidy()), ...(r.lay && { lay: r.lay, cameWithOurs: r.lay.props === true || (r.lay.props !== 'steady' && r.lay.props !== 'large' && Object.values(r.lay.tilt ?? {}).some(Boolean)) }), spared: r.kept ?? null });
+    set({ info, pose: r.pose ?? null, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, paint: r.paint ?? NO_PAINT, leftAlone: r.left ?? [], tidyColours: r.clean ?? (r.cuts.length ? { on: false, one: [] } : usualTidy()), ...(r.lay && { lay: r.lay, cameWithOurs: r.lay.props === true || (r.lay.props !== 'steady' && r.lay.props !== 'large' && Object.values(r.lay.tilt ?? {}).some(Boolean)) }), spared: r.kept ?? null });
     // From here on nothing is asked of what is protected until it is put back (`setSpared`).
     remaking = me;
     if (!(await settle(r.tallMm, r.turns))) return;
@@ -639,6 +641,11 @@ export function setSpared(places: Spared | null): void {
   // While something is being made, that saves it with the rest.
   if (!busy) keep();
 }
+/** This place is right as it is: it is not named again, also when the model is opened another time. */
+export function leaveAlone(place: LeftPlace): void {
+  set((s) => ({ leftAlone: [...s.leftAlone, place].slice(-LEFT_MOST) }));
+  if (!get().busy) keep();
+}
 const protectOf = (kept: (Spared & { id: number }) | null): { protect?: Spared } => (kept ? { protect: placesOf(kept) } : {});
 /** Without its number. */
 export const placesOf = ({ id: _, ...places }: Spared & { id: number }): Spared => places;
@@ -691,7 +698,7 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
       if (spared) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in the 3D Editor' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
-      set({ rest: [], spared: null, ...(places && { tidyColours: tidy }) });
+      set({ rest: [], spared: null, leftAlone: [], ...(places && { tidyColours: tidy }) });
       keep();
     }
   } catch (e) {
@@ -882,7 +889,7 @@ export async function resizeSplit(tallMm: number): Promise<void> {
     old.state = { ...old.state, past: s.past.map((q) => { if (!q.shelf) return q; const { shelf: to, ...at } = q; return { ...at, gone: tallShown(to.state) }; }), future: [] };
     resizing = null;
     shelves.add(old);
-    set((n) => ({ busy: null, stoppable: false, paint, names: s.names, hollow: r.hollow ?? {}, ...(r.lay && { lay: r.lay }), hidden: s.hidden, selected: s.selected, apart: s.apart, rest: [], past: [...n.past, { ...n.now, shelf: old }], future: [], cutPlans: n.cutPlans + 1 }));
+    set((n) => ({ busy: null, stoppable: false, paint, names: s.names, hollow: r.hollow ?? {}, leftAlone: r.left ?? [], ...(r.lay && { lay: r.lay }), hidden: s.hidden, selected: s.selected, apart: s.apart, rest: [], past: [...n.past, { ...n.now, shelf: old }], future: [], cutPlans: n.cutPlans + 1 }));
     keep();
     placeSoon();
     layLater();
@@ -3430,7 +3437,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
     return (back.made ? { ...plain, made: back.made } : plain) as CutStep;
   });
   const spared = s.staged ? s.stagedSpared : s.spared, lay = layKept(s.lay);
-  return { version: recipeVersion(s.pegs, s.pose), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
+  return { version: recipeVersion(s.pegs, s.pose), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
 };
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
