@@ -264,6 +264,11 @@ test('support is painted at the part, single parts print their own way, and it i
   await expect(id(page, 'support-go-on')).toBeFocused();
   await id(page, 'support-go-on').click();
   await expect.poll(painted).toBeGreaterThan(0);
+  // Ctrl+Z means the strokes, wherever one is on the page.
+  await page.keyboard.press('Control+z');
+  await expect.poll(painted).toBe(0);
+  await stroke();
+  await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   // Cancel keeps nothing.
   await id(page, 'support-cancel').click();
   await expect(id(page, 'support-stage')).toHaveCount(0);
