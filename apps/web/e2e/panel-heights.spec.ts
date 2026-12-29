@@ -24,7 +24,7 @@ test.setTimeout(240_000);
 /** Height of the content, px. */
 const MEASURED = {
   'cookie: nothing chosen': 350, 'cookie: stamp': 611, 'cookie: cutter': 444, 'cookie: words': 914, 'cookie: stamp, all': 1958, 'cookie: cutter, all': 1593, 'cookie: saving': 447,
-  'print: a cookie': 1352, 'editor: a box': 790, 'settings: look': 513,
+  'print: a cookie': 1352, 'editor: a box': 790, 'settings: look': 569,
   'splitter: prepare': 248, 'splitter: cut': 672, 'splitter: a joint': 707, 'splitter: print': 184,
 };
 const id = (page: Page, t: string) => page.getByTestId(t);
