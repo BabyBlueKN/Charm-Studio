@@ -13,6 +13,8 @@ export interface PlateEstimate {
   /** All filament, and what of it ends in the bin: flushed, tower, purge pieces, support, brim. */
   grams: number;
   binGrams: number;
+  /** It has support from the slicer. */
+  support: boolean;
   /** What each filament gives, g, with what is thrown away: in the order of the filaments. */
   each: number[];
   /** Changes of filament. */
@@ -364,11 +366,23 @@ type Works = readonly { part: Work; piece: Work | null }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1;
   return objects.map((o): Works[number] => {
-    const own = reader(o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
+    const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
     for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
     const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
     for (const w of others.map((e) => of(e, auto))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; }
+    // Places with a filling of their own: what they take more or less, spread over their layers.
+    for (const { mesh: { positions: q }, fills, settings: s } of o.extra ?? []) {
+      if (!fills) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (let i = 2; i < q.length; i += 3) { lo = Math.min(lo, q[i]!); hi = Math.max(hi, q[i]!); }
+      const more = (fills.mm3 * (num(s.sparse_infill_density, fills.over) - fills.over)) / 100, on = layers.flatMap((l, k) => (l.top > lo && l.top - l.h < hi ? [k] : [])), high = on.reduce((n, k) => n + layers[k]!.h, 0);
+      for (const k of on) {
+        const { h, of } = layers[k]!, mm3 = (more * h) / high;
+        part.mm3[k]! += mm3; part.byFilament[o.filament]! += mm3;
+        part.seconds.forEach((list, nozzle) => { list[k]! += mm3 / Math.min(flowOf(filaments[o.filament - 1], nozzle), of('sparse_infill_line_width', 0.45) * h * of('sparse_infill_speed', 270, nozzle === 1)); });
+      }
+    }
     // Purge pieces are many small blocks; together they are one more part of the object.
     const extra = volumes.filter((e) => !e.own).map((e) => of(e, false));
     if (!extra.length) return { part, piece: null };
@@ -482,6 +496,6 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         seconds += layer(cool, { ...l, s: l.s + more });
       });
     }
-    return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, each };
+    return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, each, support: here.reduce((n, { part }) => n + part.supportMm3, 0) >= E.leastSupportMm3 };
   });
 }

@@ -234,6 +234,9 @@ export function traceRaster(img: Raster, o: ContourOptions): Artwork {
   return sizeRaster(tracePixels(img, o), o);
 }
 
+/** The lines of a trace drawn anew at the one size at which that is done, by all that they depend on. `drawing` null: the traced edges are kept. */
+export interface Redrawn { of: string; regions: Region[]; drawing: Drawing | null }
+
 /** Pixel-space rings are independent of physical size. Keep noise filtering in sizeRaster. */
 export function tracePixels(img: Raster, o: ContourOptions) {
   const limit = contourDefaults.limits.maxPixels;
@@ -243,10 +246,22 @@ export function tracePixels(img: Raster, o: ContourOptions) {
   const detail = marchingSquares(o.redraw ? faintLines(f) : f.detail, f.width, f.height, f.detailIso);
   const silhouette = f.singleColour ? detail : marchingSquares(f.silhouette, f.width, f.height, f.silhouetteIso);
   const inner = o.stickerBorder ? insideBorder(detail) : null, out = !!inner && o.stickerBorder === 'leave-out';
-  return { ...(out ? inner : { detail, silhouette }), singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold, stickerBorder: inner ? (out ? 'left-out' as const : 'kept' as const) : undefined };
+  return { ...(out ? inner : { detail, silhouette }), singleColour: f.singleColour, issues: f.issues, background: f.background, threshold: f.threshold, stickerBorder: inner ? (out ? 'left-out' as const : 'kept' as const) : undefined, redrawn: [] as Redrawn[] };
 }
 
-export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions): Artwork {
+/** The outer edge of a trace at its size, for whoever waits: known long before the lines are drawn anew. */
+export function traceOutline(f: Pick<Traced, 'silhouette'>, o: Pick<ContourOptions, 'size' | 'noiseAreaMm2'>): Region[] {
+  const b = ringBounds(f.silhouette);
+  if (!b) return [];
+  const t = sizeTransform(b, o.size, [1, 1]);
+  const rings = dropSpecks(f.silhouette, o.noiseAreaMm2 / (t.sx * t.sy)).map((r) => simplifyRing(r.map((p): Vec2 => [(p[0] - t.cx) * t.sx, -(p[1] - t.cy) * t.sy]), 0.05, []));
+  return union(ringsToRegions(rings.filter((r) => r.length > 2)).map((g) => ({ outer: g.outer, holes: [] })), []);
+}
+
+export type Traced = ReturnType<typeof tracePixels>;
+
+/** `f` keeps the lines that were drawn anew, for the next size. */
+export function sizeRaster(f: Traced, o: ContourOptions): Artwork {
   const issues = [...f.issues];
   let rawDet = f.detail;
   let rawSil = f.silhouette;
@@ -275,8 +290,16 @@ export function sizeRaster(f: ReturnType<typeof tracePixels>, o: ContourOptions)
   };
   const finalize = (raw: Ring[]) => finalizeAt(raw, 1, fair);
   // Lines are drawn anew at one size, whatever size is asked for: some limits are in millimetres, and the same picture has to give the same lines.
+  // That takes longer than all the rest here, so they are kept for the next size. The scales are compared to the last digit: they come out as one of
+  // two or three neighbouring numbers, and at a place where the drawing could go either way even that decides (0.09 mm on the jumpsuit).
   const anewAt = () => {
-    const k = contourDefaults.redraw.sizeMm / Math.max((b.max[0] - b.min[0]) * t.sx, (b.max[1] - b.min[1]) * t.sy), fine = fairOptions(fair!.grainMm * k, o)!, r = redrawn(finalizeAt(rawDet, k, fine), fine);
+    const k = contourDefaults.redraw.sizeMm / Math.max((b.max[0] - b.min[0]) * t.sx, (b.max[1] - b.min[1]) * t.sy);
+    const of = JSON.stringify([t.sx * k, t.sy * k, fair!.grainMm * k, t.cx, t.cy, rawDet.length, o.smoothing, o.cornerAngleDeg, o.simplifyMm]);
+    let r = f.redrawn.find((x) => x.of === of);
+    if (!r) {
+      const fine = fairOptions(fair!.grainMm * k, o)!, { regions, drawing } = redrawn(finalizeAt(rawDet, k, fine), fine);
+      f.redrawn.push(r = { of, regions: drawing ? regions : [], drawing });
+    }
     const at = (p: Vec2): Vec2 => [p[0] / k, p[1] / k];
     return r.drawing && { regions: mapRegions(r.regions, at), drawing: scaledDrawing(r.drawing, at, 1 / k) };
   };

@@ -353,7 +353,11 @@ test('prints that came loose bring the warning earlier on that printer, and it g
   const warning = id(page, 'hold-warning');
   await known(1, 0);
   await expect(warning).toHaveCount(0);
+  // It is only said that a part like it came off, without a button as nothing is known that helped.
+  await expect(id(page, 'came-off-before')).toContainText('a part came off the plate once before.');
+  await expect(id(page, 'came-off-help')).toHaveCount(0);
   await known(2, 0);
+  await expect(id(page, 'came-off-before')).toHaveCount(0);
   await expect(warning).toContainText('may come off the plate');
   await expect(id(page, 'hold-usual')).toHaveCount(0);
   await id(page, 'hold-why').click();
@@ -480,5 +484,10 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await id(page, 'print-back').click();
   await id(page, 'tab-print').click();
   await expect(id(page, 'print-first').locator('details')).not.toHaveAttribute('open', /.*/, { timeout: 30_000 });
+  // The slicer makes support only when it is picked: its settings come with that, and closed.
+  await expect(id(page, 'print-support')).toHaveValue('none');
+  await expect(id(page, 'support-more')).toHaveCount(0);
+  await id(page, 'print-support').selectOption('studio');
+  await expect(id(page, 'support-more')).toBeVisible({ timeout: 30_000 });
   await expect(id(page, 'support-more')).not.toHaveAttribute('open', /.*/);
 });

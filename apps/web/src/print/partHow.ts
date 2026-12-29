@@ -3,8 +3,8 @@ import type { PartHow, SheetPartSaid } from '../export/sheetParts';
 
 const KEY = 'charm-studio:print-part-how', MOST = 300;
 /** "No support, 4 walls". Empty: as for all. */
-export function howWords({ support, walls, smooth, seam }: PartHow): string {
-  const t = [support && 'no support', walls && `${walls} walls`, smooth && 'smooth top', seam && 'seam on hidden faces'].filter(Boolean).join(', ');
+export function howWords({ support, walls, smooth, seam, foot }: PartHow): string {
+  const t = [support && 'no support', walls && `${walls} walls`, smooth && 'smooth top', seam && 'seam on hidden faces', foot && 'brim and joined foot'].filter(Boolean).join(', ');
   return t && t[0]!.toUpperCase() + t.slice(1);
 }
 /** Of the same name and size, whichever side it lies on. One that lies tilted has another size; of two alike in one list the last one counts. */
@@ -22,7 +22,7 @@ export function keepHows(parts: readonly SheetPartSaid[], hows: Readonly<Record<
 export function lastHow(p: SheetPartSaid, now: PartHow | undefined): PartHow | null {
   const was = kept()[alike(p)];
   if (!was || typeof was !== 'object') return null;
-  const how: PartHow = { ...(was.support === 'none' && { support: 'none' }), ...(WALLS.includes(was.walls as never) && { walls: was.walls! }), ...(was.smooth === true && { smooth: true }), ...(was.seam === true && p.hides && { seam: true }) };
+  const how: PartHow = { ...(was.support === 'none' && { support: 'none' }), ...(WALLS.includes(was.walls as never) && { walls: was.walls! }), ...(was.smooth === true && { smooth: true }), ...(was.seam === true && p.hides && { seam: true }), ...(was.foot === true && { foot: true }) };
   return howWords(how) && howWords(how) !== howWords(now ?? {}) ? how : null;
 }
 export const WALLS = [2, 3, 4, 5, 6] as const;
