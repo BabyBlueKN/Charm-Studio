@@ -40,6 +40,8 @@ export function cameOff(decisions: readonly Decision[], here: Place & { lever: n
  * a part on a thin tip can keep hold of the plate and still move higher up, and what helps there is lying lower, not a brim.
  */
 export const STOOD = 'stood-still';
+/** What was measured of a part, and how it came out. Only kept, to see later what counts (docs/design/LEARNING.md): nothing is worked out from it. */
+export const MEASURED = 'part-measures';
 /** How the support of a part counts here: that of the slicer, whatever its contact is printed in, or ours. A print without a word about it counts for both. */
 const madeBy = (support: Value | undefined): 'own' | 'slicer' | undefined => (support === undefined ? undefined : support === 'own' ? 'own' : 'slicer');
 export interface MovedBefore { prints: number; /** What the one most like it did. */ how: 'off-support' | 'shifted' }

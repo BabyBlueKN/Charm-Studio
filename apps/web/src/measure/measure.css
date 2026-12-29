@@ -1,0 +1,13 @@
+.tiles .measure-tile { width:100%; margin-top:4px; }
+.tiles .measure-tile[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+.measure-tile[aria-pressed=true] svg { color:inherit; }
+body:has(.measure-desk) :is(.measure-panel,.tool-measure .viewport-hint) { display:none; }
+.measure-desk { position:fixed; z-index:16; bottom:calc(var(--status-h, 26px) + 14px); left:calc(var(--tiles-w, 78px) + 60px); display:grid; gap:10px; width:266px; max-height:70vh; overflow:auto; border:1px solid var(--border); background:var(--panel); color:var(--text); border-radius:12px; box-shadow:var(--shadow-float); padding:14px; font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.measure-desk :is(div,label) { display:flex; align-items:center; gap:6px; }
+.measure-desk .icon-btn, .measure-desk output :is(b,span), .measure-desk input { margin-left:auto; }
+.measure-desk input { width:76px; border-radius:6px; padding:4px; background:var(--panel); color:inherit; border:1px solid var(--border); }
+.measure-desk :is(button,input) { min-height:32px; }
+.measure-desk .segmented button { flex:auto; white-space:nowrap; }
+.measure-desk .primary { min-height:44px; }
+.measure-desk output { line-height:1.6; }
+@media(max-width:900px) { .measure-desk {left:82px; bottom:38px;} }

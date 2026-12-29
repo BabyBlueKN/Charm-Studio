@@ -32,6 +32,7 @@ import { shapeFigure, type ShapeFigure } from './shapePlan';
 import { everyColour } from './everyColour';
 import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
+import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
@@ -398,7 +399,7 @@ function dotPlaces(line: readonly Vec3[], dots: readonly Vec3[]): number[] {
 /** The ways over the skin of a part from one dot to the next, along an edge where one leads there, by where the two lie: with one more dot only one of them is new. */
 const legsKnown = new WeakMap<SeamSkin, Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>>();
 function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], as: 'drawn' | 'led' = 'led'): (i: number) => readonly Vec3[] {
-  const legs = legsKnown.get(skin) ?? new Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
+  const legs = legsKnown.get(skin) ?? new Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0, towards: true };
   legsKnown.set(skin, legs);
   return (i) => {
     const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
@@ -512,12 +513,12 @@ async function printsIn(...ask: Parameters<typeof inksIn>): Promise<(key: string
   return (key, from, saved, painted, was) => filamentsOn(saved, by(key, from, was), painted, splitterDefaults.project.leastPatchMm2);
 }
 /** A click or a stroke with a filament. `area`: skin of one colour that hangs together; `stripe`: up to the grooves round it, `turns` every other one of a ring too. */
-export type PaintAsk = { tool: 'part' } | ({ eye: Vec3; ways: Vec3[] } & ({ tool: 'area'; most: number; clean?: ColourAsk | null } | { tool: 'stripe'; leastMm: number; turns: boolean; sizes: TouchSizes } | { tool: 'brush'; radiusMm: number; stays: { leastMm: number } | null; sizes: TouchSizes }));
+export type PaintAsk = { tool: 'part' } | ({ eye: Vec3; ways: Vec3[]; cut?: CutAway | undefined } & ({ tool: 'area'; most: number; clean?: ColourAsk | null } | { tool: 'stripe'; leastMm: number; turns: boolean; sizes: TouchSizes } | { tool: 'brush'; radiusMm: number; stays: { leastMm: number } | null; sizes: TouchSizes }));
 export interface PaintLook { key: string; of: Uint8Array; main: number }
 async function skinFound(key: string, ask: PaintAsk, hand: HandNow): Promise<Uint8Array | null> {
   const mesh = part(key);
   if (ask.tool === 'part') return new Uint8Array(mesh.source.length).fill(1);
-  const mark = api.touchMark(key, ask.eye, ask.ways, ask.tool === 'brush' ? ask.radiusMm : null, null), spot = mark?.lines[0]?.[0], at = spot ? nearestTo(mesh, spot) : -1;
+  const mark = api.touchMark(key, ask.eye, ask.ways, ask.tool === 'brush' ? ask.radiusMm : null, null, ask.cut), spot = mark?.lines[0]?.[0], at = spot ? nearestTo(mesh, spot) : -1;
   if (!mark || at < 0) return null;
   // The face of a cut has the filament that the part has most of.
   if (mesh.source[at] === -1 && ask.tool !== 'brush') return null;
@@ -666,7 +667,7 @@ function wasTouched(mesh: Mesh, from: Mesh, paint: HealPaint, marks: readonly He
   });
 }
 /** From where a spot that faces `way` is seen: from there, or the least to one side that nothing stands before it. */
-function seenFrom(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
+function pastCut(tree: TriTree, at: Vec3, way: Vec3): Vec3 {
   const l = Math.hypot(...way) || 1, n = way.map((v) => v / l) as Vec3, a = Math.abs(n[2]) < 0.9 ? [-n[1], n[0], 0] : [0, -n[2], n[1]], la = Math.hypot(...a), u = a.map((v) => v / la) as Vec3, w: Vec3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]], FAR = 1000;
   for (const tilt of [0, 20, 40, 60, 75]) for (let i = 0; i < (tilt ? 12 : 1); i++) {
     const c = Math.cos((tilt * Math.PI) / 180), s = Math.sin((tilt * Math.PI) / 180), t = (i * Math.PI) / 6, to = n.map((v, k) => c * v + s * (Math.cos(t) * u[k]! + Math.sin(t) * w[k]!)) as Vec3;
@@ -1704,12 +1705,12 @@ const api = {
     touchTree(part(key));
     return paint && paint.colours.map(({ rgb, triangle }) => ({ hex: `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, triangle }));
   },
-  /** A click (one way, no `radiusMm`) or a stroke, as places on the model. Null when it does not meet it. */
-  touchMark(key: string, eye: Vec3, ways: Vec3[], radiusMm: number | null, to: number | null): HealMark | null {
+  /** A click (one way, no `radiusMm`) or a stroke, as places on the model. Null when it does not meet it. What is `cut` away of the view is not met. */
+  touchMark(key: string, eye: Vec3, ways: Vec3[], radiusMm: number | null, to: number | null, cut?: CutAway): HealMark | null {
     const tree = touchTree(part(key)), lines: Vec3[][] = [], apart = Math.max(2, 1.5 * (radiusMm ?? 0));
     let last: Vec3 | null = null;
     for (const w of ways) {
-      const p = touches(tree, eye, w);
+      const from = seenPast(tree, eye, w, cut), p = from && touches(tree, from, w);
       // Over the edge to something further behind: another stretch.
       if (p && last && Math.hypot(...p.map((v, k) => v - last![k]!)) <= apart) lines.at(-1)!.push(p);
       else if (p) lines.push([p]);
@@ -1742,7 +1743,7 @@ const api = {
       out.at(-1)!.part = { before, after };
     }
     found.forEach(add);
-    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: seenFrom(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles, faults.fix) });
+    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: pastCut(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles, faults.fix) });
     return out;
   },
   /** Which of these places are still as they were found: none that a click, a brush or another Fix has changed since, or the skin right beside it. */
@@ -2028,7 +2029,7 @@ const api = {
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[], held: number[] = [], behind: number[] = []): Promise<TidyLoop> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!) });
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!), drawn: legsOf(skin, marks, dots, 'drawn') });
     const placed = placeDots(skin, s.points, D.snap.dots, { ...SEAM_SIZES, ...D.seam }).dots, legs = behind.flatMap((i) => { const a = dots.indexOf(drawn[i]!), b = dots.indexOf(drawn[(i + 1) % drawn.length]!); return a < 0 || b < 0 ? [] : [[s.at[a]!, s.at[b]!] as const]; });
     if (!legs.length) return { dots: placed, onEdge: s.onEdge, behind: [] };
     // Both ends of what goes behind something stay dots, with none between them.
@@ -2777,7 +2778,7 @@ const api = {
   planLevel(key: string, count: number, had: HadPart[]): { items: ShapeItem[]; levels: Levels; shown: PlanShown } {
     if (shaped?.key !== key) throw new Error('Plan the parts again first.');
     const { items, levels } = planAt(shaped.plan, count, had);
-    return { items, levels, shown: planShape(part(key), items.map((i) => (i.had !== undefined && had[i.had]!.off ? '' : i.object)), PLAN_TINTS) };
+    return { items, levels, shown: planShape(part(key), items.map((i) => (i.had !== undefined && had[i.had]!.off ? '' : i.object)), PLAN_TINTS, undefined, false, items.flatMap((i, k) => (i.had !== undefined && had[i.had]!.lined ? [k] : []))) };
   },
   /** One part of it split in two along its most natural line, or null when there is none (`planFurther`). */
   planFurther(key: string, had: HadPart[], index: number): ShapeItem[] | null {
@@ -2794,11 +2795,11 @@ const api = {
   /** A list that was kept with the model, for the plan that was just made again (`knowRows`). */
   planKnow(key: string, objects: string[]): void { if (shaped?.key === key) knowRows(shaped.plan, objects); },
   /** The planned parts with one of them lit up, the others faint: what a person points at in the list. */
-  planLit: (key: string, objects: string[], lit: number | number[]): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true),
+  planLit: (key: string, objects: string[], lit: number | number[], lined: number[] = []): PlanShown => planShape(part(key), objects, PLAN_TINTS, lit, true, lined),
   /** The planned parts coloured on a part, or one of them changed by clicks: `base` with each change in turn. */
-  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }): Promise<PlanShown> {
+  async planShow(key: string, objects: string[], edit?: { index: number; ops: PlanOp[]; ray?: { from: Vec3; way: Vec3 }; grow?: number }, lined: number[] = []): Promise<PlanShown> {
     const mesh = part(key);
-    if (!edit) return planShape(mesh, objects, PLAN_TINTS);
+    if (!edit) return planShape(mesh, objects, PLAN_TINTS, undefined, false, lined);
     const known = await objectsOf(key), { tree } = known, ops = edit.ops.map((o) => ({ ...o }));
     const apply = (): Uint8Array => {
       const on = unpackChoice(mesh, objects[edit.index]!);
@@ -2841,22 +2842,22 @@ const api = {
   },
   planPiecesDone(): void { quickHeld = null; },
   /** The plan with one part to look at, the others faint. */
-  planOnly: (key: string, objects: string[], only: number): PlanShown => planShape(part(key), objects, PLAN_TINTS, only),
+  planOnly: (key: string, objects: string[], only: number, lined: number[] = []): PlanShown => planShape(part(key), objects, PLAN_TINTS, only, false, lined),
   /** A correction to the plan (Go over the parts): the objects as they are then. `locked`: parts that stay exactly as they are. `suggested`: the connectors of those that changed. */
   async planFix(key: string, objects: string[], fix: PlanFix, locked: number[] = []): Promise<PlanFixed & { suggested: Record<number, PlanItemData['suggested']> }> {
     const mesh = part(key), paint = await paintOn(mesh), tree = fix.kind === 'click' || (fix.kind === 'brush' && fix.settle) ? (await objectsOf(key)).tree : null;
     const only = 'on' in fix && fix.on && quickHeld?.mesh === mesh ? skinOfPiece(quickHeld, fix.on) : undefined, r = planFix(mesh, objects, fix, paint, () => tree!, locked, only), was = r.at === undefined ? objects : [...objects.slice(0, r.at), '', ...objects.slice(r.at)];
     return { ...r, suggested: Object.fromEntries(r.objects.flatMap((o, i) => { if (!o || o === was[i]) return []; const on = unpackChoice(mesh, o); return [[i, smallOn(mesh, on) ? 'seat' as const : connectorFor(mesh, on)]]; })) };
   },
-  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others. */
-  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[] }> {
+  /** Parts of the plan made one: `object` in the place `at` of the list. Or which of them do not touch the others, and the parts that lie between. */
+  async planGroup(key: string, objects: string[], members: number[]): Promise<{ objects: string[]; at: number; mm2: number[]; suggested: PlanItemData['suggested']; apart: number[]; between: number[] }> {
     const mesh = part(key);
     try {
       const r = groupObjects(mesh, objects, members, splitterDefaults.planGroup), on = unpackChoice(mesh, r.objects[r.at]!);
       if (shaped?.key === key) knowRows(shaped.plan, r.objects);
-      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [] };
+      return { ...r, suggested: smallOn(mesh, on) ? 'seat' : connectorFor(mesh, on), apart: [], between: [] };
     } catch (e) {
-      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart };
+      if (e instanceof Apart) return { objects, at: -1, mm2: [], suggested: 'peg', apart: e.apart, between: e.between };
       throw e;
     }
   },

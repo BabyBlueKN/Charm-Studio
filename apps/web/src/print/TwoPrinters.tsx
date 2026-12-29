@@ -28,7 +28,7 @@ export const PAIR = ['N2S', 'N6'] as const;
 const NONE: Readonly<Record<string, 0 | 1>> = {};
 let states = 0;
 interface Known { of: string; at: number[] | null; pegs: boolean; seconds: [number, number][] }
-interface Side { of: string; shares: (FigureShare | null)[] }
+interface Side { of: string; /** The same without what was put by hand. */ laid: string; shares: (FigureShare | null)[] }
 export type Part = { key: string; name: string; /** Its place among the held parts. */ index: number; /** So small, as it is printed, that a fine nozzle is better for it. */ tiny: boolean };
 
 /** Whether tiny parts can have a file of their own: some are tiny and some are not, and the printer has a finer nozzle than the chosen one. */
@@ -61,9 +61,9 @@ export interface Sharing {
 }
 
 /** `lookKey`: the parts as the export worker holds them, in the order of `parts`; `stamp`: what tells one state of all choices from another. */
-export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, held, pegs, fineFirst, places, printers, nozzleMm }: { /** All parts that are held, by their keys. */ held: readonly string[]; /** The loose pegs are printed too. */ pegs: boolean; /** The tiny parts have a file of their own unless that is turned off. */ fineFirst: boolean; /** The nozzle that is chosen. */ nozzleMm: number; catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
+export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, held, pegs, fineFirst, places, hand, printers, nozzleMm }: { /** All parts that are held, by their keys. */ held: readonly string[]; /** The loose pegs are printed too. */ pegs: boolean; /** The tiny parts have a file of their own unless that is turned off. */ fineFirst: boolean; /** The nozzle that is chosen. */ nozzleMm: number; /** What was put on other plates by hand. Not in `stamp`: the plates from before are shown until those with it are there. */ hand: unknown; catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
   const s = useShare(), usual = PAIR.find((p) => p !== printer)!, other = s.other && s.other !== printer ? s.other : usual, mine = s.subject === subject, moved = mine ? s.moved : NONE, fine = ((mine ? s.fine : null) ?? (fineFirst && !(s.on && mine))) && !!catalog && canFine(catalog, printer, parts, nozzleMm), on = ((s.on && mine && parts.length > 1) || fine) && !!catalog && !!plan && !!printer, pair = [printer ?? '', fine ? printer ?? '' : other] as const;
-  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, contactOnly: true as const }), ...(fine ? { set: k ? 'tiny' as const : 'large' as const } : k === 1 && { set: null }) });
+  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, contactOnly: true as const }), ...(fine ? { file: k as 0 | 1, set: k ? 'tiny' as const : 'large' as const } : k === 1 && { set: null }) });
   const [known, setKnown] = useState<Known | null>(null), [side, setSide] = useState<Side | null>(null), [problem, setProblem] = useState<{ of: string; says: string } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const state = useMemo(() => String(++states), [...stamp, printer, other, fine, lookKey, catalog]), label = (k: number): string => fine ? `${k ? tinyFileDefaults.nozzleMm : nozzleMm} mm nozzle` : (printers.find((p) => p.id === pair[k])?.name ?? 'Printer').replace(/^Bambu Lab /, ''), keys = held;
@@ -90,7 +90,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
   }, [on, state]); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = known?.of === state ? known : null, at = useMemo(() => fresh?.at?.map((k, i) => (fine ? undefined : moved[parts[i]!.key]) ?? k) ?? null, [fresh, moved, parts, fine]), way = at?.join('') ?? '';
   // The loose pegs go with the printer that has the first part.
-  const pegsOn = fine ? 0 : at?.[0] ?? 0, shareOf = `${state} ${way}`;
+  const pegsOn = fine ? 0 : at?.[0] ?? 0, laid = `${state} ${way}`, byHand = useMemo(() => String(++states), [hand]), shareOf = `${laid} ${byHand}`; // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!on || !at || !fresh) return;
     let gone = false;
@@ -98,12 +98,12 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
       try {
         const shares: (FigureShare | null)[] = [];
         for (const k of [0, 1]) { const only = [...at.flatMap((v, i) => (v === k ? [parts[i]!.index] : [])), ...(fresh.pegs && pegsOn === k ? [held.length] : [])]; shares.push(only.length ? await ask(k, only, true) : null); if (gone) return; }
-        setSide({ of: shareOf, shares });
+        setSide({ of: shareOf, laid, shares });
       } catch (e) { if (!gone) wrong(e); }
     })();
     return () => { gone = true; };
   }, [on, shareOf, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  const now = side?.of === shareOf ? side.shares : null, shown = useMemo((): PlatesShown | null => {
+  const now = side?.laid === laid ? side.shares : null, fits = side?.of === shareOf, shown = useMemo((): PlatesShown | null => {
     if (!on || !now || !catalog || !plan) return null;
     const plates = now.flatMap((share, k) => {
       if (!share?.look?.ok) return [];
@@ -113,10 +113,10 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     return plates.length ? { ...plates[0]!.size, plates } : null;
   }, [on, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [], costs = wanted.flatMap((k) => { const c = now?.[k]?.cost; return c && !('problem' in c) ? [c] : []; });
-  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses) } : undefined;
+  const takes: PrintCost | undefined = fits && costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses) } : undefined;
   return {
     to: [...new Set(wanted.map((k) => pair[k]))], takes, on, fine, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
-    ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
+    ready: fits && !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
     choose: ({ on: to, fine: small, other: next, moved: m }) => { if (to || small) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {}, on: false, fine: null }), ...(to !== undefined && { on: to, fine: to ? false : null }), ...(small !== undefined && { fine: small, on: false }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
     of: [shareOf, now], sides: wanted.map((k) => ({ name: label(k), plates: shown?.plates.flatMap((p) => (p.key.startsWith(`${k} `) ? [p.key] : [])) ?? [] })),
     make: () => makeShares(catalog!, plan!, wanted.map((k) => ({ ...onSide(k), only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k), ...(fine && k === 1 && { beside: true as const }) } }))),

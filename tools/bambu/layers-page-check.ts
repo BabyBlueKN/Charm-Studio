@@ -179,7 +179,7 @@ try {
     await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 120_000 });
     await page.waitForTimeout(1500);
     await page.getByTestId('import-add').click();
-    await page.getByTestId('tab-print').click();
+    await page.getByTestId('flow-print').click();
     if (arg('--nozzle')) await page.getByTestId('print-nozzle').selectOption(arg('--nozzle')!);
     await show(page, 'cookie set');
     await plates(page);
@@ -221,7 +221,7 @@ try {
     await page.getByTestId('plan-cut').click();
     await expect(page.getByTestId('plan-list')).toHaveCount(0, { timeout: 450_000 });
     await idle();
-    await page.getByTestId('tab-print').click();
+    await page.getByTestId('tile-print').click();
     await page.getByTestId('print-printer').selectOption('N2S');
     await expect(page.getByTestId('print-colour').first()).toBeVisible({ timeout: 200_000 });
     for (const [order, words] of ([['layers', 'all together'], ['normal', 'one after another']] as const).filter(([o]) => !arg('--order') || arg('--order') === o)) {
@@ -258,7 +258,7 @@ try {
     if (!process.argv.includes('--keep')) await memory(page);
     // What the 3D Splitter itself says about standing, to compare with "May be knocked over". Without names.
     if (process.argv.includes('--look')) {
-      await page.getByTestId('tab-editor').click();
+      await page.getByTestId('print-half-parts').click();
       const rows = page.getByTestId('lay-part');
       for (let k = 0; k < await rows.count(); k++) console.log(`  part ${k + 1} in the splitter: ${(await rows.nth(k).locator('[data-testid=stands], [data-testid=stands-wait]').allInnerTexts()).join(' ') || 'nothing said'}`);
     }

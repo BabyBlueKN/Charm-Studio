@@ -99,6 +99,7 @@ export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold,
 export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { eyeParts, eyeShape, eyeTestPiece, type EyeAsk, type EyeJoint, type EyeShape, type EyeSizes, type KeptBall, type NoEye } from './ballEye';
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
+export { seenPast, type CutAway } from './cutAway';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes, settleStroke } from './planFix';
 export type { LineBy } from './planFix';
 export { TriTree } from './tree';

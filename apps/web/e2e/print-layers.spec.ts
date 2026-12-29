@@ -8,6 +8,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { sampleCode, type Sample } from '../src/printing/layersSample';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
+import { toPrint } from './places';
 
 type Lit = { measure(): { geometries: number; lines: number; ms: number; share: number } };
 type W = { __charmStudio: { layers?: Lit; docStore: { project: { rootIds: string[] } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
@@ -37,7 +38,7 @@ async function cookieSet(page: Page) {
     commands.addCookieSet!(docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await kernel.whenIdle();
   });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
 }
 async function layers(page: Page) {
@@ -119,7 +120,7 @@ test('the layers of the file that is saved, through all of them, until something
   await id(page, 'print-back').click();
   expect(await measure(page)).toBeUndefined();
   await expect(page.locator('.layers-canvas')).toHaveCount(0);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'layers-stage')).toHaveAttribute('data-old', 'false');
   expect(h.sent).toHaveLength(1);
 
@@ -191,7 +192,7 @@ test('one row for each filament; where most is thrown away, alike shades can be 
   await page.goto('/');
   // Orange, a red brown and amber.
   await split(page, ['0.93 0.42 0.1', '0.72 0.3 0.12', '0.95 0.6 0.2']);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
   await id(page, 'print-order-layers').click();

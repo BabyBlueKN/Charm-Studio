@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { split } from './balls';
 import { scan, unusable } from './phoneUse';
-import { toSplit } from './places';
+import { toPrint, toSplit } from './places';
 import { axe, reach, settle } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -53,7 +53,7 @@ test('the tab Printers: how each is, and what is in it; without printers there i
   for (const width of [1100, 1024, 768]) {
     await page.setViewportSize({ width, height: 800 });
     for (const t of ['cookie', 'editor', 'print', 'printers']) {
-      await id(page, `tab-${t}`).click();
+      if (t === 'print') await toPrint(page); else await id(page, `tab-${t}`).click();
       await settle(page);
       expect(await over(), `${t} at ${width}`).toBeLessThanOrEqual(1);
     }
@@ -91,7 +91,7 @@ test('the tab Printers: how each is, and what is in it; without printers there i
     expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   }
   // On Print one short line says the same, and leads to it.
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'printer-line')).toHaveText(['Workshop: printing, 43 %']);
   await shot(page, 'print-line');
   const seen = h.pictures;
@@ -127,7 +127,7 @@ test('the tab Printers: how each is, and what is in it; without printers there i
   h.no = false;
   h.list = null;
   await page.reload();
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-nothing')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(id(page, 'my-printers')).toHaveCount(0);
@@ -158,7 +158,7 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   const h = await home(page, [{ ...A1, rolls: [roll(1, null), roll(2, null), roll(3, null), roll(4, null)] }]);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   // In its colours: three filaments.
   await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
@@ -245,7 +245,7 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await expect(id(page, 'loaded-undo')).toBeVisible();
   const again = async (): Promise<void> => {
     await split(page);
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     await id(page, 'print-printer').first().selectOption('N2S');
     await id(page, 'print-order-layers').click({ timeout: 90_000 });
   };
