@@ -146,7 +146,7 @@ test('a cookie of the phone page is in the middle of the view in the tabs', asyn
   await expect(page.locator('.picture-bar')).toBeVisible();
   for (const size of [...PHONES, { width: 667, height: 375 }]) {
     await page.setViewportSize(size);
-    await good(page, 'stamp chosen');
+    await good(page, `stamp chosen ${size.width}x${size.height}`);
     const [view, props] = [(await page.locator('.viewport').boundingBox())!, (await page.locator('.props-window').boundingBox())!];
     if (size.width < size.height) { expect(props.y).toBeGreaterThanOrEqual(view.y + view.height - 1); expect(props.width).toBeCloseTo(size.width, 0); }
     else expect(props.x).toBeGreaterThanOrEqual(view.x + view.width - 1);

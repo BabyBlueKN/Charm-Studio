@@ -23,6 +23,9 @@
 .on-phone .to-phone { inset: auto 0 0 auto; z-index: 36; display: grid; place-content: center; justify-items: center; gap: 3px; width: 72px; height: var(--nav-h); padding: 0 2px env(safe-area-inset-bottom); transform: none; border-width: 1px 0 0 1px; border-radius: 0; background: var(--panel); box-shadow: none; color: var(--text-2); font-size: 12px; line-height: 1.15; }
 .on-phone .to-phone > .lucide { width: 20px; height: 20px; }
 
+/* On the narrowest phones a name of two words has two lines, so that all fit also where letters are wider. */
+@media (max-width: 340px) { .app.app.on-phone .toolbar .app-tab { gap: 1px; padding: 0 1px; text-align: center; white-space: normal; } }
+
 /* What the line at the bottom says is shown when something is wrong; else it makes room. */
 .on-phone > .statusbar { display: none; }
 .app.app.on-phone:has(> .statusbar :is([data-testid='model-unsaved'], .kernel-error, .sb-error)) { --status-h: calc(var(--nav-h) + 28px); }
@@ -96,6 +99,10 @@
 @media (max-height: 700px) and (orientation: portrait) {
   .on-phone .view-cube-corner { flex-direction: row-reverse; align-items: flex-start; }
   .on-phone { --chosen: 32dvh; }
+  /* The list and the settings scroll together: below the list there is no room for a box of its own. */
+  .app.app.on-phone .props-window.one-panel { overflow: hidden auto; }
+  .app.app.on-phone .one-panel > :is(.tree, .props) { flex: none; height: auto; overflow: visible; }
+  .app.app.on-phone .one-panel > .props > .inspector { overflow: visible; }
 }
 /* Edit: the tools in their column, the list of parts behind its button in the corner, and what is chosen below the view. */
 .on-phone .parts-window.folded { grid-area: center; place-self: end; z-index: 3; width: auto; margin: 6px; padding: 0; border: 0; background: none; }
@@ -109,7 +116,7 @@
 .on-phone .tool-slim .tp-add { height: 48px; }
 .on-phone .tool-slim .rb-btn:not(.rb-pop *) { width: 48px; height: 44px; }
 .on-phone .tool-slim .rb-btn:not(.rb-pop *) > span { display: none; }
-.app.app.on-phone .tool-rail.simple .tb-btn { width: 100%; height: 46px; }
+.app.app.on-phone .tool-rail.simple .tb-btn { flex: none; width: 100%; height: 46px; }
 /* "Ungroup" is as wide as the column where the letters of a device are wider. */
 .on-phone .tool-rail.simple .tb-label { font-size: 12px; }
 .on-phone .tool-slim .rb-pop { max-width: calc(100vw - 76px); }
@@ -222,7 +229,7 @@
 /* What is small everywhere else is as large as a finger here. */
 .on-phone .print-row { min-height: 44px; }
 .app.app.on-phone :is(.inspector, .model-side, .print-tab, .props-window, .inventory, .modal) { --ctl-h: 44px; --ctl-h-sm: 44px; }
-.app.app.on-phone :is(.btn, .icon-btn, .link-btn, .segmented button, .chip, .plate-chip, summary, .section-toggle, .learn-link, .model-side .ready-jobs .btn, .print-card, .check, .flow-step, .sub-tabs button, .inventory [role='tab'], .print-row select, .field select, .edit-view .tb-btn) { min-height: 44px; }
+.app.app.on-phone :is(.btn, .icon-btn, .link-btn, .segmented button, .chip, .plate-chip, summary, .section-toggle, .learn-link, .model-side .ready-jobs .btn, .print-card, .check, .flow-step, .sub-tabs button, .inventory [role='tab'], .print-row select, .field select, .handle-select, .edit-view .tb-btn) { min-height: 44px; }
 .app.app.on-phone :is(.model-side, .tool-panel, .props-window) :is(.field-input, .text-input) { height: 44px; }
 .app.app.on-phone .chat-area :is(.icon-btn, .link-btn, .btn) { min-width: 44px; min-height: 44px; }
 .on-phone :is(.field, .print-row, .cut-slide) input[type='range'] { height: 44px; }

@@ -118,7 +118,8 @@ export async function reach(page: Page): Promise<Fault[]> {
       if (!r.width) continue;
       // Words under a control, as a value under a button that floats over the view.
       const x0 = r.left + r.width / 2, y0 = r.top + r.height / 2, top = x0 < 0 || y0 < 0 ? null : document.elementFromPoint(x0, y0), on = top?.closest(controls);
-      const scrolledOff = () => [...(function* () { for (let x: Element | null = p; x; x = x.parentElement) yield x; })()].some((x) => { const b = x.getBoundingClientRect(); return getComputedStyle(x).overflow !== 'visible' && (y0 < b.top || y0 > b.bottom || x0 < b.left || x0 > b.right); });
+      // Chrome rounds a point: within the last pixel of a box it already finds what is below the box.
+      const scrolledOff = () => [...(function* () { for (let x: Element | null = p; x; x = x.parentElement) yield x; })()].some((x) => { const b = x.getBoundingClientRect(); return getComputedStyle(x).overflow !== 'visible' && (y0 < b.top || y0 > b.bottom - 1 || x0 < b.left || x0 > b.right); });
       if (on && !on.contains(p) && !p.contains(on) && !scrolledOff() && !stuck(on) && !p.closest('label')?.contains(on) && getComputedStyle(p).pointerEvents !== 'none' && !(on.closest(over) && !p.closest(over))) out.push({ kind: 'covered', what: `the words ${name(p)}`, why: `under ${name(on)}` });
       if (button && !told) {
         const b = button.getBoundingClientRect();
