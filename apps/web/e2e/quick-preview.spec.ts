@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(900_000);
@@ -34,7 +35,7 @@ const quick = (page: Page) => page.evaluate(async () => {
 
 test('shows the parts of a plan at once, renews what is changed, and is never saved; Stop keeps it and the cut takes its place', async ({ page }) => {
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'doll.obj', mimeType: 'text/plain', buffer: await doll() });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
@@ -107,10 +108,9 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   await expect.poll(async () => (await quick(page)).shown).toBe(true);
   const before = await quick(page);
 
-  // Stopped, the plan and its preview are as they were.
+  // Stopped before its first part is finished, the plan and its preview are as they were. Stopped later: keep-cut.spec.ts.
+  await page.evaluate(async () => { const { useModel, stopSplitting } = await import('/src/split/model.ts' as string), off = useModel.subscribe((n: { splitting: string | null }) => { if (n.splitting === 'on') { off(); stopSplitting(); } }); });
   await id(page, 'plan-cut').click();
-  await expect(id(page, 'quick-count')).toHaveText('0 of 3 parts ready');
-  await id(page, 'auto-stop').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   expect(await quick(page)).toEqual(before);

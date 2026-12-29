@@ -6,6 +6,7 @@ import { sampleCode } from '../src/printing/layersSample';
 import { slicerSample } from '../src/printing/slicerSample';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
+import { toEdit, toSplit } from './places';
 
 test.use({ actionTimeout: 30_000, viewport: { width: 1280, height: 800 } });
 const errors: string[] = [], SHOTS = process.env.PRINT_SHOTS, id = (page: Page, name: string) => page.getByTestId(name);
@@ -37,7 +38,7 @@ async function open(page: Page, rolls: readonly string[]) {
   await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left', ...rolls].join('\n')) });
   await id(page, 'check-add').click();
   await expect(id(page, 'stock-row')).toHaveCount(rolls.length);
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(table()) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
@@ -148,7 +149,7 @@ function rinsed(apart: boolean): Buffer {
 }
 for (const apart of [false, true]) test(`an opened file that rinses a mix of materials into ${apart ? 'some of ' : ''}its parts is shown as it is, until something is changed`, async ({ page }) => {
   await page.goto('/');
-  await id(page, 'tab-editor').click();
+  await toEdit(page);
   await id(page, 'open-input').setInputFiles({ name: 'blocks.3mf', mimeType: 'model/3mf', buffer: rinsed(apart) });
   await id(page, 'open-with-settings').check();
   await id(page, 'open-shapes').click();

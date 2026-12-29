@@ -3,7 +3,8 @@
  * print head has its room, and on further plates (`colourPlates`) when there is none. What was put by hand is not moved, but for one over the edge, which comes back onto
  * the plate: where two stand too close, that is told (`clashes`).
  */
-import { colourPlates, hullOf, type ColourArea, type ColourPart, type ColourPlace, type ColourPlate, type ColourRules, type HighOf } from './byColour';
+import { platesApart } from './arrange';
+import { hullOf, type colourPlates, type ColourArea, type ColourPart, type ColourPlace, type ColourPlate, type ColourRules, type HighOf } from './byColour';
 import type { HeadRoom } from './purge';
 
 /** Where a part stays: turned by `spin` degrees, the middle of its box at x and y of the area. Without `at`: anywhere on that plate. `plate` only says which parts share one. */
@@ -27,7 +28,8 @@ type Around = { plates: ColourPlate[]; clashes: Clash[] } | { plates: null; larg
 /** Plates that nobody touched have nothing that is wrong. */
 export const withoutClash = (r: ReturnType<typeof colourPlates>): Around => (r.plates ? { ...r, clashes: [] } : r);
 
-export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay | undefined)[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): Around {
+/** `groups`: as `platemates` gives them. What was put on a plate by hand may be beside any. */
+export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay | undefined)[], area: ColourArea, room: HeadRoom, loads: (list: readonly number[]) => boolean, r: ColourRules, groups: readonly number[] = parts.map(() => 0), highOf: HighOf = (list) => Math.max(...list.map((i) => parts[i]!.heightMm))): Around {
   const { wideMm: W, deepMm: D } = area, hulls = parts.map((p) => hullOf(p.outline).flat()), clashes: Clash[] = [];
   const boxOf = (part: number, spin: number, x: number, y: number): Box => { const { w, d } = turnedSize(hulls[part]!, spin); return { part, spin, x0: x, y0: y, x1: x + w, y1: y + d }; };
   /** All of an object on a plate, with its brim. */
@@ -79,7 +81,7 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
     const { object, brimMm } = parts[i]!, turns = [...new Set([least(i, (s) => s.w * s.d), least(i, (s) => s.w), least(i, (s) => s.d)])];
     let to = null as { boxes: Box[]; box: Box; cost: number } | null;
     const asked = onto.get(i);
-    for (const boxes of (asked ? open.filter((b) => b === asked) : open.filter((b) => b.length && !full.has(b))).sort((a, b) => Number(b.some((q) => parts[q.part]!.object === object)) - Number(a.some((q) => parts[q.part]!.object === object)))) {
+    for (const boxes of (asked ? open.filter((b) => b === asked) : open.filter((b) => b.length && !full.has(b) && b.every((q) => groups[q.part] === groups[i]))).sort((a, b) => Number(b.some((q) => parts[q.part]!.object === object)) - Number(a.some((q) => parts[q.part]!.object === object)))) {
       const blocks = blocksOf(boxes), own = blocks.find((b) => b.object === object), brim = Math.max(brimMm, own?.brim ?? 0);
       for (const spin of turns) {
         const { w, d } = turnedSize(hulls[i]!, spin), xs = new Set([brim, W - w - brim]), ys = new Set([brim, D - d - brim]);
@@ -100,7 +102,7 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
     if (to) to.boxes.push(to.box); else left.push(i);
     if (asked && !to) clashes.push({ parts: [i, i], why: 'room' });
   }
-  const more = left.length ? colourPlates(left.map((i) => parts[i]!), area, room, (list) => loads(list.map((k) => left[k]!)), r, (list) => highOf(list.map((k) => left[k]!))) : { plates: [] as ColourPlate[] };
+  const more = left.length ? platesApart(left.map((i) => parts[i]!), left.map((i) => groups[i]!), area, room, (list) => loads(list.map((k) => left[k]!)), r, (list) => highOf(list.map((k) => left[k]!))) : { plates: [] as ColourPlate[] };
   if (!more.plates) return { plates: null, large: more.large.map((k) => left[k]!) };
   const placed = (boxes: readonly Box[]): ColourPlate => blocksOf(boxes).sort((a, b) => a.high - b.high || a.boxes[0]!.part - b.boxes[0]!.part).map((k) => k.boxes.map(({ part, spin, x0, y0 }): ColourPlace => ({ part, spin, x: x0, y: y0 })).sort((a, b) => a.part - b.part));
   const others = more.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: left[m.part]! })))), all: ColourPlate[] = [];

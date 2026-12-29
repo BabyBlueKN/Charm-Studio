@@ -71,6 +71,8 @@ export interface PartInput {
   strip?: boolean;
   /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %: only the estimate asks. */
   fills?: { mm3: number; over: number };
+  /** A part of its own that shares the object with others of its colour, not something printed with a part: only the estimate asks. */
+  own?: true;
 }
 
 export interface PlateInput {

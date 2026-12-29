@@ -12,8 +12,8 @@ const AS_IT_IS: [Vec3, Vec3, Vec3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const nothing = (): void => {};
 /** What is broken off after printing, in one colour that no filament has by chance: as in the picture of the layers. */
 const AID = '#e8890c';
-/** How strongly the part that was asked for glows, and how much of the plate is seen round it. */
-const MARK = 0.35, NEAR = 0.2;
+/** How much of the plate is seen round the part that was asked for. */
+const NEAR = 0.2;
 const PIECE = 'purge ', POST = 'post ', FOOT = 'foot ', NO_PIECES: ShownPiece[] = [], NO_POSTS: PlatePart[] = [], NO_TAGS: ReturnType<HowShown['tags']> = [];
 
 /** `purge`: what can be done with the purge pieces, where there can be some. `seen`: the part to come near to and mark; each new one is a new wish. `onLost`: this browser draws nothing. */
@@ -64,7 +64,7 @@ export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost
   }, [key, parts, pieces, posts, feet, held, drawn, widthMm, depthMm]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setDrawn(null), [parts]);
   const pick = (hand ? hand.pick : how?.picked) ?? null, picking = !!hand || !!how;
-  useEffect(() => { if (picking) view.current?.select(pick === null ? null : `${key} ${pick}`, MARK); }, [picking, pick, key, parts]);
+  useEffect(() => { if (picking) view.current?.select(pick === null ? null : `${key} ${pick}`); }, [picking, pick, key, parts]);
   const tags = how?.tags(plate) ?? NO_TAGS, said = JSON.stringify(tags);
   useEffect(() => view.current?.setTags(tags), [said]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setHeld(null), [pieces]);
@@ -74,7 +74,7 @@ export function PlateStage({ shown, plate, purge, hand, how, seen = null, onLost
   const marked = seen && parts.some((p) => p.id === seen.part) ? seen : null, was = useRef(marked);
   useEffect(() => {
     const v = view.current, id = marked && `${key} ${marked.part}`;
-    if (id || was.current) v?.select(id, MARK, true);
+    if (id || was.current) v?.select(id, true);
     if (id) { v?.fitPlate(NEAR, id); host.current?.scrollIntoView({ block: 'nearest' }); } else if (was.current) v?.fitPlate();
     was.current = marked;
   }, [marked, key]);

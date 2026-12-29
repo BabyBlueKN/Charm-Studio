@@ -119,9 +119,11 @@ describe('a figure whose layers follow the shape', () => {
     expect(off.list.map((l) => l.split('|')[0])).toEqual(['object_id=1']);
     expect(at(chosen({ follow_layers: '0' })).list.map((l) => l.split('|')[0])).toEqual(['object_id=2']);
     expect(at(chosen({ follow_fine: '0' })).list[0]!.length).not.toBe(at(chosen(undefined)).list[0]!.length);
-    const seconds = (own: FigurePart['own']): number => at(chosen(own)).r.estimate!.reduce((n, p) => n + p.seconds, 0);
-    expect(seconds({ follow_fine: '0' })).toBeGreaterThan(seconds(undefined));
-    expect(seconds({ follow_fine: '100' })).toBeLessThan(seconds(undefined));
+    const sum = (r: ReturnType<typeof at>): number => r.r.estimate!.reduce((n, p) => n + p.seconds, 0), all = (follow_fine: string): number => sum(at(chosen(undefined), { own: { follow_layers: '1', follow_fine } }));
+    expect(all('0')).toBeGreaterThan(all('50'));
+    expect(all('100')).toBeLessThan(all('50'));
+    // Two parts that print together share no layer when their heights differ, and each layer then has to cool by itself: one part alone at the fast end saves nothing.
+    expect(sum(at(chosen({ follow_fine: '100' })))).toBeGreaterThan(all('50'));
   });
   it('printed by colour count for all parts of the colour, which stay one object, and the plates say which parts those are', () => {
     const parts = [{ ...part('One', 1), own: { follow_layers: '1' } }, part('Two', 1), part('Three', 2)], { r } = at(parts, { own: {}, byColour: true, layoutOnly: true });

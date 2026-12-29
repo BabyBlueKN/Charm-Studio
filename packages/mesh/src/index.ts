@@ -18,6 +18,7 @@ export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFa
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
 export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
 export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
+export { hurtJoints, keepJoints, keptNow, type Hurt, type KeptJoints, type KeptNow } from './keptJoints';
 export { FIT_KINDS, fitPiece, lyingFitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
@@ -35,7 +36,7 @@ export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, typ
 export { rejoin, type RejoinSizes } from './rejoin';
 export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
-export { bestWayUp, flatWayUp, hollowSide, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp } from './wayUp';
+export { bandBack, bestWayUp, flatWayUp, hollowSide, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, waysAround, type WaySizes, type WayUp } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
@@ -49,8 +50,8 @@ export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbE
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
-export { edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes } from './snapLine';
-export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
+export { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes } from './snapLine';
+export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
@@ -100,6 +101,8 @@ export { nearestTo, under, heal, healFind, healPaint, type HealColour, type Heal
 export { strayPatches, type Stray, type StraySizes } from './strays';
 export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
 export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';
+export { partPictures, type SmallPicture } from './partPicture';
+export { findOneColour, type OneColour, type OneColourSizes } from './oneColour';
 export { asFixed, faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
 export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
 export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';
@@ -119,3 +122,4 @@ export { textFrame } from './textOnMap';
 export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoWay } from './letGoPiece';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
+export { plainSeams, type PlainSizes } from './plainSeams';
