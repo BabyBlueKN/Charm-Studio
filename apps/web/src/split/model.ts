@@ -2500,6 +2500,26 @@ export async function sculptModel(): Promise<boolean> {
     if (cutting === me) cutting = -1;
   }
 }
+/** Keeps the wide surfaces as they were made even, as one step. False when that could not be. */
+export async function evenModel(share: number): Promise<boolean> {
+  const s = get(), me = session, key = s.now.parts[0]?.key;
+  if (!key || s.busy || !uncut(s)) return false;
+  cutting = me;
+  asked++;
+  set({ busy: 'Keeping the new shape…', problem: null });
+  try {
+    const even = await ask((a) => a.evenStep(key, share));
+    if (me !== session) return false;
+    await make({ part: key, even }, 0);
+    if (me === session) done(key);
+    return true;
+  } catch (e) {
+    if (me === session) fail(e);
+    return false;
+  } finally {
+    if (cutting === me) cutting = -1;
+  }
+}
 async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' | 'cutting' | 'checking', attempt: number) => void, limit?: number, colours?: ShownColour[][], request?: HandRequest): Promise<PlaceData[] | null> {
   const me = session, from = get().now, last = from.cuts.at(-1), goesOn = 'touch' in step && !!last && 'touch' in last && last.part === step.part, old = goesOn ? from.parts[0] : from.parts.find((p) => p.key === step.part);
   if (!old) throw new Error('This part is no longer there.');
@@ -2636,6 +2656,12 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     stored = step;
     made = [partOf(r.part, old.way, old.number)];
     said = `The new shape is kept${movedWords(r.movedMm)}.`;
+  } else if ('even' in step) {
+    const r = await ask((a) => a.evenOut(step.part, step.even));
+    if (me !== session) return null;
+    stored = step;
+    made = [partOf(r.part, old.way, old.number)];
+    said = `Wide surfaces are even now${movedWords(r.movedMm)}. Folds, the face and the hair stay as they were.`;
   } else if ('smooth' in step) {
     const r = await ask((a) => { const { spots, keepColours, area, triangles, stops, fresh, protect, even } = step.smooth; return even ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect, even) : protect ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh, protect) : fresh ? a.smooth(step.part, spots, keepColours, area, triangles, stops, fresh) : a.smooth(step.part, spots, keepColours, area, triangles, ...(stops ? [stops] : [])); });
     if (me !== session) return null;
@@ -2823,7 +2849,7 @@ export const stopSplitting = (): void => { if (get().splitting) set({ splitting:
 function done(part: string, busyStill = false): void {
   const { now, past } = get(), was = past.at(-1)?.parts ?? [], last = now.cuts.at(-1)!;
   // Parts that are new in place of one: still the same part, under another key.
-  const same = 'rejoin' in last ? [part] : 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last || 'sculpt' in last || 'free' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
+  const same = 'rejoin' in last ? [part] : 'base' in last || 'repair' in last || 'smooth' in last || 'enhance' in last || 'lighten' in last || 'ready' in last || 'touch' in last || 'sculpt' in last || 'even' in last || 'free' in last ? was.filter((p) => !now.parts.includes(p)).map((p) => p.key) : [];
   // Touched up again it is called by how many places were (`0.1`, `0.2`): not a part of the one before.
   const again = 'touch' in last ? now.parts[0]!.key : null, onto = (k: string): string => again ?? `${k}.1`, changed = again !== null ? [again] : [part, ...same];
   // Names and choices given to the parts of a cut that was undone do not belong to these.
