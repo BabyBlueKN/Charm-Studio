@@ -216,7 +216,7 @@ export type Props = boolean | 'steady' | 'large';
 /** Support of ours was asked for, for all parts that need it. */
 export const withOurs = (props: Props | undefined): boolean => props === true || props === 'large';
 /** `goal`: what all parts are laid for (W-65), and `hand`: what a part was laid for by hand instead, or 'own' for how it is laid by the rest of this. Both are missing until someone chooses; the parts lie as before then. */
-export interface LayChoice { on: boolean; stay: string[]; tilt?: Record<string, DomeWay>; props?: Props; goal?: Goal; hand?: Record<string, ByHandWay>; /** Of a part laid by hand as 'own': the side of it that lies down, a direction of length 1 (since 2026-12-29). */ down?: Record<string, [number, number, number]>; /** Laid on a flat side first, and hollow parts with the hollow side down (`flatWayUp`). Missing: as before 2026-12-28, so that an older split comes out the same; true: by the first rule for it, 2: by the one since 2026-12-29 (`FlatRule`). */ flat?: FlatFirst; /** True: turned on by the Print page, not by a person, so it is not saved. False: turned off by hand. */ auto?: boolean; /** Support of ours holds by small necks that are one with the part, as a person chose. Missing: it only touches. */ necks?: true }
+export interface LayChoice { on: boolean; stay: string[]; tilt?: Record<string, DomeWay>; props?: Props; goal?: Goal; hand?: Record<string, ByHandWay>; /** Of a part laid by hand as 'own': the side of it that lies down, a direction of length 1 (since 2026-12-29). */ down?: Record<string, [number, number, number]>; /** Laid on a flat side first, and hollow parts with the hollow side down (`flatWayUp`). Missing: as before 2026-12-28, so that an older split comes out the same; true: by the first rule for it, 2: by the one since 2026-12-29 (`FlatRule`). */ flat?: FlatFirst; /** True: turned on by the Print page, not by a person, so it is not saved. False: turned off by hand. */ auto?: boolean; /** Support of ours holds by small necks that are one with the part, as a person chose. Missing: it only touches. */ necks?: true; /** Bambu Studio makes support, as a person chose while the model is open. Not saved: opened again, there is none. */ slicer?: true }
 /** By which rule parts lie on a flat side first, as it is saved: true is the first one. */
 export type FlatFirst = true | 2;
 /** What a new split is laid by. */
@@ -230,7 +230,7 @@ export const laidFlat = (l: LayChoice): LayChoice => ({ ...l, on: true, ...(!l.o
 /** Nobody chose how the parts lie. */
 export const layOpen = (l: LayChoice): boolean => !l.stay.length && !l.tilt && l.props === undefined && !l.goal && !l.hand && !l.down;
 /** What of it is saved: what a person chose. Laid by the Print page alone, only how our support holds, as the page lays the parts again. */
-export function layKept({ auto, ...lay }: LayChoice): LayChoice | null {
+export function layKept({ auto, slicer: _, ...lay }: LayChoice): LayChoice | null {
   if (auto && layOpen(lay)) return lay.necks ? { on: false, stay: [], necks: true } : null;
   return lay.on || lay.stay.length > 0 || lay.tilt || lay.props !== undefined || lay.necks ? lay : null;
 }

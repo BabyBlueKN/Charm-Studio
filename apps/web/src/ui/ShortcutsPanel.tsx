@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { RotateCcw, X } from 'lucide-react';
 import { useApp } from '../state/app';
+import { useJoined } from '../state/joined';
+import { showAllTools } from '../state/tabs';
 import { useSimple, EDITOR_NAME } from '../state/uiMode';
 import { resetAllKeys, resetKey, setKey, useKeyBindings } from '../state/keyBindings';
 import {
@@ -28,6 +30,13 @@ const STEPS = [
   ['Check it', 'Press Check in the steps at the top. It lists anything that needs a fix.'],
   ['Print it', 'Press Save for printing, then open the file in the app of your 3D printer.'],
 ] as const;
+/** The steps are the tiles at the left (W-82). */
+const JOINED_STEPS = [
+  STEPS[0],
+  STEPS[1],
+  ['Check it', 'Press Check at the left. It lists anything that needs a fix.'],
+  STEPS[3],
+] as const;
 const MOUSE = [
   ['Look around', 'Drag with the right button'],
   ['Slide the view', 'Drag with the wheel pressed'],
@@ -38,7 +47,7 @@ const HANDY: readonly [string, ActionId][] = [['Undo', 'undo'], ['Redo', 'redo']
 
 /** Help for a first-time user: the way to a printed cutter, the mouse, and a few keys. */
 function Guide() {
-  const overrides = useKeyBindings((s) => s.overrides);
+  const overrides = useKeyBindings((s) => s.overrides), joined = useJoined();
   const close = () => useApp.setState({ helpOpen: false });
   return (
     <div className="modal-backdrop" onClick={close}>
@@ -50,7 +59,7 @@ function Guide() {
         </div>
         <LearnButton />
         <h3 className="panel-title">From idea to cookie</h3>
-        <ol className="help-steps">{STEPS.map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ol>
+        <ol className="help-steps">{(joined ? JOINED_STEPS : STEPS).map(([t, d]) => <li key={t}><strong>{t}</strong><span>{d}</span></li>)}</ol>
         <div className="help-columns">
           <section>
             <h3 className="panel-title">With the mouse</h3>
@@ -62,7 +71,7 @@ function Guide() {
           </section>
         </div>
         <p className="hint">In the parts list, use the up and down arrows to choose a part. Press Enter to change it or Tab to reach its buttons. Escape takes you back.</p>
-        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => goToTab('editor')}>See and change every key in {EDITOR_NAME}</button></p>
+        <p className="hint">Feel free to try things: Undo takes back your last steps. <button type="button" className="link-btn" data-testid="help-all" onClick={() => (joined ? showAllTools() : goToTab('editor'))}>{joined ? 'See and change every key' : `See and change every key in ${EDITOR_NAME}`}</button></p>
       </div>
     </div>
   );

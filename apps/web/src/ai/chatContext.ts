@@ -3,7 +3,7 @@ import type { WorkspaceView } from '../state/workspace';
 import type { WorkspaceId } from '../state/uiMode';
 import { designContext } from './designCommands';
 import { context } from './tools';
-import { EDITOR_NAME } from '../state/uiMode';
+import { EDITOR_NAME, isJoined } from '../state/uiMode';
 
 interface SplitSnapshot {
   model: string;
@@ -27,7 +27,7 @@ export function chatContext(workspace: WorkspaceId, view: WorkspaceView, step: s
         selected: p.selected, locked: p.locked, holes: p.holes,
       })) }];
   });
-  return { workspace: { cookie: 'Cookie Cutter', editor: EDITOR_NAME, splitter: `${EDITOR_NAME}, splitting` }[workspace],
+  return { workspace: { cookie: isJoined() ? `${EDITOR_NAME}, cookie cutter` : 'Cookie Cutter', editor: EDITOR_NAME, splitter: `${EDITOR_NAME}, splitting` }[workspace],
     view: workspace === 'splitter' ? '3D' : view === 'split' ? 'split' : view.toUpperCase(),
     step: workspace === 'cookie' ? step ?? 'start' : undefined, parts };
 }

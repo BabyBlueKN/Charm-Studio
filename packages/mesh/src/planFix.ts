@@ -7,6 +7,7 @@
  */
 import type { Vec3 } from './types';
 import { scaleOf, snapEdge, type RegionTree } from './regions';
+import { seenPast, type CutAway } from './cutAway';
 import type { TriTree } from './tree';
 
 interface Skin { positions: Float32Array; indices: Uint32Array }
@@ -110,11 +111,11 @@ export function takeFrom(mesh: Skin, near: Int32Array, masks: Masks, area: Uint8
   return out;
 }
 
-/** What a stroke of the brush goes over: the skin within `radiusMm` of it that is turned to the eye, never the far side of something thin. */
-export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, ways: readonly Vec3[], radiusMm: number, only?: Uint8Array): Uint8Array {
+/** What a stroke of the brush goes over: the skin within `radiusMm` of it that is turned to the eye, never the far side of something thin. `cut`: what is cut away of the view is not met. */
+export function brushed(mesh: Skin, near: Int32Array, tree: TriTree, eye: Vec3, ways: readonly Vec3[], radiusMm: number, only?: Uint8Array, cut?: CutAway): Uint8Array {
   const on = new Uint8Array(mesh.indices.length / 3), at: Vec3[] = [], from: number[] = [];
   for (const w of ways) {
-    const t = seen(tree, eye, w, only);
+    const start = seenPast(tree, eye, w, cut), t = start ? seen(tree, start, w, only) : -1;
     if (t < 0) continue;
     const c = corner(mesh, t, 0), n = facing(mesh, t), f = dot(sub(c, eye), n) / dot(w, n);
     at.push([eye[0] + f * w[0], eye[1] + f * w[1], eye[2] + f * w[2]]);

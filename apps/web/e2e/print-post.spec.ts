@@ -9,6 +9,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { madeCode } from '../src/printing/madeCode';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
+import { toPrint } from './places';
 
 test.use({ actionTimeout: 30_000, storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), JOB = 'e'.repeat(32), SHOTS = process.env.PRINT_SHOTS;
@@ -39,7 +40,7 @@ async function start(page: Page) {
   await host(page);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   await layers(page);
