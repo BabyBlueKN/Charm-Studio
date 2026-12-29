@@ -7,7 +7,7 @@ import type { CutStep, ReadyStep } from './recipe';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(): ReadySizes {
   const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves }, shadows: { ...colourLines.shadows }, ownShade: { ...colourLines.ownShade }, faint: { ...colourLines.faint } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */

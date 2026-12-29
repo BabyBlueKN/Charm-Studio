@@ -147,6 +147,79 @@ function sheet(colour: (c: Vec3) => Rgb, deep: (x: number, y: number) => number)
   const mesh = connect({ positions: Float32Array.from(pos), indices: Uint32Array.from(idx) });
   return { mesh, rgb: painted(mesh, colour) };
 }
+describe('shadow painted into the folds of one colour (CX-85)', () => {
+  const YELLOW: Rgb = [254, 208, 88], SHADE: Rgb = [150, 107, 22], TAN: Rgb = [254, 206, 188], BROWN: Rgb = [104, 48, 26];
+  const fold = (x: number): number => 0.5 * Math.exp(-(((x - 12) / 0.45) ** 2)), flat = (): number => 0;
+  /** A line 0.9 mm wide along the fold, on a sheet with blue sides. */
+  const lined = (line: Rgb, on: Rgb, deep = fold, beyond = on): { mesh: Local; rgb: Uint8Array } => sheet((c) => (c[2] < 5 ? BLUE : Math.abs(c[0] - 12) < 0.46 ? line : c[0] < 12 ? on : beyond), deep);
+  const left = ({ mesh, rgb }: { mesh: Local; rgb: Uint8Array }, line: Rgb, sizes: Parameters<typeof colourLines>[4] = D): number => patch(colourLines(mesh, rgb, null, splitterDefaults.filaments.most, sizes)?.mesh ?? mesh, rgb, line).mm2;
+
+  it('takes the colour round it, and the shape stays', () => {
+    const s = lined(SHADE, YELLOW), made = lines(s.mesh, s.rgb)!, found = unevenColours(s.mesh, s.rgb, null, splitterDefaults.filaments.most, D);
+    expect(patch(s.mesh, s.rgb, SHADE).mm2).toBeGreaterThan(20);
+    expect(patch(made.mesh, s.rgb, SHADE).mm2).toBe(0);
+    expect(volume(made.mesh)).toBeCloseTo(volume(s.mesh), 1);
+    // The ends of the line, on the sides of the sheet, are counted too.
+    expect(found.specks).toBeGreaterThan(0);
+    expect(found.places.some((q) => Math.abs(q[0] - 12) < 0.5 && q[2] > 5)).toBe(true);
+  });
+
+  it('its soft edge goes with it', () => {
+    const SOFT: Rgb = [225, 180, 70], s = sheet((c) => { const d = Math.abs(c[0] - 12); return c[2] < 5 ? BLUE : d < 0.46 ? SHADE : d < 0.8 ? SOFT : YELLOW; }, fold), made = lines(s.mesh, s.rgb)!;
+    expect(patch(s.mesh, s.rgb, SOFT).mm2).toBeGreaterThan(10);
+    // A little stays where the line ends at the edge of the sheet.
+    expect(patch(made.mesh, s.rgb, SHADE).mm2).toBe(0);
+    expect(patch(made.mesh, s.rgb, SOFT).mm2).toBeLessThan(0.25 * patch(s.mesh, s.rgb, SOFT).mm2);
+  });
+
+  it.each<[string, Rgb, Rgb, (() => number) | undefined, Rgb | undefined]>([
+    ['a darker stripe painted on flat skin', SHADE, YELLOW, flat, undefined],
+    ['a black line in a fold', BLACK, YELLOW, undefined, undefined],
+    ['a line of another hue in a fold', [160, 30, 40], YELLOW, undefined, undefined],
+    ['a brown line on pale skin, such as a smile', BROWN, TAN, undefined, undefined],
+    ['a line between two colours', SHADE, YELLOW, undefined, WHITE],
+  ])('%s stays', (_, line, on, deep, beyond) => {
+    const s = lined(line, on, deep, beyond), was = patch(s.mesh, s.rgb, line).mm2;
+    expect(left(s, line) / was).toBeGreaterThan(0.8);
+  });
+
+  it('nothing in protected skin, and a step from before it comes out as it was', () => {
+    const s = lined(SHADE, YELLOW), { shadows: _, ...before } = D, was = patch(s.mesh, s.rgb, SHADE).mm2;
+    expect(left(s, SHADE, before) / was).toBeGreaterThan(0.8);
+    const held = colourLines(s.mesh, s.rgb, null, splitterDefaults.filaments.most, D, null, (m) => new Uint8Array(m.source.length).fill(1));
+    expect(patch(held?.mesh ?? s.mesh, s.rgb, SHADE).mm2 / was).toBeGreaterThan(0.8);
+  });
+});
+describe('what is right stays right (CX-85)', () => {
+  const YELLOW: Rgb = [245, 198, 95], TAN: Rgb = [250, 200, 190], BROWN: Rgb = [120, 82, 25], RED: Rgb = [225, 20, 35], most = splitterDefaults.filaments.most;
+  const mm2 = (mesh: Local, rgb: Uint8Array, is: Rgb): number => patch(mesh, rgb, is).mm2;
+
+  it('a brown brow that touches yellow hair, and counts as that, is not cut off along the groove beside the hair', () => {
+    const groove = (x: number): number => 0.5 * Math.exp(-(((x - 12) / 0.45) ** 2)), s = sheet((c) => (c[2] < 5 ? BLUE : c[0] < 12 ? YELLOW : c[0] < 13.4 && Math.abs(c[1] - 12) < 2.6 ? BROWN : TAN), groove), { ownShade: _, ...before } = D;
+    // Three colours: brown is a shade of yellow then.
+    const [now, old] = [D, before].map((z) => mm2(colourLines(s.mesh, s.rgb, null, 3, z)?.mesh ?? s.mesh, s.rgb, BROWN) / mm2(s.mesh, s.rgb, BROWN));
+    expect(old).toBeLessThan(0.3);
+    expect(now).toBeGreaterThan(0.8);
+  });
+
+  it('a drop painted across a dent does not lose its tip to it, and a round button goes into the groove round it', () => {
+    const dent = (x: number, y: number): number => (Math.abs(x - 12) < 5 ? 0.5 * Math.exp(-(((y - 9.1) / 0.45) ** 2)) : 0), drop = (c: Vec3): Rgb => (c[2] < 5 ? BLUE : ((c[0] - 12) / 4.5) ** 2 + ((c[1] - 12) / 3.8) ** 2 < 1 ? RED : TAN), s = sheet(drop, dent), { wholeMm2: _, ...grooves } = D.grooves;
+    const [now, old] = [D, { ...D, grooves }].map((z) => mm2(colourLines(s.mesh, s.rgb, null, most, z)?.mesh ?? s.mesh, s.rgb, RED) / mm2(s.mesh, s.rgb, RED));
+    expect(old).toBeLessThan(0.97);
+    expect(now).toBeGreaterThan(0.98);
+    const round = (x: number, y: number): number => 0.5 * Math.exp(-(((Math.hypot(x - 12, y - 12) - 4) / 0.45) ** 2)), button = sheet((c) => (c[2] < 5 ? BLUE : Math.hypot(c[0] - 12, c[1] - 12) < 3.3 ? RED : TAN), round);
+    expect(mm2(lines(button.mesh, button.rgb)!.mesh, button.rgb, RED)).toBeGreaterThan(1.25 * mm2(button.mesh, button.rgb, RED));
+  });
+
+  it('a faint stain goes and does not come out strong, a spot of full colour stays', () => {
+    const PALE: Rgb = [246, 222, 170], spot = (is: Rgb) => sheet((c) => (c[2] < 5 ? BLUE : c[0] < 6 ? YELLOW : Math.hypot(c[0] - 14, c[1] - 12) < 1 ? is : WHITE), () => 0), right = (mesh: Local, rgb: Uint8Array): number => mesh.source.reduce((sum, _, t) => sum + (shown(mesh, rgb, t) !== WHITE.join() && middle(mesh, t)[0] > 10 && middle(mesh, t)[2] > 5.5 ? triangleArea(mesh.positions, mesh.indices, t) : 0), 0);
+    const pale = spot(PALE), full = spot(YELLOW);
+    expect(right(pale.mesh, pale.rgb)).toBeGreaterThan(2);
+    expect(right(lines(pale.mesh, pale.rgb)!.mesh, pale.rgb)).toBe(0);
+    expect(right(lines(full.mesh, full.rgb)!.mesh, full.rgb)).toBeGreaterThan(2);
+  });
+});
+
 describe('lines brought into the groove beside them (CX-80)', () => {
   const groove = (x: number): number => 0.5 * Math.exp(-(((x - 12) / 0.45) ** 2)), PINK: Rgb = [250, 193, 206], PURPLE: Rgb = [189, 120, 195];
   /** Two colours on the top, and one on all other faces. */

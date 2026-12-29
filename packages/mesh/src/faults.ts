@@ -221,8 +221,13 @@ function rimColour(kind: Uint8Array, rim: readonly number[]): number {
  * without eyes. The rest of that skin, such as the neck, goes with it.
  */
 export function faceOf(mesh: Local, paint: HealPaint, eyeMm: number, inMm2: number): Uint8Array {
-  const { positions: p, indices: x, source } = mesh, n = source.length, beside = neighboursOf(x, p.length / 3), kind = Uint8Array.from(source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); });
-  const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), skin = rimColour(kind, rim);
+  const kind = Uint8Array.from(mesh.source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); });
+  return faceIn(mesh, kind, paint.colours.map((c) => c.rgb), neighboursOf(mesh.indices, mesh.positions.length / 3), eyeMm, inMm2);
+}
+/** The same with the filament colour of each triangle at hand, 255 for none. */
+export function faceIn(mesh: TriMesh, kind: Uint8Array, colours: readonly ArrayLike<number>[], beside: Int32Array, eyeMm: number, inMm2: number): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = kind.length;
+  const lab = labOf(Uint8Array.from(colours.flatMap((c) => Array.from(c, Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), skin = rimColour(kind, rim);
   if (skin < 0) return near;
   const face = near.slice(), list = rim.filter((t) => kind[t] === skin);
   for (const t of list) face[t] = 1;
