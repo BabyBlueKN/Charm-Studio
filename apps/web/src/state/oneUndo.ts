@@ -33,6 +33,8 @@ useModel.subscribe((s, was) => {
   }
   if (s.future !== was.future && s.future.length > was.future.length) mark(s.future.at(-1));
 });
+/** Hand-overs that bring what the model has no step for, such as another size before it is cut: for Undo they are the step of the person. */
+const own = new WeakSet<object>();
 /** A step that is still being added to, such as a drag, is as late as its last change. */
 const lastTime = new WeakMap<object, number>();
 docStore.subscribe((_, kind) => {
@@ -42,12 +44,16 @@ docStore.subscribe((_, kind) => {
   if (kind !== 'edit' || !top || lastTime.get(top) === top.time) return;
   lastTime.set(top, top.time);
   mark(top);
-  if (!working && !handingOver.now) newest = count;
+  if (working) return;
+  const { past, future } = useModel.getState(), before = at(undo.at(-2));
+  if (handingOver.now && (at(past.at(-1)) > before || at(future.at(-1)) > before)) return;
+  if (handingOver.now) own.add(top);
+  newest = count;
 });
 
 /** The last step of the person in a design, and how many there are up to it with those of hand-overs. */
 function inDesign(steps: Pick<ParkedDocument, Way> | null, way: Way): { at: number; many: number } {
-  const all = steps?.[way] ?? [], i = all.map((e) => !broughtSteps.has(e)).lastIndexOf(true);
+  const all = steps?.[way] ?? [], i = all.map((e) => !broughtSteps.has(e) || own.has(e)).lastIndexOf(true);
   return { at: at(all[i]), many: all.length - i };
 }
 /** The same for the model. */

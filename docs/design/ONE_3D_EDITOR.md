@@ -73,7 +73,7 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 **One order over both.** `state/oneUndo.ts` gives each step a number when it is made, and when it is taken back. It holds no shapes and copies nothing; the steps stay where they are.
 
 - Undo takes back the step with the highest number, on the side it was made. Is that the side on screen, it is the Undo of before. Is it the other side, that side goes one step back and the usual hand-over brings the result to the open tile. The tile stays open. Redo is the same, the other way, and a new step on either side ends it for both.
-- A step that a hand-over made is no step of the person: Undo goes over it.
+- A step that a hand-over made is no step of the person: Undo goes over it. Not so when the model has no step for what it brings, such as another size before the first cut: then it is that step.
 - A cutting tool, dots, a plan and brush strokes keep their own Undo while they are open.
 
 **A part deleted in Edit** is deleted in the split as well (the step `drop` that the recipe already has), so the split stays and nothing is asked.
