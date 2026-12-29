@@ -6,7 +6,7 @@ import { shareDefaults, splitterDefaults, tinyFileDefaults } from '@charm-studio
 import { outsideNozzle } from '@charm-studio/bambu3mf/load';
 import { shareParts } from '@charm-studio/bambu3mf/share';
 import { figureColoursInWorker, figureShareInWorker } from '../export/client';
-import type { FigureShare, PrintCost } from '../export/shownPart';
+import type { FigureShare, MoreFilament, PrintCost } from '../export/shownPart';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import type { InkPlan } from '../printing/spools';
 import type { Made } from '../printing/madeFiles';
@@ -22,13 +22,13 @@ import { SecondNozzle } from './SecondNozzle';
 import { platesOf, wayOf } from './useSplitPlates';
 
 /** Two printers of the owner: the one that is chosen, and this. Kept while the app is open. `fine`: instead two files for the same printer, the second with the tiny parts for a fine nozzle. */
-const useShare = create<{ on: boolean; fine: boolean; other: string | null; moved: Readonly<Record<string, 0 | 1>>; subject: string }>(() => ({ on: false, fine: false, other: null, moved: {}, subject: '' }));
+const useShare = create<{ on: boolean; /** Null: nobody chose, so as it is best. */ fine: boolean | null; other: string | null; moved: Readonly<Record<string, 0 | 1>>; subject: string }>(() => ({ on: false, fine: null, other: null, moved: {}, subject: '' }));
 const PAIR = ['N2S', 'N6'] as const;
 const NONE: Readonly<Record<string, 0 | 1>> = {};
 let states = 0;
 interface Known { of: string; at: number[] | null; pegs: boolean; seconds: [number, number][] }
 interface Side { of: string; shares: (FigureShare | null)[] }
-export type Part = { key: string; name: string; /** So small, as it is printed, that a fine nozzle is better for it. */ tiny: boolean };
+export type Part = { key: string; name: string; /** Its place among the held parts. */ index: number; /** So small, as it is printed, that a fine nozzle is better for it. */ tiny: boolean };
 
 /** Whether tiny parts can have a file of their own: some are tiny and some are not, and the printer has a finer nozzle than the chosen one. */
 export const canFine = (catalog: BambuCatalog | null, printer: string | null, parts: readonly Part[], nozzleMm: number): boolean =>
@@ -60,12 +60,12 @@ export interface Sharing {
 }
 
 /** `lookKey`: the parts as the export worker holds them, in the order of `parts`; `stamp`: what tells one state of all choices from another. */
-export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, places, printers, nozzleMm }: { /** The nozzle that is chosen. */ nozzleMm: number; catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
-  const s = useShare(), usual = PAIR.find((p) => p !== printer)!, other = s.other && s.other !== printer ? s.other : usual, mine = s.subject === subject, moved = mine ? s.moved : NONE, fine = s.fine && mine && !!catalog && canFine(catalog, printer, parts, nozzleMm), on = ((s.on && mine && parts.length > 1) || fine) && !!catalog && !!plan && !!printer, pair = [printer ?? '', fine ? printer ?? '' : other] as const;
-  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, contactOnly: true as const }) });
+export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, held, pegs, fineFirst, places, printers, nozzleMm }: { /** All parts that are held, by their keys. */ held: readonly string[]; /** The loose pegs are printed too. */ pegs: boolean; /** The tiny parts have a file of their own unless that is turned off. */ fineFirst: boolean; /** The nozzle that is chosen. */ nozzleMm: number; catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
+  const s = useShare(), usual = PAIR.find((p) => p !== printer)!, other = s.other && s.other !== printer ? s.other : usual, mine = s.subject === subject, moved = mine ? s.moved : NONE, fine = ((mine ? s.fine : null) ?? (fineFirst && !(s.on && mine))) && !!catalog && canFine(catalog, printer, parts, nozzleMm), on = ((s.on && mine && parts.length > 1) || fine) && !!catalog && !!plan && !!printer, pair = [printer ?? '', fine ? printer ?? '' : other] as const;
+  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, contactOnly: true as const }), ...(fine ? { set: k ? 'tiny' as const : 'large' as const } : k === 1 && { set: null }) });
   const [known, setKnown] = useState<Known | null>(null), [side, setSide] = useState<Side | null>(null), [problem, setProblem] = useState<{ of: string; says: string } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const state = useMemo(() => String(++states), [...stamp, printer, other, fine, lookKey, catalog]), label = (k: number): string => fine ? `${k ? tinyFileDefaults.nozzleMm : nozzleMm} mm nozzle` : (printers.find((p) => p.id === pair[k])?.name ?? 'Printer').replace(/^Bambu Lab /, ''), keys = parts.map((p) => p.key);
+  const state = useMemo(() => String(++states), [...stamp, printer, other, fine, lookKey, catalog]), label = (k: number): string => fine ? `${k ? tinyFileDefaults.nozzleMm : nozzleMm} mm nozzle` : (printers.find((p) => p.id === pair[k])?.name ?? 'Printer').replace(/^Bambu Lab /, ''), keys = held;
   const ask = async (k: number, only: readonly number[], look = false): Promise<FigureShare | null> => { const job = splitJob(catalog!, plan!, onSide(k)); return job && lookKey ? figureShareInWorker({ ...wayOf(job, lookKey, keys), only, look }) : null; };
   const wrong = (e: unknown): void => setProblem({ of: state, says: e instanceof Error ? e.message : String(e) });
   useEffect(() => {
@@ -73,16 +73,16 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     let gone = false;
     void (async () => {
       try {
-        const colours = await figureColoursInWorker(lookKey, !splitJob(catalog!, plan!)?.painted), seconds: [number, number][] = [];
+        const all = await figureColoursInWorker(lookKey, !splitJob(catalog!, plan!)?.painted), colours = all && parts.map((p) => all[p.index]!), some = !!all && all.length > held.length && pegs, seconds: [number, number][] = [];
         if (!colours || gone) return;
-        if (fine) { setKnown({ of: state, at: parts.map((p) => (p.tiny ? 1 : 0)), pegs: colours.length > parts.length, seconds: parts.map(() => [0, 0]) }); return; }
+        if (fine) { setKnown({ of: state, at: parts.map((p) => (p.tiny ? 1 : 0)), pegs: some, seconds: parts.map(() => [0, 0]) }); return; }
         for (let i = 0; i < parts.length; i++) {
           const both: number[] = [];
-          for (const k of [0, 1]) { const r = await ask(k, [i]); if (gone || !r) return; both.push('problem' in r.cost ? Infinity : r.cost.seconds); }
+          for (const k of [0, 1]) { const r = await ask(k, [parts[i]!.index]); if (gone || !r) return; both.push('problem' in r.cost ? Infinity : r.cost.seconds); }
           seconds.push([both[0]!, both[1]!]);
         }
         const room = [0, 1].map((k) => splitterDefaults.project.amsSlots + (outsideNozzle(printerById(catalog!, pair[k]!)) === null || !useSecondNozzle.getState().partsToo.includes(pair[k]!) ? 0 : 1)) as [number, number];
-        setKnown({ of: state, at: shareParts(seconds.map((v, i) => ({ seconds: v, colours: colours[i]! })), room, shareDefaults), pegs: colours.length > parts.length, seconds });
+        setKnown({ of: state, at: shareParts(seconds.map((v, i) => ({ seconds: v, colours: colours[i]! })), room, shareDefaults), pegs: some, seconds });
       } catch (e) { if (!gone) wrong(e); }
     })();
     return () => { gone = true; };
@@ -96,7 +96,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     void (async () => {
       try {
         const shares: (FigureShare | null)[] = [];
-        for (const k of [0, 1]) { const only = [...at.flatMap((v, i) => (v === k ? [i] : [])), ...(fresh.pegs && pegsOn === k ? [parts.length] : [])]; shares.push(only.length ? await ask(k, only, true) : null); if (gone) return; }
+        for (const k of [0, 1]) { const only = [...at.flatMap((v, i) => (v === k ? [parts[i]!.index] : [])), ...(fresh.pegs && pegsOn === k ? [held.length] : [])]; shares.push(only.length ? await ask(k, only, true) : null); if (gone) return; }
         setSide({ of: shareOf, shares });
       } catch (e) { if (!gone) wrong(e); }
     })();
@@ -106,7 +106,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     if (!on || !now || !catalog || !plan) return null;
     const plates = now.flatMap((share, k) => {
       if (!share?.look?.ok) return [];
-      const { widthMm, depthMm } = plateOf(catalog, pair[k]!), hexes = splitJob(catalog, plan, onSide(k))?.filaments.map((f) => f.hex) ?? [], made = platesOf(share.look, { keys, hexes, places, widthMm, depthMm, only: share.only });
+      const { widthMm, depthMm } = plateOf(catalog, pair[k]!), hexes = [...(splitJob(catalog, plan, onSide(k))?.filaments ?? []), ...(share.more ?? [])].map((f) => f.hex), made = platesOf(share.look, { keys, hexes, places, widthMm, depthMm, only: share.only });
       return made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k === 1 && !now[0] ? 0 : k, name: `${label(k)}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } }));
     });
     return plates.length ? { ...plates[0]!.size, plates } : null;
@@ -116,13 +116,13 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
   return {
     to: [...new Set(wanted.map((k) => pair[k]))], takes, on, fine, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
     ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
-    choose: ({ on: to, fine: small, other: next, moved: m }) => { if (to || small) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {} }), ...(to !== undefined && { on: to, fine: false }), ...(small !== undefined && { fine: small, on: false }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
+    choose: ({ on: to, fine: small, other: next, moved: m }) => { if (to || small) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {}, on: false, fine: null }), ...(to !== undefined && { on: to, fine: to ? false : null }), ...(small !== undefined && { fine: small, on: false }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
     of: [shareOf, now], sides: wanted.map((k) => ({ name: label(k), plates: shown?.plates.flatMap((p) => (p.key.startsWith(`${k} `) ? [p.key] : [])) ?? [] })),
     make: () => makeShares(catalog!, plan!, wanted.map((k) => ({ ...onSide(k), only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k), ...(fine && k === 1 && { beside: true as const }) } }))),
   };
 }
 
-export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[]) => Loaded[]; /** A roll for the contact of the support is chosen. */ contact: boolean; disabled: boolean }) {
+export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[], more?: readonly MoreFilament[]) => Loaded[]; /** A roll for the contact of the support is chosen. */ contact: boolean; disabled: boolean }) {
   if (parts.length < 2) return null;
   const { at, known, label, moved } = s;
   return (
@@ -145,7 +145,7 @@ export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, di
                     <li key={p.key} data-testid="two-part"><span>{p.name}</span><button type="button" className="link-btn" disabled={disabled || !fits} data-testid="two-move" onClick={() => s.choose({ moved: { ...moved, [p.key]: (1 - k) as 0 | 1 } })} aria-label={`Move to ${label(1 - k)}: ${p.name}`}>{fits ? `Move to ${label(1 - k)}` : `Too large for ${label(1 - k)}`}</button></li>
                   ); })}
                 </ul>
-                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given)} outside={share.outside} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} contact={contact} disabled={disabled} />}</GoesWhere>}
+                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given, share.more)} outside={share.outside} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} contact={contact} disabled={disabled} />}</GoesWhere>}
               </section>
             );
           })}

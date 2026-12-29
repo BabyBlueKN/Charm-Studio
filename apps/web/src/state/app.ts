@@ -80,6 +80,8 @@ export interface AppState {
   sizesOf: NodeId | null;
   /** The "My designs" page. */
   designsOpen: boolean;
+  /** "Make a 3D model from pictures" (W-74). */
+  generateOpen: boolean;
   recovery: RecoveryInfo | null;
   hoverId: NodeId | null;
   sketchDialog: SketchDialogState | null;
@@ -145,6 +147,7 @@ export const useApp = create<AppState>(() => ({
   textEditor: null,
   sizesOf: null,
   designsOpen: false,
+  generateOpen: false,
   recovery: null,
   hoverId: null,
   sketchDialog: null,

@@ -1,6 +1,23 @@
 # 3D generator (W-74)
 
-Status 2026-12-27: planned, nothing built. Owner's request of 2026-12-27. Starts after the 3D Splitter's accuracy work, because the generator hands its result to the same repair, colour and splitting tools.
+Status 2026-12-28: step a, and of step b what needs no real run, are built and tested against a stand-in for the rented computer; no real run has been made with it. Owner's request of 2026-12-27.
+
+## What there is (2026-12-28)
+
+`apps/web/src/generate/`. `Generate` (in `GeneratePage.tsx`) is the whole page without a frame, for the category "Generate" of the one 3D workspace; until then it opens from "Make a 3D model from pictures" on the start pages.
+
+- **A service is one file** (`Service` in `types.ts`): what it needs, which sides it takes, who gets the pictures, what it usually costs, its licence, its steps, and how to wait for its computer, make the model and end what costs money. It is added to the list in `services.ts`. There are two: `ownComputer.ts` (our worker on RunPod) and `ownFile` (a model that is there already).
+- **A run** (`run.ts`) is a list of steps: carry out the wishes in the pictures, get the graphics computer, make the model, remove the computer, bring to one form. It is stored in the browser with its pictures after each step (the newest 20), so it can be stopped, closed and taken up again. A stop, a fault or the limit removes the computer first. Only when the computer does not answer, or the model cannot be stored here, it is kept, so that the same model can be fetched later. Single lost requests are asked again; a picture sent twice makes one model (`key`).
+- **"Removed" is said only after RunPod said yes** (`/remove` answers with it). Else the run warns that a computer may still be running, until RunPod says yes or the person has looked and presses "It is gone". An earlier computer that does not answer is named in the same way before another one is asked for.
+- **One window works on a run** (Web Locks); another window of the app only shows it.
+- **Nobody but the owner's assistant can start a computer.** The page gives a text to copy; Claude Code or Codex names the price, waits for the yes and connects the computer (`docs/research/IMAGE_TO_3D.md`). The app's server on the PC (`generateServer.ts`) uses it, and the page never sees its address or token. So it works on the owner's PC only; opening a finished model works everywhere.
+- **The limit is kept three times**: by the page, by the gateway on the computer (`/until`), and by `stopAt` at RunPod.
+- **Wishes**: Codex draws the pictures again and compares them with the originals; pictures that show another figure are not used. Without Codex, or if the person prefers, the wishes stay a list to check by hand.
+- **One form**: the tools of "Get your model ready", as one step that can be undone, and then "Split it for me".
+- **After the model is open** (step b): the parts for printing are proposed, as "Split it for me" does, and nothing is cut before a look at them. ChatGPT looks at four pictures of the finished model beside those it was made from, and says which wishes can be seen on it and what differs. If either fails, the model stays open and the run can go on without it.
+- **One size is given**: height, width or depth. The others follow from the shape; nothing is stretched. A model that would be too tall for the app is made smaller, and that is said.
+- **Not yet**: the figure is not described in words before the run, and the parts are not cut by themselves. Whether a real generated model passes the Splitter's accuracy rules without work by hand, which is when step b is done, needs real runs.
+- To look at it without cost: `node tools/fixtures/image-to-3d-stand-in.mjs <model.glb> <settings.json>`, then start the app with `CHARM_I23D_SETTINGS` set to that file.
 
 ## Goal
 

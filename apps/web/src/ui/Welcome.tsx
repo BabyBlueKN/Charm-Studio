@@ -23,6 +23,7 @@ import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
+import { MakeFromPictures } from '../generate/MakeFromPictures';
 import { goToTab } from './AppTabs';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
@@ -229,7 +230,10 @@ export function Welcome() {
     return (
       <section className="welcome-card" aria-labelledby="editor-start" data-testid="welcome">
         <h1 id="editor-start">What would you like to make?</h1>
-        <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
+        <div className="welcome-files">
+          <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
+          <MakeFromPictures short />
+        </div>
         <p>STL, OBJ, GLB, 3MF or STEP. You can also drop it anywhere here.</p>
         <h2>Or start with a shape</h2>
         <div className="welcome-quick">
