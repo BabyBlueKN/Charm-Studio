@@ -25,6 +25,14 @@ Things to know:
 - Marking a pull request ready stops its short run and starts the full one.
 - To get a full run without marking it ready: Actions, CI, Run workflow, and choose the branch. In a terminal: `gh workflow run ci.yml --ref <branch>`.
 
+## How the full run is shared out
+
+- Three machines take the unit tests, two the finished build, fifteen the browser tests. `tools/ci-share.mjs` gives each about the same number of minutes, by the times in `tools/ci-times.json`. A test checks that every file runs on exactly one of them.
+- The longest browser file (`model-split`, 26 minutes) is cut into three parts, shared out like files.
+- When some machines take much longer than others, renew the times from one or two full runs that passed, and commit the file: `node tools/ci-times.mjs <run id> <run id>`. The run id is the number in the address of the run.
+
+Measured on two full runs of 2026-12-29: about 355 machine minutes, of which the tests are 95 %. Checkout, installing and building take 40 seconds a machine. The waiting times written into the browser tests add up to 3 minutes of 285, so they were left alone.
+
 ## When you add a test
 
 - A unit test: nothing to do.
