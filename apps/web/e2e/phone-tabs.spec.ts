@@ -23,6 +23,8 @@ const small = (page: Page) => page.evaluate(() => [...document.querySelectorAll<
     const round = () => [-21, 21].every((d) => document.elementFromPoint(x + width / 2, y + height / 2 + d) === e && document.elementFromPoint(x + width / 2 + d, y + height / 2) === e);
     return width > 2 && (width < 43.5 || height < 43.5) && !(e.matches('.set-switch') && (y < 20 || y > innerHeight - 60 || round())) ? [`${e.dataset['testid'] ?? ''} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30)}" ${Math.round(width)} x ${Math.round(height)}`] : [];
   }));
+/** Everything has to fit also where the letters of a device are wide, on whatever computer this runs. */
+const wide = (page: Page) => page.addStyleTag({ content: "* { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }" });
 async function good(page: Page, where: string) {
   await page.waitForTimeout(400);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${where.replaceAll(' ', '-')}-${page.viewportSize()!.width}.png` });
@@ -49,11 +51,8 @@ for (const [k, size] of PHONES.entries()) {
   test(`every tab and page fits a phone of ${size.width} x ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await start(page, k % 2 ? 'dark' : 'light');
+    if (size.width === 320) await wide(page);
     await good(page, 'start 3d');
-    // The names of the tabs fit also where the letters of a device are wide.
-    const wide = await page.addStyleTag({ content: ".app-tabs, .to-phone { font-family: Verdana, 'DejaVu Sans', sans-serif !important; } .app-tab { font-family: inherit !important; }" });
-    await good(page, 'wide letters');
-    await wide.evaluate((e) => (e as Element).remove());
     // It says where a file goes, and nothing of a computer that is not there.
     await expect(page.locator('.center')).toContainText('It stays on this phone.');
     await expect(page.locator('.center')).not.toContainText(/this computer|drop it/);
@@ -148,6 +147,7 @@ test('a cookie of the phone page is in the middle of the view in the tabs', asyn
     useApp.setState({ selection: [Object.values(project.nodes as Record<string, { id: string; kind: string }>).find((n) => n.kind === 'stamp')!.id] });
   });
   await expect(page.locator('.picture-bar')).toBeVisible();
+  await wide(page);
   for (const size of [...PHONES, { width: 667, height: 375 }]) {
     await page.setViewportSize(size);
     await good(page, `stamp chosen ${size.width}x${size.height}`);

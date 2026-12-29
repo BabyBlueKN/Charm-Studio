@@ -129,6 +129,9 @@
 /* The top bar of a cookie on narrow phones: Settings stays in the window. */
 @media (max-width: 400px) { .app.app.on-phone .toolbar .tb-main[data-testid='export-menu'] { width: 64px; padding: 0 2px; font-size: 13px; } }
 @media (max-width: 340px) { .on-phone .toolbar:has([data-testid='view-2d']) [data-testid='redo'] { display: none; } }
+/* Words that take a second line where the letters of a device are wide. */
+.app.app.on-phone .handle-line .handle-select { line-height: 1.15; white-space: normal; }
+.on-phone .gen-empty strong { padding: 0; white-space: normal; }
 /* What can be done with the picture of a chosen stamp: words only, two in a row, between the AI button and Home. */
 .app.app.on-phone .picture-room { left: 80px; right: auto; }
 .on-phone .picture-bar { display: grid; grid-template-columns: 50px 50px; gap: 2px; }
@@ -219,6 +222,7 @@
 /* Beside each other the picture and the 3D view are too small to see anything. */
 .on-phone [data-testid='view-split'] { display: none; }
 .app.app.on-phone .toolbar [data-testid='export-menu'] { width: 88px; height: 44px; margin: 0; padding: 0 6px; line-height: 1.15; white-space: normal; }
+.app.app.on-phone .toolbar [data-testid='export-menu'] > .lucide { display: none; }
 /* The + beside the open designs starts another one. */
 .on-phone .toolbar:has([data-testid='export-menu']) > [data-testid='new-menu'], .on-phone .toolbar:has([data-testid='export-menu']) > .tb-menu:has([data-testid='new-menu']) { display: none; }
 .app.app.on-phone .toolbar .view-switch { padding: 0; }
