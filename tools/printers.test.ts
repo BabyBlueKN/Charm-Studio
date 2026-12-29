@@ -8,17 +8,14 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listen, packet, packets } from './mqttListen';
 import { pretendPrinter, type Pretended } from './pretendPrinter';
-import { homeAddress, LIMITS, PRINTERS_PATH as AT, printerEntries, printerRequests, certificateKept, forgetCertificate, printersSettings, type PrinterRequests, type PrinterSaid } from './printers';
+import { homeAddress, LIMITS, PRINTERS_PATH as AT, printerEntries, printerRequests, certificateKept, printersSettings, savePrinter, type PrinterRequests, type PrinterSaid } from './printers';
 // @ts-expect-error plain JavaScript, run by node as it is
 import { appServer } from './host.mjs';
-// @ts-expect-error the same
-import { doorOf, makeDoorKey, readDoorKey } from './door.mjs';
 
 const LOGIN = 'owner@example.com', HOST = 'pc.example.ts.net', SITE = `https://${HOST}`, SERIAL = '00PRETEND0000001', CODE = 'pretended-code';
-const KEY = 'k'.repeat(43);
 const FIRST = { command: 'push_status', gcode_state: 'RUNNING', mc_percent: 43, mc_remaining_time: 80, layer_num: 120, total_layer_num: 300, subtask_name: 'Bunny', print_error: 0, hms: [],
   ams: { ams_exist_bits: '1', tray_exist_bits: 'b', ams: [{ id: '0', tray: [{ id: '0', tray_type: 'PLA', tray_sub_brands: 'PLA Matte', tray_info_idx: 'GFA01', tray_color: 'A3D8E1FF', remain: 62 }, { id: '1', tray_type: 'PLA', tray_info_idx: 'GFL99', tray_color: 'FFFFFFFF', remain: 0 }, { id: '2' }, { id: '3' }] }] } };
-const entry = (over: object = {}) => ({ name: 'Workshop', model: 'A1', address: '127.0.0.1', serial: SERIAL, code: CODE, ...over });
+const ID = 'p00000000000a', entry = (over: object = {}) => ({ id: ID, name: 'Workshop', model: 'A1', address: '127.0.0.1', serial: SERIAL, code: CODE, ...over });
 const own = { host: HOST, 'tailscale-user-login': LOGIN, 'sec-fetch-site': 'same-origin', 'x-charm-printers': '1' };
 
 let said: string[] = [];
@@ -37,11 +34,11 @@ const file = () => join(root, 'printers.json');
 async function start(entries: object[], limits: Partial<typeof LIMITS> = {}) {
   writeFileSync(file(), JSON.stringify({ printers: entries }));
   asks = await printerRequests({ file: file(), login: LOGIN, site: SITE }, { port: printer!.port, address: (a) => a === '127.0.0.1', limits: { ...LIMITS, ...limits }, say: (text) => { said.push(text); } });
-  server = appServer({ files: new Map(), rules: '' }, null, null, asks, doorOf(KEY)) as Server;
+  server = appServer({ files: new Map(), rules: '' }, null, null, asks) as Server;
   await new Promise<void>((done) => { server!.listen(0, '127.0.0.1', done); });
 }
-const ask = (headers: Record<string, string> = own, path = AT, method = 'GET', door = `/${KEY}`) => new Promise<{ code: number; text: string }>((done, fail) => {
-  request({ host: '127.0.0.1', port: (server!.address() as AddressInfo).port, path: door + path, method, headers }, (r) => { let text = ''; r.setEncoding('utf8').on('data', (d: string) => { text += d; }).on('end', () => done({ code: r.statusCode!, text })); }).on('error', fail).end();
+const ask = (headers: Record<string, string> = own, path = AT, method = 'GET') => new Promise<{ code: number; text: string }>((done, fail) => {
+  request({ host: '127.0.0.1', port: (server!.address() as AddressInfo).port, path, method, headers }, (r) => { let text = ''; r.setEncoding('utf8').on('data', (d: string) => { text += d; }).on('end', () => done({ code: r.statusCode!, text })); }).on('error', fail).end();
 });
 const printers = async (): Promise<PrinterSaid[]> => (JSON.parse((await ask()).text) as { printers: PrinterSaid[] }).printers;
 const until = (link: string) => vi.waitFor(async () => { const [p] = await printers(); expect(p!.link).toBe(link); return p!; }, { timeout: 8000, interval: 40 });
@@ -50,7 +47,7 @@ describe('what a printer says', () => {
   it('its state, the time left and every slot come to the page, and changes too', async () => {
     printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
     await start([entry()]);
-    expect((await printers())[0]).toEqual({ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' });
+    expect((await printers())[0]).toEqual({ id: ID, name: 'Workshop', model: 'A1', link: 'connecting' });
     const p = await until('on');
     expect(p.status).toEqual({ phase: 'printing', percent: 43, minutesLeft: 80, layer: 120, layers: 300, job: 'Bunny', fault: false });
     expect(p.rolls).toEqual([
@@ -181,11 +178,75 @@ describe('the certificate of the first time', () => {
     expect(printer.codes).toEqual([]);
   });
   it('is forgotten only by the owner, for one printer', async () => {
+    writeFileSync(file(), JSON.stringify({ printers: [entry({ address: '192.168.1.20' })] }));
     writeFileSync(seen(), JSON.stringify({ [SERIAL]: PRINT, OTHER00000000001: PRINT }));
     expect(await certificateKept(file(), 'NOBODY0000000001')).toBe(false);
     expect(await certificateKept(file(), SERIAL)).toBe(true);
-    await forgetCertificate(file(), SERIAL);
+    const { id: _, ...typed } = entry({ address: '192.168.1.21' });
+    expect(await savePrinter(file(), typed, false)).toBe(1);
+    expect(kept()).toBe(PRINT);
+    await savePrinter(file(), typed, true);
     expect(JSON.parse(readFileSync(seen(), 'utf8'))).toEqual({ OTHER00000000001: PRINT });
+  });
+  it('of an earlier version, with a word before it, counts as any other and the list stays', async () => {
+    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
+    await start([entry()]);
+    await until('on');
+    const print = kept();
+    for (const [old, link] of [[`first:${print}`, 'on'], [`first:${PRINT}`, 'changed']] as const) {
+      asks!.close();
+      server!.closeAllConnections();
+      server!.close();
+      writeFileSync(seen(), JSON.stringify({ [SERIAL]: old }));
+      await start([entry()]);
+      await until(link);
+    }
+    expect(printer.codes).toEqual([CODE, CODE]);
+  });
+  /** One more server on the same file, with a printer of its own at the address. */
+  const beside = async (at: Pretended, limits: Partial<typeof LIMITS> = {}) => {
+    const one = await printerRequests({ file: file(), login: LOGIN, site: SITE }, { port: at.port, address: (a) => a === '127.0.0.1', limits: { ...LIMITS, ...limits }, say: (text) => { said.push(text); } });
+    const s = appServer({ files: new Map(), rules: '' }, null, null, one) as Server;
+    await new Promise<void>((done) => { s.listen(0, '127.0.0.1', done); });
+    return {
+      list: () => new Promise<PrinterSaid[]>((done, fail) => { request({ host: '127.0.0.1', port: (s.address() as AddressInfo).port, path: AT, headers: own }, (r) => { let text = ''; r.on('data', (d) => { text += d; }).on('end', () => done((JSON.parse(text) as { printers: PrinterSaid[] }).printers)); }).on('error', fail).end(); }),
+      end: async () => { one.close(); s.closeAllConnections(); await new Promise((done) => { s.close(done); }); await at.close(); },
+    };
+  };
+  it('is one also for two servers that start together: only one of two that say they are the printer gets the code', async () => {
+    writeFileSync(file(), JSON.stringify({ printers: [entry()] }));
+    for (let k = 0; k < 5; k++) {
+      rmSync(seen(), { force: true });
+      const at = [await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST }), await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST })], both = [await beside(at[0]!), await beside(at[1]!)];
+      try {
+        await vi.waitFor(async () => expect((await Promise.all(both.map(async (b) => (await b.list())[0]!.link))).sort()).toEqual(['changed', 'on']), { timeout: 8000, interval: 20 });
+        expect(at.flatMap((p) => p.codes)).toEqual([CODE]);
+      } finally { for (const b of both) await b.end(); }
+    }
+    expect(readdirSync(root).sort()).toEqual(['printers.json', 'printers.json.seen.json']);
+  });
+  it('of one printer is not lost when another server keeps that of another', async () => {
+    const TWO = '00PRETEND0000002';
+    writeFileSync(file(), JSON.stringify({ printers: [entry(), entry({ id: 'p00000000000b', name: 'Kitchen', serial: TWO })] }));
+    const a = await beside(await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST })), b = await beside(await pretendPrinter({ serial: TWO, code: CODE, first: FIRST }));
+    try {
+      await vi.waitFor(async () => { expect([(await a.list())[0]!.link, (await b.list())[1]!.link]).toEqual(['on', 'on']); }, { timeout: 8000, interval: 20 });
+      expect(Object.keys(JSON.parse(readFileSync(seen(), 'utf8')) as object).sort()).toEqual([SERIAL, TWO]);
+    } finally { await a.end(); await b.end(); }
+  });
+  it('waits for a server that is just writing, and not for one that has ended', async () => {
+    const lock = `${file()}.lock`;
+    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
+    writeFileSync(lock, String(process.pid));
+    await start([entry()], { again: [60], lock: 100 });
+    await until('unsaved');
+    expect([printer.codes, existsSync(lock), said]).toEqual([[], true, [expect.stringContaining('LOCKED')]]);
+    // The number of a program that has ended.
+    const gone = spawn(process.execPath, ['-e', '']);
+    await new Promise((done) => { gone.on('close', done); });
+    writeFileSync(lock, String(gone.pid));
+    await until('on');
+    expect(readdirSync(root).sort()).toEqual(['printers.json', 'printers.json.seen.json']);
   });
   it('that cannot be read is never taken for none', async () => {
     printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
@@ -201,7 +262,7 @@ describe('what counts as a report', () => {
   const hear = async (over: Partial<Parameters<typeof pretendPrinter>[0]> = {}) => {
     printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: null, ...over });
     const got: unknown[] = [], lost: string[] = [];
-    const stop = listen({ address: '127.0.0.1', port: printer.port, serial: SERIAL, code: CODE, known: null, onCertificate: async () => true, onReport: (m) => got.push(m), onLost: (why) => lost.push(why) });
+    const stop = listen({ address: '127.0.0.1', port: printer.port, serial: SERIAL, code: CODE, known: null, onCertificate: async () => null, onReport: (m) => got.push(m), onLost: (why) => lost.push(why) });
     await vi.waitFor(() => expect(printer!.codes).toHaveLength(1));
     return { got, lost, stop };
   };
@@ -242,9 +303,37 @@ describe('what counts as a report', () => {
     await vi.waitFor(async () => { await ask(); expect(printer!.told).toHaveLength(1); });
     for (const odd of [{}, { command: 'push_status' }, { gcode_state: 'HELLO', mc_percent: 900 }, { ams: {} }, { subtask_name: 'Bunny' }]) printer.report(odd);
     await still();
-    expect((await printers())[0]).toEqual({ id: 'p1', name: 'Workshop', model: 'A1', link: 'connecting' });
+    expect((await printers())[0]).toEqual({ id: ID, name: 'Workshop', model: 'A1', link: 'connecting' });
     printer.report(FIRST);
     await until('on');
+  });
+});
+
+describe('the number of a printer on the page', () => {
+  const ids = async () => Object.fromEntries((await printers()).map((p) => [p.name, p.id])) as Record<string, string>;
+  const again = async (entries: object[]) => { asks!.close(); server!.closeAllConnections(); server!.close(); await start(entries); return ids(); };
+  const read = () => (JSON.parse(readFileSync(file(), 'utf8')) as { printers: ReturnType<typeof entry>[] }).printers;
+  it('is made once, stays in another order, and tells nothing', async () => {
+    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
+    const { id: _, ...one } = entry(), two = { ...one, name: 'Kitchen', serial: '00PRETEND0000002', address: '127.0.0.1' };
+    await start([one, two]);
+    const first = await ids();
+    expect(new Set(Object.values(first)).size).toBe(2);
+    for (const id of Object.values(first)) expect(id).toMatch(/^p[0-9a-f]{12}$/);
+    // Kept in the file, with all else as it was.
+    expect(read()).toEqual([{ id: first['Workshop'], ...one }, { id: first['Kitchen'], ...two }]);
+    expect(await again(read().reverse())).toEqual(first);
+    // One that was copied with its number gets a new one, and only that one.
+    const copied = await again([read()[1]!, { ...read()[1]!, name: 'Cellar', serial: '00PRETEND0000003' }]);
+    expect(copied['Workshop']).toBe(first['Workshop']);
+    expect(copied['Cellar']).not.toBe(first['Workshop']);
+  });
+  it('stays when the printer is added again, and one that somebody wrote in by hand is not taken', async () => {
+    const { id: _, ...typed } = entry({ address: '192.168.1.20' });
+    writeFileSync(file(), JSON.stringify({ printers: [entry({ address: '192.168.1.20' })] }));
+    await savePrinter(file(), { ...typed, name: 'New name' }, false);
+    expect(read()).toEqual([entry({ name: 'New name', address: '192.168.1.20' })]);
+    expect(printerEntries(JSON.stringify({ printers: [entry({ address: '192.168.1.20', id: 'my workshop' })] }))[0]!.id).toBeUndefined();
   });
 });
 
@@ -255,39 +344,12 @@ describe('who may ask', () => {
     const { 'x-charm-printers': _, ...noMark } = own;
     for (const headers of [{ ...own, 'tailscale-user-login': 'guest@example.com' }, { ...own, 'sec-fetch-site': 'cross-site' }, noMark, { ...own, origin: 'https://evil.example' }, { ...own, 'tailscale-funnel-request': '?1' }]) expect((await ask(headers)).code).toBe(403);
     expect((await ask({ ...own, origin: SITE }, AT, 'POST')).code).toBe(405);
-    expect((await ask(own, `${AT}/p1`)).code).toBe(404);
+    expect((await ask(own, `${AT}/${ID}`)).code).toBe(404);
     // None of these woke the printer.
     expect(printer.codes).toEqual([]);
     const status = async (login: string) => JSON.parse((await ask({ host: HOST, 'tailscale-user-login': login }, '/__charm_status')).text) as object;
     expect(await status(LOGIN)).toEqual({ printers: true });
     expect(await status('guest@example.com')).toEqual({});
-  });
-  it('not a program on this computer that writes the owner\'s sign-in into its request itself', async () => {
-    printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
-    await start([entry()]);
-    // Without the key that only Tailscale and this server have, and with wrong ones.
-    for (const door of ['', `/${'x'.repeat(43)}`, `/${KEY.slice(1)}`, `/${KEY}k`, `/%6b${KEY.slice(1)}`, `/x/${KEY}`]) {
-      const r = await ask(own, AT, 'GET', door);
-      expect([door, r.code >= 400, r.text.includes('Workshop'), r.text.includes(KEY)]).toEqual([door, true, false, false]);
-    }
-    expect((await ask(own, AT, 'GET', '')).code).toBe(403);
-    expect(JSON.parse((await ask({ host: HOST, 'tailscale-user-login': LOGIN }, '/__charm_status', 'GET', '')).text)).toEqual({});
-    expect(printer.codes).toEqual([]);
-    // The key alone is not enough either.
-    expect((await ask({ host: HOST })).code).toBe(403);
-    expect((await ask()).code).toBe(200);
-  });
-  it('the key is made once, and one that is damaged is not taken', async () => {
-    const at = join(root, 'new', 'door.key');
-    expect(await readDoorKey(at)).toBeNull();
-    expect(await makeDoorKey(at)).toBe(true);
-    const key = (await readDoorKey(at)) as string;
-    expect(key).toMatch(/^[\w-]{43}$/);
-    expect([await makeDoorKey(at), await readDoorKey(at)]).toEqual([false, key]);
-    const enter = doorOf(key) as (url: string) => string | null;
-    // As Tailscale puts them together.
-    expect([`/${key}`, `/${key}/`, `/${key}/assets/a.js?v=1`, `/${key}?a=1`, '/', '/assets/a.js', `//${key}/`].map(enter)).toEqual(['/', '/', '/assets/a.js?v=1', '/?a=1', null, null, null]);
-    for (const odd of ['', 'short', `${key} ${key}`]) { writeFileSync(at, odd); await expect(readDoorKey(at)).rejects.toThrow('damaged'); }
   });
 });
 
@@ -361,18 +423,17 @@ describe('npm run printers:add', () => {
     p.on('close', (code) => done({ code, text }));
     p.stdin.on('error', () => undefined).end(`${answers.join('\n')}\n`);
   });
-  it('writes the file and the key, shows neither the code nor the key, and forgets a certificate only when told to', { timeout: 60_000 }, async () => {
+  it('writes the file, does not show the code, and forgets a certificate only when told to', { timeout: 60_000 }, async () => {
     const folder = join(root, '.charm-studio'), at = join(folder, 'printers.json'), seen = `${at}.seen.json`;
-    const first = await add(ANSWERS), key = readFileSync(join(folder, 'door.key'), 'utf8');
-    expect([first.code, (JSON.parse(readFileSync(at, 'utf8')) as { printers: object[] }).printers]).toEqual([0, [entry({ address: '192.168.1.20' })]]);
-    for (const secret of [CODE, key]) expect(first.text).not.toContain(secret);
-    expect(first.text).toContain('tailscale serve --bg');
+    const first = await add(ANSWERS);
+    expect([first.code, (JSON.parse(readFileSync(at, 'utf8')) as { printers: object[] }).printers]).toEqual([0, [entry({ address: '192.168.1.20', id: expect.stringMatching(/^p[0-9a-f]{12}$/) as string })]]);
+    expect(first.text).not.toContain(CODE);
     writeFileSync(seen, JSON.stringify({ [SERIAL]: PRINT }));
     await add([...ANSWERS, 'no']);
     expect(JSON.parse(readFileSync(seen, 'utf8'))).toEqual({ [SERIAL]: PRINT });
     await add([...ANSWERS, 'yes']);
     expect(JSON.parse(readFileSync(seen, 'utf8'))).toEqual({});
-    expect([readFileSync(join(folder, 'door.key'), 'utf8'), readdirSync(folder).sort()]).toEqual([key, ['door.key', 'printers.json', 'printers.json.seen.json']]);
+    expect(readdirSync(folder).sort()).toEqual(['printers.json', 'printers.json.seen.json']);
     // Another printer with the same name is asked for a new one.
     await add(['workshop', 'A1', '192.168.1.21', '00PRETEND0000002', CODE, 'Kitchen']);
     expect((JSON.parse(readFileSync(at, 'utf8')) as { printers: { name: string }[] }).printers.map((p) => p.name)).toEqual(['Workshop', 'Kitchen']);
