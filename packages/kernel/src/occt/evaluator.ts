@@ -288,11 +288,11 @@ function holdsImported(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
   return n?.kind === 'imported' || (n?.kind === 'group' && n.childIds.some((c) => holdsImported(nodes, c)));
 }
 
-/** Whether a part has a thread, its own or one cut into it. */
+/** Whether a part has a thread, its own or one cut into it, or slanted teeth: surfaces that turn on their way up. */
 function hasThread(nodes: Record<NodeId, SceneNode>, id: NodeId): boolean {
   const n = nodes[id];
   if (!n) return false;
-  return (n.kind === 'mechanical' && n.part.type !== 'washer') || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed) || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
+  return (n.kind === 'mechanical' && (n.part.type === 'gear' ? n.part.slant !== 'straight' : n.part.type !== 'washer')) || !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'threaded' && !f.suppressed) || (n.kind === 'group' && n.childIds.some((c) => hasThread(nodes, c)));
 }
 const coarser = (a: { tolerance: number; angularTolerance: number }, b: typeof a): typeof a => ({ tolerance: Math.max(a.tolerance, b.tolerance), angularTolerance: Math.max(a.angularTolerance, b.angularTolerance) });
 

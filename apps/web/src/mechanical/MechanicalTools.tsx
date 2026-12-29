@@ -3,7 +3,8 @@ import { HOLE_LABELS, HOLE_TYPES, type HoleType } from '@charm-studio/document';
 import { HoleIcon } from './HoleIcon';
 import { startHole, stopPlacing, useHoles } from './holes';
 import { MechIcon, type MechKind } from './MechIcon';
-import { addPart, firstPart } from './parts';
+import { firstPart } from './choices';
+import { addPart } from './parts';
 import './mechanical.css';
 
 export const HOLE_WORDS: Record<HoleType, string> = {
@@ -21,6 +22,7 @@ const PARTS: [MechKind, string, string][] = [
   ['nut', 'Nut', 'a nut to print, with a thread that fits the bolts'],
   ['washer', 'Washer', 'a flat ring to go under a head or a nut'],
   ['rod', 'Threaded rod', 'a rod with a thread from end to end'],
+  ['gear', 'Gear', 'a wheel with teeth; a second one that fits comes with one press'],
 ];
 
 export function MechanicalTools({ done }: { done: () => void }) {

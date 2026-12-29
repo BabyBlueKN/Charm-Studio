@@ -1,10 +1,11 @@
 /** Exact solids of mechanical parts (W-86, docs/design/MECHANICAL.md). Threads are the cross-section of the profile, turned once for each pitch upward. */
 import { draw, drawCircle, drawPolysides, drawRectangle, makeSolid, type Drawing, type Face, type Shape3D } from 'replicad';
 import { boltMeasures, gripHollows, lyingAt, threadShape, validateMechanical, type BoltPart, type MechanicalPart, type NutPart, type ThreadShape } from '@charm-studio/document';
+import { Bench, type P2 } from './bench';
+import { buildGear } from './gears';
 import { joined } from './joining';
 
 const TAU = 2 * Math.PI, HEX = 2 / Math.sqrt(3);
-type P2 = [number, number];
 
 /** The cross-section: two arcs, and flanks whose radius grows evenly with the angle, as curves that follow that to 0.001 mm. */
 function across(t: ThreadShape): Drawing {
@@ -67,17 +68,6 @@ export function threadSolid(t: ThreadShape, pitchMm: number, from: number, to: n
   }
 }
 
-/** Holds every solid that is made on the way, and frees all but the one that is handed on. */
-class Bench {
-  private made = new Set<Shape3D>();
-  keep(s: Shape3D): Shape3D { this.made.add(s); return s; }
-  turned(profile: P2[]): Shape3D { let pen = draw(profile[0]!); for (const p of profile.slice(1)) pen = pen.lineTo(p); return this.keep(pen.close().sketchOnPlane('XZ').revolve([0, 0, 1]) as Shape3D); }
-  up(d: Drawing, from: number, to: number): Shape3D { return this.keep(d.sketchOnPlane('XY', from).extrude(to - from) as Shape3D); }
-  /** Faces stay as they are: merging them would look at every turn of a thread. */
-  with(a: Shape3D, b: Shape3D, how: 'fuse' | 'cut' | 'common' = 'fuse'): Shape3D { return this.keep(joined(a, b, how, false)); }
-  done(s: Shape3D): Shape3D { this.made.delete(s); this.free(); return s; }
-  free(): void { for (const s of this.made) s.delete(); this.made.clear(); }
-}
 /** Across the flats; two of them look along X, so that a lying bolt stands on one. */
 const hexagon = (flats: number): Drawing => drawPolysides((flats * HEX) / 2, 6);
 /** Round, with hollows for the fingers. */
@@ -138,6 +128,7 @@ export function buildMechanical(p: MechanicalPart): Shape3D {
   if (wrong) throw new Error(wrong);
   const b = new Bench();
   try {
+    if (p.type === 'gear') return b.done(buildGear(b, p));
     if (p.type === 'washer') return drawCircle(p.outerMm / 2).cut(drawCircle(p.innerMm / 2)).sketchOnPlane('XY').extrude(p.highMm) as Shape3D;
     if (p.type === 'nut') return b.done(nut(b, p));
     if (p.lying) return b.done(lying(b, p));

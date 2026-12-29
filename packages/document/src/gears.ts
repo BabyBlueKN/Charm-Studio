@@ -3,8 +3,9 @@
  * the exact solid, the tests and the preview. The teeth are those a rack of ISO 53 leaves when it rolls along the gear: true involutes, and at
  * their feet the curve its rounded corners cut. Slanted teeth keep the module and the pressure angle square to the tooth.
  */
-import { gearDefaults as G, mechanicalDefaults as M, type Shaft } from '@charm-studio/defaults';
+import { gearDefaults as G, type Shaft } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
+import { chosen, firstChoice } from './mechanical';
 
 export type GearForm = 'wheel' | 'ring' | 'rack';
 export type GearSlant = 'straight' | 'slanted' | 'arrow';
@@ -58,7 +59,7 @@ export const shaftHasKey = (shaftMm: number): boolean => G.keys.some((q) => shaf
 export const shaftOf = (p: GearPart): number => round(p.holeMm - G.print.holeRoomMm);
 /** The collar with a screw: wide enough for the screw to hold in. */
 export function hubFor(p: GearPart, on: boolean): Pick<GearPart, 'hubMm' | 'hubHighMm' | 'screwMm'> {
-  return on ? { hubMm: round(p.holeMm + (p.hole === 'key' ? 2 * p.keyDeepMm : 0) + 10), hubHighMm: 7, screwMm: M.tapped.M3.hole } : { hubMm: 0, hubHighMm: 0, screwMm: 0 };
+  return on ? { hubMm: round(p.holeMm + (p.hole === 'key' ? 2 * p.keyDeepMm : 0) + 10), hubHighMm: 7, screwMm: chosen(firstChoice('tapped', 'M3'), {}).holeMm } : { hubMm: 0, hubHighMm: 0, screwMm: 0 };
 }
 
 export function gearOf(form: GearForm = 'wheel', keep: Partial<Omit<GearPart, 'type' | 'form'>> = {}): GearPart {
@@ -83,6 +84,8 @@ export interface GearMeasures {
 }
 const inv = (a: number): number => Math.tan(a) - a;
 const DEG = Math.PI / 180;
+/** Along the line that unrolls from the base circle: how far a place at this radius is from where it leaves the circle. Even steps of it follow an involute best. */
+const rolled = (g: Pick<GearMeasures, 'base'>, r: number): number => Math.sqrt(Math.max(0, r * r - g.base * g.base));
 
 /** Half the width of the gap between two teeth of a wheel, as an angle, where the sides are involutes. `out`: +1 for a wheel whose teeth stand back, -1 for the gaps of a ring, which are wider. */
 function gapAngle(p: GearPart, g: Pick<GearMeasures, 'm' | 'alpha' | 'beta' | 'pitch' | 'base'>, room: number): (r: number) => number {
@@ -112,16 +115,26 @@ export function gearMeasures(p: GearPart): GearMeasures {
 export type OutlinePiece = { to: P2; via?: P2; c1?: P2; c2?: P2 };
 export interface Outline { at: P2; pieces: OutlinePiece[] }
 const polar = (r: number, a: number): P2 => [r * Math.cos(a), r * Math.sin(a)];
-/** A curve as pieces that follow it in place and direction at `parts + 1` places. */
+/** A curve as pieces of equal length that follow it in place and direction at `parts + 1` places. */
 function along(f: (t: number) => P2, a: number, b: number, parts: number): OutlinePiece[] {
-  const h = (b - a) / parts, e = h * 1e-4, way = (t: number, s: 0 | 1): P2 => { const u = f(s ? t - 2 * e : t), v = f(s ? t - e : t + e), w = f(s ? t : t + 2 * e), k = s ? [1, -4, 3] : [-3, 4, -1]; return [(k[0]! * u[0] + k[1]! * v[0] + k[2]! * w[0]) / (2 * e), (k[0]! * u[1] + k[1]! * v[1] + k[2]! * w[1]) / (2 * e)]; };
-  return Array.from({ length: parts }, (_, i) => { const t0 = a + i * h, t1 = t0 + h, A = f(t0), B = f(t1), u = way(t0, 0), v = way(t1, 1); return { to: B, c1: [A[0] + (u[0] * h) / 3, A[1] + (u[1] * h) / 3], c2: [B[0] - (v[0] * h) / 3, B[1] - (v[1] * h) / 3] }; });
+  const N = 240, e = (b - a) / N, long = [0], far = (u: P2, v: P2): number => Math.hypot(v[0] - u[0], v[1] - u[1]);
+  for (let i = 1, u = f(a); i <= N; i++) { const v = f(a + i * e); long.push(long[i - 1]! + far(u, v)); u = v; }
+  const each = long[N]! / parts, at = (l: number): number => { let i = 1; while (i < N && long[i]! < l) i++; return a + (i - 1 + (l - long[i - 1]!) / (long[i]! - long[i - 1]!)) * e; };
+  // The direction there, with a handle a third as long as the piece.
+  const way = (t: number): P2 => { const u = f(Math.max(a, t - 1e-3 * e)), v = f(Math.min(b, t + 1e-3 * e)), l = (3 * far(u, v)) / each; return [(v[0] - u[0]) / l, (v[1] - u[1]) / l]; };
+  const ts = Array.from({ length: parts + 1 }, (_, i) => (i === 0 ? a : i === parts ? b : at(i * each)));
+  return ts.slice(1).map((t, i) => { const A = f(ts[i]!), B = f(t), u = way(ts[i]!), v = way(t); return { to: B, c1: [A[0] + u[0], A[1] + u[1]], c2: [B[0] - v[0], B[1] - v[1]] }; });
+}
+/** An involute as pieces, for the way it unrolled from the base circle: along that it is all but a cubic, also at the circle, where it bends sharply. */
+function unrolled(f: (l: number) => P2, a: number, b: number, parts: number): OutlinePiece[] {
+  const h = (b - a) / parts, e = 1e-4 * h, third = (l: number): P2 => { const u = f(l - e), v = f(l + e); return [((v[0] - u[0]) * h) / (6 * e), ((v[1] - u[1]) * h) / (6 * e)]; };
+  return Array.from({ length: parts }, (_, i) => { const A = f(a + i * h), B = f(a + (i + 1) * h), u = third(a + i * h), v = third(a + (i + 1) * h); return { to: B, c1: [A[0] + u[0], A[1] + u[1]], c2: [B[0] - v[0], B[1] - v[1]] }; });
 }
 /**
- * The rounded corner of the rack, rolled along the wheel: place on the curve it cuts at the foot, for how far it has rolled. It begins at the
- * bottom of the gap (`from`) and ends where the straight side of the rack takes over (`to`). In the frame of a gap in the middle of X.
+ * The rounded corner of the rack, rolled along the wheel: place on the curve it cuts at the foot, for the lean of the line on which it cuts. It
+ * begins upright, at the bottom of the gap, and ends where the straight side of the rack takes over (`to`). In the frame of a gap in the middle of X.
  */
-function footCurve(p: GearPart, g: GearMeasures): { f: (u: number) => P2; from: number; to: number; deep: number } {
+function footCurve(p: GearPart, g: GearMeasures): { f: (lean: number) => P2; to: number; deep: number } {
   const n = p.moduleMm, s = (Math.PI * g.m) / 4 + sideways(p, g, p.roomMm), tan = Math.tan(g.alpha), cos = Math.cos(g.alpha);
   // The middle of the corner: so far under the middle line of the rack, and beside the middle of its tooth. A steep rack has no place for the whole rounding.
   let rho = G.rack.fillet * n;
@@ -129,8 +142,8 @@ function footCurve(p: GearPart, g: GearMeasures): { f: (u: number) => P2; from: 
   if (at(rho) < 0) rho = (s - G.rack.under * n * tan) / (1 / cos - tan);
   const h = rho - G.rack.under * n, x = at(rho), d = -(p.shift * n + h);
   // The rack touches where a line from the pitch point through the middle of the corner leaves it.
-  const f = (u: number): P2 => { const cx = x + u, l = Math.hypot(cx, d), qx = cx + (rho * cx) / l, qy = g.pitch - d - (rho * d) / l, a = u / g.pitch; return [qx * Math.sin(a) + qy * Math.cos(a), -(qx * Math.cos(a) - qy * Math.sin(a))]; };
-  return { f, from: -x, to: d / tan - x, deep: d + rho * Math.sin(g.alpha) };
+  const f = (lean: number): P2 => { const cx = d * Math.tan(lean), u = cx - x, l = Math.hypot(cx, d), qx = cx + (rho * cx) / l, qy = g.pitch - d - (rho * d) / l, a = u / g.pitch; return [qx * Math.sin(a) + qy * Math.cos(a), -(qx * Math.cos(a) - qy * Math.sin(a))]; };
+  return { f, to: Math.PI / 2 - g.alpha, deep: d + rho * Math.sin(g.alpha) };
 }
 /** Whether the feet of the teeth are cut thinner than their sides: too few teeth for how far out they stand. */
 export function gearUndercut(p: GearPart): boolean {
@@ -140,13 +153,13 @@ export function gearUndercut(p: GearPart): boolean {
 }
 
 /** One side of a gap of a wheel, from the middle of its bottom to the tip, in the frame of a gap in the middle of X; the other side is its mirror image. */
-function gapSide(p: GearPart, g: GearMeasures): { bottom: number; pieces: OutlinePiece[]; tip: number } {
-  const gap = gapAngle(p, g, p.roomMm), foot = footCurve(p, g), flank = (r: number): P2 => polar(r, -gap(r));
+function gapSide(p: GearPart, g: GearMeasures, parts: number): { bottom: number; pieces: OutlinePiece[]; tip: number } {
+  const gap = gapAngle(p, g, p.roomMm), foot = footCurve(p, g), flank = (l: number): P2 => { const r = Math.hypot(g.base, l); return polar(r, -gap(r)); };
   // Where the curve of the foot meets the involute: at its end, or before that when it cut into the side.
   const off = (u: number): number => { const q = foot.f(u), r = Math.hypot(q[0], q[1]); return r <= g.base ? 1 : -Math.atan2(q[1], q[0]) - gap(r); };
   let end = foot.to;
   if (foot.deep > g.pitch * Math.sin(g.alpha) ** 2) {
-    const N = 400, u = (i: number): number => foot.from + ((foot.to - foot.from) * i) / N;
+    const N = 400, u = (i: number): number => (foot.to * i) / N;
     // Going out from the bottom the foot is wider than the side, until they cross.
     let i = 1;
     while (i < N && !(off(u(i)) <= 0)) i++;
@@ -154,8 +167,8 @@ function gapSide(p: GearPart, g: GearMeasures): { bottom: number; pieces: Outlin
     for (let k = 0; k < 50; k++) { const mid = (lo + hi) / 2; if (off(mid) > 0) lo = mid; else hi = mid; }
     end = (lo + hi) / 2;
   }
-  const q = foot.f(end), r0 = Math.max(g.base, Math.hypot(q[0], q[1])), start = foot.f(foot.from), pieces = along(foot.f, foot.from, end, 4), last = pieces[pieces.length - 1]!, sides = along(flank, r0, g.tip, 4);
-  last.to = flank(r0);
+  const q = foot.f(end), l0 = Math.max(1e-3 * p.moduleMm, rolled(g, Math.hypot(q[0], q[1]))), start = foot.f(0), pieces = along(foot.f, 0, end, parts), last = pieces[pieces.length - 1]!, sides = unrolled(flank, l0, rolled(g, g.tip), parts - 1);
+  last.to = flank(l0);
   return { bottom: -Math.atan2(start[1], start[0]), pieces: [...pieces, ...sides], tip: gap(g.tip) };
 }
 const turn = (q: P2, a: number): P2 => [q[0] * Math.cos(a) - q[1] * Math.sin(a), q[0] * Math.sin(a) + q[1] * Math.cos(a)];
@@ -167,11 +180,13 @@ function back(at: P2, pieces: OutlinePiece[]): Outline {
 }
 const mapped = (q: OutlinePiece, f: (a: P2) => P2): OutlinePiece => ({ to: f(q.to), ...(q.via && { via: f(q.via) }), ...(q.c1 && { c1: f(q.c1), c2: f(q.c2!) }) });
 
+/** Pieces to the curve of a tooth's foot, and one less to its side: they follow the true curve to 0.002 mm at module 2. */
+const PARTS = 3;
 /**
  * The outline across the shaft at the bottom. A wheel has a tooth on +X; for a ring this is the empty inside, with a gap for a tooth on +X; a
  * rack looks along +Y with its rolling line on X and a gap in the middle.
  */
-export function gearOutline(p: GearPart): Outline {
+export function gearOutline(p: GearPart, parts = PARTS): Outline {
   const g = gearMeasures(p), z = p.teeth, step = (2 * Math.PI) / z;
   if (p.form === 'rack') {
     const n = p.moduleMm, half = (Math.PI * g.m) / 4 - sideways(p, g, p.roomMm), tan = Math.tan(g.alpha), pitch = Math.PI * g.m, start = rackStart(p), bottom = g.foot, rho = Math.min(G.rack.fillet * n, (pitch / 2 - half + bottom * tan) * Math.tan((Math.PI / 2 + g.alpha) / 2) * 0.98), floor = bottom - p.rimMm;
@@ -200,7 +215,7 @@ export function gearOutline(p: GearPart): Outline {
   let at: P2;
   if (p.form === 'ring') {
     // The inside of a ring is a wheel whose teeth fill the gaps of the ring: wider by the room on both sides.
-    const gap = gapAngle(p, g, -p.roomMm), tooth = (r: number): number => step / 2 - gap(r), up = along((r) => polar(r, -tooth(r)), g.tip, g.foot, 5), a0 = tooth(g.tip), a1 = tooth(g.foot);
+    const gap = gapAngle(p, g, -p.roomMm), tooth = (r: number): number => step / 2 - gap(r), up = unrolled((l) => { const r = Math.hypot(g.base, l); return polar(r, -tooth(r)); }, rolled(g, g.tip), rolled(g, g.foot), parts - 1), a0 = tooth(g.tip), a1 = tooth(g.foot);
     at = polar(g.tip, -a0);
     const down = back(at, up);
     for (let i = 0; i < z; i++) {
@@ -209,7 +224,7 @@ export function gearOutline(p: GearPart): Outline {
     }
     return { at, pieces: out };
   }
-  const s = gapSide(p, g), low = polar(g.foot, -s.bottom), down = back(low, s.pieces), wide = s.bottom > 1e-5;
+  const s = gapSide(p, g, parts), low = polar(g.foot, -s.bottom), down = back(low, s.pieces), wide = s.bottom > 1e-5;
   // From the tooth on +X, round against the clock: over its tip, down into the gap, and up again.
   at = polar(g.tip, -(step / 2 - s.tip));
   for (let i = 0; i < z; i++) {
@@ -262,34 +277,47 @@ export function gearPoints(p: GearPart): Vec3[] {
   const circle = (r: number, z: number): void => { for (let i = 0; i < 720; i++) out.push([...polar(r, (Math.PI * i) / 360), z]); };
   if (p.form === 'ring') { for (const z of [0, p.wideMm]) circle(g.foot + p.rimMm, z); return out; }
   const half = Math.PI / p.teeth - gapAngle(p, g, p.roomMm)(g.tip);
-  for (const z of heights) { const a = arrow ? g.twist * (1 - Math.abs((2 * z) / p.wideMm - 1)) : (g.twist * z) / p.wideMm; for (let i = 0; i < p.teeth; i++) for (let k = -4; k <= 4; k++) out.push([...polar(g.tip, a + (2 * Math.PI * i) / p.teeth + (half * k) / 4), z]); }
+  for (const z of heights) { const a = gearTwist(p, z); for (let i = 0; i < p.teeth; i++) for (let k = -4; k <= 4; k++) out.push([...polar(g.tip, a + (2 * Math.PI * i) / p.teeth + (half * k) / 4), z]); }
   if (p.hubHighMm > 0) circle(p.hubMm / 2, p.wideMm + p.hubHighMm);
   return out;
 }
 
-/** Two gears that run together: how far apart their shafts are (for a bar: from the shaft to its rolling line), how far the second is turned, and how many teeth push at a time. Null when they do not go together. */
-export interface GearPair { apartMm: number; turnRad: number; overlap: number }
+/** Two gears that run together: how far apart their shafts are (for a bar: from the shaft to its rolling line), and how many teeth push at a time. */
+export interface GearPair { apartMm: number; overlap: number }
+/** The same, or in words why they do not go together. */
 export function gearPair(a: GearPart, b: GearPart): GearPair | string {
-  if (a.form !== 'wheel') return b.form === 'wheel' ? turned(gearPair(b, a)) : 'One of the two must be a wheel.';
+  if (a.form !== 'wheel') return b.form === 'wheel' ? gearPair(b, a) : 'One of the two must be a wheel.';
   if (Math.abs(a.moduleMm - b.moduleMm) > 1e-6 || a.angleDeg !== b.angleDeg) return 'Both need the same tooth size.';
   if (a.slant !== b.slant || (a.slant !== 'straight' && (a.slantDeg !== b.slantDeg || a.lean !== (b.form === 'wheel' ? -b.lean : b.lean)))) return 'Their teeth lean differently.';
-  const g = gearMeasures(a), h = gearMeasures(b), line = (r: number, base: number): number => Math.sqrt(Math.max(0, r * r - base * base)), one = Math.PI * g.m * Math.cos(g.alpha);
+  const g = gearMeasures(a), h = gearMeasures(b), one = Math.PI * g.m * Math.cos(g.alpha);
   /** Overlap along the shaft, that slanted teeth have on top. */
   const more = (Math.sin(g.beta) * a.wideMm) / (Math.PI * a.moduleMm) / (a.slant === 'arrow' ? 2 : 1), over = (long: number): number => long / one + more;
-  if (b.form === 'rack') return { apartMm: g.pitch + a.shift * a.moduleMm, turnRad: Math.PI / 2, overlap: over(line(g.tip, g.base) - g.pitch * Math.sin(g.alpha) + ((1 - a.shift) * a.moduleMm) / Math.sin(g.alpha)) };
+  if (b.form === 'rack') return { apartMm: g.pitch + a.shift * a.moduleMm, overlap: over(rolled(g, g.tip) - g.pitch * Math.sin(g.alpha) + ((1 - a.shift) * a.moduleMm) / Math.sin(g.alpha)) };
   if (b.form === 'ring') {
     if (b.teeth - a.teeth < G.ringMore) return `A ring needs at least ${G.ringMore} teeth more than the gear in it.`;
     if (Math.abs(a.shift - b.shift) > 1e-6) return 'This ring was made for a gear with another number of teeth.';
     const apart = h.pitch - g.pitch;
-    return { apartMm: apart, turnRad: 0, overlap: over(line(g.tip, g.base) - line(h.tip, h.base) + apart * Math.sin(g.alpha)) };
+    return { apartMm: apart, overlap: over(rolled(g, g.tip) - rolled(h, h.tip) + apart * Math.sin(g.alpha)) };
   }
   const want = inv(g.alpha) + (2 * (a.shift + b.shift) * a.moduleMm * Math.tan(g.alpha)) / (g.m * (a.teeth + b.teeth));
   let w = g.alpha;
   for (let i = 0; i < 40; i++) w -= (inv(w) - want) / Math.tan(w) ** 2;
   const apart = (g.base + h.base) / Math.cos(w);
-  return { apartMm: apart, turnRad: Math.PI + Math.PI / b.teeth, overlap: over(line(g.tip, g.base) + line(h.tip, h.base) - apart * Math.sin(w)) };
+  return { apartMm: apart, overlap: over(rolled(g, g.tip) + rolled(h, h.tip) - apart * Math.sin(w)) };
 }
-const turned = (r: GearPair | string): GearPair | string => r;
+/** Where the second stands beside the first when they run together, in the frame of the first; their bottoms are level. */
+export function pairPlace(a: GearPart, b: GearPart): { x: number; y: number; turnDeg: number } | string {
+  const p = gearPair(a, b);
+  if (typeof p === 'string') return p;
+  if (a.form === 'rack') return { x: 0, y: p.apartMm, turnDeg: -90 };
+  if (a.form === 'ring') return { x: p.apartMm, y: 0, turnDeg: 0 };
+  return b.form === 'ring' ? { x: -p.apartMm, y: 0, turnDeg: 0 } : { x: p.apartMm, y: 0, turnDeg: b.form === 'rack' ? 90 : 180 + 180 / b.teeth };
+}
+/** How far the outline at this height is turned, radians. */
+export function gearTwist(p: GearPart, z: number): number {
+  const { twist } = gearMeasures(p);
+  return p.slant === 'arrow' ? twist * (1 - Math.abs((2 * z) / p.wideMm - 1)) : (twist * z) / p.wideMm;
+}
 
 /** The gear with this many teeth that runs with `p`. */
 export function gearFor(p: GearPart, form: GearForm, teeth: number): GearPart {

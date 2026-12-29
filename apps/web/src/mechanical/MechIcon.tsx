@@ -1,8 +1,8 @@
 /** Small pictures of mechanical parts: seen from the side, a nut and a washer from above. */
 import type { BoltHead, MechanicalPart } from '@charm-studio/document';
 
-export type MechKind = 'bolt' | 'rod' | 'nut' | 'washer';
-export const mechKind = (p: MechanicalPart): MechKind => (p.type === 'bolt' && p.head === 'none' ? 'rod' : p.type);
+export type MechKind = 'bolt' | 'rod' | 'nut' | 'washer' | 'gear' | 'ring' | 'rack';
+export const mechKind = (p: MechanicalPart): MechKind => (p.type === 'gear' ? (p.form === 'wheel' ? 'gear' : p.form) : p.type === 'bolt' && p.head === 'none' ? 'rod' : p.type);
 
 const THREAD = 'M9 10v9.5l1 1.5h4l1-1.5V10M9 12.5l6 1M9 15l6 1M9 17.5l6 1';
 const HEAD: Record<BoltHead, string> = {
@@ -13,10 +13,18 @@ const HEAD: Record<BoltHead, string> = {
   thumb: 'M3.5 5h17v5h-17zM6.5 5v5M9.5 5v5M14.5 5v5M17.5 5v5',
   none: '',
 };
+/** Teeth round a circle, from one radius to the other. */
+const cogs = (many: number, from: number, to: number): string => {
+  const at = (r: number, a: number): string => `${(12 + r * Math.cos(a)).toFixed(2)} ${(12 + r * Math.sin(a)).toFixed(2)}`, step = (2 * Math.PI) / many;
+  return `M${Array.from({ length: many }, (_, i) => [[from, -0.32], [to, -0.18], [to, 0.18], [from, 0.32]].map(([r, a]) => at(r!, (i + a!) * step)).join('L')).join('L')}z`;
+};
 const KIND: Record<MechKind, string> = {
   bolt: `${HEAD.hex}${THREAD}`,
   rod: 'M9 4v16l1 1h4l1-1V4l-1-1h-4zM9 6l6 1M9 9l6 1M9 12l6 1M9 15l6 1M9 18l6 1',
   nut: 'M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M7 12a5 5 0 0 1 5-5',
+  gear: `${cogs(8, 7.2, 9.6)}M14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0`,
+  ring: `${cogs(10, 7.2, 5)}M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0`,
+  rack: 'M2.5 19v-7h2.2l1.3-4h2l1.3 4h2.4l1.3-4h2l1.3 4h2.4l1.3-4h1.5v11z',
   washer: 'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
 };
 

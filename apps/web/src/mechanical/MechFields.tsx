@@ -2,15 +2,17 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { BOLT_SIZES, BOLT_SOURCES, boltDefaults as D, THREAD_SIZES } from '@charm-studio/defaults';
-import { HEADS, NUT_SHAPES, type BoltHead, type BoltPart, type MechanicalNode, type MechanicalPart, type NutPart, type NutShape, type WasherPart } from '@charm-studio/document';
+import { HEADS, NUT_SHAPES, type BoltHead, type BoltPart, type HardwarePart, type MechanicalNode, type MechanicalPart, type NutPart, type NutShape, type WasherPart } from '@charm-studio/document';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { Choice } from './Choice';
+import { GearFields } from './GearFields';
 import { HeadIcon } from './MechIcon';
-import { addPart, changePart, partner, pick } from './parts';
+import { partner, pick } from './choices';
+import { addPart, changePart } from './parts';
 import './mechanical.css';
 
-const HELP: Record<MechanicalPart['type'], string> = {
+const HELP: Record<HardwarePart['type'], string> = {
   bolt: `Its thread stands back a little, so that it turns after printing. With the nut made here both together leave ${D.print.boltRoomMm + D.print.nutRoomMm} mm on each side. That is a first value, not proven in a print yet. Sizes: ${BOLT_SOURCES.bolt}.`,
   nut: `Its thread stands back a little, so that a printed bolt or one of metal goes in. Sizes: ${BOLT_SOURCES.nut}.`,
   washer: `Sizes: ${BOLT_SOURCES.washer}.`,
@@ -18,7 +20,10 @@ const HELP: Record<MechanicalPart['type'], string> = {
 const BOLT_HEADS = (Object.keys(HEADS) as BoltHead[]).filter((h) => h !== 'none');
 
 export function MechFields({ n, locked }: { n: MechanicalNode; locked: boolean }) {
-  const [own, setOwn] = useState(false), [wrong, setWrong] = useState<string | null>(null), p = n.part, thread = p.type !== 'washer';
+  return n.part.type === 'gear' ? <GearFields n={n} p={n.part} locked={locked} /> : <HardwareFields n={n} p={n.part} locked={locked} />;
+}
+function HardwareFields({ n, p, locked }: { n: MechanicalNode; p: HardwarePart; locked: boolean }) {
+  const [own, setOwn] = useState(false), [wrong, setWrong] = useState<string | null>(null), thread = p.type !== 'washer';
   const put = (part: MechanicalPart, key?: string): void => setWrong(changePart(n, part, key));
   const bolt = (patch: Partial<BoltPart>, key: string): void => put({ ...(p as BoltPart), ...patch }, key), nut = (patch: Partial<NutPart>, key: string): void => put({ ...(p as NutPart), ...patch }, key), washer = (patch: Partial<WasherPart>, key: string): void => put({ ...(p as WasherPart), ...patch }, key);
   const threads = (patch: { wideMm?: number; pitchMm?: number; roomMm?: number }, key: string): void => put({ ...p, ...('roomMm' in patch ? {} : { size: null }), ...patch } as MechanicalPart, key);

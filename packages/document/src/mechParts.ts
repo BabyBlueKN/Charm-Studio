@@ -1,6 +1,7 @@
 /** Mechanical parts of their own (W-86, docs/design/MECHANICAL.md): what a bolt, a nut and a washer are. Each keeps the numbers it is made with; the size says what they were chosen by. */
 import { BOLT_SIZES, boltDefaults as D, THREAD_SIZES, type BoltSize, type ThreadSize } from '@charm-studio/defaults';
 import type { Vec3 } from '@charm-studio/core';
+import { gearName, gearPoints, validateGear, type GearPart } from './gears';
 import { threadHolds, threadShape, type ThreadShape } from './thread';
 
 export type BoltHead = 'hex' | 'socket' | 'button' | 'flat' | 'thumb' | 'none';
@@ -46,7 +47,9 @@ export interface WasherPart {
   outerMm: number;
   highMm: number;
 }
-export type MechanicalPart = BoltPart | NutPart | WasherPart;
+/** Those with a size from the lists of screws. */
+export type HardwarePart = BoltPart | NutPart | WasherPart;
+export type MechanicalPart = HardwarePart | GearPart;
 
 export const HEADS: Record<BoltHead, string> = { hex: 'Six sides', socket: 'Round, with key', button: 'Low dome', flat: 'Flat', thumb: 'By hand', none: 'No head' };
 export const NUT_SHAPES: Record<NutShape, string> = { hex: 'Six sides', square: 'Square', thumb: 'By hand' };
@@ -68,6 +71,7 @@ export const nutFor = (b: BoltPart, shape: NutShape = b.head === 'thumb' ? 'thum
 
 /** What it is called. */
 export function mechName(p: MechanicalPart): string {
+  if (p.type === 'gear') return gearName(p);
   const mm = (v: number): string => String(Math.round(v * 100) / 100);
   if (p.type === 'bolt') return `${p.head === 'none' ? 'Threaded rod' : 'Bolt'} ${p.size ?? `${mm(p.wideMm)} mm`} x ${mm(p.lengthMm)}`;
   return p.type === 'nut' ? `Nut ${p.size ?? `${mm(p.wideMm)} mm`}` : `Washer ${p.size ?? `${mm(p.innerMm)} mm`}`;
@@ -100,6 +104,7 @@ const hexRing = (flats: number): [number, number][] => Array.from({ length: 6 },
  * asking the solid takes seconds for a thread.
  */
 export function mechPoints(p: MechanicalPart): Vec3[] {
+  if (p.type === 'gear') return gearPoints(p);
   const lying = p.type === 'bolt' && p.lying, low = lying ? lyingAt(p) : Infinity, out: Vec3[] = [];
   const add = (x: number, y: number, z: number): void => { if (x <= low + 1e-9) out.push([x, y, z]); };
   const at = (r: number, a: number, z: number): void => add(r * Math.cos(a), r * Math.sin(a), z);
@@ -149,11 +154,12 @@ export function mechPoints(p: MechanicalPart): Vec3[] {
   const long = boltMeasures(p).end;
   return out.map(([x, y, z]) => [z - long / 2, y, low - x]);
 }
-/** Space it takes, mm. */
-export function mechSize(p: MechanicalPart): Vec3 {
-  const at = mechPoints(p);
-  return [0, 1, 2].map((d) => { let lo = Infinity, hi = -Infinity; for (const q of at) { lo = Math.min(lo, q[d]!); hi = Math.max(hi, q[d]!); } return hi - lo; }) as Vec3;
+/** Space it takes, mm, and where the middle of that is. */
+export function mechBox(p: MechanicalPart): { size: Vec3; middle: Vec3 } {
+  const at = mechPoints(p), ends = [0, 1, 2].map((d) => { let lo = Infinity, hi = -Infinity; for (const q of at) { lo = Math.min(lo, q[d]!); hi = Math.max(hi, q[d]!); } return [lo, hi] as const; });
+  return { size: ends.map(([lo, hi]) => hi - lo) as Vec3, middle: ends.map(([lo, hi]) => (lo + hi) / 2) as Vec3 };
 }
+export const mechSize = (p: MechanicalPart): Vec3 => mechBox(p).size;
 
 const num = (v: unknown, [lo, hi]: readonly [number, number]): boolean => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const L = D.limits, say = (what: string, [lo, hi]: readonly [number, number]): string => `${what} can be ${lo} to ${hi} mm.`;
@@ -161,6 +167,7 @@ const L = D.limits, say = (what: string, [lo, hi]: readonly [number, number]): s
 export function validateMechanical(raw: unknown): string | null {
   if (typeof raw !== 'object' || raw === null) return 'A mechanical part is invalid.';
   const p = raw as MechanicalPart;
+  if (p.type === 'gear') return validateGear(p);
   if (p.size !== null && !(p.type === 'washer' ? BOLT_SIZES : THREAD_SIZES as readonly BoltSize[]).includes(p.size)) return 'A mechanical part is invalid.';
   if (p.type === 'washer') {
     if (!num(p.innerMm, [1, 149])) return say('The hole', [1, 149]);

@@ -79,7 +79,7 @@ describe('a hole in a design', () => {
     // An app that knows only the holes of before cannot read these two.
     for (const late of [chosen(firstChoice('threaded'), {}), chosen(firstChoice('through', 'M10'), {})]) {
       commands.updateFeature(s, id, f, late);
-      expect(JSON.parse(serializeProject(s.project)).schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+      expect(JSON.parse(serializeProject(s.project)).schemaVersion).toBe(33);
       s.undo();
     }
     s.undo(); s.undo();
