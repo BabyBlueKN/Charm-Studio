@@ -9,7 +9,8 @@ import { Group } from './parts';
 import { shortSpool } from './words';
 import { usePrinting } from '../printing/printing';
 import { named, placeLists, rollName, type Placed } from '../printers/place';
-import { printerOf, useLivePrinters } from '../printers/printers';
+import { printerOf, useLivePrinters, usePrinters } from '../printers/printers';
+import { WhichPrinter } from '../printers/WhichPrinter';
 
 /** One filament of the file, in the order of its numbers. */
 export interface Loaded { name: string; colour: string; hex: string; /** Null: there is no list of what is at home. */ have: boolean | null; near: { spool: Spool; words: string } | null }
@@ -44,11 +45,12 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
 }) {
   const slots = splitterDefaults.project.amsSlots, lists = useMemo(() => loadLists(plates, slots), [plates, slots]);
   // What is in the printer now, when it is one that is heard at home: its own slots take the place of the numbers of the file.
-  const { list } = useLivePrinters(), live = printerOf(list, printer), rolls = live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? live.rolls : null;
+  const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), rolls = live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? live.rolls : null;
   const cat = usePrinting((s) => s.catalog), placed = rolls && placeLists(lists, filaments, named(rolls, cat)).rows;
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
   const all = (
     <>
+      <WhichPrinter printer={printer} />
       {lists.map(({ plates: on, rows }, k) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
           <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>

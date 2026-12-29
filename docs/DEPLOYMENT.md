@@ -145,19 +145,28 @@ First, on this PC, once for each printer. It asks for the name, the model, the I
 npm run printers:add
 ```
 
+It also makes a key, once, in `.charm-studio\door.key`. Tell Tailscale to pass the app on with it, also once. This takes the place of `tailscale serve --bg 4180`; the address of the app stays the same, and nobody sees the key in the browser:
+
+```powershell
+tailscale serve --bg "http://127.0.0.1:4180/$(Get-Content "$HOME\.charm-studio\door.key")"
+```
+
+Without the key the server does not say anything about the printers: another account or program on this PC could otherwise pretend to be you. Start the server again after the key was made, before you give Tailscale the command. Should `npm run host` ever say that the port is in use by something you do not know, delete the key, run `npm run printers:add` again and give the command once more.
+
 Then set all three before `npm run host`:
 
 ```powershell
-$env:CHARM_PRINTERS       = "$HOME\.charm-studio\printers.json"      # a full path, never in the folder of the app
+$env:CHARM_PRINTERS       = "$HOME\.charm-studio\printers.json"      # a full path, never in the folder of the app or of another repository
 $env:CHARM_PRINTERS_LOGIN = "<your Tailscale login>"               # the only one that may see them
 $env:CHARM_PRINTERS_SITE  = "https://<PC name>.<network name>.ts.net"   # exactly the address of the app, no slash at the end
 npm run host
 ```
 
-- Make the first connection at home, in a network you trust: the certificate that a printer shows then is kept in `printers.json.seen.json`, and later only that one is taken. After a new mainboard, or for a printer that the page calls "Not recognized" for a known reason, take its line out of that file. "Certificate not saved" means that this file cannot be written: the access code was then not sent, and it is tried again.
+- Make the first connection at home, in a network you trust: the certificate that a printer shows then is kept in `printers.json.seen.json`, and from then on only that one is given the access code. After a new mainboard, or for a printer that the page calls "Not recognized" for a known reason, run `npm run printers:add` for it again and answer yes when it asks whether to forget the certificate; then start the server again. "Certificate not saved" means that this file cannot be written: the access code was then not sent, and it is tried again.
 - A printer that gets another address from the router is "Not reachable": give it a fixed one in the router, or add it again.
 - Nothing has to be changed at the printer: no LAN mode, no Developer Mode. The access code is a password: type it only on this PC, and do not send it to anyone.
-- To check it: `/__charm_status` at the `ts.net` address says `"printers":true` for you and for nobody else.
+- To check it: `/__charm_status` at the `ts.net` address says `"printers":true` for you and for nobody else. If it does not for you, Tailscale passes the app on without the key: give the command above.
+- To end the sharing: `tailscale serve --https=443 off`.
 
 ## Before publishing
 

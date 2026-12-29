@@ -3,12 +3,14 @@
  *  - Grooves as wide as usual run together on such a shape, so a click found next to nothing. Then they are looked for once more, finer.
  *  - A wrong bit that runs into the large area beside it is no patch of its own. It is a part of the shape it lies on, and takes its colour.
  *  - A stroke can stay inside the shapes it goes along: the brush is mostly wider than they are.
+ * Later (CX-83) such shapes are taken as what they are, islands above the grooves round them (`shapesOf` in plates.ts): finer grooves let the colour of a
+ * ribbon that goes under another run out over its end. And a click on a lacing that is painted as such does not wipe it away: it cleans the ribbon.
  */
 import type { Local } from './cut';
 import { openSides, pieceOf, putBack, type ColourLineSizes } from './colourLines';
-import { evenArea, fillFind, finer, mainColour, type FillSizes } from './fill';
-import { nearestTo, strokeCut, under, type HealFailed, type HealMark, type HealPaint, type Healed } from './heal';
-import { plateAt, type Plates } from './plates';
+import { evenArea, fillFind, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
+import { furthestOff, nearestTo, strokeCut, under, type HealFailed, type HealFound, type HealMark, type HealPaint, type Healed } from './heal';
+import { heldShare, plateAt, type Plates } from './plates';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
 import { likeOf, madeLike, type Vec3 } from './types';
@@ -22,21 +24,34 @@ export interface ThinSizes {
   leastMm2: number;
   /** A stroke goes along an area when this share of it lies there. */
   strokeShare: number;
+  /** Shapes that stand out: see `HealMark.raised`. A patch so many times as large as the paint on the one it was clicked on is a painted pattern. */
+  raised: { edgeMm: number; evenMm: number; restMm: number; ownShare: number };
+  patternTimes: number;
+  /** How round such a patch is at most, a disc being 1: a lacing is long and narrow, a smudge over some strands is not. */
+  roundMost: number;
+  /** One of which less of the edge lies in a groove half as deep as asked for is none, but a piece of something larger. */
+  heldShare: number;
 }
-/** The areas between grooves at least so deep, looked for so much finer. */
-export type PlatesFor = (leastMm: number, fine?: number) => Plates;
+/** The areas between grooves at least so deep, looked for so much finer; `raised`: the shapes that stand out by so much. */
+export type PlatesFor = (leastMm: number, fine?: number, raised?: boolean) => Plates;
+/** The areas that a mark goes by. */
+export const platesOn = (mark: HealMark, platesFor: PlatesFor): Plates => platesFor(mark.fill!, mark.fine, !!mark.raised);
+/** Twice the area by the length of its edge: about how wide it is. */
+function wideOf({ shape: { edge }, mm2 }: HealFound): number {
+  let round = 0;
+  for (let i = 0; i < edge.length; i += 6) round += Math.hypot(edge[i]! - edge[i + 3]!, edge[i + 1]! - edge[i + 4]!, edge[i + 2]! - edge[i + 5]!);
+  return round ? (2 * mm2) / round : Infinity;
+}
 
 /** A mark that fills an area, with the finer grooves when what it is on is too thin for the usual ones. */
 export function fitted(mesh: Local, mark: HealMark, platesFor: PlatesFor, sizes: FillSizes, thin: ThinSizes): HealMark {
   if (mark.fill === undefined || mark.turns !== undefined) return mark;
   const usual = fillFind(mesh, mark, platesFor(mark.fill), sizes);
   if (!usual.ok) return mark;
-  const { edge } = usual.shape;
-  let round = 0;
-  for (let i = 0; i < edge.length; i += 6) round += Math.hypot(edge[i]! - edge[i + 3]!, edge[i + 1]! - edge[i + 4]!, edge[i + 2]! - edge[i + 5]!);
-  // Twice the area by the length of its edge: about how wide it is.
-  if (usual.mm2 >= thin.leastMm2 && (!round || (2 * usual.mm2) / round >= thin.widthMm)) return mark;
-  const next: HealMark = { ...mark, fill: Math.min(mark.fill, thin.depthMm), fine: thin.fine }, found = fillFind(mesh, next, platesFor(next.fill!, thin.fine), finer(sizes, thin.fine));
+  if (usual.mm2 >= thin.leastMm2 && wideOf(usual) >= thin.widthMm) return mark;
+  const own: HealMark = { ...mark, raised: { ...thin.raised } }, shape = fillFind(mesh, own, platesOn(own, platesFor), sizesFor(sizes, own));
+  if (shape.ok && shape.mm2 >= thin.leastMm2 && wideOf(shape) < thin.widthMm && heldShare(mesh, plateAt(mesh, platesOn(own, platesFor), nearestTo(mesh, mark.lines[0]![0]!), sizesFor(sizes, own)), mark.fill / 2) >= thin.heldShare) return own;
+  const next: HealMark = { ...mark, fill: Math.min(mark.fill, thin.depthMm), fine: thin.fine }, found = fillFind(mesh, next, platesOn(next, platesFor), sizesFor(sizes, next));
   return found.ok && found.mm2 >= thin.leastMm2 ? next : mark;
 }
 
@@ -44,12 +59,30 @@ export function fitted(mesh: Local, mark: HealMark, platesFor: PlatesFor, sizes:
 export function onShape(mesh: Local, paint: HealPaint, mark: HealMark, leastMm: number, platesFor: PlatesFor, sizes: FillSizes, thin: ThinSizes, mostMm2: number): HealMark | null {
   const spot = mark.lines[0]?.[0], at = spot ? nearestTo(mesh, spot) : -1;
   if (at < 0) return null;
-  const next = fitted(mesh, { lines: mark.lines, ...(mark.to !== undefined && { to: mark.to }), fill: leastMm }, platesFor, sizes, thin), { on } = plateAt(mesh, platesFor(next.fill!, next.fine), at, finer(sizes, next.fine)), main = mainColour(mesh, paint, on);
+  const next = fitted(mesh, { lines: mark.lines, ...(mark.to !== undefined && { to: mark.to }), fill: leastMm }, platesFor, sizes, thin), { on } = plateAt(mesh, platesOn(next, platesFor), at, sizesFor(sizes, next)), main = mainColour(mesh, paint, on);
   let mm2 = 0;
   for (let t = 0; t < on.length; t++) if (on[t]) mm2 += triangleArea(mesh.positions, mesh.indices, t);
   const kind = (s: number): number => { const m = Math.max(s, likeOf(s)); return paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); };
   // A colour chosen for the bit is for the bit: the whole shape takes it only when that is the shape's own colour.
   return main !== null && mm2 <= mostMm2 && kind(main) !== kind(mesh.source[at]!) && (mark.to === undefined || kind(mark.to) === kind(main)) ? { ...next, to: mark.to ?? main } : null;
+}
+
+/**
+ * A click on a small shape that stands out and is painted as a part of a pattern, as one ribbon of a lacing: the shape, to be filled with its own colour up
+ * to its grooves. For a click the whole lacing is one patch on the dress, and it would be gone. Null for a patch that keeps to no shapes, or only to one: a smudge
+ * that lies over some strands goes as before, and does not fill one of them.
+ */
+export function inPattern(mesh: Local, paint: HealPaint, mark: HealMark, found: HealFound, leastMm: number, platesFor: PlatesFor, sizes: FillSizes, thin: ThinSizes): HealMark | null {
+  const spot = mark.lines[0]?.[0], at = spot && mark.to === undefined ? nearestTo(mesh, spot) : -1, { mm2 } = found;
+  // Four pi times the area by the square of its edge.
+  if (at < 0 || (Math.PI * wideOf(found) ** 2) / mm2 > thin.roundMost) return null;
+  const next = fitted(mesh, { lines: mark.lines, fill: leastMm }, platesFor, sizes, thin);
+  if (!next.raised) return null;
+  const { positions: p, indices: x } = mesh, { on, near } = plateAt(mesh, platesOn(next, platesFor), at, sizesFor(sizes, next)), own = ownColour(mesh, paint, on, near, thin.raised.ownShare);
+  let its = 0;
+  on.forEach((v, t) => { if (v) its += triangleArea(p, x, t); });
+  // The patch runs on over the shapes beside this one.
+  return own && mm2 >= thin.patternTimes * own.share * its ? { ...next, to: own.triangle } : null;
 }
 
 /** Places along a stroke that are looked at, and the most areas it can go along. */
@@ -85,8 +118,8 @@ function alongOf(mesh: Local, mark: HealMark, plates: Plates, sizes: FillSizes, 
 export function staying(mesh: Local, mark: HealMark, leastMm: number, platesFor: PlatesFor, sizes: FillSizes, thin: ThinSizes, mostMm2: number): HealMark | null {
   const points = mark.lines.flat(), some = [0.1, 0.3, 0.5, 0.7, 0.9].map((s) => points[Math.min(points.length - 1, Math.floor(s * points.length))]).filter((q): q is Vec3 => !!q);
   if (mark.radiusMm === undefined || !some.length) return null;
-  const by = some.map((at) => fitted(mesh, { lines: [[at]], fill: leastMm }, platesFor, sizes, thin)), one = by.find((m) => m.fine !== undefined) ?? by[0]!;
-  const next: HealMark = { ...mark, fill: one.fill!, ...(one.fine !== undefined && { fine: one.fine }), stay: thin.strokeShare }, on = alongOf(mesh, next, platesFor(next.fill!, next.fine), finer(sizes, next.fine), thin.strokeShare, mostMm2);
+  const by = some.map((at) => fitted(mesh, { lines: [[at]], fill: leastMm }, platesFor, sizes, thin)), one = by.find((m) => m.raised) ?? by.find((m) => m.fine !== undefined) ?? by[0]!;
+  const next: HealMark = { ...mark, fill: one.fill!, ...(one.fine !== undefined && { fine: one.fine }), ...(one.raised && { raised: one.raised }), stay: thin.strokeShare }, on = alongOf(mesh, next, platesOn(next, platesFor), sizesFor(sizes, next), thin.strokeShare, mostMm2);
   let mm2 = 0;
   for (let t = 0; t < on.length; t++) if (on[t]) mm2 += triangleArea(mesh.positions, mesh.indices, t);
   return mm2 >= thin.leastMm2 ? next : null;
@@ -103,6 +136,13 @@ export function brushWithin(mesh: Local, paint: HealPaint, mark: HealMark, plate
   const on = alongOf(mesh, mark, plates, sizes, mark.stay ?? 0, mostMm2);
   const to = mark.to ?? mainColour(mesh, paint, on);
   if (to === null) return { ok: false, why: 'missed' };
+  // A small shape brushed all over but for a rim takes the colour to its edge.
+  if (mark.raised && furthestOff(mesh, mark.lines, (t) => !!on[t]) <= r + mark.raised.restMm) {
+    const { mesh: whole, inside } = evenArea(mesh, on, sizes, lines), like = madeLike(to), source = Int32Array.from(whole.source, (t, i) => (inside[i] ? like : mesh.source[t]!));
+    let mm2 = 0;
+    whole.source.forEach((t, i) => { if (inside[i] && mesh.source[t] !== like) mm2 += triangleArea(whole.positions, whole.indices, i); });
+    return mm2 > 0 ? { ok: true, mesh: { ...whole, source }, mm2 } : { ok: false, why: 'same' };
+  }
   const { mesh: laid, inside } = evenArea(mesh, on, sizes, lines), like = madeLike(to), self: Local = { ...laid, source: Int32Array.from(inside, (_, t) => t) }, p = self.positions, seeds: number[] = [];
   const lo = [0, 1, 2].map((k) => Math.min(...points.map((q) => q[k]!)) - r), hi = [0, 1, 2].map((k) => Math.max(...points.map((q) => q[k]!)) + r);
   for (let v = 0; v < p.length / 3; v++) if ([0, 1, 2].every((k) => p[3 * v + k]! >= lo[k]! && p[3 * v + k]! <= hi[k]!)) seeds.push(v);
