@@ -100,6 +100,8 @@ for (const theme of ['light', 'dark'] as const) {
       await plain(page);
       expect((await new AxeBuilder({ page }).include('.dough').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
       expect(await page.locator('.dough').evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      // No name or "?" lies over the box of its number.
+      expect(await page.locator('.dough .field').evaluateAll((all) => all.filter((f) => [...f.querySelectorAll('.field-label, .field-label .help-mark')].some((l) => l.getBoundingClientRect().right > f.querySelector('.field-input')!.getBoundingClientRect().left + 0.5)).map((f) => f.textContent))).toEqual([]);
       await id(page, 'dough-apply').click();
       await expect(id(page, 'dough-result')).toHaveText('Your cookie will be about 65 mm');
       await expect(id(page, 'dough-apply')).toHaveCount(0);

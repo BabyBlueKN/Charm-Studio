@@ -161,8 +161,8 @@ function AfterBaking({ stamp, cutter, sizing }: { stamp: StampNode; cutter: Cutt
     <div className="dough-baking" data-testid="dough-baking">
       <Recipes recipe={recipe} />
       <div className="field-pair">
-        <NumberField key={`b${recipe.id}`} label="Before" description="Your test cookie before baking: the longer way across. It is as large as the inside of the cutter you used." value={recipe.beforeMm} min={least} max={most} testId="dough-before" onCommit={(v) => put({ beforeMm: v })} />
-        <NumberField key={`a${recipe.id}`} label="After" description="The same cookie when it is baked and cold, measured the same way across." value={recipe.afterMm} min={least} max={most} testId="dough-after" onCommit={(v) => put({ afterMm: v })} />
+        <NumberField key={`b${recipe.id}`} label="Before" value={recipe.beforeMm} min={least} max={most} testId="dough-before" onCommit={(v) => put({ beforeMm: v })} />
+        <NumberField key={`a${recipe.id}`} label="After" value={recipe.afterMm} min={least} max={most} testId="dough-after" onCommit={(v) => put({ afterMm: v })} />
       </div>
       {!typed && <p className="dough-line" data-testid="dough-unknown">Bake one cookie and type its size before and after. Until then nobody knows how much your dough grows.</p>}
       {typed && growth === null && <p className="dough-line look" role="alert" data-testid="dough-odd"><TriangleAlert aria-hidden /><span>These two sizes are very far apart. Please measure again.</span></p>}
@@ -201,6 +201,7 @@ function Body({ stamp, cutter, findings, sizing }: { stamp: StampNode; cutter: C
         <input type="checkbox" checked={baking} data-testid="dough-baking-on" onChange={(e) => kept(setBaking(e.target.checked))} /> Size after baking
         <HelpMark name="What does Size after baking do?" testId="dough-baking-help">{helpLines(
           'Many doughs grow in the oven. Bake one cookie, measure it before and after, and the app says how large this cookie will be.',
+          'Before: the longer way across the cut cookie, as large as the inside of its cutter. After: the same way across, when it is baked and cold.',
           'Use the same recipe, thickness and oven each time. A test cookie of about the same size gives the best estimate.',
           'Your recipes stay on this computer only.')}</HelpMark>
       </label>

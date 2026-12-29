@@ -31,3 +31,4 @@
 .phone .dough-recipe > :is(select, input) { min-height: 2.75rem; font-size: 1rem; }
 .phone .dough-recipe > .icon-btn { width: 2.75rem; height: 2.75rem; }
 .phone .dough-apply { min-height: 2.75rem; font-size: 1rem; }
+.phone .dough .field-pair { display: grid; gap: 0.5rem; }

@@ -12,8 +12,10 @@
 
 ### 2026-12-29 Dough helper
 
-- In work: this list is completed when the runs are finished.
 - Types and lint pass. The 13 new unit tests (`dough.test.ts`: the numbers, saving and opening again, damaged storage, two windows, Delete with Undo) pass.
-- The new browser tests (`dough.spec.ts`: 1280 px and 390 px, each in light and dark; recipes; a name) passed, before a last small change to when the lines are looked at. They are to be run again.
-- Not finished yet: the unit tests of the app, and the older browser tests of the panels, the phone and the sizes.
-- Not run: the whole test suite, slicing, a print, a bake.
+- The six new browser tests (`dough.spec.ts`) pass: 1280 px and 390 px, each in light and dark, with axe; several recipes; a name. Until the button is pressed the size of the stamp and the undo steps stay as they were; the button is one undo step.
+- Seen in the pictures and put right: the "?" of "Before" and "After" lay over the box of the number on the computer. The test looks for that now.
+- The panel with nothing chosen would have been 1 px over its height limit, so the card is not there; it is with the stamp and the cutter.
+- Labelled pictures: [computer](dough-helper/computer.png), [phone](dough-helper/phone.png).
+- The older tests of the app, the panels, the phone and the sizes: their results are in the text of pull request 421.
+- Not run: the full run of all tests, slicing, a print, a bake. Only a bake can prove the first guesses, and how well one test cookie predicts another size. Independent review pending.
