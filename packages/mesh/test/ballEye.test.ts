@@ -2,7 +2,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { eyeDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, checkParts, connect, cutAtPlane, cutInlay, eyeParts, eyeShape, eyeTestPiece, loadEngine, pegParts, volume, wayOf, type Engine, type EyeAsk, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, connect, cutAtPlane, cutInlay, eyeParts, eyeShape, eyeTestPiece, hurtJoints, keepJoints, loadEngine, pegParts, volume, wayOf, type Engine, type EyeAsk, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { TriTree } from '../src/tree';
 import { likeOf } from '../src/types';
@@ -194,6 +194,15 @@ describe('where a ball cannot be', () => {
       expect(eyes).toHaveLength(1);
       expect(eyes[0]).toMatchObject({ made: true, eye: 2, parts: [head, 2] });
     }
+  });
+  it.each(['fixed', 'turn'] as const)('a cut harms a locked ball where it reaches the socket or the wall round it, on every side, and nowhere else: %s', (eye) => {
+    const { parts } = headWith(skull(), round(4)), done = make(parts, { eye }), j = done.eyes[0]!, { r, deep, ring } = eyeShape(j.ballMm!, { eye }, E), end = deep + (eye === 'fixed' ? E.endMm : E.roomMm) + E.behindMm, side = ring + E.freeMm + E.wallMm;
+    const harmed = (locked: number, cut: number, normal: Vec3, by: number): number => hurtJoints(engine, [parts[cut]!], cutAtPlane(engine, parts[cut]!, { normal, point: [j.at[0] + by * normal[0], j.at[1] + by * normal[1], j.at[2] + by * normal[2]] }).parts.map((p) => p.mesh as Local), D.pegs, [keepJoints([], [], locked, D.pegs.gapMm, done.eyes)]).length;
+    for (const [normal, reach] of [[[0, 1, 0], end], [[1, 0, 0], side], [[-1, 0, 0], side], [[0, 0, 1], side], [[0, 0, -1], side]] as [Vec3, number][]) {
+      expect(harmed(1, 0, normal, reach - 0.4), `${normal}`).toBe(1);
+      expect(harmed(1, 0, normal, reach + 1), `${normal}`).toBe(0);
+    }
+    expect(harmed(0, 1, [1, 0, 0], 0.5 * r)).toBe(1);
   });
   it('a locked part keeps the balls it has, and gets no others', () => {
     const { parts } = headWith(engine.Manifold.cube([40, 30, 40], true), round(4, -6), round(4, 6)), turn: EyeAsk = { eye: 'turn' }, only = make(parts, undefined, turn), balls = [only.eyes[0]!.keep!];

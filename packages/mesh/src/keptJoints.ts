@@ -106,7 +106,7 @@ export function hurtJoints(engine: Engine, before: readonly Local[], after: read
   return withSolids((own) => {
     const was = sharesIn(engine, own, before), now = sharesIn(engine, own, after);
     // Without the part on the other side a peg keeps its half (`keptNow`); a ball and its socket are made from both parts.
-    const all = [...(after.length ? atomsOf(kept) : []).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, solids: () => needs(engine, own, atom, sizes, WALL_MM)[1] })), ...kept.flatMap(({ balls = [] }, of) => balls.map((b) => ({ of, at: b.at, least: BALL_LEAST, solids: () => b.round.map((q) => own(roundOf(engine, q.at, q.way, sideOf(q.way), q.radiusMm, -q.fromMm, q.toMm))) })))];
+    const all = [...(after.length ? atomsOf(kept) : []).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, solids: () => needs(engine, own, atom, sizes, WALL_MM)[1] })), ...kept.flatMap(({ balls = [] }, of) => balls.map((b) => ({ of, at: b.at, least: BALL_LEAST, solids: () => b.round.map((q) => own(roundOf(engine, q.at, q.way, sideOf(q.way), q.radiusMm, q.fromMm, q.toMm))) })))];
     return all.flatMap((atom): Hurt[] => {
       const solids = atom.solids(), had = was(solids), has = now(solids), most = before.reduce((m, _, i) => Math.max(m, had(i)), 0);
       // It was not in any of these: the step did not touch the part that has it.
