@@ -86,8 +86,9 @@ test('filling that changes: a level, and a place of one’s own in the part that
   await expect(cost).toContainText('more', { timeout: 90_000 });
   await laid(page);
   await shots(page, 'filling-all');
-  // A number by hand takes the place of the level.
-  expect((await saved(page))['model_settings.config']).toContain('key="sparse_infill_density" value="25%"');
+  const strong = modifiers((await saved(page))['model_settings.config']!);
+  expect(strong.length).toBeGreaterThan(0);
+  expect(new Set(strong)).toEqual(new Set(['70%']));
   await id(page, 'how-fill-even').click();
   // A place of one's own asks for a part: a click on the plate chooses it.
   await id(page, 'how-more').locator('summary').click();
@@ -150,4 +151,35 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   await expect(rows.locator('span')).toHaveText(names);
   await laid(page);
   expect(await order()).toEqual(usual);
+});
+
+test('print order: a warning at once when the printer would hit a part, no file, and one press puts it right', async ({ page }) => {
+  test.setTimeout(400_000);
+  // The figure is too low for the rod of any printer. Here whatever stands on the right half of the plate is in its way; the rule itself has its own test (packages/bambu3mf/test/turns.test.ts).
+  await page.route('**/bambu3mf/src/turns.ts*', async (route) => {
+    const r = await route.fetch(), text = await r.text(), changed = text.replace('a.high > underRodMm', 'a.x0 > 128');
+    expect(changed).not.toBe(text);
+    await route.fulfill({ response: r, body: changed });
+  });
+  await page.goto('/');
+  await split(page);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
+  await id(page, 'print-order-normal').click();
+  await laid(page);
+  await id(page, 'how-order').locator('summary').click();
+  await expect(id(page, 'how-order-list').locator('li')).toHaveCount(2, { timeout: 90_000 });
+  await expect(id(page, 'how-wrong')).toHaveCount(0);
+  await id(page, 'how-grip').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(id(page, 'how-wrong')).toContainText('The rod of the print head would hit it');
+  await expect(page.locator('.parts-tag[data-wrong]')).toHaveText(['1']);
+  await laid(page);
+  await expect(id(page, 'print-save')).toBeDisabled();
+  await shots(page, 'order-wrong');
+  await clean(page);
+  await id(page, 'how-order-usual').click();
+  await expect(id(page, 'how-wrong')).toHaveCount(0);
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
 });

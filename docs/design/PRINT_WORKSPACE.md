@@ -256,6 +256,24 @@ Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-ch
 
 No print has shown how the ends of the slider look.
 
+**Filling that changes** (`fill_places`, `fill_range`, `densePlaces.ts`): light, normal or strong, each with a base and a denser filling where a part is weak (`fillPlaceDefaults`). The part is looked at in cells of about 1 mm. Thin is a cross-section of up to 80 mm² that goes on for 3 mm or more, along any of the three ways; under a flat top of 60 mm² or more the 3 mm below the solid layers count. Each place is a helper shape (`modifier_part`) with a filling of its own, cut to the outline of its part, so that it does not reach into the part beside it. It stays with its part, also in the object of a color. A place by hand is a range of heights in one part, and goes before the others. A number set by hand under "Filling" takes the place of a level, and the other way round.
+
+The same shape, sliced; the filling as mm of line for each mm of height:
+
+| Filling | Bambu Studio | Estimate here | Foot, low | Under its flat top | Neck | Ball |
+|---|---|---|---|---|---|---|
+| Even, 15 % | 46 min, 12.5 g | 49 min, 11.8 g | 2353 | 2257 | 101 | 1099 |
+| Light | 46 min, 11.8 g | 48 min, 11.0 g | 1667 | 3540 | 101 | 781 |
+| Normal | 49 min, 13.9 g | 50 min, 13.2 g | 2353 | 5649 | 195 | 1099 |
+| Strong | 52 min, 17.9 g | 53 min, 17.5 g | 3690 | 9669 | 305 | 1690 |
+| 80 % from 40 to 46 mm | 48 min, 15.0 g | 51 min, 14.4 g | 2353 | 2257 | 101 | 3610 |
+
+In the object of a color each part keeps its own: a strong shape beside an even pillar, and the other way round, came out of the slicer as chosen. No print has shown how much stronger a part gets.
+
+**Order by object** (`print_turn`, `turns.ts`): where the objects of a plate are printed one after another, the list "Print order" gives each a turn, dragged or moved with the arrow keys, with the numbers over the parts. Without turns it is as before, the lowest first and the tallest last. `turnClashes` tells at once what the rod of the head (in the same row) or the top of the printer would run into, with the clearances of the printer's profile; such a file is not made. Shared over two printers the usual order counts.
+
+Three pillars of 6, 12 and 20 mm, each in its color, were sliced in three orders. Read from the G-code they are printed as chosen: 6, 12, 20 mm as usual; 20, 12, 6 with the highest first; 12, 6, 20 with the middle one first. No print has been made in an order chosen by hand.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.

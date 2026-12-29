@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { RinseSaid } from '../printing/contact';
 import { ownPrintDefaults } from '@charm-studio/defaults';
-import { glossCounts, isUnchanged, NO_CHANGES, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
+import { glossCounts, HOW_KEYS, isUnchanged, NO_CHANGES, withoutKeys, type OwnChanges, type OwnKey } from '@charm-studio/printopt';
 import { MY_NAME_MAX, removeMine, saveMine, useOwnPrint, type MySettings } from '../printing/ownPrint';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group, Pick } from './parts';
@@ -85,7 +85,9 @@ const at = (id: string): string => `[data-testid="${id}"]`;
 export function MyRows({ h, profile, onProfile, tested }: { h: SettingsHost; profile: NonNullable<MySettings['profile']>; onProfile: (id: string) => void; tested: boolean }) {
   const mine = useOwnPrint((s) => s.mine), [name, setName] = useState<string | null>(null), [problem, setProblem] = useState<string | null>(null), [before, setBefore] = useState<OwnChanges | null>(null);
   const n = countOf(h.own), waiting = countOf(h.wanted) - n, all = Object.entries(h.own.all) as [OwnKey, string][], list = Object.keys(h.own.parts).length;
-  const chosen = mine.find((m) => { const v = Object.entries(m.values); return !list && v.length === all.length && v.every(([k, x]) => h.own.all[k as OwnKey] === x) && (m.profile?.kind !== profile.kind || m.profile.id === profile.id); });
+  /** How each part prints is only for figures. */
+  const valuesOf = (m: MySettings): MySettings['values'] => (profile.kind === 'model' ? m.values : withoutKeys(m.values, HOW_KEYS));
+  const chosen = mine.find((m) => { const v = Object.entries(valuesOf(m)); return !list && v.length === all.length && v.every(([k, x]) => h.own.all[k as OwnKey] === x) && (m.profile?.kind !== profile.kind || m.profile.id === profile.id); });
   const save = (): void => {
     const bad = saveMine({ name: name!.trim(), values: h.own.all, profile });
     setProblem(bad);
@@ -97,7 +99,7 @@ export function MyRows({ h, profile, onProfile, tested }: { h: SettingsHost; pro
     const m = mine.find((x) => x.name === to);
     if (!m) return;
     if (m.profile?.kind === profile.kind && m.profile.id !== profile.id) onProfile(m.profile.id);
-    h.setAll({ all: m.values, parts: {} });
+    h.setAll({ all: valuesOf(m), parts: {} });
   };
   return (
     <>

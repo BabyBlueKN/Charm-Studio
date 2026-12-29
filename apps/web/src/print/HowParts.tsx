@@ -135,15 +135,15 @@ function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<type
   const { orders, move, setMove, setTurning, byHeight } = how, rows = useRef(new Map<string, HTMLLIElement | null>());
   if (!orders.length) return null;
   const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
-  const without = (o: PlateOrder): Record<string, OwnValues> => { const mine = new Set(o.list.flatMap((q) => q.keys)); return Object.fromEntries(Object.entries(h.own.parts).map(([k, v]) => [k, mine.has(k) ? withoutKeys(v, ['print_turn']) : v] as const).filter(([, v]) => Object.keys(v).length)); };
+  const without = (o: PlateOrder): Record<string, OwnValues> => { const mine = new Set(o.list.flatMap((q) => q.keys)); return Object.fromEntries(Object.entries(h.wanted.parts).map(([k, v]) => [k, mine.has(k) ? withoutKeys(v, ['print_turn']) : v] as const).filter(([, v]) => Object.keys(v).length)); };
   /** Without turns the lowest is first; but painted parts stand in rows, where the usual order goes by the row. */
-  const usual = (o: PlateOrder): void => { setMove(null); if (byHeight) h.setAll({ ...h.own, parts: without(o) }); else keep(o, [...o.now].sort((a, b) => o.list[o.now.indexOf(a)]!.high - o.list[o.now.indexOf(b)]!.high)); };
+  const usual = (o: PlateOrder): void => { setMove(null); if (byHeight) h.setAll({ ...h.wanted, parts: without(o) }); else keep(o, [...o.now].sort((a, b) => o.list[o.now.indexOf(a)]!.high - o.list[o.now.indexOf(b)]!.high)); };
   /** Kept as a turn for each part. */
   const keep = (o: PlateOrder, order: readonly number[]): void => {
     const list = order.map((i) => o.list[o.now.indexOf(i)]!);
     const parts = without(o);
     list.forEach((q, i) => { for (const k of q.keys) parts[k] = { ...parts[k], print_turn: String(i + 1) }; });
-    h.setAll({ ...h.own, parts });
+    h.setAll({ ...h.wanted, parts });
   };
   const moved = (order: readonly number[], from: number, to: number): number[] => { const next = [...order]; next.splice(to, 0, ...next.splice(from, 1)); return next; };
   return (

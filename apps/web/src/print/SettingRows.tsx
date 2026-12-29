@@ -30,7 +30,8 @@ export interface SettingsHost {
   setAll: (own: OwnChanges) => void;
 }
 /** How many settings differ from the profile, and those of one part. */
-export const countOf = (o: OwnChanges): number => Object.keys(o.all).length + Object.values(o.parts).reduce((n, v) => n + Object.keys(v).length, 0);
+/** The turns of all parts are one change: an order. */
+export const countOf = (o: OwnChanges): number => { const parts = Object.values(o.parts); return Object.keys(o.all).length + parts.reduce((n, v) => n + Object.keys(v).filter((k) => k !== 'print_turn').length, 0) + (parts.some((v) => v.print_turn) ? 1 : 0); };
 
 /* ------------------------------------------------------------------ the profile's own values */
 

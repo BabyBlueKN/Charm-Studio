@@ -113,6 +113,12 @@ describe('a figure with a filling that changes', () => {
     expect(of('Two').density).not.toBe('25%');
     expect(both.filter((p) => p.kind === 'modifier_part').map((p) => p.name)).toEqual(Array(3).fill('One, filling 70 %'));
   });
+  it('weighs the same in the object of a color, whether its part comes first there or not', () => {
+    const g = (...own: (FigurePart['own'] | undefined)[]): number => made(own.map((o, i) => part(`P${i}`, o)), { byColour: true }).sum!.grams, strong = { fill_places: 'strong' } as const, even = g(undefined, undefined);
+    expect(g(strong, undefined)).toBeCloseTo(g(undefined, strong), 1);
+    expect(g(strong, undefined) - even).toBeCloseTo((g(strong, strong) - even) / 2, 1);
+    expect(g(strong, undefined) - even).toBeGreaterThan(1);
+  });
   it('says where it is, for the plates', () => {
     const { r } = made([part('One', { fill_places: 'light' }), part('Two', { fill_places: 'even' })], { layoutOnly: true });
     expect(r.dense!.map((d) => d.length)).toEqual([3, 0]);

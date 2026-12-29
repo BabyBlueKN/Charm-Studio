@@ -51,7 +51,7 @@ const facts = (plates: readonly SlicedPlate[]): string => `${plates.reduce((n, p
 const thick = (p: SlicedPlate, from: number, to: number): string => { const h = p.layers.map((l, i) => ({ z: l.z, h: l.z - (p.layers[i - 1]?.z ?? 0) })).filter((l) => l.z > from && l.z < to && l.h > 0).map((l) => l.h); return h.length ? `${Math.min(...h).toFixed(2)} to ${Math.max(...h).toFixed(2)}` : 'none'; };
 const FILL = LINE_KINDS.indexOf('filling');
 /** Filling between two heights, mm of line for each mm of height. */
-const filled = (p: SlicedPlate, from: number, to: number): number => { let mm = 0; for (const l of p.layers) if (l.z > from && l.z <= to) for (let i = l.from; i < l.to; i++) if (p.kind[i] === FILL) mm += Math.hypot(p.x1[i]! - p.x0[i]!, p.y1[i]! - p.y0[i]!); return mm / (to - from); };
+const filled = (p: SlicedPlate, from: number, to: number): number => { let mm = 0; for (const l of p.layers) if (l.z > from && l.z <= to) for (let i = l.from; i < l.to; i++) if (p.kind[i] === FILL) mm += Math.hypot(p.xy[4 * i + 2]! - p.xy[4 * i]!, p.xy[4 * i + 3]! - p.xy[4 * i + 1]!); return mm / (to - from); };
 
 const one = (own?: FigurePart['own']): FigurePart => ({ name: 'Lamp', filament: 1, support: false, ...lamp(), ...(own && { own }) });
 if (only.includes('layers')) {

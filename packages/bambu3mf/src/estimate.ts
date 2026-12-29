@@ -243,7 +243,7 @@ type Works = readonly { part: Work; piece: Work | null }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000);
   return objects.map((o): Works[number] => {
-    const own = reader(o.settings, settings); let high = 0;
+    const own = reader(o.partSettings, o.settings, settings); let high = 0;
     for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
     const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'));
     // Places with a filling of their own: what they take more or less, spread over their layers.
