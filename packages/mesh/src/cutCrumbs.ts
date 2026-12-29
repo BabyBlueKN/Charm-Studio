@@ -11,11 +11,11 @@ export interface CutCrumbSizes {
   longMm: number;
   /** The same for a piece of what was chosen, beside a larger one: less, as the claws of a foot are chosen together and small. */
   chosenMm: number;
-  /** A piece of what was chosen up to `longMm` that has at most this share of the size of the largest one: a splinter beside a head of hair. Only where it is given. */
+  /** A piece of what was chosen up to `longMm` that has at most this share of the size of the largest one: a splinter beside a head of hair; the claws of a foot are alike in size. Missing or 0, as before cleanup 25: none. */
   chosenShare?: number;
   /** When the last thing is taken off a piece, what stays is a crumb too if it lies inside and has at most this share of the size of what was taken. */
   leftShare: number;
-  /** From cleanup 27: a piece of what was chosen, beside a larger one, with next to no skin on it is left out up to this size, mm3: a splinter between two seats. */
+  /** From cleanup 28: a piece of what was chosen, beside a larger one, with next to no skin on it is left out up to this size, mm3: a splinter between two seats. */
   hiddenMm3?: number;
 }
 

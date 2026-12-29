@@ -56,7 +56,7 @@ export interface InlaySizes {
   mostLeft?: number;
   /** Cut along all that is seen of it from in front, its thin ends as well, and not along its own edge (cleanup 16, an eye with its lashes): see `silhouette`. */
   whole?: SilhouetteSizes;
-  /** First with a deep flat back (cleanup 26), where the body has room for one: see deepBack.ts. */
+  /** First with a deep flat back (cleanup 27), where the body has room for one: see deepBack.ts. */
   deep?: DeepSizes;
 }
 export interface SilhouetteSizes {

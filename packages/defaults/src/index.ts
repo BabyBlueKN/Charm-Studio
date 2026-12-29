@@ -45,6 +45,8 @@ const HELD_BY = { smallMm: 15, mostHighMm: 8, mostSlender: 0.75, betweenMm: 30, 
  * is a manufacturing dimension, and none is stored in a project.
  */
 export const workspaceDefaults = {
+  /** The short clip of a tool (W-77): how long the pointer rests on its button before it comes, how wide it is (the next where there is no room), and how often it plays before it rests. */
+  clips: { waitMs: 350, widthsPx: [288, 224, 176] as const, plays: 3 },
   leftWidthPx: 244,
   rightWidthPx: 300,
   panelWidthRangePx: [200, 460] as const,
@@ -354,9 +356,21 @@ export const splitterDefaults = {
   /**
    * Planning a split for printing (`planCuts`): a slicer fills `supportShare` of the space under overhangs; support on the finished surface counts `visibleTimes` as much; a change of filament costs
    * `changeMm3` of support (flushed filament and time), counted at `layerMm`; a seam along a colour edge counts `colourSeamShare`. Areas of
-   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns. A small area takes in a rim up to `rimMm` beside it whose hue (colour over brightness, so shading does not count) is more than `rimHue` from the hue around it, such as the silver edge of an eye. With `natural` the parts the figure is made of are always planned (owner, 2026-12-21): every limb, each small area lying at least `inlayShare` on a limb (eyes, a mouth), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour, and its other piece if it turns a corner. NOT TESTED in print.
+   * colour from `leastAreaMm2` to `mostAreaShare` of the part are looked at; those under `smallShare` are cut first; each is judged as a skin `skinMm` thick, its outline smoothed over `outlineMm` so the cut looks clean; slivers under `leastPatchMm2` (as the saved project) take the colour around them. At most `mostAreas` areas and `mostTries` plans are judged, to bound time and memory. An area that wraps round a corner (two groups of faces more than `turnDeg` apart, each at least `turnShare` of it) is cut in two where it turns, if one of them faces straight down or up (at least `turnFlat`, 1 is straight) and the other sideways (at most `turnSide`), as a belly that goes on underneath; round things, a knob or a boot, stay whole, also a knob that points slanted down (its faces turn at least `turnRound` as much across the line as over it; a ball is 1), and so does a small area. A small area takes in a rim up to `rimMm` beside it whose hue (colour over brightness, so shading does not count) is more than `rimHue` from the hue around it, such as the silver edge of an eye. With `natural` the parts the figure is made of are always planned (owner, 2026-12-21): every limb, each small area lying at least `inlayShare` on a limb (eyes, a mouth), and one shell: the largest area of its own colour, with at most `shellMainShare` of the main colour, and its other piece if it turns a corner. NOT TESTED in print.
    */
-  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2, rimMm: 2.5, rimHue: 0.05, natural: true, inlayShare: 0.9, shellMainShare: 0.05 },
+  partPlan: { supportShare: 0.15, visibleTimes: 8, changeMm3: 120, layerMm: 0.2, colourSeamShare: 0.25, leastAreaMm2: 20, mostAreaShare: 0.45, smallShare: 0.03, skinMm: 2, outlineMm: 1.5, leastPatchMm2: 2, mostAreas: 16, mostTries: 300, turnDeg: 60, turnShare: 0.2, turnFlat: 0.95, turnSide: 0.3, turnRound: 0.8, rimMm: 2.5, rimHue: 0.05, natural: true, inlayShare: 0.9, shellMainShare: 0.05 },
+  /**
+   * Names of the parts of a figure of one body colour (`nameAreas`). An eye has at most `eyeShare` of the skin of the figure and lies at most
+   * `eyesApart` of its height from the other, their middle at most `eyesAside` of that beside the middle of the body; of two such pairs the higher are the eyes, if they have `browShare` of the area of the larger pair:
+   * the brows over the eyes have less. Any two areas are a left and a right one when neither has more than `pairTimes` the skin of the other, they lie within
+   * `pairLevel` of the height of the figure of each other, up and to the front, and their middle at most `pairAside` of their distance beside the middle. An area on a limb in the colour the rest of that limb has, a hand on an arm, is no part, nor one
+   * that leaves under `limbRest` of the skin of the limb (and lies for `limbSame` on it: a glove as long as the arm is the arm); a glove or a boot in another colour is offered, and in the plan where it pays.
+   * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end; further up, a sock, it is
+   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
+   * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
+   * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
+   */
+  partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that
@@ -377,17 +391,17 @@ export const splitterDefaults = {
   handCutTime: { secondMs: 1000, minuteSeconds: 60, escapeAfterMs: 1000 },
   /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
-  cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
-  /** From cleanup 27, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
+  cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, chosenShare: 0.01, leftShare: 0.02 },
+  /** From cleanup 28, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
   /**
-   * From cleanup 27, instead of `pull.pegWorth`: pegs are printed by themselves and glued in, so room for one decides between two ways off that
+   * From cleanup 28, instead of `pull.pegWorth`: pegs are printed by themselves and glued in, so room for one decides between two ways off that
    * are about as good, and no longer makes up for skin on the wrong part. With 0.05 a face with arms went up past the chest and left
    * 60 mm2 of skin on the wrong part, with this 19 mm2.
    */
   loosePull: { pegWorth: 0.01 },
   /**
-   * From cleanup 27: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
+   * From cleanup 28: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
    * made while a plan is cut. The part waits until more is off, and stays on when that does not help (packages/mesh/src/pullOrder.ts, `leftOver`).
    * On six real figures the cuts that looked right left up to 9 mm2, or up to 0.9 % of the part; one that tore a brooch left 13 mm2 (1.4 %),
    * one with a patch of skirt at the front 67 mm2 (2.6 %). NOT TESTED in print.
@@ -417,6 +431,25 @@ export const splitterDefaults = {
       grooveGain: 0.02, // Required increase in mean groove strength to move a seam.
     },
     paletteOne: 11, largeShare: 0.03, leastLarge: 2, mostOnHead: 0.35, mostBelow: 0.1, mostHair: 0.5, headShare: 0.33, shadeDeg: 9, shadeLight: 20, shadeMost: 50, softShare: 0.5, greyStrength: 10, thinMm: 2, patternTimes: 1.25, smallShare: 0.008, leastMm2: 20, grooveShare: 0.4, bodyLow: 0.15, bodyShare: 0.25, secondShare: 0.15, twinTimes: 1.6, twinGroove: 0.25, stainApart: 26, stainDeg: 15, stainOther: 0.25, whiteApart: 14, whiteEven: 0.2, whiteMm: 5, whiteMost: 0.8, foldMm: 4, cuffShare: 0.25, allShare: 0.97, onShare: 0.06, evenMm: 2.5, groove: [0.15, 0.6] as readonly [number, number] },
+  /**
+   * Parts of a plan made one by hand, and one divided (apps/web/src/split/groupJob.ts, where each number is explained; owner, 2026-12-28).
+   * Chosen on the made-up doll and two figures. NOT TESTED in print.
+   */
+  planGroup: { touchMm: 1, leastMm2: 3, narrowMm: 3, keepAfterMs: 800, lookAfterMs: 350 },
+  /**
+   * Parts by shape and colour together (packages/mesh/src/shapeParts.ts and faceParts.ts, apps/web/src/split/shapePlan.ts, where each number is
+   * explained; lengths for a figure of 150 mm). `on`: false gives the plan by colour alone. Chosen on six figures and made-up ones, NOT TESTED on
+   * prints: whether a mouth or an eyebrow so small prints well is not known, so eyebrows come only with "More parts".
+   */
+  shapeParts: {
+    on: true,
+    weigh: { hair: 0.25, layer: 0.5, small: 0.3 }, heldMm: 14, natural: 0.43, worth: [0.36, 300] as readonly [number, number], painted: { border: 0.7, closes: 0.35, strip: 0.4, gem: [0.8, 0.9] as readonly [number, number] }, onSmall: 20, row: { least: 6, times: 1.6, worth: 0.3 }, stray: { halfMm: 1.2, mostMm2: 40, border: 0.65 }, tones: { share: 0.12, ofAll: 0.04, fold: 0.4 }, hidden: { farMm: 15, share: 0.6 }, skin: { leastMm2: 5, share: 0.3, border: 0.15, hands: 0.3, neck: 0.5 }, under: { low: 0.1, share: 0.5 }, mouthMm: 0.6, speckMm2: 0.4, further: 0.03, furtherMm2: 20,
+    goesOn: { reachMm: 25, line: [0.6, 0.25] as readonly [number, number], along: 4, thing: 0.025, colour: [0.1, 0.8] as readonly [number, number], leastMm2: 8, mostShare: 0.4, leastLineMm: 5, heart: 0.6 },
+    face: { offSkin: 26, darker: 25, lash: 45, bridgeMm: 0.5, lashMm: 0.8, mouthMm2: 3, browMm2: [2, 30] as readonly [number, number] },
+    // Every colour its own part (everyColour.ts, owner, 2026-12-27): two lines of a 0.4 mm nozzle, and what fingers can hold. NOT TESTED on prints.
+    every: { thinMm: 0.84, coreShare: 0.1, holdMm: 5, holdMm2: 10, hiddenMm2: 40, shade: { deg: 12, grey: 14, light: 40, wideMm: 2 }, speckMm2: 2, goesOn: 0.2, worth: [0.5, 300] as readonly [number, number] },
+    shape: { patches: 8000, foldCost: 8, rays: 8, raysDeg: 45, bend: [10, 70] as readonly [number, number], thickTimes: 3, standsOut: 3, closes: [0.35, 0.65] as readonly [number, number], fullMm2: 600, leastMm2: 30, least: 0.12, most: 24, twinMm: 12, twinTimes: 1.6, twinShare: 0.3, oneShare: 0.5, seamMm: 3, seamFold: 0.95 },
+  },
   /**
    * Finding the limbs of a figure by its shape (packages/mesh/src/limbs.ts, where each number is explained). Chosen on two figures and
    * on made-up ones, NOT TESTED on prints.
@@ -460,13 +493,27 @@ export const splitterDefaults = {
    */
   placeDots: { first: 6, most: 28, nearMm: 0.6, apartMm: 2 },
   /**
+   * Dragging the seam of a finished joint: it is cut again this long after a point was let go, so that another one can be taken hold of first. `flatMm`, or
+   * `flatShare` of its width: only a line that lies this near to one plane is cut straight; any other goes through the points as they were put.
+   * The line goes along the edge the point lies on (`snap`), while that is within `asideMm` of the even line, and leaves it over `easeMm`; when that takes the worker longer
+   * than `quickMs`, only once the point rests. A straight cut stays straight but near the moved stretch, where its face goes to the line (`bend`,
+   * packages/mesh/src/bentPlane.ts, where each number is explained). `rest`: a side laid down by hand stays when the part, cut again, still stands on `share` of what it stood on, counted within `withinMm` of
+   * its lowest place; one that stood on less than `leastMm2` goes on as it lay. NOT TESTED in print.
+   */
+  seamDrag: { waitMs: 1200, flatMm: 0.2, flatShare: 0.002, easeMm: 4, asideMm: 2.5, quickMs: 80, bend: { stepMm: 0.4, slope: 2.5, leastMm: 4 }, rest: { withinMm: 0.05, share: 0.5, leastMm2: 1 } },
+  /**
    * Snap to edges, in Draw around it: the drawn line goes to a groove or a border of two colours within `nearMm` (packages/mesh/src/snapLine.ts,
    * where each number is explained), further where the dots lie far apart. `dotMm`: how far one dot goes that is moved on a closed line.
    * `differFull`: colours so far apart (Lab) make a border in full; softer ones, as of a blush on a cheek, draw the line less.
    * `sameMm`: dots nearer to each other than that are one. `dots`: how the finished line is given its own dots, closer than those put
-   * on a planned cut, since an outline has more bends than a joint. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
+   * on a planned cut, since an outline has more bends than a joint. `takenMm`: a second edge that is taken gets a dot every so far. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
    */
-  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 } },
+  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
+  /**
+   * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
+   * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
+   */
+  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepShare: { one: 0.5, both: 0.3 }, joinedShare: 0.25, stepMm: 0.4, crumbShare: 0.02, reachShare: 0.4 },
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
@@ -600,14 +647,14 @@ export const splitterDefaults = {
    * NOT TESTED in print.
    */
   /**
-   * The deep flat back of an eye, a mouth, a brow or the middle of a flower (packages/mesh/src/deepBack.ts, where each number is explained; cleanup 26).
+   * The deep flat back of an eye, a mouth, a brow or the middle of a flower (packages/mesh/src/deepBack.ts, where each number is explained; cleanup 27).
    * Of two printed eyes of 8 x 7 mm, 1 to 1.5 mm thick behind their edge, one failed; with 4.7 to 5 mm in all, made by hand, nothing begins in the
    * air. `gapMm`: eyes with 0.12 a side sat a little loose in a print (brows and a mouth with 0.10 held without glue), so a deep one gets 0.065.
    * NOT PROVEN YET, print pending (2026-12-27).
    */
   deepInlay: { thickShare: 0.85, leastMm: 2, mostMm: 12, tries: [1, 0.85, 0.7, 0.55, 0.4] as readonly number[], faceMm: 0.8, closeDeg: 3, stepMm: 0.25, narrowMm: 0.5, gapMm: 0.065, endGapMm: 0.2, spreadMm: 0.1, spreadHighMm: 0.3, wallMm: 0.8, edgeShare: 0.6, /** Less than this of its layers hanging out past 45 degrees is no overhang, mm2. */ hangsMm2: 0.1 },
   /**
-   * How such a back may lean (cleanup 26; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
+   * How such a back may lean (cleanup 27; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
    * lies less than `flatDeg` off flat shows its layers as steps. On four real eyes a lean of 30 degrees brought that from 25 to 12 % and from 51 to 8 %. NOT TESTED in print.
    */
   leanBack: { degs: [10, 15, 20, 25, 30] as readonly number[], ways: 16, flatDeg: 20, footShare: 0.5, gainShare: 0.05 },
@@ -656,6 +703,8 @@ export const splitterDefaults = {
    * by less than `leastDiffers` (of 441) have no slivers; one belongs to the other side from `share` of the way there on, when it lies
    * within `offLine` of the way between the two. One with more than `hangs` of its border against a patch that stays belongs to that. Chosen on two figures.
    */
+  /** A piece of a cut that no plan asked for and that is as large as this, mm3, is no crumb: it gets a name, and is told. The last part of the plan on such a piece takes all of it, from `lastShare` of its skin on. */
+  strayPiece: { leastMm3: 100, lastShare: 0.8 },
   /**
    * A natural part that comes straight off (packages/mesh/src/pull.ts, where each number is explained; owner, 2026-12-25: "only 25 parts out
    * of 76 has a connector"). Tried on six real figures of 0.5 to 1.1 million triangles. NOT TESTED in print: the room between the
@@ -663,11 +712,11 @@ export const splitterDefaults = {
    */
   pull: {
     ways: 162, roughTriangles: 60000, roughMm: 1.5, best: 6, apartDeg: 25, fineTriangles: 300000, fineMm: 0.8, mostWrong: 0.12, handWrong: 0.02, lean: 0.02, wallMm: 1.2, rise: 1.5, gapMm: 0.1, gapInMm: 1,
-    widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, stayMm2: 100,
+    widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, join: { share: 2, seenShare: 0.15 }, stayMm2: 100,
   },
   heldBy: HELD_BY,
   /**
-   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 26). The seat is two layers of
+   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 27). The seat is two layers of
    * 0.2 mm deep at least, or there is none; the gap is that of the pegs. The rim is wider than the gap, so that the hole does not show.
    * A cut that gives a small part a back of at least `enough` of what it covers, with at most `littleMm3` of support, is flat enough as it
    * is: the rim alone, narrower than half a printed line, is counted down to the plate as up to 8 mm3 on a flower of 10 mm. Tried on the small parts of six real figures: first layers of 38 to 55 mm2 under flowers, as large as those made by hand. NOT TESTED in print.
@@ -720,7 +769,7 @@ export const splitterDefaults = {
    * cut along (`SilhouetteSizes` in inlay.ts). Tried on the eyes of six figures. NOT TESTED in print.
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
-  /** From cleanup 27 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
+  /** From cleanup 28 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
   dividedMark: { dividedShare: 0.05 },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
   /**

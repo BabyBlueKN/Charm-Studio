@@ -40,7 +40,7 @@ const MOST_DOUBTS = 10;
 const mm2 = (v: number): string => (v < 100 ? `${v < 10 ? v.toFixed(1) : Math.round(v)} mm²` : `${(v / 100).toFixed(1)} cm²`);
 export const partName = (i: PlanItem | undefined): string => i?.name || 'a part without a name';
 /** Why a part of the plan is not cut, in a sentence. */
-export const openWords = (o: OpenPart): string => (o.why === 'tiny' ? 'It is tiny and held in from all around.' : o.text ?? 'It could not be cut.');
+export const openWords = (o: OpenPart): string => (o.why === 'tiny' ? 'It cannot come off cleanly.' : o.text ?? 'It could not be cut.');
 /** What may be wrong in a plan, worst first, each on the part it is told at. */
 export function doubtsOf(items: readonly PlanItem[], look: PlanLook, open: readonly OpenPart[] = []): Stop[] {
   // What could not be cut comes first, with the reason, where it is.
@@ -113,7 +113,7 @@ type Made = Awaited<ReturnType<typeof fixPlan>>;
 /** The list follows the plan: parts that went leave it, new ones come in, and doubts that were put right are no longer told. */
 let later: ReturnType<typeof setTimeout> | undefined;
 /** Looked at once nothing was changed for a moment: the next correction does not wait for it. */
-function follow(): void {
+export function follow(): void {
   clearTimeout(later);
   later = setTimeout(followNow, 700);
 }
