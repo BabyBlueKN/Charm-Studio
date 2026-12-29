@@ -93,7 +93,15 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 
 **Redo past a change made in Edit.** Undo past such a change opens an earlier model. The steps that were taken back before it are kept with the state it leaves (`later` in `sharedModel.ts`, `stepsAhead.ts`). Redo opens that state with them, so each cut is one Redo again. When something other than cuts was changed after it, such as filaments, all of it comes back with one Redo. A new step on either side ends it. In Edit, where the cuts are not made, the button says that they come back in the tile Split.
 
-**Known limit.** None of this is kept over a reload, as before.
+**A look into Edit is no step.** Three rules keep the order whole when one goes back and forth between the tiles (`oneUndo.ts`, `sharedModel.ts`):
+
+- Undo or Redo of the model alone is not a new step, so what waits on the other side stays.
+- When the design has shown the model like this before, it goes there by its own steps, back or on, and gets no new one. When it had to get a design of its own beside it, such as after a cut of a model with a shape on it, that one knows which design it came from and with which last step (`from`), and Undo and Redo go on there.
+- Steps that are opened again are as old as they were then (`made`), so a later change made in Edit goes first.
+
+`oneUndoWalk.test.ts` goes through both tiles in ways drawn by lot and compares every state on the way back and on.
+
+**Known limits.** None of this is kept over a reload, as before. A part hidden in Edit comes along when the model already had it, and stays behind when it was never in it. So after hiding, Undo and then Redo, the tile Split can show that part once with and once without it; nothing is lost in either design.
 
 ## Step 4: Print is a tile (2026-12-29)
 

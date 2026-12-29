@@ -37,7 +37,11 @@ export interface Roll {
   /** What a full one holds, grams, when the printer says so. */
   full?: number;
 }
-export interface PrinterNow { status: PrinterStatus; rolls: Roll[] }
+/** Degrees Celsius. `to`: where it is heating to; null: it is not heated, or that is not said. */
+export interface Heat { now: number; to: number | null }
+/** Only what the printer says. `nozzles`: one, or the left and the right one. */
+export interface Temps { nozzles: Heat[]; bed: Heat | null; chamber: Heat | null }
+export interface PrinterNow { status: PrinterStatus; rolls: Roll[]; temps: Temps }
 
 type Plain = Record<string, unknown>;
 const plain = (x: unknown): x is Plain => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -47,7 +51,7 @@ const num = (x: unknown, least: number, most: number): number | null => { const 
 const text = (x: unknown, most: number): string => (typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, most) : '');
 
 /** Only these are kept of a report, so that a printer cannot fill the memory. */
-const KEPT = ['gcode_state', 'mc_percent', 'mc_remaining_time', 'layer_num', 'total_layer_num', 'subtask_name', 'print_error', 'hms'] as const;
+const KEPT = ['gcode_state', 'mc_percent', 'mc_remaining_time', 'layer_num', 'total_layer_num', 'subtask_name', 'print_error', 'hms', 'nozzle_temper', 'nozzle_target_temper', 'bed_temper', 'bed_target_temper'] as const;
 const MOST_UNITS = 16, MOST_SLOTS = 8, MOST_MINUTES = 60 * 24 * 60;
 type Tray = Plain;
 /** What is known so far. Some printers (A1) say everything once and then only what changes. */
@@ -56,12 +60,20 @@ export class Reports {
   private readonly units = new Map<number, Map<number, Tray>>();
   private readonly outside = new Map<number, Tray>();
   private exist: bigint | null = null;
+  /** What printers with newer firmware say of their heat, two numbers in one: the left nozzle is 1, the right one 0. */
+  private readonly packed: { nozzles: Map<number, number>; bed: number | null; chamber: number | null } = { nozzles: new Map(), bed: null, chamber: null };
 
   /** Takes one message. True: it says how the printer is, in a word or a number that is known. An empty one, or one with only strange things in it, does not. */
   take(message: unknown): boolean {
     const p = plain(message) ? message.print : null;
     if (!plain(p) || (p.command !== undefined && p.command !== 'push_status')) return false;
     for (const k of KEPT) if (p[k] !== undefined) this.now[k] = k === 'hms' ? Array.isArray(p[k]) && p[k].length > 0 && (hmsCode(p[k][0]) || true) : p[k];
+    if (plain(p.device)) {
+      const { extruder, bed, ctc } = p.device, of = (x: unknown): number | null => (plain(x) ? num(x.temp, 0, 2 ** 32 - 1) : null);
+      this.packed.bed = of(plain(bed) ? bed.info : null) ?? this.packed.bed;
+      this.packed.chamber = of(plain(ctc) ? ctc.info : null) ?? this.packed.chamber;
+      for (const e of plain(extruder) && Array.isArray(extruder.info) ? extruder.info : []) { const id = plain(e) ? num(e.id, 0, 1) : null, t = of(e); if (id !== null && t !== null) this.packed.nozzles.set(id, t); }
+    }
     if (plain(p.ams)) {
       for (const u of Array.isArray(p.ams.ams) ? p.ams.ams : []) {
         const id = plain(u) ? num(u.id, 0, 255) : null;
@@ -101,9 +113,18 @@ export class Reports {
         job: phase && phase !== 'idle' ? text(n.subtask_name, 120) : '', ...faultOf(n.print_error, n.hms),
       },
       rolls,
+      temps: {
+        nozzles: this.packed.nozzles.size ? [...this.packed.nozzles].sort(([a], [b]) => b - a).flatMap(([, t]) => unpack(t, MOST_HOT.nozzle) ?? []) : [heat(n.nozzle_temper, n.nozzle_target_temper, MOST_HOT.nozzle) ?? []].flat(),
+        bed: this.packed.bed !== null ? unpack(this.packed.bed, MOST_HOT.bed) : heat(n.bed_temper, n.bed_target_temper, MOST_HOT.bed), chamber: this.packed.chamber !== null ? unpack(this.packed.chamber, MOST_HOT.chamber) : null,
+      },
     };
   }
 }
+/** More than these is no temperature of a printer. */
+const MOST_HOT = { nozzle: 400, bed: 150, chamber: 100 } as const;
+function heat(now: unknown, to: unknown, most: number): Heat | null { const n = num(now, 0, most), t = num(to, 1, most); return n === null ? null : { now: Math.round(n), to: t === null ? null : Math.round(t) }; }
+/** The lower half is what it is, the upper half what it is to be. */
+const unpack = (t: number, most: number): Heat | null => heat(t % 0x10000, Math.floor(t / 0x10000), most);
 
 const PHASES: Readonly<Record<string, Phase>> = { IDLE: 'idle', PREPARE: 'preparing', SLICING: 'preparing', RUNNING: 'printing', PAUSE: 'paused', FINISH: 'finished', FAILED: 'failed' };
 const phaseOf = (x: unknown): Phase | null => PHASES[text(x, 20).toUpperCase()] ?? null;

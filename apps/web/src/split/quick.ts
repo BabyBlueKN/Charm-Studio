@@ -84,7 +84,7 @@ async function renew(): Promise<void> {
 }
 function follow(): void {
   const s = get();
-  if (!planOf(s) && !(s.splitting && s.cutSoFar)) return drop();
+  if (!planOf(s) && !(s.splitting && s.cutSoFar?.shown)) return drop();
   if (!s.plan || s.plan.edit) return;
   if (working) { again = true; return; }
   // Without a preview the plan is shown as it always was.
@@ -109,7 +109,7 @@ useModel.subscribe((s, was) => {
 /** The preview, when it is what the view shows: not while a part is changed by clicks or dots, which need the model whole,
  * nor while a connector is chosen: the model is faded then, and the areas of the plan are drawn over it. Nor
  * from the moment that the plan is changed until its new pieces are there: old ones are never shown for a new plan, nor while that is cut. */
-export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? fits(s.quick, shownOf(s.plan)) : !!s.cutSoFar && fits(s.quick, s.cutSoFar.shown)) ? s.quick : null);
+export const quickShown = (s: ModelState): Quick | null => (s.quick && !(s.plan && typeof s.joinShown?.of === 'number') && !s.dots && !s.seeInside && !s.onPlate && !s.plan?.edit && !(s.plan?.lit && s.plan.litAt === undefined) && (s.plan ? fits(s.quick, shownOf(s.plan)) : !!s.cutSoFar?.shown && fits(s.quick, s.cutSoFar.shown)) ? s.quick : null);
 
 const under = (k: string, of: string): boolean => k === of || k.startsWith(`${of}.`), css = (c: readonly number[], faint: boolean): string => rgbOf(c.map((v) => Math.round(faint ? 0.3 * v + 0.7 * 215 : v)));
 /** The piece of the preview that something in the view is; undefined for anything else. */

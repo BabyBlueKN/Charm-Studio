@@ -1,4 +1,4 @@
-/** The printers at home on the Print page (W-85), with a stand-in for the owner's server: no printer is needed or asked. The server itself: tools/printers.test.ts. SHOTS=<folder> saves pictures. */
+/** The printers at home: their own tab, and what the Print page takes from them (W-85), with a stand-in for the owner's server: no printer is needed or asked. The server itself: tools/printers.test.ts. SHOTS=<folder> saves pictures. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { split } from './balls';
 import { scan, unusable } from './phoneUse';
@@ -11,9 +11,10 @@ const shot = async (page: Page, name: string) => { if (process.env.SHOTS) { awai
 const roll = (slot: number, hex: string | null, line = '', left: number | null = null) => ({ ams: 1, slot, filled: !!hex, type: hex ? 'PLA' : '', line, code: '', hex, left });
 const A1 = {
   id: 'p1', name: 'Workshop', model: 'A1', link: 'on', camera: true, status: { phase: 'printing', percent: 43, minutesLeft: 80, layer: 120, layers: 300, job: 'A bunny with a very long name that does not fit on one line', fault: false },
+  temps: { nozzles: [{ now: 220, to: 220 }], bed: { now: 61, to: 65 }, chamber: null },
   rolls: [roll(1, '#a3d8e1', 'PLA Matte', 62), roll(2, null), roll(3, '#00ae42', 'PLA Basic', 90), { ...roll(4, null), filled: true }],
 };
-const X2D = { id: 'p2', name: 'X2D', model: 'X2D', link: 'on', status: { phase: 'idle', percent: null, minutesLeft: null, layer: null, layers: null, job: '', fault: false }, rolls: [roll(1, '#ffffff', 'PLA Basic', 12)] };
+const X2D = { id: 'p2', name: 'X2D', model: 'X2D', link: 'on', status: { phase: 'idle', percent: null, minutesLeft: null, layer: null, layers: null, job: '', fault: false }, rolls: [roll(1, '#ffffff', 'PLA Basic', 12)], temps: { nozzles: [{ now: 28, to: null }, { now: 27, to: null }], bed: { now: 25, to: null }, chamber: { now: 26, to: null } } };
 
 async function home(page: Page, printers: object[] | null) {
   const h = { list: printers, asked: 0, gone: false, pictures: 0, dark: false, no: false, noPicture: false, off: false };
@@ -37,51 +38,91 @@ async function home(page: Page, printers: object[] | null) {
   return h;
 }
 
-test('how the printers are, and what is in every slot; without printers nothing is there', async ({ page }) => {
-  await page.setViewportSize({ width: 1024, height: 768 });
+test('the tab Printers: how each is, and what is in it; without printers there is no tab', async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
   const h = await home(page, [A1, X2D]);
   await page.goto('/');
-  await toPrint(page);
-  await expect(id(page, 'printer-line')).toHaveText(['WorkshopPrinting 43 %, 1 h 20 min left', 'X2DReady']);
-  await expect(id(page, 'printers-box')).toBeHidden();
-  // The camera is not asked before somebody looks.
-  expect(h.pictures).toBe(0);
-  // By keyboard, and closed again with Escape.
-  await id(page, 'my-printers-open').focus();
-  await page.keyboard.press('Enter');
-  const box = id(page, 'printers-box');
-  await expect(box).toBeVisible();
+  const tab = id(page, 'tab-printers'), all = id(page, 'printers'), a1 = id(page, 'printer-one').first();
+  await expect(tab).toBeVisible();
+  // The app is open, but nobody looks: no printer is asked, and no camera.
+  await page.waitForTimeout(1000);
+  expect([h.asked, h.pictures]).toEqual([0, 0]);
+  // One tab more, which came after the bar was there: the bar still has room for all of it.
+  const over = () => page.locator('.toolbar').evaluate((e) => e.scrollWidth - e.clientWidth);
+  for (const width of [1100, 1024, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const t of ['cookie', 'editor', 'print', 'printers']) {
+      if (t === 'print') await toPrint(page); else await id(page, `tab-${t}`).click();
+      await settle(page);
+      expect(await over(), `${t} at ${width}`).toBeLessThanOrEqual(1);
+    }
+    for (const t of ['cookie', 'editor']) {
+      await id(page, `tab-${t}`).click();
+      await page.evaluate(() => localStorage.removeItem('charm-studio:printers-added'));
+      await page.reload();
+      await expect(tab).toBeVisible();
+      await settle(page);
+      expect(await over(), `${t} at ${width}, opened`).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // By keyboard, beside the Inventory. No design is open.
+  await id(page, 'tab-inventory').click();
+  await page.keyboard.press('ArrowRight');
+  await expect(tab).toBeFocused();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'printer-state')).toHaveText(['Printing', 'Ready']);
+  await expect(id(page, 'printer-percent')).toHaveText(['43 %']);
+  await expect(id(page, 'printer-far')).toHaveText(['1 h 20 min leftLayer 120 of 300']);
+  await expect(id(page, 'printer-temps')).toHaveText(['Nozzle220 °CPlate61 °C, heating to 65 °C', 'Left nozzle28 °CRight nozzle27 °CPlate25 °CChamber26 °C']);
   await expect(id(page, 'printer-roll')).toHaveText(['Slot 1PLA Matte, 62 % left', 'Slot 2Empty', 'Slot 3PLA Basic, 90 % left', 'Slot 4Not named on the printer', 'Slot 1PLA Basic, 12 % left']);
-  await expect(box).toContainText('Layer 120 of 300, ready in 1 h 20 min');
   // The camera of the A1 only: a new picture by itself.
   await expect(id(page, 'printer-camera')).toHaveCount(1);
   await expect.poll(() => id(page, 'printer-picture').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(320);
   const before = await id(page, 'printer-picture').getAttribute('src');
   await expect(id(page, 'printer-picture')).not.toHaveAttribute('src', before!);
+  // Nothing on it can be pressed: it only shows.
+  await expect(all.locator('button, a, input, select')).toHaveCount(0);
   for (const theme of ['light', 'dark']) {
     await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
     await shot(page, `printers-${theme}`);
     expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+    expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   }
-  // The open list lies over the page, as a menu does, but not over the tabs; the page under it is looked at when it is closed.
-  expect((await reach(page)).filter((f) => f.kind !== 'covered' || f.what.startsWith('#tab-')).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // On Print one short line says the same, and leads to it.
+  await toPrint(page);
+  await expect(id(page, 'printer-line')).toHaveText(['Workshop: printing, 43 %']);
+  await shot(page, 'print-line');
+  const seen = h.pictures;
+  await page.waitForTimeout(2500);
+  expect(h.pictures).toBe(seen);
   // A change comes by itself; a fault says where to look.
   h.list = [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true, faultCode: '0300-400C' } }, { id: 'p2', name: 'X2D', model: 'X2D', link: 'code' }];
+  await expect(id(page, 'printer-line')).toHaveText(['Workshop: problem, 43 %']);
+  await id(page, 'my-printers').click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(id(page, 'printer-fault')).toHaveText('The printer reports a problem (0300-400C). Look at its screen.');
-  await expect(box).toContainText('The access code has changed.');
+  await expect(all).toContainText('The access code has changed.');
   await shot(page, 'printers-fault');
   // Without a picture for a while the old one goes: it would look like now.
   h.dark = true;
   await expect(id(page, 'printer-camera')).toHaveText('No picture from the camera.', { timeout: 20_000 });
-  await page.keyboard.press('Escape');
-  await expect(box).toBeHidden();
-  await expect(id(page, 'printer-camera')).toHaveCount(0);
-  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   h.gone = true;
-  await expect(id(page, 'printer-line').first()).toHaveText('WorkshopComputer not reachable');
-  // Not for this person any more: the names go too, without opening the page again.
-  [h.gone, h.no] = [false, true];
-  await expect(id(page, 'my-printers')).toHaveCount(0, { timeout: 20_000 });
+  await expect(id(page, 'printers-wait')).toContainText('does not answer');
+  await expect(a1).toHaveText('Workshop A1Not known now');
+  // Opened anew while the computer does not answer: the tab is there, and goes on when it does.
+  h.off = true;
+  await page.reload();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'printers-wait')).toContainText('does not answer');
+  [h.off, h.gone] = [false, false];
+  await expect(a1).toContainText('Workshop', { timeout: 30_000 });
+  // Not for this person any more: the names go, and the tab with them, back to where one was.
+  h.no = true;
+  await expect(tab).toHaveCount(0, { timeout: 20_000 });
+  await expect(all).toHaveCount(0);
+  await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
 
   h.no = false;
   h.list = null;
@@ -90,18 +131,25 @@ test('how the printers are, and what is in every slot; without printers nothing 
   await expect(id(page, 'print-nothing')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(id(page, 'my-printers')).toHaveCount(0);
+  await expect(tab).toHaveCount(0);
+  // One line in the settings says how to get it.
+  await id(page, 'open-settings').click();
+  await id(page, 'settings-printer').click();
+  await expect(id(page, 'option-printers')).toContainText('npm run printers:add');
+  await expect(id(page, 'set-printers')).toHaveCount(0);
 
   // A no that only the camera hears counts for all: the list itself would still answer.
   h.list = [A1, X2D];
   h.dark = false;
   await page.reload();
-  await toPrint(page);
-  await id(page, 'my-printers-open').click();
+  await id(page, 'open-settings').click();
+  await id(page, 'settings-printer').click();
+  await id(page, 'set-printers').click();
   await expect(id(page, 'printer-picture')).toBeVisible();
   h.noPicture = true;
-  await expect(id(page, 'my-printers')).toHaveCount(0);
+  await expect(all).toHaveCount(0);
   await page.waitForTimeout(5000);
-  await expect(id(page, 'my-printers')).toHaveCount(0);
+  await expect(tab).toHaveCount(0);
 });
 
 test('the slot list takes over what is in the printer, by itself', async ({ page }) => {
@@ -216,26 +264,39 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
 });
 
-test('on the phone the printers are on the first page, large enough for a finger', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await home(page, [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true, faultCode: '0300-400C' } }, X2D]);
+test('on the phone the printers are one tap away, large enough for a finger', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const h = await home(page, [{ ...A1, status: { ...A1.status, phase: 'paused', fault: true, faultCode: '0300-400C' } }, X2D]);
   await page.goto('/');
   await expect(id(page, 'printer-line')).toHaveText(['WorkshopProblem. Paused 43 %, 1 h 20 min left', 'X2DReady']);
   await shot(page, 'phone-start');
   expect(await unusable(page)).toEqual([]);
-  await id(page, 'my-printers-open').click();
-  const box = id(page, 'printers-box');
-  await expect(box).toBeVisible();
+  await id(page, 'my-printers').click();
+  const all = id(page, 'printers');
+  await expect(all).toBeVisible();
   await expect(id(page, 'printer-fault')).toContainText('0300-400C');
+  h.list = [A1, X2D];
+  await expect(id(page, 'printer-fault')).toHaveCount(0);
   await expect.poll(() => id(page, 'printer-picture').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(320);
-  for (const theme of ['light', 'dark']) {
-    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
-    await shot(page, `phone-printers-${theme}`);
-    await scan(page);
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
+      await shot(page, `phone-printers-${width}-${theme}`);
+      await scan(page);
+    }
+    expect(await all.locator('.printers-page').evaluate((e) => e.scrollWidth - e.clientWidth)).toBe(0);
   }
-  const at = (await box.boundingBox())!;
-  expect(at.x >= 0 && at.x + at.width <= 375 && at.y + at.height <= 812).toBe(true);
-  // Gone with the first page: nobody looks at them any more.
-  await page.keyboard.press('Escape');
-  await expect(box).toBeHidden();
+  expect(await unusable(page)).toEqual([]);
+  // Back to the first page; then nobody looks at the camera any more.
+  await id(page, 'printers-close').click();
+  await expect(all).toHaveCount(0);
+  await expect(id(page, 'my-printers')).toBeVisible();
+  // Also from the menu, and closed by a no.
+  await id(page, 'phone-menu').click();
+  await page.getByRole('menuitem', { name: /^Printers/ }).click();
+  await expect(all).toBeVisible();
+  h.no = true;
+  await expect(all).toHaveCount(0, { timeout: 20_000 });
+  await expect(id(page, 'my-printers')).toHaveCount(0);
 });
