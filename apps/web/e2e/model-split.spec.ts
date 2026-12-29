@@ -585,10 +585,11 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.setViewportSize({ width, height });
     await start(page, theme);
     await open(page, 'balls.obj', Buffer.from(ballsObj()));
-    const box = (await page.getByTestId('parts-view').boundingBox())!;
     const choice = page.getByTestId('choice'), part = page.getByTestId('model-part');
     /** Looks for a spot of one colour in the view, and clicks its middle. */
     const clickOn = async (is: (c: [number, number, number]) => boolean) => {
+      // Measured each time: with the first cut the list of parts comes beside the view, with dots in the same colors.
+      const box = (await page.getByTestId('parts-view').boundingBox())!;
       const spots = await page.screenshot({ ...bare, clip: box }).then((png) => page.evaluate(async (src) => {
         const i = new Image();
         i.src = src;

@@ -31,6 +31,8 @@ async function figure(): Promise<ArrayBuffer> {
 
 /** What a cut along each seam gives: its parts, the shell among them, and how that is best laid. */
 type Parts = NonNullable<Awaited<ReturnType<ModelWorkerApi['loopCut']>>['parts']>;
+const volumes = (parts: Parts) => parts.map((p) => p.volumeMm3).sort((a, b) => a - b);
+let beforeCleanCut: number[];
 let items: PlanItemData[], cuts: Record<'groove' | 'rim', { parts: Parts; off: Parts[number]; laid: WayUp }>;
 beforeAll(async () => {
   await api.open('shell.obj', await figure());
@@ -43,6 +45,8 @@ beforeAll(async () => {
     return { parts: parts!, off, laid: api.ways([off.key], false)[0]!.best };
   };
   cuts = { groove: await along(edge!.loop, edge!.way), rim: await along(widest!.loop, widest!.way) };
+  // Share the original shell across all cuts, including the last version before clean cuts.
+  beforeCleanCut = volumes((await api.loopCut('0', edge!.loop, edge!.way, true, null, null, 13)).parts!);
 }, 180_000);
 
 const shell = (): PlanItemData => items.find((i) => i.name === 'Shell')!;
@@ -93,6 +97,15 @@ it('makes a split kept with its line in the groove again exactly as it was', () 
   expect([line, cuts.groove.parts.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
 });
 
+it('still cuts this shell in its groove where the clean cut has no room, as before that cut was there', async () => {
+  // loopCut keeps the original part, so reuse the checked shell and its plan.
+  const { edge } = shell();
+  const now = volumes((await api.loopCut('0', edge!.loop, edge!.way, true, null, null, CLEANUP)).parts!);
+  expect(now).toHaveLength(2);
+  expect(beforeCleanCut).toHaveLength(now.length);
+  now.forEach((v, i) => expect(Math.abs(v / beforeCleanCut[i]! - 1)).toBeLessThan(0.001));
+}, 60_000);
+
 // Last, since it opens another model.
 it('leaves a part the way that needs least support when another only marks a little less of it', async () => {
   // Two balls on a stick. As it stands, on the small one, a fifth less of it is marked than lying, for twice the support.
@@ -106,13 +119,3 @@ it('leaves a part the way that needs least support when another only marks a lit
   // Were fewest marks all that counts, it would be left standing.
   expect(bestWayUp({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) }, { ...wayUp, ...layWay }).best.heightMm).toBeGreaterThan(50);
 });
-
-it('still cuts this shell in its groove where the clean cut has no room, as before that cut was there', async () => {
-  await api.open('shell.obj', await figure());
-  api.settle(1, 0);
-  await api.check();
-  const { edge } = shell(), cut = (fix: number) => api.loopCut('0', edge!.loop, edge!.way, true, null, null, fix), volumes = (c: Awaited<ReturnType<typeof cut>>) => c.parts!.map((p) => p.volumeMm3).sort((a, b) => a - b);
-  const now = volumes(await cut(CLEANUP)), before = volumes(await cut(13));
-  expect(now).toHaveLength(2);
-  now.forEach((v, i) => expect(Math.abs(v / before[i]! - 1)).toBeLessThan(0.001));
-}, 60_000);
