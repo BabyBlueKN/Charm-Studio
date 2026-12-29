@@ -7,7 +7,7 @@ import type { CutStep, ReadyStep } from './recipe';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(): ReadySizes {
   const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
@@ -58,8 +58,10 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
   }
   if (colours) {
     if (colours.lines) out.push(`${count(colours.lines, 'colour line')} made even`);
+    if (colours.grooves) out.push(`Colours brought into the groove beside them in ${count(colours.grooves, 'place')}`);
     if (colours.specks) out.push(`${count(colours.specks, 'speck')} of colour cleaned away`);
-    if (!colours.lines && !colours.specks) out.push('Blended colours cleaned');
+    if (!colours.lines && !colours.specks && !colours.grooves) out.push('Blended colours cleaned');
+    if (colours.unlaid) out.push('Colour lines left as they were: moving them would have folded the surface');
   }
   if (simplify) {
     const less = percent(from ?? simplify.before, simplify.after);
@@ -101,7 +103,7 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
     if (!look.smooth) return none;
     return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
   }
-  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : count(look.colours.specks, 'speck')) : none;
+  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : count(look.colours.specks, 'speck')) : none;
   if (id === 'loose') return look.loose ? rest(count(look.loose.crumbs + look.loose.hollows, 'bit')) : none;
   if (simplified(cuts)) return { text: 'Done', todo: false };
   return look.simplify ? { text: count(look.simplify.triangles, 'triangle'), todo: true } : none;

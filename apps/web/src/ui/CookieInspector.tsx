@@ -7,11 +7,13 @@ import { BACKING_SHAPE_NAMES, commands, type BackingSettings, type CutterNode, t
 import type { NodeResult } from '@charm-studio/kernel';
 import { docStore, toast, useApp } from '../state/app';
 import { canWidenCookie, widenCookie } from '../state/artwork';
+import { canMakeSeparate, makeSeparateCookies } from '../state/cookiesApart';
 import { editDesign, setPieceHeight } from '../state/design';
-import { partNotices, type NoticeFix } from './partNotices';
+import { mayHaveWayOut, partNotices, type NoticeFix } from './partNotices';
 import { neededThickness, pictureDepth } from './simpleParts';
 import { changeSetParts } from './setPartsChange';
 import { HelpMark, helpLines } from './HelpMark';
+import { WayOutButton } from './WayOutButton';
 import { NumberField } from './NumberField';
 import { fmt } from './expr';
 import { PictureLooks } from './PictureLooks';
@@ -34,8 +36,9 @@ function applyFix(fix: NoticeFix, stamp: StampNode | null): void {
   if (fix === 'undo') return void docStore.undo();
   if (!stamp) return;
   if (fix === 'widen') return void widenCookie(stamp.id);
+  if (fix === 'apart') return makeSeparateCookies(stamp.id);
   const s = stamp.settings;
-  const error = fix === 'no-handle' ? changeSetParts(stamp, { hole: false })
+  const error = fix === 'no-handle' ? changeSetParts(stamp, { hole: false }) : fix === 'no-lock' ? changeSetParts(stamp, { duoLock: false })
     : fix === 'thicker' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backingMm: neededThickness(stamp) }))
       : fix === 'fit-stamp' ? tryCommit(() => commands.setStampSettings(docStore, stamp.id, { backing: { ...s.backing, sizing: 'auto' } }))
         : (() => {
@@ -50,7 +53,9 @@ function fixLabel(fix: NoticeFix, stamp: StampNode | null): string | null {
   if (fix === 'undo') return 'Undo';
   if (!stamp || stamp.locked) return null;
   if (fix === 'no-handle') return 'Leave the hole out';
+  if (fix === 'no-lock') return 'Turn the lock off';
   if (fix === 'widen') return canWidenCookie(stamp) ? 'Make it wider' : null;
+  if (fix === 'apart') return canMakeSeparate(docStore.project, stamp) ? 'Make separate cookies' : null;
   if (fix === 'fit-stamp') return stamp.settings.backing.sizing === 'manual' ? 'Make the stamp fit' : null;
   if (fix === 'thicker') return neededThickness(stamp) > stamp.settings.backingMm ? `Make the stamp ${lengths().len(neededThickness(stamp))} thick` : null;
   return 'Give them the same depth';
@@ -64,10 +69,11 @@ export function Issues({ result, stamp = null, only, short = false }: { result: 
   return (
     <div className="notices" data-testid={only === 'notes' ? 'part-notes' : 'part-issues'}>
       {list.map((n, k) => {
-        const label = n.fix && fixLabel(n.fix, stamp), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
+        const goal = mayHaveWayOut(n), label = n.fix && fixLabel(n.fix, stamp), said = L.text(n.text), first = short && n.severity === 'info' ? said.match(/^.*?\.(?= )/)?.[0] : null;
         return (
           <div key={`${k}:${n.text}`} className={`notice issue issue-${n.severity}`}>
             <p>{first ?? said}{first && <> <HelpMark name="What does this note mean?">{helpLines(said.slice(first.length).trim(), n.detail && L.text(n.detail))}</HelpMark></>}</p>
+            {stamp && goal && <WayOutButton stamp={stamp} goal={goal} />}
             {label && <button type="button" className="btn btn-small" data-testid={`notice-fix-${n.fix}`} onClick={() => applyFix(n.fix!, stamp)}>{label}</button>}
             {n.detail && !first && <details><summary>Details</summary><p>{L.text(n.detail)}</p></details>}
           </div>

@@ -56,7 +56,7 @@ for (const theme of ['light', 'dark'] as const) test(`dots on the skin behind an
   // Nothing behind the post itself.
   await behind(page, 'look-behind').click();
   await click(page, 0.42, 0.5);
-  await expect(behind(page, 'look-behind-says')).toContainText('Nothing lies behind');
+  await expect(behind(page, 'look-behind-says')).toContainText('Nothing was found behind');
   expect(await points(page)).toHaveLength(2);
 });
 

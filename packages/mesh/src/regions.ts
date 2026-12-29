@@ -312,6 +312,11 @@ export function scaleOf(p: Float32Array): number {
 
 /** The triangle across each side of each triangle, -1 for none. */
 export function neighboursOf(x: Uint32Array, points: number): Int32Array {
+  return neighborSteps(x, points, Infinity).next().value!;
+}
+
+/** Same adjacency, with pauses for long worker checks. */
+export function* neighborSteps(x: Uint32Array, points: number, batch: number): Generator<undefined, Int32Array> {
   // The sides that begin at each point, one after the other, those still without a triangle beyond them. A Map of all of them took most of
   // the time of what asks for this again and again.
   const out = new Int32Array(x.length).fill(-1), first = new Int32Array(points).fill(-1), next = new Int32Array(x.length).fill(-1);
@@ -323,7 +328,8 @@ export function neighboursOf(x: Uint32Array, points: number): Int32Array {
     }
     return -1;
   };
-  for (let i = 0; i < x.length; i++) {
+  for (let i = 0, pause = batch; i < x.length; i++) {
+    if (i === pause) { pause += batch; yield; }
     const v = x[i]!, to = x[i % 3 === 2 ? i - 2 : i + 1]!, other = taken(to, v);
     if (other >= 0) {
       out[i] = Math.floor(other / 3);

@@ -9,21 +9,45 @@ import { stampSpan } from '../../../../packages/kernel/src/occt/sizing';
 
 vi.mock('../state/app', () => ({
   // The finished stamp is 5.6 mm longer than its footprint, and a hair more where the footprint is small.
-  kernel: { measureSet: async ({ silhouette }: { silhouette: Region[] }) => { const h = 2 * bounds(silhouette)!.max[1], size = h + 5.6 + (h < 60 ? 0.02 : 0); return { stamp: size, bore: size }; } },
+  kernel: { stampSpan: async ({ silhouette }: { silhouette: Region[] }) => 2 * bounds(silhouette)!.max[1] + 5.62, measureSet: async ({ silhouette }: { silhouette: Region[] }) => { const h = 2 * bounds(silhouette)!.max[1], size = h + 5.6 + (h < 60 ? 0.02 : 0); return { stamp: size, bore: size }; } },
 }));
-vi.mock('../contours/client', () => ({ ContourClient: class {} }));
+const spare = vi.hoisted(() => ({ asked: [] as number[], process: (_mm: number): Promise<unknown> => Promise.resolve(null) }));
+vi.mock('../contours/client', () => ({ ContourClient: class { process(o: { size: { longestMm: number } }) { spare.asked.push(o.size.longestMm); return spare.process(o.size.longestMm); } dispose() {} } }));
 
 import { processArtwork, SAME_TRACE, type ArtworkSettings } from './artworkImport';
 
+const settings = { create: 'deboss', use: 'detail', basis: 'stamp', keepAspect: true, autoThicken: true, removeThin: false, extraOutlineMm: 0, longestMm: 65, minFeatureWidthMm: 0.5, minGapMm: 0.6, withHole: true, withLock: true } as unknown as ArtworkSettings;
+const plain = (mm: number) => {
+  const r = [rect(-mm / 4, -mm / 2, mm / 4, mm / 2)];
+  return { artwork: { detail: r, silhouette: r, widthMm: mm / 2, heightMm: mm, scale: [mm / 1000, mm / 1000] }, detail: r, added: [], thin: [], narrowGaps: [], minWidthMm: 0.5, minGapMm: 0.6, alternatives: [], issues: [], timings: {} };
+};
+
 describe('processArtwork', () => {
+  it.each([['right at once', [65], 1], ['corrected once the lines have grown', [66, 65], 2]] as const)('makes the second size beside the first: %s', async (_, hints, times) => {
+    const asked: number[] = [], order: string[] = [];
+    spare.asked.length = 0;
+    spare.process = async (mm) => { order.push('second begun'); return plain(mm); };
+    const client = { copyTraceTo: async () => true, process: async (o: { size: { longestMm: number } }, w: { traceOnly: boolean }, port?: MessagePort) => {
+      if (w.traceOnly) return plain(o.size.longestMm);
+      asked.push(o.size.longestMm);
+      for (const mm of hints) { port!.postMessage(plain(mm).artwork); await vi.waitFor(() => expect(spare.asked).toHaveLength(hints.indexOf(mm as never) + 1)); }
+      order.push('first done');
+      return plain(o.size.longestMm);
+    } };
+    const done = (await processArtwork({ client: client as never, signal: new AbortController().signal, settings, live: () => true }))!;
+    expect(done.size!.stamp).toBeCloseTo(65, 3);
+    // The first worker makes the first size only; the second one began before that was done.
+    expect(asked).toEqual([65]);
+    expect(spare.asked).toHaveLength(times);
+    expect(order.slice(0, times)).toEqual(Array(times).fill('second begun'));
+  });
+
   it('traces twice, scales for the last hundredths, and the set has the size asked for', async () => {
     const asked: number[] = [];
     const client = { process: async (o: { size: { longestMm: number } }, w: { traceOnly: boolean }) => {
-      const mm = o.size.longestMm, r = [rect(-mm / 4, -mm / 2, mm / 4, mm / 2)];
-      if (!w.traceOnly) asked.push(mm);
-      return { artwork: { detail: r, silhouette: r, widthMm: mm / 2, heightMm: mm, scale: [mm / 1000, mm / 1000] }, detail: r, added: [], thin: [], narrowGaps: [], minWidthMm: 0.5, minGapMm: 0.6, alternatives: [], issues: [], timings: {} };
+      if (!w.traceOnly) asked.push(o.size.longestMm);
+      return plain(o.size.longestMm);
     } };
-    const settings = { create: 'deboss', use: 'detail', basis: 'stamp', keepAspect: true, autoThicken: true, removeThin: false, extraOutlineMm: 0, longestMm: 65, minFeatureWidthMm: 0.5, minGapMm: 0.6, withHole: true, withLock: true } as unknown as ArtworkSettings;
     const done = (await processArtwork({ client: client as never, settings, live: () => true }))!;
     expect(asked).toHaveLength(2);
     expect(done.size!.stamp).toBeCloseTo(65, 3);

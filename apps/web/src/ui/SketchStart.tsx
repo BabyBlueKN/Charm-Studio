@@ -64,10 +64,10 @@ export function SketchStart() {
         <div className="sketch-notes">
           {parts > 0 && (
             <p data-testid="sketch-design">
-              “{name}” stays open, and what you draw is added to it. <button type="button" className="link-btn" onClick={() => goToTab('editor')}>Show it in the 3D Editor</button>
+              “{name}” stays open, and what you draw is added to it. <button type="button" className="link-btn" onClick={() => goToTab('editor')}>Show it in Edit</button>
             </p>
           )}
-          {parts === 0 && <p><button type="button" className="link-btn" onClick={() => goToTab('editor')}>Back to the 3D Editor</button></p>}
+          {parts === 0 && <p><button type="button" className="link-btn" onClick={() => goToTab('editor')}>Back to Edit</button></p>}
         </div>
       </div>
     </section>

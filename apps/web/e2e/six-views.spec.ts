@@ -20,12 +20,12 @@ const eye = (page: Page) => page.evaluate(() => (window as unknown as { __charmS
 /** Looks from there, within 10 degrees. */
 const from = async (page: Page, way: readonly [number, number, number]) => expect.poll(async () => { const e = await eye(page); return e.way.reduce((s, v, i) => s + v * way[i]!, 0); }).toBeGreaterThan(0.985);
 const SIDES = [['front', [0, -1, 0]], ['back', [0, 1, 0]], ['left', [-1, 0, 0]], ['right', [1, 0, 0]], ['top', [0, 0, 1]], ['bottom', [0, 0, -1]]] as const;
-/** Everything that lies over the model is inside the view, and none of it over another. */
+/** Everything that lies over the model (in the tile Split its tools are in the panel) is inside the view, and none of it over another. */
 async function apart(page: Page, what: string) {
   const wrong = await page.evaluate(() => {
-    const view = document.querySelector('.model-view')!.getBoundingClientRect(), all = ['.six-views', '.model-bar', '.tool-rail-3d', '.view-cube-corner', '.model-side:not([hidden])', '.tool-panel', '.tool-top', '.chat-bubble'].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility()).map((e) => ({ q, r: e.getBoundingClientRect() }))), out: string[] = [];
+    const view = document.querySelector('.model-view')!.getBoundingClientRect(), all = ['.six-views', '.model-bar', '.model-view > .tool-rail-3d', '.view-cube-corner', '.model-side:not([hidden])', '.tool-panel', '.tool-top', '.chat-bubble'].flatMap((q) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.checkVisibility()).map((e) => ({ q, r: e.getBoundingClientRect() }))), out: string[] = [];
     for (const [i, a] of all.entries()) {
-      if (['.six-views', '.model-bar', '.tool-rail-3d'].includes(a.q) && (a.r.left < view.left || a.r.right > view.right || a.r.top < view.top || a.r.bottom > view.bottom)) out.push(`${a.q} sticks out`);
+      if (['.six-views', '.model-bar', '.model-view > .tool-rail-3d'].includes(a.q) && (a.r.left < view.left || a.r.right > view.right || a.r.top < view.top || a.r.bottom > view.bottom)) out.push(`${a.q} sticks out`);
       for (const b of all.slice(i + 1)) if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) out.push(`${a.q} over ${b.q}`);
     }
     if (!all.some((a) => a.q === '.six-views')) out.push('no six views');
@@ -86,18 +86,18 @@ test('six sides by click and by key, beside everything else at every size', asyn
   await id(page, 'tool-finish').click();
 
   // The panel comes back at the step the tools belong to.
-  await expect(id(page, 'side-cut')).toHaveAttribute('aria-selected', 'true');
+  await expect(id(page, 'tile-split')).toHaveAttribute('aria-selected', 'true');
 
   // Two parts: the whole bar is there. 1152 and 819 are what 125 % leaves of 1440 and 1024.
   await expect(id(page, 'by-part')).toBeVisible();
   for (const [width, height] of [[1440, 900], [1152, 720], [1024, 768], [819, 614], [768, 1024]] as const) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(300);
-    for (const step of ['ready', 'cut', 'join', 'save']) {
-      await id(page, `side-${step}`).click();
+    for (const step of ['ready', 'cut', 'join', 'save'] as const) {
+      await side(page, step);
       await apart(page, `${width} x ${height}, step ${step}`);
     }
-    await id(page, 'side-cut').click();
+    await id(page, 'tile-split').click();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/six-views-${process.env.FONT ? `${process.env.FONT}-` : ''}${width}.png` });
   }
   // While a line is drawn across it with the pointer, the tools are not in its way.
