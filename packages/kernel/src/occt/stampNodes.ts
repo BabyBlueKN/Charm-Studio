@@ -4,6 +4,7 @@
  * OCCT solids here.
  */
 import type { Hollow } from './cutFaces';
+import { isWasmFault } from './fault';
 import { isSeatRevision, seatDisplay, seatHollow, seatRemoved, withSeat } from './seat';
 import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
@@ -281,6 +282,20 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     issues: r.issues,
     info: { widthMm: r.sizeMm.width, depthMm: r.sizeMm.depth, heightMm: r.sizeMm.height, clearanceMm: r.clearanceMeasuredMm },
   };
+}
+
+/** Whether every stamp and cutter among these parts can be made; nothing is kept. */
+export function canMake(nodes: Record<string, SceneNode>): boolean {
+  try {
+    for (const n of Object.values(nodes)) {
+      if (n.kind === 'stamp') buildStampNode(n, true);
+      else if (n.kind === 'cutter') buildCutterNode(n, nodes);
+    }
+    return true;
+  } catch (e) {
+    if (isWasmFault(e)) throw e;
+    return false;
+  }
 }
 
 export function buildHandleNode(s: HandleSettings): NodeBuild {

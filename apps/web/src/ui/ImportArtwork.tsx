@@ -24,7 +24,7 @@ import { StampTypePicker } from './StampTypePicker';
 import { useSimple } from '../state/uiMode';
 import { initialSettings, mountOf, processArtwork, STEP_WORDS, technicalChanged, type ArtworkSettings, type Create, type ImportStep, type Use } from './artworkImport';
 import { usePictureCookie } from './cookiePreview';
-import { plainError, plainNotes } from './plainIssues';
+import { largerMm, plainError, plainNotes } from './plainIssues';
 import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 import { useLengths } from '../state/units';
@@ -596,6 +596,7 @@ function ImportArtworkBody() {
         {error && (
           <div className="alert alert-error" role="alert">
             {plainError(error)}
+            {largerMm(error, s) && <button type="button" className="btn" onClick={() => set('longestMm', largerMm(error, s)!)} data-testid="import-larger">Try {L.len(largerMm(error, s)!)}</button>}
             {plainError(error) !== error && <details className="note-details"><summary>Details</summary>{error}</details>}
           </div>
         )}

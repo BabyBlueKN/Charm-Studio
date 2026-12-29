@@ -5,7 +5,7 @@
  */
 export type Severity = 'info' | 'warning' | 'error';
 /** A change the panel can offer as a button. */
-export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'widen' | 'apart' | 'undo';
+export type NoticeFix = 'fit-stamp' | 'no-handle' | 'thicker' | 'same-depth' | 'widen' | 'apart' | 'no-lock' | 'undo';
 export interface PlainNotice {
   severity: Severity;
   text: string;
@@ -47,9 +47,14 @@ export function plainNotice(i: { severity: Severity; code: string; message: stri
       ? { severity: i.severity, text: 'There is no picture on this stamp. Add a shape, words or a picture.', detail: i.message }
       : { severity: i.severity, text: 'One piece of the picture is empty and was left out.', detail: i.message };
   }
+  // The lock has several reasons, each already said in plain words.
+  if (i.code === 'lock-fit') return { severity: i.severity, text: i.message, fix: 'no-lock' };
   const p = PLAIN[i.code];
   return p ? { severity: i.severity, ...p, detail: i.message } : { severity: i.severity, text: i.message };
 }
+
+/** The part cannot be made, and a small change of the picture may solve it: the panel looks for one (`state/wayOut.ts`). */
+export const mayHaveWayOut = (n: PlainNotice): boolean => n.severity === 'error' && (n.fix === 'undo' || n.fix === 'no-lock' || n.fix === 'no-handle');
 
 const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 

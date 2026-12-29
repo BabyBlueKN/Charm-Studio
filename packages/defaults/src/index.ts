@@ -1470,6 +1470,9 @@ export const doughAdvice = {
  */
 export const separateCookieAdvice = { minSideMm: 20, minShare: 0.25 } as const;
 
+/** Small changes that are tried, the smallest first, when a part of a cookie set cannot be made. No size of the standard changes. */
+export const wayOutTrials = { smoothMm: [0.5, 1], largerBy: [1.05, 1.1, 1.2, 1.3] } as const;
+
 export const contourDefaults = {
   /** Longest side of the imported artwork's footprint (transparent margins ignored). */
   targetLongestMm: 65,

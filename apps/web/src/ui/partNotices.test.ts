@@ -1,6 +1,6 @@
 /** W-16c: notices say it plainly, and no limitation of the engine is ever lost on the way. */
 import { describe, expect, it } from 'vitest';
-import { partNotices, plainNotice } from './partNotices';
+import { mayHaveWayOut, partNotices, plainNotice } from './partNotices';
 
 describe('plain notices', () => {
   it('keeps the engine sentence as the detail of a plain one', () => {
@@ -27,6 +27,14 @@ describe('plain notices', () => {
     const n = plainNotice({ severity: 'info', code: 'separate-cookies', message: 'The picture has 2 separate outlines.' });
     expect(n).toMatchObject({ fix: 'apart', detail: 'The picture has 2 separate outlines.' });
     expect(n.text).not.toMatch(/outline|blade|backing|plate/i);
+  });
+
+  it('a lock that does not fit keeps its own sentence and can be turned off; a way out is looked for only when a part cannot be made', () => {
+    const lock = plainNotice({ severity: 'error', code: 'lock-fit', message: 'The stamp is too small for the lock.' });
+    expect(lock).toEqual({ severity: 'error', text: 'The stamp is too small for the lock.', fix: 'no-lock' });
+    expect([lock, ...partNotices({ error: 'boom' })].map(mayHaveWayOut)).toEqual([true, true]);
+    expect(mayHaveWayOut(plainNotice({ severity: 'warning', code: 'recess-no-room', message: 'x' }))).toBe(false);
+    expect(mayHaveWayOut(plainNotice({ severity: 'error', code: 'design-empty', message: 'x' }))).toBe(false);
   });
 
   it('reports a failed part that has no notes of its own', () => {
