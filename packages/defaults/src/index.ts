@@ -143,7 +143,7 @@ export const splitterDefaults = {
    * Start values from docs/research/charm-split-studio/09 (0.4 mm nozzle, PLA). NOT TESTED: nothing has been printed with them yet.
    */
   pegs: {
-    /** From layout 9 a part that is small at its printed size takes no peg or pin by itself: it is glued on flat. */
+    /** From layout 10 a part that is small at its printed size takes no peg or pin by itself: it is glued on flat. */
     glued: HELD_BY,
     /** Widths to choose from, the widest that fits first. */
     widthsMm: [6, 5, 4, 3] as const,
@@ -549,14 +549,14 @@ export const splitterDefaults = {
    * NOT TESTED in print.
    */
   /**
-   * The deep flat back of an eye, a mouth, a brow or the middle of a flower (packages/mesh/src/deepBack.ts, where each number is explained; cleanup 25).
+   * The deep flat back of an eye, a mouth, a brow or the middle of a flower (packages/mesh/src/deepBack.ts, where each number is explained; cleanup 26).
    * Of two printed eyes of 8 x 7 mm, 1 to 1.5 mm thick behind their edge, one failed; with 4.7 to 5 mm in all, made by hand, nothing begins in the
    * air. `gapMm`: eyes with 0.12 a side sat a little loose in a print (brows and a mouth with 0.10 held without glue), so a deep one gets 0.065.
    * NOT PROVEN YET, print pending (2026-12-27).
    */
   deepInlay: { thickShare: 0.85, leastMm: 2, mostMm: 12, tries: [1, 0.85, 0.7, 0.55, 0.4] as readonly number[], faceMm: 0.8, closeDeg: 3, stepMm: 0.25, narrowMm: 0.5, gapMm: 0.065, endGapMm: 0.2, spreadMm: 0.1, spreadHighMm: 0.3, wallMm: 0.8, edgeShare: 0.6, /** Less than this of its layers hanging out past 45 degrees is no overhang, mm2. */ hangsMm2: 0.1 },
   /**
-   * How such a back may lean (cleanup 25; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
+   * How such a back may lean (cleanup 26; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
    * lies less than `flatDeg` off flat shows its layers as steps. On four real eyes a lean of 30 degrees brought that from 25 to 12 % and from 51 to 8 %. NOT TESTED in print.
    */
   leanBack: { degs: [10, 15, 20, 25, 30] as readonly number[], ways: 16, flatDeg: 20, footShare: 0.5, gainShare: 0.05 },
@@ -616,7 +616,7 @@ export const splitterDefaults = {
   },
   heldBy: HELD_BY,
   /**
-   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 25). The seat is two layers of
+   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 26). The seat is two layers of
    * 0.2 mm deep at least, or there is none; the gap is that of the pegs. The rim is wider than the gap, so that the hole does not show.
    * A cut that gives a small part a back of at least `enough` of what it covers, with at most `littleMm3` of support, is flat enough as it
    * is: the rim alone, narrower than half a printed line, is counted down to the plate as up to 8 mm3 on a flower of 10 mm. Tried on the small parts of six real figures: first layers of 38 to 55 mm2 under flowers, as large as those made by hand. NOT TESTED in print.

@@ -25,7 +25,7 @@ export interface DeepSizes {
   edgeShare: number;
   /** More than this of its layers hanging out past 45 degrees needs support, mm2. */
   hangsMm2?: number;
-  /** Its back leans (cleanup 25), as far as the seen face gains by it: only when that is asked for. */
+  /** Its back leans (cleanup 26), as far as the seen face gains by it: only when that is asked for. */
   lean?: LeanSizes;
 }
 export interface LeanSizes {

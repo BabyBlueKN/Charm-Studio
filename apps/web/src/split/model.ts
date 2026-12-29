@@ -75,7 +75,7 @@ export interface ModelPart {
   tint?: string;
   /** Of an object split off with filling and connecting: what that did. */
   clean?: PartClean;
-  /** Which way of it is down on the flat back it was given (cleanup 25), also of what was cut from it later: it is laid on that. */
+  /** Which way of it is down on the flat back it was given (cleanup 26), also of what was cut from it later: it is laid on that. */
   flatDown?: Vec3;
   /** The cuts it comes from that left a flat face with nothing on it: the part that was cut, and the way the piece came off. Handed on to all that is cut from it. */
   flats?: readonly FlatCut[];

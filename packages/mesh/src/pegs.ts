@@ -45,7 +45,7 @@ export interface PegSizes {
    * onto an edge, so that its undersides slope, where one down to `turned` times as wide fits so. `small`: where there is no room for it with a wall round it in both parts.
    */
   post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; shortMm: readonly number[]; wallMm: number; /** Layout 8, see `snugPeg.ts`. */ snug?: SnugSizes } };
-  /** What counts as a small part (layout 9). Missing: none does. */
+  /** What counts as a small part (layout 10). Missing: none does. */
   glued?: HoldSizes;
   /** Connectors that are part of one of the two parts (layout 5). */
   pin?: PinSizes;
@@ -108,9 +108,9 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper'; shape?: Pe
  * a small part takes no peg or pin unless one is chosen by hand, and each joint says how its connector prints (`Prints`). 1: none
  * of these, the pegs of before.
  */
-export const PEG_LAYOUT = 9;
+export const PEG_LAYOUT = 10;
 /** The layout from which a joint goes by the real size of its smaller part. */
-const SIZED_FROM = 9;
+const SIZED_FROM = 10;
 /** Whether made skin counts as skin with this layout; see `PEG_LAYOUT`. */
 export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PEG_LAYOUT) >= 7;
 /**
@@ -126,13 +126,13 @@ export interface PegOptions { /** The way down of a part as it is printed; missi
  */
 export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off' | 'small' | 'plain';
 /**
- * What a connector does to the printing of the two parts (layout 9), as each lies on the plate: `flat`: none, and the small part lies on its flat
+ * What a connector does to the printing of the two parts (layout 10), as each lies on the plate: `flat`: none, and the small part lies on its flat
  * cut face; `up`: it points up, or to the side by so little that it needs nothing under it; `side`: it sticks out to the side; `loose`: a peg of its
  * own, as it would be under either part; `lifts`: it is on the side that its part lies on, which then stands on it and needs support.
  */
 export type Prints = 'flat' | 'up' | 'side' | 'loose' | 'lifts';
 /** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */
-export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ posts?: Post[]; pins?: Pin[]; taper?: Taper; why: NoPeg | null; prints?: Prints; /** The smaller part of the two, as it comes off, and what that asks for (layout 9). */ size?: PartSize & Held & { part: number }; /** The room round its connector, where that was chosen for this joint. */ gapMm?: number; smaller?: Smaller; /** Where its connector is, as `PegOverride` has it. Missing where there are several pegs, or none. */ place?: { at: [number, number]; turnDeg?: number; betweenMm?: number }; /** How its connectors lean, and the way out of the first part square to the face; the parts go together along `axisOf` of the two. */ tilt?: Tilt; square?: Vec3 }
+export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ posts?: Post[]; pins?: Pin[]; taper?: Taper; why: NoPeg | null; prints?: Prints; /** The smaller part of the two, as it comes off, and what that asks for (layout 10). */ size?: PartSize & Held & { part: number }; /** The room round its connector, where that was chosen for this joint. */ gapMm?: number; smaller?: Smaller; /** Where its connector is, as `PegOverride` has it. Missing where there are several pegs, or none. */ place?: { at: [number, number]; turnDeg?: number; betweenMm?: number }; /** How its connectors lean, and the way out of the first part square to the face; the parts go together along `axisOf` of the two. */ tilt?: Tilt; square?: Vec3 }
 /** What was asked for by hand and could not be had. */
 export interface Smaller { widthMm?: number; depthMm?: number; coverShare?: number; count?: 2 | 3; betweenMm?: number; at?: [number, number]; turnDeg?: number; tiltDeg?: number }
 

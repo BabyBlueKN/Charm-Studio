@@ -70,7 +70,7 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 25;
+export const CLEANUP = 26;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
  * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
@@ -79,7 +79,7 @@ export const ROOM_CLEANUP = 19;
 export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= ROOM_CLEANUP;
 /**
  * Cleanup 23 (2026-12-28): the first layer of a part that is printed on a hidden flat face of a joint is set back, as it comes out wider than
- * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are not used, and 24 is kept for work that is not in here yet.
+ * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are not used, and 25 is kept for parts that are grouped before the cut.
  */
 export const PLATE_CLEANUP = 23;
 export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= PLATE_CLEANUP;
@@ -143,11 +143,11 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
-/** Cleanup 25 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
-const FLATS_FROM = 25;
+/** Cleanup 26 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
+const FLATS_FROM = 26;
 export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
-/** Cleanup 25 (2026-12-27): the deep back of an eye may lean (`LeanSizes`), only when that is asked for. Nothing in this file changes with it. */
-export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 25;
+/** Cleanup 26 (2026-12-27): the deep back of an eye may lean (`LeanSizes`), only when that is asked for. Nothing in this file changes with it. */
+export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 26;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

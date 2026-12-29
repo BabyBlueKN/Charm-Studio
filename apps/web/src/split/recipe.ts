@@ -30,7 +30,7 @@ export interface ObjectStep {
   seat?: { thickMm: number };
   /** The plug behind an eye or a mouth as chosen by hand: how wide, as a share of its outline, and how deep. Missing: as the app chooses. Came with cleanup 6. */
   plug?: PlugChoice;
-  /** The flat back of an eye leans, so that its face comes out smoother. Asked for by hand; missing: only where it would need support otherwise. Came with cleanup 25. */
+  /** The flat back of an eye leans, so that its face comes out smoother. Asked for by hand; missing: only where it would need support otherwise. Came with cleanup 26. */
   slant?: true;
   /**
    * Of a claw in front of a foot (2026-12-22): it comes off level, this way, and only what is above the height `at` (z in the part, mm); the foot keeps a shelf under it. Only with the automatic connector. Missing: as it faces, all of it.
@@ -70,7 +70,7 @@ export const WAITS = 'It waits until more is off.';
 export const HELD = 'It waits until what lies in front of it is off.';
 /** And of a tiny one that nothing can free: cut off, it could not be put in again. */
 export const STAYS = 'It is held from all around, and too small to be a part of its own.';
-export const CLEANUP = 25;
+export const CLEANUP = 26;
 /** What is said of a cut through a place where the surface passes through itself: `THROUGH_ITSELF` of packages/mesh, named here for the same reason. */
 export const THROUGH_ITSELF = 'The surface of this model passes through itself, so this cut cannot be made.';
 /** The cleanup a cut along a line with a foot came with (`footsIn` in packages/mesh): kept on such a step, and never less on one. */
@@ -82,7 +82,7 @@ const END_CLEANUP = 12;
 /** From this one a natural part comes straight off (`pullsIn` in packages/mesh), and a taper asked for is one also on something small. */
 const PULL_CLEANUP = 16;
 /** The cleanup that a back that leans came with. */
-const SLANT_CLEANUP = 25;
+const SLANT_CLEANUP = 26;
 /** From this one what is held between two sides of the rest comes off with the skin that nobody sees (`lastTriesIn` in packages/mesh). */
 const LAST_TRIES_CLEANUP = 17;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
@@ -138,7 +138,7 @@ export const isMagnet = (o: JointChoice | null | undefined): o is MagnetChoice =
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 9;
+export const PEG_LAYOUT = 10;
 /**
  * The version a recipe is kept with: 2 when its pegs hold what a recipe of version 1 cannot say (a shape or joints chosen by hand, or
  * pegs on in the newest layout), so that a version that does not know them refuses it rather than making other pegs. 3 when the model was
