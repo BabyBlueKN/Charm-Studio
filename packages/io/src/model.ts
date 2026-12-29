@@ -2,6 +2,7 @@
  * Reads a 3D model made elsewhere: GLB, OBJ or STL. Nothing is changed on the way in: no scaling, no turning, no repair.
  * Files come from strangers, so every number that is used as a place in the file is checked, and a bad file gives a ModelFileError.
  */
+import { readSolid, type SolidPlace } from './solidPlaces';
 import earcut from 'earcut';
 
 export type ModelFormat = 'glb' | 'obj' | 'stl';
@@ -39,6 +40,8 @@ export interface ModelFile {
   coloured: boolean;
   /** The colours are in a file beside this one. */
   coloursElsewhere?: boolean;
+  /** Round threads and inserts, in a file of ours: solid plastic. */
+  solid?: SolidPlace[];
 }
 
 export const MODEL_LIMITS = { bytes: 300e6, triangles: 4e6, pictureBytes: 100e6 } as const;
@@ -263,7 +266,8 @@ function readGlb(bytes: Uint8Array): ModelFile {
     if (b.length > MODEL_LIMITS.pictureBytes) bad('A picture in this file is too large.');
     return { mime: i.mimeType ?? 'image/png', bytes: b.slice() };
   });
-  return { format: 'glb', ...out.done(), pictures, up: 'y', unitMm: 1000, coloured };
+  const solid = readSolid(g.asset);
+  return { format: 'glb', ...out.done(), pictures, up: 'y', unitMm: 1000, coloured, ...(solid.length && { solid }) };
 }
 
 /** `KHR_texture_transform`: sized, then turned, then moved. */

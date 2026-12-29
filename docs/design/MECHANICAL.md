@@ -60,6 +60,20 @@ Four that are used most, in `packages/document/src/fittings.ts` and `packages/ke
 - The holes of these parts are the holes of `mechanical.ts`, so a screw post and a hole in a part take the same insert.
 - A design is written as schema 35 only when it has one of them.
 
+## Solid plastic round threads
+
+A screw or an insert holds in the plastic right around it, so that is printed solid whatever filling the part has (owner, Dec 29, 2026). Nobody has to press anything.
+
+- **Which holes:** metal insert, "screw cuts in" and threaded hole, also in screw posts, knobs and opened models, and a printed nut. Holes a screw only goes through, nut pockets and bearing seats have none: the head, the nut or the bearing presses on a face, and under every flat face the slicer already prints closed layers.
+- **How wide** (`mechanicalDefaults.solid`): twice the insert, after SPIROL's guide for printed assemblies; round a thread as thick as the screw, after the Hubs guide. It goes on 1.2 mm under the end of the hole, our own choice.
+- **Nothing is kept in the design.** `solidZones` (packages/document) works the places out from the holes when a file is made, so they move, turn, are copied and undone with them.
+- **In the file** (`packages/bambu3mf/src/solidRound.ts`) each is a round helper shape of its part with a filling of 100 %. It has no filament, and it ends where the part ends. It comes after all other places with a filling of their own, so it wins. A part that is full anyway gets none.
+- **Through the 3D Splitter:** the places are written into the GLB that goes there (`packages/io/src/solidPlaces.ts`), so they are still known after a reload. A place counts only in the part that still has the hole after a cut.
+- The Print page says it in one line, and time and filament count it in. STL and STEP cannot carry it; the message after saving says so.
+- When the wall beside a hole is enough for the insert but narrower than the ring, the panel says that it holds best with more.
+
+`tools/bambu/solid-round-check.ts` slices a block at 15 % and measures the ring in the G-code.
+
 ## Next
 
 Not built, in the order they would help: pulley for a round belt, snap hook, dovetail, keyhole to hang a part on a screw, hinge that prints in one piece. For the last three no published sizes for this way of printing were found yet; they need test prints first. Mechanical parts through the assistant's commands are open too.

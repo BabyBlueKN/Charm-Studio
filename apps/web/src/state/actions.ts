@@ -37,7 +37,7 @@ import { joinModel, modelIn } from './joinModel';
 import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
+import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, solidZones, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
@@ -805,6 +805,12 @@ function shapeFiles(p: Project, onlySelection: boolean): { name: string; ids?: N
   });
 }
 
+/** What such a file cannot say: which places are to print solid. Empty when there are none. */
+function noSolid(p: Project, files: readonly { ids?: NodeId[] }[]): string {
+  const ids = new Set(files.flatMap((f) => f.ids ?? p.rootIds.filter((id) => p.nodes[id]!.visible))), n = [...ids].reduce((s, id) => s + solidZones(p, id).length, 0);
+  return n ? ` It cannot say that the plastic round ${n === 1 ? 'the screw hole' : `the ${n} screw holes`} prints solid. The file for Bambu Studio does.` : '';
+}
+
 /** Save one after another: browsers can drop a download that starts in the same moment as another. */
 async function saveEach(files: { bytes: Uint8Array; name: string }[], type: string): Promise<void> {
   for (const [i, f] of files.entries()) {
@@ -827,7 +833,8 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
     }
     await saveEach(made, 'model/stl');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
+    const leftOut = noSolid(p, files);
+    toast((made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`) + leftOut, 'success', leftOut ? 9000 : undefined);
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
@@ -842,7 +849,8 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
+    const leftOut = noSolid(p, files);
+    toast((made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.') + leftOut, 'success', leftOut ? 9000 : undefined);
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }

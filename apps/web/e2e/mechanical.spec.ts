@@ -1,6 +1,8 @@
 /** Holes for hardware (docs/design/MECHANICAL.md): placed with a click, another size, too little plastic, moved, undone, in an opened model, saved. */
 import AxeBuilder from './axe';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import { toEdit } from './places';
 import { openTools, ribbonTool } from './ribbon';
 
@@ -243,4 +245,30 @@ test('a seat for a ball bearing goes into a block', async ({ page }) => {
   await id(page, 'hole-fit-close').click();
   await expect.poll(async () => (await holes(page))[0]).toMatchObject({ topMm: 22.1 });
   await sound(page, 'bearing panel');
+});
+
+test('what holds a thread prints solid: said on the Print page, in its file, and in a file that cannot carry it', async ({ page }) => {
+  test.setTimeout(300_000);
+  await block(page);
+  await ribbonTool(page, 'mechanical', 'rb-hole-insert');
+  await page.mouse.click(...await seen(page, [0, 0, 20]));
+  await expect.poll(() => holes(page)).toMatchObject([{ type: 'insert', size: 'M3' }]);
+  // Nearer to the side than the ring is wide, and still enough for the insert.
+  await id(page, 'hole-right').fill('16.2'); await id(page, 'hole-right').press('Enter');
+  await expect(id(page, 'hole-ring')).toContainText('Beside the hole there is 1.8 mm of plastic');
+  await expect(id(page, 'hole-walls')).toHaveCount(0);
+  await id(page, 'hole-middle').click();
+  await expect(id(page, 'hole-ring')).toHaveCount(0);
+  await id(page, 'hole-done').click();
+
+  await page.evaluate(() => void (window.__charmStudio as unknown as { actions: { exportStl(only: boolean): Promise<void> } }).actions.exportStl(false));
+  await expect(page.getByText('It cannot say that the plastic round the screw hole prints solid.')).toBeVisible({ timeout: 60_000 });
+
+  await id(page, 'tab-print').click();
+  await expect(id(page, 'print-solid')).toContainText('Solid plastic round 1 screw hole.', { timeout: 90_000 });
+  await sound(page, 'print page');
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), parts = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
+  expect(parts.match(/solid round the thread/g)).toHaveLength(1);
+  expect(parts).toMatch(/subtype="modifier_part"/);
 });

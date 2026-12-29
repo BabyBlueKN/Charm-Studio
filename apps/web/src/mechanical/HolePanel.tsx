@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, Copy, Crosshair, Trash2 } from 'lucide-react';
 import { boltDefaults, fittingDefaults as F, HARDWARE_SOURCES, mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
-import { chosen, HOLE_LABELS, HOLE_SIZES, insertOf, wallWanted, type HardwareHole, type HoleType } from '@charm-studio/document';
+import { chosen, HOLE_LABELS, HOLE_SIZES, insertOf, solidRound, wallWanted, type HardwareHole, type HoleType } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import { useAppTab } from '../state/uiMode';
 import { useLengths } from '../state/units';
@@ -26,7 +26,7 @@ const HELP: Record<HoleType, string> = {
 };
 
 export function HolePanel() {
-  const L = useLengths(), draft = useHoles((s) => s.draft)!, nodeId = useHoles((s) => s.nodeId)!, busy = useHoles((s) => s.busy || s.pending), error = useHoles((s) => s.error), walls = useHoles((s) => s.walls);
+  const L = useLengths(), draft = useHoles((s) => s.draft)!, nodeId = useHoles((s) => s.nodeId)!, busy = useHoles((s) => s.busy || s.pending), error = useHoles((s) => s.error), walls = useHoles((s) => s.walls), ringMm = useHoles((s) => s.ringMm), solid = solidRound(draft);
   const name = useApp((s) => s.project.nodes[nodeId]?.name ?? 'the part'), [own, setOwn] = useState(draft.own);
   // The place is measured from the middle of the part, whose size comes with its results.
   useApp((s) => s.results);
@@ -35,7 +35,7 @@ export function HolePanel() {
   return (
     <section className="panel inspector simple" aria-label="Properties" data-testid="hole-panel" aria-busy={busy}>
       <button type="button" className="btn btn-small simple-back" data-testid="hole-done" onClick={finish}><ChevronLeft aria-hidden /> {name}</button>
-      <h2 className="simple-title">{HOLE_LABELS[h.type]} <HelpMark name={`What is this hole for? ${HOLE_LABELS[h.type]}`}>{HELP[h.type]} Sizes: {HARDWARE_SOURCES[h.type]}. Drag the hole to move it, and click it later to change it.</HelpMark></h2>
+      <h2 className="simple-title">{HOLE_LABELS[h.type]} <HelpMark name={`What is this hole for? ${HOLE_LABELS[h.type]}`}>{HELP[h.type]}{solid && ` The plastic round it prints solid, ${L.len(Math.round(10 * solid.wideMm) / 10)} wide, whatever filling the part has.`} Sizes: {HARDWARE_SOURCES[h.type]}. Drag the hole to move it, and click it later to change it.</HelpMark></h2>
       <Choice label={bearing ? 'Number of the bearing' : 'Size of the screw'} of={HOLE_SIZES[h.type]} now={h.size} words={(s) => s} onPick={(size) => choose({ size })} id="hole-size" />
       {h.type === 'insert' && <Choice label="Length of the insert" of={insertOf(h.size).lengths} now={h.insertMm} words={(l) => `${l} mm long`} onPick={(insertMm) => choose({ insertMm })} id="hole-length" />}
       {!ends && h.type !== 'threaded' && <Choice label={bearing ? 'How it goes in' : 'Room for the screw'} of={['close', 'normal'] as const} now={h.fit} words={(f) => (bearing ? (f === 'close' ? 'Pressed in' : 'By hand') : f === 'close' ? 'Close' : 'Normal')} onPick={(fit) => choose({ fit })} id="hole-fit" />}
@@ -60,6 +60,7 @@ export function HolePanel() {
           {other && <button type="button" className="btn btn-small" data-testid="hole-smaller" onClick={() => choose(other.patch)}>{other.words}</button>}
         </div>
       )}
+      {!error && !walls && solid && ringMm !== null && <p className="hint" data-testid="hole-ring">Beside the hole there is {L.len(Math.round(10 * ringMm) / 10)} of plastic. It holds best with {L.len(Math.round(5 * (solid.wideMm - solid.holeMm)) / 10)}.</p>}
       {place && <p className="hint">From the middle of the part:</p>}
       {place && (
         <div className="hole-place" role="group" aria-label="Place, from the middle of the part">

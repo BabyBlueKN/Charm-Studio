@@ -7,7 +7,7 @@ import * as Comlink from 'comlink';
 import { create } from 'zustand';
 import { mat4, newId, vec3, type Vec3 } from '@charm-studio/core';
 import { mechanicalDefaults as D } from '@charm-studio/defaults';
-import { chosen, commands, faceAxes, firstChoice, hasFixedPrintPart, HOLE_LABELS, holesOf, isEffectivelyLocked, plainHole, putHoles, rootOf, takeHolesOut, transformToMatrix, validateHole, type HardwareHole, type HoleChoice, type HoleNumbers, type HoleType, type MeshHole, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
+import { chosen, commands, faceAxes, firstChoice, hasFixedPrintPart, HOLE_LABELS, holesOf, isEffectivelyLocked, plainHole, putHoles, rootOf, solidRound, takeHolesOut, transformToMatrix, validateHole, type HardwareHole, type HoleChoice, type HoleNumbers, type HoleType, type MeshHole, type MeshNode, type NodeId, type Project } from '@charm-studio/document';
 import { wallsRound, type HoleWalls } from '@charm-studio/mesh';
 import type { PickHit } from '@charm-studio/render';
 import { slotOf } from '../printing/printing';
@@ -31,10 +31,12 @@ export interface HolesState {
   error: string | null;
   /** Too little plastic round it, when that is so. */
   walls: HoleWalls | null;
+  /** The plastic beside it, where that is less than the solid ring round it wants, mm. */
+  ringMm: number | null;
   /** Where it would go, while a place is chosen. */
   over: { nodeId: NodeId; hole: HardwareHole } | null;
 }
-const CLOSED: HolesState = { placing: null, nodeId: null, holeId: null, draft: null, pending: false, busy: false, error: null, walls: null, over: null };
+const CLOSED: HolesState = { placing: null, nodeId: null, holeId: null, draft: null, pending: false, busy: false, error: null, walls: null, ringMm: null, over: null };
 export const useHoles = create<HolesState>(() => CLOSED);
 const get = useHoles.getState, set = useHoles.setState;
 
@@ -278,10 +280,11 @@ function measure(): void {
   const s = get(), { project, resultsProject, results, meshes } = useApp.getState();
   if (!s.draft || !s.nodeId || !s.holeId || s.pending || resultsProject !== project) return;
   const r = results.get(s.nodeId), mesh = r?.meshKey ? meshes.get(r.meshKey) : undefined;
-  if (r?.error) return set({ error: r.error.replace(/^Feature \d+: /, ''), walls: null });
+  if (r?.error) return set({ error: r.error.replace(/^Feature \d+: /, ''), walls: null, ringMm: null });
   if (!mesh) return;
   const walls = wallsRound(mesh, wallAsk(s.draft, true));
-  set({ walls: walls.besideMm === null && walls.underMm === null ? null : walls, error: null });
+  const solid = solidRound(s.draft);
+  set({ walls: walls.besideMm === null && walls.underMm === null ? null : walls, ringMm: solid && wallsRound(mesh, { ...wallAsk(s.draft, true), wantMm: (solid.wideMm - solid.holeMm) / 2 }).besideMm, error: null });
 }
 
 // Whatever happens to the design from elsewhere wins: undo, another design, the part or its selection gone.

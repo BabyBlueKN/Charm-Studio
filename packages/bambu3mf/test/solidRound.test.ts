@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
+import { bambuPresets } from '@charm-studio/catalog/presets';
+import { mechanicalDefaults as D } from '@charm-studio/defaults';
+import type { SolidZone } from '@charm-studio/document';
+import { buildFigureProject, solidPart, SOLID_NAME, type FigureInput, type FigurePart } from '../src';
+
+/** A round block 20 mm tall and 40 wide, with a hole in the middle of its top; `deep` 20: through. */
+function block(r: number, deep: number, low = 0, high = 20): { positions: number[]; indices: number[] } {
+  const n = 48, end = 20 - deep, blind = end > low, rows = [[r, blind ? end : low], [r, high], [20, high], [20, low], ...(blind ? [] : [[r, low]])] as [number, number][];
+  const positions = rows.flatMap(([q, z]) => Array.from({ length: n }, (_, j) => [q * Math.cos((2 * Math.PI * j) / n), q * Math.sin((2 * Math.PI * j) / n), z]).flat()), indices: number[] = [];
+  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < n; j++) { const a = i * n + j, b = i * n + ((j + 1) % n); indices.push(a, b + n, b, a, a + n, b + n); }
+  if (blind) { positions.push(0, 0, end, 0, 0, low); const c = 4 * n; for (let j = 0; j < n; j++) { const k = (j + 1) % n; indices.push(c, j, k, c + 1, 3 * n + k, 3 * n + j); } }
+  return { positions, indices };
+}
+const zone = (r: number, depthMm: number | null): SolidZone => ({ at: [0, 0, 20], n: [0, 0, 1], holeMm: 2 * r, wideMm: 9.2, depthMm });
+const heights = (p: { mesh: { positions: ArrayLike<number> } }): [number, number] => { const z = Array.from(p.mesh.positions).filter((_, i) => i % 3 === 2); return [Math.min(...z), Math.max(...z)]; };
+
+describe('solid plastic round a hole', () => {
+  it('goes from the face to a little under the end of the hole, as wide as asked', () => {
+    const made = solidPart(block(2, 6), zone(2, 6), 15)!, [low, high] = heights(made);
+    expect(low).toBeCloseTo(20 - 6 - D.solid.underMm, 5);
+    expect(high).toBeCloseTo(20, 1);
+    expect(Math.max(...Array.from(made.mesh.positions))).toBeCloseTo(20, 1);
+    expect(Math.max(...Array.from(made.mesh.positions).filter((_, i) => i % 3 === 0))).toBeCloseTo(4.6, 5);
+    expect(made).toMatchObject({ kind: 'modifier_part', filament: 0, settings: { sparse_infill_density: '100%' }, fills: { over: 15 } });
+    expect(made.fills!.mm3).toBeGreaterThan(50);
+  });
+  it('is a closed shape that faces outward', () => {
+    const { positions: p, indices: t } = solidPart(block(2, 6), zone(2, 6), 15)!.mesh, edges = new Map<string, number>();
+    let volume = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => p[3 * t[i + k]! + d]!)) as [number[], number[], number[]];
+      volume += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) - a[1]! * (b[0]! * c[2]! - b[2]! * c[0]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
+      for (let k = 0; k < 3; k++) { const x = t[i + k]!, y = t[i + ((k + 1) % 3)]!; edges.set(`${Math.min(x, y)} ${Math.max(x, y)}`, (edges.get(`${Math.min(x, y)} ${Math.max(x, y)}`) ?? 0) + (x < y ? 1 : -1)); }
+    }
+    expect([...edges.values()].every((v) => v === 0)).toBe(true);
+    expect(volume).toBeCloseTo(Math.PI * 4.6 ** 2 * (6 + D.solid.underMm), -1);
+  });
+  it('goes through with a hole that goes through, and ends with a thin part', () => {
+    expect(heights(solidPart(block(2, 20), zone(2, null), 15)!).map((v) => Math.abs(Math.round(v)))).toEqual([0, 20]);
+    expect(heights(solidPart(block(2, 19.5), zone(2, 19.5), 15)!)[0]).toBeCloseTo(0, 5);
+  });
+  it('is only in the part that has the hole after a cut, also when the cut goes across the hole', () => {
+    expect(solidPart(block(2, 6, 0, 10), zone(2, 6), 15)).toBeNull();
+    expect(heights(solidPart(block(2, 6, 8, 20), zone(2, 6), 15)!)[0]).toBeCloseTo(12.8, 5);
+    const upper = solidPart(block(2, 6, 17, 20), zone(2, 6), 15)!;
+    expect(heights(upper)[0]).toBeCloseTo(17, 5);
+  });
+});
+
+const PLA = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filament = slotFor(PLA, PLA.colours[0]!);
+const figure = (parts: FigurePart[], more: Partial<FigureInput> = {}) => buildFigureProject({ title: 'test', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [filament], parts, estimate: true, ...more });
+describe('in the file', () => {
+  const part = (solid?: SolidZone[]): FigurePart => ({ name: 'Block', filament: 1, ...block(2, 6), ...(solid && { solid }) });
+  it('is a helper shape without a filament, counted in what the print takes', () => {
+    const plain = figure([part()]), solid = figure([part([zone(2, 6)])]);
+    if (!plain.ok || !solid.ok) throw new Error('not made');
+    const settings = strFromU8(unzipSync(solid.bytes)['Metadata/model_settings.config']!), at = settings.indexOf(SOLID_NAME), own = settings.slice(settings.lastIndexOf('<part', at), settings.indexOf('</part>', at));
+    expect(own).toContain('modifier_part');
+    expect(own).toMatch(/sparse_infill_density" value="100%"/);
+    expect(own).not.toContain('extruder');
+    expect(solid.summary).toMatchObject({ solid: 1, objects: plain.summary.objects });
+    expect(plain.summary.solid).toBeUndefined();
+    expect(solid.estimate![0]!.grams).toBeGreaterThan(plain.estimate![0]!.grams);
+    expect(solid.estimate![0]!.seconds).toBeGreaterThan(plain.estimate![0]!.seconds);
+  });
+  it('is not needed in a part that is solid anyway', () => {
+    const r = figure([part([zone(2, 6)])], { own: { sparse_infill_density: '100%' } });
+    expect(r.ok && r.summary.solid).toBeUndefined();
+  });
+  it('goes along when parts of one color become one object', () => {
+    const r = figure([part([zone(2, 6)]), { ...part([zone(2, 6)]), name: 'Second' }], { byColour: true });
+    expect(r.ok && r.summary.solid).toBe(2);
+  });
+});

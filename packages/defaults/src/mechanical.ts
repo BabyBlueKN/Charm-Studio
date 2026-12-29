@@ -98,6 +98,17 @@ const print = {
   slotAtMm: 3,
 } as const;
 
+/**
+ * Solid plastic round what holds a thread (owner, 2026-12-29: "close to 100% infill" round a thread or a heat insert).
+ *
+ * - `insertWide`: twice as wide as the insert. SPIROL (inserts for 3D printed assemblies): the most an insert can hold is reached with plastic
+ *   twice as wide as its knurl, and it holds more the denser the filling is.
+ * - `screwWall`: round a thread as thick as the screw is wide (Hubs, FDM design guide).
+ * - `underMm`: so much of it also under the end of the hole, this project's own value: six layers of 0.2 mm.
+ * - `settings`: how the slicer fills it. `solid-round-check.ts` in tools/bambu slices a block with them.
+ */
+const solid = { insertWide: 2, screwWall: 1, underMm: 1.2, settings: { sparse_infill_density: '100%', sparse_infill_pattern: 'zig-zag' } } as const;
+
 export const mechanicalDefaults = {
   size: 'M3' as HardwareSize,
   inserts,
@@ -106,6 +117,7 @@ export const mechanicalDefaults = {
   heads,
   nuts,
   print,
+  solid,
   /** Full angle of a flat screw head (ISO 10642). */
   sinkDeg: 90,
   /** What own numbers may be. A tapered hole for tapered inserts is 8 degrees in all (SPIROL). */
