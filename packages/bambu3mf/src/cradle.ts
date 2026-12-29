@@ -1,6 +1,6 @@
 /**
  * Cradles of our own (W-65): solid support from the plate up to just below the HIDDEN faces of a part, never against a face that shows, with thin necks that hold it and
- * snap off. Where skin that shows is in the way below, a buttress leans in from the plate beside the part. Every cradle gets a joined foot; the brim round it is a setting.
+ * end at the face: nothing is fused. The body is hollow, one line round (`WEAK_BODY`). Where skin that shows is in the way below, a buttress leans in from the plate beside the part. Every cradle gets a joined foot; the brim round it is a setting.
  * Only a part that would tip over all the same is also held where it shows (`seen`): by posts whose tips are a volume of their own that ends at the face (`TOUCHES`), so that
  * no line runs from one into the other. Such a contact may let go early: it never counts as holding (`sure`).
  * How large things are and why: `cradleDefaults`. NOT YET PROVEN BY A PRINT.
@@ -11,6 +11,12 @@ import type { Mesh, PartInput } from './writer';
 
 /** What makes a volume of an object only touch the others: with another number of walls the slicer draws its outline by itself, so no line runs from one into the other. */
 export const TOUCHES = { wall_loops: '3' } as const;
+/**
+ * The same for support of our own, and weak on purpose, so that it can be crushed by hand (owner, 2026-12-28): one line round it, never as many as the part, and nothing inside. A thin
+ * rib is that one line. A body is hollow but for a thin lid, which the part needs to lie over, and few lines that carry the lid.
+ */
+export const WEAK = { wall_loops: '1', sparse_infill_density: '0%', top_shell_layers: '0', bottom_shell_layers: '0' } as const;
+export const WEAK_BODY = { ...WEAK, sparse_infill_density: '10%', top_shell_layers: '2' } as const;
 
 export interface CradleRules {
   cellMm: number; gapMm: number; clearMm: number; besideMm: number; edgeMm: number; hangDeg: number; steepNz: number; leastMm: number; leastMm2: number; worthMm2: number; rimMm: number; leftMm2: number;
@@ -40,7 +46,8 @@ export interface Cradled {
   clearMm: number;
 }
 /** Support of our own for a part: whether it could be of use (`can`), and what there is. */
-export interface CradleSaid { can: boolean; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; asked: boolean; /** The thin ribs that let go (fan.ts) were asked for: what they cost, or why there are none. */ fan?: FanCost & { points: number; /** Not used: the slicer's support takes less, or too little of what hangs could be reached. */ not?: 'heavier' | 'no-room' }; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
+export interface CradleSaid { can: boolean; /** Nothing hidden hangs: only the thin rib against tipping is of use. */ only?: 'ribs'; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; asked: boolean; /** The thin ribs that let go (fan.ts) were asked for: what they cost, or why there are none. */ fan?: FanCost & { points: number; /** What of it touches the part, mm². */ touchMm2: number; /** Not used: the slicer's support takes less, too little of what hangs could be reached, or one line would have to stand too high. */ not?: 'heavier' | 'no-room' | 'tall' };
+  /** One thin rib beside a part that leans, against tipping over, and at how many points it touches. Asked for with the ribs. */ stay?: { nubs: number; grams: number; footMm2: number; touchMm2: number }; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
 type V3 = [number, number, number];
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 
@@ -226,7 +233,10 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
     while (good.length && picked.length < r.neck.most) {
       const c = good[next]!;
       picked.push(c);
-      made.push(bar(xOf(f, c), yOf(f, c), Math.max(z0, top[c]! - r.neck.belowMm), low[c]! + r.neck.intoMm, r.neck.mm / 2));
+      // It ends at the lowest of the face over its width, so on a slope it goes nowhere into it.
+      let z = Infinity;
+      for (const { by } of disc(r.neck.mm * 0.71, f)) z = Math.min(z, low[c + by]!);
+      made.push(bar(xOf(f, c), yOf(f, c), Math.max(z0, top[c]! - r.neck.belowMm), z + r.neck.intoMm, r.neck.mm / 2));
       good.forEach((g, k) => { far[k] = Math.min(far[k]!, Math.hypot(xOf(f, g) - xOf(f, c), yOf(f, g) - yOf(f, c))); });
       next = far.reduce((b, d, k) => (d > far[b]! ? k : b), 0);
       if (far[next]! < r.neck.everyMm) break;
@@ -301,7 +311,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
   let clearMm = Infinity;
   // The posts end nearer to what they are to touch.
   for (let i = 0; i < body.positions.length; i += 3) if (!posts.some((c) => Math.hypot(xOf(f, c) - body.positions[i]!, yOf(f, c) - body.positions[i + 1]!) < r.seen.postMm / 2 + h && body.positions[i + 2]! > top[c]! - r.postEndMm)) clearMm = Math.min(clearMm, skin.near(body.positions[i]!, body.positions[i + 1]!, body.positions[i + 2]!));
-  return { liftMm: lift ? r.liftMm : 0, parts: [{ name: 'Support of our own', mesh: body, filament: part.filament, settings: {} }, ...(tips.length ? [{ name: 'Tips that only touch', mesh: joined(tips), filament: part.filament, settings: { ...TOUCHES } }] : [])], foot, necks, touches: posts.length, sure: !posts.length, buttresses, held: heldOnes, heldMm2, leftMm2, clearMm };
+  return { liftMm: lift ? r.liftMm : 0, parts: [{ name: 'Support of our own', mesh: body, filament: part.filament, settings: { ...WEAK_BODY } }, ...(tips.length ? [{ name: 'Tips that only touch', mesh: joined(tips), filament: part.filament, settings: { ...TOUCHES } }] : [])], foot, necks, touches: posts.length, sure: false, buttresses, held: heldOnes, heldMm2, leftMm2, clearMm };
 }
 
 /** One buttress for a hidden place with skin below it: from the plate beside the part, over the skin without touching it, to just below the place. The lightest of several ways round. */

@@ -89,8 +89,10 @@ describe('the thin ribs in a project', () => {
   });
   it('are left to the slicer where they would take more', () => {
     // A small spot high up: nearly all of the ribs would be stem.
-    const spot = boxes([[0, 0, 0], [10, 10, 74]], [[10, 3, 70], [14, 7, 74]]), own = { own_cradle: '2' };
+    const spot = boxes([[0, 0, 0], [10, 10, 44]], [[10, 3, 40], [14, 7, 44]]), high = boxes([[0, 0, 0], [10, 10, 74]], [[10, 3, 70], [14, 7, 74]]), own = { own_cradle: '2' };
     expect(look(own, { positions: Float64Array.from(spot.positions), indices: spot.indices, hidden: spot.hidden }).fan!.not).toBe('heavier');
+    // One line would have to stand too high.
+    expect(look(own, { positions: Float64Array.from(high.positions), indices: high.indices, hidden: high.hidden }).fan!.not).toBe('tall');
     expect(look(own, { positions: Float64Array.from(spot.positions), indices: spot.indices, hidden: spot.hidden, fanAnyway: true }).fan!.not).toBeUndefined();
   });
   it('keep whole empty layers, one more for PETG', () => {

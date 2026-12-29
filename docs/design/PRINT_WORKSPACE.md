@@ -417,6 +417,8 @@ Owner's wish of 2026-12-24, after a video. **Nothing here is called mark-free: n
 
 *What to look for:* does each support stay on until the end; how it comes off (by itself, by hand, with a tool); then marks on the slope and the underside, by eye and with a fingernail, A against B and C, D against E and F. B holds and is cleaner than A: it can become the usual way for braces. B lets go and C does not: C. Both let go: necks stay. The video prints the part before the support in each layer; here Bambu Studio printed the support first, and which comes first cannot be chosen, so that is part of the test. The blocks stand by themselves, so whether a contact keeps a leaning part from falling is not tested by them.
 
+**2026-12-28, owner's word: no joined neck anywhere by itself,** on hidden faces too. "Touching only" is what is there until necks are chosen. This takes the place of what the next lines say about hidden faces.
+
 **2026-12-26, owner's word: where a support has to touch a face that shows, it only touches, by itself.** "Only touch faces that show" is on; the choice for hidden faces stays small necks.
 - **In both print orders.** For parts printed one after another the support is a volume of the same object with another number of walls (3 in place of 2). Bambu Studio then draws the outline of each by itself. Looked at in the G-code (`contact-test.ts --check`, and `--turn` for one after another), at 8 necks on a slope: a line runs through from part to support in 32 of 32 layers with necks as before, in **0 of 32** where it only touches, in both orders. Likewise 0 on the round underside of a ball and on a real leaning part, in both orders. In one object the part was also printed before its support in each of these layers, as in the video.
 - **A shorter way across, 0.25 mm:** for the posts of `cradle.ts`, and block G of the test piece. The braces and props of the 3D Splitter keep 0.5 mm.
@@ -425,12 +427,18 @@ Owner's wish of 2026-12-24, after a video. **Nothing here is called mark-free: n
 ### Thin ribs that let go (`packages/bambu3mf/src/fan.ts`, 2026-12-28, not printed)
 
 Why ours stuck: necks of 1 mm, rooted 0.25 mm deep, up to 16 for a part, each as strong as the part itself. What holds on is area, so nothing here touches with an area.
+- **Weak on purpose (owner, 2026-12-28: "harder than the parts themselves").** Every wall is ONE line of 0.42 mm, with one wall loop, no filling and no closed layers (`WEAK`): never as much as the part. What keeps it up is that two walls cross, not thickness.
+- **A body of its own.** Its settings differ from the part's, so the slicer closes the outline of each and no line runs from part to support. Points and nubs end AT the face: nothing is fused.
 - **Ribs** one line wide, 3 mm apart, all below the lowest face seen from the plate: they cannot close round anything. They end one empty layer below the part; the number of layers follows the layer height, and is one more for PETG (`fanGap`).
-- **One stem** with ribs that rise from it at 45 degrees, walls with windows, one stem for places near each other where that is lighter. A wider foot under a tall one.
-- **Points** 0.8 mm long only for a part that holds badly by itself: three, in one row along the pull, so that they break one after the other.
-- **A tab** beside the part, reached without crossing it.
+- **One stem** with ribs that rise from it at 45 degrees, walls with windows, one stem for places near each other where that is lighter. A wall across the lowest one goes up three quarters of it. Only the foot gets wider with the height, by a line or two on each side, and all of it stays below the part.
+- **How high:** ribs up to 45 mm, the rib against tipping up to 60 mm (`tallMm`). No source and no print: starting values. Higher up the slicer supports the part.
+- **Points** 0.5 mm long only for a part that holds badly by itself: at most three on a stem, 8 mm or more apart, in one row along the pull.
+- **A tab** beside the part only where the stem is more than 12 mm from where a hand gets to it.
+- **Against tipping it is another support (`stay.ts`):** a part whose weight lies 1.2 mm or more beside the middle of its foot gets ONE thin rib on the side it leans to. It follows the slope, has a short wall across, and up to three nubs, 20 mm apart, end at the face. It carries nothing that hangs. A part that leans and hangs gets both. It can only push back: whether a small light part stays put with nothing fused is what sample 7 has to show, so the warning that a part may fall stays.
 - **Only where lighter** than the slicer's support, as estimated from sliced shapes (`fanDefaults.cost`). Tried and left out: solid ribs (as heavy as the tree support), a stem for every few ribs (feet and tabs weigh more than the ribs).
-- **The answer of the test** (`letGoTest.ts`, `packages/learning/src/letGo.ts`): the ribs are called better when they were rated at least 4, easier and not rougher than the slicer's support on the same shape. Nothing is chosen by itself.
+- **The answer of the test** (`letGoTest.ts`, `packages/learning/src/letGo.ts`): the ribs are called better when they were rated at least 4, easier and not rougher than the slicer's support on the same shape. Nothing is chosen by itself. How easily the support is crushed (1 to 5) is asked too, and whether the sample moved: a sample that moved means the ribs are not better.
+
+**The solid support of `cradle.ts`** was a full body with the walls and filling of the part and necks rooted 0.25 mm in it. Now: hollow, one line round, 10 percent of lines inside, two thin layers on top (`WEAK_BODY`); at most 6 necks of 0.8 mm, 5 mm apart, that end at the face. **Braces, props and tilted parts** only touch by themselves; "Small necks, joined" has to be chosen. Their walls keep two lines: with one line the check of the tilted way finds no support that holds.
 
 Ideas read, no code taken: the touching support of Clough42 [1]; a wedge-shaped groove that decides where a support breaks (US patent 11648612, only read: our points have no such groove); Sovol's guide, a gap of one layer for PLA (sovol3d.com, "3D Printing Support Settings Explained").
 

@@ -1,4 +1,4 @@
-/** The test of supports that let go: six small samples as a file for Bambu Studio, and what the person found, kept with what the app learned from prints. Nothing of it was printed yet. */
+/** The test of supports that let go: small numbered samples as a file for Bambu Studio, and what the person found, kept with what the app learned from prints. Nothing of it was printed yet. */
 import { create } from 'zustand';
 import { filamentById, printerById, slotFor, type BambuCatalog } from '@charm-studio/catalog';
 import { LET_GO, type LetGoShape, type LetGoWay } from '@charm-studio/mesh';
@@ -14,7 +14,7 @@ export const useLetGoTest = create<{ open: boolean }>(() => ({ open: false }));
 export const openLetGoTest = (): void => useLetGoTest.setState({ open: true });
 export const closeLetGoTest = (): void => useLetGoTest.setState({ open: false });
 
-export const SHAPE_NAMES: Record<LetGoShape, string> = { ceiling: 'Flat ceiling', arm: 'Thin arm', shell: 'Shell on its edge' };
+export const SHAPE_NAMES: Record<LetGoShape, string> = { ceiling: 'Flat ceiling', arm: 'Thin arm', shell: 'Shell on its edge', leaning: 'Small part that leans' };
 export const WAY_NAMES: Record<LetGoWay, string> = { tree: 'support of Bambu Studio', gap: 'thin ribs', points: 'thin ribs with points' };
 export { LET_GO };
 export interface LetGoOn { printerId: string; productId: string }
@@ -26,9 +26,9 @@ export function letGoPlace(catalog: BambuCatalog | null, on: LetGoOn): { printer
 export const answersFor = (catalog: BambuCatalog | null, on: LetGoOn): LetGoAnswer[] => { const p = letGoPlace(catalog, on); return p ? letGoAnswers(decisionsInUse(), p) : []; };
 export const ribsWereBetter = (catalog: BambuCatalog | null, on: LetGoOn): boolean | null => ribsBetter(answersFor(catalog, on));
 /** False when learning is off or this browser does not keep it. */
-export function keepLetGo(catalog: BambuCatalog | null, on: LetGoOn, sample: number, easy: number, smooth: number): boolean {
+export function keepLetGo(catalog: BambuCatalog | null, on: LetGoOn, sample: number, said: Pick<LetGoAnswer, 'easy' | 'smooth' | 'weak' | 'moved'>): boolean {
   const p = letGoPlace(catalog, on), s = LET_GO[sample - 1];
-  return !!p && !!s && keepDecisions(letGoEntries({ sample, ...s, easy, smooth }, p));
+  return !!p && !!s && keepDecisions(letGoEntries({ sample, ...s, ...said }, p));
 }
 
 export async function saveLetGoPiece(catalog: BambuCatalog, { printerId, productId }: LetGoOn): Promise<void> {

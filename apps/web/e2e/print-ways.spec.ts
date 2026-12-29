@@ -190,7 +190,9 @@ test('our own support that only touches is an object by itself, and only when it
   await expect(id(page, 'print-touch')).toHaveCount(0);
   await id(page, 'print-support').selectOption('own');
   await laid(page);
-  await expect(id(page, 'print-touch')).toHaveValue('necks');
+  // By itself it only touches; necks that are one with the part come only when they are chosen.
+  await expect(id(page, 'print-touch')).toHaveValue('touch');
+  await id(page, 'print-touch').selectOption('necks');
   const necks = await file(page, 'print-save');
   expect(objects(necks.bytes).map((o) => o.name)).not.toContain('Part 1, support');
   await id(page, 'print-touch').selectOption('touch');

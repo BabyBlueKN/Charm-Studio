@@ -1743,7 +1743,7 @@ export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, step
 export const cradleDefaults = {
   flat: { wideMm: 10, share: 0.3, offMm: 0.1 }, smallMm: 15,
   cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
-  neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
+  neck: { mm: 0.8, flatNz: 0.6, everyMm: 5, most: 6, intoMm: 0, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,
   /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
   lowerMm: 0.8, leastHighMm: 0.2, leastBodyMm: 0.8,
@@ -1760,15 +1760,24 @@ export const cradleDefaults = {
  * The support that is to let go by itself (packages/bambu3mf/src/fan.ts). STARTING VALUES, NOTHING HERE HAS BEEN PRINTED:
  * - `gapMm` is one layer of 0.2 mm; guides give one layer for PLA. Ribs are one line of a 0.4 mm nozzle wide, 3 mm apart, which PLA bridges.
  * - From 35 degrees off flat on, each layer rests on enough of the one below (the slicer's own limit for figures is 30).
- * - A point is 0.8 mm long and as wide as its rib, a fifth of the area of the necks that were hard to take off (1 mm, rooted 0.25 mm deep, up to 16 of them).
+ * - WEAK ON PURPOSE (owner, 2026-12-28: "harder than the parts themselves"): every wall is ONE line, no filling; what keeps it up is that two walls cross. Only the foot gets wider with the height.
+ * - `tallMm`: how high a crossed line is taken to stand. No source; a print has to say.
+ * - A point is 0.5 mm long and one line wide and ENDS AT THE FACE. The necks that were hard to take off were 1 mm, rooted 0.25 mm deep, up to 16 of them.
  */
 export const fanDefaults = {
-  gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.5, stemMm: 0.9, everyMm: 3, postMm: 1, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1,
-  foot: { overMm: 1.2, share: 0.14, highMm: 0.4 }, tab: { longMm: 6, highMm: 7, thickMm: 0.9, offMm: 2.5, farMm: 30, asideMm: 12, barMm: 1.6, barHighMm: 0.8 }, point: { longMm: 0.8, intoMm: 0.1, slope: 0.3 }, eachMm3: 90, leastHeld: 0.85, points: 3,
+  gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, postMm: 1, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
+  foot: { overMm: 0.63, share: 0.04, highMm: 0.2 }, tab: { nearMm: 12, longMm: 5, highMm: 6, thickMm: 0.42, offMm: 2, farMm: 30, asideMm: 12, barMm: 0.84, barHighMm: 0.8 }, point: { longMm: 0.5, apartMm: 8, slope: 0.3 }, eachMm3: 30, leastHeld: 0.85, points: 3, tallMm: 45,
   /** From sliced shapes (tools/bambu/fan-check.ts, A1): thin walls go slowly, the slicer's tree support faster. On seven shapes with 50 to 730 mm² that hang it took
    * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: thin walls come out with 0.75 to 0.87 of the plastic that is drawn. */
-  cost: { printed: 0.85, minPerCm3: 15, tree: { mm3: 38, perMm2: 1.5, minPerCm3: 5.5 } },
+  cost: { printed: 0.85, minPerCm3: 15, tree: { mm3: 38, perMm2: 1.5, minPerCm3: 5.5, footMm2: 40 } },
 } as const;
+
+/**
+ * One thin rib against tipping (packages/bambu3mf/src/stay.ts), after a video in which it left no marks. STARTING VALUES, NOTHING HERE HAS BEEN PRINTED.
+ * - `leanMm`: a part leans where its weight lies so far from the middle of what it stands on. `upTo`: the rib reaches so much of its height.
+ * - `apartMm`: in the video and the comments on it about 25 to 30 mm between the touches were enough; the first is at the top.
+ */
+export const stayDefaults = { leanMm: 1.2, upTo: 0.7, fromShare: 0.35, leastHighMm: 6, steep: 4, finMm: 2, finShare: 0.1, footOverMm: 0.42, footHighMm: 0.2, nubHighMm: 0.4, apartMm: 20, most: 3, tallMm: 60 } as const;
 
 /**
  * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting

@@ -35,10 +35,13 @@ it('gives colours that share a filament one number in the file', () => {
   const plan = ['Orange', 'Blue', 'Orange', 'Orange'].map((c, i): InkPlan => ({ hex: `#00000${i}`, own: spool(c), has: true, buy: [] }));
   expect(spoolsToPrint(plan)).toMatchObject({ spools: [{ colour: 'Orange' }, { colour: 'Blue' }], to: [1, 2, 1, 1] });
 });
-it('tells the file by itself that support only touches where a face shows, whatever is chosen for hidden ones', () => {
+it('tells the file by itself that support only touches, and with necks chosen still where a face shows', () => {
   const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], job = () => splitJob(bambuCatalog, plan);
   useSplitPrinter.setState({ id: 'N2S' });
   setInks({ left: [] });
+  // Nothing is joined to a part unless necks are chosen (owner, 2026-12-28).
+  expect(job()).toMatchObject({ touch: true, touchSeen: true });
+  setInks({ touch: false });
   expect(job()).toMatchObject({ touchSeen: true });
   expect(job()!.touch).toBeUndefined();
   setInks({ touchSeen: false, touch: true });

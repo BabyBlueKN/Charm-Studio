@@ -40,7 +40,7 @@ interface InkChoice {
   painted: boolean | null;
   /** No support at all, also none from Bambu Studio. */
   noSupport: boolean;
-  /** Support of our own only touches the parts, instead of small necks that are one with them. A try-out: no print has shown yet that it holds. */
+  /** Support of our own only touches the parts, by itself (owner, 2026-12-28: joined necks leave marks), instead of small necks that are one with them. Not proven: no print has shown yet that it holds. */
   touch: boolean;
   /** Where it holds a face that shows it only touches, by itself: it leaves less there. */
   touchSeen: boolean;
@@ -57,7 +57,7 @@ interface InkChoice {
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
-const START: InkChoice = { on: false, panel: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: false, touchSeen: true, contact: null, joinOk: null, joined: null, alike: [], found: null, said: null };
+const START: InkChoice = { on: false, panel: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: true, touchSeen: true, contact: null, joinOk: null, joined: null, alike: [], found: null, said: null };
 export const useInks = create<InkChoice>(() => START);
 /** Another way to hold the parts is asked about anew. */
 const HOLDS = ['touch', 'touchSeen', 'noSupport'] as const;

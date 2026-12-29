@@ -209,9 +209,13 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   // The samples, and what was found with them.
   await id(page, 'print-let-go').click();
   const [samples] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'let-go-save').click()]);
-  expect(strFromU8(unzipSync(readFileSync((await samples.path())!))['Metadata/model_settings.config']!)).toContain('Sample 6');
-  for (const [n, easy, smooth] of [[1, '2', '3'], [2, '5', '4']] as const) { await id(page, `let-go-${n}-easy`).selectOption(easy); await id(page, `let-go-${n}-smooth`).selectOption(smooth); }
+  expect(strFromU8(unzipSync(readFileSync((await samples.path())!))['Metadata/model_settings.config']!)).toContain('Sample 7');
+  for (const [n, easy, smooth, weak] of [[1, '2', '3', '2'], [2, '5', '4', '5']] as const) { await id(page, `let-go-${n}-easy`).selectOption(easy); await id(page, `let-go-${n}-smooth`).selectOption(smooth); await id(page, `let-go-${n}-weak`).selectOption(weak); }
   await expect(id(page, 'let-go-says')).toContainText('came off better in your print');
+  // A sample that came loose while it printed is no success.
+  await id(page, 'let-go-2-moved').check();
+  await expect(id(page, 'let-go-says')).toContainText('stays the better choice');
+  await id(page, 'let-go-2-moved').uncheck();
   await shot(id(page, 'let-go-test'), 'let-go-test');
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   await id(page, 'let-go-done').click();

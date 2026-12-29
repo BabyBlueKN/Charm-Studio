@@ -19,13 +19,18 @@ export interface FanRules {
   barMm: number; reachMm: number;
   /** The stem: half its width at the top, and how much wider it gets to each side for a millimetre down. */
   halfMm: number; widerPerMm: number;
+  /** How far up the wall across the lowest one goes, of its height. */
+  crossShare: number;
   foot: { overMm: number; /** At least so much of its height to each side. */ share: number; highMm: number };
-  tab: { longMm: number; highMm: number; thickMm: number; offMm: number; farMm: number; /** Along the ribs is the better way to pull: across them only where it is so much nearer. */ asideMm: number; barMm: number; barHighMm: number };
-  point: { longMm: number; intoMm: number; slope: number };
+  tab: { /** Nearer than this to where a hand gets to it a stem needs no tab: the ribs themselves can be gripped. */ nearMm: number; longMm: number; highMm: number; thickMm: number; offMm: number; farMm: number; /** Along the ribs is the better way to pull: across them only where it is so much nearer. */ asideMm: number; barMm: number; barHighMm: number };
+  /** They end at the face; `apartMm`: no closer to each other. */
+  point: { longMm: number; apartMm: number; slope: number };
   /** What another stem costs with its foot and tab, mm³. */
   eachMm3: number;
   /** The least share of what hangs that has to be held for the fan to be offered. */
   leastHeld: number;
+  /** A stem higher than this may sway: one line wide, it is not offered there. */
+  tallMm: number;
 }
 export interface Fan {
   mesh: Mesh;
@@ -37,17 +42,21 @@ export interface Fan {
   /** Of the hanging area seen from the plate, mm². */
   hangMm2: number;
   heldMm2: number;
+  /** What it takes of the plate, and what of it touches the part, mm². */
+  footMm2: number;
+  touchMm2: number;
+  highMm: number;
   /** The way it is pulled out, degrees from x. */
   pullDeg: number;
 }
 export interface FanWish { points: number; /** Only this way; without, the lightest of eight. */ pullDeg?: number; /** Other than one layer. */ gapMm?: number }
 
 /** A wall that stands along x (or, `turned`, along y) at `at`: from `from` on, a low and a high for each step. */
-interface Wall { /** Ribs only: what the part lies over. */ top?: true; turned: boolean; at: number; thick: number; from: number; low: number[]; high: number[] }
+export interface Wall { /** Ribs only: what the part lies over. */ top?: true; turned: boolean; at: number; thick: number; from: number; low: number[]; high: number[] }
 interface Run { y: number; from: number; to: number }
 interface Tree { walls: Wall[]; mm3: number; x: number; y: number }
 
-class Field {
+export class Field {
   readonly lowest: Float32Array; readonly hangs: Uint8Array;
   /** What `room` said, -1 where it was not asked. */
   private readonly rooms: Float32Array;
@@ -113,7 +122,7 @@ class Field {
 const volume = (w: Wall, step: number): number => { let s = 0; for (let k = 0; k + 1 < w.low.length; k++) s += (step * (w.high[k]! - w.low[k]! + w.high[k + 1]! - w.low[k + 1]!)) / 2; return s * w.thick; };
 
 /** A wall with windows where it is high enough: a bar along its low edge, one along its high edge, and posts between. Only the high bar of a rib is `top`. */
-function open(w: Wall, r: FanRules, topThick: number): Wall[] {
+export function open(w: Wall, r: FanRules, topThick: number): Wall[] {
   const c = r.cellMm, n = w.low.length, bar = r.barMm, post = Math.max(1, Math.round(r.postMm / c)), every = Math.round((r.windowMm + r.postMm) / c), out: Wall[] = [];
   const part = (a: number, b: number, low: (k: number) => number, high: (k: number) => number, thick: number, top?: true): void => { if (b > a) out.push({ ...(top && { top }), turned: w.turned, at: w.at, thick, from: w.from + a * c, low: Array.from({ length: b - a + 1 }, (_, i) => low(a + i)), high: Array.from({ length: b - a + 1 }, (_, i) => high(a + i)) }); };
   const cut = (k: number): number => Math.max(w.low[k]!, w.high[k]! - r.topMm);
@@ -138,7 +147,6 @@ function open(w: Wall, r: FanRules, topThick: number): Wall[] {
 
 /** One stem at x, y with ribs to all runs, or null where the part is in the way. */
 function treeAt(f: Field, runs: readonly Run[], x: number, y: number, r: FanRules): Tree | null {
-  // A rib with none beside it is made stiffer.
   const lone = new Set(runs.map((q) => q.y)).size === 1, c = r.cellMm, walls: Wall[] = [], joins: { y: number; z: number }[] = [];
   for (const run of runs) {
     const a = Math.floor((Math.min(run.from, x) - x) / c), b = Math.ceil((Math.max(run.to, x) - x) / c), high: number[] = [];
@@ -149,7 +157,7 @@ function treeAt(f: Field, runs: readonly Run[], x: number, y: number, r: FanRule
     if (!Number.isFinite(z)) return null;
     const low = high.map((_, k) => Math.max(0, z + Math.abs(k + a) * c));
     if (high.some((h, k) => h < low[k]! + r.barMm / 3)) return null;
-    walls.push(...open({ turned: false, at: run.y, thick: lone ? r.stemMm : r.ribMm, from: x + a * c, low, high: high.map((h, k) => { const at = x + (k + a) * c; return at >= run.from - 1e-6 && at <= run.to + 1e-6 ? h : Math.min(h, low[k]! + r.barMm); }) }, r, r.ribMm));
+    walls.push(...open({ turned: false, at: run.y, thick: r.ribMm, from: x + a * c, low, high: high.map((h, k) => { const at = x + (k + a) * c; return at >= run.from - 1e-6 && at <= run.to + 1e-6 ? h : Math.min(h, low[k]! + r.barMm); }) }, r, r.ribMm));
     joins.push({ y: run.y, z });
   }
   let zs = Infinity;
@@ -161,10 +169,17 @@ function treeAt(f: Field, runs: readonly Run[], x: number, y: number, r: FanRule
     for (let k = 0; k <= n; k++) { const v = y0 + k * c, l = Math.max(0, zs + Math.abs(v - y)), h = Math.min(f.room(x, v), topAt(v)); if (h < l + r.barMm / 3) return null; low.push(l); high.push(h); }
     walls.push(...open({ turned: true, at: x, thick: r.stemMm, from: y0, low, high }, r, r.stemMm).map(({ top: _, ...w }) => w));
   }
-  // The stem: two walls across each other, wider towards the plate.
+  // The lowest wall has little across it, and one line would sway: a wall across that goes well up it, wider towards the plate.
+  {
+    const up = r.crossShare * Math.min(f.room(x, y), Math.max(...walls.flatMap((w) => w.high).filter(Number.isFinite))), half = Math.ceil((r.halfMm + up * r.widerPerMm) / c), high: number[] = [];
+    for (let k = -half; k <= half; k++) high.push(Math.min(up * (1 - Math.abs(k) / (half + 1)), lone ? f.room(x, y + k * c) : f.room(x + k * c, y)));
+    if (Math.min(...high) < r.foot.highMm) return null;
+    walls.push({ turned: lone, at: lone ? x : y, thick: r.ribMm, from: (lone ? y : x) - half * c, low: high.map(() => 0), high });
+  }
+  // The stem goes on down to the plate, wider there.
   if (zs > 0) {
     const half = r.halfMm + zs * r.widerPerMm, n = Math.ceil(half / c);
-    for (const turned of [false, true]) {
+    for (const turned of [!lone]) {
       const high: number[] = [];
       for (let k = -n; k <= n; k++) {
         const far = Math.abs(k) * c, h = Math.min(zs + r.barMm / 2, zs - Math.max(0, far - r.halfMm) / r.widerPerMm);
@@ -225,8 +240,8 @@ function treesFor(f: Field, runs: readonly Run[], r: FanRules): Tree[] {
   return best;
 }
 
-class Solid {
-  readonly positions: number[] = []; readonly indices: number[] = []; mm3 = 0;
+export class Solid {
+  readonly positions: number[] = []; readonly indices: number[] = []; mm3 = 0; footMm2 = 0;
   /** A wall as one closed piece. */
   wall(w: Wall, step: number): void {
     const o = this.positions.length / 3, n = w.low.length, h = w.thick / 2;
@@ -237,18 +252,18 @@ class Solid {
     quad(4 * n - 4, 4 * n - 3, 4 * n - 2, 4 * n - 1);
     this.mm3 += volume(w, step);
   }
-  box(x: number, y: number, z: number, X: number, Y: number, Z: number): void { this.wall({ turned: false, at: (y + Y) / 2, thick: Y - y, from: x, low: [z, z], high: [Z, Z] }, X - x); }
+  box(x: number, y: number, z: number, X: number, Y: number, Z: number): void { if (z <= 0) this.footMm2 += (X - x) * (Y - y); this.wall({ turned: false, at: (y + Y) / 2, thick: Y - y, from: x, low: [z, z], high: [Z, Z] }, X - x); }
 }
 
 /** The empty layer or layers between: about `r.gapMm`, in whole layers; one more for PETG, which holds on harder. */
 export function fanGap(layerMm: number, material: string, r: Pick<FanRules, 'gapMm'>): number {
   return layerMm * (Math.max(1, Math.ceil(r.gapMm / layerMm - 0.35)) + (/PETG|PCTG/i.test(material) ? 1 : 0));
 }
-export interface FanCost { grams: number; minutes: number; /** The least that the tree support of the slicer takes for faces like these. */ slicer: { grams: number; minutes: number } }
+export interface FanCost { grams: number; minutes: number; /** Of the plate, mm². */ footMm2: number; /** The least that the tree support of the slicer takes for faces like these. */ slicer: { grams: number; minutes: number; footMm2: number } }
 /** What a fan costs, beside the slicer's own support. */
-export function fanCost(f: Pick<Fan, 'mm3' | 'hangMm2'>, gramsPerCm3: number, r: { printed: number; minPerCm3: number; tree: { mm3: number; perMm2: number; minPerCm3: number } }): FanCost {
+export function fanCost(f: Pick<Fan, 'mm3' | 'hangMm2' | 'footMm2'>, gramsPerCm3: number, r: { printed: number; minPerCm3: number; tree: { mm3: number; perMm2: number; minPerCm3: number; footMm2: number } }): FanCost {
   const cm3 = (r.printed * f.mm3) / 1000, tree = (r.tree.mm3 + r.tree.perMm2 * f.hangMm2) / 1000;
-  return { grams: cm3 * gramsPerCm3, minutes: cm3 * r.minPerCm3, slicer: { grams: tree * gramsPerCm3, minutes: tree * r.tree.minPerCm3 } };
+  return { grams: cm3 * gramsPerCm3, minutes: cm3 * r.minPerCm3, footMm2: f.footMm2, slicer: { grams: tree * gramsPerCm3, minutes: tree * r.tree.minPerCm3, footMm2: r.tree.footMm2 } };
 }
 
 /** The fan for the hidden faces of a part that hang, or null where it is of no use. The part lies as it is printed; its lowest point is on the plate. */
@@ -311,7 +326,7 @@ function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: num
       }
       return [{ s, turned, last, far: Math.abs(last - from) }];
     })).filter((o) => o.far <= T.farMm).sort((a, b) => a.far + (a.turned ? T.asideMm : 0) - b.far - (b.turned ? T.asideMm : 0));
-    if (sides[0]) {
+    if (sides[0] && sides[0].far > T.nearMm) {
       const { s, last, turned } = sides[0], start = turned ? t.y : t.x, from = last + s * T.offMm, to = from + s * T.longMm;
       const bar = (a: number, b: number, wide: number, high: number): void => { const at = turned ? t.x : t.y, l = Math.min(a, b), h = Math.max(a, b); if (turned) solid.box(at - wide / 2, l, 0, at + wide / 2, h, high); else solid.box(l, at - wide / 2, 0, h, at + wide / 2, high); };
       bar(start, to, T.barMm, T.barHighMm);
@@ -322,11 +337,11 @@ function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: num
       // All on one rib, where the face above is flat.
       const mine = t.walls.filter((w) => w.top), can = mine.map((w) => w.high.flatMap((h, k) => { const x = w.from + k * c, n = Math.ceil(r.point.longMm / 2 / c), near = w.high.slice(Math.max(0, k - n), k + n + 1); return k >= n && k + n < w.high.length && f.hangsAt(x, w.at) && Math.max(...near) - Math.min(...near) <= r.point.slope ? [{ x, z: h, y: w.at }] : []; }));
       const row = can.sort((a, b) => b.length - a.length)[0] ?? [];
-      const n = Math.min(each, Math.max(1, Math.floor(((row.at(-1)?.x ?? 0) - (row[0]?.x ?? 0)) / (3 * r.point.longMm)) + 1));
+      const n = Math.min(each, Math.max(1, Math.floor(((row.at(-1)?.x ?? 0) - (row[0]?.x ?? 0)) / r.point.apartMm) + 1));
       if (row.length) for (let k = 0; k < n; k++) {
-        const q = row[Math.round(((k + 0.5) / n) * (row.length - 1))]!, h = r.point.longMm / 2, up = q.z + gap + r.point.intoMm;
+        const q = row[Math.round(((k + 0.5) / n) * (row.length - 1))]!, h = r.point.longMm / 2, up = q.z + gap;
         solid.box(q.x - h, q.y - r.ribMm / 2, q.z - 0.3, q.x + h, q.y + r.ribMm / 2, up);
-        points.push([q.x, q.y, up - r.point.intoMm]);
+        points.push([q.x, q.y, up]);
       }
     }
   }
@@ -340,7 +355,7 @@ function fanAlong(part: Mesh, hidden: ArrayLike<number>, wish: FanWish, deg: num
   const back = Float64Array.from(solid.positions);
   for (let i = 0; i < back.length; i += 3) { const x = back[i]!, y = back[i + 1]!; back[i] = cos * x - sin * y; back[i + 1] = sin * x + cos * y; back[i + 2] = back[i + 2]! + low; }
   return {
-    mesh: { positions: back, indices: Uint32Array.from(solid.indices) }, mm3: solid.mm3, stems: trees.length, tabs, pullDeg: deg, hangMm2: hang * c * c, heldMm2: held * c * c,
+    mesh: { positions: back, indices: Uint32Array.from(solid.indices) }, mm3: solid.mm3, stems: trees.length, tabs, footMm2: solid.footMm2, touchMm2: points.length * r.point.longMm * r.ribMm, highMm: Math.max(...trees.flatMap((t) => t.walls.flatMap((w) => w.high))), pullDeg: deg, hangMm2: hang * c * c, heldMm2: held * c * c,
     points: points.map(([x, y, z]) => [cos * x - sin * y, sin * x + cos * y, z + low]),
   };
 }

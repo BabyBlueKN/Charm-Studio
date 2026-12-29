@@ -53,7 +53,8 @@ describe('a cradle of our own', () => {
       expect(z).toBeGreaterThanOrEqual(0);
       // The leg shows on its side.
       expect(off(x, y, z, [0, 0, 0], [6, 16, 24])).toBeGreaterThan(R.clearMm);
-      if (z > 18) { expect(z).toBeCloseTo(18 + R.neck.intoMm, 5); tops++; } else expect(z).toBeLessThanOrEqual(18 - R.gapMm + 1e-6);
+      // The necks end at the face, and go nowhere into it.
+      if (z > 18 - R.gapMm + 1e-6) { expect(z).toBeCloseTo(18, 5); tops++; } else expect(z).toBeLessThanOrEqual(18 - R.gapMm + 1e-6);
     }
     expect(tops).toBe(4 * c.necks);
   });

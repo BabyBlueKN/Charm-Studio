@@ -3,14 +3,15 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { cradleDefaults, fanDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { cradleDefaults, fanDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, shapeLayerDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
 import { NO_CHANGES, ownLayers, planPrint, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
 import { outsideNozzle } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
-import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, type Cradled, type CradleSaid } from './cradle';
+import { cradleFor, hangingHidden, liesFlat, sizesOf, TOUCHES, WEAK, type Cradled, type CradleSaid } from './cradle';
 import { fanCost, fanFor, fanGap, type Fan } from './fan';
+import { stayFor, type Stay } from './stay';
 import { endAt, finalBox, isPrinted, printedWith } from './finalJob';
 import { boundsOf, holdOf, joinedFoot } from './hold';
 import { headRoom, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
@@ -19,7 +20,7 @@ import { shapeLayers, type ShapeLayers } from './shapeLayers';
 import { mayTouch, touchSettings } from './touchFilament';
 import { thinPost, type ThinPost } from './post';
 import { buildBambuProject, coolingOf, type BambuExportResult } from './project';
-import { MOST_PAINTED, type PartInput } from './writer';
+import { MOST_PAINTED, type Mesh, type PartInput } from './writer';
 
 export type FigurePart = OrderPart & { /** 1 for each triangle of a face that is hidden once the parts are together: our own support goes there (`own_cradle`). */ hidden?: ArrayLike<number>; /** What was changed for this part alone. */ own?: OwnValues; /** A test piece: the ribs also where the slicer's support would take less, and with points only where they were asked for. */ fanAnyway?: true };
 /** How a figure is printed, where it is not as `splitterDefaults.project` says. */
@@ -93,19 +94,30 @@ function inside({ beside, ...p }: FigurePart): FigurePart {
 /** Worked out once for each shape, as the plates are laid again after every choice. */
 const cradles = new WeakMap<object, { made: Cradled | null }>();
 const fans = new WeakMap<object, Map<string, Fan | null>>();
+const stays = new WeakMap<object, { stay: Stay | null }>();
+function stayOf(p: FigurePart): Stay | null {
+  let known = stays.get(p.positions);
+  if (!known) stays.set(p.positions, (known = { stay: stayFor(p, fanDefaults, stayDefaults) }));
+  return known.stay;
+}
 /** The thin ribs that let go: `own_cradle` 2 is with points where the part holds badly by itself, 3 always with points. Used only where they take less than the slicer's support. */
 function fanned(p: FigurePart, hidden: ArrayLike<number>, weak: boolean, { layerMm, material, density }: Printed): { part: FigurePart; said: CradleSaid } {
-  const D = fanDefaults, points = (weak && !p.fanAnyway) || p.own?.own_cradle === '3' ? D.points : 0, gapMm = fanGap(layerMm, material, D), key = `${points} ${gapMm}`, known = fans.get(p.positions) ?? new Map<string, Fan | null>(), said = { can: true, asked: true, made: null };
+  const D = fanDefaults, points = (weak && !p.fanAnyway) || p.own?.own_cradle === '3' ? D.points : 0, gapMm = fanGap(layerMm, material, D), key = `${points} ${gapMm}`, known = fans.get(p.positions) ?? new Map<string, Fan | null>();
+  // Against tipping one rib beside the part; what hangs gets ribs of its own below.
+  const stay = weak ? stayOf(p) : null, said = { can: true, asked: true, made: null, ...(stay && { stay: { nubs: stay.nubs.length, grams: (D.cost.printed * stay.mm3 * density) / 1000, footMm2: stay.footMm2, touchMm2: stay.touchMm2 } }) };
+  const own = (name: string, mesh: Mesh): PartInput => ({ name: `${p.name}, ${name}`, filament: p.filament, settings: { ...WEAK }, mesh }), beside = stay ? [own('rib beside it', stay.mesh)] : [], held1 = stay ? { ...p, with: [...(p.with ?? []), ...beside] } : p;
+  if (stay && hangingHidden(p, hidden, { hangDeg: D.hangDeg }) < D.leastMm2) return { part: { ...held1, ...(p.fanAnyway && { support: false as const }) }, said };
   fans.set(p.positions, known);
   if (!known.has(key)) known.set(key, fanFor(p, hidden, { points, gapMm }, D));
   const fan = known.get(key)!;
-  if (!fan) return { part: p, said: { ...said, fan: { points: 0, grams: 0, minutes: 0, slicer: { grams: 0, minutes: 0 }, not: 'no-room' } } };
-  const cost = { ...fanCost(fan, density, D.cost), points: fan.points.length };
-  if (!p.fanAnyway && cost.grams >= cost.slicer.grams) return { part: p, said: { ...said, fan: { ...cost, not: 'heavier' } } };
+  if (!fan) return { part: held1, said: { ...said, fan: { points: 0, touchMm2: 0, grams: 0, minutes: 0, footMm2: 0, slicer: { grams: 0, minutes: 0, footMm2: 0 }, not: 'no-room' } } };
+  const cost = { ...fanCost(fan, density, D.cost), points: fan.points.length, touchMm2: fan.touchMm2 };
+  if (!p.fanAnyway && fan.highMm > D.tallMm) return { part: held1, said: { ...said, fan: { ...cost, not: 'tall' } } };
+  if (!p.fanAnyway && cost.grams >= cost.slicer.grams) return { part: held1, said: { ...said, fan: { ...cost, not: 'heavier' } } };
   // The slicer's support goes only where something that shows hangs, or what the ribs do not reach.
   const shows = Uint8Array.from(hidden, (v) => (v ? 0 : 1)), slicerToo = !p.fanAnyway && (fan.hangMm2 - fan.heldMm2 > cradleDefaults.leftMm2 || hangingHidden(p, shows, { hangDeg: cradleDefaults.showDeg }) > cradleDefaults.leftMm2);
   const held = Array.from(hidden).flatMap((v, t) => (v ? [[t, '8'] as const] : []));
-  return { part: { ...p, with: [...(p.with ?? []), { name: `${p.name}, support`, filament: p.filament, settings: {}, mesh: fan.mesh }], ...(slicerToo ? { marks: new Map([['paint_supports', new Map(held)]]) } : { support: false as const }) }, said: { ...said, fan: cost } };
+  return { part: { ...p, with: [...(held1.with ?? []), own('support', fan.mesh)], ...(slicerToo ? { marks: new Map([['paint_supports', new Map(held)]]) } : { support: false as const }) }, said: { ...said, fan: cost } };
 }
 /** How the parts are printed, for the empty layer. */
 interface Printed { layerMm: number; material: string; density: number }
@@ -113,8 +125,10 @@ interface Printed { layerMm: number; material: string; density: number }
 function cradled(p: FigurePart, how: Printed): { part: FigurePart; said: CradleSaid } {
   const R = cradleDefaults, { hidden } = p, none = { can: false, asked: false, made: null };
   if (!hidden || p.support === false || p.beside) return { part: p, said: none };
-  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || hangingHidden(p, hidden, R, weak) >= R.worthMm2;
+  const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || hangingHidden(p, hidden, R, weak) >= R.worthMm2, leans = weak && !can && !!stayOf(p);
   if (hidden && (p.own?.own_cradle === '2' || p.own?.own_cradle === '3')) return fanned(p, hidden, weak, how);
+  // Only the rib beside it is of use: it leans, and nothing hidden hangs.
+  if (leans) return { part: p, said: { ...none, can: true, only: 'ribs' } };
   if (can && liesFlat(p, R.flat)) return { part: p, said: { ...none, flat: true } };
   const small = can && sizesOf(p.positions)[1]! <= R.smallMm && { small: true as const };
   // Where it was chosen it stays; a small part is not offered it.

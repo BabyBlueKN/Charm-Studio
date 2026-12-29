@@ -13,8 +13,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
-import { buildFigureProject, fanFor, type Fan, type FigurePart } from '@charm-studio/bambu3mf';
-import { fanDefaults } from '@charm-studio/defaults';
+import { buildFigureProject, fanFor, stayFor, WEAK, type Fan, type FigurePart, type Mesh, type Stay } from '@charm-studio/bambu3mf';
+import { fanDefaults, stayDefaults } from '@charm-studio/defaults';
 import { letGoPiece, loadEngine } from '@charm-studio/mesh';
 
 const arg = (name: string, or: string): string => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1]! : or; };
@@ -32,6 +32,7 @@ const shapes: Record<string, () => Solid> = {
   arm: () => M.union([M.cube([12, 14, 26]).translate([-10, -7, 0]), M.hull([ball(3, 0, 0, 20), ball(2.2, 32, 0, 17)])]),
   shell: () => M.sphere(24, 96).subtract(M.sphere(21, 96)).trimByPlane([0, 1, 0], 0).trimByPlane([0, 0, 1], -14).translate([0, 0, 14]),
   table: () => M.cube([10, 24, 30]).add(M.cube([40, 24, 4]).translate([0, 0, 30])),
+  lean: () => M.hull([M.cube([12, 10, 0.2]).translate([0, -5, 0]), M.cube([12, 10, 0.2]).translate([28, -5, 49.8])]),
   low: () => M.cube([10, 24, 12]).add(M.cube([34, 24, 4]).translate([0, 0, 12])),
 };
 interface Line { z: number; ax: number; ay: number; bx: number; by: number; wide: number; support: boolean }
@@ -61,11 +62,11 @@ function linesOf(code: string): Line[] {
 }
 const CELL = 0.1;
 /** What of the support lies under the part (`on`) or against it (`beside`), mm² and mm. A line belongs to the support where its middle lies in it. */
-function touching(lines: Line[], isSupport: (x: number, y: number, z: number) => boolean): { on: number; beside: number; empty: number; mm3: number; loose: string[] } {
+function touching(lines: Line[], isSupport: (x: number, y: number, z: number) => boolean): { on: number; beside: number; empty: number; mm3: number; foot: number; loose: string[] } {
   const end = (f: (l: Line) => number): number => lines.reduce((m, l) => Math.max(m, f(l)), -Infinity), x0 = -end((l) => Math.max(-l.ax, -l.bx)) - 1, y0 = -end((l) => Math.max(-l.ay, -l.by)) - 1, nx = Math.ceil((end((l) => Math.max(l.ax, l.bx)) + 1 - x0) / CELL), ny = Math.ceil((end((l) => Math.max(l.ay, l.by)) + 1 - y0) / CELL);
   const zs = [...new Set(lines.map((l) => l.z))].sort((a, b) => a - b), by = new Map(zs.map((z) => [z, [] as Line[]]));
   for (const l of lines) by.get(l.z)!.push(l);
-  let was = new Uint8Array(nx * ny), older = was, on = 0, beside = 0, empty = 0, mm3 = 0, lastZ = 0;
+  let was = new Uint8Array(nx * ny), older = was, on = 0, beside = 0, empty = 0, mm3 = 0, foot = 0, lastZ = 0;
   const loose: string[] = [];
   const where = new Map<number, number>(), spots: string[] = [];
   for (const z of zs) {
@@ -79,6 +80,7 @@ function touching(lines: Line[], isSupport: (x: number, y: number, z: number) =>
     }
     for (let c = nx; c < m.length - nx; c++) {
       const v = m[c]!;
+      if (!lastZ && v & 2) foot++;
       if (v & 1 && was[c]! & 2) { on++; where.set(z, (where.get(z) ?? 0) + CELL * CELL); if (on % 40 === 1) spots.push(`${(x0 + (c % nx) * CELL).toFixed(1)},${(y0 + Math.floor(c / nx) * CELL).toFixed(1)},${z}`); }
       if (v & 1 && !was[c] && older[c]! & 2) empty++;
       if (v & 1 && !(v & 2) && (m[c + 1]! === 2 || m[c - 1]! === 2 || m[c + nx]! === 2 || m[c - nx]! === 2)) beside++;
@@ -98,12 +100,12 @@ function touching(lines: Line[], isSupport: (x: number, y: number, z: number) =>
     older = was; was = m;
   }
   if (process.argv.includes('--where')) console.log(`    lies on it at ${[...where].map(([z, a]) => `${z}: ${a.toFixed(1)}`).join(', ')}; such as ${spots.join(' ')}`);
-  return { on: on * CELL * CELL, beside: beside * CELL, empty: empty * CELL * CELL, mm3, loose };
+  return { on: on * CELL * CELL, beside: beside * CELL, empty: empty * CELL * CELL, mm3, foot: foot * CELL * CELL, loose };
 }
 
 const low = (p: ArrayLike<number>, k: number): number => { let m = Infinity; for (let i = k; i < p.length; i += 3) m = Math.min(m, p[i]!); return m; };
-async function slice(name: string, m: Made, fan: Fan | null, tree: boolean): Promise<string> {
-  const part: FigurePart = { name: 'part', filament: 1, ...m, ...(fan && { with: [{ name: 'support', filament: 1, settings: {}, mesh: fan.mesh }] }), ...(!tree && { support: false as const }) };
+async function slice(name: string, m: Made, fan: { mesh: Mesh } | null, tree: boolean): Promise<string> {
+  const part: FigurePart = { name: 'part', filament: 1, ...m, ...(fan && { with: [{ name: 'support', filament: 1, settings: { ...WEAK }, mesh: fan.mesh }] }), ...(!tree && { support: false as const }) };
   const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments, parts: [part] });
   if (!r.ok) return r.issues.map((i) => i.message).join('; ');
   const dir = join(out, name.replace(/\W+/g, '-')), sliced = join(dir, 'sliced.3mf');
@@ -122,10 +124,10 @@ async function slice(name: string, m: Made, fan: Fan | null, tree: boolean): Pro
     return [[0, 0], [0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([a, b]) => inside(x - sx + a! + 1.3e-4, y - sy + b! + 1.7e-4, h - 0.1));
   });
   const g = [...info.matchAll(/used_g="([0-9.]+)"/g)].reduce((a, q) => a + Number(q[1]), 0), min = Number(/key="prediction" value="([0-9.]+)"/.exec(info)?.[1]) / 60;
-  return `${g.toFixed(2)} g ${min.toFixed(1)} min; part on support ${t.on.toFixed(1)} mm², one empty layer between ${t.empty.toFixed(1)} mm², side by side ${t.beside.toFixed(1)} mm; support ${((t.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g by its lines${t.loose.length ? `, BEGINS IN THE AIR: ${t.loose.length} places, ${t.loose.join(', ')}` : ''}`;
+  return `${g.toFixed(2)} g ${min.toFixed(1)} min; part on support ${t.on.toFixed(1)} mm², one empty layer between ${t.empty.toFixed(1)} mm², side by side ${t.beside.toFixed(1)} mm; support ${((t.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g by its lines, ${t.foot.toFixed(0)} mm² of the plate${t.loose.length ? `, BEGINS IN THE AIR: ${t.loose.length} places, ${t.loose.join(', ')}` : ''}`;
 }
 /** Whether a point lies in the support, which is made of many closed pieces that overlap: what is above it, faces up less faces down. */
-function insideOf({ positions: p, indices: t }: Fan['mesh']): (x: number, y: number, z: number) => boolean {
+function insideOf({ positions: p, indices: t }: Mesh): (x: number, y: number, z: number) => boolean {
   const cells = new Map<number, number[]>(), key = (x: number, y: number): number => Math.floor(x) * 100000 + Math.floor(y);
   for (let q = 0; q < t.length; q += 3) {
     const at = [0, 1, 2].map((k) => 3 * t[q + k]!), xs = at.map((i) => p[i]!), ys = at.map((i) => p[i + 1]!);
@@ -160,11 +162,11 @@ const made: Record<string, () => Made> = Object.fromEntries(Object.entries(shape
 if (process.argv.includes('--samples')) for (const q of samples.filter((v, i) => samples.findIndex((w) => w.shape === v.shape) === i)) made[`test-${q.shape}`] = () => ({ positions: Float64Array.from(q.positions), indices: q.indices, hidden: q.hidden });
 if (!piece) for (const [name, make] of Object.entries(made)) {
   if (only.length && !only.includes(name)) continue;
-  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: 4 }, fanDefaults);
-  const say = (f: Fan | null): string => (f ? `${((f.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${f.stems} stems, ${f.tabs} tabs, pulled at ${f.pullDeg}°, holds ${f.heldMm2.toFixed(0)} of ${f.hangMm2.toFixed(0)} mm², ${f.points.length} points` : 'no fan');
-  console.log(`${name} (${(performance.now() - t0).toFixed(0)} ms): ${say(gap)}; ${say(held)}`);
-  if (process.argv.includes('--draw')) { mkdirSync(out, { recursive: true }); if (gap) writeFileSync(join(out, `${name}.json`), JSON.stringify({ part: { p: [...m.positions], t: [...m.indices] }, fan: { p: [...(gap.mesh.positions as Float64Array)], t: [...(gap.mesh.indices as Uint32Array)] } })); continue; }
+  const m = make(), t0 = performance.now(), gap = fanFor(m, m.hidden, { points: 0 }, fanDefaults), held = fanFor(m, m.hidden, { points: fanDefaults.points }, fanDefaults), stay = stayFor(m, fanDefaults, stayDefaults);
+  const say = (f: Fan | null): string => (f ? `${((f.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${f.stems} stems, ${f.tabs} tabs, pulled at ${f.pullDeg}°, holds ${f.heldMm2.toFixed(0)} of ${f.hangMm2.toFixed(0)} mm², ${f.points.length} points` : 'no fan'), sayStay = (s: Stay | null): string => (s ? `; stay ${((s.mm3 * pla.densityGcm3) / 1000).toFixed(2)} g drawn, ${s.nubs.length} nubs, ${s.footMm2.toFixed(0)} mm² of the plate, ${s.highMm.toFixed(0)} mm high` : '');
+  console.log(`${name} (${(performance.now() - t0).toFixed(0)} ms): ${say(gap)}; ${say(held)}${sayStay(stay)}`);
+  if (process.argv.includes('--draw')) { mkdirSync(out, { recursive: true }); const own = gap ?? stay; if (own) writeFileSync(join(out, `${name}.json`), JSON.stringify({ part: { p: [...m.positions], t: [...m.indices] }, fan: { p: [...(own.mesh.positions as Float64Array)], t: [...(own.mesh.indices as Uint32Array)] } })); continue; }
   // Two at a time, so that others on this computer can go on.
-  const jobs: [string, Fan | null, boolean][] = [['bare', null, false], ['tree', null, true], ...(gap ? [['fan', gap, false] as [string, Fan, boolean]] : []), ...(held ? [['fan with points', held, false] as [string, Fan, boolean]] : [])];
+  const jobs: [string, { mesh: Mesh } | null, boolean][] = [['bare', null, false], ['tree', null, true], ...(gap ? [['fan', gap, false] as [string, Fan, boolean]] : []), ...(held ? [['fan with points', held, false] as [string, Fan, boolean]] : []), ...(stay ? [['stay', stay, false] as [string, Stay, boolean]] : [])];
   for (let k = 0; k < jobs.length; k += 2) for (const line of await Promise.all(jobs.slice(k, k + 2).map(async ([w, f, tree]) => `  ${w}: ${await slice(`${name} ${w}`, m, f, tree)}`))) console.log(line);
 }

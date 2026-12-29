@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cleanDecision, letGoAnswers, letGoEntries, ribsBetter, type LetGoAnswer } from '../src';
 
-const on = { printer: 'bambu-lab-a1', material: 'bambu-pla-basic' }, a = (sample: number, way: string, easy: number, smooth: number, shape = 'ceiling'): LetGoAnswer => ({ sample, shape, way, easy, smooth });
+const on = { printer: 'bambu-lab-a1', material: 'bambu-pla-basic' }, a = (sample: number, way: string, easy: number, smooth: number, shape = 'ceiling', moved = false): LetGoAnswer => ({ sample, shape, way, easy, smooth, weak: 4, moved });
 const kept = (l: LetGoAnswer[]) => l.flatMap((x, i) => letGoEntries(x, on).map((e) => cleanDecision({ ...e, when: 1000 + i, app: '1.0.0' })!));
 
 describe('which support lets go', () => {
@@ -23,5 +23,6 @@ describe('which support lets go', () => {
     expect(ribsBetter([a(1, 'tree', 3, 5), a(2, 'gap', 5, 4)])).toBe(false);
     expect(ribsBetter([a(1, 'tree', 1, 1), a(2, 'gap', 3, 3)])).toBe(false);
     expect(ribsBetter([a(1, 'tree', 5, 5), a(2, 'gap', 5, 5)])).toBe(false);
+    expect(ribsBetter([a(1, 'tree', 3, 4), a(2, 'gap', 5, 4), a(7, 'points', 5, 5, 'leaning', true)])).toBe(false);
   });
 });
