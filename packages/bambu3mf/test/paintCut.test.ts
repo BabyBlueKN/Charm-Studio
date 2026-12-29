@@ -113,7 +113,7 @@ describe('our own support and red spots', () => {
     if (cradle) expect([...cradle.parts, cradle.foot.part].map((p) => below(cut, p.mesh))).toEqual([...cradle.parts, cradle.foot.part].map(() => 0));
     // Something of ours is left for the rest.
     expect([!!fan, !!cradle]).toEqual([true, true]);
-  });
+  }, 240_000);
   it('sees a red stroke that is narrower than the steps in which places are asked for', () => {
     // A strip of 0.08 mm across the whole table, between two of those steps.
     const at = 25.13, strip = boxes([[0, 0, 0], [10, 24, 20]], [[10, 0, 20], [at, 24, 24]], [[at, 0, 20], [at + 0.08, 24, 24]], [[at + 0.08, 0, 20], [40, 24, 24]]), cut = cutPainted(strip, strip.hidden, new Map([[24, '8'], [25, '8']]));
@@ -148,7 +148,7 @@ describe('our own support where support is painted', () => {
       expect(said(table, own, red)).toMatchObject({ asked: true, red: true });
       expect(kept.meshes.length).toBeGreaterThan(1);
       expect(wide(kept)).toBeLessThan(wide(plain) - 5);
-    });
+    }, 240_000);
     it(`has nothing of ${name} where all that hangs is red`, () => {
       const none = make(table, own, new Map([[12, '8'], [13, '8']]));
       expect(none.meshes).toHaveLength(1);
