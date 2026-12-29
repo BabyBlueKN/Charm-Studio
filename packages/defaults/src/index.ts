@@ -1743,6 +1743,17 @@ export const cradleDefaults = {
 } as const;
 
 /**
+ * The support that is to let go by itself (packages/bambu3mf/src/fan.ts). STARTING VALUES, NOTHING HERE HAS BEEN PRINTED:
+ * - `gapMm` is one layer of 0.2 mm; guides give one layer for PLA. Ribs are one line of a 0.4 mm nozzle wide, 3 mm apart, which PLA bridges.
+ * - From 35 degrees off flat on, each layer rests on enough of the one below (the slicer's own limit for figures is 30).
+ * - A point is 0.8 mm long and as wide as its rib, a fifth of the area of the necks that were hard to take off (1 mm, rooted 0.25 mm deep, up to 16 of them).
+ */
+export const fanDefaults = {
+  gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.5, stemMm: 0.9, everyMm: 3, postMm: 1, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1,
+  foot: { overMm: 1.2, highMm: 0.4 }, tab: { longMm: 6, highMm: 7, thickMm: 0.9, offMm: 2.5, farMm: 30, asideMm: 12, barMm: 1.6, barHighMm: 0.8 }, point: { longMm: 0.8, intoMm: 0.1, slope: 0.3 }, eachMm3: 90, leastHeld: 0.85,
+} as const;
+
+/**
  * Props for a part that would fall over (CX-51, packages/mesh/src/props.ts and standWay.ts, where each number is explained). Starting
  * values, NOTHING HERE HAS BEEN PRINTED:
  * - Fins 1.2 mm thick, the gap (one layer for PLA, two for PETG) and the room beside (0.4 to 0.8 mm) are those collected in
