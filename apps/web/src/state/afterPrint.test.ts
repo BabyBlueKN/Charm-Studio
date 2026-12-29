@@ -131,6 +131,22 @@ describe('a part that moved higher up', () => {
     takeBack(of);
     expect(decisionsKept()).toEqual([]);
   });
+  it('keeps the measures of these parts beside how they came out, and nothing is worked out from them', () => {
+    const measured = (lever: number, airPlaces: number) => ({ ...tall('Secret Part', lever, lever), airPlaces, airMm2: 1.234, legSlim: 1.8, legMm: 4, beside: 0.95, passes: 300 });
+    print('plate', 1, [measured(100, 3), measured(23, 6), measured(66, 9), tall('Secret Cap', 30, 30)]);
+    answerPrint('off-support', [1], { before: [{ a: 'shifted', which: [0] }], rest: true });
+    const all = decisionsKept(), its = all.filter((d) => d.about === 'part-measures');
+    expect(its.map((d) => `${String(d.kept)} ${String(d.situation.airPlaces)}`).sort()).toEqual(['firm 9', 'off-support 6', 'shifted 3']);
+    expect(its.find((d) => d.kept === 'firm')!.situation).toEqual({ case: expect.any(String), lever: 66, heightMm: 66, airPlaces: 9, airMm2: 1.23, legSlim: 1.8, beside: 0.95, passes: 300 });
+    expect(usedLines(all).find((l) => l.about === 'part-measures')).toMatchObject({ from: 3, text: 'Kept of 3 parts, to see later what makes one fall over. Nothing is changed by it yet.' });
+    // Another answer takes the place of all of it.
+    answerPrint('support-hard', [1]);
+    expect(decisionsKept().some((d) => d.about === 'part-measures')).toBe(false);
+    answerPrint('well');
+    expect(decisionsKept().filter((d) => d.about === 'part-measures').map((d) => [d.kept, d.situation.lever]).sort()).toEqual([['firm', 100], ['firm', 23], ['firm', 66]]);
+    takeBack(ask().of);
+    expect(decisionsKept()).toEqual([]);
+  });
   it('with something that moved nothing is said of how all of it held on the plate', () => {
     print('mixed', 1, [tall('Secret Tail', 14, 80), tall('Secret Curl', 7, 45)]);
     answerPrint('support-hard', [1], { before: [{ a: 'shifted', which: [0] }] });

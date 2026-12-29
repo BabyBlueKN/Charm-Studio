@@ -7,6 +7,7 @@ import { create } from 'zustand';
 export type PiecePlaces = Readonly<Record<string, readonly [number, number]>>;
 const NONE: PiecePlaces = {};
 const usePlaces = create<{ of: Readonly<Record<string, PiecePlaces>> }>(() => ({ of: {} }));
+export const onPieces = (told: () => void): (() => void) => usePlaces.subscribe(told);
 /** The same object as long as nothing changes. */
 export const piecesOf = (subject: string): PiecePlaces => usePlaces.getState().of[subject] ?? NONE;
 export const usePiecesOf = (subject: string): PiecePlaces => usePlaces((s) => s.of[subject] ?? NONE);

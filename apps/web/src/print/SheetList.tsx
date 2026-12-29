@@ -97,7 +97,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
   return (
     <Group title={`Parts to print: ${all.length - out}${out ? ` of ${all.length}` : ''}`} testId="sheet-list" help={<HelpMark name="How do I arrange the parts?" testId="sheet-help">{helpLines(
       'Add several files at once, or drop them on this page. Untick a part that is printed already.',
-      'Drag a part on the plate to move it, or drag its name to another plate. The others stay where they are.',
+      'Drag a part on the plate to move it, or drag its name to another plate. “All plates” shows them beside each other, to drag parts between them. The others stay where they are.',
       'Hold keeps a part in its place when you arrange the rest again.',
       'Support, walls and smooth tops can be chosen for one part: click its name.',
       'All parts of one colour on a plate are one object. The lowest is printed first, the tallest last.',

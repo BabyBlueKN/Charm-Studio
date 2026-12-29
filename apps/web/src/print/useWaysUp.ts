@@ -22,7 +22,8 @@ export function useWaysUp({ on, key, held, layerMm }: { on: boolean; key: string
       if (gone || !ways) return;
       const list = ways.flatMap((w, part): (PartUp & { less: number })[] => {
         const t = lays[part]?.turn;
-        if (!w || (s.lay.on && !t)) return [];
+        // One that leans on support of ours stays so: turned, it would get the slicer's again.
+        if (!w || (s.lay.on && !t) || s.lay.tilt?.[held[part]!]) return [];
         // From how it lies to how it was cut.
         const down = (t ? [0, 1, 2].map((k) => t.reduce((n, row, j) => n + row[k]! * w.down[j]!, 0)) : [...w.down]) as [number, number, number], long = Math.hypot(...down);
         return [{ key: held[part]!, part, turn: w.turn, down: down.map((v) => v / long) as typeof down, less: w.now - w.then }];

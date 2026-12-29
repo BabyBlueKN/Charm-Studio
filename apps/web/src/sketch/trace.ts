@@ -36,8 +36,6 @@ export function checkTrace(t: unknown, src: string): Trace | null {
   return { pic, ratio, wide, x, y, strength, ...(hidden === true && { hidden }) };
 }
 
-export const isPicture = (f: File): boolean => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i.test(f.name);
-
 /** Read a picture and keep it, not larger than needed and on white paper: a drawing in black on nothing would not be seen on a dark page. */
 export async function readPicture(file: File): Promise<{ pic: string; ratio: number }> {
   const { mostPx, quality, mostBytes } = featureDefaults.trace;
