@@ -12,4 +12,9 @@
 
 ### 2026-12-29 Free an arm or a braid
 
-- Being run.
+- `slit.test.ts` (10): an arm with its hand on the hip and a braid sunk into a back, at 0.3, 0.4 and 0.8 mm, and a flat braid 18 mm wide. One closed surface, no triangles through each other deeper than 0.001 mm, at least 97% of the gap asked for, old skin gone only within 3.5 mm of the crease, new skin in the color of its own side.
+- The wide braid was added after a painted figure was refused. The gap followed the hidden contact only 6 mm in from the crease, so a contact wider than 12 mm stayed joined in its middle. Without the fix the test fails with the same message.
+- `softMove.test.ts` (6): all beside the area stays to the last bit, and a move on a million triangles takes under a second. `shift.test.ts` and `shiftDesk.test.ts` (10), and the new cases in `free.test.ts`, passed.
+- `shift.spec.ts` (3, Chrome): click, brush with a finger, drag, sliders, Undo, Before and After, Keep, reload, both themes, 768 to 1440 px, axe.
+- Tried on two painted figures of 740,000 and 830,000 triangles: the arms of both and the hair of one came free, with no more triangles through each other than before, in 81 to 176 seconds. At one hidden place 0.05 mm of the figure was left, at another 0.1 mm. The panel warns of that.
+- No slicing and no print. Independent review pending.
