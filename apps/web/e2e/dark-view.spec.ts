@@ -98,7 +98,9 @@ test('a doll with black hair, skin and a white dress, in both themes', async ({ 
     await view(page, 'select', id);
     await page.waitForTimeout(300);
     const now = await seen(page, front, accent);
+    // As long as the way round the part, and 2.5 px wide: not over the part itself.
     expect(now.many - buttons, id).toBeGreaterThan(700);
+    expect(now.many - buttons, id).toBeLessThan(4000);
     for (const k of ['hair', 'face', 'dress']) expect(now.at[k], k).toEqual(dark[k]);
     for (const theme of ['light', 'dark'] as const) { await setTheme(page, theme); await page.waitForTimeout(400); await shot(page, `chosen-${id}-${theme}`); }
   }

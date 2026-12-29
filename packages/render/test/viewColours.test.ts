@@ -67,6 +67,9 @@ describe('the dark 3D view', () => {
 
 describe('the line round the chosen part', () => {
   const part = (): { group: THREE.Group; skin: THREE.Mesh } => { const group = new THREE.Group(), skin = new THREE.Mesh(new THREE.BoxGeometry()); group.position.set(1, 2, 3); group.quaternion.set(1, 0, 0, 0); return { group, skin }; };
+  it('shows only the side that faces away, which the part covers', () => {
+    expect(((new ChosenRim().group.children[0] as THREE.Mesh).material as THREE.Material).side).toBe(THREE.BackSide);
+  });
   it('uses the shape of the part where the part is, and lets go of it', () => {
     const rim = new ChosenRim(), p = part(), mesh = rim.group.children[0] as THREE.Mesh, before = mesh.geometry;
     let freed = 0;

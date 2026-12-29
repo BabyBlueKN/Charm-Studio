@@ -1,11 +1,12 @@
 /**
  * A line round the chosen part, in the views where its own colours must not change: the part once more in one colour, a little wider on the
- * screen and a little farther from the eye, so that only what sticks out round it shows. It has no shape of its own on the graphics card.
+ * screen, and of it only the side that faces away, so that it shows where it sticks out and never over the part. It has no shape of its own on
+ * the graphics card.
  */
 import * as THREE from 'three';
 import { PULL } from './lightUp';
 
-/** So much farther than the part, as a share of the way from the eye: behind its own skin, also where that is turned inside out. */
+/** So much farther than the part, as a share of the way from the eye: where some of its skin is turned inside out, that covers it. */
 const BEHIND = 0.004;
 
 export class ChosenRim {
@@ -13,7 +14,7 @@ export class ChosenRim {
   private on = false;
   private readonly wide = { value: 0 };
   private readonly view = { value: new THREE.Vector2(1, 1) };
-  private readonly mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  private readonly mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ side: THREE.BackSide }));
   private readonly empty = this.mesh.geometry;
 
   constructor() {
