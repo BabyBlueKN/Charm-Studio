@@ -136,7 +136,7 @@ describe('documents', () => {
 describe('the workflow', () => {
   const read = (name: string) => readFileSync(`${root}.github/workflows/${name}.yml`, 'utf8'), ci = read('ci'), full = read('full');
   const job = (yml: string, name: string) => new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z]+:\\n|\\n  #|$)`).exec(yml)![1]!;
-  const FULL = ['test', 'build', 'splitter', 'browser'];
+  const FULL = ['test', 'build', 'browser'];
   it('gives a draft the short run only, and says so in its name', () => {
     expect(job(ci, 'short')).toMatch(/name: SHORT run .*not enough to merge\n {4}if: github\.event\.pull_request\.draft\n/);
     expect(job(ci, 'full')).toContain('if: ${{ !github.event.pull_request.draft }}\n    uses: ./.github/workflows/full.yml');
