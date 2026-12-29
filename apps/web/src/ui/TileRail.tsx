@@ -13,6 +13,7 @@ import { modelInView, useModel } from '../split/model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from '../split/side';
 import { toPaint } from '../split/TilePanel';
 import { goToTab, showOpenModel } from './AppTabs';
+import { MeasureTile } from '../measure/MeasureTile';
 import './tiles.css';
 
 export type Tile = 'edit' | SideStep;
@@ -75,6 +76,7 @@ export function TileRail({ inert }: { inert: boolean }) {
           </button>
         ))}
       </div>
+      <MeasureTile edit={() => goToTile('edit')} disabled={empty && !(model && place === 'splitter')} />
     </nav>
   );
 }
