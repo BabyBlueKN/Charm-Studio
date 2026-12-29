@@ -25,8 +25,12 @@ const OURS = 'Our estimate from the layers, not tested in print.', THEIRS = 'Bam
 /** "Starts in the air: Body", or "4 places in the air: Body". */
 function words(f: Fault): Pick<LookRow, 'grade' | 'line' | 'help'> {
   const n = f.places.length, on = f.part ? `: ${f.part.name}` : '', most = Math.max(0, ...f.places.map((p) => p.mm));
+  // Whole pieces: the nozzle takes them along, and on a small part that is the end of it. Seen on a real plate.
+  const name = f.part?.name ?? 'A part', torn = f.small ? 'The nozzle can pull it along, and so small a part is spoilt then.' : 'The nozzle can pull it along.', flat = 'Lying on its flat side it has no such places. Else support has to hold it, wide enough for the first lines.';
   switch (f.kind) {
-    case 'air': return { grade: f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${n > 1 ? `${n} places start` : 'Starts'} in the air${on}`, help: [`About ${mm(f.much)} of line has nothing below it, so it sags or comes loose.`, 'Support there helps, or turn the part.', OURS] };
+    case 'perch': return { grade: f.small ? 3 : 1, line: `${name} starts on a speck of support: lay it flat or hold it`, help: [`${n > 1 ? `${n} pieces of it begin` : 'A piece of it begins'} on support alone, the smallest with ${f.much < 1 ? 'less than 1 mm²' : area(f.much)}. ${torn}`, flat, OURS] };
+    case 'air': if (f.piece) return { grade: f.small || f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${name} starts in the air: lay it flat or hold it`, help: [`${n > 1 ? `${n} pieces of it begin` : 'A piece of it begins'} with nothing below. ${torn}`, flat, OURS] };
+      return { grade: f.much >= lookDefaults.airBadMm ? 3 : 2, line: `${n > 1 ? `${n} places start` : 'Starts'} in the air${on}`, help: [`About ${mm(f.much)} of line has nothing below it, so it sags or comes loose.`, 'Support there helps, or turn the part.', OURS] };
     case 'sags': return { grade: 2, line: `Long bridge may sag${on}`, help: [`A line spans about ${mm(f.much)} with nothing below. Over ${lookDefaults.bridgeMaxMm} mm it often hangs through.`, 'Support there helps, or turn the part.', OURS] };
     case 'falls': case 'wobbles': return { grade: f.kind === 'falls' ? 3 : 2, line: `${f.kind === 'falls' ? 'May be knocked over' : 'May wobble'}${on}`, help: [f.thin ? `It is thin for its height: from about ${mm(f.places[0]!.at[2])} up the nozzle can push it aside.` : `It touches the plate on ${area(f.much)} only, which is little for its height.`, f.brim ? 'A brim, a prop or another side down helps.' : 'A prop or another side down helps. A brim alone is not enough.', 'Our estimate from its shape, not tested in print.'] };
     case 'bare': return { grade: 3, line: `Hardly touches the plate${on}`, help: [`Its first layer covers only ${area(f.much)}, so it may come off.`, 'A brim, support or another side down helps.', OURS] };
@@ -65,6 +69,12 @@ export function looksOf(p: ShownPlate, own = false): LookRow[] {
     const bin = wasteOf(p);
     rows.push({ key: 'waste', kind: 'waste', grade: 1, line: `${Math.round(bin)} of ${Math.round(p.grams)} g is thrown away`, help: ['Mostly plastic flushed out of the nozzle when the filament changes.', 'Fewer filaments, or parts on plates of their own, need fewer changes.', 'The total is Bambu Studio’s, the share is worked out here.'], places: [], much: 1e9 });
   }
-  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'floating', 'leans-out', 'falls', 'bare', 'wobbles', 'sags', 'other', 'waste', 'skin', 'unsupported', 'hot'];
+  const ORDER: readonly LookKind[] = ['empty-layer', 'air', 'perch', 'floating', 'leans-out', 'falls', 'bare', 'wobbles', 'sags', 'other', 'waste', 'skin', 'unsupported', 'hot'];
   return rows.sort((a, b) => b.grade - a.grade || ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.much - a.much).map(({ much: _, ...r }) => r);
 }
+/** The part that a row is about, never by its name: a figure has two eyes. */
+export const partOf = <P extends { key: string }>(row: Pick<LookRow, 'fault'>, parts: readonly P[], keyOf?: (part: string) => string | undefined): P | undefined => { const key = row.fault?.part?.id ? keyOf?.(row.fault.part.id) : undefined; return key === undefined ? undefined : parts.find((p) => p.key === key); };
+export interface Held { row: LookRow; plate: ShownPlate; name: string; key: string }
+/** What holds up a file: what may spoil the print or a place, the worst first. A blemish or a waste does not: a warning that comes each time is not read. */
+export const holdsUp = (plates: readonly { key: string; name: string; sliced: ShownPlate }[], own?: boolean): Held[] =>
+  plates.flatMap((p) => looksOf(p.sliced, own).filter((r) => r.grade > 1).map((row) => ({ row, plate: p.sliced, name: p.name, key: p.key }))).sort((a, b) => b.row.grade - a.row.grade);

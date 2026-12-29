@@ -26,6 +26,7 @@ import { PartsTab, PictureTab, SizeTab, StyleTab, Tabs, WordsTab, type Tab } fro
 import { useLayers } from '../print/layers';
 import { useSaving } from './Save';
 import { LayersChips, SaveStep } from './SaveStep';
+import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
 import './phone.css';
@@ -151,7 +152,7 @@ export function Phone({ computer }: { computer: () => void }) {
         {!fresh && <Notes notes={made?.notes ?? []} issues={issues} onLeaveOut={() => work.reading && work.ask({ reading: { ...work.reading, removeThin: true } })} />}
       </Tabs> : <div className="phone-panel" tabIndex={0}><p>You can look at this design here and save it. To change it, open it on a computer.</p><Notes notes={[]} issues={issues} /></div>)}
       {step === 'save' && <div className="phone-panel" tabIndex={0}>
-        <SaveStep ready={ready} waiting={work.busy || !current} saving={saving} issues={issues} stage={over} bar={bar} />
+        <SaveStep ready={ready} waiting={work.busy || !current} saving={saving} issues={issues} stage={over} bar={bar} toPrint={() => { computer(); goToTab('print'); }} />
       </div>}
     </main>
 

@@ -15,7 +15,7 @@ import { Section } from '../ui/Section';
 import { StuckSupport } from '../print/HoldCheck';
 import { joinSupport, useHoldAsk, withoutOurs, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useMissing, useSaid, missingWords, neededOf } from './inkChoice';
 import { holdAsked, noSupportNow, partNamed, useModel } from './model';
-import { ToPrint } from '../ui/ToPrint';
+import { NOT_LOOKED, ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { pieceSentence } from '../print/pieceShapes';
 import { chooseOrder, useOrder, usePieceShape, useSplitPrinter, type Order } from './plates';
@@ -77,6 +77,7 @@ function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly 
       <HoldAsk onSave={() => void saveSplit(catalog, plan)} />
       <button type="button" className="btn btn-main" disabled={!!busy || !printer || missing.length > 0} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
       <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : missing.length ? missingWords(plan, missing) : said ?? ''}</p>
+      <p className="hint" data-testid="project-unchecked">{NOT_LOOKED}</p>
       <ToPrint />
     </>
   );
