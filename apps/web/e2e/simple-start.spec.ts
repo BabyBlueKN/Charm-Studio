@@ -400,6 +400,8 @@ test('photo SVG filter rejects active, external, broken and oversized content', 
       '<g>'.repeat(30) + '</g>'.repeat(30), ' '.repeat(100_000), '<animate/>', '<?xml-stylesheet href="x"?>',
       '<a href="x"><path d="M1 2"/></a>', '<path href="x" d="M1 2"/>', '<title><script/></title>', '<path d="M1 2" mask="url(#m)"/>',
       '<path d="M1 2" stroke="#777"/>', '<path d="M1 2" stroke="rgb(200,0,0)"/>', '<path d="M1 2" opacity="0.3"/>', '<path d="M1 2" stroke-width="2mm"/>', '&own;',
+      '<path d="M1 2" paint-order="stroke"/>', '<g transform-box="fill-box"/>', '<g transform-origin="1e99 0"/>', '<g transform-origin="calc(1px) 0"/>',
+      '<g color="red"><path d="M1 2" fill="currentColor"/></g>', '<path d="M1 2" systemLanguage="fr"/>',
     ];
     return bad.filter(part => {
       try { cleanDrawing('<svg viewBox="0 0 100 100"><circle r="2"/>' + part + '</svg>'); return true; }
@@ -449,6 +451,51 @@ test('photo SVG filter leaves harmless extras out and still draws the picture', 
     return wrong;
   });
   expect(failed).toEqual([]);
+});
+
+test('photo SVG filter draws what is turned, mirrored or in the current color as it was meant', async ({ page }) => {
+  await page.goto('/');
+  const changed = await page.evaluate(async () => {
+    const path = '/src/ai/redrawSvg.ts';
+    const { drawingPng } = await import(/* @vite-ignore */ path);
+    const bar = '<rect x="20" y="40" width="50" height="8"', ear = '<path d="M10 10 L30 10 L20 35 Z"/>';
+    const drawings: Record<string, string> = {
+      'a turned bar': `${bar} transform="rotate(40)" transform-origin="50 50"/>`,
+      'a turned bar, in px': `${bar} transform="rotate(40)" transform-origin="50px 50px"/>`,
+      'a turned bar, by words': `${bar} transform="rotate(40)" transform-origin="center"/>`,
+      'a mirrored ear': `${ear}<g transform="scale(-1 1)" transform-origin="50% 50%">${ear}</g>`,
+      'a usual box and order': `<g transform-box="view-box" paint-order="normal">${bar} transform="rotate(20)" transform-origin="50 50" stroke="black" stroke-width="4" fill="white"/></g>`,
+      'white from the group': `<rect width="100" height="100"/><g color="white">${bar} fill="currentColor"/></g>`,
+      'black nearer than white': `<g color="white"><g color="#000">${bar} fill="currentColor"/></g></g>`,
+      'white as the group has it': `<rect width="100" height="100"/><g color="white">${bar} color="inherit" fill="currentColor"/></g>`,
+      'a color that nothing uses': `<g color="red">${bar}/></g>`,
+    };
+    const points = async (svg: Blob) => {
+      const img = new Image();
+      img.src = URL.createObjectURL(svg);
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 512;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = 'white';
+      g.fillRect(0, 0, 512, 512);
+      g.drawImage(img, 0, 0, 512, 512);
+      return g.getImageData(0, 0, 512, 512).data;
+    };
+    const wrong: string[] = [];
+    for (const [name, inside] of Object.entries(drawings)) {
+      try {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">${inside}</svg>`;
+        const meant = await points(new Blob([svg], { type: 'image/svg+xml' })), drawn = await points(await drawingPng(svg));
+        // The picture is made larger and small again, so only the soft edge of a line may differ a little.
+        let other = 0, dark = 0;
+        for (let i = 0; i < meant.length; i += 4) { if (Math.abs(meant[i]! - drawn[i]!) > 128) other++; if (meant[i]! < 128) dark++; }
+        if (other > 20 || !dark) wrong.push(`${name}: ${other} points differ, ${dark} are dark`);
+      } catch (e) { wrong.push(name + ': ' + String(e)); }
+    }
+    return wrong;
+  });
+  expect(changed).toEqual([]);
 });
 
 test('a large photo is made small enough before it is sent, a small one keeps its size', async ({ page }) => {

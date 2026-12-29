@@ -17,6 +17,10 @@ const looks = new Map([
   ['display', /^(inline|block)$/],
   ['visibility', /^visible$/],
   ['vector-effect', /^none$/],
+  ['transform-box', /^view-box$/],
+  ['paint-order', /^normal$/],
+  // Drawn or not, depending on who looks at it.
+  ...['systemLanguage', 'requiredExtensions'].map(name => [name, /(?!)/] as const),
 ]);
 
 function reject(): never {
@@ -36,12 +40,18 @@ function numbers(value: string, commands = false) {
   return values;
 }
 
-/** Black, white or nothing, however it is written. Grey and color are refused: a line is either there or not. */
-function ink(value: string) {
+/** Black, white or nothing, however it is written. Grey and color are refused: a line is either there or not. `node`: what it is written on. */
+function ink(value: string, node: Element | null): string {
   const v = value.trim().toLowerCase();
   if (v === 'none' || v === 'transparent') return 'none';
   if (v === 'black' || v === 'white') return v;
-  if (v === 'currentcolor') return 'black';
+  if (v === 'currentcolor') {
+    for (let up = node; up; up = up.parentElement) {
+      const color = up.getAttribute('color')?.trim();
+      if (color && !/^(inherit|currentcolor)$/i.test(color)) return ink(color, null);
+    }
+    return 'black';
+  }
   const hex = /^#(?:([\da-f])([\da-f])([\da-f])|([\da-f]{2})([\da-f]{2})([\da-f]{2}))$/.exec(v);
   const rgb = /^rgb\(\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*[,\s]\s*(\d{1,3})\s*\)$/.exec(v);
   const parts = hex ? hex.slice(1).filter(Boolean).map(x => parseInt(x.length === 1 ? x + x : x, 16)) : rgb?.slice(1).map(Number);
@@ -91,6 +101,10 @@ export function cleanDrawing(reply: string) {
           return '';
         });
         if (/[^\s,]/.test(rest)) reject();
+      } else if (name === 'transform-origin') {
+        // Of the root it would count in points of the finished picture, which is given another size.
+        if (node === root || !/^(\S+)(\s+\S+)?$/.test(value)) reject();
+        for (const part of value.split(/\s+/)) if (!/^(left|right|top|bottom|center)$/.test(part)) numbers(part.replace(/(px|%)$/, ''));
       } else if (name === 'd' || name === 'points') numbers(value, name === 'd');
       else if (lengths.has(name)) {
         const unit = /(px|%)$/i.exec(value)?.[1] ?? '';
@@ -99,7 +113,7 @@ export function cleanDrawing(reply: string) {
       } else if (node === root && name === 'viewBox') {
         const box = numbers(value);
         if (box.length !== 4 || box[2]! <= 0 || box[3]! <= 0) reject();
-      } else if (name === 'fill' || name === 'stroke') value = ink(value);
+      } else if (name === 'fill' || name === 'stroke') value = ink(value, node);
       else if (choices.has(name)) {
         if (!choices.get(name)!.test(value)) reject();
       } else {

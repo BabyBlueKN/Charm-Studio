@@ -232,7 +232,7 @@ function RedrawResult({ item, index, several, onAngle, onUse }: { item: Item; in
         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) onAngle(v); }} /></label>
       {r && <div className="redraw-report" data-testid={id('redraw-report')}>
         {r.measured ? (r.pass
-          ? <p className="hint">Measured: the lines are far enough apart to print. Please compare the drawing with the photo yourself.</p>
+          ? <p className="hint">Measured: the lines are far enough apart to print.{r.soft.length > 0 && ' See the style notes too.'} Please compare the drawing with the photo yourself.</p>
           : <><p role="alert">Not right yet. You can draw it again:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>)
           : !r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
           : r.pass ? <p className="hint">Checked against the photo: every part present, nothing extra, separate parts apart{r.rounds > 1 ? ` (after ${r.rounds} rounds)` : ''}.</p>
