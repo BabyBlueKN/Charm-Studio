@@ -11,24 +11,35 @@ export const PRINTERS_AT = '/__charm_printers';
 export type LinkState = 'connecting' | 'on' | 'off' | 'code' | 'other' | 'changed' | 'unsaved';
 export interface Printer extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState }
 
-/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. */
-export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean }>(() => ({ there: null, list: [], lost: false }));
+/** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. `which`: the one that was chosen where there are several of a model. */
+export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean; which: Readonly<Record<string, string>> }>(() => ({ there: null, list: [], lost: false, which: {} }));
 /** How often it is asked while somebody looks, and after no answer (ms). */
 const EVERY = 4000, AFTER = 15_000;
 type Fetch = typeof fetch;
 
+let asking: AbortController | null = null;
+/** An answer that is still on its way is not wanted any more: it would bring back what was cleared, or something older. */
+export const stopAsking = (): void => { asking?.abort(); asking = null; };
 export async function askPrinters(get: Fetch = fetch): Promise<void> {
+  stopAsking();
+  const { signal } = asking = new AbortController();
   try {
     if (usePrinters.getState().there === null) {
-      const r = await get('/__charm_status', { redirect: 'error', cache: 'no-store' });
+      const r = await get('/__charm_status', { redirect: 'error', cache: 'no-store', signal });
       const there = r.ok && ((await r.json()) as { printers?: unknown } | null)?.printers === true;
+      if (signal.aborted) return;
       usePrinters.setState({ there });
     }
     if (!usePrinters.getState().there) return;
-    const r = await get(PRINTERS_AT, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' } });
+    const r = await get(PRINTERS_AT, { redirect: 'error', cache: 'no-store', headers: { 'X-Charm-Printers': '1' }, signal });
+    if (signal.aborted) return;
+    // Not for this person any more: not even the names stay.
+    if (r.status === 401 || r.status === 403) return usePrinters.setState({ there: false, list: [], lost: false, which: {} });
     if (!r.ok) throw new Error();
-    usePrinters.setState({ list: ((await r.json()) as { printers: Printer[] }).printers, lost: false });
+    const list = ((await r.json()) as { printers: Printer[] }).printers;
+    if (!signal.aborted) usePrinters.setState({ list, lost: false });
   } catch {
+    if (signal.aborted) return;
     // What was said before may be old: it is not shown as if it were so now.
     usePrinters.setState((s) => ({ there: s.there ?? false, lost: s.there === true, list: s.list.map(({ id, name, model }) => ({ id, name, model, link: 'connecting' })) }));
   }
@@ -58,6 +69,7 @@ export function useLivePrinters(): { list: readonly Printer[]; lost: boolean } {
     return () => {
       if (--lookers) return;
       clearTimeout(timer);
+      stopAsking();
       document.removeEventListener('visibilitychange', seen);
       // Shown as new when the page is opened again.
       usePrinters.setState({ list: [], lost: false });
@@ -84,8 +96,12 @@ export const LINK_HELP: Readonly<Partial<Record<LinkState, string>>> = {
   changed: 'It does not show the same certificate as the first time, so the access code was not sent. After a new mainboard this is normal; otherwise look at your home network first.',
   unsaved: 'The computer with Charm Studio cannot save the certificate that this printer shows, so nothing is read from it. It tries again by itself. If this stays, see whether its disk is full or the folder with the file of the printers is locked.',
 };
-/** The printer of a model, by the name on the page ("A1", "X2D"): one that answers first. */
-export const printerOf = (list: readonly Printer[], model: string): Printer | undefined => {
-  const name = (s: string): string => s.replace(/^Bambu Lab /i, '').trim().toLowerCase(), mine = list.filter((p) => name(p.model) === name(model));
-  return mine.find((p) => p.link === 'on') ?? mine[0];
+const modelOf = (s: string): string => s.replace(/^Bambu Lab /i, '').trim().toLowerCase();
+/** The printers of a model, by the name on the page ("A1", "X2D"). */
+export const printersOf = (list: readonly Printer[], model: string): Printer[] => list.filter((p) => modelOf(p.model) === modelOf(model));
+/** The one of a model. Where there are several, only the one that was chosen: never one that takes the place of another because that is switched off. */
+export const printerOf = (list: readonly Printer[], model: string, which: Readonly<Record<string, string>>): Printer | undefined => {
+  const mine = printersOf(list, model);
+  return mine.length > 1 ? mine.find((p) => p.id === which[modelOf(model)]) : mine[0];
 };
+export const chooseWhich = (model: string, id: string): void => usePrinters.setState((s) => ({ which: { ...s.which, [modelOf(model)]: id } }));

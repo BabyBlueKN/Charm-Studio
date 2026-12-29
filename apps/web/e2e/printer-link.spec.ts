@@ -92,6 +92,18 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await id(page, 'goes-where').first().scrollIntoViewIfNeeded();
   await shot(page, 'slots-from-the-printer');
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  // A second one of the same model: neither is taken by itself, also when only one of them answers.
+  const second = { ...A1, id: 'p2', name: 'Kitchen', rolls: [roll(1, null), roll(2, first, line), roll(3, null), roll(4, null)] };
+  h.list = [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'off' }, second];
+  const which = id(page, 'which-printer').first();
+  await expect(which).toBeVisible();
+  await expect(id(page, 'goes-there')).toHaveCount(0);
+  await expect(rows.first().locator('th')).toHaveText('Slot 1');
+  await shot(page, 'which-printer');
+  expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await which.selectOption({ label: 'Kitchen' });
+  await expect(rows.first().locator('th')).toHaveText('Slot 2');
   // Out of reach: the numbers of the file again.
   h.list = [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'off' }];
   await expect(rows.first().locator('th')).toHaveText('Slot 1');

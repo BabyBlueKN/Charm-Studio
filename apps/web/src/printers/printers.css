@@ -24,3 +24,4 @@
 .printers-box li[data-filled='false'] span { color: var(--text-2); }
 :is(.printers-box li, .goes-note) > i { flex: none; display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; vertical-align: -2px; }
 .goes-there svg { width: 13px; height: 13px; vertical-align: -2px; }
+.which-printer { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-sm); }
