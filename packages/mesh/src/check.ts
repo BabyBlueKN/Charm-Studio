@@ -64,6 +64,12 @@ export function checkMesh(engine: Engine, input: TriMesh, only?: (source: number
   return done(issues.every((i) => i.kind === 'self-intersecting'), e.shells, total, x.length / 3);
 }
 
+/** Whether a model that was changed is still ready, and runs through itself no more than before. All of it is looked at, whatever was changed. */
+export function soundAs(engine: Engine, made: TriMesh, before: TriMesh): boolean {
+  const crossed = (h: MeshHealth): number => h.issues.find((i) => i.kind === 'self-intersecting')?.count ?? 0, after = checkMesh(engine, made);
+  return after.ready && (!crossed(after) || crossed(after) <= crossed(checkMesh(engine, before)));
+}
+
 /**
  * One point for every place where bodies share space, or a hollow breaks out of its body or into another hollow.
  * Faces that only touch can overlap by a film as thin as number rounding; anything thicker counts, however small.

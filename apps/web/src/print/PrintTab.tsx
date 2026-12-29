@@ -21,6 +21,7 @@ import { LayersBin, LayersLegend, LayersStage, LayersSum } from './LayersPanel';
 import type { ColourBy } from './useLayersView';
 import { LookAtThese } from './LookAtThese';
 import { looksOf } from './looks';
+import { SaveHeld, useCheckedSave } from './checkedSave';
 import type { PostFix } from './lookFixes';
 import { PlatePicture, PlateStage } from './PlateStage';
 import { ShowPart } from './HoldCheck';
@@ -71,7 +72,7 @@ export interface Saving {
   save: (made: Made | null) => void;
 }
 /** What the layers would be of; or `none`: why this has no layers, in words. */
-export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix; /** The key of a part of a figure, by its name on the page. */ ring?: (part: string) => string | undefined }) | { none: string };
+export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: undefined; printer: string | null; /** Two printers at once: which plates are whose. */ sides?: readonly { name: string; plates: readonly string[] }[]; names: ReadonlyMap<string, string>; /** Parts have support made here: Bambu Studio takes it for a part, and so do its layers. */ own?: boolean; /** Said under the figures of a plate. `old`: something changed since. */ note?: (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => ReactNode; /** A thin post beside a tip that may stay soft. */ post?: PostFix; /** The key of a part of a figure, by its number in the layers. */ keyOf?: (part: string) => string | undefined }) | { none: string };
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
 export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
@@ -95,7 +96,9 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
   // What to look at is on top of the panel: there when the layers are, wherever it was scrolled to.
   const side = useRef<HTMLDivElement>(null);
   useEffect(() => { if (layers) side.current?.scrollTo({ top: 0 }); }, [layers]);
-  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p.parts, shown!) })) }); };
+  const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p.parts, p.size ?? shown!) })) } : null;
+  const show = (): void => { if (source) void showLayers(source); };
+  const checked = useCheckedSave({ source, plates, own: sliced.none === undefined ? sliced.own : false, save: saving.save, onFound: (worst) => { setKey(worst.key); openLayers(true); } }), { held } = checked, unchecked = saving.busy || (!source && !saving.said) ? null : checked.unchecked;
   const canShow = there === true && sliced.none === undefined, { busy } = saving, said = saving.said ?? (fresh ? null : saving.wait);
   const before = <HelpMark name="What should I do before I print?" testId="print-before">{helpLines(fresh ? 'This file is the one whose layers you see.' : canShow ? 'Look at the layers before you print, here or in Bambu Studio.' : 'Look it over in Bambu Studio before you print.', 'The layers are worked out, not printed: nothing here says that a print will succeed.')}</HelpMark>;
   const over = run ? null : looking && !fresh ? 'Something changed. These are the layers from before.' : looking && !layers ? 'There are no layers for this plate.' : stage;
@@ -121,7 +124,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         </header>
         <div className="print-stage">
           {layers && shown && plate ? (
-            <LayersStage plate={layers} name={plate.key} widthMm={shown.widthMm} depthMm={shown.depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
+            <LayersStage plate={layers} name={plate.key} widthMm={(plate.size ?? shown).widthMm} depthMm={(plate.size ?? shown).depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
           ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} onLost={() => setNoView(true)} />}
           <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
           {run && <Progress />}
@@ -133,7 +136,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
             <div className="layers-side" data-testid="layers-side" data-old={!fresh}>
               {layers && sliced.none === undefined ? (
                 <>
-                  <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} ring={sliced.ring} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
+                  <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} keyOf={sliced.keyOf} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
                     others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l, sliced.own).length : 0; return count ? [{ name: p.name, count }] : []; })} />
                   <LayersBin plate={layers} own={sliced.own === true} />
                 </>
@@ -144,7 +147,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
         </div>
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}
-          {kept && fresh && sliced.none === undefined ? <LayersSum plates={[...kept.plates.values()]} printer={sliced.printer} /> : shown && plates.length > 0 && (
+          {kept && fresh && sliced.none === undefined ? <LayersSum plates={[...kept.plates.values()]} printer={sliced.printer} sides={sliced.sides?.map((s) => ({ name: s.name, plates: s.plates.flatMap((k) => kept.plates.get(k) ?? []) }))} /> : shown && plates.length > 0 && (
             <div className="print-sum" data-testid="print-sum"><strong>{allWords(plates)}</strong>
               {there === false && <span data-testid="layers-elsewhere">No layers here <HelpMark name="Where can I see the layers?">To see time, filament and layers, open Charm Studio on the computer that has Bambu Studio.</HelpMark></span>}
               {there && sliced.none && <span data-testid="layers-none">No layers <HelpMark name="Why are there no layers?">{sliced.none}</HelpMark></span>}
@@ -153,10 +156,12 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
           {!saving.said && <NeedWarning needs={needs} />}
           {!saving.said && <ShowPart.Provider value={noView ? null : showPart}>{saving.warn}</ShowPart.Provider>}
           <WaitingHere subject={subject} />
+          {held && <SaveHeld held={held} several={plates.length > 1} subject={sliced.none === undefined ? sliced.subject : subject} {...(sliced.none === undefined && { post: sliced.post, keyOf: sliced.keyOf })} />}
           <p role="status" data-testid="print-said" hidden={!said}>{said}</p>
+          <p role="status" className="print-unchecked" data-testid="print-unchecked" hidden={!unchecked}>{unchecked && `This file was not checked: ${unchecked}. Look through its layers in Bambu Studio.`}</p>
           <div className="print-buttons">
             {canShow && !run && !fresh && <button type="button" className="btn btn-primary" disabled={!!saving.wait || !!stage || busy} data-testid="layers-show" onClick={show}><Layers aria-hidden /> {kept ? 'Show the layers again' : 'Show the layers'}</button>}
-            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy} data-testid="print-save" onClick={() => saving.save(fresh ? kept.made : null)}><Download aria-hidden /> {busy && !run ? 'Saving…' : saving.label ?? 'Save for Bambu Studio'}</button>
+            <button type="button" className={`btn${canShow && !fresh ? '' : ' btn-primary'}`} disabled={(!!saving.wait && !fresh) || busy || !!run} data-testid="print-save" onClick={checked.press}><Download aria-hidden /> {busy && !run ? 'Saving…' : checked.checking ? 'Checking the layers…' : held ? 'Save anyway' : saving.label ?? 'Save for Bambu Studio'}</button>
             {fresh && before}
           </div>
         </div>
@@ -173,9 +178,9 @@ function Progress() {
   const s = Math.max(0, Math.floor((now - run.since) / 1000));
   return (
     <div className="layers-run" data-testid="layers-run">
-      <p role="status" data-testid="layers-says">{run.says}</p>
+      <p role="status" data-testid="layers-says">{run.saving ? 'Checking the layers. ' : ''}{run.says}</p>
       <progress aria-label="Working out the layers" {...(run.all > 0 && run.ready > 0 && { value: run.ready, max: run.all })} />
-      <p aria-hidden>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} so far. {s >= 20 ? 'Several plates or colours take a few minutes. ' : ''}You can go on meanwhile; a change stops it.</p>
+      <p aria-hidden>{s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`} so far. {s >= 20 ? 'Several plates or colours take a few minutes. ' : ''}{run.saving ? 'It is saved when nothing is found. ' : ''}You can go on meanwhile; a change stops it.</p>
       <button type="button" className="btn" data-testid="layers-stop" onClick={stopLayers}><Square aria-hidden /> Stop</button>
     </div>
   );

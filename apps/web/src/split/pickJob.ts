@@ -1,6 +1,6 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { choiceShape, figureParts, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { frontFromEyes, nameParts } from './figure';
 
 /** What lights up, in the part's own place. */
@@ -9,7 +9,7 @@ export interface PickShape { positions: Float32Array; indices: Uint32Array; edge
 export interface PickName { name: string; triangle: number }
 export interface PickTouch { triangle: number; at: Vec3 }
 /** What was chosen, without its triangles. `loops`: how many closed edges it has; a cut goes along the longest. */
-export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3 }
+export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3; /** A place on its skin, about in the middle: which piece it became. */ at: Vec3 }
 export interface PickShown {
   shape: PickShape | null;
   reason: PickReason | null;
@@ -18,6 +18,8 @@ export interface PickShown {
   areas: PickArea[];
   /** The longest edge of the largest area: the line to cut along. */
   loop: Vec3[] | null;
+  /** All that was chosen, as the text it is kept with (`packChoice`): for a cut along the whole edge of it, however many places it has. */
+  text: string | null;
 }
 
 const D = splitterDefaults;
@@ -74,11 +76,20 @@ export class PickJob {
     for (const t of triangles) this.on[t] = 0;
     return { thing, shape };
   }
+  /** The middle of the triangle that lies nearest to the middle of them all. */
+  private middle(triangles: Uint32Array): Vec3 {
+    const { positions: p, indices: x } = this.mesh, of = (t: number): Vec3 => [0, 1, 2].map((i) => (p[3 * x[3 * t]! + i]! + p[3 * x[3 * t + 1]! + i]! + p[3 * x[3 * t + 2]! + i]!) / 3) as Vec3, all: Vec3 = [0, 0, 0];
+    for (const t of triangles) of(t).forEach((v, k) => { all[k] = all[k]! + v / triangles.length; });
+    let best = of(triangles[0]!), far = Infinity;
+    for (const t of triangles) { const q = of(t), d = Math.hypot(q[0] - all[0], q[1] - all[1], q[2] - all[2]); if (d < far) { far = d; best = q; } }
+    return best;
+  }
   pick(points: readonly { triangle: number; out: boolean }[]): PickShown {
     const r = pickPart(this.model, { add: points.filter((p) => !p.out).map((p) => p.triangle), out: points.filter((p) => p.out).map((p) => p.triangle) });
     return {
       shape: r.areas.length ? choiceShape(this.mesh, this.near, r.on) : null, reason: r.reason, missed: r.missed,
-      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way }) => ({ kind, side, name, areaMm2, loops: edges.length, way })), loop: r.areas[0]?.edges[0]?.points ?? null,
+      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way, triangles }) => ({ kind, side, name, areaMm2, loops: edges.length, way, at: this.middle(triangles) })), loop: r.areas[0]?.edges[0]?.points ?? null,
+      text: r.areas.length ? packChoice(this.mesh as Parameters<typeof packChoice>[0], r.on) : null,
     };
   }
 }

@@ -11,6 +11,13 @@ import * as THREE from 'three';
 
 export type CubeVec = [number, number, number];
 /** A press that moves further than this is a drag, not a click. */
+/** What the view cube needs of a 3D view; each tab's view has it. */
+export interface TurnedView {
+  /** Called with the cube angles (degrees) whenever the view has turned; also once when set. */
+  set onTurned(listener: ((a: { pitch: number; yaw: number }) => void) | null);
+  lookTo(direction: CubeVec, animate?: boolean): void;
+  orbitBy(dx: number, dy: number): void;
+}
 export const CUBE_DRAG_THRESHOLD_PX = 4;
 /** About 80 px turns the view half way round. */
 export const CUBE_RADIANS_PER_PX = 0.04;

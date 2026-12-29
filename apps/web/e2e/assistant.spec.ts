@@ -2,6 +2,7 @@ import { Readable } from 'node:stream';
 import { chatBridge, runChat } from '../chatServer';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { pictureSet } from './cookiePages';
 
 test('assistant previews exact geometry, applies, undoes and switches providers', async ({ page, baseURL }) => {
   test.skip(baseURL !== 'http://127.0.0.1:4173', 'Local preview only');
@@ -19,11 +20,7 @@ test('assistant previews exact geometry, applies, undoes and switches providers'
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
-  await page.getByTestId('import-add').click();
+  await pictureSet(page, fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
   const info = page.getByTestId('stamp-info');
   await expect(info).toContainText('× 7 mm');
   await page.getByTestId('open-assistant').click();
@@ -59,12 +56,8 @@ test('region selection drives manual and reviewed CAD changes in readable coordi
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['OpenAI', 'Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles({ name: 'frame.svg', mimeType: 'image/svg+xml',
+  await pictureSet(page, { name: 'frame.svg', mimeType: 'image/svg+xml',
     buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><path fill-rule="evenodd" d="M0 0H60V60H0Z M6 6H54V54H6Z M25 25H35V35H25Z"/></svg>') });
-  await page.getByTestId('import-add').click();
   await expect(page.getByTestId('stamp-info')).toContainText('× 7 mm');
   await page.getByText(/Artwork regions/).click();
   await expect(page.getByLabel('Readable artwork').locator('path[fill-rule]')).toHaveCount(2);
@@ -114,11 +107,7 @@ test('assistant edits design pieces from a request: preview, apply as one step, 
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
-  await page.getByTestId('import-add').click();
+  await pictureSet(page, fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('design-make-pieces').click();
   await page.getByTestId(/^tree-pieces-toggle-/).first().click();
   const list = page.locator('.piece-row');
@@ -182,11 +171,7 @@ test('assistant adds lettering made by the text worker at the asked letter heigh
   await page.route('**/__charm_status', route => route.fulfill({ json: { mcp: false, providers: ['Claude'] } }));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
-  await page.getByTestId('import-add').click();
+  await pictureSet(page, fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('design-make-pieces').click();
   await page.getByTestId(/^tree-pieces-toggle-/).first().click();
   const list = page.locator('.piece-row');
@@ -247,11 +232,7 @@ test('the floating AI bubble opens the assistant and Escape keeps the stamp sele
   test.skip(baseURL === 'http://127.0.0.1:4173', 'Checks the dev companion instructions');
   await page.route('**/__charm_status', route => route.fulfill({ status: 404 }));
   await page.goto('/');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
-  await page.getByTestId('import-add').click();
+  await pictureSet(page, fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
   await expect(page.locator('.props .assistant')).toHaveCount(0);
   await page.getByRole('button', { name: 'Charm design assistant' }).click();
   await expect(page.locator('.assistant')).toContainText('open it in the companion window');
@@ -296,11 +277,7 @@ test('assistant exchanges a one-time code and reviews a fake CLI edit with undo'
   });
   await page.goto('/');
   const id = (key: string) => page.getByTestId(key);
-  await id('new-menu').click();
-  await id('open-studio').click();
-  await id('studio-picture').click();
-  await id('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
-  await id('import-add').click();
+  await pictureSet(page, fileURLToPath(new URL('../../../fixtures/artwork/goat.svg', import.meta.url)));
   await expect(id('stamp-info')).toContainText('7 mm');
   await id('open-assistant').click();
   const chat = page.locator('#design-assistant');

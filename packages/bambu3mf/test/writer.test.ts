@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
+import { FIRST_LABEL, readLabels } from '../src/labels';
 import { weld, writeBambu3mf, xmlEscape, type ObjectInput, type ProjectInput } from '../src';
 
 /** A closed cube made of 12 triangles with each face's vertices repeated (like an exported tessellation). */
@@ -61,6 +62,16 @@ describe('weld', () => {
 });
 
 describe('writeBambu3mf', () => {
+  it('gives every object on every plate its own label, so the sliced file can be traced back to it', () => {
+    const f = files(project({ objects: [obj('A'), obj('B', { copyOf: 0 }), obj('C')], plates: [{ name: 'Plate 1', objects: [0, 1] }, { name: 'Plate 2', objects: [2] }] }));
+    const labels = readLabels(f['Metadata/model_settings.config']!);
+    expect(labels.size).toBe(3);
+    expect(new Set(labels.keys()).size).toBe(3);
+    expect([...labels.keys()].every((n) => n >= FIRST_LABEL)).toBe(true);
+    expect(labels.get(FIRST_LABEL)).toEqual(['A']);
+    expect(labels.get(FIRST_LABEL + 1)).toEqual(['A']);
+    expect(labels.get(FIRST_LABEL + 2)).toEqual(['C']);
+  });
   it('writes the parts Bambu Studio reads: objects, plates, per-object and height-range settings, project config', () => {
     const f = files(project());
     expect(Object.keys(f).sort()).toEqual([

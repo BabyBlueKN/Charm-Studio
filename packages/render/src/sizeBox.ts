@@ -14,7 +14,7 @@ export class SizeBox {
   private paper = '#ffffff';
   private shown: SizeShown | null = null;
   setTheme(theme: 'light' | 'dark'): void {
-    [this.ink, this.paper] = theme === 'dark' ? ['#f2f4f8', '#20242c'] : ['#1d2433', '#ffffff'];
+    [this.ink, this.paper] = theme === 'dark' ? ['#f3f4f4', '#1b1d1e'] : ['#1d2433', '#ffffff'];
     this.set(this.shown);
   }
   set(shown: SizeShown | null): void {

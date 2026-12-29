@@ -33,6 +33,7 @@ import { DesignPieces, ThinNotice } from './DesignPieces';
 import { HistorySection } from './FeatureInspector';
 import { NUMBER_HELP, NumberField, sliderEnds } from './NumberField';
 import { HelpMark, helpLines } from './HelpMark';
+import { JoinModel } from './JoinModel';
 import { FitTest } from './FitTest';
 import { HelperNote } from './HelperNote';
 import { SaveShapeButton } from './MyShapes';
@@ -116,6 +117,7 @@ function Several({ ids }: { ids: readonly NodeId[] }) {
         <button type="button" className="btn" disabled={locked} onClick={() => A.duplicateSelection()}><Copy aria-hidden /> Copy</button>
         <button type="button" className="btn" disabled={locked} onClick={() => A.deleteSelection()}><Trash2 aria-hidden /> Delete</button>
       </div>
+      <JoinModel ids={ids} disabled={locked} />
       <Colour ids={ids} />
       {locked && <p className="hint">One of them is locked. Unlock it in the list of parts to change it.</p>}
     </Panel>

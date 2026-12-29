@@ -48,7 +48,8 @@ export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number; 
 export function sizeTries(step: CutStep): CutStep[] {
   if (!('object' in step) || !step.connector || step.connector.kind === 'none') return [step];
   const { plug: _, stand: _s, ...rest } = step, as = (kind: 'auto' | 'none'): CutStep => ({ ...rest, connector: { ...step.connector!, kind } });
-  return [step, ...(step.connector.kind === 'auto' ? [] : [as('auto')]), as('none'), ...(step.end ? [] : [{ part: step.part, object: step.object } as CutStep])];
+  const bare: CutStep = { part: step.part, object: step.object, ...(step.withLast && { withLast: true }), ...(step.looks && { looks: step.looks }), ...(step.seams && { seams: step.seams }) };
+  return [step, ...(step.connector.kind === 'auto' ? [] : [as('auto')]), as('none'), ...(step.end ? [] : [bare])];
 }
 /** What the whole model is called after a step that changed all of it. */
 const partAfter = (c: CutStep): string => ('size' in c ? c.part : `${c.part}.${'touch' in c ? c.touch.marks.length : 1}`);

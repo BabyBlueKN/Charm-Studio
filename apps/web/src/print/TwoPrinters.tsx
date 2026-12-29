@@ -9,7 +9,8 @@ import { figureColoursInWorker, figureShareInWorker } from '../export/client';
 import type { FigureShare, PrintCost } from '../export/shownPart';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import type { InkPlan } from '../printing/spools';
-import { saveShare, splitJob } from '../split/inkChoice';
+import type { Made } from '../printing/madeFiles';
+import { makeShares, splitJob } from '../split/inkChoice';
 import { plateOf } from '../split/plates';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { costTime } from './costs';
@@ -42,8 +43,12 @@ export interface Sharing {
   to: readonly string[];
   /** What all of them take together; undefined while that is not known. */
   takes: PrintCost | undefined;
-  /** Saves the file of each printer, one after the other. */
-  save: () => Promise<void>;
+  /** The file of each printer, one after the other. */
+  make: () => Promise<Made | null>;
+  /** What the files depend on, besides the choices of the page. */
+  of: readonly unknown[];
+  /** The plates of each printer that has any. */
+  sides: readonly { name: string; plates: readonly string[] }[];
   known: Known | null; at: readonly number[] | null; now: readonly (FigureShare | null)[] | null; moved: Readonly<Record<string, 0 | 1>>; pair: readonly [string, string]; label: (k: number) => string; choose: (change: { on?: boolean; other?: string; moved?: Readonly<Record<string, 0 | 1>> }) => void;
 }
 
@@ -93,17 +98,18 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
     const plates = now.flatMap((share, k) => {
       if (!share?.look?.ok) return [];
       const { widthMm, depthMm } = plateOf(catalog, pair[k]!), hexes = splitJob(catalog, plan, { printerId: pair[k]! })?.filaments.map((f) => f.hex) ?? [], made = platesOf(share.look, { keys, hexes, places, widthMm, depthMm, only: share.only });
-      return made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, name: `${label(k)}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } }));
+      return made.plates.map((p) => ({ ...p, key: `${k} ${p.key}`, file: k === 1 && !now[0] ? 0 : k, name: `${label(k)}, ${p.name.toLowerCase()}`, size: { widthMm, depthMm, ...(made.headMm && { headMm: made.headMm }) } }));
     });
     return plates.length ? { ...plates[0]!.size, plates } : null;
   }, [on, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const wanted = at ? ([0, 1] as const).filter((k) => at.includes(k)) : [], costs = wanted.flatMap((k) => { const c = now?.[k]?.cost; return c && !('problem' in c) ? [c] : []; });
-  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses), ...(costs.some((c) => c.far) && { far: true as const }) } : undefined;
+  const takes: PrintCost | undefined = costs.length && costs.length === wanted.length ? { ...costs[0]!, uses: costs.flatMap((c) => c.uses) } : undefined;
   return {
     to: wanted.map((k) => pair[k]), takes, on, problem: problem?.of === state ? problem.says : null, shown, files: wanted.length, known: fresh, at, now, moved, pair, label,
     ready: !!now && wanted.length > 0 && wanted.every((k) => now[k] && !('problem' in now[k].cost)),
     choose: ({ on: to, other: next, moved: m }) => { if (to) openLayers(false); useShare.setState({ subject, ...(!mine && { moved: {} }), ...(to !== undefined && { on: to }), ...(next !== undefined && { other: next, moved: {} }), ...(m && { moved: m }) }); },
-    save: async () => { for (const k of wanted) if (!(await saveShare(catalog!, plan!, { printerId: pair[k], only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k) } }))) return; },
+    of: [shareOf, now], sides: wanted.map((k) => ({ name: label(k), plates: shown?.plates.flatMap((p) => (p.key.startsWith(`${k} `) ? [p.key] : [])) ?? [] })),
+    make: () => makeShares(catalog!, plan!, wanted.map((k) => ({ printerId: pair[k], only: { keys: parts.flatMap((p, i) => (at![i] === k ? [p.key] : [])), pegs: !!fresh?.pegs && pegsOn === k, tag: label(k) } }))),
   };
 }
 

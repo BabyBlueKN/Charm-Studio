@@ -1,14 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { makeAndShowInEditor, pictureSet } from './cookiePages';
 
 test('saves a piece as a custom shape, adds it to the design, keeps it after a reload, deletes it', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
-  await page.getByTestId('studio-picture').click();
-  await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
-  await page.getByTestId('import-add').click();
+  await pictureSet(page, fileURLToPath(new URL('../../../fixtures/artwork/cow-face.svg', import.meta.url)));
   await page.getByTestId('design-make-pieces').click();
   await page.getByTestId(/^tree-pieces-toggle-/).first().click();
   const list = page.locator('.piece-row');
@@ -46,17 +43,21 @@ test('shapes saved by an earlier version are taken over once and still work', as
   }, JSON.stringify([heart]));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('add-panel-open').click();
+  await page.getByTestId('tab-cookie').click();
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('new-shape').click();
   await expect(page.getByTestId('mine-add')).toHaveText(['Old square']);
   expect(await page.evaluate(() => localStorage.getItem('charm.shapeLibrary.v1'))).toBeNull();
   await page.reload();
-  await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready');
-  await page.getByTestId('add-panel-open').click();
+  // It comes back in the Cookie Cutter, whose words are shorter.
+  await expect(page.getByTestId('kernel-status')).toHaveText(/^Ready/);
+  await page.getByTestId('new-menu').click();
+  await page.getByTestId('new-shape').click();
   await expect(page.getByTestId('mine-add')).toHaveText(['Old square']);
   // In an empty design it becomes a cookie, the way a ready-made shape does.
   await page.getByTestId('mine-add').click();
   await expect(page.getByTestId('import-add')).toBeEnabled({ timeout: 60_000 });
-  await page.getByTestId('import-add').click();
+  await makeAndShowInEditor(page);
   await expect(page.getByTestId('tree-Old square stamp')).toBeVisible();
   // And on that stamp it is a piece, at its own size.
   await page.getByTestId('design-make-pieces').click();

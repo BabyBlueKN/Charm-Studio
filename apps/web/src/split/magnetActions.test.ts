@@ -18,7 +18,7 @@ function figure(tries: Record<string, unknown> = {}) {
   const asked: unknown[][] = [], forgot: string[][] = [];
   workerForTest({
     magnetTries: async (...a: unknown[]) => { asked.push(a); return tries; }, magnetFits: async (...a: unknown[]) => { asked.push(a); return [{ magnet: small, fit: 2 }]; },
-    forget: async (keys: string[]) => { forgot.push(keys); }, pegs: () => new Promise(() => undefined), noPegs: async () => undefined, noLighten: async () => undefined, noCheck: async () => undefined,
+    forget: async (keys: string[]) => { forgot.push(keys); }, holdParts: async () => undefined, letParts: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined, noLighten: async () => undefined, noCheck: async () => undefined,
   } as never);
   const now = { parts: [part('0.1'), part('0.2'), part('0.3'), part('0.4', { clean: seat })], cuts: [] };
   const joints = [{ between: ['0.1', '0.2'], pegs: 1, why: null }, { between: ['0.2', '0.3'], pegs: 1, why: null }, { between: ['0.3', '0.4'], pegs: 0, why: 'seated' }].map((j) => ({ ...j, at: [0, 0, 0], loose: [] }));
@@ -167,8 +167,9 @@ describe('magnets chosen for the joints of a model', () => {
   it('stay in the joint when one of its parts is made smooth or cut again, there and back', async () => {
     const { now } = figure(), part = (key: string) => ({ key, volumeMm3: 1000, min: [0, 0, 0], max: [9, 9, 9], picture: {} });
     workerForTest({
+      keptOn: async () => null,
       smooth: async (key: string) => ({ part: part(`${key}.1`), addedMm3: 1 }), cut: async (key: string) => ({ parts: [part(`${key}.1`), part(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1 })), places: [], at: null, movedMm: 0 }),
-      forget: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined, noLighten: async () => undefined, noCheck: async () => undefined,
+      forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined, noLighten: async () => undefined, noCheck: async () => undefined,
     } as never);
     const magnet = { mode: 'magnet', magnet: small };
     chooseMagnet(bc, small);

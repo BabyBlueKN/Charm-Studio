@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
+
+it('reads the numbers and colours of finished parts, and opens a recipe without them, or with ones it cannot read, as before', () => {
+  const recipe = (looks?: unknown) => ({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2], ...(looks !== undefined && { looks }) }] });
+  const good = { version: 1, parts: { '0.1': { number: 2, tint: 'rgb(60,140,230)' }, '0.2': { number: 1 } } }, read = (looks?: unknown) => readRecipe(recipe(looks))!.cuts[0]!;
+  expect(read(good).looks).toEqual(good);
+  expect(read()).toEqual(recipe().cuts[0]);
+  for (const bad of [null, { ...good, version: 2 }, { version: 1, parts: {} }, { version: 1, parts: { a: { number: 0 } } }, { version: 1, parts: { a: { number: 1 }, b: { number: 1 } } }, { version: 1, parts: { a: { number: 1, tint: 'url(x)' } } }]) expect(read(bad)).toEqual(recipe().cuts[0]);
+});
+
+it('reads back a part that was deleted, and refuses a damaged one', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 5] }, at: null, made: [1, 2] }, read = (step: unknown) => readRecipe({ version: 1, checked: 1, tallMm: 60, turns: 0, names: {}, cuts: [cut, step] });
+  const good = { part: '0.2', drop: true, made: [] };
+  expect(read(good)!.cuts[1]).toEqual({ part: '0.2', drop: true }); // it makes nothing, so there is nothing to compare with
+  for (const bad of [{ part: '0.2', drop: false }, { part: 'x', drop: true }, { ...good, plane: cut.plane }, { ...good, seams: CLEANUP }]) expect(read(bad)).toBeNull();
+  // Another model than with the part: the 3D Editor has to hear of it.
+  const of = (cuts: unknown[]) => stampOf({ tallMm: 60, turns: 0, cuts: cuts as never });
+  expect(of([cut, good])).not.toBe(of([cut]));
+});
 
 describe('first size of a model', () => {
   it('takes the height in the file, exactly', () => {
@@ -32,13 +50,20 @@ describe('first size of a model', () => {
     expect(sizeSource(file([0.1, 0.12, 0.1])).from).toBe('file');
     expect(sizeGuessWords(file([0.1, 0.12, 0.1]), mm)).toBeNull();
     expect(sizeGuessWords(file([30, 40, 61], 'z'), mm)).toBeNull();
-    // 1.9 m tall: no figure for a printer. The usual height, and why.
+    // 1.9 units: what AI model sites write. The usual size, in one short line.
     expect(sizeSource(file([1.2, 1.9, 1.1]))).toMatchObject({ from: 'usual', saysMm: 1900 });
-    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('The size in this file cannot be right (1.9 m tall), so the model is set to 150 mm tall. Change the height under Size.');
-    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toMatch(/cannot be right \(1\.5 mm tall\).*150 mm/);
+    expect(sizeGuessWords(file([1.2, 1.9, 1.1]), mm)).toBe('Opened at 150 mm tall.');
+    expect(sizeGuessWords(file([1, 2, 1.5], 'z'), mm)).toBe('Opened at 112.5 mm tall.');
     // A GLB whose numbers are millimetres, though its kind says metres.
     expect(sizeSource(file([40, 80, 30])).from).toBe('as-mm');
-    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('This file says the model is 80 m tall. Its numbers are taken as millimetres: 80 mm tall. Change the height under Size if that is wrong.');
+    expect(sizeGuessWords(file([40, 80, 30]), mm)).toBe('Opened at 80 mm tall.');
+  });
+  it('does not believe a GLB that is 0.6 to 2 units long: its longest side gets the usual size', () => {
+    for (const long of [0.6, 1, 1.9, 2]) expect(defaultRecipe(file([long / 2, long, long / 3])).tallMm).toBe(150);
+    expect(defaultRecipe(file([2, 0.5, 1])).tallMm).toBe(37.5); // a car
+    expect(defaultRecipe(file([0.05, 0.1, 0.05])).tallMm).toBe(100);
+    // Files in millimetres may be as large as they say.
+    expect(defaultRecipe(file([300, 200, 800], 'z')).tallMm).toBe(800);
   });
 });
 
@@ -389,7 +414,7 @@ it('keeps the magnets of a joint, and refuses what it does not know of them', ()
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(18);
+  expect(CLEANUP).toBe(19);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -523,19 +548,23 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 18, and reads one kept with 4, 5, 6, 8, 9 or 11 to 17 back with its own number', () => {
+it('keeps a new split with cleanup 19, and reads one kept with 4, 5, 6, 8, 9 or 11 to 18 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
-  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 18 });
-  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 19 }] })).toBeNull();
+  expect(planTries('0', 'BQo=', 'auto', 0.15)[0]).toMatchObject({ cleanup: 19 });
+  expect(readRecipe({ ...r, cuts: [{ ...step, cleanup: 20 }] })).toBeNull();
   // The plane an area ends at came with cleanup 12, and goes with every way of connecting it.
   const end = { normal: [0, 1, 0] as [number, number, number], point: [0, 3, 1] as [number, number, number] }, ended = planTries('0', 'BQo=', 'auto', 0.15, undefined, undefined, end);
   expect(ended.map((s) => s.end)).toEqual([end, end, undefined]);
   expect(cleanAsk(readRecipe({ ...r, cuts: [ended[0]!] })!.cuts[0] as ObjectStep)?.end).toEqual(end);
   for (const bad of [{ cleanup: 11 }, { end: { normal: [0, 2, 0], point: [0, 0, 0] } }, { end: { normal: [0, 1, 0] } }]) expect(readRecipe({ ...r, cuts: [{ ...ended[0]!, ...bad }] }), JSON.stringify(bad)).toBeNull();
+  // That all of it comes off, as it was chosen by hand, came with the parts that go straight off.
+  const all = { ...planTries('0', 'BQo=', 'auto', 0.15)[0]!, whole: true as const };
+  expect(cleanAsk(readRecipe({ ...r, cuts: [all] })!.cuts[0] as ObjectStep)?.whole).toBe(true);
+  for (const bad of [{ cleanup: 15 }, { whole: false }, { object: ['BQo='] }]) expect(readRecipe({ ...r, cuts: [{ ...all, ...bad }] }), JSON.stringify(bad)).toBeNull();
   // A plug chosen by hand goes with the automatic connector, from cleanup 16 with a taper asked for as well, and is read back.
   const plug = { share: 0.6, deepMm: 2 }, tries = planTries('0', 'BQo=', 'auto', 0.15, plug);
   expect(tries.map((s) => s.plug)).toEqual([plug, undefined, undefined]);
@@ -587,7 +616,7 @@ it('reads back a band cut off as a ring, and refuses one that is damaged', () =>
   for (const bad of [null, {}, { ...good, points: points.slice(0, 5) }, { ...good, points: [...points, [1, 2]] }, { ...good, way: [0, 0, 0] }, { points }]) expect(readRecipe(r(bad))).toBeNull();
   // With another kind beside it: damaged. Builds from before know no such kind, and refuse it.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', band: good, loop: { points, way: [0, 0, 1] } }] })).toBeNull();
-  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 18 });
+  expect(withSeams({ part: '0', band: good } as never)).toEqual({ part: '0', band: good, seams: 19 });
 });
 
 it('reads back a cut along a line with its plug and its sizes, and refuses one that is damaged', () => {
@@ -597,7 +626,35 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
   for (const o of [good, free, { ...good, shape: null }, { ...good, on: 'part' }]) expect(readRecipe(structuredClone(r(o)))).toEqual(r(o));
   for (const bad of [null, {}, { ...good, line: line.slice(0, 2) }, { ...good, line: [...line, [1, 2]] }, { ...good, way: [0, 0, 0] }, { ...good, on: 'both' }, { ...good, shape: undefined }, { ...good, shape: { ...shape, heightMm: -1 } }, { ...good, shape: { ...shape, coverShare: 2 } },
     { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, wallMm: 'x' } }, { ...good, sizes: { ...sizes, tiltsDeg: 5 } }, { ...good, sizes: { ...sizes, tiltsDeg: ['a'] } }]) expect(readRecipe(r(bad))).toBeNull();
+  // One kept before small rings were taken out of a line has none of those sizes: read, and made as it was. With only some of them: damaged.
+  const { tidyMm: _1, tidyShare: _2, untangleDeg: _3, ...before } = sizes;
+  expect(readRecipe(structuredClone(r({ ...good, sizes: before })))).toEqual(r({ ...good, sizes: before }));
+  expect(readRecipe(r({ ...good, sizes: { ...before, tidyMm: 3 } }))).toBeNull();
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
-  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 18 });
+  expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: 19 });
+});
+
+it('keeps a model turned in the 3D Editor in a recipe of version 3, which a version from before refuses', () => {
+  const pose = [0, -1, 0, 1, 0, 0, 0, 0, 1] as const, r = { version: 3, tallMm: 100, turns: 0, pose, cuts: [], names: {} };
+  expect(recipeVersion(undefined, [...pose])).toBe(3);
+  expect(recipeVersion({ on: true, gapMm: 0.15, layout: PEG_LAYOUT }, null)).toBe(2);
+  expect(recipeVersion(undefined, null)).toBe(1);
+  expect(readRecipe(r)).toEqual(r);
+  // Never one of a newer version still, nor one that lost its turn.
+  expect(readRecipe({ ...r, version: 4 })).toBeNull();
+  expect(readRecipe({ ...r, pose: undefined })).toBeNull();
+});
+
+it('says in a few letters what a model looks like: the same after it was kept, other after another cut', () => {
+  const cut = { part: '0', plane: { normal: [0, 0, 1] as [number, number, number], point: [0, 0, 5] as [number, number, number] }, at: null }, r = { tallMm: 100, turns: 0, cuts: [{ ...cut, made: [1, 2] as [number, number] }] };
+  const kept = readRecipe(JSON.parse(JSON.stringify({ version: 1, ...r, names: { '0.1': 'Head' } })))!;
+  expect(stampOf(kept)).toBe(stampOf(r));
+  expect(stampOf({ ...r, cuts: [{ at: null, plane: { point: [0, 0, 5], normal: [0, 0, 1] }, part: '0' }] })).toBe(stampOf(r));
+  // How its cuts are undone is nothing one sees.
+  const one = { version: 1, names: {}, ...r, cuts: [...r.cuts, { ...cut, part: '0.1', withLast: true as const }] }, { withLast: _, ...alone } = one.cuts.at(-1) as CutStep;
+  expect(stampOf(one)).toBe(stampOf({ ...r, cuts: [...r.cuts, alone as CutStep] }));
+  expect(readRecipe(structuredClone(one))!.cuts.map((c) => c.withLast)).toEqual([...r.cuts.map(() => undefined), true]);
+  expect(readRecipe({ ...one, cuts: one.cuts.map((c) => ({ ...c, withLast: 'yes' })) })!.cuts.some((c) => 'withLast' in c)).toBe(false);
+  for (const other of [{ ...r, tallMm: 90 }, { ...r, turns: 1 }, { ...r, cuts: [] }, { ...r, cuts: [...r.cuts, { ...cut, part: '0.1' }] }, { ...r, pose: [0, -1, 0, 1, 0, 0, 0, 0, 1] }]) expect(stampOf(other)).not.toBe(stampOf(r));
 });

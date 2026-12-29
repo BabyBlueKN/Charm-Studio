@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest';
+import { coatWhole, packCoats, type Palette, type TriMesh } from '@charm-studio/mesh';
+import type { FilamentCoat } from './handPaint';
+import { areaAt, coatsAsSaved, coatsOfPart, coatsOnRoomy, coatsOnto, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
+
+const red: FilamentCoat = { productId: 'p', colour: 'Red', hex: '#cc0000' }, blue: FilamentCoat = { productId: 'p', colour: 'Blue', hex: '#0000cc' };
+/** A strip of 40 squares of 2 mm, two triangles each: the left half has the first colour, the right half the second. */
+const n = 40, strip = (cut = false): TriMesh & { source: Int32Array } => ({
+  positions: Float32Array.from({ length: 6 * (n + 1) }, (_, i) => { const at = Math.floor(i / 6), k = i % 6; return k === 0 || k === 3 ? 2 * at : k === 4 ? 2 : 0; }),
+  indices: Uint32Array.from(Array.from({ length: n }, (_, i) => [2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3]).flat()),
+  source: Int32Array.from({ length: 2 * n }, (_, t) => (cut && t >= 2 * n - 4 ? -1 : t)),
+});
+const palette = { of: Uint8Array.from({ length: 2 * n }, (_, t) => (t < n ? 0 : 1)), colours: [{ rgb: [255, 0, 0] }, { rgb: [0, 0, 255] }] } as unknown as Palette;
+const some = (test: (t: number) => boolean): Uint8Array => Uint8Array.from({ length: 2 * n }, (_, t) => (test(t) ? 1 : 0));
+
+describe('the filament of every triangle', () => {
+  it('is that of its colour, and over it what was put on by hand', () => {
+    const r = filamentsOn(strip(), { palette, filamentOf: [1, 2], coat: { of: some((t) => t < 10), to: [3] } }, true, 0);
+    expect([...r.paint!]).toEqual(Array.from({ length: 2 * n }, (_, t) => (t < 10 ? 3 : t < n ? 1 : 2)));
+  });
+  it('keeps a small patch painted by hand, while one of the file takes the colour round it', () => {
+    const spotted = { ...palette, of: palette.of.map((v, t) => (t === 60 || t === 61 ? 0 : v)) } as Palette, r = filamentsOn(strip(), { palette: spotted, filamentOf: [1, 2], coat: { of: some((t) => t === 70), to: [3] } }, true, 5);
+    expect(r.paint![60]).toBe(2);
+    expect(r.paint![70]).toBe(3);
+  });
+  it('gives the faces of cuts the filament the part has most of, also a part painted whole', () => {
+    const mesh = strip(true), r = filamentsOn(mesh, { palette, filamentOf: [1, 2], coat: null }, true, 0);
+    expect(r.filament).toBe(1);
+    expect([...r.paint!.slice(-4)]).toEqual([1, 1, 1, 1]);
+    expect(filamentsOn(mesh, { palette, filamentOf: [1, 2], coat: { of: some(() => true), to: [3] } }, false, 0)).toMatchObject({ filament: 3, paint: null });
+  });
+});
+describe('painting by hand', () => {
+  it('puts a filament on, another over it, and takes it off again', () => {
+    const mesh = strip(), one = putOn(mesh, null, some((t) => t < 10), red)!, on = (p: typeof one) => coatsOfPart(mesh, [{ key: 'a', paint: p }], () => mesh);
+    const two = putOn(mesh, on(one), some((t) => t < 4), blue)!;
+    expect(two.coats.map((c) => c.colour)).toEqual(['Red', 'Blue']);
+    expect([...on(two)!.of].filter(Boolean)).toHaveLength(10);
+    expect(putOn(mesh, on(two), some((t) => t < 4), blue)).toBeNull();
+    expect(putOn(mesh, on(two), some(() => true), null)).toEqual({ triangles: 2 * n, coats: [] });
+    expect(putOn(mesh, on(two), some(() => true), red)!.coats).toEqual(coatWhole(2 * n, red).coats.map((c) => expect.objectContaining({ colour: c.colour })));
+  });
+  it('is found on what the part was cut from, and says when it is lost', () => {
+    const mesh = strip(), whole = strip(), paint = packCoats<FilamentCoat>(some((t) => t < 10), [red]);
+    expect([...coatsOfPart(mesh, [{ key: 'gone', paint }, { key: 'whole', paint }], (k) => (k === 'whole' ? whole : undefined))!.of].filter(Boolean)).toHaveLength(10);
+    expect(coatsOfPart(strip(), [{ key: 'gone', paint }], () => undefined)).toMatchObject({ lost: true, coats: [] });
+  });
+  it('fills an area of one colour, up to another colour or to paint', () => {
+    expect([...areaAt(strip(), palette, null, 5)]).toEqual([...some((t) => t < n)]);
+    expect([...areaAt(strip(), palette, some((t) => t >= 20 && t < 30), 5)]).toEqual([...some((t) => t < 20)]);
+  });
+  it('counts how much of a part each colour and each filament has', () => {
+    const { shares } = sharesOf(strip(), palette, { of: some((t) => t < 20), to: placesOf([blue], [{ id: 'x', spool: red }, { id: 'y', spool: blue }]) }, 2);
+    expect(shares.map((v) => Math.round(100 * v))).toEqual([25, 50, 0, 25]);
+  });
+});
+describe('paint on a part with room behind its seams', () => {
+  it('stays where it is, though its triangles come in another order and pieces of one triangle have different paint', () => {
+    // All pieces of a few triangles of the file, ten each; the part with room has them the other way round.
+    const base = { ...strip(true), source: strip(true).source.map((s) => (s < 0 ? s : Math.floor(s / 10))) }, back = <T extends Int32Array | Uint8Array>(of: T, to: T): T => { of.forEach((_, t) => { to[t] = of[of.length - 1 - t]!; }); return to; };
+    const roomy = { ...base, indices: Uint32Array.from(base.indices, (_, i) => base.indices[3 * (2 * n - 1 - Math.floor(i / 3)) + (i % 3)]!), source: back(base.source, new Int32Array(2 * n)) }, of = some((t) => t % 10 < 4 && base.source[t] !== -1);
+    expect([...coatsOnRoomy(base, of, roomy)!]).toEqual([...back(of, new Uint8Array(2 * n))]);
+    // By the triangle of the file alone it would be somewhere else.
+    expect([...coatsAsSaved(base, of, roomy)!]).not.toEqual([...back(of, new Uint8Array(2 * n))]);
+    expect(coatsOnRoomy(base, null, roomy)).toBeNull();
+  });
+});
+describe('paint on parts that were cut again', () => {
+  /** One triangle of 12 mm, cut across `at` mm from its left corner: the left tip and the rest, which is two triangles. */
+  const halves = (at: number): (TriMesh & { source: Int32Array })[] => { const y = (12 - at) / 2; return [
+    { positions: Float32Array.from([0, 0, 0, at, 0, 0, at, at / 2, 0]), indices: Uint32Array.from([0, 1, 2]), source: Int32Array.of(0) },
+    { positions: Float32Array.from([at, 0, 0, 12, 0, 0, 12, 6, 0, at, 6 - y, 0]), indices: Uint32Array.from([0, 1, 2, 0, 2, 3]), source: Int32Array.of(0, 0) },
+  ]; };
+  const names = (p: ReturnType<typeof coatsOnto>): string[][] => p.map((h) => h.coats.map((c) => c.colour));
+  it('has on each side of the cut what was there, though it was one triangle in between', () => {
+    let parts = halves(4), paint = [coatWhole(1, red), coatWhole(2, blue)] as ReturnType<typeof coatsOnto>;
+    for (const at of [4.5, 5, 4]) {
+      const next = halves(at), was = parts, on = paint;
+      paint = coatsOnto(next, was.map((mesh, i) => ({ mesh, coated: coatsOfPart(mesh, [{ key: 'a', paint: on[i]! }], () => mesh) })));
+      parts = next;
+      expect(names(paint)).toEqual([['Red'], ['Blue']]);
+    }
+  });
+  it('leaves what had no paint without, also beside the face of a cut', () => {
+    const [tip, rest] = halves(4) as [TriMesh & { source: Int32Array }, TriMesh & { source: Int32Array }];
+    expect(names(coatsOnto([tip, rest], [{ mesh: tip, coated: coatsOfPart(tip, [{ key: 'a', paint: coatWhole(1, red) }], () => tip) }, { mesh: rest, coated: null }]))).toEqual([['Red'], []]);
+  });
+});

@@ -5,8 +5,15 @@
 import * as THREE from 'three';
 import type { Vec3 } from '@charm-studio/core';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { beforeMoving, depthToTurn, turnRoundDepth } from './steadyView';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
-import { LightUp, LIT, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeVec, type TurnedView } from './viewCube';
+import { createBuildPlate } from './plate';
+import { GLOW, GROUND, themeName } from './themeColours';
+import type { CameraView } from './viewport';
+import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { flatColours, flatShape, type PrintedPaint } from './printedLook';
+import { linear, reached, roomFor } from './skinRoom';
 import { SizeBox, type SizeShown } from './sizeBox';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
 
@@ -18,6 +25,21 @@ export interface PartShape {
   uv?: Float32Array;
   indices: Uint32Array;
   cut: { positions: Float32Array; indices: Uint32Array };
+  /** While it is brushed there may be room for more: so many points and triangles of it are in use. */
+  used?: { points: number; triangles: number };
+}
+/** What changed on the skin of a part that is brushed. `at`: which points, in order, and what is known of each of them. */
+export interface SkinMoved {
+  at: Uint32Array;
+  positions: Float32Array;
+  normals: Float32Array;
+  /** A 1 for each that is protected, shown in stripes. */
+  kept?: Uint8Array;
+  colours?: Uint8Array;
+  uv?: Float32Array;
+  /** How many points and triangles there are now, and the corners of the triangles that are others than before. */
+  used?: { points: number; triangles: number };
+  faces?: { at: Uint32Array; corners: Uint32Array };
 }
 export interface PartItem {
   id: string;
@@ -35,6 +57,8 @@ export interface PartItem {
   connector?: boolean;
   /** On a plate it can be taken hold of and moved (`onPartDrag`). */
   movable?: boolean;
+  /** Shown in these filaments, as it will be printed, instead of the colours of the model. */
+  printed?: PrintedPaint | null;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -64,6 +88,8 @@ export interface PartsViewEvents {
   onStroke?(id: string, eye: Vec3, ways: Vec3[]): void;
   /** While brushing: a stroke over the model, as the eye and the ways from it, close together, in the place of the part it began on. */
   onBrush?(id: string, eye: Vec3, ways: Vec3[]): void;
+  /** While brushing `live`: the same bit by bit as the pointer goes on. `drop`: the stroke is given up. */
+  onBrushLive?(id: string, eye: Vec3, ways: Vec3[], when: 'down' | 'move' | 'up' | 'drop'): void;
   /** While stroking: a line was drawn that does not cross a part from outside it to outside it again. */
   onStrokeMissed?(): void;
   /** While looping: a new loop is being drawn, so the last one no longer counts, whatever comes of the new one. */
@@ -88,7 +114,7 @@ export interface LaidOut { parts: Record<string, { turn: readonly [Vec3, Vec3, V
 export interface ChosenShape { tint?: Float32Array; positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 
 /** A picture of the parts from one side: `way` points from them to the eye. `box`: only this square of it, as shares from its top left. */
-export interface Sight { way: Vec3; apart: number; only?: string; box?: readonly [number, number, number, number] | undefined }
+export interface Sight { way: Vec3; apart: number; only?: string; /** Parts that are hidden, and are on it all the same. */ also?: readonly string[]; box?: readonly [number, number, number, number] | undefined }
 
 const FRONT: Vec3 = [0.28, -1, 0.22];
 /** A marked place is shown with at least this share of the model around it. */
@@ -99,7 +125,7 @@ export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
 const PICKS = 25;
 
-interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> }
+interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; /** The skin in the colours of the model, and in filaments once it was shown so. */ plain: THREE.BufferGeometry; printed: { of: Uint8Array; /** What its colours were made of. */ by: string; geometry: THREE.BufferGeometry; points: Uint8Array } | null; /** What is protected on large triangles. */ pieces?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
 /** The pointer has to stay about this long before what is under it is looked up, ms. */
 const HOVER_MS = 40;
@@ -118,13 +144,17 @@ function dotPicture(): THREE.Texture {
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** How far from the eye something on a skin this far away may be to count as before it, mm: the seam is drawn half a percent nearer than it is. */
-const reaches = (skin: number): number => 1.005 * skin + 0.5;
+const reaches = (skin: number): number => (1 + 0.005 * PULL.value) * skin + 0.5;
+/** The angle of the view, and of the flat one: from so far away that what is nearer looks hardly larger. Degrees. */
+const ANGLE = 35, FLAT_ANGLE = 2;
+const halfAt = (degrees: number): number => Math.tan(THREE.MathUtils.degToRad(degrees / 2));
 
-export class PartsView {
+export class PartsView implements TurnedView {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.5, 5000);
+  private readonly camera = new THREE.PerspectiveCamera(ANGLE, 1, 0.5, 5000);
   private readonly controls: OrbitControls;
+  private readonly stopLaying: () => void;
   private readonly shown = new Map<string, Shown>();
   private readonly places = new THREE.Group();
   private readonly sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: CUT, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
@@ -134,7 +164,9 @@ export class PartsView {
   /** From each part to where it came from, as in an assembly drawing. */
   private readonly lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ dashSize: 2, gapSize: 1.4 }));
   private links: readonly PartLink[] = [];
-  private ground: THREE.GridHelper | null = null;
+  private ground: THREE.Group | null = null;
+  private groundAt: { sizeMm: number; heightMm: number } | null = null;
+  private dark = false;
   private laid: LaidOut | null = null;
   private readonly plates = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true }));
   private readonly bed = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ depthWrite: false, transparent: true }));
@@ -220,7 +252,11 @@ export class PartsView {
     this.bed.renderOrder = -1;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.zoomToCursor = true;
+    // As in the 3D Editor: right turns, middle moves. There left chooses, here it turns too.
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener('change', () => this.draw());
+    this.stopLaying = beforeMoving(host, canvas, [1], (at) => this.layTurn(at));
     // Before the turning of the view hears of it: a press on a dot drags the dot, not the view.
     host.addEventListener('pointerdown', this.onDotDown, { capture: true });
     for (const what of ['pointerup', 'pointercancel'] as const) window.addEventListener(what, this.onFinger, { capture: true });
@@ -240,12 +276,15 @@ export class PartsView {
   }
 
   setTheme(theme: 'light' | 'dark'): void {
-    this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
-    this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
-    this.bed.material.color.set(theme === 'dark' ? '#22272f' : '#f6f8fb');
+    this.scene.background = new THREE.Color(GROUND[theme]);
+    this.lines.material.color.set(theme === 'dark' ? '#c9cccd' : '#3d4656');
+    this.bed.material.color.set(theme === 'dark' ? '#1a1c1d' : '#f6f8fb');
     this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
     this.see.setTheme(theme);
+    this.dark = theme === 'dark';
+    if (this.groundAt) this.setGround(this.groundAt.sizeMm, this.groundAt.heightMm);
     this.sizes.setTheme(theme);
+    if (this.shown.size) this.restyle();
     this.draw();
   }
 
@@ -266,6 +305,60 @@ export class PartsView {
     this.restyle();
   }
 
+  /**
+   * Points of the skin of a part go to other places, while it is brushed: only these are sent to the graphics card. The numbers of its shape are
+   * changed with it, so it has to be a shape of its own. Triangles may be divided as well, and be whole again.
+   */
+  movePoints(id: string, { at, positions, normals, kept, colours, uv, used, faces }: SkinMoved): void {
+    const s = this.shown.get(id);
+    if (!s || (!at.length && !faces?.at.length)) return;
+    const g = s.skin.geometry, { shape } = s.item;
+    if (used) roomFor(g, shape, used);
+    if (faces?.at.length) {
+      const index = g.getIndex()!, all = index.array as Uint32Array;
+      faces.at.forEach((t, i) => { for (let k = 0; k < 3; k++) all[3 * t + k] = faces.corners[3 * i + k]!; });
+      sendAt(index, faces.at, 3);
+    }
+    if (!at.length) return this.draw();
+    if (colours && shape.colours) at.forEach((v, i) => { for (let k = 0; k < 3; k++) shape.colours![3 * v + k] = colours[3 * i + k]!; });
+    const striped = g.hasAttribute('kept') || !!kept?.includes(1);
+    if (striped && !g.hasAttribute('kept')) {
+      g.setAttribute('kept', new THREE.BufferAttribute(new Uint8Array(g.getAttribute('position').count), 1, false));
+      stripeKept(s.skin.material);
+    }
+    for (const [name, to, w] of [['position', positions, 3], ['normal', normals, 3], ...(striped && kept ? [['kept', kept, 1] as const] : []), ...(colours && shape.colours ? [['color', linear(colours), 3] as const] : []), ...(uv && shape.uv ? [['uv', uv, 2] as const] : [])] as const) {
+      const a = g.getAttribute(name) as THREE.BufferAttribute, all = a.array as Float32Array;
+      for (let i = 0; i < at.length; i++) for (let k = 0; k < w; k++) all[w * at[i]! + k] = to[w * i + k]!;
+      sendAt(a, at, w);
+    }
+    reached(g, positions);
+    this.draw();
+  }
+  /** Shows in stripes which corners of a part are protected, a 1 for each; null for none. Not when it is of another picture of the part. `pieces`: places on larger triangles, three points for each. */
+  setKept(id: string, kept: Uint8Array | null, pieces: Float32Array | null = null): void {
+    const s = this.shown.get(id), g = s?.skin.geometry, n = g?.getAttribute('position').count, used = s?.item.shape.used;
+    if (s) this.keptPieces(s, pieces);
+    if (!s || !g || (kept && kept.length !== (used?.points ?? n)) || (!kept && !g.hasAttribute('kept'))) return;
+    const first = !g.hasAttribute('kept'), marks = new Uint8Array(n!);
+    if (kept) marks.set(kept);
+    g.setAttribute('kept', new THREE.BufferAttribute(marks, 1, false));
+    if (first) stripeKept(s.skin.material);
+    this.draw();
+  }
+  private keptPieces(s: Shown, pieces: Float32Array | null): void {
+    if (s.pieces) { s.pieces.removeFromParent(); s.pieces.geometry.dispose(); s.pieces.material.dispose(); delete s.pieces; this.draw(); }
+    if (!pieces?.length) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pieces, 3));
+    // Only the dark stripes, laid just over the skin.
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.02, 0.09, 0.35), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) >= 5.0) discard;'); };
+    s.pieces = new THREE.Mesh(g, m);
+    // Not there for a click, which means the skin.
+    s.pieces.raycast = () => undefined;
+    s.skin.add(s.pieces);
+    this.draw();
+  }
   /** 0: together, 1: fully apart. */
   setApart(apart: number): void {
     this.apart = apart;
@@ -401,6 +494,8 @@ export class PartsView {
     this.see.setPlanned(list);
     this.draw();
   }
+  /** Where the eye is, how wide it sees (degrees) and how far the skin under a point of the view is from it, mm: for tests. */
+  standing(x: number, y: number): { eye: Vec3; fov: number; far: number } { return { eye: this.camera.position.toArray() as Vec3, fov: this.camera.fov, far: this.depthAt(x, y) }; }
 
   /** Where the model is looked at from, for tests: which way the eye is from the middle of the view, and how far, mm. */
   lookingFrom(): { way: Vec3; mm: number } {
@@ -517,15 +612,16 @@ export class PartsView {
 
   /**
    * A brush so wide, mm: a drag that begins on a part brushes over it (`onBrush`), one that begins beside the model turns the view, as do two
-   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in.
+   * fingers and the right button. Enter brushes the middle of the view. Null: no brush. `colour`: what the stroke is shown in. `live`: it is
+   * told as it goes (`onBrushLive`), and not drawn, as the model itself changes.
    */
-  setBrush(wideMm: number | null, colour: string = LIT.light): void {
+  setBrush(wideMm: number | null, colour: string = LIT.light, live = false): void {
     const { controls } = this;
     if (wideMm === null && this.brush) {
       this.dropStroke();
       this.brush.ring.remove();
       this.brush = null;
-      Object.assign(controls.mouseButtons, { LEFT: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN });
+      Object.assign(controls.mouseButtons, { LEFT: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.ROTATE });
       Object.assign(controls.touches, { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN });
       this.renderer.domElement.style.cursor = this.choosing ? 'pointer' : '';
     } else if (wideMm !== null) {
@@ -534,12 +630,12 @@ export class PartsView {
         ring.setAttribute('class', 'parts-line parts-brush');
         ring.appendChild(document.createElementNS(SVG, 'circle'));
         this.host.appendChild(ring);
-        this.brush = { wideMm, colour, ring, stroke: null, pixels: 0, read: 0 };
+        this.brush = { wideMm, colour, live, ring, stroke: null, pixels: 0, read: 0 };
         controls.mouseButtons.RIGHT = THREE.MOUSE.ROTATE;
         controls.touches.TWO = THREE.TOUCH.DOLLY_ROTATE;
         this.renderer.domElement.focus({ preventScroll: true });
       }
-      Object.assign(this.brush, { wideMm, colour });
+      Object.assign(this.brush, { wideMm, colour, live });
       this.brush.read = 0;
       this.showRing(null);
       this.renderer.domElement.style.cursor = 'crosshair';
@@ -547,8 +643,19 @@ export class PartsView {
   }
   /** The last stroke is done with: it stays to be seen until then. */
   endBrush(): void { if (this.brush?.stroke && this.brush.stroke.pointer === null) this.dropStroke(); }
-  private brush: { wideMm: number; colour: string; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
-  private dropStroke(): void { if (this.brush?.stroke) { this.brush.stroke.svg.remove(); this.brush.stroke = null; } }
+  private brush: { wideMm: number; colour: string; live: boolean; ring: SVGSVGElement; stroke: { pointer: number | null; id: string; at: Px[]; svg: SVGSVGElement } | null; /** How many pixels a mm of the skin under the pointer is, and when that was read. */ pixels: number; read: number } | null = null;
+  private dropStroke(): void {
+    const s = this.brush?.stroke;
+    if (!s) return;
+    if (this.brush!.live && s.pointer !== null) this.tellBrush(s.id, [], 'drop');
+    s.svg.remove();
+    this.brush!.stroke = null;
+  }
+  private tellBrush(id: string, at: readonly Px[], when: 'down' | 'move' | 'up' | 'drop'): void {
+    const off = this.offsetOf(id), eye = this.camera.position;
+    if (when === 'down') this.camera.updateMatrixWorld();
+    this.events.onBrushLive?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }), when);
+  }
   private pixelsAt(at: Px): number {
     const far = this.depthAt(at[0], at[1]), ray = this.ray(at), along = new THREE.Vector3(ray.x, ray.y, ray.z).dot(this.camera.getWorldDirection(new THREE.Vector3()));
     return far === Infinity ? 0 : this.host.clientHeight / (2 * far * along * Math.tan((this.camera.fov * Math.PI) / 360));
@@ -578,13 +685,19 @@ export class PartsView {
     l.style.stroke = b.colour;
     l.style.strokeWidth = `${Math.max(1, b.wideMm * b.pixels)}px`;
     svg.appendChild(l);
-    this.host.appendChild(svg);
+    if (!b.live) this.host.appendChild(svg);
     b.stroke = { pointer: e.pointerId, id: hit.part, at: [], svg };
     this.brushTo(at);
   }
   private brushTo(at: Px): void {
     const s = this.brush?.stroke, last = s?.at.at(-1);
     if (!s || (last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 1.5)) return;
+    if (this.brush!.live) {
+      // A quick hand leaves gaps: they are filled.
+      const n = last ? Math.min(200, Math.ceil(Math.hypot(at[0] - last[0], at[1] - last[1]) / 4)) : 1;
+      s.at = [at];
+      return this.tellBrush(s.id, last ? Array.from({ length: n }, (_, k): Px => [last[0] + ((k + 1) * (at[0] - last[0])) / n, last[1] + ((k + 1) * (at[1] - last[1])) / n]) : [at], last ? 'move' : 'down');
+    }
     s.at.push(at);
     // A line of one point is not drawn.
     s.svg.firstElementChild!.setAttribute('points', (s.at.length > 1 ? s.at : [at, [at[0] + 0.01, at[1]]]).map((q) => q!.join(',')).join(' '));
@@ -593,11 +706,13 @@ export class PartsView {
     const s = this.brush?.stroke;
     if (!s || s.pointer === null) return;
     s.pointer = null;
+    if (this.brush!.live) { this.tellBrush(s.id, [], 'up'); return this.dropStroke(); }
     // Close together, as a quick hand leaves gaps: what lies between two places on the model has to be seen.
     const close = s.at.flatMap((q, i): Px[] => { const p = s.at[i - 1], n = p ? Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3) : 1; return Array.from({ length: n }, (_, k) => (p ? [p[0] + ((k + 1) * (q[0] - p[0])) / n, p[1] + ((k + 1) * (q[1] - p[1])) / n] : q)); });
     this.brushOver(s.id, thinOut(close, this.brushMost));
   }
   private brushOver(id: string, at: readonly Px[]): void {
+    if (this.brush?.live) { this.tellBrush(id, at, 'down'); return this.tellBrush(id, [], 'up'); }
     const off = this.offsetOf(id), eye = this.camera.position;
     this.camera.updateMatrixWorld();
     this.events.onBrush?.(id, [eye.x - off[0], eye.y - off[1], eye.z - off[2]], at.map((q) => { const w = this.ray(q); return [w.x, w.y, w.z]; }));
@@ -678,7 +793,7 @@ export class PartsView {
     this.seamNow = id ? seam : null;
     if (id && seam) {
       // A hair's breadth before the skin, so that it is not hidden in it.
-      const before = (shader: { vertexShader: string }): void => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(0.995 * mvPosition.xyz, 1.0);'); };
+      const before = BEFORE(0.995);
       // Transparent, though they are not: so they are drawn after a model faded by See inside, which would else be painted over them.
       const dots = new THREE.BufferGeometry(), n = seam.line.length / 3, pairs = Array.from({ length: Math.max(0, seam.closed ? n : n - 1) }, (_, i) => [...seam.line.subarray(3 * i, 3 * i + 3), ...seam.line.subarray(3 * ((i + 1) % n), 3 * ((i + 1) % n) + 3)]).flat();
       dots.setAttribute('position', new THREE.BufferAttribute(seam.dots, 3));
@@ -739,7 +854,7 @@ export class PartsView {
     this.choiceOf = id;
     if (id && shape?.indices.length) {
       // A hair's breadth before the skin, so that the two do not flicker.
-      const before = (shader: { vertexShader: string }): void => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4(0.9992 * mvPosition.xyz, 1.0);'); };
+      const before = BEFORE(0.9992);
       const area = new THREE.BufferGeometry(), line = new THREE.BufferGeometry();
       area.setAttribute('position', new THREE.BufferAttribute(shape.positions, 3));
       area.setIndex(new THREE.BufferAttribute(shape.indices, 1));
@@ -764,6 +879,7 @@ export class PartsView {
   fit(from: boolean | Vec3 = false): void {
     const box = this.box();
     if (box.isEmpty()) return;
+    if (!this.away) cancelAnimationFrame(this.tipping);
     const ball = box.getBoundingSphere(new THREE.Sphere()), aspect = Math.min(1, this.camera.aspect);
     const way = from ? new THREE.Vector3(...(from !== true ? from : this.laid ? [0.1, -1, 0.75] as const : FRONT)) : this.camera.position.clone().sub(this.controls.target);
     // Some room around it, also for the bar at the bottom.
@@ -775,6 +891,15 @@ export class PartsView {
     this.camera.updateProjectionMatrix();
     this.controls.update();
     this.draw();
+  }
+
+  /** Goes back as far as it takes to have all that is shown in view, with some room round it; never nearer. */
+  fitAll(): void {
+    const box = this.box();
+    if (this.laid || box.isEmpty()) return;
+    this.camera.updateMatrixWorld();
+    const out = [0, 1, 2, 3, 4, 5, 6, 7].some((k) => { const c = new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).project(this.camera); return Math.abs(c.x) > 0.95 || Math.abs(c.y) > 0.85; });
+    if (out) this.fit();
   }
 
   /** Comes as near as the parts on their plate allow, from the front and above: with `least` of the plate around them, so that small parts are still seen on it. `only`: to this one part. */
@@ -801,23 +926,26 @@ export class PartsView {
     this.draw();
   }
 
-  /** Places the surface the model stands on. */
-  /** The plate, at the lowest point of what stands on it. */
+  /** The plate the model stands on, as in the 3D Editor: at the lowest point of the model, and larger under a large one. */
   setGround(sizeMm: number, heightMm = 0): void {
-    this.ground?.dispose();
-    this.ground?.removeFromParent();
-    const side = Math.max(50, Math.ceil((sizeMm * 1.6) / 50) * 50);
-    this.ground = new THREE.GridHelper(side, side / 10, '#9aa3b2', '#c5ccd8');
-    this.ground.rotation.x = Math.PI / 2;
+    this.dropGround();
+    this.groundAt = { sizeMm, heightMm };
+    const side = Math.max(256, Math.ceil((sizeMm * 1.6) / 50) * 50);
+    this.ground = createBuildPlate(side, side, this.dark);
     this.ground.position.z = heightMm - 0.05;
     this.ground.visible = !this.laid;
     this.scene.add(this.ground);
     this.draw();
   }
+  private dropGround(): void {
+    this.ground?.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); });
+    this.ground?.removeFromParent();
+    this.ground = null;
+  }
 
-  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. */
-  picture(size = 240): string {
-    return this.look({ way: FRONT, apart: this.apart }, size);
+  /** A small picture for the list of models: the parts from the front, without what only helps while cutting. `also`: parts that are only out of the way for now. */
+  picture(size = 240, also: readonly string[] = []): string {
+    return this.look({ way: FRONT, apart: this.apart, also }, size);
   }
   /** A square picture from one side. `marks`: with what is chosen. */
   look(sight: Sight, size: number, marks = false): string {
@@ -853,6 +981,7 @@ export class PartsView {
   /** Does something as seen from there, and puts the view back. */
   private seen<T>(sight: Sight, marks: boolean, job: () => T): T {
     const { laid, apart } = this, eye = this.camera.position.clone(), target = this.controls.target.clone(), { near, far } = this.camera;
+    this.away = true;
     this.setLaid(null);
     this.setApart(sight.apart);
     const helpers = [this.ground, this.sheet, this.lines, this.see.overlay, this.sizes.group, ...(marks ? [] : [this.places, this.choice, this.seam, this.lit.group])].filter((o): o is NonNullable<typeof o> => !!o?.visible);
@@ -863,10 +992,12 @@ export class PartsView {
     this.tintPlaces(false); // and the places red, as they are without it
     for (const s of this.shown.values()) s.skin.material.emissiveIntensity = 0; // true colours, also of the part that is selected
     if (sight.only) for (const [id, s] of this.shown) s.group.visible = id === sight.only;
+    for (const id of sight.also ?? []) { const s = this.shown.get(id); if (s) s.group.visible = true; }
     try {
       this.fit(sight.way);
       return job();
     } finally {
+      this.away = false;
       for (const o of helpers) o.visible = true;
       this.see.setLevel(level);
       this.tintPlaces(this.see.isOn);
@@ -917,7 +1048,7 @@ export class PartsView {
     this.dropChoice();
     for (const s of this.shown.values()) this.free(s);
     this.shown.clear();
-    this.ground?.dispose();
+    this.dropGround();
     this.lines.geometry.dispose();
     this.lines.material.dispose();
     this.plates.geometry.dispose();
@@ -927,6 +1058,7 @@ export class PartsView {
     this.sheet.geometry.dispose();
     this.sheet.material.dispose();
     this.surface?.dispose();
+    this.stopLaying();
     this.controls.dispose();
     this.pickTarget.dispose();
     this.renderer.dispose();
@@ -942,7 +1074,8 @@ export class PartsView {
     if (shape.colours) g.setAttribute('color', new THREE.BufferAttribute(linear(shape.colours), 3, true));
     if (shape.uv) g.setAttribute('uv', new THREE.BufferAttribute(shape.uv, 2));
     g.setIndex(new THREE.BufferAttribute(shape.indices, 1));
-    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: shape.indices.length / 3 < FLAT_BELOW, side: THREE.DoubleSide }));
+    if (shape.used) g.setDrawRange(0, 3 * shape.used.triangles);
+    const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: (shape.used?.triangles ?? shape.indices.length / 3) < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
       shader.uniforms['cutPlane'] = this.plane;
@@ -954,6 +1087,13 @@ export class PartsView {
           float cutFar = dot(cutPlane.xyz, vOwn) - cutPlane.w;
           float cutLine = cutOn * (1.0 - smoothstep(1.5, 2.5, abs(cutFar) / max(fwidth(cutFar), 1e-6)));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.75, 0.02, 0.02), cutLine);`);
+      // As printed: silk shines, matte does not, and a see-through filament lets every second pixel through. Without `printedLook` both are 0.
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 printedLook;\nvarying vec2 vPrinted;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPrinted = printedLook;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vPrinted;')
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          if (vPrinted.x > 0.0) roughnessFactor = vPrinted.x;
+          if (vPrinted.y > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;`);
     };
     const c = new THREE.BufferGeometry();
     c.setAttribute('position', new THREE.BufferAttribute(shape.cut.positions, 3));
@@ -962,19 +1102,49 @@ export class PartsView {
     const group = new THREE.Group();
     group.add(skin, cut);
     this.scene.add(group);
-    return { item, group, skin, cut };
+    return { item, group, skin, cut, plain: g, printed: null };
   }
 
   private free(s: Shown): void {
+    this.keptPieces(s, null);
     s.group.removeFromParent();
+    s.plain.dispose();
+    s.printed?.geometry.dispose();
     for (const m of [s.skin, s.cut]) {
       m.geometry.dispose();
       m.material.dispose();
     }
   }
 
+  /** The skin in its filaments, or in the colours of the model. Whether it is in filaments. */
+  private inFilaments(s: Shown): boolean {
+    const want = this.single ? null : s.item.printed;
+    if (want && s.printed?.of !== want.of) {
+      const flat = flatShape(s.item.shape, want.of);
+      s.printed?.geometry.dispose();
+      s.printed = null;
+      if (flat) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(flat.positions, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(flat.normals, 3));
+        g.setIndex(new THREE.BufferAttribute(flat.indices, 1));
+        s.printed = { of: want.of, by: '', geometry: g, points: flat.of };
+      }
+    }
+    const on = want ? s.printed : null, by = want ? JSON.stringify(want.filaments) : '';
+    if (on && on.by !== by) {
+      const { colours, look } = flatColours(on.points, want!.filaments);
+      on.geometry.setAttribute('color', new THREE.BufferAttribute(linear(colours), 3, true));
+      on.geometry.setAttribute('printedLook', new THREE.BufferAttribute(look, 2, true));
+      on.by = by;
+    }
+    s.skin.geometry = on?.geometry ?? s.plain;
+    return !!on;
+  }
+
   private restyle(): void {
     const several = this.shown.size > 1;
+    for (const s of this.shown.values()) s.skin.userData['printed'] = this.inFilaments(s);
     this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
     let marked = '';
     for (const [id, s] of this.shown) {
@@ -984,18 +1154,19 @@ export class PartsView {
       else s.group.quaternion.identity();
       // On the plate there is nothing but the parts.
       s.group.visible = s.item.visible && (!this.laid || !!lies);
-      const m = s.skin.material, colours = !!s.item.shape.colours && !this.single, map = s.item.shape.uv && !this.single ? this.surface : null;
+      const m = s.skin.material, printed = s.skin.userData['printed'] === true, colours = printed || (!!s.item.shape.colours && !this.single), map = !printed && s.item.shape.uv && !this.single ? this.surface : null;
       if (m.vertexColors !== colours || m.map !== map) {
         m.vertexColors = colours;
         m.map = map;
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
+      // In its filaments it keeps their true colours; the list tells which part is chosen.
       const chosen = (several || this.markLone) && id === this.selected;
-      m.emissive.set(chosen ? '#2f6fed' : '#000000');
-      m.emissiveIntensity = chosen ? this.glow : 0;
+      m.emissive.set(chosen && !printed ? GLOW[themeName(this.dark)] : '#000000');
+      m.emissiveIntensity = chosen && !printed ? this.glow : 0;
       if (chosen) marked = id;
-      s.cut.material.color.set(s.item.tint);
+      s.cut.material.color.set((printed && s.item.printed!.filaments[s.item.printed!.main - 1]?.hex) || s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }
@@ -1091,8 +1262,82 @@ export class PartsView {
   private render(): void {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
+    if (this.flat) this.nearAndFar();
+    PULL.value = halfAt(this.camera.fov) / halfAt(ANGLE);
     this.sizes.fit(this.camera, this.host.clientHeight);
     this.renderer.render(this.scene, this.camera);
+    this.tellTurned();
+  }
+
+  /* ------------------------------------------------ the view cube, and the same view in another tab */
+
+  private turned: ((a: { pitch: number; yaw: number }) => void) | null = null;
+  private angles: { pitch: number; yaw: number } | null = null;
+  /** While pictures are made from other sides. */
+  private away = false;
+  get flat(): boolean { return this.camera.fov === FLAT_ANGLE; }
+  /** From far away the depth is only exact between close limits. */
+  private nearAndFar(): void {
+    const box = this.box();
+    if (box.isEmpty()) return;
+    if (this.ground?.visible) box.expandByObject(this.ground);
+    const { center, radius } = box.getBoundingSphere(new THREE.Sphere()), d = center.distanceTo(this.camera.position);
+    this.camera.near = Math.max(radius / 200, d - 1.1 * radius);
+    this.camera.far = d + 1.1 * radius;
+    this.camera.updateProjectionMatrix();
+  }
+  private tellTurned(): void {
+    if (!this.turned || this.away) return;
+    const a = cubeAngles(this.camera.position.clone().sub(this.controls.target));
+    if (this.angles && Math.abs(a.pitch - this.angles.pitch) + Math.abs(a.yaw - this.angles.yaw) < 0.01) return;
+    this.angles = a;
+    this.turned(a);
+  }
+  set onTurned(listener: ((a: { pitch: number; yaw: number }) => void) | null) {
+    this.turned = listener;
+    this.angles = null;
+    this.draw();
+  }
+  private standAt(offset: THREE.Vector3): void {
+    this.camera.position.copy(this.controls.target).add(offset);
+    this.controls.update();
+    this.draw();
+  }
+  /** Turns the view to look from a direction. What it looks at and the distance stay. */
+  lookTo(direction: CubeVec, animate = true): void {
+    const turn = cubeTurn(this.camera.position.clone().sub(this.controls.target), direction, performance.now(), animate ? undefined : 0);
+    cancelAnimationFrame(this.tipping);
+    const step = (): void => {
+      const { offset, done } = turnOffset(turn, performance.now());
+      this.standAt(offset);
+      if (!done) this.tipping = requestAnimationFrame(step);
+    };
+    step();
+  }
+  orbitBy(dx: number, dy: number): void {
+    cancelAnimationFrame(this.tipping);
+    this.standAt(orbitOffset(this.camera.position.clone().sub(this.controls.target), dx, dy));
+  }
+  /** Without depth, like a drawing, or with it again. The direction and the size of what is looked at stay. */
+  setFlat(on: boolean): void {
+    if (on === this.flat) return;
+    const now = this.cameraView();
+    this.camera.fov = on ? FLAT_ANGLE : ANGLE;
+    this.setCameraView(now);
+  }
+  /** Where the view looks from, as the 3D Editor tells it. */
+  cameraView(): CameraView {
+    const from = this.camera.position.clone().sub(this.controls.target), far = from.length();
+    return { target: this.controls.target.toArray(), direction: from.normalize().toArray(), half: far * halfAt(this.camera.fov) };
+  }
+  setCameraView(v: CameraView): void {
+    cancelAnimationFrame(this.tipping);
+    const far = v.half / halfAt(this.camera.fov), radius = this.box().getBoundingSphere(new THREE.Sphere()).radius;
+    this.controls.target.set(...v.target);
+    this.camera.near = Math.max(0.05, radius / 200);
+    this.camera.far = Math.max(radius * 40, 2 * far);
+    this.camera.updateProjectionMatrix();
+    this.standAt(new THREE.Vector3(...v.direction).setLength(far));
   }
 
   /** What is under the pointer, read from a picture of one pixel in which everything has a colour of its own. Needs no search tree, so a million triangles open at once. */
@@ -1222,6 +1467,14 @@ export class PartsView {
     meshes.forEach((m, i) => { m.material = own[i]!; });
     return px[3] ? ((px[0]! + 256 * px[1]! + 65536 * px[2]!) / 16777215) * this.camera.far : Infinity;
   }
+  /** The view turns round a point as deep as what is under the pointer, so that zooming and moving stay as quick from close by. */
+  private layTurn(at: Px): void {
+    if (this.flat) return; // from so far away its steps are even by themselves
+    turnRoundDepth(this.camera, this.controls, depthToTurn(this.camera, this.box(), () => {
+      const far = this.depthAt(at[0], at[1]);
+      return far === Infinity ? far : far * this.ray(at).dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    }));
+  }
   /** A press on a dot while putting dots: it is dragged (or chosen, if it is not moved), and the view does not turn. */
   private readonly onDotDown = (e: PointerEvent): void => {
     if (e.target !== this.renderer.domElement) return;
@@ -1303,6 +1556,7 @@ export class PartsView {
     e.preventDefault();
     e.stopPropagation();
     cancelAnimationFrame(this.tipping);
+    if (zoom) this.layTurn([this.host.clientWidth / 2, this.host.clientHeight / 2]);
     const away = this.camera.position.clone().sub(this.controls.target);
     if (zoom) away.multiplyScalar(zoom);
     if (turn) {
@@ -1655,8 +1909,21 @@ const boxOf = (g: THREE.BufferGeometry): THREE.Box3 => {
   return g.boundingBox!;
 };
 
-/** Screen colours to the linear light the shader works with, still one byte each. */
-const LINEAR = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4)));
-export function linear(c: Uint8Array): Uint8Array {
-  return c.map((v) => LINEAR[v]!);
+/** What is protected (the numbers in `kept`) is drawn in stripes over its own colour. */
+function stripeKept(m: THREE.Material): void {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float kept;\nvarying float vKept;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvKept = kept;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKept;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vKept > 0.5) diffuseColor.rgb = mod(gl_FragCoord.x + gl_FragCoord.y, 12.0) < 5.0 ? vec3(0.02, 0.09, 0.35) : mix(diffuseColor.rgb, vec3(1.0), 0.45);');
+  };
+  m.customProgramCacheKey = () => 'kept';
+  m.needsUpdate = true;
 }
+/** Sends these places of a list to the graphics card. Those near each other go in one piece: many small ones take longer than a few with some that did not change. */
+function sendAt(a: THREE.BufferAttribute, at: Uint32Array, w: number): void {
+  let from = at[0]!, last = from, pieces = 0;
+  const send = (): void => { a.addUpdateRange(w * from, w * (last - from + 1)); pieces++; };
+  for (const v of at) { if (v - last > 2000 && pieces < 60) { send(); from = v; } last = v; }
+  send();
+  a.needsUpdate = true;
+}
+export { linear };

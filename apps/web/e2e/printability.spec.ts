@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { openStudio } from './cookiePages';
 
 // Of a jumpsuit only 40 mm tall some details stay thinner than the 0.5 mm minimum (the gap rule stops
 // them growing). The pieces panel says so and leaves out only those parts, as one undo step.
@@ -7,8 +8,7 @@ test('the pieces panel finds parts too thin to print and leaves them out', async
   test.setTimeout(5 * 60_000);
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });

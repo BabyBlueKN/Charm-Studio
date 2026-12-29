@@ -18,14 +18,14 @@ export interface Evened {
 /**
  * Makes rough places smooth, but none that would lose or gain more than goes with its roughness: new skin is laid across a whole place, and where a place goes round
  * a knob, or lies in the crease beside one, that cut the corner and took the knob off (5 to 8 mm on a ball of 65 mm, found 2026-12-27). A place that would move by
- * more than the limit keeps its old skin. When all of them may go, the result is that of `smoothArea` for all of them at once.
+ * more than the limit keeps its old skin. `stay`: a 1 for each protected triangle; none of them moves, and a place with nothing else in it stays. When all of them may go, the result is that of `smoothArea` for all of them at once.
  */
-export function evenOut(engine: Engine, part: Local, places: readonly PlaceToEven[], { times, overMm, mostMm }: EvenLimit, colours?: Uint8Array | null): Evened {
-  const out: Evened['places'] = places.map(() => ({ made: true, movedMm: 0, at: null }));
-  for (let todo = places.map((_, i) => i); todo.length; ) {
+export function evenOut(engine: Engine, part: Local, places: readonly PlaceToEven[], { times, overMm, mostMm }: EvenLimit, colours?: Uint8Array | null, stay?: ArrayLike<number>): Evened {
+  const out: Evened['places'] = places.map((q) => ({ made: q.triangles.some((t) => !stay?.[t]), movedMm: 0, at: null }));
+  for (let todo = places.flatMap((_, i) => (out[i]!.made ? [i] : [])); todo.length; ) {
     const chosen = new Uint8Array(part.source.length);
-    for (const i of todo) for (const t of places[i]!.triangles) chosen[t] = 1;
-    const made = smoothArea(engine, part, { chosen, keepColours: true }, colours), moved = movedAt(part, made.mesh, todo.map((i) => places[i]!.triangles));
+    for (const i of todo) for (const t of places[i]!.triangles) if (!stay?.[t]) chosen[t] = 1;
+    const made = smoothArea(engine, part, { chosen, keepColours: true, ...(stay && { stay }) }, colours), moved = movedAt(part, made.mesh, todo.map((i) => places[i]!.triangles));
     todo.forEach((i, k) => { out[i] = { made: moved[k]!.movedMm <= Math.min(mostMm, times * places[i]!.roughMm + overMm), ...moved[k]! }; });
     const left = todo.filter((i) => out[i]!.made);
     if (left.length === todo.length) return { made, places: out };

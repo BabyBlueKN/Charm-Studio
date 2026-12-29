@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { newId } from '@charm-studio/core';
 import { withRoom, type ResultLibrary } from './results';
+import { stepOf } from './steps';
 import { parseProject, serializeProject, type Project } from '@charm-studio/document';
 
 /**
@@ -14,6 +15,12 @@ export interface KeptLink {
   id: string;
   /** The version this window read or wrote last. */
   version: string;
+  /** That version has everything of this window up to this step (`steps.ts`). Missing: from before there were steps. */
+  step?: number;
+  /** Of a copied browser tab that did not change yet. `id` is then the entry it gets with its first change: that of the original is never its own. */
+  copy?: true;
+  /** Of such a copy: the entry that had all of it when it was copied. Missing when the original had changes that were in no entry yet. */
+  of?: string;
 }
 
 /** What a design looks like in the list. Pictures are SVG path data or a small image, never markup. */
@@ -31,6 +38,8 @@ export interface DesignCard {
   picture: DesignPicture | null;
   /** The version that was last known to be in the folder on the owner's computer as well (W-27). The same as `version`: it is copied. */
   copied?: string;
+  /** Entries it was before it moved apart, and the version it had here right after. A snapshot can still name those (`follow`). Only on this device. */
+  was?: { id: string; version: string; as: string }[];
 }
 
 interface DesignsDB extends DBSchema {
@@ -71,18 +80,18 @@ export class DesignLibrary {
     return withRoom(this.results, () => this.write(project, card, link));
   }
   private async write(project: Project, card: Pick<DesignCard, 'name' | 'about' | 'picture'>, link: KeptLink | null): Promise<{ link: KeptLink; apart: boolean }> {
-    const text = serializeProject(project);
+    const text = serializeProject(project), step = stepOf(project);
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
     const cards = tx.objectStore('cards');
     const now = link ? await cards.get(link.id) : undefined;
     const apart = !!link && !!now && now.version !== link.version;
-    const next: KeptLink = { id: link && !apart ? link.id : newId(), version: newId() };
+    const next = { id: link && !apart ? link.id : newId(), version: newId() };
     await Promise.all([
-      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }) }),
+      cards.put({ ...card, picture: card.picture ?? (apart ? null : now?.picture ?? null), ...next, savedAt: new Date().toISOString(), ...(!apart && now?.copied && { copied: now.copied }), ...(!apart && now?.was && { was: now.was }) }),
       tx.objectStore('data').put({ id: next.id, text }),
       tx.done,
     ]);
-    return { link: next, apart };
+    return { link: { ...next, step }, apart };
   }
 
   async has(id: string): Promise<boolean> {
@@ -93,7 +102,7 @@ export class DesignLibrary {
     const tx = (await this.db()).transaction(['cards', 'data']);
     const [card, data] = await Promise.all([tx.objectStore('cards').get(id), tx.objectStore('data').get(id)]);
     await tx.done;
-    return card && data ? { project: parseProject(data.text), link: { id, version: card.version } } : null;
+    return card && data ? { project: parseProject(data.text), link: { id, version: card.version, step: 0 } } : null;
   }
 
   /** A second design that starts as this one. */
@@ -103,6 +112,7 @@ export class DesignLibrary {
     if (!card || !data) return tx.done;
     const next = newId();
     delete card.copied;
+    delete card.was;
     await Promise.all([
       tx.objectStore('cards').put({ ...card, id: next, version: newId(), name, savedAt: new Date().toISOString() }),
       tx.objectStore('data').put({ id: next, text: serializeProject({ ...parseProject(data.text), id: newId(), name }) }),
@@ -127,11 +137,14 @@ export class DesignLibrary {
     await tx.done;
   }
 
-  /** A design from the folder, checked first. One that has changes here that were not copied yet stays as it is. */
-  async take(card: DesignCard, text: string): Promise<void> {
+  /**
+   * A design from the folder, checked first. One that has changes here that were not copied yet stays as it is. `had`: the version that was here when
+   * it was asked for, null for none. When another is here by now, a newer one came meanwhile, or it was deleted: then this answer is too late.
+   */
+  async take(card: DesignCard, text: string, had: string | null): Promise<void> {
     const clean = serializeProject(parseProject(text));
     const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), now = await tx.objectStore('cards').get(card.id);
-    if (!now || now.version === now.copied) await Promise.all([
+    if ((now?.version ?? null) === had && (!now || now.version === now.copied)) await Promise.all([
       tx.objectStore('cards').put({ ...card, copied: card.version }),
       tx.objectStore('data').put({ id: card.id, text: clean }),
     ]);
@@ -145,11 +158,24 @@ export class DesignLibrary {
     if (!card || !was || card.version !== at.version) return tx.done.then(() => null);
     const next: KeptLink = { id: newId(), version: newId() };
     delete card.copied;
+    // What had this version as its own has the next one now.
+    const moves = [...(card.was ?? []).map((w) => (w.as === at.version ? { ...w, as: next.version } : w)), { id: at.id, version: at.version, as: next.version }].slice(-5);
     await Promise.all([
-      cards.put({ ...card, ...next, name }), data.put({ id: next.id, text: serializeProject({ ...parseProject(was.text), id: newId(), name }) }),
+      cards.put({ ...card, ...next, name, was: moves }), data.put({ id: next.id, text: serializeProject({ ...parseProject(was.text), id: newId(), name }) }),
       cards.delete(at.id), data.delete(at.id), tx.done,
     ]);
     return next;
+  }
+
+  /** Where the version in this link is now: its page can have ended before its snapshot was told that the design moved apart. */
+  async follow(link: KeptLink): Promise<KeptLink> {
+    for (const c of await this.list()) for (const w of c.was ?? []) if (w.id === link.id && w.version === link.version) return { ...link, id: c.id, version: w.as };
+    return link;
+  }
+
+  /** Whether the entry a copied tab came from was deleted since. One that moved apart is still there. False when it is not known which that was. */
+  async originalGone({ of }: KeptLink): Promise<boolean> {
+    return of !== undefined && !(await this.list()).some((c) => c.id === of || c.was?.some((w) => w.id === of));
   }
 
   /** Deleted on the other device: gone here too, unless it has changes that were never copied. */
@@ -159,8 +185,11 @@ export class DesignLibrary {
     await tx.done;
   }
 
-  async remove(id: string): Promise<void> {
-    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite');
-    await Promise.all([tx.objectStore('cards').delete(id), tx.objectStore('data').delete(id), tx.done]);
+  /** Deletes the version the person saw. False when another window kept a newer one since: that stays. */
+  async remove(id: string, version: string): Promise<boolean> {
+    const tx = (await this.db()).transaction(['cards', 'data'], 'readwrite'), card = await tx.objectStore('cards').get(id), newer = !!card && card.version !== version;
+    if (!newer) await Promise.all([tx.objectStore('cards').delete(id), tx.objectStore('data').delete(id)]);
+    await tx.done;
+    return !newer;
   }
 }

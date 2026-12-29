@@ -146,7 +146,7 @@ for (const theme of ['light', 'dark'] as const) {
     await made(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     // The bar of the phone itself has the colour of the page.
-    expect(await page.locator('meta[name="theme-color"]').first().getAttribute('content')).toBe(theme === 'light' ? '#ffffff' : '#1b1f26');
+    expect(await page.locator('meta[name="theme-color"]').first().getAttribute('content')).toBe(theme === 'light' ? '#ffffff' : '#17191a');
     for (const t of ['Size', 'Style', 'Parts', 'Words']) {
       await tab(page, t).tap();
       await expect(tab(page, t)).toHaveAttribute('aria-selected', 'true');

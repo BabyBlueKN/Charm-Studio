@@ -91,6 +91,20 @@ describe('a hollow part', () => {
     expect(checkMesh(engine, q.mesh).ready).toBe(true);
     expect(thinnest(flat, roomOf(flat, q.mesh).points)).toBeGreaterThan(0.77);
   }, 120_000);
+  it('keeps more behind the faces of a cut when that is asked, and only there', () => {
+    const block = meshOf(engine.Manifold.cube([50, 50, 60], true)), half = cutAtPlane(engine, block, { normal: [0, 0, 1], point: [0, 0, 0] }).parts[0]!.mesh as Local, up = half.positions.some((v, i) => i % 3 === 2 && v > 1);
+    const low = (behindMm?: number): { cut: number; side: number } => {
+      const { mesh } = hollowPart(engine, half, { ...sizes, ...(behindMm !== undefined && { behindMm }) })!, { points } = roomOf(half, mesh);
+      expect(checkMesh(engine, mesh)).toMatchObject({ ready: true, issues: [] });
+      return { cut: Math.min(...points.map((p) => (up ? 1 : -1) * p[2]!)), side: 25 - Math.max(...points.map((p) => Math.abs(p[0]!))) };
+    };
+    const plain = low(), more = low(0.25);
+    expect(low(0)).toEqual(plain);
+    expect(plain.cut).toBeGreaterThan(1.97);
+    expect(more.cut).toBeGreaterThan(2.22);
+    expect(more.cut).toBeLessThan(2.5);
+    expect(more.side).toBeCloseTo(plain.side, 1);
+  });
   it('says so when there is no room for it', () => {
     expect(hollowPart(engine, meshOf(engine.Manifold.cube([40, 40, 3.9])), sizes)).toBeNull();
     expect(hollowPart(engine, meshOf(engine.Manifold.cube([40, 40, 40])), { ...sizes, solidMm: 40 })).toBeNull();

@@ -14,7 +14,7 @@ import { problemWords } from './FlowBar';
 import { SnapSettings } from './SnapSettings';
 import { piecesBounds } from '../state/design';
 import { activeStamp, livePieces, setPrefs, useWorkspace } from '../state/workspace';
-import { useShownView } from '../state/shownView';
+import { useHasStamp, useShownView } from '../state/shownView';
 import { PLACE_MODES, type PlaceMode } from '../state/placement';
 
 /** Everything the status bar says to someone who is not technical. */
@@ -94,7 +94,7 @@ function FullStatus() {
   const errors = [...results.values()].filter((r) => r.error);
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
-  const view = useShownView();
+  const view = useShownView(), stamped = useHasStamp();
   const cursor = useWorkspace((s) => s.cursorMm);
   const pieceSel = useWorkspace((s) => s.pieceSel);
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
@@ -129,11 +129,11 @@ function FullStatus() {
       <span className="sb-item">
         <label className="check" title={PLACE_MODES.find((m) => m.id === placeMode)!.hint + '. Hold Alt while dropping to ignore the grid.'}>
           Drop on
-          <select aria-label="Where dropped shapes and artwork attach" value={placeMode} data-testid="place-mode" onChange={(e) => useWorkspace.setState({ placeMode: e.target.value as PlaceMode })}>
+          <select aria-label={stamped ? 'Where dropped shapes and artwork attach' : 'Where dropped shapes attach'} value={placeMode} data-testid="place-mode" onChange={(e) => useWorkspace.setState({ placeMode: e.target.value as PlaceMode })}>
             {PLACE_MODES.map((m) => <option key={m.id} value={m.id} title={m.hint}>{m.label}</option>)}
           </select>
         </label>
-        <label className="check" title="Gap between the surface and a dropped basic shape. Stamp artwork always sits on the stamp.">
+        <label className="check" title={`Gap between the surface and a dropped basic shape.${stamped ? ' Stamp artwork always sits on the stamp.' : ''}`}>
           Offset
           <input type="number" className="sb-num" step={shownStep(0.1, L.unit)} value={L.num(placeOffset)} aria-label={`Placement offset in ${L.unit === 'in' ? 'inches' : 'millimetres'}`} data-testid="place-offset"
             onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) useWorkspace.setState({ placeOffsetMm: toStored(v, L.unit) }); }} />

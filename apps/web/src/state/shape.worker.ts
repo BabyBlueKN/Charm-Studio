@@ -56,8 +56,8 @@ async function read(name: string, bytes: Uint8Array, companions: File[]): Promis
   const size: FileSize = { size: bounds([{ name, positions: model.positions, indices: model.indices }]).size, up: model.up, unitMm: model.unitMm };
   let ignored = !!model.coloursElsewhere;
   const rgb = await coloursOf(model, () => { ignored = true; }, true);
-  if (model.format === 'glb') {
-    // glTF metres, Y up. Rotate into Z up without changing handedness.
+  if (model.up === 'y') {
+    // Y up, as in the 3D Splitter. Rotate into Z up without changing handedness.
     const p = model.positions;
     for (let i = 0; i < p.length; i += 3) {
       const y = p[i+1]!;

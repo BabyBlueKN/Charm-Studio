@@ -92,6 +92,13 @@ const colourAt = async (page: Page, x: number, y: number) => {
     return [...c.getImageData(1, 1, 1, 1).data].slice(0, 3);
   }, `data:image/png;base64,${png.toString('base64')}`);
 };
+/** What was taken for the room behind the seams in the files saved last, mm3, as the cut itself measured it. Two round flat joints of the ring, 20 mm across, 0.2 mm deep behind the rim: never more than that. */
+const taken = async (page: Page): Promise<number> => {
+  const mm3 = await page.evaluate(() => (window as unknown as { __charmStudio: { roomTakenMm3: number } }).__charmStudio.roomTakenMm3);
+  expect(mm3).toBeGreaterThan(0.5 * 2 * Math.PI * 100 * 0.2);
+  expect(mm3).toBeLessThan(2 * Math.PI * 100 * 0.2);
+  return mm3;
+};
 /** Volume of a binary STL, mm3. */
 function stlVolume(b: Uint8Array): number {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), p = (t: number, c: number) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * t + 12 + 12 * c + 4 * k, true)) as [number, number, number];
@@ -142,7 +149,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(slider).toHaveValue('25');
     await slider.fill('100');
     await expect(slider).toHaveAttribute('aria-valuetext', 'Fully apart');
-    await page.getByTestId('model-fit').click();
+    await page.getByTestId('cube-fit').click();
     await page.getByTestId('by-part').click();
     await shot(page, `apart-${theme}`);
     await fits(page);
@@ -164,14 +171,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(file.suggestedFilename()).toBe('My ring parts.zip');
     const files = unzipSync(readFileSync(await file.path()));
     expect(Object.keys(files)).toHaveLength(2);
-    // Both halves together are the whole ring, at the height typed.
+    // Both halves together are the whole ring, at the height typed, less the room behind the seams.
     const whole = Object.values(files).reduce((s, f) => s + stlVolume(f), 0), m = ring(), z = [...m.positions].filter((_, i) => i % 3 === 2), scale = 100 / (Math.max(...z) - Math.min(...z));
     let asked = 0;
     for (let t = 0; t < m.indices.length; t += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => m.positions[3 * m.indices[t + k]! + d]!)) as [number[], number[], number[]];
       asked += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
     }
-    expect(Math.abs(whole / (scale ** 3 * asked) - 1)).toBeLessThan(1e-4);
+    expect(Math.abs((whole + (await taken(page))) / (scale ** 3 * asked) - 1)).toBeLessThan(1e-4);
 
     // Another day: it is still there, with its cut and its names.
     await expect(page.getByTestId('model-kept')).toBeVisible();
@@ -227,7 +234,7 @@ test('the colours of the file, a drawn line, and a click in the picture', async 
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(3);
   await page.getByTestId('apart').fill('100');
-  await page.getByTestId('model-fit').click();
+  await page.getByTestId('cube-fit').click();
   await shot(page, 'three');
 });
 
@@ -591,7 +598,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
         for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) out.push([x, y, ...data.subarray(4 * (y * i.width + x), 4 * (y * i.width + x) + 3)]);
         return out;
       }, `data:image/png;base64,${png.toString('base64')}`));
-      const all = spots.filter(([, , r, g, b]) => is([r!, g!, b!])), hits = all.filter(([x, y]) => Math.hypot(x! - all[0]![0]!, y! - all[0]![1]!) < 90), mid = [0, 1].map((k) => hits.reduce((s, h) => s + h[k]!, 0) / hits.length);
+      const all = spots.filter(([, , r, g, b]) => is([r!, g!, b!])), round = (p: number[]) => all.filter(([x, y]) => Math.hypot(x! - p[0]!, y! - p[1]!) < 90);
+      // The first spot that is more than a bit of the thin red line on the plate.
+      const hits = all.map(round).find((h) => h.length > 5) ?? [], mid = [0, 1].map((k) => hits.reduce((s, h) => s + h[k]!, 0) / hits.length);
       expect(hits.length).toBeGreaterThan(5);
       await page.mouse.click(box.x + mid[0]!, box.y + mid[1]!);
     };
@@ -655,7 +664,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('apart').fill('100');
     // A line from each object to the rest it came from.
     await expect(canvas).toHaveAttribute('data-lines', '2');
-    await page.getByTestId('model-fit').click();
+    await page.getByTestId('cube-fit').click();
     await shot(page, `objects-${theme}`);
     await fits(page);
     await page.getByTestId('undo').click();
@@ -1009,7 +1018,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await expect(page.getByTestId('hollow-on')).toBeChecked();
       await page.getByTestId('hollow-on').uncheck();
     }
-    expect(await save()).toBeCloseTo(full, -1);
+    const solid = await save();
+    expect(solid + (await taken(page))).toBeCloseTo(full, -1);
   });
 }
 
@@ -1095,6 +1105,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByRole('button', { name: /balls/ }).first().click();
     await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
+    // The kind of filament is kept with the design; any kind again.
+    await expect(page.getByTestId('inks-finish')).toHaveValue(product.includes('Matte') ? 'Silk' : 'Matte');
+    await page.getByTestId('inks-finish').selectOption('');
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
     await expect(verdict).toContainText('2 of 3 colours are missing');
@@ -1102,7 +1115,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // It is the same list as in the other workspaces.
     await page.getByTestId('stock-rolls').fill('3');
     await page.getByTestId('stock-rolls').press('Enter');
-    expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
+    await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem('charm-studio:my-filaments')!) as { rolls: number }[]).map((o) => o.rolls))).toEqual([3]);
     await page.getByTestId('stock-open').click();
     await page.getByTestId('stock-remove').click();
     await expect(page.getByTestId('stock-none')).toBeVisible();
@@ -2351,7 +2364,7 @@ test('Draw dots: Escape, drags broken off, right-clicks that are none, the focus
   await page.getByTestId('model-cut-flat').click();
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
-  await page.getByTestId('model-fit').click();
+  await page.getByTestId('cube-fit').click();
   await page.getByTestId('model-cut-dots').click();
   const top: At = [cx, cy - 110];
   await page.mouse.click(...top);

@@ -1,7 +1,11 @@
 /** The same split at another size: the app's own code with a model worker for each size. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { CLEANUP, loadEngine, measureJoint, packCoats, coatsOn } from '@charm-studio/mesh';
+import { giveRoom, pairsNow, whoGives, type RoomPart } from './rooms';
 import { ballObj } from './testBall';
 import type { ModelWorkerApi } from './worker';
+import type { FilamentCoat } from './handPaint';
 import type { ObjectStep } from './recipe';
 
 const made = vi.hoisted(() => ({ api: null as unknown, free: [] as unknown[], open: new Map<object, unknown>(), said: [] as string[] }));
@@ -13,7 +17,7 @@ type Job = (...a: unknown[]) => unknown;
 const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
-const { closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
+const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
 const { recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
 const s = useModel.getState;
 
@@ -66,6 +70,7 @@ it('smaller and larger: exact, with the corrections, the names and the gaps in m
     expect(cutPlanOf(s())!.plan.items.filter((i) => i.on)).toHaveLength(2);
     // One step back to the very same parts, one forward, and back again.
     const now = s().now;
+    expect(s().past).toHaveLength(now.cuts.filter((c) => !c.withLast).length + 1);
     undoModel();
     expect(s().now).toBe(was);
     expect(s().past).toHaveLength(past);
@@ -127,3 +132,101 @@ it('what is for the printer keeps its mm, places and lines go with the figure', 
   expect(tallNow(half.recipe)).toBe(50);
   expect(recipeAt(half.recipe, 2).recipe.cuts).toHaveLength(2);
 });
+
+async function straight(data = ballObj(1, 12)): Promise<void> {
+  await openWith('ball.obj', 'Test', data, () => ({
+    version: 1, turns: 0, tallMm: 60, names: {}, clean: { on: true, one: [] },
+    cuts: [{ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 23] }, at: null, seams: CLEANUP }],
+  }));
+  await kept();
+  expect(keys()).toHaveLength(2);
+}
+
+it('keeps a deleted part out of the shared model, including on reopen, and undoes size and deletion separately', async () => {
+  await straight();
+  const opening = openingNow(), source = sourceNow(), [left, gone] = keys();
+  await deletePart(gone!, 'Part');
+  const old = s().now;
+  const reading = resizeSplit(90);
+  stopStep();
+  await reading;
+  expect(s().now).toBe(old);
+  expect(s().busy).toBeNull();
+  await resizeSplit(90);
+  expect(s().problem).toBeNull();
+  expect(keys()).toEqual([left]);
+  expect(openingNow()).toBe(opening);
+  expect(sourceNow()).toBe(source);
+  expect(stepsNow().steps.cuts.at(-1)).toMatchObject({ part: gone, drop: true });
+  undoModel();
+  expect(s().now).toBe(old);
+  undoModel();
+  expect(keys()).toHaveLength(2);
+  redoModel();
+  redoModel();
+  expect(s().tallMm).toBe(90);
+  await kept();
+  closeModel();
+  await openKeptModel('id');
+  expect(keys()).toEqual([left]);
+  expect(s().rest).toEqual([]);
+}, 60_000);
+
+it('cancelling a second size preserves Redo, filament strokes, clean colours and the stored steps', async () => {
+  await straight();
+  const [key, other] = keys() as [string, string], skin = (await desk().paintSkin(key, 1))!, all = (await desk().paintSkin(other, 1))!;
+  const coat = { productId: 'test', colour: 'Blue', hex: '#0000ff' };
+  const strokes = packCoats<FilamentCoat>(Uint8Array.from(skin.source, (v, i) => Number(v >= 0 && i % 2 === 0)), [coat]);
+  changePaint({ on: true, hand: { [key]: strokes, [other]: { triangles: all.source.length, coats: [coat] } } });
+  const old = s().paint, tidy = s().tidyColours;
+  await resizeSplit(90);
+  expect(s().problem).toBeNull();
+  const now = s().now, painted = s().paint, mesh = (await desk().paintSkin(key, 1))!;
+  expect(painted.hand![other]!.coats).toEqual([coat]);
+  expect(painted.hand![key]!.coats[0]).toMatchObject(coat);
+  const on = coatsOn(painted.hand![key]!, mesh.source.length)!;
+  expect(on.some(Boolean)).toBe(true);
+  expect(on.some((v, i) => !v && mesh.source[i]! >= 0)).toBe(true);
+  expect(s().tidyColours).toEqual(tidy);
+  undoModel();
+  expect(s().paint).toBe(old);
+  await kept();
+  const was = s(), saved = structuredClone(file.recipe);
+  first.cut = stopStep;
+  await resizeSplit(80);
+  expect(s().now).toBe(was.now);
+  expect(s().future).toBe(was.future);
+  expect(s().paint).toBe(old);
+  expect(file.recipe).toEqual(saved);
+  redoModel();
+  expect(s().now).toBe(now);
+  expect(s().paint).toBe(painted);
+}, 60_000);
+
+it('rebuilds the joint on the new faces and gives it the same measured room in mm', async () => {
+  const engine = await loadEngine(), solid = engine.Manifold.cylinder(60, 15, 12, 64).refineToLength(3), g = solid.getMesh();
+  const lines: string[] = [];
+  for (let i = 0; i < g.vertProperties.length; i += 3) lines.push('v ' + g.vertProperties.slice(i, i + 3).join(' '));
+  for (let i = 0; i < g.triVerts.length; i += 3) lines.push('f ' + g.triVerts.slice(i, i + 3).map((v) => v + 1).join(' '));
+  solid.delete();
+  await straight(new TextEncoder().encode(lines.join('\n')).buffer);
+  const before = s().now.seats;
+  for (const tall of [60, 90]) {
+    if (tall !== 60) { await resizeSplit(tall); expect(s().now.seats).not.toBe(before); }
+    expect(high()).toBeCloseTo(tall);
+    const parts = await Promise.all(keys().map(async (key): Promise<RoomPart> => {
+      const mesh = (await desk().paintSkin(key, 1))!;
+      return { mesh, plain: mesh, key, down: [0, 0, -1] };
+    }));
+    const pairs = pairsNow(keys(), s().now.seats!), { gives } = whoGives(parts, pairs);
+    expect(gives).toHaveLength(1);
+    const whole = (await desk().paintSkin('0', 1))!;
+    const { from, to } = gives[0]!, r = giveRoom(engine, parts[from]!, to, (i) => parts[i]!.plain, () => whole);
+    expect(r.rooms.made).toBe(1);
+    const { goes, stays, seat } = pairs[0]!, at = (i: number) => i === from ? r.mesh : parts[i]!.mesh;
+    const sizes = splitterDefaults.jointRoom, gap = measureJoint(at(goes), at(stays), sizes, { way: seat.way! })!;
+    expect(gap.touchRimMm).toBeCloseTo(0, 2);
+    expect(gap.touchInsideMm).toBeGreaterThan(sizes.rimMm);
+    expect(gap.insideMm).toBeCloseTo(sizes.flatMm, 2);
+  }
+}, 60_000);

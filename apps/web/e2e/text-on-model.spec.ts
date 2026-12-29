@@ -58,6 +58,8 @@ async function saveAndOpen(page: Page) {
   await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name!); });
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toHaveText(/^(Kernel ready|Ready)/, { timeout: 60_000 });
+  // The app starts in Cookie cutter, and each of the two has its own designs.
+  await id(page, 'tab-editor').click();
   await id(page, 'open-input').setInputFiles({ name: 'mine.wcad', mimeType: 'application/json', buffer });
   await expect.poll(() => words(page).catch(() => [])).not.toEqual([]);
 }
@@ -138,7 +140,8 @@ test('sunken text with a colour of its own is still there after saving, and a cl
   await expect.poll(async () => { const n = await part(page); return [n.texts?.list[0]?.raised, n.paint?.colours.length, n.paint?.of.includes('1')]; }).toEqual([false, 2, true]);
   await sound(page, 'dark');
   await saveAndOpen(page);
-  await page.getByTestId('tab-editor').click();
+  // Built, so that a click can meet it.
+  await expect.poll(() => size(page)).toEqual([40, 40, 40]);
   await page.evaluate(() => (window.__charmStudio!.viewport as unknown as { fit(b: unknown, d: number[]): void }).fit({ min: [-20, -20, 0], max: [20, 20, 40] }, [0, -1, 0.2]));
   await page.waitForTimeout(600);
   await page.mouse.click(...await seen(page, [0, -20, 20]));

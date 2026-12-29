@@ -16,3 +16,12 @@
 .post-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 36px; }
 .post-rows span { min-width: 0; overflow-wrap: anywhere; }
 .post-rows .link-btn { flex: none; min-height: 32px; font-size: var(--fs-sm); }
+
+.print-foot p.print-unchecked { color: var(--text); font-weight: 600; }
+/* Save was pressed and something was found: what, and what puts it right. */
+.save-held { margin-bottom: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: 6px; font-size: var(--fs-sm); }
+.save-held strong { font-weight: 600; }
+.save-held ul { margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
+.save-held li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); padding: 4px 0; }
+.save-held li > span { flex: 1 1 12em; overflow-wrap: anywhere; }
+.print-foot .save-held .btn { flex: 0 1 auto; }
