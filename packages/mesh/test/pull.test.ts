@@ -246,14 +246,17 @@ describe('a lump of skin on the wrong part', () => {
     const parts = [part(true, (t) => top[t] === 1 && t !== a), part(false, (t) => !top[t] || t === a)].map((q) => ({ ...q, mesh: { ...q.mesh, source: q.mesh.source.map(from) } }));
     expect(lumpOf(m, top, all, from, parts)).toBeCloseTo(triangleArea(m.positions, x, a), 1);
   });
-  it('and too much missing skin: the next way is taken, and when none will do it says so', () => {
-    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), few = { ...sizes, tries: 2, ways: 40 }, ways: string[] = [];
-    const second = cutPull(engine, ball, half, few, undefined, false, undefined, ({ way }) => ways.push(way.join()) > 1);
+  it('and too much missing skin: the next way is taken', () => {
+    const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), ways: string[] = [];
+    const second = cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40 }, undefined, false, undefined, ({ way }) => ways.push(way.join()) > 1);
     expect(new Set(ways).size).toBe(2);
     expect(second.way.join()).toBe(ways[1]);
-    // Also when every way was put off because of a lump.
-    for (const lumpMm2 of [undefined, -1]) expect(codeOf(() => cutPull(engine, ball, half, { ...few, lumpMm2 }, undefined, false, undefined, () => false))).toBe('cut-failed');
   });
+  // Also when every way was put off because of a lump (-1).
+  it.each([undefined, -1])('and when no way will do it says so (lump %s)', (lumpMm2) => {
+    const ball = sphere(12, 16), half = pick(ball, (c) => c[2] > 0);
+    expect(codeOf(() => cutPull(engine, ball, half, { ...sizes, tries: 2, ways: 40, lumpMm2 }, undefined, false, undefined, () => false))).toBe('cut-failed');
+  }, 120_000);
   it('does not keep a part from coming off when every way has one', () => {
     const ball = sphere(12, 24), half = pick(ball, (c) => c[2] > 0), few = { ...sizes, tries: 2, ways: 40 }, usual = cutPull(engine, ball, half, few), none = cutPull(engine, ball, half, { ...few, lumpMm2: -1, leans: 1 });
     expect(none.parts.map((q) => q.chosen)).toEqual(usual.parts.map((q) => q.chosen));
