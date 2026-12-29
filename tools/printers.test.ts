@@ -234,6 +234,20 @@ describe('the certificate of the first time', () => {
       expect(Object.keys(JSON.parse(readFileSync(seen(), 'utf8')) as object).sort()).toEqual([SERIAL, TWO]);
     } finally { await a.end(); await b.end(); }
   });
+  it('stays forgotten when the server that still runs meets another printer for the first time', async () => {
+    const TWO = '00PRETEND0000002', first = entry(), second = entry({ id: 'p00000000000b', name: 'Kitchen', serial: TWO });
+    writeFileSync(file(), JSON.stringify({ printers: [first, second] }));
+    writeFileSync(seen(), JSON.stringify({ [SERIAL]: PRINT }));
+    const a = await beside(await pretendPrinter({ serial: TWO, code: CODE, first: FIRST }));
+    try {
+      // As `npm run printers:add` does it, which takes only addresses at home.
+      writeFileSync(file(), JSON.stringify({ printers: [{ ...first, address: '192.168.1.20' }, { ...second, address: '192.168.1.21' }] }));
+      const { id: _, ...typed } = entry({ address: '192.168.1.20' });
+      await savePrinter(file(), typed, true);
+      await vi.waitFor(async () => { expect((await a.list())[1]!.link).toBe('on'); }, { timeout: 8000, interval: 20 });
+      expect(Object.keys(JSON.parse(readFileSync(seen(), 'utf8')) as object)).toEqual([TWO]);
+    } finally { await a.end(); }
+  });
   it('waits for a server that is just writing, and not for one that has ended', async () => {
     const lock = `${file()}.lock`;
     printer = await pretendPrinter({ serial: SERIAL, code: CODE, first: FIRST });
