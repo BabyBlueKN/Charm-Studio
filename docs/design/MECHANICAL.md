@@ -69,12 +69,21 @@ A screw or an insert holds in the plastic right around it, so that is printed so
 - **Which holes:** metal insert, "screw cuts in" and threaded hole, also in screw posts, knobs and opened models, and a printed nut. Holes a screw only goes through, nut pockets and bearing seats have none: the head, the nut or the bearing presses on a face, and under every flat face the slicer already prints closed layers.
 - **How wide** (`mechanicalDefaults.solid`): twice the insert, after SPIROL's guide for printed assemblies; round a thread as thick as the screw, after the Hubs guide. It goes on 1.2 mm under the end of the hole, our own choice.
 - **Nothing is kept in the design.** `solidZones` (packages/document) works the places out from the holes when a file is made, so they move, turn, are copied and undone with them.
-- **In the file** (`packages/bambu3mf/src/solidRound.ts`) each is a round helper shape of its part with a filling of 100 %. It has no filament, and it ends where the part ends. It comes after all other places with a filling of their own, so it wins. A part that is full anyway gets none.
+- **In the file** (`packages/bambu3mf/src/solidRound.ts`) each is a round helper shape of its part with at least six walls and a filling of 100 %. It has no filament, and it ends where the part ends. It comes after all other places with a filling of their own, so it wins. A part that is full anyway gets none.
 - **Through the 3D Splitter:** the places are written into the GLB that goes there (`packages/io/src/solidPlaces.ts`), so they are still known after a reload. A place counts only in the part that still has the hole after a cut.
 - The Print page says it in one line, and time and filament count it in. STL and STEP cannot carry it; the message after saving says so.
 - When the wall beside a hole is enough for the insert but narrower than the ring, the panel says that it holds best with more.
 
-`tools/bambu/solid-round-check.ts` slices a block at 15 % and measures the ring in the G-code.
+Why both walls and filling: `tools/bambu/solid-round-check.ts` slices a block at 15 % with an M3 and an M4 pocket and measures the ring in the G-code (Dec 29, 2026, A1, 0.2 mm layers).
+
+| Way | Ring round the hole, weakest layer | Just under the hole, weakest layer | Time and plastic |
+| --- | --- | --- | --- |
+| Nothing | about half filled | not solid | 21 min 39 s, 8.07 g |
+| Filling of 100 % alone | 80 % (M3), 86 % (M4) | | 25 min 5 s, 9.14 g |
+| Six walls alone | 100 % | 83 % (M3), 73 % (M4) | 25 min 32 s, 9.73 g |
+| **Both** | **100 %** | **100 %** | 25 min 34 s, 9.74 g |
+
+The rest of the block stays at its own filling. `tools/bambu/mechanical-test-a1.ts` makes the test piece for a real print and measures the same there.
 
 ## Next
 
