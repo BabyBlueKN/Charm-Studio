@@ -18,6 +18,7 @@
     "build": "npm run build -w @charm-studio/web",
     "preview": "npm run preview -w @charm-studio/web",
     "host": "node tools/host.mjs",
+    "printers:add": "node tools/add-printer.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
