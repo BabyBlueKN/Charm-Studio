@@ -181,7 +181,7 @@ export function unevenColours(opened: Local, rgb: Uint8Array, mixed: Uint8Array 
   return { lines, specks, shadows: taken.length, toGrooves, places };
 }
 
-interface Painting { /** As it came in, or divided along the picture. */ mesh: Local; /** 1 for each piece of a triangle that was divided so. */ piece: Uint8Array | null; first: Uint8Array; paint: Uint8Array; near: Int32Array; own: Uint8Array; blurred: Uint8Array; colours: Vec3[]; /** The filament colour that a colour is nearest to. */ kind: (r: number, g: number, b: number) => number; specks: number; taken: TakenShadow[]; toGrooves: number; /** The points of the skin that changed sides for that. */ /** 1 for each triangle in a groove, away from an eye. */ creased: Uint8Array | null; /** 1 for each triangle that was in the shadow of a fold, or in its soft edge. */ dull: Uint8Array | null; moved: ReadonlySet<string>; /** The points of what could be a shadow, or painted. */ doubt: ReadonlySet<string>; places: Vec3[] }
+interface Painting { /** As it came in, or divided along the picture. */ mesh: Local; /** 1 for each piece of a triangle that was divided so. */ piece: Uint8Array | null; first: Uint8Array; paint: Uint8Array; near: Int32Array; own: Uint8Array; blurred: Uint8Array; colours: Vec3[]; /** The filament colour that a colour is nearest to. */ kind: (r: number, g: number, b: number) => number; specks: number; taken: TakenShadow[]; toGrooves: number; /** The points of the skin that changed sides for that. */ /** 1 for each triangle in a groove, away from an eye. */ creased: Uint8Array | null; /** 1 for each triangle that was in the shadow of a fold, or in its soft edge. */ dull: Uint8Array | null; moved: ReadonlySet<string>; /** The points of what could be a shadow or a painted button. */ doubt: ReadonlySet<string>; places: Vec3[] }
 /** Steps 1 and 2: the colour of each triangle, with the blends shared out and the specks gone. Null for a model of one colour. */
 function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most: number, sizes: ColourLineSizes, by: Along | null, stays?: (mesh: Local) => Uint8Array): Painting | null {
   let mesh = opened;
@@ -222,9 +222,10 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
     if (sizes.shadows) {
       const face = faceIn(mesh, paint, shades.rgb, near, sizes.shadows.eyeMm, sizes.shadows.inMm2);
       const could = streaksIn(mesh, paint, near, own, deep, shades.rgb, NONE, sizes.shadows).filter((s) => maybeShadow(s, sizes.shadows!) && !s.triangles.some((t) => face[t] || held?.[t]));
-      const sure = could.filter((s) => isShadow(s, shapeOf(mesh, s, paint, near, own, deep, sizes.shadows!), sizes.shadows!)).sort((a, b) => b.mm2 - a.mm2), kept = takenFrom(mesh, sure, own, opened, rgb), found = sure.filter((_, i) => kept[i]);
+      const seen = could.map((s) => ({ s, shape: shapeOf(mesh, s, paint, near, own, deep, sizes.shadows!) })), sure = seen.filter(({ s, shape }) => isShadow(s, shape, sizes.shadows!)).map(({ s }) => s).sort((a, b) => b.mm2 - a.mm2), kept = takenFrom(mesh, sure, own, opened, rgb), found = sure.filter((_, i) => kept[i]);
       taken = kept.filter((k) => k !== null);
-      for (const s of could) if (!found.includes(s)) for (const t of s.triangles) for (let k = 0; k < 3; k++) doubt.add(nameAt(3 * mesh.indices[3 * t + k]!));
+      // A round one, such as a button, would lose the most by an even edge.
+      for (const { s, shape } of seen) if (shape.times < sizes.shadows.times) for (const t of s.triangles) for (let k = 0; k < 3; k++) doubt.add(nameAt(3 * mesh.indices[3 * t + k]!));
       shadows.push(...found.map((s) => s.triangles[s.triangles.length >> 1]!));
       if (found.length) dull = withoutShadows(mesh, found, paint, near, own, shades.rgb, sizes.shadows, NONE);
     }

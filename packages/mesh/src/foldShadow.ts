@@ -37,9 +37,9 @@ export interface ShadowSizes {
   times: number;
   /** goes through a fold for this share of its length, */
   along: number;
-  /** and its colour fades out over so far on each side, mm: from a quarter to three quarters of the way to the colour round it. */
+  /** and its colour fades out over so far on each side, mm: from a quarter to three quarters of the way to the colour round it. Lines that are meant come to 0.13 to 0.21 on pictures of 2048 dots, and so do many shadows: those are offered. */
   fadeMm: number;
-  /** What could be a shadow or painted stays, and an edge of it that is made even takes or gives no more than this share of it. */
+  /** A round one stays, and its edge made even takes or gives no more than this share of it: a button of 2.4 mm lost more. */
   lostShare: number;
   /** The soft edge of a shadow goes with it: what is still darker by `edge`, up to so far from it, mm. */
   edge: number;

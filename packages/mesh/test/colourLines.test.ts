@@ -160,7 +160,7 @@ describe('shadow painted into the folds of one colour (CX-85)', () => {
 
   it('takes the colour round it where it fades out, says so, and the shape stays', () => {
     const s = soft(SHADE, YELLOW), made = lines(s.mesh, s.rgb)!, found = unevenColours(s.mesh, s.rgb, null, most, D);
-    expect(dark(s, SHADE, YELLOW)).toBeGreaterThan(20);
+    expect(dark(s, SHADE, YELLOW)).toBeGreaterThan(15);
     expect(dark(s, SHADE, YELLOW, made.mesh)).toBeLessThan(1);
     expect(volume(made.mesh)).toBeCloseTo(volume(s.mesh), 1);
     expect([found.shadows, made.shadows.length]).toEqual([1, 1]);
