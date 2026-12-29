@@ -22,7 +22,7 @@ const args = process.argv.slice(2), arg = (name: string, or: string): string => 
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), out = resolve(arg('--out', 'tools/bambu/out/estimate-check')), again = args.includes('--again');
 const files = args.filter((a) => a.endsWith('.3mf')).map((f) => resolve(f)), ways = arg('--ways', 'layers,turns,alone,plain').split(','), profiles = arg('--profiles', 'balanced').split(',') as StrategyKind[];
 mkdirSync(out, { recursive: true });
-// For fitting: `--set layerSeconds=2,flush.flow=10`.
+// For fitting: `--set airShare=0.5,flush.flow=10`.
 for (const one of arg('--set', '').split(',').filter(Boolean)) { const [path, v] = one.split('=') as [string, string], keys = path.split('.'), last = keys.pop()!; (keys.reduce((o, k) => o[k] as Record<string, unknown>, printEstimateDefaults as unknown as Record<string, unknown>) as Record<string, unknown>)[last] = Number(v); }
 
 interface Facts { seconds: number; ready: number; grams: number; changes: number; flushed: number; changeSeconds: number; kindGrams: Record<string, number>; kindSeconds: Record<string, number>; flushes: SlicedPlate['flushes']; colours: string[]; layers: number; /** Of each filament, g. */ each?: number[] }
