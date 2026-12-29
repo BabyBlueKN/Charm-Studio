@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import Module, { type ManifoldToplevel } from 'manifold-3d';
 import { bare } from './bare';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
@@ -80,7 +80,7 @@ async function fits(page: Page) {
 }
 /** The parts as they are saved: their volumes, mm3, the eye first; each a closed solid. */
 async function saved(page: Page): Promise<number[]> {
-  const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'save-parts').click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
   return Object.values(unzipSync(readFileSync(await file.path()))).map((b) => {
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength), edges = new Map<string, number>();
     let sum = 0;
@@ -160,7 +160,8 @@ test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge;
 });
 
 test('one button gives the other eye the same, and Undo takes it back', async ({ page }) => {
-  await cutEye(page, 3, 3, 'light', [-8, 8]);
+  // Narrower across, as the face slants there: so they are round on it.
+  await cutEye(page, 3.9, 4.1, 'light', [-8, 8]);
   const lines = id(page, 'peg-joint'), both = id(page, 'eye-other');
   await expect(lines).toHaveCount(2);
   // Alike as they are: nothing to do.
