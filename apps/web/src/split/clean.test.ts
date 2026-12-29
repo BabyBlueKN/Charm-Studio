@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, colourName, connectorLine, cutUnits, groupWords, holdsItself, skippedWords, unitsOf } from './clean';
+import { cleanWords, colourName, connectorLine, cutUnits, groupWords, holdsItself, skippedWords, tapered, unitsOf } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -31,6 +31,7 @@ describe('words for a clean split', () => {
     // On those, or in a tapered seat, it gets no loose peg as well; on a taper, or on a peg in the middle of its face, that is worked out from its shape.
     const by = (k: Partial<PartClean['connectors'][number]>): PartClean => ({ ...plug, connectors: [{ ...peg, ...k }] });
     expect([by({ placed: 2 }), by({ kind: 'seat' }), by({}), plug, bars, undefined].map(holdsItself)).toEqual([true, true, false, false, false, false]);
+    expect([by({ kind: 'seat' }), plug, bars, undefined].map(tapered)).toEqual([true, true, false, false]);
     // A flat seat is said after the rest, and only when one was made.
     expect(connectorLine({ ...plug, supportMm3: 0, seat: true })).toBe('Taper · stands on it with no support · flat seat');
     expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Taper · stands on it with no support');

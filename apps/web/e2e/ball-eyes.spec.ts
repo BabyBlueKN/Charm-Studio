@@ -25,25 +25,25 @@ const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await 
 let engine: ManifoldToplevel;
 test.beforeAll(async () => { engine = await Module(); engine.setup(); });
 const id = (page: Page, name: string) => page.getByTestId(name);
-/** A round orange head, 50 mm across, with one dark eye in front that is `wide` by `high`, the half of each. */
-function headOf(wide: number, high: number): string {
+/** A round orange head, 50 mm across, with dark eyes in front, at these places from the middle, that are `wide` by `high`, the half of each. */
+function headOf(wide: number, high: number, eyes: readonly number[]): string {
   const m = engine.Manifold.sphere(25, 128).refineToLength(0.8).getMesh(), v: string[] = [], f: string[] = [], p = m.vertProperties;
-  for (let i = 0; i < p.length; i += m.numProp) { const [x, y, z] = [p[i]!, p[i + 1]!, p[i + 2]!]; v.push(`v ${x} ${z} ${-y} ${Math.hypot(x / wide, z / high) < 1 && y < 0 ? '0.1 0.1 0.1' : '0.9 0.6 0.3'}`); }
+  for (let i = 0; i < p.length; i += m.numProp) { const [x, y, z] = [p[i]!, p[i + 1]!, p[i + 2]!]; v.push(`v ${x} ${z} ${-y} ${eyes.some((e) => Math.hypot((x - e) / wide, z / high) < 1) && y < 0 ? '0.1 0.1 0.1' : '0.9 0.6 0.3'}`); }
   for (let t = 0; t < m.triVerts.length; t += 3) f.push(`f ${m.triVerts[t]! + 1} ${m.triVerts[t + 1]! + 1} ${m.triVerts[t + 2]! + 1}`);
   return [...v, ...f].join('\n');
 }
-/** The head with its eye cut out, and the joint of the two open. */
-async function cutEye(page: Page, wide: number, high: number, theme: 'light' | 'dark' = 'light') {
+/** The head with its eyes cut out, and the first joint open. */
+async function cutEye(page: Page, wide: number, high: number, theme: 'light' | 'dark' = 'light', eyes: readonly number[] = [0]) {
   await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
   await page.goto('/');
   await toSplit(page);
-  await id(page, 'model-input').setInputFiles({ name: 'head.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(headOf(wide, high)) });
+  await id(page, 'model-input').setInputFiles({ name: 'head.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(headOf(wide, high, eyes)) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible();
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await side(page, 'cut', 'model-object');
   await id(page, 'model-choose').click();
-  // The dark spot in the picture.
+  // The dark spots in the picture, those of one eye together.
   const box = (await id(page, 'parts-view').boundingBox())!, png = await page.screenshot({ ...bare, clip: box }), at = await page.evaluate(async (src) => {
     const i = new Image();
     i.src = src;
@@ -52,13 +52,14 @@ async function cutEye(page: Page, wide: number, high: number, theme: 'light' | '
     c.drawImage(i, 0, 0);
     const { data } = c.getImageData(0, 0, i.width, i.height), hits: [number, number][] = [];
     for (let y = 70; y < i.height - 90; y += 3) for (let x = 0; x < i.width; x += 3) { const k = 4 * (y * i.width + x), [r, g, b] = [data[k]!, data[k + 1]!, data[k + 2]!]; if (r < 70 && g < 70 && b < 70 && Math.abs(r - b) < 25) hits.push([x, y]); }
-    const near = hits.filter(([x, y]) => Math.hypot(x - hits[0]![0], y - hits[0]![1]) < 90);
-    return [0, 1].map((k) => near.reduce((s, h) => s + h[k as 0 | 1], 0) / near.length);
+    const spots: [number, number][][] = [];
+    for (const h of hits) { const spot = spots.find((q) => q.some(([x, y]) => Math.hypot(x - h[0], y - h[1]) < 8)); if (spot) spot.push(h); else spots.push([h]); }
+    return spots.filter((q) => q.length > 20).map((q) => [0, 1].map((k) => q.reduce((s, h) => s + h[k as 0 | 1], 0) / q.length));
   }, `data:image/png;base64,${png.toString('base64')}`);
-  await page.mouse.click(box.x + at[0]!, box.y + at[1]!);
-  await expect(id(page, 'choice')).toHaveCount(1);
+  expect(at).toHaveLength(eyes.length);
+  for (const [i, [x, y]] of at.entries()) { await page.mouse.click(box.x + x!, box.y + y!); await expect(id(page, 'choice')).toHaveCount(i + 1); }
   await id(page, 'split-off').click();
-  await expect(id(page, 'model-part')).toHaveCount(2);
+  await expect(id(page, 'model-part')).toHaveCount(1 + eyes.length, { timeout: 90_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await openJoint(page);
 }
@@ -67,7 +68,7 @@ async function openJoint(page: Page) {
   // With nothing chosen yet, one button leads to the joints.
   if (await id(page, 'joints-eyes').count()) await id(page, 'joints-eyes').click();
   await ready(page);
-  if (!(await id(page, 'peg-panel').count())) await id(page, 'peg-joint').click();
+  if (!(await id(page, 'peg-panel').count())) await id(page, 'peg-joint').first().click();
   await id(page, 'joint-more').click();
   await expect(id(page, 'eye-choice')).toBeVisible();
 }
@@ -156,6 +157,27 @@ test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge;
   await page.keyboard.press('Control+z');
   await ready(page);
   await expect(line).toContainText('Its own taper, made with the cut');
+});
+
+test('one button gives the other eye the same, and Undo takes it back', async ({ page }) => {
+  await cutEye(page, 3, 3, 'light', [-8, 8]);
+  const lines = id(page, 'peg-joint'), both = id(page, 'eye-other');
+  await expect(lines).toHaveCount(2);
+  // Alike as they are: nothing to do.
+  await expect(both).toHaveCount(0);
+  await id(page, 'eye-turn').click();
+  await ready(page);
+  await expect(lines.first()).toContainText('Ball, can be turned');
+  await expect(lines.last()).toContainText('Its own taper, made with the cut');
+  await both.click();
+  await ready(page);
+  await expect(lines.last()).toContainText('Ball, can be turned');
+  await expect(both).toHaveCount(0);
+  await shot(page, 'both');
+  await page.keyboard.press('Control+z');
+  await ready(page);
+  await expect(lines.first()).toContainText('Ball, can be turned');
+  await expect(lines.last()).toContainText('Its own taper, made with the cut');
 });
 
 test('an eye that is not round stays flat and says why', async ({ page }) => {

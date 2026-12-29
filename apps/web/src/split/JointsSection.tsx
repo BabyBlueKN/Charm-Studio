@@ -1,4 +1,5 @@
 /** What holds the parts together once they are cut (CX-57): one connector for all joints, or another for one of them. */
+import { useState } from 'react';
 import { Download, Eye, Magnet as MagnetIcon, Puzzle, RotateCw, Ruler } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { PegShape } from '@charm-studio/mesh';
@@ -13,8 +14,9 @@ import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
 import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
-import { holdsItself } from './clean';
+import { tapered } from './clean';
 import { EyeSection, eyeLine } from './EyeSection';
+import { otherEye } from './otherEye';
 import { flatBetween, isEye, isHand, isMagnet, type JoinKind } from './recipe';
 
 type Joint = Joined['joints'][number];
@@ -57,7 +59,7 @@ export function JointsSection() {
         <>
           <p className="hint">Flat faces, glued as they are.</p>
           {now.parts.some((p) => p.flats) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-holes" onClick={() => setPegs({ on: true })}><Puzzle aria-hidden /> Add holes for loose pegs</button>}
-          {now.parts.some((p) => holdsItself(p.clean)) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-eyes" onClick={() => setPegs({ on: true })}><Eye aria-hidden /> Choose for each joint, also ball eyes</button>}
+          {now.parts.some((p) => tapered(p.clean)) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-eyes" onClick={() => setPegs({ on: true })}><Eye aria-hidden /> Choose for each joint, also ball eyes</button>}
         </>
       ) : (
         <>
@@ -81,11 +83,15 @@ function JointList({ joints, magnets, ready }: { joints: readonly Joint[]; magne
   const L = useLengths(), s = useModel(), { pegs, pegPick } = s, name = (key: string): string => { const p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : ''; };
   // Magnets chosen for two parts that do not meet here any more are said too.
   const lost = magnets.filter((m) => !joints.some((j) => jointKey(...j.between) === jointKey(...m.between)));
+  // They come by the size of their faces, which a choice changes: the list stays as it was shown, so that nothing moves away from the mouse.
+  const all = [...joints, ...lost.map((m): Joint => ({ between: m.between, pegs: 0, why: 'no-room', at: m.at, loose: [] }))], keys = all.map((j) => jointKey(...j.between)), [order, setOrder] = useState(keys);
+  const same = order.length === keys.length && keys.every((k) => order.includes(k)), listed = same ? [...all].sort((a, b) => order.indexOf(jointKey(...a.between)) - order.indexOf(jointKey(...b.between))) : all;
+  if (!same) setOrder(keys);
   return (
     <div className="peg-joints">
       <span className="field-label">For one joint</span>
       <ul data-testid="peg-joints" aria-busy={!ready}>
-        {[...joints, ...lost.map((m): Joint => ({ between: m.between, pegs: 0, why: 'no-room', at: m.at, loose: [] }))].map((j) => {
+        {listed.map((j) => {
           const key = jointKey(...j.between), open = key === pegPick, hand = pegs.joints?.[key];
           const magnet = magnets.find((m) => jointKey(...m.between) === key), changed = (isMagnet(hand) !== !!magnet || isEye(hand) !== !!j.eye || (isEye(hand) && hand.eye !== j.eye?.asked)) && !ready;
           return (
@@ -124,6 +130,8 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
     if (k === 'taper' && (j.why === 'seated' || hasSeat(s, key))) return chooseJoints({ [key]: null });
     chooseJoints({ [key]: choiceFor(k) });
   };
+  const all = s.now?.parts ?? [], cutOut = (k: string): boolean => all.some((p) => k.split('|').includes(p.key) && tapered(p.clean)), eye = j.why === 'seated' || isEye(chosen) || cutOut(key);
+  const beside = eye ? otherEye((s.joined?.joints ?? []).filter((o) => o.why === 'seated' || cutOut(jointKey(...o.between))), all, key) : null, other = beside && JSON.stringify(pegs.joints?.[beside]) !== JSON.stringify(chosen) ? beside : null;
   // Nothing is measured with magnets, nor where nothing fits.
   const sliders = kind && kind !== 'none' && !own && (!ready || made?.kind === kind) ? kind : null, fit = made && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
   return (
@@ -142,7 +150,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
       )}
       <details className="more-options">
         <summary data-testid="joint-more">More options</summary>
-        {(j.why === 'seated' || isEye(chosen) || hasSeat(s, key)) && <EyeSection jointKey={key} chosen={chosen} found={ready ? j.eye : undefined} disabled={blocked} />}
+        {eye && <EyeSection jointKey={key} chosen={chosen} found={ready ? j.eye : undefined} other={other} disabled={blocked} />}
         {j.built && (
           <label className="field long-choice"><span>{{ peg: 'The peg is on', pin: 'The pins are on', taper: 'The taper is on' }[j.built.kind]}</span>
             <select value={j.built.on} disabled={blocked} data-testid="joint-on" onChange={(e) => setPegJoint(key, { mode: j.built!.kind === 'peg' ? 'on' : j.built!.kind, on: e.target.value })}>

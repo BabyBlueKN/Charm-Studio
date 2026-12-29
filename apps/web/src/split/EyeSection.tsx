@@ -1,5 +1,5 @@
 /** What an eye is (under More options of its joint): flat as it was cut, or a ball that is pressed into its socket from the front. */
-import { Download } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { eyeDefaults } from '@charm-studio/defaults';
 import type { EyeAsk, EyeJoint } from '@charm-studio/mesh';
 import { useLengths } from '../state/units';
@@ -24,7 +24,7 @@ const PICTURES: Record<Kind, { head: string; eye: string; turns?: string }> = {
 /** The line of an eye in the list of joints. */
 export const eyeLine = ({ asked, made, ballMm }: EyeJoint, len: (v: number, d?: number) => string): string => (!made ? 'Flat, as it was cut' : asked === 'flat' ? 'Flat, with a rounded edge' : `${NAMES[asked]}, ${len(ballMm!, 1)}`);
 
-export function EyeSection({ jointKey, chosen, found, disabled }: { jointKey: string; chosen: JointChoice | undefined; /** What came of it; missing while it is worked out. */ found: EyeJoint | undefined; disabled: boolean }) {
+export function EyeSection({ jointKey, chosen, found, other, disabled }: { jointKey: string; chosen: JointChoice | undefined; /** What came of it; missing while it is worked out. */ found: EyeJoint | undefined; /** The joint of the other eye, when there is one with another choice. */ other: string | null; disabled: boolean }) {
   const L = useLengths(), ask = isEye(chosen) ? chosen : null, kind = ask?.eye ?? 'flat', grips = eyeDefaults.gripShares, tight = ask?.tight ?? Math.floor(grips.length / 2);
   const choose = (eye: Kind, more: Partial<EyeAsk> = {}): void => chooseJoints({ [jointKey]: { mode: 'eye', eye, ...(eye !== 'flat' && ask?.tight !== undefined && { tight: ask.tight }), ...more } });
   return (
@@ -54,6 +54,7 @@ export function EyeSection({ jointKey, chosen, found, disabled }: { jointKey: st
           <button type="button" className="btn" disabled={disabled} data-testid="eye-test" onClick={() => void saveTestPiece({ eye: kind, ballMm: Math.round(10 * (found?.ballMm ?? eyeDefaults.testBallMm)) / 10 })}><Download aria-hidden /> Save the test plate</button>
         </>
       )}
+      {other && <button type="button" className="btn" disabled={disabled} data-testid="eye-other" onClick={() => chooseJoints({ [other]: ask })}><Copy aria-hidden /> Same for the other eye</button>}
     </div>
   );
 }
