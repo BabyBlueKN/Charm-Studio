@@ -203,6 +203,9 @@ export interface FlatSizes {
   /** A part whose longest side is at least so long keeps its hollow side down when so much of its surface is hidden: hair, not a small sleeve. */
   bigMm: number;
   hiddenShare: number;
+  /** It is no hollow, but a solid part cut flat, when so much of what is hidden is one flat face and nothing that shows stands out so far, mm, past it. */
+  cutShare: number;
+  cutPastMm: number;
   /** The least cosine between the hollow side and the plate; and between its foot and the plate for a part that lies much as it stands in the figure. */
   hollowDown: number;
   /** The most that a hollow part may be turned over, as the cosine between what was its top and the plate, unless it needs no support that way. */
@@ -233,16 +236,33 @@ export function hollowSide(mesh: TriMesh, hidden: Uint8Array | null, { bigMm, hi
   const l = Math.hypot(...sum);
   return covered >= hiddenShare * all && l ? sum.map((v) => v / l) as Vec3 : null;
 }
+/** Whether what is hidden is a flat cut through a solid part, with or without a pin or a hole in it, and no hollow. `side`: where it looks. */
+function cutFlat({ positions: p, indices: x }: TriMesh, hidden: Uint8Array, side: Vec3, { cutShare, cutPastMm }: Pick<FlatSizes, 'cutShare' | 'cutPastMm'>): boolean {
+  const high = (v: number): number => p[3 * v]! * side[0] + p[3 * v + 1]! * side[1] + p[3 * v + 2]! * side[2], faces: { at: number; area: number }[] = [];
+  let all = 0, past = -Infinity;
+  for (let t = 0; t < x.length / 3; t++) {
+    const at = [high(x[3 * t]!), high(x[3 * t + 1]!), high(x[3 * t + 2]!)] as const, top = Math.max(...at);
+    if (hidden[t] !== 1) { past = Math.max(past, top); continue; }
+    const area = triangleArea(p, x, t);
+    all += area;
+    if (top - Math.min(...at) <= cutPastMm) faces.push({ at: top, area });
+  }
+  // The height that half of the level faces lie below: on the cut face, when that is most of what is hidden.
+  faces.sort((a, b) => a.at - b.at);
+  let sum = 0;
+  const half = faces.reduce((s, f) => s + f.area, 0) / 2, face = faces.find((f) => (sum += f.area) >= half)?.at;
+  return face !== undefined && past - face <= cutPastMm && faces.reduce((s, f) => s + (Math.abs(f.at - face) <= cutPastMm ? f.area : 0), 0) >= cutShare * all;
+}
 /**
  * How a part lies for printing without help: on a flat side when it has one, the best of those; any other part the way that costs least. A hollow
  * part, such as hair, lies with its hollow side down. Turned over, such as upside down on a top that was cut flat, it lies only on a flat side on
- * which it needs no support at all and stands firmly (owner, 2026-12-28); one that stands as in the figure, such as a dress on its hem, is not turned over. Of ways that are alike the one that costs least by `sizes`.
+ * which it needs no support at all and stands firmly (owner, 2026-12-28); one that stands as in the figure, such as a dress on its hem, is not turned over. A solid part that was cut flat is not hollow: any flat side will do, so that its pin may lie. Of ways that are alike the one that costs least by `sizes`.
  */
 export function flatWayUp(mesh: TriMesh, sizes: WaySizes, flat: FlatSizes, hidden: Uint8Array | null = null): WayUp {
   const ready = readyFor(mesh, 1, hidden), found = around(ready, [{ ...sizes, closer: Math.max(2, sizes.closer ?? 1) }], 1)[0]!, least = (list: readonly Seen[]): Seen => list.reduce((a, b) => (cost(b, sizes) < cost(a, sizes) ? b : a));
   const side = hollowSide(mesh, hidden, flat), fits = ({ down }: Seen): boolean => !side || (down.reduce((s, v, k) => s + v * side[k]!, 0) >= flat.hollowDown && down[2] <= flat.over);
   /** Not turned over: its hollow side is down, or it stands much as in the figure. */
-  const usual = (w: Seen): boolean => fits(w) || w.down[2] <= -flat.hollowDown;
+  const solid = !side || cutFlat(mesh, hidden!, side, flat), usual = (w: Seen): boolean => solid || fits(w) || w.down[2] <= -flat.hollowDown;
   const bare = (w: Seen): boolean => w.supportMm3 <= flat.noneMm3 && w.touchedMm2 <= flat.noneMm2 && w.shutInMm3 <= flat.noneMm3, firm = ({ down }: Seen): boolean => !!flat.stand && standing({ ...mesh, positions: laid(mesh.positions, layDown(mesh.positions, down)) }, flat.stand).verdict === 'stands';
   const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2 && (usual(w) || bare(w))).sort((a, b) => cost(a, sizes) - cost(b, sizes)), lies = even.find((w) => usual(w) || firm(w));
   if (lies) return plain(lies, sizes);
