@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { FolderOpen } from 'lucide-react';
+import { Box, Cookie, FolderOpen } from 'lucide-react';
 import type { PrimitiveKind } from '@charm-studio/document';
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import type { XY } from '../state/artworkFrame';
@@ -15,6 +15,7 @@ import { EDITOR_ACCEPT } from '../state/fileKinds';
 import { GO_ON, useWaiting } from '../state/drawings';
 import { openImport, openPage, usePage } from '../state/pages';
 import { openCookieDrawing } from '../sketch/SketchDialog';
+import { startAs, useJoined, type Kind } from '../state/joined';
 import { inEditor, useAppTab } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
@@ -67,7 +68,7 @@ export const STARTS: readonly { id: 'shape' | 'draw' | 'picture' | 'photo' | 'na
 /** A hidden file field for saved projects, and for 3D models where they can be used, and the function that opens it. */
 export function useOpenProject(testId: string): [React.ReactNode, () => void] {
   const input = useRef<HTMLInputElement>(null);
-  const editor = inEditor(useAppTab());
+  const joined = useJoined(), editor = inEditor(useAppTab()) || joined;
   return [
     <input
       key="open-project"
@@ -79,7 +80,7 @@ export function useOpenProject(testId: string): [React.ReactNode, () => void] {
       data-testid={testId}
       onChange={(e) => {
         const files = Array.from(e.target.files ?? []);
-        // Create, "3D file as a shape": a model too goes to Edit at once, with its unit asked.
+        // The field of the top bar brings a model to Edit too, with its unit asked, as Add does with a 3D file.
         if (editor && files.length) openFiles(files, testId === 'open-input');
         else if (files[0]) void A.openProjectFile(files[0]);
         e.target.value = '';
@@ -193,11 +194,23 @@ const MINE = 2;
 export const leaveWelcome = () => useWelcomeState.setState({ leftFor: useApp.getState().project.id });
 export const useBooted = (): boolean => useWelcomeState((s) => s.booted);
 
+/** One start page for both (W-82): which of the two it will be. */
+export function WhichKind({ now }: { now: Kind }) {
+  if (!useJoined()) return null;
+  return (
+    <div className="segmented which-kind" role="radiogroup" aria-label="What to make">
+      {([['cookie', 'A cookie cutter', Cookie], ['editor', 'A 3D model', Box]] as const).map(([kind, name, Icon]) => (
+        <button key={kind} type="button" role="radio" aria-checked={now === kind} tabIndex={now === kind ? 0 : -1} className={now === kind ? 'on' : ''} data-testid={`kind-${kind}`} onClick={() => { if (now !== kind) startAs(kind); }}><Icon aria-hidden /> {name}</button>
+      ))}
+    </div>
+  );
+}
+
 export function Welcome() {
   const booted = useWelcomeState((s) => s.booted);
   const [over, setOver] = useState(false);
   const [input, openProject] = useOpenProject('welcome-open-input');
-  const cards = useDesigns(booted);
+  const cards = useDesigns(booted), joined = useJoined();
   const waiting = useWaiting('cookie'), titleOf = (s: (typeof STARTS)[number]) => (s.id === 'draw' && waiting ? GO_ON : s.title);
 
   const drop = (e: React.DragEvent) => {
@@ -215,13 +228,14 @@ export function Welcome() {
       className={`welcome${over ? ' over' : ''}`}
       aria-labelledby="welcome-title"
       data-testid="welcome"
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true); } }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(!joined || Array.from(e.dataTransfer.items).every((i) => i.type.startsWith('image/'))); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
       onDrop={drop}
     >
       {booted && (
         <div className="welcome-in">
           <header>
+            <WhichKind now="cookie" />
             <h1 id="welcome-title">What cookie would you like to make?</h1>
             <p>Choose how to start. You get a cookie cutter and a matching stamp to print on your 3D printer. <LearnButton /></p>
           </header>

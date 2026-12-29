@@ -9,6 +9,7 @@ import { FIT_NAMES, fitWords, openFitTest, productName, sayFilament, useFitFor, 
 import { testedGap } from '../state/joinLists';
 import { downOf, plannedSide, lyingJoint, planJoin, setPlanGaps, useModel } from './model';
 import type { JoinKind } from './recipe';
+import { GapFromPrints } from './GapFromPrints';
 import './fitTest.css';
 
 function Two({ usual, test, yours, disabled, onChoose }: { usual: string; test: string; /** Null: another gap than both. */ yours: boolean | null; disabled: boolean; onChoose: (yours: boolean) => void }) {
@@ -41,6 +42,7 @@ export function TestGap({ of, kind, value, usual, disabled, onChoose }: { of?: s
   return (
     <div className="test-gap" data-testid="test-gap">
       {gap !== undefined && <Two usual={` ${L.num(usual, 2)}`} test={`: ${L.len(gap, 2)}`} yours={is(gap) ? true : is(usual) ? false : null} disabled={disabled} onChoose={(yours) => onChoose(yours ? gap : null)} />}
+      <GapFromPrints kind={kind} lying={lying} value={value} start={gap ?? usual} disabled={disabled} onChoose={(v) => onChoose(v ?? gap ?? null)} />
       <Which fit={fit} other={other} />
       {lying && gap !== undefined && (kind === 'pin' || (kind === 'peg' && fit?.gaps.lying?.peg === undefined)) && <p className="hint" data-testid="gap-pin-side">Tested standing up. On its side a {kind === 'pin' ? 'round pin' : 'peg'} can come out tighter.</p>}
     </div>

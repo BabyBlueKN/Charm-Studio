@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { split } from './balls';
 import { side } from './side';
-import { toEdit } from './places';
+import { toEdit, toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -73,7 +73,7 @@ test('Cookie Cutter, saving, Print and Settings', async ({ page }) => {
   await expect(id(page, 'export-3mf')).toBeEnabled({ timeout: 90_000 });
   await within(page, 'cookie: saving', '.finish-body');
   await page.keyboard.press('Escape');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   await within(page, 'print: a cookie', '.print-choices');
   const [often, seen] = await page.locator('.print-choices').evaluate((e) => [e.querySelector('[data-testid="print-first"]')!.getBoundingClientRect().top - e.getBoundingClientRect().top, e.clientHeight]);

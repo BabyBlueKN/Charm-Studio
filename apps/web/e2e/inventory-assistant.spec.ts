@@ -2,6 +2,7 @@
 import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { storedList, storeList } from './inventoryStore';
+import { toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(180_000);
@@ -102,7 +103,7 @@ test('Printed says that a roll is running low now', async ({ page }) => {
     commands.addCookieSet(docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await kernel.whenIdle();
   });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'need-line')).toBeVisible({ timeout: 60_000 });
   await shot(page, 'flow-1-print');
   const file = page.waitForEvent('download');

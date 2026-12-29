@@ -8,9 +8,12 @@ import { hullOf, type colourPlates, type ColourArea, type ColourPart, type Colou
 import type { HeadRoom } from './purge';
 
 /** Where a part stays: turned by `spin` degrees, the middle of its box at x and y of the area. Without `at`: anywhere on that plate. `plate` only says which parts share one. */
-export interface Stay { plate: number; at?: { x: number; y: number; spin: number }; /** Its plate is finished: only what was put on it by hand comes onto it. */ full?: true }
-/** Two parts that cannot stay like that, by their places in the list: too close for the print head or to each other, both too tall, or with more filaments than can be loaded. `room`: there is no room for it on the plate it was put on, the same one twice. */
-export type Clash = { parts: [number, number]; why: 'close' | 'tall' | 'load' | 'room' };
+export interface Stay { plate: number; at?: { x: number; y: number; spin: number }; /** Its plate is finished: only what was put on it by hand comes onto it. */ full?: true; /** For the plates of one model (`platesByHand`): the app put it there, and it may go elsewhere; or somebody put it on this plate, where it may be shifted. Else it stays at this very spot. */ by?: 'app' | 'plate' }
+/** Two parts that cannot stay like that, by their places in the list: too close for the print head or to each other, both too tall, or with more filaments than can be loaded. `room`: there is no room for it on the plate it was put on, the same one twice. `left`: it went to another plate for one that was put there, twice too; nothing is wrong with that. */
+export type Clash = { parts: [number, number]; why: 'close' | 'tall' | 'load' | 'room' | 'left' };
+
+/** Whether nothing may be printed like that. */
+export const stopsPrint = ({ why }: Clash): boolean => why !== 'room' && why !== 'left';
 
 interface Box { part: number; spin: number; x0: number; y0: number; x1: number; y1: number }
 interface Block { object: string; x0: number; y0: number; x1: number; y1: number; high: number; brim: number; boxes: Box[] }
@@ -24,7 +27,7 @@ export function turnedSize(outline: readonly number[], deg: number): { w: number
   return { w: x1 - x0, d: y1 - y0 };
 }
 
-type Around = { plates: ColourPlate[]; clashes: Clash[] } | { plates: null; large: number[] };
+export type Around = { plates: ColourPlate[]; clashes: Clash[] } | { plates: null; large: number[] };
 /** Plates that nobody touched have nothing that is wrong. */
 export const withoutClash = (r: ReturnType<typeof colourPlates>): Around => (r.plates ? { ...r, clashes: [] } : r);
 

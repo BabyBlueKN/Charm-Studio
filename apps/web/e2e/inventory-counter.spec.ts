@@ -3,6 +3,7 @@ import AxeBuilder, { settle } from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { scan, unusable } from './phoneUse';
 import { reach, textSize } from './reach';
+import { toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(240_000);
@@ -43,7 +44,7 @@ test('not enough is said beside the filament and once over the button; saved wai
   await fill(page, '1,1000,15');
   await ready(page);
   await cookie(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   const line = id(page, 'need-line');
   await expect(line).toHaveAttribute('data-lasts', 'short', { timeout: 60_000 });
   await expect(line).toContainText(/Needs ≈ \d+ g, 15 g left\. +Not enough: ≈ \d+ g short\./);
@@ -57,7 +58,7 @@ test('not enough is said beside the filament and once over the button; saved wai
   await id(page, 'tab-inventory').click();
   await left(page, 'White').fill(String(need + 1));
   await left(page, 'White').press('Enter');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(line).toHaveAttribute('data-lasts', 'tight', { timeout: 60_000 });
   await expect(line).toHaveText(`Tight: ≈ ${need} g of ${need + 1} g left, check it in Bambu Studio.`);
   await expect(id(page, 'need-warning')).toContainText('PLA Tough+, White. Tight:');
@@ -65,7 +66,7 @@ test('not enough is said beside the filament and once over the button; saved wai
   await id(page, 'tab-inventory').click();
   await left(page, 'White').fill('15');
   await left(page, 'White').press('Enter');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(line).toHaveAttribute('data-lasts', 'short', { timeout: 60_000 });
   // The nearest of the same material with enough.
   await id(page, 'need-use').click();
@@ -121,7 +122,7 @@ test('from when on a filament is low is a choice, and one that is removed takes 
   await expect(id(page, 'stock-low-grams')).toHaveValue('200');
   await ready(page);
   await cookie(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'need-line')).toBeVisible({ timeout: 60_000 });
   await save(page, 'print-save');
   await id(page, 'tab-inventory').click();
@@ -150,7 +151,7 @@ for (const theme of ['light', 'dark'] as const) test.describe(theme, () => {
     await expect(id(page, 'wait-one')).toHaveCount(1);
     await shot(page, `counter-cookie-saved-${theme}`);
     await axe(page, 'body', 'saved');
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     await expect(id(page, 'need-line')).toHaveAttribute('data-lasts', 'second', { timeout: 60_000 });
     await axe(page, '.print-page, .print-tab, body', 'Print');
     const whole = async (what: string) => { await settle(page); expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), what).toEqual([]); };
@@ -165,7 +166,7 @@ for (const theme of ['light', 'dark'] as const) test.describe(theme, () => {
     await whole('Inventory 768, Verdana, letters 125 %');
     await shot(page, `counter-large-${theme}`);
     await page.setViewportSize({ width: 1024, height: 768 });
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     await whole('Print 1024, Verdana, letters 125 %');
   });
 

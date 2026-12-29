@@ -10,7 +10,7 @@ import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
-import { turnedPoints, type Turn, spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
+import { stopsPrint, turnedPoints, type Turn, spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { fewestChanges, type FewerWay } from './colorWay';
 import { paintMeshes } from './paintMeshes';
@@ -59,7 +59,7 @@ export interface SheetItem { id: string; /** Its number, when there are several 
 /** `filamentOf`: the filament of each colour, from 1. */
 export type SheetJob = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'arrange'> & { items: readonly SheetItem[]; filamentOf: Readonly<Record<string, number>>; /** No support from the slicer. */ bare?: boolean; /** How single parts print, by their ids. */ hows?: Readonly<Record<string, PartHow>> } & Pick<RunsAsk, 'arrange' | 'other' | 'fine' | 'sent'>;
 /** One file: which items are in it, for which printer and nozzle, and how they lie. */
-export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; clashes: Clash[] }
+export interface SheetRun { printerId: string; nozzleMm?: number; /** Not for the printer and nozzle that are chosen for the page. */ elsewhere?: true; file: FileOf; items: number[]; look: FigureLook; cost: PrintCost; /** What each of its plates takes. */ each?: { seconds: number; grams: number }[]; clashes: Clash[] }
 export interface SheetLook { runs: SheetRun[]; cost: PrintCost; /** The way they are arranged; for "Fastest", the one it took. */ way: Runs['way'] }
 const whereOf = (r: RunPlan, job: Pick<SheetJob, 'printerId' | 'nozzleMm'>): Pick<SheetRun, 'printerId' | 'nozzleMm' | 'elsewhere' | 'file' | 'items'> => { const { printerId, nozzleMm } = r.at ?? job; return { printerId, file: r.file, items: r.items, ...(nozzleMm && { nozzleMm }), ...(r.at && { elsewhere: true as const }) }; };
 /** What a file gave. `heightMm`: how high all of it stands; `guess`: the file does not say how large it is. */
@@ -100,11 +100,11 @@ const inOne = (parts: readonly LookPart[]): LookPart[] => parts.map(({ paint: _,
 const inOther = (parts: readonly LookPart[], as: readonly number[]): LookPart[] => { const to = (f: number): number => (f ? as[f - 1] ?? f : 0); return parts.map((p) => ({ ...p, filament: to(p.filament), ...(p.paint && { paint: Uint8Array.from(p.paint, to) }) })); };
 
 /** One way to print the parts that are held. All that is asked of them goes through `listOf`, so that the picture, the figures and the shares are of the same job as the file. `spots`: where the purge pieces were put (`OrderPart.pieceAt`). */
-type Way = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'needPost'> & { key: string; plain: boolean; spots?: readonly (FigureInput['parts'][number]['pieceAt'])[]; /** Of the parts that are held, those that are not printed. */ skip?: readonly number[]; /** Printed together with parts of other figures. */ set?: SetAsk };
+type Way = Omit<FigureInput, 'presets' | 'vendorPresets' | 'parts' | 'needPost'> & { key: string; plain: boolean; spots?: readonly (FigureInput['parts'][number]['pieceAt'])[]; /** Where parts stay (`FigurePart.stay`). */ stays?: readonly (FigureInput['parts'][number]['stay'])[]; /** Of the parts that are held, those that are not printed. */ skip?: readonly number[]; /** Printed together with parts of other figures. */ set?: SetAsk };
 const kept = <T,>(list: readonly T[], skip: readonly number[] | undefined): T[] => list.filter((_, i) => !skip?.includes(i));
 const moreOf = (more: readonly FigureInput['filaments'][number][]): { more?: MoreFilament[] } => (more.length ? { more: more.map((f) => ({ name: f.name, colour: f.colourName, hex: f.hex })) } : {});
 const partsOf = (key: string): readonly LookPart[] | null => (held?.key === key ? held.parts : null);
-const listOf = (parts: readonly LookPart[], plain: boolean, spots: Way['spots']): LookPart[] => (plain ? inOne(parts) : [...parts]).map((p, i) => (spots?.[i] ? { ...p, pieceAt: spots[i] } : p));
+const listOf = (parts: readonly LookPart[], { plain, spots, stays }: Pick<Way, 'plain' | 'spots' | 'stays'>): LookPart[] => (plain ? inOne(parts) : [...parts]).map((p, i) => (spots?.[i] || stays?.[i] ? { ...p, ...(spots?.[i] && { pieceAt: spots[i] }), ...(stays?.[i] && { stay: stays[i] }) } : p));
 const profilesFor = async (catalog: BambuCatalog): Promise<Pick<FigureInput, 'presets' | 'vendorPresets'>> => ({ presets: await loadPresets(), vendorPresets: catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined)) ? await loadVendorPresets() : null });
 type Laid = Pick<FigureInput, 'filaments'> & { parts: readonly LookPart[] };
 /** With its support that is an object by itself, which is seen with its part. */
@@ -116,10 +116,10 @@ function withBeside(p: LookPart): LookPart {
 function lookOf(job: Laid, r: FigureResult): FigureLook {
   if (!r.ok) return { ok: false, issues: r.issues };
   const hexes = job.filaments.map((f) => f.hex), parts = job.parts.map((p) => withBeside(withHiddenColours(p, hexes, hiddenColourDefaults))).map((p, i) => ({ ...p, positions: r.places![i]!.spin ? Float32Array.from(spunPoints(p.positions, r.places![i]!.spin!)) : p.positions })).map((p, i) => ({ name: p.name, ...r.places![i]!, ...shownPart(p, hexes), ...(p.hidden && { hidden: p.hidden }) }));
-  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }) };
+  return { ok: true, issues: r.issues, plates: r.plates, parts, blocks: r.blocks ?? [], posts: r.posts ?? [], feet: r.feet ?? [], holds: r.holds ?? [], risks: r.risks ?? [], stands: r.stands ?? [], cradles: r.cradles ?? [], tiny: r.tiny ?? [], given: r.given, ...(r.outside && { outside: r.outside }), ...(r.parted && { parted: true as const }), ...(r.headMm && { headMm: r.headMm }), ...(r.layering && { layering: r.layering, slopes: r.slopes! }), ...(r.objects && { objects: r.objects, room: r.room! }), ...(r.even && { even: r.even }), ...(r.dense && { dense: r.dense, full: r.full! }), ...(r.over && { over: r.over }), ...(r.clashes && { clashes: r.clashes }), ...(r.usualOrder && { usualOrder: r.usualOrder }) };
 }
 const buffersOf = (look: FigureLook): ArrayBuffer[] => (look.ok ? look.parts.flatMap(({ shape: s }) => [s.positions, s.normals, s.indices, ...(s.colours ? [s.colours] : [])].map((a) => a.buffer as ArrayBuffer)) : []);
-async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
+async function lookAt({ catalog, set, ...given }: Omit<Way, 'key' | 'plain' | 'spots' | 'stays' | 'skip'> & { parts: LookPart[] }): Promise<FigureLook> {
   const { more, ...all } = withFigures(given.filaments, given.parts, waiting, set), job = { ...given, ...all };
   const look = lookOf(job, buildFigureProject({ ...job, catalog, layoutOnly: true, ...(await profilesFor(catalog)) }));
   return Comlink.transfer(look.ok ? { ...look, ...moreOf(more) } : look, buffersOf(look));
@@ -161,6 +161,7 @@ const api = {
     const { filaments, parts } = withFigures(given.filaments, given.parts, waiting, set), job = { ...given, filaments, parts };
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     const r = buildFigureProject({ ...job, estimate: true, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null });
+    if (r.ok && r.clashes?.some(stopsPrint)) return { ok: false, issues: [{ severity: 'error', message: 'Two parts are in each other’s way on their plate. Move one of them on the Print page first.' }] };
     return r.ok ? Comlink.transfer(r, [r.bytes.buffer as ArrayBuffer]) : r;
   },
   /**
@@ -168,19 +169,20 @@ const api = {
    * The parts come painted and stay here under `key`, for another look without them (null when they are gone) and for `figureCost`.
    * `plain`: each is printed in one filament. `spots`: where the purge pieces were put (`OrderPart.pieceAt`).
    */
-  async figureLook({ key, plain, spots, skip, ...given }: Way & { parts?: readonly LookPart[] }): Promise<FigureLook | null> {
+  async figureLook({ key, plain, spots, stays, skip, ...given }: Way & { parts?: readonly LookPart[] }): Promise<FigureLook | null> {
     if (given.parts) held = { key, parts: given.parts };
     const list = given.parts ?? partsOf(key);
-    return list && lookAt({ ...given, parts: kept(listOf(list, plain, spots), skip) });
+    return list && lookAt({ ...given, parts: kept(listOf(list, { plain, spots, stays }), skip) });
   },
   /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. `without`: as if none of these had been changed. */
-  async figureCost({ key, plain, spots, skip, set, post, as, turned, without, ...asked }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
+  async figureCost({ key, plain, spots, stays, skip, set, post, as, turned, without, ...asked }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
     const known = partsOf(key), bare = (own: OwnValues | undefined): { own?: OwnValues } => (own && without ? { own: withoutKeys(own, without) } : own ? { own } : {});
     if (!known) return null;
     const given = { ...asked, ...bare(asked.own) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : known;
     const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, positions: turnedPoints(p.positions, t.turn) } : p; }) : all;
-    const list = listOf(as ? inOther(lying, as) : lying, plain, spots), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
-    return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));
+    const list = listOf(as ? inOther(lying, as) : lying, { plain, spots, stays }), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
+    const r = buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), cost = figuresOf(r), places = kept(all.map((_, i) => i), skip);
+    return 'problem' in cost ? cost : { ...cost, ...(cost.waste && { waste: { ...cost.waste, parts: cost.waste.parts.map((p) => ({ ...p, part: places[p.part] ?? -1 })) } }), ...(r.ok && r.even && { even: r.even.length }) };
   },
   /** For each of these parts the way up with the fewest changes of filament, where that is worth a `figureCost`. Null: another figure is in view by now. */
   figureFewer(key: string, layerMm: number, which: readonly number[]): (FewerWay | null)[] | null {
@@ -188,11 +190,11 @@ const api = {
     return all && which.map((i) => (all[i] ? fewestChanges(all[i], layerMm) : null));
   },
   /** As `figureCost`, but only for some of the parts: on one of two printers. Also what is loaded for each plate, and with `look` how they lie on them. */
-  async figureShare({ key, plain, spots, skip, set, only: asked, look, ...given }: Way & { only: readonly number[]; look?: boolean }): Promise<FigureShare | null> {
+  async figureShare({ key, plain, spots, stays, skip, set, only: asked, look, ...given }: Way & { only: readonly number[]; look?: boolean }): Promise<FigureShare | null> {
     const all = partsOf(key);
     if (!all) return null;
-    // An order was chosen for the plates of one printer: over two, the usual one counts.
-    const list = listOf(all, plain, spots).map((p) => (p.own?.print_turn ? { ...p, own: withoutKeys(p.own, ['print_turn']) } : p)), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
+    // An order was chosen for the plates of one printer: over two, it counts where the printer has room for it.
+    const list = listOf(all, { plain, spots, stays }), only = asked.filter((i) => !skip?.includes(i)), { filaments, parts, more } = withFigures(given.filaments, only.map((i) => list[i]!), waiting, set), job = { ...given, filaments, turnsWhereFree: true }, r = buildFigureProject({ ...job, parts, layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), shown = look ? lookOf({ ...job, parts }, r) : null;
     const share: FigureShare = { cost: figuresOf(r), plates: r.ok ? r.plates.map((filaments, k) => ({ filaments, outside: r.outside?.[k] ?? null })) : [], given: r.ok ? r.given : [], outside: r.ok && !!r.outside, only: [...only], ...moreOf(more), ...(shown && { look: shown }) };
     return shown ? Comlink.transfer(share, buffersOf(shown)) : share;
   },
@@ -294,12 +296,12 @@ const api = {
   /** How the list lies on its plates, and about what it takes. `brief`: only what it takes. */
   async sheetLook(job: SheetJob, brief = false): Promise<SheetLook> {
     const { runs, cost, way, parts } = await sheetRuns(job, brief ? 'cost' : 'look');
-    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
+    const looks = runs.map((r) => { const clashes = (r.result.ok && r.result.clashes) || []; return { ...whereOf(r, job), look: lookOf({ filaments: job.filaments, parts: r.items.map((i) => parts[i]!) }, r.result), cost: r.cost, ...(r.result.ok && r.result.estimate && { each: r.result.estimate.map(({ seconds, grams }) => ({ seconds, grams })) }), clashes: clashes.map((c) => ({ ...c, parts: c.parts.map((k) => r.items[k]!) as [number, number] })) }; });
     return Comlink.transfer({ runs: looks, cost, way }, looks.flatMap((l) => buffersOf(l.look)));
   },
   /** A file for each printer and nozzle. */
   async sheetFile(job: SheetJob): Promise<(Pick<SheetRun, 'printerId' | 'nozzleMm'> & { result: FigureResult })[]> {
-    const { runs } = await sheetRuns(job, 'file'), files = runs.map((r) => ({ ...whereOf(r, job), result: r.result.ok && r.result.clashes ? { ok: false as const, issues: [{ severity: 'error' as const, message: 'Two parts are too close to each other.' }] } : r.result }));
+    const { runs } = await sheetRuns(job, 'file'), files = runs.map((r) => ({ ...whereOf(r, job), result: r.result.ok && r.result.clashes?.some(stopsPrint) ? { ok: false as const, issues: [{ severity: 'error' as const, message: 'Two parts are too close to each other.' }] } : r.result }));
     return Comlink.transfer(files, files.flatMap((f) => (f.result.ok ? [f.result.bytes.buffer as ArrayBuffer] : [])));
   },
   /** The parts of a figure take much memory. */
