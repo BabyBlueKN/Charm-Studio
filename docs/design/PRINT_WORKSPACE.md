@@ -221,7 +221,7 @@ What one wants of a plate, and what the page does by itself with "One colour eac
 - **Each colour is one object** (`bambu3mf/src/byColour.ts`, `FigureInput.byColour`): the parts of a filament are volumes of one object, so the slicer prints them together and changes filament once for each colour. Settings that Bambu Studio keeps for a volume stay with the part. A part changed in a way that only an object can have is an object by itself.
 - **As few plates as possible:** each colour's parts are turned in steps of 5 degrees and packed; the outlines of the colours are then set beside or behind each other with the room of `clearArea`. Up to 12 colours every division over plates is tried, above that the largest go first. Of what lies side by side one colour at most may be higher than the rod, and on a plate one at most higher than the lid.
 - **Lowest first, tallest last**, by the tallest part of each colour.
-- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, never upside down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits. The Print page turns it on where nobody chose how the parts lie, and does not save that.
+- **How they lie** (`flatWayUp`, `flatWay` in the defaults): a flat side first; a large hollow part with the hollow side down, and under the rod where that costs at most 1.6 times as much. Kept as `lay.flat` in the recipe of new splits. The Print page turns it on where nobody chose how the parts lie, and does not save that. A hollow part lies on a flat side that turns it over, such as a top that was cut off, only when it needs no support at all that way (space under overhangs and marks both none, `noneMm3`, `noneMm2`) and stands firmly there (`standing`); if it would need any, it keeps its hollow side down (owner, 2026-12-28, 10:16 PM). A part that lies much as it stands in the figure, such as a dress on its hem, is not turned over and keeps its flat side. A solid part that was cut flat is not hollow (`cutFlat`: half of what is hidden is one flat face, and nothing stands out past it), so a block with a pin goes onto a side and the pin lies.
 - **Support** is that of Bambu Studio in the part's own filament. A contact roll, the second nozzle and holders of our own are used only when chosen.
 - **Tiny parts** have their own file for the 0.2 mm nozzle unless that is unticked. A part with a small foot gets a brim that touches it (gap 0) and no elephant foot correction by itself, however the figure is printed (`smallBrim.ts`, `smallBrimDefaults`): how small comes from the foot's area against sliding, and its width against the height through the middle of the weight. The brim is as narrow as will do, 2 to 6 mm, and lies only in the holes when the outside shows, the holes do not, that is enough, and the part is not tall on little (a brim in a hole does not stop it tipping). "Leave it out" under the plates, or Brim set to None for one part, switches it off. Parts of one colour that are one object share the brim, as Bambu Studio has one for each object; a part set to None is an object by itself. A small part of which nothing hangs also goes without the slicer's support: Bambu Studio sets some round a tiny foot and then leaves the brim out.
 - **Parts to print** (`print/PartsToPrint.tsx`): what is printed already is unticked and kept for each model in this browser (`printing/printedAlready.ts`). Pegs are off until ticked. "Print together with another figure" keeps the parts in the export worker (`export/figureSet.ts`) until the page is closed.
@@ -238,6 +238,26 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - **By hand.** A part is dragged on its plate, its name is dragged to another plate, or the plate is chosen in the list. From then on all others stay where they are. "Hold" keeps a part or a whole plate in its place while "Arrange again" lays out the rest; nothing else comes onto a held plate by itself. A part put over the edge is set back onto the plate; one that has no room on the plate asked for gets another, and the page says so. Two parts too close to each other, or both too tall for the head to pass, are named, and nothing is saved until one is moved or all is arranged again. A part in several colours gets its place by itself and cannot be held.
 - **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
 - Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
+
+### Arrange by (W-83 b, 2026-12-28)
+
+`print/ArrangeWays.tsx`, `export/sheetRuns.ts`, `packages/bambu3mf/src/arrange.ts`. Every way keeps the rules of "Plates by colour"; it only says which parts may share a plate, and within that there are as few plates as can be.
+
+| Way | Which parts share a plate |
+| --- | --- |
+| Fewest plates (usual) | any |
+| By colour | one filament |
+| Small parts together | those up to 15 mm by themselves; where the printer has a 0.2 mm nozzle, in a file of their own for it, also when all parts are small |
+| By height | up to 12 mm, up to 30 mm, taller (`arrangeDefaults`, lead choice) |
+| By figure | those of one file |
+| Fastest | takes the one of these with the least hours; the usual one unless a minute is saved |
+
+- Each way shows plates, changes, waste, time and grams before it is taken; what was placed by hand has a line of its own beside them. One Undo goes back, until something else is changed. What is held stays, whatever way is taken. A way that would give nothing of its own is not offered.
+- **A second printer.** Each part gets its share of the time of its plate, by volume, on both printers; `shareParts` divides them. Each printer has a file, and the longer of the two times counts. Held parts stay on the first printer; any other can be sent to the other one in the list. With "Small parts together" the small ones go to the second printer. A part that fits only one of the two goes there; it does not keep the others from being shared (`timesOn`). With several files, or one that is not for the printer and nozzle chosen above, places are not changed by hand.
+- **Names** (`runNames`): file, plates and page head say the printer as soon as there is a second one, and the nozzle as soon as one differs from the chosen one, for every file.
+- **PETG** is never picked by itself for a colour (`filaments.paint.byHand`), only when it is chosen.
+- **The estimate counted wrong before.** Parts of a colour are volumes of one object, and all but the first counted as waste and only up to the height of the first. They now count as parts (`PartInput.own`).
+- Not compared with prints. The times are estimates for choosing between ways: 1 to 16 % below the slicer on three real plates.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 

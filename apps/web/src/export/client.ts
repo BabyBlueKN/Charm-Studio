@@ -47,6 +47,7 @@ export const sheetScaleInWorker = (ids: readonly string[], by: number) => export
 export const sheetTurnInWorker = (id: string, flat: boolean) => exportWorker().sheetTurn(id, flat);
 export const sheetDropInWorker = (ids: readonly string[]): void => void exportWorker().sheetDrop(ids);
 export const sheetLookInWorker = (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => exportWorker().sheetLook(job);
+export const sheetCostInWorker = async (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => (await exportWorker().sheetLook(job, true)).cost;
 export const sheetFileInWorker = (job: Parameters<ExportWorkerApi['sheetFile']>[0]) => exportWorker().sheetFile(job);
 export const dropFigureInWorker = (): void => void (api && api.dropFigure());
 export const filamentFactsInWorker = (names: readonly string[]) => exportWorker().filamentFacts(names);

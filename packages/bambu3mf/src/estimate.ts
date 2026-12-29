@@ -239,18 +239,22 @@ function bestNozzles(layers: readonly number[], count: number, flush: Flush): nu
 }
 
 /** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
+const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
 type Works = readonly { part: Work; piece: Work | null }[];
 export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'objects' | 'settings' | 'filaments'>): Works {
   const count = filaments.length, accel = reader(settings)('machine_max_acceleration_extruding', 12000);
   return objects.map((o): Works[number] => {
-    const own = reader(o.settings, settings); let high = 0;
-    for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
-    const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'));
+    const own = reader(o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
+    for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
+    // Support is kept off a part by a mark on every triangle.
+    const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'), held = (m: typeof o.mesh): boolean => auto && m.marks?.get('paint_supports')?.size !== m.indices.length / 3;
+    const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, e.strip), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, held(o.mesh));
+    for (const w of others.map((e) => of(e, held(e.mesh)))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; }
     // Purge pieces are many small blocks; together they are one more part of the object.
-    const extra = (o.extra ?? []).filter((e) => !e.kind).map((e) => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, false, e.strip));
+    const extra = volumes.filter((e) => !e.own).map((e) => of(e, false));
     if (!extra.length) return { part, piece: null };
     const sum = extra[0]!;
-    for (const w of extra.slice(1)) { for (let k = 0; k < sum.seconds.length; k++) { sum.seconds[k]! += w.seconds[k]!; sum.mm3[k]! += w.mm3[k]!; } for (let f = 0; f <= count; f++) sum.byFilament[f]! += w.byFilament[f]!; }
+    for (const w of extra.slice(1)) joinTo(sum, w);
     return { part, piece: sum };
   });
 }

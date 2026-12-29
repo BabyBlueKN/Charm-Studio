@@ -1,7 +1,7 @@
 /** Many files, many plates (W-83 a): parts of several files on shared plates, moved, held and left out, in one project. */
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
@@ -22,6 +22,21 @@ async function saved(page: Page): Promise<Record<string, Uint8Array>> {
 async function names(page: Page): Promise<string[]> {
   const z = await saved(page);
   return strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((p) => /key="name" value="([^"]+)"/.exec(p)![1]!).sort();
+}
+/** What a saved file says it is for. */
+async function madeFor(d: Download): Promise<{ file: string; printer: string; nozzles: string[]; types: string[]; layer: string }> {
+  const s = JSON.parse(strFromU8(unzipSync(new Uint8Array(readFileSync((await d.path())!)))['Metadata/project_settings.config']!)) as Record<string, string | string[]>, list = (v: string | string[] | undefined): string[] => [...new Set([v ?? []].flat())];
+  return { file: d.suggestedFilename(), printer: String(s.printer_model), nozzles: list(s.nozzle_diameter), types: list(s.filament_type), layer: String(s.layer_height) };
+}
+/** Saves, and opens every file that comes. */
+async function savedFor(page: Page, count: number) {
+  await ready(page);
+  const got: Download[] = [], take = (d: Download): void => void got.push(d);
+  page.on('download', take);
+  await id(page, 'print-save').click();
+  await expect.poll(() => got.length, { timeout: 90_000 }).toBe(count);
+  page.off('download', take);
+  return (await Promise.all(got.map(madeFor))).sort((a, b) => a.file.localeCompare(b.file));
 }
 async function open(page: Page, theme = 'light') {
   await page.addInitScript((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); }, theme);
@@ -110,6 +125,96 @@ test('a part is moved by dragging its name to another plate, and on the plate it
   await ready(page);
 });
 
+test('each way to arrange says what it takes before it is taken, one Undo goes back, and a second printer takes its share', async ({ page }) => {
+  test.setTimeout(400_000);
+  const errors: string[] = [], way = (name: string): Locator => id(page, `arrange-${name}`), known = () => expect(id(page, 'arrange-ways')).toHaveAttribute('data-known', 'true', { timeout: 120_000 });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page);
+  await id(page, 'sheet-input').setInputFiles([...FILES, stl('Dot.stl', [8, 8, 4])]);
+  await expect(id(page, 'sheet-file')).toHaveCount(4, { timeout: 60_000 });
+  // So small a file is taken for one in other units, until its height is given.
+  const high = id(page, 'sheet-file').filter({ hasText: 'Dot' }).getByTestId('sheet-height');
+  await high.fill('4');
+  await high.press('Enter');
+  await expect(way('small')).toBeVisible();
+  await ready(page);
+  await known();
+  await expect(way('plates')).toHaveAttribute('aria-checked', 'true');
+  await expect(way('plates')).toContainText('1 plate, 2 changes');
+  await expect(way('colour')).toContainText('3 plates, no changes');
+  await expect(way('figure')).toContainText('4 plates');
+  await shot(page, 'arrange-light');
+  await way('colour').click();
+  await expect(plates(page)).toHaveCount(3, { timeout: 60_000 });
+  await ready(page);
+  await id(page, 'arrange-undo').click();
+  await expect(plates(page)).toHaveCount(1, { timeout: 60_000 });
+  await expect(id(page, 'arrange-undo')).toHaveCount(0);
+  // The fastest is one of the others, and says which.
+  await way('fast').click();
+  await ready(page);
+  await expect(way('fast')).toContainText(/, (fewest plates|by colour|by height|by figure)/);
+  // Small parts have a file for the finer nozzle.
+  await way('small').click();
+  await expect(plates(page).filter({ hasText: '0.2 mm nozzle' })).toHaveCount(1, { timeout: 60_000 });
+  await ready(page);
+  await shot(page, 'arrange-small');
+  const A1 = { printer: 'Bambu Lab A1', nozzles: ['0.4'], types: ['PLA'] }, plain = (list: Awaited<ReturnType<typeof savedFor>>) => list.map(({ layer: _, ...f }) => f), two = await savedFor(page, 2);
+  expect(plain(two)).toEqual([{ file: 'Several files, 0.2 mm nozzle.3mf', ...A1, nozzles: ['0.2'] }, { file: 'Several files, 0.4 mm nozzle.3mf', ...A1 }]);
+  expect(Number(two[0]!.layer)).toBeLessThan(Number(two[1]!.layer));
+  // Only the small one is left: it still gets the finer nozzle, and the page says so.
+  for (const name of ['Red box', 'Blue box', 'Plain block']) await row(page, name).getByTestId('sheet-print').uncheck();
+  await expect(plates(page)).toHaveCount(1, { timeout: 60_000 });
+  await ready(page);
+  await expect(way('small')).toHaveCount(0);
+  await expect(page.locator('.print-from')).toContainText('0.2 mm nozzle');
+  expect(plain(await savedFor(page, 1))).toEqual([{ file: 'Several files, 0.2 mm nozzle.3mf', ...A1, nozzles: ['0.2'] }]);
+  for (const name of ['Red box', 'Blue box', 'Plain block']) await row(page, name).getByTestId('sheet-print').check();
+  // What was moved by hand is told beside the ways.
+  await way('plates').click();
+  await ready(page);
+  await row(page, 'Red box').getByTestId('sheet-name').click();
+  await id(page, 'sheet-plate').selectOption({ label: 'New plate' });
+  await expect(plates(page)).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await expect(way('hand')).toHaveAttribute('aria-checked', 'true');
+  await expect(way('hand')).toContainText('2 plates');
+  await id(page, 'sheet-hold').check();
+  await ready(page);
+  // Two printers: both have something to do, each in a file of its own.
+  await id(page, 'share-on').check();
+  await expect(id(page, 'share-side')).toHaveCount(2, { timeout: 90_000 });
+  await ready(page);
+  await shot(page, 'arrange-two');
+  // A held part keeps its printer, and the list says why.
+  await expect(id(page, 'sheet-printer')).toBeDisabled();
+  await expect(id(page, 'sheet-printer-why')).toContainText('Hold it here');
+  // With two printers the box is there only while the part is held, so it goes with the click.
+  await id(page, 'sheet-hold').click();
+  await expect(id(page, 'sheet-printer')).toBeEnabled();
+  await expect(id(page, 'sheet-printer-why')).toHaveCount(0);
+  await ready(page);
+  await known();
+  const printer = id(page, 'sheet-printer'), was = await printer.inputValue();
+  await printer.selectOption(was === '0' ? '1' : '0');
+  await ready(page);
+  await expect(printer).toHaveValue(was === '0' ? '1' : '0', { timeout: 60_000 });
+  expect(plain(await savedFor(page, 2))).toEqual([{ file: 'Several files, A1.3mf', ...A1 }, { file: 'Several files, X2D.3mf', ...A1, printer: 'Bambu Lab X2D' }]);
+  // All of them to the second one: one file, for that printer, and each part can still be sent back.
+  for (const name of ['Red box', 'Blue box', 'Plain block', 'Dot']) {
+    if (!await row(page, name).getByTestId('sheet-more').count()) await row(page, name).getByTestId('sheet-name').click();
+    await id(page, 'sheet-printer').selectOption('1');
+    await ready(page);
+    await expect(id(page, 'sheet-printer')).toHaveValue('1', { timeout: 60_000 });
+  }
+  await expect(page.locator('.print-from')).toContainText('X2D');
+  await expect(id(page, 'share-side')).toHaveCount(1);
+  expect(plain(await savedFor(page, 1))).toEqual([{ file: 'Several files, X2D.3mf', ...A1, printer: 'Bambu Lab X2D' }]);
+  await id(page, 'sheet-printer').selectOption('0');
+  await expect(id(page, 'share-side')).toHaveCount(2, { timeout: 90_000 });
+  expect(errors).toEqual([]);
+});
+
 for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 700]] as const) test(`everything can be read and reached, ${theme}, ${width} wide`, async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize({ width, height });
@@ -119,6 +224,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 700]]
   await expect(id(page, 'sheet-file')).toHaveCount(3, { timeout: 60_000 });
   await ready(page);
   await row(page, 'Red box').getByTestId('sheet-name').click();
+  await id(page, 'share-on').check();
+  await expect(id(page, 'share-side')).toHaveCount(2, { timeout: 90_000 });
+  await expect(id(page, 'arrange-ways')).toHaveAttribute('data-known', 'true', { timeout: 120_000 });
   await settle(page);
   await shot(page, `files-${theme}-${width}`);
   expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
