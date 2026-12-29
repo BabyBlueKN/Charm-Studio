@@ -23,6 +23,7 @@ import { useAppTab, useSimple } from '../state/uiMode';
 import { useWorkspace } from '../state/workspace';
 import { newSetFromLibrary } from './CookieLibrary';
 import { LearnButton } from '../lessons/LearnPanel';
+import { MakeFromPictures } from '../generate/MakeFromPictures';
 import { goToTab } from './AppTabs';
 import { PrimitiveIcon } from './icons';
 import { openAddPanel } from './Library';
@@ -231,6 +232,7 @@ export function Welcome() {
         <h1 id="editor-start">What would you like to make?</h1>
         <button type="button" className="btn btn-primary welcome-file" data-testid="welcome-open" onClick={openProject}><FolderOpen aria-hidden /> Open a 3D file</button>
         <p>STL, OBJ, GLB, 3MF or STEP. You can also drop it anywhere here.</p>
+        <MakeFromPictures />
         <h2>Or start with a shape</h2>
         <div className="welcome-quick">
           {BASICS.map((s) => <button key={s.kind} type="button" className="welcome-mini" data-testid={`start-${s.kind}`} onClick={() => void A.addPrimitive(s.kind)}><PrimitiveIcon kind={s.kind} size={30} /><span>{s.word}</span></button>)}

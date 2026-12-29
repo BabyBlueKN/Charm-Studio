@@ -10,6 +10,9 @@ export * from './stickers';
 /** What is at home (W-71). None of these is stored in a project. */
 export * from './inventory';
 
+/** Making a 3D model from pictures (W-74). */
+export * from './generate';
+
 /**
  * Reading a picture of a purchase (W-71, measured with apps/web/e2e/order-pictures.spec.ts). `points`: so many the picture is brought to before it is read, but at
  * most `largest` times its own size: small letters lost colours and numbers at their own size and none at twice. Then every letter is made dark on white, whatever it

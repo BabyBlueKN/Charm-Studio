@@ -1,0 +1,230 @@
+/** The run without the app: stopped, failed, taken up again, and never over its limit. The helper is played by `helper`, and the time by `now`. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { changedName, MODEL, newRun, paid, reopened, Runner, type Kit } from './run';
+import { SERVICES, serviceOf } from './services';
+import { Fault, type Ask, type Run } from './types';
+
+const { helper } = vi.hoisted(() => ({ helper: { ask: async (_a: string, _d: Record<string, unknown>): Promise<unknown> => ({}) } }));
+vi.mock('./helper', () => ({
+  NO_HELPER: 'none', helperThere: async () => true, asText: (d: Uint8Array) => d.join(), asBytes: (t: string) => Uint8Array.from(t.split(',').map(Number)),
+  askHelper: (action: string, data: Record<string, unknown> = {}) => helper.ask(action, data), fetchFromHelper: (action: string, data: Record<string, unknown>) => helper.ask(action, data),
+}));
+
+let now = 0, asked: string[] = [], files: Map<string, Uint8Array>, kept: Run | null, runner: Runner, mayOpen = true;
+/** The rented computer: 0.60 dollars an hour, ready after 10 minutes, a model takes 5. */
+let box: { startedAt: number; readyAt: number; job: string | null; doneAt: number; silent: boolean; staysOn: boolean; until: number | null } | null;
+let onAsk: (action: string) => void;
+let opened: { data: number[]; run: Run }[], openFault: Error | null;
+
+const start = (): void => { box = { startedAt: now, readyAt: now + 600_000, job: null, doneAt: 0, silent: false, staysOn: false, until: null }; };
+const facts = () => ({ gpu: 'A40', pricePerHour: 0.6, startedAt: new Date(box!.startedAt).toISOString(), spentUsd: ((now - box!.startedAt) / 3_600_000) * 0.6 });
+const answers: Record<string, (d: Record<string, unknown>) => unknown> = {
+  status: () => ({ wishes: true, computer: box && { ...facts(), state: box.silent ? 'away' : now >= box.readyAt ? 'ready' : 'loading' } }),
+  limit: ({ limitUsd }) => { box!.until = Number(limitUsd); return {}; },
+  start: () => { box!.job = `job-${now}`; box!.doneAt = now + 300_000; return { job: box!.job }; },
+  check: ({ job }) => (!box || (box.job !== job && !box.silent) ? { state: 'gone' } : box.silent ? { ...facts(), state: 'away' } : { ...facts(), state: now >= box.doneAt ? 'done' : 'working' }),
+  model: () => Uint8Array.of(7, 7),
+  drop: () => ({ dropped: true }),
+  remove: () => { const c = box && facts(), on = !!box?.staysOn; if (!on) box = null; return { gone: !on, computer: c }; },
+};
+const kit: Kit = {
+  service: serviceOf,
+  files: { read: async (r, w) => files.get(`${r}/${w}`) ?? null, write: async (r, w, d) => void files.set(`${r}/${w}`, d), drop: async (r, w) => void files.delete(`${r}/${w}`) },
+  save: async (r) => { kept = structuredClone(r); },
+  show: () => undefined,
+  change: async () => ({ pictures: { front: Uint8Array.of(9) }, wishes: [true, false], unsure: ['its back'] }),
+  open: async (run, data) => { if (openFault) throw openFault; opened.push({ run, data: [...data] }); return { modelId: 'm1', result: { tallMm: 100, size: [50, 40, 100], triangles: 10, closed: true, done: [], left: null } }; },
+  mayOpen: () => mayOpen,
+  now: () => now,
+  wait: async (ms) => { now += ms; },
+};
+const ask: Ask = { name: 'Figure', service: 'own-computer', pictures: [{ side: 'front', type: 'image/png' }, { side: 'back', type: 'image/png' }], fileName: null, heightMm: 100, upTo: 1, wishes: ['white shoes', 'no hat'], changePictures: false, limitUsd: 0.5 };
+const make = (change: Partial<Ask> = {}): Runner => {
+  const a = { ...ask, ...change };
+  files.set('r/front', Uint8Array.of(1)).set('r/back', Uint8Array.of(2));
+  return (runner = new Runner(newRun('r', a, serviceOf(a.service)!, now), kit));
+};
+const states = (r: Run): string => r.steps.map((s) => `${s.id} ${s.state}`).join(', ');
+const count = (action: string): number => asked.filter((a) => a === action).length;
+
+beforeEach(() => {
+  now = Date.parse('2026-12-28T10:00:00Z');
+  asked = []; files = new Map(); kept = null; box = null; opened = []; openFault = null; mayOpen = true; onAsk = () => undefined;
+  helper.ask = async (action, data) => { asked.push(action); onAsk(action); return answers[action]!(data); };
+});
+
+describe('a run on the rented computer', () => {
+  it('goes from pictures to the open model, removes the computer before that, and writes the receipt', async () => {
+    // Nobody has started a computer yet: it asks for one and waits.
+    let needed = false;
+    onAsk = (a) => { if (a === 'status' && !box && count('status') === 4) { needed = runner.now.needs === 'computer'; start(); } };
+    const r = await make().go();
+    expect(needed).toBe(true);
+    expect(states(r)).toBe('computer done, model done, end done, form done');
+    expect(r).toMatchObject({ state: 'done', needs: null, computerOn: false, problem: null, modelId: 'm1', wishes: [null, null] });
+    expect(opened.map((o) => o.data)).toEqual([[7, 7]]);
+    expect(asked.indexOf('limit')).toBeLessThan(asked.indexOf('start'));
+    expect(asked.slice(-2)).toEqual(['drop', 'remove']);
+    expect(r.costs.map((c) => c.what)).toEqual(['RunPod', 'This computer']);
+    expect(r.costs[0]).toMatchObject({ about: 'A40, $0.60 an hour' });
+    // 10 minutes to get ready and 5 for the model, seen up to a poll later.
+    expect(r.costs[0]!.seconds).toBeGreaterThanOrEqual(900);
+    expect(r.costs[0]!.seconds).toBeLessThan(920);
+    expect(paid(r)).toBeCloseTo((r.costs[0]!.seconds / 3600) * 0.6);
+    expect(box).toBeNull();
+    expect(kept).toEqual(r);
+    expect(files.has(`r/${MODEL}`)).toBe(false);
+  });
+
+  it('sends the changed pictures only, and says which wishes were carried out', async () => {
+    start();
+    let sent: unknown;
+    const before = helper.ask;
+    helper.ask = async (a, d) => { if (a === 'start') sent = d['pictures']; return before(a, d); };
+    const r = await make({ changePictures: true }).go();
+    expect(r.steps[0]).toMatchObject({ id: 'wishes', state: 'done' });
+    expect(r).toMatchObject({ state: 'done', wishes: [true, false], unsure: ['its back'] });
+    // The back was not changed: beside the new front it would be another figure.
+    expect(sent).toEqual({ front: { data: '9', type: 'image/png' } });
+    expect(files.has(`r/${changedName('front')}`)).toBe(true);
+  });
+
+  it('goes on without the wishes when they cannot be carried out', async () => {
+    start();
+    make({ changePictures: true });
+    const failing = new Runner(runner.now, { ...kit, change: async () => { throw new Fault('The ChatGPT allowance is used up for now.'); } });
+    const r = await failing.go();
+    expect(r).toMatchObject({ state: 'failed', problem: 'The ChatGPT allowance is used up for now.' });
+    // Nothing was asked of the computer before that.
+    expect(asked).toEqual([]);
+    expect(states(await failing.skip('wishes'))).toBe('wishes skipped, computer done, model done, end done, form done');
+  });
+
+  it('removes the computer when it is stopped, and starts with a new one when it is taken up again', async () => {
+    start();
+    onAsk = (a) => { if (a === 'check' && count('check') === 3) runner.stop(); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'stopped', problem: null, computerOn: false, held: {} });
+    expect(states(r)).toBe('computer done, model stopped, end done, form waiting');
+    expect(box).toBeNull();
+    const first = paid(r);
+    expect(first).toBeGreaterThan(0.1);
+    onAsk = (a) => { if (a === 'status' && !box) start(); };
+    const again = await runner.go();
+    expect(again.state).toBe('done');
+    expect(count('start')).toBe(2);
+    // Both are on the receipt, and the second was only allowed what the first had left.
+    expect(again.costs.filter((c) => c.what === 'RunPod')).toHaveLength(2);
+    expect(paid(again)).toBeGreaterThan(2 * first * 0.9);
+    expect(paid(again)).toBeLessThan(0.5);
+  });
+
+  it('stops while it waits for a computer, and nothing was paid', async () => {
+    onAsk = (a) => { if (a === 'status' && count('status') === 3) runner.stop(); };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'stopped', costs: [], computerOn: false, needs: null });
+    expect(now - r.madeAt).toBeLessThan(60_000);
+  });
+
+  it('never goes over the limit, and goes on once more is allowed', async () => {
+    start();
+    const r = await make({ limitUsd: 0.13 }).go();
+    expect(r).toMatchObject({ state: 'failed', atLimit: true, computerOn: false });
+    expect(r.problem).toContain('$0.13');
+    expect(paid(r)).toBeLessThanOrEqual(0.13);
+    expect(box).toBeNull();
+    onAsk = (a) => { if (a === 'status' && !box) start(); };
+    runner.allow(0.5);
+    const again = await runner.go();
+    expect(again).toMatchObject({ state: 'done', atLimit: false });
+    expect(paid(again)).toBeLessThanOrEqual(0.5);
+  });
+
+  it('keeps the computer when it only does not answer, and finds the same model again', async () => {
+    start();
+    onAsk = (a) => { if (a === 'check' && count('check') === 2) box!.silent = true; };
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'failed', computerOn: true });
+    expect(r.held['job']).toBeTruthy();
+    expect(count('remove')).toBe(0);
+    box!.silent = false;
+    onAsk = () => undefined;
+    const again = await runner.go();
+    expect(again).toMatchObject({ state: 'done', computerOn: false });
+    expect(count('start')).toBe(1);
+    expect(again.costs.filter((c) => c.what === 'RunPod')).toHaveLength(1);
+  });
+
+  it('goes on with the same model after the page was closed', async () => {
+    start();
+    let half: Run | null = null;
+    onAsk = (a) => { if (a === 'check' && count('check') === 4) half = structuredClone(kept); };
+    await make().go();
+    // The store of that moment, opened again while the computer still works.
+    start();
+    box!.job = half!.held['job']!;
+    box!.readyAt = now;
+    box!.doneAt = now + 60_000;
+    const back = reopened(half!);
+    expect(back).toMatchObject({ state: 'stopped', computerOn: true, problem: 'The page was closed while this was going on.' });
+    const starts = count('start'), r = await new Runner(back, kit).go();
+    expect(r.state).toBe('done');
+    expect(count('start')).toBe(starts);
+  });
+
+  it('says so when the computer is not known to be gone, opens the model all the same, and has it removed later', async () => {
+    start();
+    box!.staysOn = true;
+    const r = await make().go();
+    expect(r).toMatchObject({ state: 'done', computerOn: true, modelId: 'm1' });
+    expect(r.costs.find((c) => c.what === 'RunPod')).toMatchObject({ stillOn: true });
+    box!.staysOn = false;
+    await runner.endComputer();
+    expect(runner.now.computerOn).toBe(false);
+    expect(runner.now.costs.filter((c) => c.what === 'RunPod')).toEqual([expect.not.objectContaining({ stillOn: true })]);
+  });
+
+  it('does not use a computer whose price nobody told', async () => {
+    start();
+    const was = answers['status']!;
+    helper.ask = async (a, d) => { asked.push(a); const v = answers[a]!(d) as { computer?: object }; return a === 'status' ? { ...v, computer: v.computer && { ...v.computer, pricePerHour: null } } : v; };
+    const r = await make().go();
+    expect(was).toBeTruthy();
+    expect(r.state).toBe('failed');
+    expect(count('start')).toBe(0);
+    expect(count('remove')).toBe(1);
+  });
+});
+
+describe('a model that is there already', () => {
+  it('is only brought to one form, and costs nothing', async () => {
+    const r = make({ service: 'own-file', pictures: [], fileName: 'mine.glb', wishes: [] });
+    files.set(`r/${MODEL}`, Uint8Array.of(5));
+    const done = await r.go();
+    expect(states(done)).toBe('form done');
+    expect(paid(done)).toBe(0);
+    expect(asked).toEqual([]);
+    expect(opened[0]!.data).toEqual([5]);
+  });
+  it('waits while something else is on the screen, and is still there after it could not be opened', async () => {
+    mayOpen = false;
+    const r = make({ service: 'own-file', pictures: [], fileName: 'mine.glb', wishes: [] });
+    files.set(`r/${MODEL}`, Uint8Array.of(5));
+    expect((await r.go()).state).toBe('ready');
+    mayOpen = true;
+    openFault = new Error('broken');
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await r.go()).toMatchObject({ state: 'failed', problem: 'The model could not be opened. It is still here.' });
+    said.mockRestore();
+    openFault = null;
+    expect((await r.go()).state).toBe('done');
+  });
+});
+
+it('every way to make a model says what it needs, costs and does with the pictures', () => {
+  for (const s of SERVICES) {
+    expect(s.steps.at(-1)).toBe('form');
+    // What rents a computer also ends it, and names a price and a licence.
+    if (s.computer) expect([!!s.end, !!s.make, !!s.cost, !!s.terms, s.sendsTo.length > 0, s.steps.includes('end')]).toEqual(Array(6).fill(true));
+  }
+});

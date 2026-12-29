@@ -1,0 +1,99 @@
+/** A run that makes a 3D model (W-74), and the shape of a service that can do it. Another service is one file with a `Service` and a line in `services.ts`. */
+import type { Side } from './wishes';
+
+export type StepId = 'wishes' | 'computer' | 'model' | 'end' | 'form';
+export type StepState = 'waiting' | 'running' | 'done' | 'skipped' | 'failed' | 'stopped';
+export interface Step { id: StepId; state: StepState; /** All tries together. */ seconds: number; beganAt?: number; /** What it does just now, in words. */ note?: string }
+export interface Ask {
+  name: string;
+  service: string;
+  pictures: { side: Side; type: 'image/png' | 'image/jpeg' }[];
+  /** Where the model comes from when somebody has it already. */
+  fileName: string | null;
+  heightMm: number;
+  /** The height goes up to this share of the figure, counted from its feet: 1 is its very top. */
+  upTo: number;
+  wishes: string[];
+  /** The pictures are changed by the wishes first. */
+  changePictures: boolean;
+  limitUsd: number;
+}
+/** A line of the receipt: measured, never estimated. `usd` null: no money, or a price that nobody told. */
+export interface Cost { what: string; seconds: number; usd: number | null; about?: string; /** A rented computer that is not known to be gone. */ stillOn?: boolean }
+export interface Result { tallMm: number; size: [number, number, number]; triangles: number; closed: boolean; done: string[]; left: string | null }
+export interface Run {
+  version: 1;
+  id: string;
+  madeAt: number;
+  ask: Ask;
+  /** `ready`: the model is here and waits to be opened. */
+  state: 'running' | 'stopped' | 'failed' | 'ready' | 'done';
+  steps: Step[];
+  problem: string | null;
+  /** Stopped because more would have gone over the limit. */
+  atLimit: boolean;
+  /** A rented computer may be running for this run. */
+  computerOn: boolean;
+  spentUsd: number | null;
+  /** The service has to have a computer started first; what to ask for. */
+  needs: 'computer' | null;
+  /** What the service wants to find again when the run is taken up. */
+  held: Record<string, string>;
+  /** Whether each wish was carried out in the pictures; null: nobody looked. */
+  wishes: (boolean | null)[];
+  unsure: string[];
+  costs: Cost[];
+  result: Result | null;
+  /** The model in Your 3D models. */
+  modelId: string | null;
+  endedAt: number | null;
+}
+
+/** What a service gets to work with. */
+export interface Work {
+  readonly run: Run;
+  readonly signal: AbortSignal;
+  /** What may still be spent. */
+  readonly limitUsd: number;
+  picture(side: Side): Promise<{ data: Uint8Array; type: string } | null>;
+  /** Changes what is known of the run, and stores it. */
+  know(change: Partial<Pick<Run, 'held' | 'computerOn' | 'spentUsd' | 'needs'>>): Promise<void>;
+  say(note: string): void;
+  /** Ends at once when the run is stopped. */
+  pause(seconds: number): Promise<void>;
+  now(): number;
+}
+export interface Service {
+  id: string;
+  name: string;
+  about: string;
+  /** What has to be given: pictures with one of the front, or a file with a model. */
+  needs: 'pictures' | 'file';
+  /** The sides it can use. */
+  takes: readonly Side[];
+  /** Who gets the pictures. Empty: nothing leaves this computer. */
+  sendsTo: readonly string[];
+  /** Null: it costs nothing. */
+  cost: { usd: number; minutes: number; how: string } | null;
+  /** The licence of what makes the model, in plain words. */
+  terms: string | null;
+  steps: readonly StepId[];
+  /** Null when it can be used here now, or why not. */
+  why(): Promise<string | null>;
+  /** Waits until its computer can work. */
+  computer?(work: Work): Promise<void>;
+  /** Gives back the model. Called again after a stop: what it held (`run.held`) it finds again. */
+  make?(work: Work): Promise<{ fileName: string; data: Uint8Array }>;
+  /** The model is stored here: the service may forget it. */
+  stored?(work: Work): Promise<void>;
+  /** Ends all that costs money. Called after the model, and after a stop, a fault or the limit. Null when there was nothing to end. */
+  end?(work: Work): Promise<Cost | null>;
+}
+
+/** A fault that is told as it is written. */
+export class Fault extends Error {}
+/** The work goes on without us, and can be taken up again: nothing is ended. */
+export class StillThere extends Fault {}
+/** Going on would cost more than was allowed. */
+export class LimitReached extends Fault {}
+export class Stopped extends Error {}

@@ -1,0 +1,206 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import type { IncomingMessage } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connect } from 'vite';
+import { generateDefaults } from '@charm-studio/defaults/generate';
+import { checkGateway, forgetJob, settingsFile } from '../../tools/image-to-3d.mjs';
+import { readJson } from './mcpBridge.ts';
+import { codexCommand } from './redrawServer.ts';
+import { secondsLeft, spentUsd } from './src/generate/money.ts';
+import { drawWishes, readWishes, SIDES, wishesCheck, wishesSchema, type Side } from './src/generate/wishes.ts';
+
+/**
+ * What the Generate page asks of this computer (W-74): the graphics computer that was started for it, and the pictures changed by the user's
+ * own Codex. The page never sees the address or the token of the graphics computer. Nothing here can start one: that is done over the
+ * owner's MCP connection, after the price was approved. What can be done here is use it, keep its limit and have it removed.
+ */
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JOB = /^[a-f0-9]{32}$/;
+const KINDS: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' };
+interface Computer { url: string; token: string; pricePerHour: number | null; gpu: string | null; startedAt: string }
+/** Something to tell the person, with the number of the answer. */
+class Say extends Error { constructor(message: string, readonly code = 400) { super(message); } }
+
+/** The graphics computer that `tools/image-to-3d.mjs connect` remembered, or null. */
+async function connected(): Promise<Computer | null> {
+  try {
+    const s = JSON.parse(await readFile(settingsFile(), 'utf8'));
+    if (!s?.url) return null;
+    return { ...checkGateway(s), pricePerHour: s.pricePerHour > 0 ? Number(s.pricePerHour) : null, gpu: typeof s.gpu === 'string' ? s.gpu : null, startedAt: Number.isFinite(Date.parse(s.startedAt)) ? s.startedAt : new Date().toISOString() };
+  } catch { return null; }
+}
+const ask = (c: Computer, path: string, body?: object, ms = 15_000): Promise<Response> => fetch(c.url + path, {
+  redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(ms), headers: { Authorization: 'Bearer ' + c.token, ...(body && { 'Content-Type': 'application/json' }) },
+  ...(body && { method: 'POST', body: JSON.stringify(body) }),
+});
+type Health = { state: 'ready' | 'loading' | 'away' | 'refused'; model?: string };
+async function healthOf(c: Computer): Promise<Health> {
+  try {
+    const r = await ask(c, '/health');
+    if (r.status === 401) return { state: 'refused' };
+    if (!r.ok) return { state: 'away' };
+    const h = await r.json();
+    return { state: h.loaded ? 'ready' : 'loading', ...(typeof h.model === 'string' && { model: h.model }) };
+  } catch { return { state: 'away' }; }
+}
+const facts = (c: Computer) => ({ gpu: c.gpu, pricePerHour: c.pricePerHour, startedAt: c.startedAt, spentUsd: spentUsd(c, Date.now()) });
+const wait = (ms: number) => new Promise((go) => setTimeout(go, ms));
+
+type Pictures = Partial<Record<Side, Buffer>>;
+interface Drawing { child: ChildProcess | null; stopped: boolean; began: number; ended: number; done?: object; error?: string }
+
+export function generateBridge(secret: string, local: (req: IncomingMessage) => boolean, { goneMs = 45_000, everyMs = 2000 } = {}): Connect.NextHandleFunction {
+  const drawings = new Map<string, Drawing>();
+
+  function codex(d: Drawing, dir: string, args: string[], prompt: string): Promise<{ code: number | null; err: string }> {
+    const cli = codexCommand();
+    if (!cli) throw new Say('Codex is not installed on this computer.', 503);
+    if (d.stopped) return Promise.resolve({ code: -1, err: '' });
+    return new Promise((done) => {
+      const child = spawn(cli.command, [...cli.args, 'exec', '--skip-git-repo-check', '-C', dir, ...args, '-'], { cwd: dir, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+      let err = '';
+      d.child = child;
+      child.stderr!.on('data', (x) => { err = (err + x).slice(-2000); });
+      const timer = setTimeout(() => child.kill(), generateDefaults.wishStepMinutes * 60_000), end = (code: number | null) => { clearTimeout(timer); d.child = null; done({ code, err }); };
+      child.on('close', end);
+      child.on('error', () => end(-1));
+      child.stdin!.on('error', () => undefined);
+      child.stdin!.end(prompt);
+    });
+  }
+  /** Each picture is drawn again with the wishes, then all are looked at beside the ones they came from. One that does not fit is left out, and all of them when the front does not. */
+  async function draw(d: Drawing, given: Partial<Record<Side, { data: Buffer; kind: string }>>, wishes: string[]): Promise<void> {
+    const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
+    try {
+      const sides = SIDES.filter((s) => given[s]), names: string[] = [], made: Pictures = {};
+      for (const s of sides) { const name = `${s}.${given[s]!.kind}`; names.push(name); await writeFile(join(dir, name), given[s]!.data); }
+      for (const [i, s] of sides.entries()) {
+        const r = await codex(d, dir, ['-s', 'workspace-write', '-i', names[i]!, ...(i && made.front ? ['-i', 'new-front.png'] : [])], drawWishes(s, wishes, !!i));
+        if (d.stopped) return;
+        const file = join(dir, `new-${s}.png`), png = existsSync(file) ? await readFile(file) : null;
+        if (r.code !== 0 || !png || !PNG.every((b, k) => png[k] === b)) {
+          if (s === 'front') throw new Say(/usage limit|rate limit|quota/i.test(r.err) ? 'The ChatGPT allowance is used up for now.' : /log ?in|auth/i.test(r.err) ? 'Codex is not signed in on this computer.' : 'The pictures could not be changed.');
+          continue;
+        }
+        made[s] = png;
+      }
+      const now = sides.filter((s) => made[s]);
+      await writeFile(join(dir, 'schema.json'), JSON.stringify(wishesSchema));
+      await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...now.flatMap((s) => ['-i', names[sides.indexOf(s)]!, '-i', `new-${s}.png`])], wishesCheck(now, wishes));
+      if (d.stopped) return;
+      const found = readWishes(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), now, wishes.length), fits = found?.fits.includes('front') ? found.fits : [];
+      d.done = { pictures: Object.fromEntries(fits.map((s) => [s, made[s]!.toString('base64')])), wishes: wishes.map((_, i) => !!fits.length && !!found?.done[i]), unsure: found?.unsure ?? [] };
+    } catch (e) {
+      d.error = e instanceof Say ? e.message : 'The pictures could not be changed.';
+    } finally {
+      d.ended = Date.now();
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  const picture = (v: unknown): { data: Buffer; kind: string } => {
+    const { data, type } = (v ?? {}) as { data?: unknown; type?: unknown }, kind = KINDS[String(type)], bytes = typeof data === 'string' ? Buffer.from(data, 'base64') : null;
+    if (!kind || !bytes?.length || bytes.length > generateDefaults.pictureBytes) throw new Say('Check the pictures: PNG or JPEG, at most 15 MB each.');
+    return { data: bytes, kind };
+  };
+  const pictures = (v: unknown): Partial<Record<Side, { data: Buffer; kind: string }>> => {
+    const of = Object.entries((v ?? {}) as object);
+    if (!of.some(([s]) => s === 'front') || of.some(([s]) => !SIDES.includes(s as Side))) throw new Say('A picture of the front is needed.');
+    return Object.fromEntries(of.map(([s, p]) => [s, picture(p)]));
+  };
+
+  const actions: Record<string, (data: Record<string, unknown>) => Promise<object | Uint8Array>> = {
+    async status() {
+      const c = await connected();
+      return { wishes: !!codexCommand(), computer: c && { ...facts(c), ...(await healthOf(c)) } };
+    },
+    /** Tells the computer when its money is used up, before anything is sent to it. */
+    async limit({ limitUsd }) {
+      const c = await connected();
+      if (!c) throw new Say('No graphics computer is connected.', 409);
+      if (c.pricePerHour === null) throw new Say('The price of the graphics computer is not known, so your limit could not be kept. Connect it again with its price.', 409);
+      const seconds = secondsLeft(c, Number(limitUsd), Date.now());
+      if (!(seconds >= 0)) throw new Say('The limit is reached.', 409);
+      const r = await ask(c, '/until', { seconds: Math.min(86400, Math.floor(seconds)) });
+      if (!r.ok) throw new Say('The graphics computer cannot keep a limit by itself: it runs an older version. Have it started again.', 409);
+      return { seconds };
+    },
+    async start({ pictures: given, heightMm }) {
+      const c = await connected(), { front, ...views } = pictures(given);
+      if (!c) throw new Say('No graphics computer is connected.', 409);
+      const r = await ask(c, '/jobs', { image: front!.data.toString('base64'), options: { heightMm: Math.min(500, Math.max(5, Number(heightMm) || 60)) }, ...(Object.keys(views).length && { views: Object.fromEntries(Object.entries(views).map(([s, p]) => [s, p.data.toString('base64')])) }) }, 120_000);
+      const { id, error } = await r.json();
+      if (r.status !== 202 || !JOB.test(id)) throw new Say(typeof error === 'string' ? error : 'The graphics computer did not take the pictures.');
+      return { job: id };
+    },
+    async check({ job }) {
+      const c = await connected();
+      if (!c || !JOB.test(String(job))) return { state: 'gone' };
+      const r = await ask(c, `/jobs/${job}`).catch(() => null);
+      if (r?.status === 404) return { state: (await r.json().catch(() => null))?.error === 'no such job' ? 'gone' : 'away', ...facts(c) };
+      if (!r?.ok) return { state: 'away', ...facts(c) };
+      const { status, seconds, error, info } = await r.json();
+      return { state: status, ...facts(c), ...(seconds !== undefined && { seconds }), ...(error && { error: String(error) }), ...(info && { info }) };
+    },
+    async model({ job }) {
+      const c = await connected();
+      if (!c || !JOB.test(String(job))) throw new Say('The model is no longer on the graphics computer.', 409);
+      const r = await ask(c, `/jobs/${job}/model.glb`, undefined, 15 * 60_000), glb = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+      if (!glb || new TextDecoder().decode(glb.subarray(0, 4)) !== 'glTF') throw new Say('The model could not be fetched.', 502);
+      return glb;
+    },
+    /** The model is stored in the app: the computer may forget it. */
+    async drop({ job }) {
+      const c = await connected();
+      return { dropped: !!c && JOB.test(String(job)) && await forgetJob(c, job as string).catch(() => false) };
+    },
+    /** Has the computer removed, and looks whether it is gone. `gone: false`: it was asked but still answers, or never answered. */
+    async remove() {
+      const c = await connected();
+      if (!c) return { gone: true, computer: null };
+      const answered = await ask(c, '/remove', {}).then((r) => r.ok, () => false), until = Date.now() + goneMs;
+      let gone = false;
+      while (answered && !gone && Date.now() < until) { await wait(everyMs); gone = (await healthOf(c)).state === 'away'; }
+      const computer = facts(c);
+      if (gone) await rm(settingsFile(), { force: true });
+      return { gone, computer };
+    },
+    async wishes({ pictures: given, wishes }) {
+      if (!Array.isArray(wishes) || !wishes.length || wishes.length > generateDefaults.mostWishes || wishes.some((w) => typeof w !== 'string' || !w.trim() || w.length > generateDefaults.wishLetters)) throw new Say('Check the wishes.');
+      for (const [id, d] of drawings) if (d.ended && Date.now() - d.ended > 600_000) drawings.delete(id);
+      if ([...drawings.values()].some((d) => !d.ended)) throw new Say('Pictures are being changed already.', 409);
+      const id = randomUUID(), d: Drawing = { child: null, stopped: false, began: Date.now(), ended: 0 }, all = pictures(given);
+      if (!codexCommand()) throw new Say('Codex is not installed on this computer.', 503);
+      drawings.set(id, d);
+      void draw(d, all, wishes as string[]);
+      return { drawing: id };
+    },
+    async drawn({ drawing, stop }) {
+      const d = drawings.get(String(drawing));
+      if (!d) return { state: 'gone' };
+      if (stop === true && !d.ended) { d.stopped = true; d.child?.kill(); }
+      return d.error ? { state: 'failed', error: d.error } : d.done ? { state: 'done', ...d.done } : { state: d.stopped ? 'gone' : 'working' };
+    },
+  };
+
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const end = (code: number, body: object) => { if (res.writableEnded) return; res.statusCode = code; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(body)); };
+    if (req.method !== 'POST' || !local(req) || req.headers.authorization !== 'Bearer ' + secret || req.headers['content-type'] !== 'application/json') return end(403, {});
+    try {
+      const data = await readJson(req, SIDES.length * generateDefaults.pictureBytes * 1.4), run = data && Object.hasOwn(actions, String(data['action'])) ? actions[String(data['action'])] : null;
+      if (!data) return end(413, { error: 'The pictures are too large.' });
+      if (!run) return end(400, { error: 'Unknown request.' });
+      const out = await run(data);
+      if (!(out instanceof Uint8Array)) return end(200, out);
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.end(out);
+    } catch (e) {
+      end(e instanceof Say ? e.code : 502, { error: e instanceof Say ? e.message : 'The graphics computer did not answer.' });
+    }
+  };
+}
