@@ -581,6 +581,19 @@ export const splitterDefaults = {
     widthsMm: [10, 8, 6, 5, 4, 3, 2.5, 2] as readonly number[], endGapMm: 0.4, leastDeepMm: 1.2, mostDeepMm: 8, leastShare: 0.6, behindMm: 0.8, rootMm: 2, apart: 4, goodPegMm: 6, pegWorth: 0.05, cells: 60, fineCells: 200, touchMm2: 20, touches: 4, bandMm: 0.3, slideMm: [0.3, 0.6, 1, 1.5], catchMm: [0.25, 0.6, 1.2, 2.2, 3.5, 5, 7, 10, 14], catchLeastMm3: 0.02, catchAgain: 1.17, catchShare: 0.05, takeShare: 0.1, hiddenShare: 0.25, tries: 3, looseSkin: 0.15, swellMm: 12, shellMm: 3, wholeCells: 110, looseMm3: 20, givesMm3: 150, givesSeenMm2: 4, dropsSeenMm2: 20, dropsOtherMm2: 1.5, sight: SIGHT, ownMm3: 2000, ownTakeShare: 0.25, ownSeenMm2: 20, join: { share: 2, seenShare: 0.15 }, stayMm2: 100,
   },
   /**
+   * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head
+   * "doesn't sit flush on the top while the bottom is tight", with 0.15 mm all over a large bowl; a mouth and eyebrows with 0.10 to 0.12 mm
+   * a side pressed in well, so small parts keep what they had). `rimMm` and `bowlMm`: chosen by the owner after one test print on an A1, one
+   * joint (a large bowl, rim 0.15), three values (inside 0.15, 0.25, 0.38; 2026-12-27). Not proven for other joints, printers or filaments.
+   * All the others, `flatMm` too, are NOT TESTED in print.
+   */
+  jointRoom: {
+    bandMm: 1.2, rampMm: 1.2, ledgeMm: 0.2, slope: 0.5, rimMm: 0.15, bentLeast: 0.02, bentFull: 0.15, flatMm: 0.2, bowlMm: 0.25, leastAcrossMm: 6, largeMm: 25, wallMm: 0.8,
+    alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
+    /** The tip of a square peg that goes in along the way of the part leans in over this much. */
+    bevelMm: 0.5,
+  },
+  /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
    * (packages/mesh/src/unseen.ts, where each number is explained; cleanup 17). Tried on one real figure. NOT TESTED in print.
    */
@@ -725,7 +738,14 @@ export const splitterDefaults = {
   /** Filaments for the colours of a model. `same`, `close`: how far a spool may be from a colour to be called that (CIEDE2000). Judged on a screen, NOT TESTED on printed pieces. */
   filaments: { most: 12, mostRange: [1, 24] as const, same: 4, close: 10, choices: 2, /** Two filaments may be offered to be printed as one up to this difference (CIEDE2000), and a grey one (less colour than `grey`) only with a grey one: brown and orange (18), not gold and bronze (24), nor grey and blue. Judged on a screen. A colour is offered only when leaving it out saves about so many grams. */ join: 20, grey: 8, joinGrams: 10, brand: 'Bambu Lab', type: 'PLA',
     /** What is suggested to buy: the plain ones for figures. Not PLA Lite, which is not sold everywhere. */
-    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[] },
+    products: ['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PLA Silk', 'Bambu PLA Silk+'] as readonly string[],
+    /**
+     * Paint with filaments. `more`: other choices beside the best. `muchCloser`: another brand is shown beside a preferred one when its colour is this
+     * much nearer (CIEDE2000). `hueCosts`: one of another hue has to be so much nearer for each degree (Oklab): a blue came out as purple. `lineCosts`: one of the kinds in `alsoOurs` has to be so much nearer, so that a figure is not of five kinds of PLA for differences nobody sees: a red bow came out as Tough+ Orange. `silkCosts`: a silk one shines, so its colour has to be this much nearer than that of a plain one: skin came out as shiny pink. `whites`: white stays a colour of its own beside a pale one (`paletteOf`): white gloves came out pale blue. `restTurn`: the pointer has not moved since a click while it points less than this beside it (about 5 dots). `alsoOurs`: plain ones of Bambu Lab that count here besides `products`. `finishes`: what is suggested without being asked; a product with one of the words `odd` in its name changes colour,
+     * foams or is no filament for figures. `details`: a small solid spot of its own colour, as the middle of a flower, outlasts shade (`Details` in palette.ts). `carryMm`: paint goes on to skin that a cut or a repair moved at most so far. `clear`: how much of
+     * the light a see-through one lets pass in the view. All judged on a screen, NOT TESTED on prints.
+     */
+    paint: { whites: { light: 90, grey: 6, coloured: 9, stays: 4 }, details: { least: 0.0001, solid: 0.8, patches: 3, far: 22, under: 0.005 }, alsoOurs: ['Bambu PLA Pure', 'Bambu PLA Lite', 'Bambu PLA Tough+'] as readonly string[], more: 3, muchCloser: 4, silkCosts: 2, hueCosts: 0.12, lineCosts: 1.5, finishes: ['Standard', 'Matte', 'Silk'] as readonly string[], odd: ['shift', 'lw-', 'cast', 'support', 'foam', 'twinkling', 'gradient', 'dual', 'draft', 'luminous', 'glow', 'starlight', 'magic', 'stardust', 'rainbow', 'tri-color', 'chameleon', 'candy', 'marble', 'galaxy', 'color change', 'rock'] as readonly string[], /** Colours that are none: of several, or speckled, though the catalogue gives them one code. */ oddColours: ['+', '&', 'rainbow', 'marble', 'galaxy', 'dual', '6-color'] as readonly string[], /** Plastics that want other settings than plain PLA on the same plate, in the name or the kind: for high temperatures, with fibres or wood, foaming, glowing. */ special: ['ht-', 'tough pro', '-cf', ' cf', 'carbon', '-gf', 'glass', 'wood', 'glow', 'luminous', 'aero', 'lw-', '-lw', 'foam', 'pla air'] as readonly string[], carryMm: 0.3, /** After Cut again, less paint than this beside a new cut goes to the paint round it: slivers nobody sees. */ sliverMm2: 0.05, clear: 0.45, brushMm: 3, brushRangeMm: [0.5, 20] as const, brushStepMm: 0.5, restTurn: 0.003 } },
   /**
    * The parts as a Bambu Studio project. Patches smaller than `leastPatchMm2` take the colour around them: a nozzle cannot print them cleanly, and
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
@@ -1982,6 +2002,16 @@ export const lookDefaults = {
   airLines: 18,
   /** More than this in one place makes a mess rather than a blemish, mm. */
   airBadMm: 40,
+  /**
+   * A piece of a layer is new when less than `islandOn` of it lies on the layer below. It counts when it grows to `islandMm2` and stands alone for
+   * `islandLayers`; on support alone only when it begins smaller than `perchMm2`. From one real plate on which a small part failed (its pieces began at
+   * 0.2 to 1.4 mm2 and grew for 2 to 11 layers), against three others that show none or, on support, one of 3.1 mm2. The limits between are careful guesses.
+   */
+  islandOn: 0.15, islandMm2: 0.5, islandLayers: 2, perchMm2: 2,
+  /** A part no wider and deeper than this is a small one: a piece that comes loose there spoils all of it, mm. */
+  smallMm: 20,
+  /** On a larger one a piece has to stand alone for more than this height, mm: a careful guess, from looking at each place on the plates of six figures. */
+  aloneMm: 0.4,
   /** Air this near each other, across and up, is one place, mm. */
   nearMm: 6,
   nearLayers: 4,

@@ -1,3 +1,4 @@
+import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { LayersError } from '@charm-studio/bambu3mf/layers';
 import { readPlate } from './readPlate';
@@ -76,6 +77,13 @@ describe('sliceProject', () => {
     const piece = { x0: 1, y0: 1, x1: 2, y1: 2 }, got: unknown[] = [];
     await run([{ state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] }], {}, undefined, { pieces: [{ ...piece, plate: 0 }, { ...piece, plate: 1 }], read: (_, __, p) => { got.push(...p); return Promise.reject(new Error('enough')); } });
     expect(got).toEqual([{ ...piece, plate: 0 }]);
+  });
+
+  it('hands the reader the names of the objects in the file by their labels, and none for a file without', async () => {
+    const got: unknown[] = [], read: SliceTools['read'] = (...[, , , , , labels]) => { got.push(labels); return Promise.reject(new Error('enough')); };
+    const project = zipSync({ 'Metadata/model_settings.config': strToU8('<config><object id="2"><metadata key="name" value="Chest"/></object><plate><model_instance><metadata key="object_id" value="2"/><metadata key="identify_id" value="1001"/></model_instance></plate></config>') });
+    for (const bytes of [project as Uint8Array<ArrayBuffer>, PROJECT]) await sliceProject(bytes, () => undefined, new AbortController().signal, { fetch: server([{ state: 'done', of: 1, plates: [{ plate: 1, bytes: 1 }] }]).fetch, pauseMs: 1, read });
+    expect(got).toEqual([new Map([[1001, ['Chest']]]), new Map()]);
   });
 
   it('forgives a connection that is gone for a moment, not for long', async () => {

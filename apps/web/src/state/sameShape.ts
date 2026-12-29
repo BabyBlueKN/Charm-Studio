@@ -14,7 +14,7 @@ function sum(text: string, h = 0x811c9dc5): number {
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return h;
 }
-const short = (text: string): string => (sum(text) >>> 0).toString(36);
+export const short = (text: string): string => (sum(text) >>> 0).toString(36);
 /** The triangles of a mesh with the colours painted on them. Not its size: that is in `meshSize`. */
 export function trianglesMark(n: MeshNode): string {
   let m = marks.get(n);

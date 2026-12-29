@@ -20,6 +20,7 @@ import { StampTypePicker } from './StampTypePicker';
 import { SeveralNames } from './SeveralNames';
 import { HowMany, ShapePicker } from './TextParts';
 import { Section } from './Section';
+import { useMakesCookies } from '../state/shownView';
 import { useSimple } from '../state/uiMode';
 import { mountOf } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
@@ -163,7 +164,9 @@ function TextEditor({ id }: { id: string | null }) {
   const [g, setG] = useState<Generated | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [create, setCreate] = useState<Create>('deboss');
+  // In the 3D Editor text is 3D letters, unless the design is a cookie.
+  const cookies = useMakesCookies();
+  const [create, setCreate] = useState<Create>(cookies ? 'deboss' : 'text');
   const [extrudeMm, setExtrudeMm] = useState<number>(node?.kind === 'text' ? node.heightMm : stampDefaults.debossing.detailHeightMm);
   const [shape, setShape] = useState<BackingSettings['shape']>('pill');
   const [withCutter, setWithCutter] = useState(true);
@@ -263,7 +266,7 @@ function TextEditor({ id }: { id: string | null }) {
   const canList = !id && create !== 'text';
   const stage = () => (
     <div className="cookie-stage">
-      {!hasLetters || !g ? <p className="hint picture-wait">{busy ? 'Drawing your cookie…' : 'Type a name to see your cookie'}</p>
+      {!hasLetters || !g ? <p className="hint picture-wait">{simple || isStamp ? (busy ? 'Drawing your cookie…' : 'Type a name to see your cookie') : busy ? 'Drawing your letters…' : 'Type something to see your letters'}</p>
         : isStamp ? <CookiePicture outline={outline ?? []} art={g.regions} cutter={id ? false : withCutter} label={`Cookie that says ${t.content}`} testId="text-preview" />
           : <TextPreview g={g} />}
     </div>
@@ -359,7 +362,7 @@ function TextEditor({ id }: { id: string | null }) {
 
       <div className="import-controls tool-sections">
         {words()}
-        {!id && (
+        {!id && cookies && (
           <Section id="text-make" title="What to make" kind="parts">
             <label className="field">
               <span className="field-label">Make</span>
@@ -381,7 +384,7 @@ function TextEditor({ id }: { id: string | null }) {
             )}
           </Section>
         )}
-        {id && node?.kind === 'text' && (
+        {(id ? node?.kind === 'text' : !cookies) && (
           <Section id="text-solid" title="Solid" kind="shape">
             <NumberField label="Extrude" value={extrudeMm} unit="mm" min={0.1} max={1000} step={0.5} testId="text-extrude" onCommit={setExtrudeMm} />
           </Section>
@@ -487,8 +490,8 @@ function TextEditor({ id }: { id: string | null }) {
     <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className={`modal modal-wide${simple ? ' simple' : ''}`} role="dialog" aria-label={id ? 'Edit text' : simple ? START_TITLE : 'Add text'} data-testid="text-dialog" onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Escape') close(); }}>
         <div className="modal-head">
-          <h2>{id ? <Type size={18} /> : <Cookie size={18} />} {id ? (simple ? 'Change the words' : `Edit text · ${node?.name ?? ''}`) : simple ? START_TITLE : 'Cookie Cutter Studio'}</h2>
-          {!id && <StudioTabs active="name" />}
+          <h2>{id || !cookies ? <Type size={18} /> : <Cookie size={18} />} {id ? (simple ? 'Change the words' : `Edit text · ${node?.name ?? ''}`) : simple ? START_TITLE : cookies ? 'Cookie Cutter Studio' : 'Add text'}</h2>
+          {!id && cookies && <StudioTabs active="name" />}
           <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={close}><X size={18} /></button>
         </div>
         {simple ? simpleBody() : fullBody()}

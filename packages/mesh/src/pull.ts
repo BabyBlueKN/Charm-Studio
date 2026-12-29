@@ -39,6 +39,10 @@ export interface PullSizes {
   /** Square pegs, widest first, mm; room round them and at their end; how long at least and at most; material left around and behind the hole. */
   widthsMm: readonly number[];
   pegGapMm: number;
+  /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
+  pegBevelMm?: number;
+  /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
+  wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
   leastDeepMm: number;
   mostDeepMm: number;

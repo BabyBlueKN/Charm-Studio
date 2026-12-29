@@ -12,6 +12,7 @@ import { docStore, toast, useApp } from '../state/app';
 import { beginDrawing, changeDrawing, drawnStamp, dropDrawing, finished, isUnfinished, leaveDrawing, letGoOfLine, redoDrawing, slotFor, undoDrawing, useDrawings, type Drawing, type DrawWork } from '../state/drawings';
 import { keyOverrides } from '../state/keyBindings';
 import { resolveKey } from '../state/shortcutRegistry';
+import { useMakesCookies } from '../state/shownView';
 import { useUiMode } from '../state/uiMode';
 import { goToTab } from '../ui/AppTabs';
 import { dialogFocus } from '../ui/dialogFocus';
@@ -50,7 +51,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
   /** Something is there already: the drawing changes it. */
   const change = !!part || !!made;
   const [making, setMaking] = useState(false);
-  const moving = useDrawings((s) => s.busy);
+  const moving = useDrawings((s) => s.busy), cookies = useMakesCookies();
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const windowRef = useCallback((el: HTMLDivElement | null) => {
@@ -204,7 +205,7 @@ function Page({ slot, drawing }: { slot: string; drawing: Drawing }) {
             ),
             foot: (
               <>
-                {!cookie && !part && <button type="button" className="btn" data-testid="sketch-to-cookie" disabled={moving} onClick={toCookie}>Make a cookie cutter</button>}
+                {!cookie && !part && cookies && <button type="button" className="btn" data-testid="sketch-to-cookie" disabled={moving} onClick={toCookie}>Make a cookie cutter</button>}
                 <button type="button" className="btn btn-primary" data-testid="sketch-save" disabled={moving || making} onClick={made ? () => void redraw() : cookie ? toCookie : save}>{making ? 'Making it…' : made ? 'Use this drawing' : cookie ? 'Next: choose the size' : part ? 'Save the changes' : 'Make it a solid'}</button>
               </>
             ),

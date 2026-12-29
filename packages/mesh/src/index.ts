@@ -37,7 +37,7 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, crumbsIn, pullsIn, cuffsIn, joinsIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, joinsIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -53,6 +53,7 @@ export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline,
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
+export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';
 export { cutLoopPlug, loopPlan, plugPreview, readyForLoops, type LoopPlan, type LoopPlugCode, type LoopPlugCut, type LoopPlugFailed, type LoopPlugPart, type LoopPlugSizes, type LoopPlugWhy, type PlugPreview, type PlugShape, type PlugSide } from './loopPlug';
 export { cornersOf, cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';
@@ -91,12 +92,13 @@ export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type Ba
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes, settleStroke } from './planFix';
 export { TriTree } from './tree';
-export { heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
+export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
 export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
-export { brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
+export { strokeInside, brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
-export { groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { plateAt, groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { settleSeams, shapeSplit, strayBits, twoTones, type ShapeCut, type ShapeSizes, type ShapeSplit } from './shapeParts';
 export { faceParts, type FaceFound, type FaceSizes } from './faceParts';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';

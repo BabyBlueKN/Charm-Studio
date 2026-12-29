@@ -70,6 +70,13 @@ export interface CleanSizes {
  */
 export const CLEANUP = 22;
 /**
+ * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
+ * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it. The number is this one, `CLEANUP`
+ * above and `CLEANUP` in apps/web/src/split/recipe.ts, and nowhere else.
+ */
+export const ROOM_CLEANUP = 19;
+export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= ROOM_CLEANUP;
+/**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
  * kept before is made again as it was.

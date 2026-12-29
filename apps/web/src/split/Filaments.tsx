@@ -1,34 +1,42 @@
 /** Which filaments the colours of a model need: what is at hand, and what to buy. */
-import { useEffect, useMemo } from 'react';
-import { Copy, Download, Palette, SwatchBook } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Download, Palette, SwatchBook } from 'lucide-react';
 import type { BambuCatalog } from '@charm-studio/catalog';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useOwned } from '../printing/ownedFilaments';
-import { FINISHES, nearness, spoolName, spoolsToPrint, toBuy, type Finish, type InkPlan } from '../printing/spools';
-import { toast } from '../state/app';
+import { FINISHES, nearness, spoolFor, spoolName, toBuy, type Finish, type InkPlan } from '../printing/spools';
+import { BuyList } from './BuyList';
+import { PaintStart } from './PaintPanel';
 import { openInventory } from '../inventory/open';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
-import { paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useSaid, usedInks } from './inkChoice';
-import { noSupportNow, partNamed, useModel } from './model';
-import { ToPrint } from '../ui/ToPrint';
+import { StuckSupport } from '../print/HoldCheck';
+import { joinSupport, useHoldAsk, withoutOurs, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useMissing, useSaid, missingWords, neededOf } from './inkChoice';
+import { holdAsked, noSupportNow, partNamed, useModel } from './model';
+import { NOT_LOOKED, ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { pieceSentence } from '../print/pieceShapes';
 import { chooseOrder, useOrder, usePieceShape, useSplitPrinter, type Order } from './plates';
-import { noteFilaments } from './sheetFilaments';
-import type { Ink } from './worker';
 
 const D = splitterDefaults.filaments;
 const FINISH_NAMES: Record<Finish, string> = { Standard: 'Basic and other plain ones', Matte: 'Matte', Silk: 'Silk' };
 const percent = (v: number): string => (v < 0.01 ? 'less than 1 %' : `${Math.round(100 * v)} %`);
 
+/** How a part is held when our support cannot only touch it: asked right above the button that was pressed. The answer goes on with saving. */
+function HoldAsk({ onSave }: { onSave: () => void }) {
+  const s = useModel(), keys = holdAsked(s), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { useHoldAsk.setState({ beside: true }); return () => useHoldAsk.setState({ beside: false }); }, []);
+  useEffect(() => { if (keys) box.current?.scrollIntoView({ block: 'center' }); }, [keys]);
+  if (!keys) return null;
+  const names = keys.map((k) => { const p = s.now.parts.find((q) => q.key === k); return p ? partNamed(s, p) : 'a part'; });
+  return <div ref={box} role="alert"><StuckSupport names={names} disabled={!!s.busy} onJoin={() => { joinSupport(keys); onSave(); }} onStudio={() => { withoutOurs(false); onSave(); }} /></div>;
+}
+
 /** All parts in one file for Bambu Studio, with these filaments. */
-function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: BambuCatalog; plan: readonly InkPlan[]; left: readonly string[]; inks: readonly Ink[]; of: object }) {
-  const { now, busy } = useModel(), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
-  const { spools, to } = useMemo(() => spoolsToPrint(plan, left), [plan, left]);
-  useEffect(() => noteFilaments({ of: inksOf, inks, spools, to, painted }), [inksOf, inks, spools, to, painted]); // the assembly sheet tells them too
+function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly InkPlan[] }) {
+  const { now, busy } = useModel(), missing = useMissing(plan), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   return (
     <>
       <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts on plates, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one colour for each part, a part gets the colour it has most of, and parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : 'With one colour, it gets the colour it has most of.'}</HelpMark></h3>
@@ -66,8 +74,10 @@ function ProjectSave({ catalog, plan, left, inks, of: inksOf }: { catalog: Bambu
           <p className="hint" data-testid="project-order-hint">{order === 'bare' ? 'Bambu Studio makes no prime tower then, and there is no purge piece: the first plastic after every colour change goes into the parts, so their colours mix.' : inTurn ? `Bambu Studio makes no prime tower then. So each part gets ${pieceSentence(shape)} All parts together uses the least filament.` : order === 'plates' ? 'Each part has its own prime tower, and a part that fails does not spoil the others. You start every plate yourself.' : 'All parts grow at the same time and share one prime tower. This mostly uses the least time and filament, but if one part fails, all of them do.'}</p>
         </>
       )}
-      <button type="button" className="btn btn-main" disabled={!!busy || !printer} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
-      <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : said ?? ''}</p>
+      <HoldAsk onSave={() => void saveSplit(catalog, plan)} />
+      <button type="button" className="btn btn-main" disabled={!!busy || !printer || missing.length > 0} data-testid="project-save" onClick={() => void saveSplit(catalog, plan)}><Download aria-hidden /> Save the project</button>
+      <p className="hint" role="status" data-testid="project-said">{!printer ? 'Choose your printer first.' : missing.length ? missingWords(plan, missing) : said ?? ''}</p>
+      <p className="hint" data-testid="project-unchecked">{NOT_LOOKED}</p>
       <ToPrint />
     </>
   );
@@ -81,7 +91,6 @@ export function FilamentSection() {
   const inks = found?.inks ?? null;
   if (health && !health.ready) return null;
   const plan = all?.filter((p) => !left.includes(p.hex)), missing = plan?.filter((p) => !p.has).length ?? 0, buy = plan ? toBuy(plan) : [];
-  const copy = (): void => void navigator.clipboard.writeText(buy.map(spoolName).join('\n')).then(() => toast('Copied the buying list.', 'info'), () => toast('Copying did not work. Select the list and press Ctrl+C.', 'warning'));
   return (
     <Section kind="colour" icon={Palette} title="Colours and filaments" id="model-filaments" one="save" defaultOpen={false} help={helpLines('Finds the colours of the model, and tells which of your filaments fit and which ones to buy.', `Compared with the colours ${D.brand} gives for its ${D.type}. A printed piece looks a little different from the screen, and a colour may be sold out.`)}>
       {!on ? (
@@ -97,12 +106,12 @@ export function FilamentSection() {
           {all && inks && (
             <ul className="inks" data-testid="inks">
               {all.map((p, i) => {
-                const ink = inks[i]!, at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005), best = p.has ? p.own! : p.buy[0], out = left.includes(p.hex);
+                const ink = inks[i]!, at = now.parts.filter((q) => (ink.parts[q.key] ?? 0) >= 0.005), best = spoolFor(p), out = left.includes(p.hex);
                 return (
                   <li key={p.hex} className={out ? 'left-out' : undefined} data-testid="ink">
-                    <span className="ink-pair" aria-hidden><i style={{ background: p.hex }} /><i style={{ background: best?.spool.hex ?? 'transparent' }} /></span>
+                    <span className="ink-pair" aria-hidden><i style={{ background: p.hex.slice(0, 7) }} /><i style={{ background: best?.spool.hex ?? 'transparent' }} /></span>
                     <span className="ink-says">
-                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `${p.chosen ? 'Chosen' : 'Nearest to buy'}: ${spoolName(best.spool)}`}</> : <b>Missing</b>}
+                      {out ? <b>Not needed</b> : best ? <><b>{p.has ? 'You have' : 'Missing'}</b> {p.has ? spoolName(best.spool) : `${p.chosen ? 'Chosen' : 'Nearest to buy'}: ${spoolName(best.spool)}`}</> : p.open || p.gone ? <><b>Choose a filament</b> for Colour {i + 1}{p.gone ? `. Not in the list any more: ${p.gone}` : ''}</> : <b>Missing</b>}
                       <small>{best && !out ? `${nearness(best.distance)}, ` : ''}{percent(ink.share)} of the surface{now.parts.length > 1 && at.length ? `, on ${at.length > 3 ? `${at.length} parts` : at.map((q) => partNamed(s, q)).join(', ')}` : ''}</small>
                       {!out && !p.has && p.buy.slice(1).map((m) => <small key={spoolName(m.spool)}>or {spoolName(m.spool)}, {nearness(m.distance)}</small>)}
                     </span>
@@ -120,13 +129,9 @@ export function FilamentSection() {
             </select>
           </label>
           <NumberField label="Colours at most" unit="" integer value={most} min={D.mostRange[0]} max={D.mostRange[1]} step={1} testId="inks-most" onCommit={(most) => setInks({ most })} />
-          {buy.length > 0 && (
-            <>
-              <div className="place-line"><h3 className="buy-head">To buy</h3><button type="button" className="btn" data-testid="buy-copy" onClick={copy}><Copy aria-hidden /> Copy the list</button></div>
-              <ul className="buy-list" data-testid="buy-list">{buy.map((b) => <li key={spoolName(b)}>{spoolName(b)}</li>)}</ul>
-            </>
-          )}
-          {catalog && all && usedInks(all, left) > 0 && <ProjectSave catalog={catalog} plan={all} left={left} inks={inks!} of={found!.of} />}
+          <BuyList buy={buy} />
+          <PaintStart />
+          {catalog && all && neededOf(all, left).length > 0 && <ProjectSave catalog={catalog} plan={all} />}
         </>
       )}
     </Section>

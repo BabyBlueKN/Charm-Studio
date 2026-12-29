@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openStudio } from './cookiePages';
+import { WITH_STEPS } from './ribbon';
 
 /**
  * Owner target (2026-12-15): a text stamp or a library shape shows in the 3D view within 10 s of
@@ -39,8 +41,7 @@ const roots = (page: Page) => page.evaluate(() => (window as unknown as { __char
 
 for (const shape of ['heart', 'star', 'circle'] as const) {
   test(`library shape "${shape}" cookie set shows in 3D within 10 s`, async ({ page }) => {
-    await page.getByTestId('new-menu').click();
-    await page.getByTestId('open-studio').click();
+    await openStudio(page);
     await page.getByTestId('studio-shape').click();
     await page.getByTestId(`studio-shape-${shape}`).click();
     const n = await roots(page);
@@ -53,8 +54,10 @@ for (const shape of ['heart', 'star', 'circle'] as const) {
   });
 }
 
-for (const text of ['Mia', 'Happy Birthday Emma'] as const) {
-  test(`text stamp "${text}" (Bút Lụa) shows in 3D within 10 s`, async ({ page }) => {
+test.describe('text stamps', () => {
+  // The 3D Editor offers a text stamp in an empty design only with the cookie cutter steps on.
+  test.use({ storageState: WITH_STEPS });
+  for (const text of ['Mia', 'Happy Birthday Emma'] as const) test(`text stamp "${text}" (Bút Lụa) shows in 3D within 10 s`, async ({ page }) => {
     await page.getByTestId('new-menu').click();
     await page.getByTestId('add-text').click();
     const t0 = Date.now();
@@ -69,21 +72,19 @@ for (const text of ['Mia', 'Happy Birthday Emma'] as const) {
     expect(r.errors).toEqual([]);
     expect(preview + r.ms).toBeLessThan(LIMIT_MS);
   });
-}
+});
 
 test('a library shape and a text stamp added next to an existing jumpsuit set still show within 10 s', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const { fileURLToPath } = await import('node:url');
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });
   let n = await roots(page);
   await page.getByTestId('import-add').click();
   await shown(page, n, Date.now());
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-shape').click();
   await page.getByTestId('studio-shape-heart').click();
   n = await roots(page);

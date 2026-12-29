@@ -162,7 +162,7 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await side(page, 'save', 'model-before-print');
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts');
-  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, and parts that cannot be pushed into place.');
+  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, and parts that cannot be pushed into place.');
   await expect(page.getByTestId('before-print-estimate')).toBeVisible();
   // With holes for pegs they are other parts: checked again, and the peg goes in.
   await side(page, 'join', 'model-pegs');
@@ -172,3 +172,21 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts', { timeout: 60_000 });
 });
+
+for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024]] as const) {
+  test(`says how the parts close, with a small drawing (${theme}, ${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await start(page, theme);
+    await open(page, 'ball.obj', objOf(engine.Manifold.sphere(20, 96)));
+    await cutFlat(page);
+    await side(page, 'join', 'model-pegs');
+    await page.getByTestId('join-all-peg').click();
+    await page.getByTestId('joint-room-help').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('help-text')).toContainText('The seam you see closes first. There is a little room behind it, also for glue.');
+    await shot(page, `joint-room-${theme}`);
+    await fits(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('help-text')).toHaveCount(0);
+  });
+}

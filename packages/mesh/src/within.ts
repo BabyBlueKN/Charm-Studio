@@ -91,6 +91,11 @@ export function staying(mesh: Local, mark: HealMark, leastMm: number, platesFor:
   for (let t = 0; t < on.length; t++) if (on[t]) mm2 += triangleArea(mesh.positions, mesh.indices, t);
   return mm2 >= thin.leastMm2 ? next : null;
 }
+/** The skin that such a stroke goes over, by whole triangles: for a coat, which divides nothing. */
+export function strokeInside(mesh: Local, mark: HealMark, plates: Plates, sizes: FillSizes, mostMm2: number): Uint8Array {
+  const on = alongOf(mesh, mark, plates, sizes, mark.stay ?? 0, mostMm2), brushed = under(mesh, neighboursOf(mesh.indices, mesh.positions.length / 3), mark, 0, PAST);
+  return on.map((v, t) => (v && brushed[t] ? 1 : 0));
+}
 /** Paints such a stroke. Without `to` it gives the shapes the colour that most of them has. */
 export function brushWithin(mesh: Local, paint: HealPaint, mark: HealMark, plates: Plates, sizes: FillSizes, lines: ColourLineSizes, stepMm: number, mostMm2: number): Healed | HealFailed {
   const r = mark.radiusMm!, points = mark.lines.flat();

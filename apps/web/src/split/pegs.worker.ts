@@ -5,6 +5,7 @@ import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { bestWayUp, builtMeshes, connectParts, holeMeshes, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import type { Goal } from './goals';
+import { giveRoom, whoGives, type Gives, type Pair, type RoomPart, type Rooms } from './rooms';
 import type { MagnetChoice } from './recipe';
 
 const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice => o?.mode === 'magnet';
@@ -73,6 +74,13 @@ const api = {
   /** The support of a part that leans for a purpose: `leanPart`. */
   async lean(part: Mesh, plain: Mesh | null, laid: GoalLaid, tableMm: number): Promise<{ data: GoalLaid; mesh: Mesh } | null> {
     return leanPart(await loadEngine(wasmUrl), part, plain, laid, tableMm);
+  },
+  /** Which parts give room behind their seams, as they lie: `whoGives`. */
+  gives: (parts: RoomPart[], pairs: Pair[]): { gives: Gives[]; lies: number } => whoGives(parts, pairs),
+  /** One part with its room. `others`: those it meets, by their place, and `before`: what they were cut from. `joints`: with pegs, of which this part is number `at`. */
+  async room(own: RoomPart, to: Gives['to'], others: Record<number, Mesh>, before: Record<string, Mesh>, joints: PegJoint[], at: number, gapMm: number | null): Promise<{ mesh: Mesh; rooms: Rooms }> {
+    const engine = await loadEngine(wasmUrl), solids = gapMm === null ? [] : joints.flatMap((j) => builtMeshes(engine, j, { ...splitterDefaults.pegs, gapMm })).filter((b) => b.on === at).map((b) => b.shape);
+    return giveRoom(engine, { ...own, ...(solids.length && { solids }) }, to, (i) => others[i]!, (key) => before[key]);
   },
   /** How many magnets of each common size fit between the first two parts, measured. */
   fits(parts: [Mesh, Mesh], pegs: PegSizes, roomMm: number): { magnet: Magnet; fit: 0 | 1 | 2 }[] {

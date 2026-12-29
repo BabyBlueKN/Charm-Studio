@@ -9,8 +9,10 @@ import { beforeMoving, depthToTurn, turnRoundDepth } from './steadyView';
 import { SEE_INSIDE, SeeInside, type Focus, type PlannedCut } from './seeInside';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeVec, type TurnedView } from './viewCube';
 import { createBuildPlate } from './plate';
+import { GLOW, GROUND, themeName } from './themeColours';
 import type { CameraView } from './viewport';
 import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
+import { flatColours, flatShape, type PrintedPaint } from './printedLook';
 import { linear, reached, roomFor } from './skinRoom';
 import { SizeBox, type SizeShown } from './sizeBox';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
@@ -55,6 +57,8 @@ export interface PartItem {
   connector?: boolean;
   /** On a plate it can be taken hold of and moved (`onPartDrag`). */
   movable?: boolean;
+  /** Shown in these filaments, as it will be printed, instead of the colours of the model. */
+  printed?: PrintedPaint | null;
 }
 export interface PlaceItem { id: number; positions: Float32Array; indices: Uint32Array; chosen: boolean; /** Instead of the red of a cut. */ colour?: string; /** The part it goes with; missing: the one being cut, or selected. */ part?: string }
 export interface CutPlane { normal: Vec3; offset: number }
@@ -125,7 +129,7 @@ export const FLAT_BELOW = 20000;
 /** How many places along a line drawn across a part are looked at to find what it crosses: each is a picture of the parts to read. */
 const PICKS = 25;
 
-interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; /** What is protected on large triangles. */ pieces?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
+interface Shown { item: PartItem; group: THREE.Group; skin: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; cut: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; /** The skin in the colours of the model, and in filaments once it was shown so. */ plain: THREE.BufferGeometry; printed: { of: Uint8Array; /** What its colours were made of. */ by: string; geometry: THREE.BufferGeometry; points: Uint8Array } | null; /** What is protected on large triangles. */ pieces?: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
 /** The pointer has to stay about this long before what is under it is looked up, ms. */
 const HOVER_MS = 40;
@@ -277,14 +281,15 @@ export class PartsView implements TurnedView {
   }
 
   setTheme(theme: 'light' | 'dark'): void {
-    this.scene.background = new THREE.Color(theme === 'dark' ? '#171a20' : '#e9edf3');
-    this.lines.material.color.set(theme === 'dark' ? '#c3cbd9' : '#3d4656');
-    this.bed.material.color.set(theme === 'dark' ? '#22272f' : '#f6f8fb');
+    this.scene.background = new THREE.Color(GROUND[theme]);
+    this.lines.material.color.set(theme === 'dark' ? '#c9cccd' : '#3d4656');
+    this.bed.material.color.set(theme === 'dark' ? '#1a1c1d' : '#f6f8fb');
     this.plates.material.opacity = theme === 'dark' ? 0.35 : 1;
     this.see.setTheme(theme);
     this.dark = theme === 'dark';
     if (this.groundAt) this.setGround(this.groundAt.sizeMm, this.groundAt.heightMm);
     this.sizes.setTheme(theme);
+    if (this.shown.size) this.restyle();
     this.draw();
   }
 
@@ -1088,6 +1093,13 @@ export class PartsView implements TurnedView {
           float cutFar = dot(cutPlane.xyz, vOwn) - cutPlane.w;
           float cutLine = cutOn * (1.0 - smoothstep(1.5, 2.5, abs(cutFar) / max(fwidth(cutFar), 1e-6)));
           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.75, 0.02, 0.02), cutLine);`);
+      // As printed: silk shines, matte does not, and a see-through filament lets every second pixel through. Without `printedLook` both are 0.
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 printedLook;\nvarying vec2 vPrinted;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPrinted = printedLook;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vPrinted;')
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          if (vPrinted.x > 0.0) roughnessFactor = vPrinted.x;
+          if (vPrinted.y > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;`);
     };
     const c = new THREE.BufferGeometry();
     c.setAttribute('position', new THREE.BufferAttribute(shape.cut.positions, 3));
@@ -1096,20 +1108,49 @@ export class PartsView implements TurnedView {
     const group = new THREE.Group();
     group.add(skin, cut);
     this.scene.add(group);
-    return { item, group, skin, cut };
+    return { item, group, skin, cut, plain: g, printed: null };
   }
 
   private free(s: Shown): void {
     this.keptPieces(s, null);
     s.group.removeFromParent();
+    s.plain.dispose();
+    s.printed?.geometry.dispose();
     for (const m of [s.skin, s.cut]) {
       m.geometry.dispose();
       m.material.dispose();
     }
   }
 
+  /** The skin in its filaments, or in the colours of the model. Whether it is in filaments. */
+  private inFilaments(s: Shown): boolean {
+    const want = this.single ? null : s.item.printed;
+    if (want && s.printed?.of !== want.of) {
+      const flat = flatShape(s.item.shape, want.of);
+      s.printed?.geometry.dispose();
+      s.printed = null;
+      if (flat) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(flat.positions, 3));
+        g.setAttribute('normal', new THREE.BufferAttribute(flat.normals, 3));
+        g.setIndex(new THREE.BufferAttribute(flat.indices, 1));
+        s.printed = { of: want.of, by: '', geometry: g, points: flat.of };
+      }
+    }
+    const on = want ? s.printed : null, by = want ? JSON.stringify(want.filaments) : '';
+    if (on && on.by !== by) {
+      const { colours, look } = flatColours(on.points, want!.filaments);
+      on.geometry.setAttribute('color', new THREE.BufferAttribute(linear(colours), 3, true));
+      on.geometry.setAttribute('printedLook', new THREE.BufferAttribute(look, 2, true));
+      on.by = by;
+    }
+    s.skin.geometry = on?.geometry ?? s.plain;
+    return !!on;
+  }
+
   private restyle(): void {
     const several = this.shown.size > 1;
+    for (const s of this.shown.values()) s.skin.userData['printed'] = this.inFilaments(s);
     this.lift = Math.max(0, ...[...this.shown.values()].map((s) => -(boxOf(s.skin.geometry).min.z + s.item.way[2] * this.apart)));
     let marked = '';
     for (const [id, s] of this.shown) {
@@ -1119,18 +1160,19 @@ export class PartsView implements TurnedView {
       else s.group.quaternion.identity();
       // On the plate there is nothing but the parts.
       s.group.visible = s.item.visible && (!this.laid || !!lies);
-      const m = s.skin.material, colours = !!s.item.shape.colours && !this.single, map = s.item.shape.uv && !this.single ? this.surface : null;
+      const m = s.skin.material, printed = s.skin.userData['printed'] === true, colours = printed || (!!s.item.shape.colours && !this.single), map = !printed && s.item.shape.uv && !this.single ? this.surface : null;
       if (m.vertexColors !== colours || m.map !== map) {
         m.vertexColors = colours;
         m.map = map;
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);
+      // In its filaments it keeps their true colours; the list tells which part is chosen.
       const chosen = (several || this.markLone) && id === this.selected;
-      m.emissive.set(chosen ? '#2f6fed' : '#000000');
-      m.emissiveIntensity = chosen ? this.glow : 0;
+      m.emissive.set(chosen && !printed ? GLOW[themeName(this.dark)] : '#000000');
+      m.emissiveIntensity = chosen && !printed ? this.glow : 0;
       if (chosen) marked = id;
-      s.cut.material.color.set(s.item.tint);
+      s.cut.material.color.set((printed && s.item.printed!.filaments[s.item.printed!.main - 1]?.hex) || s.item.tint);
       const on = this.cutting?.id === id ? 1 : 0;
       ((s.skin.userData['cutOn'] ??= { value: 0 }) as { value: number }).value = on;
     }

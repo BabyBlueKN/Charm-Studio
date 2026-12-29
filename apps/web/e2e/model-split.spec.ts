@@ -92,6 +92,13 @@ const colourAt = async (page: Page, x: number, y: number) => {
     return [...c.getImageData(1, 1, 1, 1).data].slice(0, 3);
   }, `data:image/png;base64,${png.toString('base64')}`);
 };
+/** What was taken for the room behind the seams in the files saved last, mm3, as the cut itself measured it. Two round flat joints of the ring, 20 mm across, 0.2 mm deep behind the rim: never more than that. */
+const taken = async (page: Page): Promise<number> => {
+  const mm3 = await page.evaluate(() => (window as unknown as { __charmStudio: { roomTakenMm3: number } }).__charmStudio.roomTakenMm3);
+  expect(mm3).toBeGreaterThan(0.5 * 2 * Math.PI * 100 * 0.2);
+  expect(mm3).toBeLessThan(2 * Math.PI * 100 * 0.2);
+  return mm3;
+};
 /** Volume of a binary STL, mm3. */
 function stlVolume(b: Uint8Array): number {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), p = (t: number, c: number) => [0, 1, 2].map((k) => v.getFloat32(84 + 50 * t + 12 + 12 * c + 4 * k, true)) as [number, number, number];
@@ -164,14 +171,14 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(file.suggestedFilename()).toBe('My ring parts.zip');
     const files = unzipSync(readFileSync(await file.path()));
     expect(Object.keys(files)).toHaveLength(2);
-    // Both halves together are the whole ring, at the height typed.
+    // Both halves together are the whole ring, at the height typed, less the room behind the seams.
     const whole = Object.values(files).reduce((s, f) => s + stlVolume(f), 0), m = ring(), z = [...m.positions].filter((_, i) => i % 3 === 2), scale = 100 / (Math.max(...z) - Math.min(...z));
     let asked = 0;
     for (let t = 0; t < m.indices.length; t += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((d) => m.positions[3 * m.indices[t + k]! + d]!)) as [number[], number[], number[]];
       asked += (a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) + a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)) / 6;
     }
-    expect(Math.abs(whole / (scale ** 3 * asked) - 1)).toBeLessThan(1e-4);
+    expect(Math.abs((whole + (await taken(page))) / (scale ** 3 * asked) - 1)).toBeLessThan(1e-4);
 
     // Another day: it is still there, with its cut and its names.
     await expect(page.getByTestId('model-kept')).toBeVisible();
@@ -1011,7 +1018,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
       await expect(page.getByTestId('hollow-on')).toBeChecked();
       await page.getByTestId('hollow-on').uncheck();
     }
-    expect(await save()).toBeCloseTo(full, -1);
+    const solid = await save();
+    expect(solid + (await taken(page))).toBeCloseTo(full, -1);
   });
 }
 
@@ -1097,6 +1105,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByRole('button', { name: /balls/ }).first().click();
     await side(page, 'save', 'model-filaments');
     await page.getByTestId('inks-start').click();
+    // The kind of filament is kept with the design; any kind again.
+    await expect(page.getByTestId('inks-finish')).toHaveValue(product.includes('Matte') ? 'Silk' : 'Matte');
+    await page.getByTestId('inks-finish').selectOption('');
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
     await expect(verdict).toContainText('2 of 3 colours are missing');
