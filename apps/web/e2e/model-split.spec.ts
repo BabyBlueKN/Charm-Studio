@@ -1252,7 +1252,8 @@ test('a place drawn around is made smooth: only what is seen inside the loop, an
   const first = await count.textContent();
   // Drawn again, wider: it takes the place of the first.
   await loop(45);
-  await expect(count).not.toHaveText(first!);
+  // Waits for the new place: "Finding the place" in between is another text too.
+  await expect.poll(async () => { const now = await count.textContent(); return /A place about .* wide chosen/.test(now!) && now !== first; }).toBe(true);
   await expect(page.locator('.parts-loop')).toHaveCount(0);
   await shot(page, 'spot-drawn');
   await fits(page);
