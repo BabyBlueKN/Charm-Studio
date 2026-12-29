@@ -28,7 +28,7 @@ async function stock(page: Page, theme = 'light', n = 2): Promise<void> {
     localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t }));
     localStorage.setItem('charm-studio:inventory-prints', jobs!);
     localStorage.setItem('charm-studio:print-facts', f!);
-  }, [theme, JSON.stringify({ ...JOB, rows: Array.from({ length: n }, (_, i) => job(i + 1)) }), JSON.stringify([['made-up-2', { printer: 'Test One', grip: 12, heightMm: 21, brim: false }]])]);
+  }, [theme, JSON.stringify({ ...JOB, rows: Array.from({ length: n }, (_, i) => job(i + 1)) }), JSON.stringify([['made-up-2', { printer: 'Test One', lever: 1.2, heightMm: 21, brim: false }]])]);
   await page.goto('/');
   await id(page, 'tab-inventory').click();
   // The prints that wait are shown over a list of filaments, so one has to be on it.
@@ -61,7 +61,7 @@ test('after Printed one question: an answer with a photo is kept, Undo takes the
   await expect(id(page, 'print-ask-photo')).toBeFocused();
   const now = await kept(page);
   expect(now.map((d) => [d.about, d.kept, d.from]).sort()).toEqual([['held-on-plate', 'held', 'print'], ['print-surface', 'over-support', 'print']]);
-  expect(now[0]!.situation).toMatchObject({ printer: 'test-one', material: 'pla-matte', brim: 'no', grip: 12, heightMm: 21 });
+  expect(now[0]!.situation).toMatchObject({ printer: 'test-one', material: 'pla-matte', brim: 'no', lever: 1.2, heightMm: 21 });
   expect(JSON.stringify(now)).not.toContain('cookie');
   const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d')!.fillRect(0, 0, 40, 30); return c.toDataURL('image/png').split(',')[1]!; }), 'base64');
   await id(page, 'print-ask-file').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: png });
