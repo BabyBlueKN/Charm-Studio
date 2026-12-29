@@ -64,6 +64,30 @@ test('in Split: a move made in Edit is there without a question, and Undo brings
   await expect.poll(() => xs(page)).toEqual(before);
 });
 
+test('a height set in Prepare is a step before the cut: Undo puts the old one back, Redo brings the height and the cut', async ({ page }) => {
+  const tall = async (mm: RegExp) => { await tile(page, 'prepare'); await expect(id(page, 'model-height')).toHaveValue(mm, { timeout: 60_000 }); };
+  await calm(page);
+  await id(page, 'undo').click();
+  await expect(id(page, 'model-part')).toHaveCount(0, { timeout: 60_000 });
+  await calm(page);
+  await tall(/^40$/);
+  await expect(id(page, 'undo')).toHaveAccessibleName(/^Put the size back/);
+  await id(page, 'undo').click();
+  await expect(id(page, 'model-height')).not.toHaveValue(/^40$/, { timeout: 60_000 });
+  await calm(page);
+  await expect(id(page, 'undo')).toBeDisabled();
+  await id(page, 'redo').click();
+  await tall(/^40$/);
+  await calm(page);
+  await id(page, 'redo').click();
+  await calm(page);
+  await tile(page, 'split');
+  await parts(page, 2);
+  // Its parts are really there, in the worker that waited.
+  await tile(page, 'edit');
+  await rows(page, 2);
+});
+
 test('a new step ends what could be done again, also on the other side', async ({ page }) => {
   await tile(page, 'edit');
   await rows(page, 2);
