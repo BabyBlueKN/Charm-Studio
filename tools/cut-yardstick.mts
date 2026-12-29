@@ -1,5 +1,5 @@
-// npx tsx tools/cut-yardstick.mts [doll|braid|turtle] [--json | --compare kept.json | --pictures]
-import { keptScores } from '../packages/mesh/test/yardstick/kept';
+// npx tsx tools/cut-yardstick.mts [doll|braid|turtle] [--clean|--rough] [--json | --compare kept.json | --pictures]
+import { keptScores, scoreDelta, type Row } from '../packages/mesh/test/yardstick/kept';
 import { views } from '../packages/mesh/test/yardstick/views';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -8,26 +8,34 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, cutPull, loadEngine, MeshError } from '../packages/mesh/src/index';
 import { dark, figure, figures } from '../packages/mesh/test/yardstick/figures';
 
-type Row = Record<string, number | string | boolean | null>;
 const args = process.argv.slice(2);
 // A synchronous WASM cut cannot be interrupted by a timer on its own thread.
 if (!args.includes('--child')) {
   const run = spawnSync(process.execPath, ['--import', 'tsx', process.argv[1]!, ...args, '--child'],
     { stdio: 'inherit', timeout: 270_000 });
-  if (run.error) console.error('Run interrupted. Try a single figure.');
+  if (run.error) console.error('Cut interrupted.');
   process.exit(run.status ?? 1);
 }
+const previous = args.indexOf('--compare');
+const file = previous < 0 ? undefined : args.splice(previous, 2)[1];
+if (previous >= 0 && (!file || file.startsWith('--'))) throw Error('Supply a JSON file after --compare.');
+const options: readonly string[] = [...figures, '--child', '--clean', '--rough', '--json', '--pictures'];
+for (const arg of args) if (!options.includes(arg)) throw Error('Unknown yardstick argument ' + arg);
 const pictures = args.includes('--pictures');
 if (pictures) console.log('<!doctype html><meta charset="utf-8"><title>Cut yardstick</title><style>body{font:16px system-ui}section{display:grid;grid-template-columns:repeat(3,288px)}figure{margin:4px;text-align:center}</style><h1>Cut yardstick</h1>Red shows transferred skin. Blue shows new faces.');
-const previous = args.indexOf('--compare');
-const kept = previous < 0 ? null : readFileSync(args[previous + 1]!);
+const kept = file ? readFileSync(file) : null;
 const baseline: Row[] = kept ? JSON.parse(kept.toString(kept[0] === 255 ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '')) : keptScores;
-const all: Row[] = [];
+const selected = figures.filter(f => args.includes(f));
+if (selected.length > 1 || (args.includes('--rough') && args.includes('--clean'))) {
+  throw Error('Choose one figure and one finish per call.');
+}
+const kind = selected[0] ?? 'doll';
+const rough = args.includes('--rough');
 const engine = await loadEngine();
 const sizes = { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm };
-for (const kind of figures) for (const rough of [false, true]) {
-  if (figures.some(f => args.includes(f)) && !args.includes(kind)) continue;
-  if (args.includes(rough ? '--clean' : '--rough')) continue;
+runCut();
+
+function runCut() {
   const input = figure(kind, rough);
   const health = checkMesh(engine, input);
   const label = kind + (rough ? '-rough' : '-clean');
@@ -44,7 +52,7 @@ for (const kind of figures) for (const rough of [false, true]) {
     const cpu = seconds();
     if (cut.parts.length !== 2) {
       rows.push({ label, cpu, status: 'parts=' + cut.parts.length });
-      continue;
+      return;
     }
     const pegs = connectors(cut.pegs, cut.parts.find(p => !p.chosen)!.mesh, cut.way);
     for (const { mesh, chosen } of cut.parts) {
@@ -64,28 +72,19 @@ for (const kind of figures) for (const rough of [false, true]) {
     if (rows.length) report(rows);
   }
 }
-if (!pictures && args.includes('--json')) console.log(JSON.stringify(all));
 
 function report(rows: Row[]) {
   if (!rows.every(row => Object.values(row).every(x => typeof x !== 'number' || Number.isFinite(x)))) throw Error('Non-finite score');
   if (pictures) console.log('<pre>' + JSON.stringify(rows, null, 2) + '</pre>');
-  else if (args.includes('--json')) all.push(...rows);
+  else if (args.includes('--json')) console.log(JSON.stringify(rows));
   else {
     const rounded = (row: Row) => Object.fromEntries(Object.entries(row).map(([k, x]) => [k, typeof x === 'number' ? (+x.toFixed(4) || 0) : x]));
     console.table(rows.map(rounded));
     if (baseline.length) {
-      console.log(kept ? 'Change from supplied rows' : 'Change from 6b681347 (current minus kept)');
+      console.log(kept ? 'Change from supplied rows' : 'Change from cf9e03bd with corrected yardstick (current minus kept)');
       console.table(rows.map(row => {
         const old = baseline.find(b => b.label === row.label && b.part === row.part);
-        const delta: Row = { label: row.label!, part: row.part ?? '-' };
-        if (!old) return { ...delta, status: 'unmatched' };
-        for (const [k, x] of Object.entries(row)) {
-          if (!(k in old)) continue;
-          const y = old[k];
-          if (typeof x === 'number' && typeof y === 'number') delta[k] = x - y;
-          else if (x !== y) delta[k] = String(y) + ' -> ' + String(x);
-        }
-        return rounded(delta);
+        return rounded(scoreDelta(row, old));
       }));
     }
   }

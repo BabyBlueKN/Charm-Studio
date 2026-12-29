@@ -1,7 +1,9 @@
+import { keptScores, scoreDelta } from './yardstick/kept';
 import { views } from './yardstick/views';
 import { expect, it } from 'vitest';
 import { figure, figures, type Figure } from './yardstick/figures';
-import { connectors, measure, topology } from './yardstick/measures';
+import { TriTree } from '../src/tree';
+import { connectors, exposed, grooveLine, mainRim, measure, rim, seam, topology } from './yardstick/measures';
 import type { Vec3 } from '../src/types';
 
 // Stacked blocks. One extra ring belongs to the lower block. Giving it to
@@ -82,6 +84,9 @@ it('detects clearance, blocked travel, displaced skin, overhang in the original 
 
 it.each(figures)('%s stays closed and keeps the same labels through damage', kind => {
   const clean = figure(kind, false), rough = figure(kind, true);
+  const intended = rim(rough, t => !!rough.truth[t]);
+  expect(seam(grooveLine(rough), intended).worst).toBeGreaterThan(0.2);
+  expect(seam(grooveLine(clean), rim(clean, t => !!clean.truth[t])).worst).toBeCloseTo(0, 7);
   expect(clean.indices.length / 3).toBe(60120);
   expect(clean.truth.every((v, t) => v === rough.truth[t])).toBe(true);
   expect(clean.rgb.some((v, i) => v !== rough.rgb[i])).toBe(true);
@@ -117,4 +122,54 @@ it('measures the shaft even when a nominal ten mm square has shrunk or is absent
   expect(connectors([peg], top, way)).toEqual({ pegs: 1, width: 10, thin: false });
   const positions = top.positions.map((x, i) => i % 3 === 0 ? 5 + (x - 5) / 20 : x);
   expect(connectors([peg], { ...top, positions }, way)).toEqual({ pegs: 1, width: 0.5, thin: true });
+});
+
+it('keeps a short exposed edge and excludes a joint hidden only by the assembled mate', () => {
+  const { top, bottom } = blocks();
+  const line = new TriTree(Float32Array.of(0, 2, 0, 0, 2.01, 0, 4, 5, 0, 6, 5, 0), Uint32Array.of(0, 1, 1, 2, 3, 3));
+  const a = new TriTree(top.positions, top.indices), b = new TriTree(bottom.positions, bottom.indices);
+  expect(exposed(line, a).idx).toEqual(line.idx);
+  expect(exposed(line, a, b).idx).toEqual(Uint32Array.of(0, 1, 1));
+  expect(() => exposed(new TriTree(line.pos, line.idx.slice(3)), a, b)).toThrow('No visible seam');
+});
+
+it('separates a tiny closed fleck from a larger ring without dropping short arcs', () => {
+  const pos = Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 0, 0, 9, 0.1, 0, 9, 0, 0.1);
+  const ring = [0, 1, 1, 1, 2, 2, 2, 0, 0], fleck = ring.map(v => v + 3);
+  const raw = new TriTree(pos, Uint32Array.from([...ring, ...fleck]));
+  const main = mainRim(raw);
+  expect(main.specks).toBe(1);
+  expect(main.longestSpeckMm).toBeCloseTo(0.2 + Math.SQRT2 / 10);
+  expect(main.line.idx).toEqual(Uint32Array.from(ring));
+  expect(seam(raw, main.line).worst).toBeGreaterThan(7);
+  expect(mainRim(new TriTree(pos, Uint32Array.from(fleck.slice(3)))).specks).toBe(0);
+});
+
+it('scores a cut on the displaced groove even when ownership stays nominal', () => {
+  const { input, score } = blocks(true);
+  input.groove = Float64Array.from(input.positions.filter((_, i) => i % 3 === 2), z => z + 0.5);
+  const result = score();
+  expect(result.mean).toBeCloseTo(0, 8);
+  expect(result.worst).toBeCloseTo(0, 8);
+  expect(result.withinPct).toBeCloseTo(100);
+  expect(result.neighbour).toBe(20);
+});
+
+it('ignores CPU time and refuses comparisons with the old seam scores', () => {
+  const row = { label: 'braid-clean', part: 'rest', mean: 1, cpu: 20, specks: 2 };
+  expect(scoreDelta(row, { ...row, mean: 2, cpu: 10 })).toEqual({
+    label: row.label, part: row.part, mean: -1, specks: 0
+  });
+  expect(scoreDelta(row, { ...row, grooveMean: 2 })).toHaveProperty('status', 'incompatible yardstick');
+  expect(scoreDelta(row, { mean: 2 })).toHaveProperty('status', 'incompatible yardstick');
+});
+
+it('has comparable kept scores for both parts of each finish, without timing', () => {
+  for (const kind of figures) for (const finish of ['clean', 'rough']) for (const part of ['pick', 'rest']) {
+    const matches = keptScores.filter(row => row.label === kind + '-' + finish && row.part === part);
+    expect(matches).toHaveLength(1);
+    const row = matches[0]!;
+    expect(row).not.toHaveProperty('cpu');
+    expect(scoreDelta(row, row)).toMatchObject({ mean: 0, worst: 0, specks: 0, longestSpeckMm: 0 });
+  }
 });

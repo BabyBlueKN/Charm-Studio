@@ -1,15 +1,16 @@
 import type { TriMesh } from '../../src/types';
 
 export const figures = ['doll', 'braid', 'turtle'] as const;
-export type Figure = TriMesh & { truth: Uint8Array; rgb: Uint8Array };
+export type Figure = TriMesh & { truth: Uint8Array; groove?: Float64Array; rgb: Uint8Array };
 const { sin, cos, PI, abs, max, min, sqrt, exp } = Math;
 const bell = (x: number) => exp(-x * x);
 const clamp = (x: number) => max(0, min(1, x));
 
-// One periodic skin with two poles. The seam follows grid edges even where the
-// grid bends. Classify faces at cell centres BEFORE adding groove/paint noise.
+// Nominal face ownership follows grid edges. Rough seams instead follow the
+// zero contour of the same vertex field used to carve the groove.
 export function figure(kind: typeof figures[number], rough: boolean, scale = 1): Figure {
   const n = 180 * scale, rows = 168 * scale;
+  const grooveField = [-rows];
   const positions = [0, 0, 0], indices: number[] = [], truth: number[] = [], rgb: number[] = [];
   const id = (i: number, j: number) => j === 0 ? 0 : j === rows ? 1 + n * (rows - 1) : 1 + n * (j - 1) + i % n;
   for (let j = 0; j <= rows; j++) for (let i = 0; i < n; i++) {
@@ -55,14 +56,16 @@ export function figure(kind: typeof figures[number], rough: boolean, scale = 1):
     // Leave bridges where the groove fades, and blind pits rather than open
     // holes: even the degraded inputs have to be closed.
     const groove = (rough ? 0.55 + 0.45 * cos(7 * a + v * 0.15) : 1) * bell((d - w) / 1.6);
+    grooveField.push(d - w);
     r -= groove + (rough ? 1.2 * bell((u - 6) / 1.2) * bell((v - 103) / 1.2) + 0.18 * sin(31 * a + v) : 0);
     if (kind !== 'turtle') r *= sqrt(clamp(z / 4) * clamp((100 - z) / 6));
     positions.push(r * sin(theta), -stretch * r * cos(theta), z);
   }
+  grooveField.push(kind === 'braid' ? -rows : rows);
   positions.push(0, 0, 100);
   return {
     positions: Float32Array.from(positions), indices: Uint32Array.from(indices),
-    truth: Uint8Array.from(truth), rgb: Uint8Array.from(rgb)
+    truth: Uint8Array.from(truth), ...(rough && { groove: Float64Array.from(grooveField) }), rgb: Uint8Array.from(rgb)
   };
 }
 

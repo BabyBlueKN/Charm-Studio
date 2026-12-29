@@ -26,6 +26,112 @@ export function rim(m: TriMesh, on: (t: number) => boolean) {
   return new TriTree(m.positions, Uint32Array.from(segments));
 }
 
+// Classify by total ring length, never by the length of an individual edge.
+// Keep open arcs and all large rings, even where hidden by the mate.
+export function mainRim(line: TriTree) {
+  const adjacent = new Map<number, number[]>(), kept: number[] = [];
+  const m = { positions: line.pos, indices: line.idx };
+  for (let i = 0; i < line.idx.length; i += 3) for (const v of [line.idx[i]!, line.idx[i + 1]!]) {
+    const list = adjacent.get(v) ?? [];
+    list.push(i);
+    adjacent.set(v, list);
+  }
+  const visited = new Set<number>();
+  let specks = 0, longestSpeckMm = 0;
+  for (let i = 0; i < line.idx.length; i += 3) {
+    if (visited.has(i)) continue;
+    let mm = 0, closed = true;
+    const todo = [i], component: number[] = [];
+    while (todo.length) {
+      const j = todo.pop()!;
+      if (visited.has(j)) continue;
+      visited.add(j);
+      const a = line.idx[j]!, b = line.idx[j + 1]!;
+      mm += length(point(m, a), point(m, b));
+      component.push(a, b, b);
+      for (const v of [a, b]) {
+        const next = adjacent.get(v)!;
+        if (next.length !== 2) closed = false;
+        for (const h of next) if (!visited.has(h)) todo.push(h);
+      }
+    }
+    if (closed && mm < 1) {
+      specks++;
+      longestSpeckMm = Math.max(longestSpeckMm, mm);
+    } else for (const v of component) kept.push(v);
+  }
+  if (!kept.length) throw Error('Only flecks remain');
+  return { line: specks ? new TriTree(line.pos, Uint32Array.from(kept)) : line, specks, longestSpeckMm };
+}
+
+// Piecewise-linear zero contour of the displaced groove field on the
+// stored triangles. The nominal design line stays a separate reference.
+export function grooveLine(input: Figure) {
+  const field = input.groove;
+  if (!field) return rim(input, t => !!input.truth[t]);
+  const pos: number[] = [], idx: number[] = [];
+  for (let i = 0; i < input.indices.length; i += 3) {
+    const start = pos.length / 3;
+    for (let j = 0; j < 3; j++) {
+      const a = input.indices[i + j]!, b = input.indices[i + (j + 1) % 3]!;
+      if ((field[a]! > 0) === (field[b]! > 0)) continue;
+      const t = field[a]! / (field[a]! - field[b]!), q = point(input, b);
+      pos.push(...point(input, a).map((x, k) => x + t * (q[k]! - x)));
+    }
+    if (pos.length / 3 === start + 2) idx.push(start, start + 1, start + 1);
+  }
+  if (!idx.length) throw Error('No groove');
+  return new TriTree(Float32Array.from(pos), Uint32Array.from(idx));
+}
+
+// Probe at the same spacing as the score, from all around the assembly.
+// Ignore self hits at float precision. Keep disconnected exposed edges.
+const directions = Array.from({ length: 96 }, (_, i): Vec3 => {
+  const j = i * 37 % 96, z = (j + 0.5) / 48 - 1, r = Math.sqrt(1 - z * z);
+  const angle = j * Math.PI * (3 - Math.sqrt(5));
+  return [r * Math.cos(angle), r * Math.sin(angle), z];
+});
+
+export function exposed(line: TriTree, ...solids: TriTree[]) {
+  const segments: number[] = [], extra: number[] = [], m = { positions: line.pos, indices: line.idx };
+  const visible = (p: number[]) => directions.some(dir => solids.every(solid => {
+    let clear = true;
+    solid.ray(p, dir, (_, d) => { if (d > 1e-4) clear = false; });
+    return clear;
+  }));
+  for (let i = 0; i < line.idx.length; i += 3) {
+    const a = line.idx[i]!, b = line.idx[i + 1]!, p = point(m, a), q = point(m, b);
+    const n = Math.max(1, Math.ceil(length(p, q) / 0.1));
+    const at = (j: number) => p.map((x, k) => x + j / n * (q[k]! - x));
+    const end = (j: number) => j === 0 ? a : j === n ? b : (line.pos.length + extra.push(...at(j))) / 3 - 1;
+    // Preserve original vertices for tooth and zigzag. Split only at an occlusion.
+    let start = -1;
+    for (let j = 0; j <= n; j++) {
+      if (j < n && visible(at(j + 0.5))) {
+        if (start < 0) start = end(j);
+      } else if (start >= 0) {
+        const last = end(j);
+        segments.push(start, last, last);
+        start = -1;
+      }
+    }
+  }
+  if (!segments.length) throw Error('No visible seam');
+  const positions = extra.length ? new Float32Array(line.pos.length + extra.length) : line.pos;
+  if (extra.length) {
+    positions.set(line.pos);
+    positions.set(extra, line.pos.length);
+  }
+  return new TriTree(positions, Uint32Array.from(segments));
+}
+
+function lineLength(line: TriTree) {
+  const m = { positions: line.pos, indices: line.idx };
+  let mm = 0;
+  for (let i = 0; i < line.idx.length; i += 3) mm += length(point(m, line.idx[i]!), point(m, line.idx[i + 1]!));
+  return mm;
+}
+
 export function seam(actual: TriTree, truth: TriTree) {
   let total = 0, sum = 0, worst = 0, close = 0, zigzag = 0, tooth = 0;
   const neighbours = new Map<number, number[]>();
@@ -73,11 +179,14 @@ function surface(m: TriMesh, use: (t: number) => boolean) {
 // Both sides are scored in assembly coordinates. Reversing the translation
 // gives the same path for assembly. Count blocked launch area, not volume.
 export function measure(input: Figure, part: Part, other: Part, chosen: boolean, way: Vec3) {
-  const truth = rim(input, t => !!input.truth[t]);
-  const actual = rim(part, t => part.source[t] !== -1);
-  const mate = rim(other, t => other.source[t] !== -1);
   const rest = new TriTree(other.positions, other.indices);
   const original = new TriTree(input.positions, input.indices);
+  const body = new TriTree(part.positions, part.indices);
+  const target = grooveLine(input);
+  const raw = rim(part, t => part.source[t] !== -1);
+  const { line: actual, specks, longestSpeckMm } = mainRim(raw);
+  const visibleLine = exposed(actual, body, rest);
+  const mate = mainRim(rim(other, t => other.source[t] !== -1)).line;
   const skin = surface(part, t => part.source[t] !== -1);
   const joint = surface(other, t => other.source[t] === -1);
   let neighbour = 0, wrong = 0, skinMm = 0, behindMm: number | null = null, blocked = 0, support = 0;
@@ -87,7 +196,7 @@ export function measure(input: Figure, part: Part, other: Part, chosen: boolean,
   input.truth.forEach((label, t) => {
     if (!!label !== chosen) return;
     const p = centre(input, t);
-    if (truth.nearest(...p, 2) === Infinity) skinMm = Math.max(skinMm, skin.nearest(...p));
+    if (target.nearest(...p, 2) === Infinity) skinMm = Math.max(skinMm, skin.nearest(...p));
   });
   part.source.forEach((s, t) => {
     const p = centre(part, t), area = triangleArea(part.positions, part.indices, t);
@@ -98,20 +207,20 @@ export function measure(input: Figure, part: Part, other: Part, chosen: boolean,
     rest.ray(p, way, (_, d, side) => { if (d > 1e-4 && side === -1) hit = true; });
     if (hit) blocked += area;
     if (s === -1) {
-      if (actual.nearest(...p, 2) === Infinity) behindMm = Math.max(behindMm ?? 0, joint.nearest(...p));
+      if (raw.nearest(...p, 2) === Infinity) behindMm = Math.max(behindMm ?? 0, joint.nearest(...p));
       return;
     }
     if (s >= 0 && !!input.truth[s] !== chosen) neighbour += area;
     const paint = part.shown?.[t] ?? s;
     if (paint === -1 || dark(input.rgb, paint < 0 ? likeOf(paint) : paint) !== chosen) wrong += area;
-    if (truth.nearest(...p, 2) === Infinity) skinMm = Math.max(skinMm, original.nearest(...p));
+    if (target.nearest(...p, 2) === Infinity) skinMm = Math.max(skinMm, original.nearest(...p));
   });
   // A coarse fan can have all its centroids near the rim. Check its interior vertex too.
   if (behindMm === null) part.source.forEach((s, t) => {
     if (s !== -1) return;
     for (let j = 0; j < 3; j++) {
       const p = point(part, part.indices[3 * t + j]!);
-      if (actual.nearest(...p, 2) === Infinity) behindMm = Math.max(behindMm ?? 0, joint.nearest(...p));
+      if (raw.nearest(...p, 2) === Infinity) behindMm = Math.max(behindMm ?? 0, joint.nearest(...p));
     }
   });
   let gapMm = 0;
@@ -124,7 +233,9 @@ export function measure(input: Figure, part: Part, other: Part, chosen: boolean,
     }
   }
   return {
-    ...topology(part), ...seam(actual, truth), skinMm, neighbour, wrong, blocked,
+    ...topology(part), ...seam(actual, target),
+    specks, longestSpeckMm, rawWorst: seam(raw, target).worst,
+    hiddenMm: Math.max(0, lineLength(actual) - lineLength(visibleLine)), skinMm, neighbour, wrong, blocked,
     gapMm, rimMm: seam(actual, mate).worst, behindMm, support
   };
 }
