@@ -4,7 +4,7 @@
  */
 import { supportPaintDefaults } from '@charm-studio/defaults';
 import { paintDab, paintPieces, paintStates, renumberPaint } from '@charm-studio/io';
-import { TriTree } from '@charm-studio/mesh';
+import { connect, neighboursOf, TriTree } from '@charm-studio/mesh';
 
 type P = [number, number, number];
 export type Marks = ReadonlyMap<number, string>;
@@ -74,6 +74,41 @@ export class SupportPaint {
         if (next) this.marks.set(t, next); else this.marks.delete(t);
       }
     }
+    return true;
+  }
+  /** The triangles beside each one, three for each, -1 for none. Points are joined by their place first, as a mesh has some of them more than once. */
+  private beside(): Int32Array {
+    if (this.sides) return this.sides;
+    const { positions, indices, source } = connect({ positions: this.p, indices: this.x }), near = neighboursOf(indices, positions.length / 3), out = new Int32Array(this.x.length).fill(-1);
+    for (let i = 0; i < near.length; i++) if (near[i]! >= 0) out[3 * source[Math.floor(i / 3)]! + (i % 3)] = source[near[i]!]!;
+    return (this.sides = out);
+  }
+  private sides: Int32Array | null = null;
+  private normal(t: number): P | null {
+    const [a, b, c] = this.at(t), u = [0, 1, 2].map((k) => b[k]! - a[k]!) as P, v = [0, 1, 2].map((k) => c[k]! - a[k]!) as P;
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as P, long = Math.hypot(...n);
+    return long ? (n.map((q) => q / long) as P) : null;
+  }
+  /**
+   * The whole face under a click: from there on over the sides of its triangles, as long as it bends only a little from one to the next and does not turn far away from where it
+   * was clicked. `hidden`: it ends where the hidden faces do. One step. False: the click met nothing.
+   */
+  area(eye: P, way: P, how: SupportBrush, hidden?: ArrayLike<number>): boolean {
+    const D = supportPaintDefaults, cos = (deg: number): number => Math.cos((deg * Math.PI) / 180), dot = (a: P, b: P): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let far = Infinity, start = -1;
+    this.tree.ray(eye, way, (t, d) => { if (d > 0 && d < far) { far = d; start = t; } });
+    const first = start < 0 ? null : this.normal(start);
+    if (!first) return false;
+    const beside = this.beside(), bend = cos(D.areaBendDeg), turn = cos(D.areaTurnDeg), found = new Map<number, P>([[start, first]]), mark = { off: null, here: '4', none: '8' }[how];
+    for (const [t, n] of found) for (let k = 0; k < 3; k++) {
+      const o = beside[3 * t + k]!;
+      if (o < 0 || found.has(o) || (hidden && !hidden[o] !== !hidden[start])) continue;
+      // A triangle without an area has no side it looks to: it is gone over.
+      const m = this.normal(o) ?? n;
+      if (dot(n, m) >= bend && dot(first, m) >= turn) found.set(o, m);
+    }
+    this.keep();
+    for (const t of found.keys()) if (mark) this.marks.set(t, mark); else this.marks.delete(t);
     return true;
   }
   /** No support where the part shows: only its hidden faces may have some. */

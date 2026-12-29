@@ -8,9 +8,9 @@ import { outlineTrial } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
 import { isWasmFault } from './occt/fault';
 import { readStep } from './occt/step';
-import { cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
+import { canMake, cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
 import type { Region } from '@charm-studio/contours';
-import type { CutterSettings, StampNode } from '@charm-studio/document';
+import type { CutterSettings, SceneNode, StampNode } from '@charm-studio/document';
 import type { CutQuery, EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
 
 const evaluator = new Evaluator();
@@ -57,6 +57,15 @@ const api = {
     const meshes = await guarded(() => evaluator.exportMeshes(req));
     return Comlink.transfer(meshes, meshes.flatMap((m) => [m.positions.buffer, m.indices.buffer]));
   },
+  /** Makes these parts and throws them away: what every set needs is loaded then, and the engine has run (see the page's state/warmUp.ts). */
+  async warmUp(req: Pick<EvalRequest, 'nodes' | 'rootIds'>): Promise<void> {
+    const other = new Evaluator();
+    try {
+      await guarded(() => other.evaluate({ ...req, generation: 0, quality: 'quality', knownMeshKeys: [] }));
+    } finally {
+      other.reset();
+    }
+  },
   /** Lets a newer edit cancel the evaluation that is running now. */
   supersede(generation: number): void {
     evaluator.supersede(generation);
@@ -85,6 +94,10 @@ const api = {
   /** The shape the cookie should follow so that the dough holds together (2D). */
   widenCookie(stamp: StampNode, settings: CutterSettings): Region[] {
     return widenedCookieShape(stamp, settings);
+  },
+  /** Whether changed parts could be made, before the change is offered. */
+  canMake(nodes: Record<string, SceneNode>): Promise<boolean> {
+    return guarded(() => canMake(nodes));
   },
   /** A STEP file as parts for the document (in a worker of its own, see stepReader.ts). */
   readStep(bytes: ArrayBuffer, fileName: string) {

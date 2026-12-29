@@ -74,11 +74,14 @@
 .gen-needs .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .gen-needs.bad { border-color: var(--error); background: var(--error-bg); color: var(--error-text); }
 .gen-needs p { flex: 1; }
+/* Above the page, so that it is in sight wherever that is scrolled to. */
+.gen-on { flex: none; margin: var(--sp-3) 0; gap: var(--sp-2); }
 .gen-problem { padding: 10px 14px; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-md); }
 .gen-problem.bad { background: var(--error-bg); color: var(--error-text); }
 .gen-list { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: var(--fs-sm); }
 .gen-checks { padding: 0; list-style: none; }
 .gen-checks li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.gen-parts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); column-gap: 20px; }
 .gen-checks svg { width: 16px; height: 16px; color: var(--text-3); }
 .gen-checks .yes svg { color: var(--ok); }
 .gen-checks span { overflow-wrap: anywhere; }

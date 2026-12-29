@@ -13,9 +13,11 @@ import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
 import { startLines } from '../state/pictureLines';
+import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
 import { dialogFocus } from './dialogFocus';
+import { EarlyOutline } from './EarlyOutline';
 import { RedrawPhoto } from './RedrawPhoto';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { useShownTheme } from './theme';
@@ -24,7 +26,7 @@ import { StampTypePicker } from './StampTypePicker';
 import { useSimple } from '../state/uiMode';
 import { initialSettings, mountOf, processArtwork, STEP_WORDS, technicalChanged, type ArtworkSettings, type Create, type ImportStep, type Use } from './artworkImport';
 import { usePictureCookie } from './cookiePreview';
-import { plainError, plainNotes } from './plainIssues';
+import { largerMm, plainError, plainNotes } from './plainIssues';
 import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 import { useLengths } from '../state/units';
@@ -261,6 +263,8 @@ export function ImportArtworkDialog() {
 
 function ImportArtworkBody() {
   const L = useLengths();
+  // Not beside a picture that is there already: the two would share the computer.
+  useEffect(() => { if (!useApp.getState().importPreset) warmUp(); }, []);
   // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
   // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
   // to replace whenever a target id is set: if that stamp is gone the page must not fall back to
@@ -309,6 +313,8 @@ function ImportArtworkBody() {
   const basis = replacing && !cutterSettings ? 'stamp' : s.basis;
   const [size, setSize] = useState<FinishedSize | null>(null);
   const [result, setResult] = useState<ProcessResult | null>(null);
+  /** The outer edge, shown until the lines are there. */
+  const [outline, setOutline] = useState<Region[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<ImportStep>('read');
@@ -338,6 +344,7 @@ function ImportArtworkBody() {
     if (f === file) return;
     setError(null);
     setResult(null);
+    setOutline(null);
     setSource(null);
     setBusy(false);
     setStep('read');
@@ -385,7 +392,9 @@ function ImportArtworkBody() {
     };
   }, [file]);
 
-  // Re-process (debounced) whenever the file or a setting changes; stale results are dropped.
+  // Re-process whenever the file or a setting changes; stale results are dropped. A new picture begins at once,
+  // a setting waits a moment: a number that is typed changes with every key.
+  const begun = useRef<typeof source>(null);
   useEffect(() => {
     if (!source || seed === 'pending') return;
     let active = true;
@@ -394,6 +403,7 @@ function ImportArtworkBody() {
     let latest: ProcessResult | null = null;
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      begun.current = source;
       void processArtwork({
         client: source.client,
         ...(source.loaded.kind === 'png' ? { signal: controller.signal } : {}),
@@ -403,6 +413,7 @@ function ImportArtworkBody() {
         cutterSettings,
         basis,
         live: () => active,
+        onOutline: setOutline,
         onQuick: (r) => {
           setResult(r);
           setSize(null);
@@ -424,7 +435,7 @@ function ImportArtworkBody() {
           setError(e instanceof Error ? e.message : String(e));
           setBusy(false);
         });
-    }, 200);
+    }, begun.current === source ? 200 : 0);
     return () => {
       active = false;
       controller.abort();
@@ -549,6 +560,8 @@ function ImportArtworkBody() {
           <div className="import-pane">
             {result ? (
               <OutlineCanvas result={result} use={s.use} image={image} edits={edits} tool={isPng ? tool : null} onEdit={(e) => setEdits((o) => [...o, e])} onHint={setHint} cookie={cookie} />
+            ) : outline?.length && !error ? (
+              <EarlyOutline outline={outline} />
             ) : (
               <p className="hint">{busy || (!error && !result) ? `${STEP_WORDS[step]}…` : ''}</p>
             )}
@@ -596,6 +609,7 @@ function ImportArtworkBody() {
         {error && (
           <div className="alert alert-error" role="alert">
             {plainError(error)}
+            {largerMm(error, s) && <button type="button" className="btn" onClick={() => set('longestMm', largerMm(error, s)!)} data-testid="import-larger">Try {L.len(largerMm(error, s)!)}</button>}
             {plainError(error) !== error && <details className="note-details"><summary>Details</summary>{error}</details>}
           </div>
         )}

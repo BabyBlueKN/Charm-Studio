@@ -87,6 +87,10 @@ describe('plates printed one part after another', () => {
     expect(a!.plate).not.toBe(b!.plate);
     for (const h of [a!, b!]) expect(at.filter((p) => p.plate === h.plate).at(-1)).toBe(h);
   });
+  it('prints low to high even across rows', () => {
+    const parts = [18, 6, 12].map((h) => ({ id: String(h), w: 90, d: 30, h }));
+    expect(lay(parts)!.map((p) => p.id)).toEqual(['6', '12', '18']);
+  });
   it('says when a part does not fit', () => expect(lay([{ id: 'a', w: 260, d: 10, h: 10 }])).toBeNull());
 });
 
