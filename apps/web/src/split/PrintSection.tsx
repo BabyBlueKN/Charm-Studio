@@ -2,21 +2,22 @@
 import { ReadyFirst } from './ReadySection';
 import { useEffect, useState } from 'react';
 import { ChevronDown, Footprints, Layers, Lock, Minus, Pencil, Plus, Scissors, TriangleAlert, Undo2, WandSparkles } from 'lucide-react';
-import { shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { cradleDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import { loadCatalog, usePrinting } from '../printing/printing';
 import { useLengths } from '../state/units';
 import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
-import { cancelPlanEdit, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
-import { PLUG_DEEP_MM, PLUG_SHARE, type PegChoice } from './recipe';
+import { cancelPlanEdit, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort } from './model';
+import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { DotsPanel } from './DotsPanel';
 import { WalkPanel } from './WalkPanel';
 import { openWalk, walkCut } from './walk';
-import { braceNotes, domeOptions, gramsOf, standsWords, tiltNotes } from './holdWords';
+import type { Steady } from './holding';
+import { braceNotes, domeOptions, gramsOf, HARD_TO_CLEAN, SMALL_KEPT, standsWords, tiltNotes, TOO_SMALL, tooSmallForOurs } from './holdWords';
 import type { WayUp } from '@charm-studio/mesh';
 import { GOAL_NAMES } from './goals';
 import { layVerdict, layWords, touchWords } from './layWords';
@@ -123,8 +124,8 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
         <div className="plan-joint" data-testid="plan-joint">
           <ConnectorPictures value={joinKnown(item) ? planJoin(item, all) : null} disabled={held} label={`Connector for ${item.name || `part ${i + 1}`}`} testId="plan-kind" onChoose={(connector) => setPlanItem(i, { connector, tune: {} })} />
           {!flatCut(item) && (item.connector !== 'auto' ? <button type="button" className="link-btn" disabled={held} data-testid="plan-kind-auto" onClick={() => setPlanItem(i, { connector: 'auto', tune: {} })}>Pick it for me</button> : !joinKnown(item) && <p className="hint" data-testid="plan-kind-picked">Picked for you, or choose one.</p>)}
-          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
-            : planJoin(item, all) === 'peg' && <TestGap kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
+          {flatCut(item) ? planSliders(planJoin(item, all), item, i) : planJoin(item, all) === 'taper' ? <TestGap of={i} kind="taper" value={item.tune?.taper?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { taper: { gapMm: v } } })} />
+            : planJoin(item, all) === 'peg' && <TestGap of={i} kind="peg" value={item.tune?.gapMm ?? usual} usual={usual} disabled={held} onChoose={(v) => setPlanItem(i, { tune: v === null ? {} : { gapMm: v } })} />}
           {seamOf(item) && (
             <details className="more-options">
               <summary data-testid="plan-more">More options</summary>
@@ -167,23 +168,25 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
 }
 
 /** How a dome is printed (CX-58): standing with a brace, tilted with its own support, or the usual way. Nothing for a part that is no dome. */
-function TiltChoice({ of, name }: { of: string; name: string }) {
+function TiltChoice({ of, name, small }: { of: string; name: string; small: boolean }) {
   const s = useModel(), { busy, holding } = s, has = holdsNow(s)[of], way = !goalOf(s, of) && s.lay.tilt?.[of], used = tiltNow(s, of), t = way === 'brace' ? has?.brace : has?.tilt;
   if (!t || way === 'best') return way ? <small className="tilt-wait" role="status" data-testid="tilt-wait">{holding.includes(of) && <span className="spinner" aria-hidden />} Looking for the best way up for it… This can take a minute, and you can go on meanwhile.</small> : null;
   if (way && t.problem) return <><small className="warn" role="alert" data-testid="tilt-problem">{way === 'brace' ? 'Its brace' : 'Its own support'} could not be worked out: {t.problem}</small><button type="button" className="btn" disabled={!!busy} data-testid="tilt-drop" onClick={() => setTilt(of, false)}>Print it the usual way</button></>;
   // Offered when all its ways are known, so that none changes under the hand.
   if (!way && t.dome && !has?.brace) return null;
   const not = way && !t.worth ? <small data-testid="tilt-not">{t.words} It lies the usual way up.</small> : null;
+  // Not offered for a small part; one that has it can still be given back the usual way.
+  if (!way && small) return null;
   const options = domeOptions(has ?? {}, used?.kind ?? 'usual', shellWayDefaults.tiltDeg);
   if (!options.length) return not;
   return (
     <>
       {not}
       <div role="radiogroup" aria-label={`How to print ${name}`} className="tilt-choice" data-testid="tilt-choice">
-        {options.map(({ kind, name: title, hint }) => (
+        {options.map(({ kind, name: title, hint: about }) => { const hint = kind === 'usual' ? about : `${about} ${HARD_TO_CLEAN}`; return (
           <label key={kind} className={`strategy ${(used?.kind ?? 'usual') === kind ? 'on' : ''}`}><input type="radio" name={`tilt-${of}`} checked={(used?.kind ?? 'usual') === kind} disabled={!!busy} data-testid={kind === 'brace' ? 'tilt-brace' : kind === 'tilt' ? 'tilt-own' : 'tilt-usual'} onChange={() => setTilt(of, kind === 'brace' ? kind : kind === 'tilt')} />
             <span><strong>{title}</strong><span className="hint block">{hint}</span></span></label>
-        ))}
+        ); })}
       </div>
       {used && <small data-testid="tilt-notes">{(used.kind === 'brace' ? braceNotes(used) : tiltNotes(used)).join(' ')}</small>}
     </>
@@ -200,10 +203,10 @@ export function PrintSection() {
     const used: Pick<WayUp, 'supportMm3' | 'touchedMm2' | 'skinTouchedMm2' | 'shutInMm3'> = tilt ? { supportMm3: ((tilt.grams ?? 0) / GRAMS_PER_CM3) * 1000, touchedMm2: (tilt.hiddenMm2 ?? 0) + tilt.shows.marksMm2, skinTouchedMm2: tilt.shows.marksMm2, shutInMm3: 0 } : laid?.what === 'own' ? { supportMm3: (laid.grams / GRAMS_PER_CM3) * 1000, touchedMm2: laid.cost.marksMm2, skinTouchedMm2: laid.cost.marksMm2, shutInMm3: 0 } : steady?.way ?? laid?.lies.way ?? (turns && !stays ? w.best : w.now), turned = laid ? used : steady?.what === 'turn' || steady?.what === 'brim' || steady?.what === 'prop' ? steady.way! : w.best;
     // Turned so that it stands counts as turned too, and what was left as it stands can be turned again.
     const moved = [steady?.down, laid?.lies.down].some((d) => d?.some((v, k) => Math.abs(v - w.now.down[k]!) > 1e-3));
-    return [{ key: p.key, goal, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns: turns || moved || stays, tilt, stands, own: !!supportNow(s, p.key), used, before: w.now, after: stays ? w.best : turned, size, fits: fitsHow(size, plate) !== null }];
+    return [{ key: p.key, goal, name: now.parts.length > 1 ? partNamed(s, p) : 'The model', stays, turns: turns || moved || stays, tilt, stands, own: !!supportNow(s, p.key), may: oursFor(s, p.key), small: tooSmallForOurs(p), used, before: w.now, after: stays ? w.best : turned, size, fits: fitsHow(size, plate) !== null }];
   }) : [];
   const all = (of: 'before' | 'used') => list.reduce((n, p) => ({ supportMm3: n.supportMm3 + p[of].supportMm3, touchedMm2: n.touchedMm2 + p[of].touchedMm2, skinTouchedMm2: n.skinTouchedMm2 + p[of].skinTouchedMm2 }), { supportMm3: 0, touchedMm2: 0, skinTouchedMm2: 0 }), big = list.filter((p) => !p.fits);
-  const needy = list.filter((p) => p.stands?.lay && p.stands.what !== 'own'), propsMade = list.filter((p) => p.own && !p.tilt && p.stands?.what !== 'own'), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
+  const ours = withOurs(lay.props), needy = list.filter((p) => p.stands?.lay && p.stands.what !== 'own' && (p.may || !needsOurs(p.stands))), wobbly = list.filter((p) => p.stands?.what === 'prop'), propsMade = list.filter((p) => p.own && !p.tilt && p.stands?.what !== 'own'), holds = (h: Pick<Steady, 'what'>, may: boolean): boolean => may || (!!lay.props && !needsOurs(h)), propGrams = propsMade.reduce((n, p) => n + p.stands!.grams, 0);
   return (
     <Section kind="shape" icon={Layers} title="On the plate" id="model-print" one="save" defaultOpen={false} hint={lay.on ? 'Turned the best way up' : 'As they are'} help={helpLines(`Turning looks at every way ${now.parts.length > 1 ? 'a part' : 'the model'} can lie on the plate. It takes the one that needs least support, unless another leaves clearly fewer marks where they show. Files are then saved already turned.`, `The support is an estimate: it counts the space under surfaces that lean over more than ${splitterDefaults.layWay.overhangDeg}°. Your printing program makes the supports and may need more or less.`)}>
       <label className="check"><input type="checkbox" checked={lay.on} disabled={!!busy || !health} data-testid="lay-on" onChange={(e) => setLay(e.target.checked)} /> Turn {now.parts.length > 1 ? 'each part' : 'the model'} the best way up</label>
@@ -215,10 +218,12 @@ export function PrintSection() {
           {ways && (
             <>
               <button type="button" className={`btn${onPlate ? ' on' : ''}`} aria-pressed={onPlate} disabled={!!busy} data-testid="lay-show" onClick={() => showOnPlate(!onPlate)}><Layers aria-hidden /> {onPlate ? 'Back to the model' : 'Show on the plate'}</button>
-              {needy.length > 0 && (
+              {(needy.length > 0 || wobbly.length > 0) && (
                 <>
-                  <label className="check"><input type="checkbox" checked={!!lay.props} disabled={!!busy} data-testid="props-on" onChange={(e) => setProps(e.target.checked)} /> Keep parts from falling over</label>
-                  <p className="hint" data-testid="props-hint">{lay.props ? `${needy.length === 1 ? 'One part gets' : `${needy.length} parts get`} help: another side to lie on, a brim, or small props that you break off.${propsMade.length ? ` The props take ${gramsOf(propGrams)} of filament.` : ''}` : `${needy.length === 1 ? 'One part may' : `${needy.length} parts may`} not stand while ${needy.length === 1 ? 'it prints' : 'they print'}. Switched on, they get another side to lie on, a brim, or small props that you break off.`} An estimate that no print has tested.</p>
+                  <label className="check"><input type="checkbox" checked={!!lay.props} disabled={!!busy} data-testid="props-on" onChange={(e) => setProps(e.target.checked && 'steady')} /> Keep parts from falling over</label>
+                  {needy.length > 0 && <p className="hint" data-testid="props-hint">{lay.props ? `${needy.length === 1 ? 'One part gets' : `${needy.length} parts get`} help: another side to lie on, a brim${ours ? ', or small props that you break off' : ''}.${propsMade.length ? ` The props take ${gramsOf(propGrams)} of filament.` : ''}` : `${needy.length === 1 ? 'One part may' : `${needy.length} parts may`} not stand while ${needy.length === 1 ? 'it prints' : 'they print'}. Switched on, they get another side to lie on, or a brim.`} An estimate that no print has tested.</p>}
+                  {(ours || wobbly.length > 0) && <label className="check"><input type="checkbox" checked={ours} disabled={!!busy} data-testid="props-ours" onChange={(e) => setProps(e.target.checked ? 'large' : 'steady')} /> Also with small props of our own</label>}
+                  {(ours || wobbly.length > 0) && <p className="hint" data-testid="props-hard">{HARD_TO_CLEAN} {`Not for parts of ${L.len(cradleDefaults.smallMm, 0)} or less.`}</p>}
                 </>
               )}
               <ul className="lay-list">
@@ -232,8 +237,9 @@ export function PrintSection() {
                       <small>{L.size(p.size, 0)}{p.fits ? '' : ', too big'}</small>
                       {p.used.shutInMm3 > SHUT_IN_MM3 && <small className="warn">This way its hollow inside needs support that cannot be taken out.</small>}
                       {now.cuts.length > 0 && !p.tilt && !lay.tilt?.[p.key] && !p.stands && <small role="status" data-testid="stands-wait">{s.holding.includes(p.key) && <span className="spinner" aria-hidden />} Checking whether it stands while it prints…</small>}
-                      {p.stands && (p.stands.problem ? <small className="warn" data-testid="stands">Whether it stands while it prints could not be worked out: {p.stands.problem}</small> : <small className={p.stands.what === 'none' || (!lay.props && p.stands.what !== 'nothing' && p.stands.what !== 'own') ? 'warn' : undefined} data-testid="stands">{standsWords(p.stands, !!lay.props, L.len)}</small>)}
-                      <TiltChoice of={p.key} name={p.name} />
+                      {p.stands && (p.stands.problem ? <small className="warn" data-testid="stands">Whether it stands while it prints could not be worked out: {p.stands.problem}</small> : <small className={p.stands.what === 'none' || (!holds(p.stands, p.may) && p.stands.what !== 'nothing' && p.stands.what !== 'own') ? 'warn' : undefined} data-testid="stands">{standsWords(p.stands, holds(p.stands, p.may), L.len)}{ours && !p.may && needsOurs(p.stands) ? ` ${TOO_SMALL}` : ''}</small>)}
+                      {p.small && p.own && <small className="warn" data-testid="small-kept">{SMALL_KEPT}</small>}
+                      <TiltChoice of={p.key} name={p.name} small={p.small} />
                     </div>
                     {p.turns && !p.tilt && <button type="button" className="btn" disabled={!!busy} aria-label={p.stays ? `Turn ${p.name}` : `Leave ${p.name} as it stands`} data-testid="lay-turn" onClick={() => setStay(p.key, !p.stays)}>{p.stays ? 'Turn it' : 'Leave it'}</button>}
                   </li>

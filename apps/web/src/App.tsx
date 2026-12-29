@@ -11,6 +11,7 @@ import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { SplitStart } from './ui/SplitStart';
 import { FitTestDialog } from './split/FitTestDialog';
+import { LetGoTestDialog } from './print/LetGoTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { PrintTab } from './print/PrintTab';
@@ -39,6 +40,7 @@ import { MoreSizesPage } from './ui/MoreSizes';
 import { OpenShapes } from './ui/OpenShapes';
 import { SharedModel } from './ui/SharedModel';
 import { MyDesignsPage } from './ui/MyDesigns';
+import { GeneratePage } from './generate/GeneratePage';
 import { ShapeNameDialog } from './ui/MyShapes';
 import { PrintingDialog } from './ui/PrintingDialog';
 import { ExportDialog } from './ui/ExportDialog';
@@ -178,6 +180,7 @@ export function App() {
       <TextEditorDialog />
       <MoreSizesPage />
       <MyDesignsPage />
+      <GeneratePage />
       {editor && <OpenShapes />}
       <SharedModel />
       <PrintingDialog />
@@ -186,6 +189,7 @@ export function App() {
       <MeasurePanel />
       <SettingsDialog />
       <FitTestDialog />
+      <LetGoTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
     </div>

@@ -142,7 +142,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.getByTestId('model-cut-go').click();
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await side(page, 'ready', 'model-size');
-    await expect(page.getByTestId('model-height')).toHaveCount(0); // its size belongs to the cuts now
+    await expect(page.getByTestId('model-height')).toHaveValue('100'); // another size makes the split again (new-size.spec.ts)
 
     // The slider.
     const slider = page.getByTestId('apart');
@@ -1716,7 +1716,8 @@ test('a model worker the browser stops ends in words, and a page it closes while
   await page.getByTestId('auto-colour').click();
   await expect(page.getByTestId('colour-part')).toHaveCount(3);
   await page.getByTestId('make-colours').click();
-  await expect(page.getByTestId('model-problem')).toContainText('This model needs more memory than this browser gives.');
+  // A cut made by hand has a worker of its own: only that one is gone, and the model is as it was.
+  await expect(page.getByTestId('model-problem')).toContainText('The cut could not be finished, perhaps for want of memory. Your model is as it was.');
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // While a split is being made, this tab notes it; the note goes when it ends.
   await page.goto('/');

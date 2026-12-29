@@ -4,7 +4,7 @@ import { checkMesh, connect, laid, layDown, loadEngine, mirrored, type Vec3 } fr
 import { goalWayDefaults } from '@charm-studio/defaults';
 import { goalParts, leanPart, lyingFlat, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
 import { standsWords, takeOffWords } from './holdWords';
-import { laidAnew } from './recipe';
+import { laidAnew, laidFlat, layOpen } from './recipe';
 
 const engine = await loadEngine(), M = engine.Manifold;
 type Solid = InstanceType<typeof M>;
@@ -104,7 +104,7 @@ describe('the words', () => {
   const len = (mm: number): string => `${Math.round(mm)} mm`, of = (more: Partial<Steady>): Steady => ({ what: 'prop', now: { verdict: 'falls', why: 'weight', atMm: 60 }, props: 2, seen: 0, grams: 2.4, brimMm: 0, ...more });
   it('are a plain verdict', () => {
     expect(standsWords(of({ what: 'nothing' }), true, len)).toBe('Stands by itself while it prints.');
-    expect(standsWords(of({}), false, len)).toBe('Could fall over from 60 mm up.');
+    expect(standsWords(of({}), false, len)).toBe('Could fall over from 60 mm up. Leave the supports of your printing program on.');
     expect(standsWords(of({}), true, len)).toBe('Gets two small props (about 2 g of filament): without them, it could fall over from 60 mm up. Break them off by hand after printing. They hold a face that is hidden when the parts are together.');
     expect(standsWords(of({ props: 1, seen: 1, brimMm: 5, now: { verdict: 'wobbly', why: null, atMm: 41 } }), true, len)).toMatch(/^Gets one small prop .* and a brim of 5 mm, .*could wobble from 41 mm up\. Break it off by hand after printing\. It leaves a small mark on what shows\.$/);
     expect(standsWords(of({ what: 'none' }), true, len)).toContain('leave the supports of your printing program on');
@@ -121,6 +121,13 @@ describe('the words', () => {
   });
 });
 it('holds parts that are laid anew, unless that was switched off', () => {
-  expect(laidAnew({ on: false, stay: [] })).toEqual({ on: true, stay: [], props: true });
+  expect(laidAnew({ on: false, stay: [] })).toEqual({ on: true, stay: [], props: 'steady' });
+  // What an older design has stays.
+  expect(laidAnew({ on: true, stay: [], props: true })).toEqual({ on: true, stay: [], props: true });
   expect(laidAnew({ on: false, stay: ['0.1'], props: false })).toEqual({ on: true, stay: ['0.1'], props: false });
+});
+it('lays the parts of a new split flat and without holders of our own, and leaves one that was laid before as it was', () => {
+  expect(laidFlat({ on: false, stay: [] })).toEqual({ on: true, stay: [], flat: true });
+  expect(laidFlat({ on: true, stay: [], props: true })).toEqual({ on: true, stay: [], props: true });
+  expect([layOpen({ on: true, stay: [] }), layOpen({ on: false, stay: ['0.1'] }), layOpen({ on: false, stay: [], props: false })]).toEqual([true, false, false]);
 });

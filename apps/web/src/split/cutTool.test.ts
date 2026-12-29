@@ -2,12 +2,14 @@
  * The splitting tools without a screen (CX-56): the app's own code with its three workers, run here, on a figure made here. What is checked is
  * what is cut, what is kept is made again byte for byte, and one Undo takes back one step.
  */
+import { stopHandCut, useHandCut } from './handCut';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { CLEANUP } from './recipe';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
@@ -20,7 +22,8 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
 vi.stubGlobal('window', globalThis);
-vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : String(url).includes('pick.worker') ? 'pick' : 'model'; } terminate(): void { /* it does not run apart */ } });
+const terminated = vi.fn();
+vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : String(url).includes('pick.worker') ? 'pick' : 'model'; } terminate(): void { terminated(this.of); } });
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
@@ -114,7 +117,7 @@ describe('Click a part', () => {
     expect(Object.keys(made)).toHaveLength(2);
     await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
     const kept = run.kept as object, sizes = splitterDefaults.loopPlug as { endGapMm: number; wallMm: number; mostPoints: number };
-    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 23, outline: { on: 'body', shape: { heightMm: 5 } } }] });
+    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: CLEANUP, outline: { on: 'body', shape: { heightMm: 5 } } }] });
     const was = { ...sizes };
     try {
       Object.assign(sizes, { endGapMm: 1, wallMm: 2, mostPoints: 100 });
@@ -168,6 +171,50 @@ describe('Click a part', () => {
 });
 
 describe('Straight cut', () => {
+  it('stops during the cut, keeps the marks and redo, then makes the same parts', async () => {
+    openTool('straight');
+    aim(WAYS.flat, 0.6);
+    await still();
+    goOn();
+    await until(() => tool().step === 'check');
+    await still();
+    goOn();
+    await until(() => tool().step === 'done');
+    const expected = model().now;
+    undoModel();
+    await until(() => tool().step === 'check');
+    await still();
+    const before = model(), marks = tool();
+    expect(before.future.length).toBeGreaterThan(0);
+    const cut = run.model['cut']!, calls = vi.fn(() => new Promise<never>(() => undefined));
+    run.model['cut'] = calls;
+    try {
+      goOn();
+      await until(() => calls.mock.calls.length === 1);
+      expect(useHandCut.getState().active?.note).toBe('Cutting through the part');
+      terminated.mockClear();
+      cancelModel();
+      expect(terminated).toHaveBeenCalledWith('model');
+      await still();
+      expect(useHandCut.getState().active).toBeNull();
+      for (const key of ['now', 'past', 'future', 'plane', 'places', 'kept', 'paint', 'pegs', 'names'] as const) expect(model()[key]).toBe(before[key]);
+      expect(tool().join).toBe(marks.join);
+      expect(tool().line).toBe(marks.line);
+      expect(tool().problem).toBeNull();
+    } finally { run.model['cut'] = cut; }
+    redoModel();
+    await until(() => tool().step === 'done');
+    expect(model().now.parts).toEqual(expected.parts);
+    undoModel();
+    await until(() => tool().step === 'check');
+    await still();
+    const start = performance.now();
+    goOn();
+    await until(() => tool().step === 'done');
+    console.info('Straight cut after Stop in seconds', (performance.now() - start) / 1000);
+    expect(model().now.parts).toEqual(expected.parts);
+  }, 120_000);
+
   it('gets its connector with the cut, on the side that was chosen, and None stays none', async () => {
     for (const kind of ['pin', 'none'] as const) {
       openTool('straight');
@@ -400,6 +447,35 @@ describe('The cut along a whole edge', () => {
     run.model['cutTry'] = (...args) => (no() ? { ok: false, message: 'Not this way.', stretch: null } : was(...args));
     return () => { run.model['cutTry'] = was; };
   };
+
+  it('stops a whole edge cut without trying the next way or losing clicks', async () => {
+    openTool('click');
+    place(42);
+    await still();
+    place(-42);
+    await until(() => tool().picked?.areas.length === 2 && canGoOn(tool(), model()));
+    goOn();
+    const before = tool(), state = model(), cut = run.model['cutOut']!;
+    const held = vi.fn((...args: unknown[]) => {
+      (args[6] as (stage: string, n: number) => void)('shaping', 2);
+      return new Promise<never>(() => undefined);
+    });
+    run.model['cutOut'] = held;
+    try {
+      goOn();
+      await until(() => held.mock.calls.length > 0);
+      expect(useHandCut.getState().active?.note).toContain('another');
+      expect(stopHandCut()).toBe(true);
+      await still();
+      expect(held).toHaveBeenCalledTimes(1);
+      expect(model().now).toBe(state.now);
+      expect(tool().points).toBe(before.points);
+      expect(tool().area).toBe(before.area);
+      expect(tool().problem).toBeNull();
+      holdArea(false);
+      expect(tool().area?.hold).toBe(false);
+    } finally { run.model['cutOut'] = cut; }
+  }, 120_000);
 
   it('takes two arms off at once, each with its own name, and Undo and Redo keep both; the connector switch ends the Redo', async () => {
     await open();

@@ -2,8 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { readModel } from '@charm-studio/io';
 import { describe, expect, it } from 'vitest';
-// @ts-expect-error plain ES module without types
-import { checkGateway, fetchModel, forgetJob, makeModel, newToken, podUrl, readOptions } from './image-to-3d.mjs';
+import { checkGateway, fetchModel, forgetJob, makeModel, newToken, podUrl, readConnect, readOptions } from './image-to-3d.mjs';
 
 const token = 'a'.repeat(40);
 const gateway = { url: 'https://abc123xyz-8000.proxy.runpod.net', token };
@@ -33,6 +32,13 @@ function fakeGateway(script: { done?: boolean; fail?: string; model?: Uint8Array
 }
 
 describe('image-to-3d client', () => {
+  it('remembers the price, the graphics card and the start of a Pod, and takes no token as an option', () => {
+    const now = Date.parse('2026-12-28T10:30:00Z');
+    expect(readConnect([], now)).toEqual({ startedAt: '2026-12-28T10:30:00.000Z' });
+    expect(readConnect(['--price', '0.59', '--gpu', 'A40', '--started', '2026-12-28T10:00:00Z'], now)).toEqual({ pricePerHour: 0.59, gpu: 'A40', startedAt: '2026-12-28T10:00:00.000Z' });
+    for (const bad of [['--price', '0.59'], ['--price', 'free'], ['--price', '0'], ['--gpu', '<b>'], ['--started', 'yesterday'], ['--started', '2026-12-20T10:00:00Z'], [token]]) expect(() => readConnect(bad, now)).toThrow();
+  });
+
   it('sends the picture as base64 with the options, polls, then downloads the GLB once', async () => {
     const g = fakeGateway();
     const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);

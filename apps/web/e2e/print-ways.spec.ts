@@ -110,14 +110,24 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await laid(page);
   await known(page);
   await expect(id(page, 'print-ways-falls')).toHaveCount(0);
+  // Nothing of ours is under a part until it is asked for, and then it says how that went in print.
+  await expect(id(page, 'print-support')).toHaveValue('studio');
+  await expect(id(page, 'print-own')).toHaveCount(0);
+  await id(page, 'print-support').selectOption('own');
+  await laid(page);
+  await expect(id(page, 'print-own')).toContainText('In prints so far it was hard to take off and left rough skin.');
   const looks = await file(page, 'print-save');
   expect(timeless(looks.bytes).equals(timeless(before.bytes))).toBe(false);
-  // One step back is as it was, to the byte.
+  // Two steps back is as it was, to the byte.
+  await page.getByRole('button', { name: /^Undo/ }).first().click();
+  await expect(id(page, 'print-support')).toHaveValue('studio');
   await page.getByRole('button', { name: /^Undo/ }).first().click();
   await expect(chosen(page)).toHaveCount(0);
   await laid(page);
   same(await file(page, 'print-save'), before);
   await page.getByRole('button', { name: /^Redo/ }).first().click();
+  await page.getByRole('button', { name: /^Redo/ }).first().click();
+  await expect(id(page, 'print-support')).toHaveValue('own');
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
 
   // One part by hand is left alone by the choice for all.
@@ -166,9 +176,9 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   }
 });
 
-test('our own support that only touches is an object by itself, and only when it is asked for', async ({ page }) => {
+test('our own support that only touches keeps its own outline beside its part, and only when it is asked for', async ({ page }) => {
   test.setTimeout(400_000);
-  const objects = (bytes: Buffer) => strFromU8(unzipSync(new Uint8Array(bytes))['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ name: /key="name" value="([^"]+)"/.exec(o)![1]!, support: /key="enable_support" value="([^"]+)"/.exec(o)?.[1] }));
+  const objects = (bytes: Buffer) => strFromU8(unzipSync(new Uint8Array(bytes))['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ parts: o.split('<part ').slice(1).map((p) => /key="name" value="([^"]+)"/.exec(p)![1]!), support: /key="enable_support" value="([^"]+)"/.exec(o.split('<part ')[0]!)?.[1] }));
   await page.goto('/');
   await split(page);
   await toPrint(page);
@@ -177,17 +187,24 @@ test('our own support that only touches is an object by itself, and only when it
   await known(page);
   await way(page, 'looks').click();
   await laid(page);
-  await expect(id(page, 'print-touch')).toHaveValue('necks');
+  await expect(id(page, 'print-touch')).toHaveCount(0);
+  await id(page, 'print-support').selectOption('own');
+  await laid(page);
+  // By itself it only touches; necks that are one with the part come only when they are chosen.
+  await expect(id(page, 'print-touch')).toHaveValue('touch');
+  await id(page, 'print-touch').selectOption('necks');
   const necks = await file(page, 'print-save');
-  expect(objects(necks.bytes).map((o) => o.name)).not.toContain('Part 1, support');
+  expect(objects(necks.bytes).flatMap((o) => o.parts)).not.toContain('Part 1, support');
   await id(page, 'print-touch').selectOption('touch');
   await expect(id(page, 'print-touch-note')).toContainText('not yet proven by a print');
   await whole(page, 'touching only');
   await id(page, 'print-touch-note').scrollIntoViewIfNeeded();
   await shot(page, 'touch', 'Print tab: our own support only touches the parts (a try-out)');
-  const touch = objects((await file(page, 'print-save')).bytes), with1 = touch.findIndex((o) => o.name === 'Part 1, support');
-  expect(with1).toBeGreaterThan(0);
-  expect([touch[with1 - 1], touch[with1]]).toEqual([{ name: 'Part 1', support: '0' }, { name: 'Part 1, support', support: '0' }]);
+  // All of one colour is one object that is printed at once, so the support is in the object of its part, as a volume of its own.
+  const touch = objects((await file(page, 'print-save')).bytes).filter((o) => o.parts.includes('Part 1'));
+  expect(touch).toHaveLength(1);
+  expect(touch[0]!.parts).toContain('Part 1, support');
+  expect(touch[0]!.support).toBe('0');
   await id(page, 'print-touch').selectOption('necks');
   same(await file(page, 'print-save'), necks);
 });

@@ -7,11 +7,13 @@ import { spoolsToPrint } from '../printing/spools';
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
-vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
+vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, setNecks: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
 const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
 const { filamentsOn } = await import('./paintWork');
 const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
+const { leaveOut } = await import('../printing/printedAlready');
+const { useFigureSet } = await import('../print/figureSet');
 
 it('puts colours together in one step, and back, as long as nothing else is chosen', () => {
   const first = { '#111111': { productId: 'a', colour: 'Red' } };
@@ -35,10 +37,13 @@ it('gives colours that share a filament one number in the file', () => {
   const plan = ['Orange', 'Blue', 'Orange', 'Orange'].map((c, i): InkPlan => ({ hex: `#00000${i}`, own: spool(c), has: true, buy: [] }));
   expect(spoolsToPrint(plan)).toMatchObject({ spools: [{ colour: 'Orange' }, { colour: 'Blue' }], to: [1, 2, 1, 1] });
 });
-it('tells the file by itself that support only touches where a face shows, whatever is chosen for hidden ones', () => {
+it('tells the file by itself that support only touches, and with necks chosen still where a face shows', () => {
   const plan: InkPlan[] = [{ hex: '#ffffff', own: null, has: false, buy: [{ distance: 0, spool: { productId: bambuCatalog.filaments[0]!.id, vendor: '', product: '', type: 'PLA', finish: 'Matte', colour: '', code: '', hex: '#ffffff' } }] }], job = () => splitJob(bambuCatalog, plan);
   useSplitPrinter.setState({ id: 'N2S' });
   setInks({ left: [] });
+  // Nothing is joined to a part unless necks are chosen (owner, 2026-12-28).
+  expect(job()).toMatchObject({ touch: true, touchSeen: true });
+  setInks({ touch: false });
   expect(job()).toMatchObject({ touchSeen: true });
   expect(job()!.touch).toBeUndefined();
   setInks({ touchSeen: false, touch: true });
@@ -189,4 +194,20 @@ it('prints an alike shade in the other filament, and gives each its own back, wh
   setInks({ chosen: { ...useInks.getState().chosen, '#222222': a } });
   expect(alikeNow(useInks.getState())).toEqual([]);
   setInks({ chosen: {}, alike: [] });
+});
+it('prints one colour after another when each part has one, with other figures if there are any, and never when it is painted', () => {
+  const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+  const plan: InkPlan[] = ['#ffffff', '#ff0000'].map((hex, i) => ({ hex, own: null, has: false, buy: [{ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Basic', colour: pla.colours[i]!.name, code: '', hex } }] }));
+  useSplitPrinter.setState({ id: 'N2S' });
+  setInks({ left: [], painted: false, contact: null });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: [], pegs: true } });
+  expect(splitJob(bambuCatalog, plan)!.contact).toBeUndefined();
+  leaveOut('model m', { done: ['a'], pegs: true }, 'model null');
+  useFigureSet.setState({ list: [{ subject: 'model other', name: 'Other', parts: 2 }] });
+  expect(splitJob(bambuCatalog, plan)).toMatchObject({ byColour: true, leave: { keys: ['a'], pegs: false }, set: { not: 'model m', which: 'all' } });
+  expect(splitJob(bambuCatalog, plan, { set: null })).not.toHaveProperty('set');
+  const painted = splitJob(bambuCatalog, plan, { painted: true })!;
+  expect([painted.byColour, painted.set]).toEqual([undefined, undefined]);
+  leaveOut('model m', { done: [], pegs: false }, 'model null');
+  useFigureSet.setState({ list: [] });
 });

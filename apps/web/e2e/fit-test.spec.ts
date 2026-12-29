@@ -21,7 +21,7 @@ test.afterEach(() => { expect(errors, 'console errors').toEqual([]); });
 const id = (page: Page, name: string) => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); } };
 const KEPT = 'charm-studio:fit-tests';
-const kept = (page: Page) => page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? '{"tests":[]}') as { tests: { printerId: string; nozzleMm: number; productId: string; gaps: object }[] }).tests, KEPT);
+const kept = (page: Page, key = KEPT) => page.evaluate((k) => (JSON.parse(localStorage.getItem(k) ?? '{"tests":[]}') as { tests: { printerId: string; nozzleMm: number; productId: string; gaps: object }[] }).tests, key);
 const testOf = (gaps: object, productId = 'GFA10', printerId = 'N2S') => JSON.stringify({ format: 'charm-studio-fit-tests', version: 1, tests: [{ printerId, nozzleMm: 0.4, productId, gaps, at: 1 }], removed: [] });
 const start = (page: Page, items: Record<string, string>) => page.addInitScript((o) => { if (!sessionStorage.getItem('begun')) { sessionStorage.setItem('begun', '1'); for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v); } }, items);
 const BLOCK = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 30 : 0} ${i & 4 ? 50 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
@@ -140,44 +140,69 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   await expect.poll(() => id(page, 'joint-taper-gapMm').inputValue().then(Number)).toBe(0.25);
 });
 
-test('a plan takes the gaps of the test for all its connectors, and gives them back', async ({ page }) => {
-  await start(page, { [KEPT]: testOf({ peg: 0.18, pin: 0.2, taper: 0.25 }), 'charm-studio:splitter-printer': 'N2S' });
-  await openToy(page);
-  await side(page, 'cut', 'model-auto');
-  await id(page, 'auto-plan').click();
-  await expect(id(page, 'plan-list')).toBeVisible({ timeout: 90_000 });
-  const gaps = id(page, 'plan-gaps');
-  // In which filament is not known yet: nothing is offered before it is said.
-  await expect(gaps.getByTestId('gap-test')).toHaveCount(0);
-  await gaps.getByTestId('fit-mine').click();
-  await expect(gaps.getByTestId('gap-usual')).toHaveAttribute('aria-pressed', 'true');
-  await gaps.getByTestId('gap-test').click();
-  await expect(gaps.getByTestId('gap-test')).toHaveAttribute('aria-pressed', 'true');
-  // Two limbs, and only two of the areas of colour, which take long.
-  const boxes = id(page, 'plan-item').getByRole('checkbox');
-  for (let i = 2; i < 6; i++) await boxes.nth(i).uncheck();
-  for (const name of ['Right arm', 'Tail']) await page.getByRole('checkbox', { name: `Cut off ${name}` }).check();
-  await expect(gaps.getByTestId('gap-test')).toHaveText('Your test');
-  // Another connector for one part gets the gap of that kind.
-  const limb = page.getByRole('button', { name: 'Connector for Tail: Peg' });
-  await limb.click();
-  await expect.poll(() => id(page, 'plan-peg-gapMm').inputValue().then(Number)).toBe(0.18);
-  await id(page, 'plan-kind-pin').click();
-  await expect.poll(() => id(page, 'plan-pin-gapMm').inputValue().then(Number)).toBe(0.2);
-  await shot(page, 'plan');
-  await id(page, 'plan-cut').click();
-  await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 200_000 });
-  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
-  const made = () => page.evaluate(async () => {
-    const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { joined: { joints: { why: string | null; made?: { ask: { kind: string; gapMm?: number; shape?: { gapMm: number } } } }[] } | null; now: { cuts: { connector?: { kind: string; gapMm: number } }[] } } } }, s = useModel.getState();
-    return { ready: !!s.joined, joints: (s.joined?.joints ?? []).filter((j) => j.made && j.why !== 'seated').map((j) => `${j.made!.ask.kind} ${j.made!.ask.gapMm ?? j.made!.ask.shape?.gapMm ?? ''}`.trim()), seats: s.now.cuts.flatMap((c) => (c.connector && c.connector.kind !== 'none' ? [c.connector.gapMm] : [])) };
-  });
-  await expect.poll(async () => (await made()).ready, { timeout: 60_000 }).toBe(true);
-  const m = await made();
-  expect([...new Set(m.joints)].filter((j) => j !== 'none').sort()).toEqual(['peg 0.18', 'pin 0.2']);
-  expect(m.seats.length).toBeGreaterThan(0);
-  expect(new Set(m.seats)).toEqual(new Set([0.25]));
+test('the second piece, for joints that lie on their side, is saved and kept beside the first', async ({ page }) => {
+  await two(page);
+  await id(page, 'fit-open').click();
+  await id(page, 'fit-printer').selectOption('N2S');
+  await id(page, 'fit-filament').selectOption({ label: 'Bambu PLA Tough+' });
+  await id(page, 'fit-peg-0.10').click();
+  await id(page, 'fit-lying').selectOption('side');
+  // A taper does not lie on its side, and what the first piece gave is not shown as given by this one.
+  await expect(id(page, 'fit-taper')).toHaveCount(0);
+  await expect(id(page, 'fit-peg-0.10')).toHaveAttribute('aria-pressed', 'false');
+  const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'fit-save').click()]);
+  expect(file.suggestedFilename()).toBe('Fit test lying PLA Tough+ 0.4 mm.3mf');
+  if (process.env.SHOTS) await file.saveAs(`${process.env.SHOTS}/lying.3mf`);
+  await id(page, 'fit-peg-0.20').click();
+  await id(page, 'fit-pin-0.15').click();
+  expect(await kept(page)).toEqual([{ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { peg: 0.1 }, at: expect.any(Number) }]);
+  expect(await kept(page, KEPT + '-side')).toMatchObject([{ gaps: { lying: { peg: 0.2, pin: 0.15 } } }]);
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 20_000 });
+  await shot(page, 'lying');
+  await id(page, 'fit-lying').selectOption('standing');
+  await expect(id(page, 'fit-peg-0.10')).toHaveAttribute('aria-pressed', 'true');
 });
+
+for (const [patch, name] of (['Right arm', 'Tail'] as const).entries()) {
+  test(`a plan takes the gaps of the test for all its connectors, and gives them back (${name})`, async ({ page }) => {
+    await start(page, { [KEPT]: testOf({ peg: 0.18, pin: 0.2, taper: 0.25 }), 'charm-studio:splitter-printer': 'N2S' });
+    await openToy(page);
+    await side(page, 'cut', 'model-auto');
+    await id(page, 'auto-plan').click();
+    await expect(id(page, 'plan-list')).toBeVisible({ timeout: 90_000 });
+    const gaps = id(page, 'plan-gaps');
+    // In which filament is not known yet: nothing is offered before it is said.
+    await expect(gaps.getByTestId('gap-test')).toHaveCount(0);
+    await gaps.getByTestId('fit-mine').click();
+    await expect(gaps.getByTestId('gap-usual')).toHaveAttribute('aria-pressed', 'true');
+    await gaps.getByTestId('gap-test').click();
+    await expect(gaps.getByTestId('gap-test')).toHaveAttribute('aria-pressed', 'true');
+    // Each plan combines one of the first two patches with one limb.
+    const boxes = id(page, 'plan-item').getByRole('checkbox');
+    for (let i = 0; i < 6; i++) await boxes.nth(i).setChecked(i === patch);
+    await page.getByRole('checkbox', { name: `Cut off ${name}` }).check();
+    await expect(gaps.getByTestId('gap-test')).toHaveText('Your test');
+    await page.getByRole('button', { name: `Connector for ${name}: Peg` }).click();
+    await expect.poll(() => id(page, 'plan-peg-gapMm').inputValue().then(Number)).toBe(0.18);
+    if (name === 'Tail') {
+      await id(page, 'plan-kind-pin').click();
+      await expect.poll(() => id(page, 'plan-pin-gapMm').inputValue().then(Number)).toBe(0.2);
+      await shot(page, 'plan');
+    }
+    await id(page, 'plan-cut').click();
+    await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 200_000 });
+    await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+    const made = () => page.evaluate(async () => {
+      const { useModel } = await import(/* @vite-ignore */ `${location.origin}/src/split/model.ts`) as { useModel: { getState(): { joined: { joints: { why: string | null; made?: { ask: { kind: string; gapMm?: number; shape?: { gapMm: number } } } }[] } | null; now: { cuts: { connector?: { kind: string; gapMm: number } }[] } } } }, s = useModel.getState();
+      return { ready: !!s.joined, joints: (s.joined?.joints ?? []).filter((j) => j.made && j.why !== 'seated').map((j) => `${j.made!.ask.kind} ${j.made!.ask.gapMm ?? j.made!.ask.shape?.gapMm ?? ''}`.trim()), seats: s.now.cuts.flatMap((c) => (c.connector && c.connector.kind !== 'none' ? [c.connector.gapMm] : [])) };
+    });
+    await expect.poll(async () => (await made()).ready, { timeout: 60_000 }).toBe(true);
+    const m = await made();
+    expect([...new Set(m.joints)].filter((j) => j !== 'none')).toEqual([name === 'Tail' ? 'pin 0.2' : 'peg 0.18']);
+    expect(m.seats.length).toBeGreaterThan(0);
+    expect(new Set(m.seats)).toEqual(new Set([0.25]));
+  });
+}
 
 test('on the Print page: the test, and a word about pins that stand up in a filament that is weak across its layers', async ({ page }) => {
   await start(page, { [KEPT]: testOf({ pin: 0.18 }), 'charm-studio:splitter-printer': 'N2S' });
@@ -191,6 +216,9 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
     await id(page, 'filament-groups').getByRole('button', { name: 'Bambu PLA Matte Dark Blue' }).first().click();
     if (await id(page, 'choice-search').count()) await rows.nth(k).click();
   }
+  // On a flat side the pin lies, and holds; as the part stood it stands up.
+  await expect(note).toHaveText([/^PLA Matte: weak across the layers(?!, its pegs)/], { timeout: 60_000 });
+  await id(page, 'print-flat').uncheck();
   await expect(note).toHaveText([/^PLA Matte: weak across the layers, its pegs that stand up can snap/], { timeout: 60_000 });
   await id(page, 'print-fit').scrollIntoViewIfNeeded();
   await shot(page, 'print');

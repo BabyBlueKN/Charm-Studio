@@ -16,9 +16,12 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { askModel, changePaint, chooseHold, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
+import { leftOutOf } from '../printing/printedAlready';
+import { askSet, useFigureSet } from '../print/figureSet';
+import type { SetAsk } from '../export/figureSet';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay, type Order } from './plates';
 import type { PieceShape } from '@charm-studio/bambu3mf';
 import type { InFilaments, Ink } from './worker';
@@ -40,7 +43,7 @@ interface InkChoice {
   painted: boolean | null;
   /** No support at all, also none from Bambu Studio. */
   noSupport: boolean;
-  /** Support of our own only touches the parts, instead of small necks that are one with them. A try-out: no print has shown yet that it holds. */
+  /** Support of our own only touches the parts, by itself (owner, 2026-12-28: joined necks leave marks), instead of small necks that are one with them. Not proven: no print has shown yet that it holds. Kept with the model (`LayChoice.necks`); here it is as it is now. */
   touch: boolean;
   /** Where it holds a face that shows it only touches, by itself: it leaves less there. */
   touchSeen: boolean;
@@ -57,7 +60,7 @@ interface InkChoice {
   /** What was said about the last file, as long as nothing changed. */
   said: { of: readonly unknown[]; text: string } | null;
 }
-const START: InkChoice = { on: false, panel: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: false, touchSeen: true, contact: null, joinOk: null, joined: null, alike: [], found: null, said: null };
+const START: InkChoice = { on: false, panel: false, most: splitterDefaults.filaments.most, finish: null, left: [], chosen: {}, painted: null, noSupport: false, touch: true, touchSeen: true, contact: null, joinOk: null, joined: null, alike: [], found: null, said: null };
 export const useInks = create<InkChoice>(() => START);
 /** Another way to hold the parts is asked about anew. */
 const HOLDS = ['touch', 'touchSeen', 'noSupport'] as const;
@@ -66,16 +69,17 @@ export function setInks(change: Partial<InkChoice>): void {
   useInks.setState((was) => ({ ...(HOLDS.some((k) => change[k] !== undefined && change[k] !== was[k]) && { joinOk: null }), ...change }));
   const { chosen, left, most, finish, painted } = change, kept: Partial<Paint> = { ...(chosen && { chosen }), ...(left && { left }), ...(most !== undefined && { most }), ...(finish !== undefined && { finish: finish ?? undefined }), ...(painted !== undefined && { painted: painted ?? undefined }) } as Partial<Paint>;
   if (Object.keys(kept).length) changePaint(kept);
+  if (change.touch !== undefined) setNecks(!change.touch);
 }
 /** The support of these parts may be joined to them. */
 export function joinSupport(keys: readonly string[]): void {
   const s = useModel.getState();
   setInks({ joinOk: { of: s.now, held: Object.fromEntries([...joinOkNow(useInks.getState(), s), ...keys].map((k) => [k, supportNow(s, k)])) } });
 }
-/** Bambu Studio holds the parts, or nothing does: ours goes. */
+/** Bambu Studio holds the parts, or nothing does: ours goes. A brim, or another side to stand on, is no support and stays. */
 export function withoutOurs(noSupport: boolean): void {
-  const { lay } = useModel.getState(), tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]);
-  chooseHold({ props: false, tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
+  const s = useModel.getState(), { lay } = s, tilts = domesOfOurs(s);
+  chooseHold({ ...(lay.props && { props: 'steady' as const }), tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
   setInks({ noSupport });
 }
 /** Whether the question how a part is held stands beside the button that saves: then it is not said a second time elsewhere. */
@@ -121,6 +125,8 @@ useModel.subscribe((s, was) => {
     // It goes on as a copy, because another window changed the one it was (`keep`).
     setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
   }
+  // Opened with it, or taken back.
+  if (s.phase === 'open' && (was.phase !== 'open' || s.lay.necks !== was.lay.necks)) useInks.setState((i) => (i.touch === !s.lay.necks ? i : { touch: !s.lay.necks, joinOk: null }));
   // Opened with its filaments, chosen in "Paint with filaments", or taken back.
   if (s.phase === 'open' && (s.paint !== was.paint || was.phase !== 'open')) {
     const p = s.paint;
@@ -219,7 +225,7 @@ export function missingWords(plan: readonly InkPlan[], missing: readonly number[
 export const splitSubject = (id: string | null): string => `model ${id}`;
 /** All that the project is made from, except the parts: the same for looking at the plates and for saving. */
 /** Another way to print the model than is chosen, to see what it would take. */
-export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; nozzleMm?: number; /** The second nozzle prints no part, whatever is chosen. */ contactOnly?: true; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only'] }
+export interface OtherWay { order?: Order; shape?: PieceShape; painted?: boolean; strategy?: StrategyKind; nozzleMm?: number; /** The second nozzle prints no part, whatever is chosen. */ contactOnly?: true; /** On another printer than the chosen one, and only some of the parts. */ printerId?: string; only?: PrintJob['only']; /** Which parts of the figures printed together with this one; null: none. */ set?: SetAsk['which'] | null }
 export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other: OtherWay = {}): PrintJob | null {
   const { left, most, painted: chosen, noSupport, touch, touchSeen, contact } = useInks.getState(), joined = joinOkNow(useInks.getState(), useModel.getState()), id = other.printerId ?? useSplitPrinter.getState().id, order = other.order ?? useOrder.getState().order, many = useModel.getState().now.parts.length, subject = splitSubject(useModel.getState().id), own = ownOf(subject), pieceAt = piecesOf(subject);
   // Also when it was asked for with the colours of a moment ago.
@@ -233,7 +239,8 @@ export function splitJob(catalog: BambuCatalog, plan: readonly InkPlan[], other:
   // Only where Bambu Studio makes support, layer by layer, and only one that comes off all these filaments again.
   const roll = !turns && !noSupportNow(noSupport, useModel.getState().lay) ? contactOf(contact, useOwned.getState().list, spools, catalog) : null;
   if (roll) { const product = filamentById(catalog, roll.productId)!; filaments.push(slotFor(product, product.colours.find((c) => c.name === roll.colour) ?? null)); }
-  return { catalog, printerId: id, filaments, ...(roll && { contact: filaments.length }), ...((other.contactOnly || !useSecondNozzle.getState().partsToo.includes(id)) && { contactOnly: true }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }), ...(other.nozzleMm && { nozzleMm: other.nozzleMm }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
+  const aside = leftOutOf(subject), set = other.set === null || painted ? {} : askSet(useFigureSet.getState().list, subject, other.set);
+  return { catalog, printerId: id, filaments, ...(many > 1 && !painted && !roll && { byColour: true }), ...(many > 1 && { leave: { keys: aside.done, pegs: !aside.pegs } }), ...set, ...(roll && { contact: filaments.length }), ...((other.contactOnly || !useSecondNozzle.getState().partsToo.includes(id)) && { contactOnly: true }), most, to, colours: plan.map((p) => p.hex), painted, purgeMm3: turns?.purgeMm3, ...(turns?.shape && { shape: turns.shape }), ...(turns?.noPiece && { noPiece: true }), ...(turns && Object.keys(pieceAt).length > 0 && { pieceAt }), alone: several && order === 'plates', way: { ...splitWayFor(catalog, id, { ...useSplitWay.getState(), ...(other.strategy && { strategy: other.strategy }), ...(other.nozzleMm && { nozzleMm: other.nozzleMm }) }), own: own.all, parts: own.parts }, ...(noSupportNow(noSupport, useModel.getState().lay) && { noSupport: true }), ...(touch && { touch }), ...(touchSeen && { touchSeen }), ...(joined.length > 0 && { joinOk: joined }), ...(other.only && { only: other.only }) };
 }
 
 /** The filaments that the model is painted with, for the 3D Editor: worked out as for "As printed", also when nothing is on screen that asked for them. Null as long as it has the colours of its file. */

@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // Runs against the Vite dev server. The default project uses the installed Google Chrome (the
@@ -8,6 +10,8 @@ const all = process.env.PW_BROWSERS === 'all';
 // The dev server of this worktree, resolved exactly as vite.config.ts does (CHARM_DEV_PORT, else
 // a tool-assigned PORT, else 5173), so the tests never run against another checkout's server.
 const devUrl = `http://localhost:${Number(process.env.CHARM_DEV_PORT ?? process.env.PORT) || 5173}`;
+// No test may reach a graphics computer that the owner has rented: the server looks for one in a file of the tests (generate.spec.ts).
+process.env.CHARM_I23D_SETTINGS ??= join(tmpdir(), `charm-i23d-e2e-${new URL(devUrl).port}.json`);
 const common = { viewport: { width: 1600, height: 900 } };
 
 export default defineConfig({

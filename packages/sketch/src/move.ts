@@ -41,6 +41,15 @@ export function movePoint(s: SketchData, id: SketchId, x: number, y: number): Sk
   return r.status === 'ok' ? r.sketch : null;
 }
 
+/** Move several points by (dx, dy) mm, one after the other. Null when the rules do not let every one of them go there. */
+export function movePoints(s: SketchData, ids: readonly SketchId[], dx: number, dy: number): SketchData | null {
+  const to = s.points.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, x: p.x + dx, y: p.y + dy }));
+  let next: SketchData | null = s;
+  for (const p of to) next = next && movePoint(next, p.id, p.x, p.y);
+  const at = new Map(next?.points.map((p) => [p.id, p]));
+  return next && to.every((p) => Math.hypot(at.get(p.id)!.x - p.x, at.get(p.id)!.y - p.y) < 1e-6) ? next : null;
+}
+
 /**
  * Move lines and curves by (dx, dy) mm. What hangs on them follows as the rules ask. When they cannot
  * go there, they go only across or only up. A whole shape (`whole`) never changes its form; a line may

@@ -1,5 +1,6 @@
 /** The 3D Editor and the 3D Splitter with one model, through the app's own code with its workers: what is there is compared to the last triangle, and every design that is kept has to open again. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { splitterTestMeshes } from '@charm-studio/defaults';
 import { triangles, transformToMatrix, validateProject, type Project } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import { LinkLibrary, ModelLibrary } from '@charm-studio/persistence';
@@ -373,10 +374,12 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
 }
 
 describe('a plan of parts', () => {
+  // Replay cuts the model again on every reload and redo. Keep the four colored knobs on a smaller ball.
+  const planBall = ballObj(splitterTestMeshes.planScale, splitterTestMeshes.ballRows);
   const planned = async (many = 2): Promise<Win> => {
     const w = await openWindow();
     w.bar.goToTab('splitter');
-    await w.model.openModelFile(new File([ballObj().slice()], 'Ball.obj'));
+    await w.model.openModelFile(new File([planBall], 'Ball.obj'));
     await rest(w);
     await vi.waitFor(() => expect(model(w).rough).not.toBeNull(), { timeout: 20_000, interval: 5 });
     await w.model.planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });

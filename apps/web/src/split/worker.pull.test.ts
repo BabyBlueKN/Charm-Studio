@@ -8,7 +8,7 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number; less: boolean; lumps: boolean; flat: boolean; /** Whether a cut that leaves all of the skin out would do; null when nobody is asked. */ bare: boolean | null }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 /** Whether there is skin that nobody sees: then all of it, so that it can be told from what was chosen. */
@@ -19,12 +19,15 @@ let bandToo = false;
 const evened: unknown[] = [];
 /** The real cut, while cuts are to be made and not only counted. */
 let live: ((...a: unknown[]) => unknown) | null = null;
+/** Whether the cut is made after all: along the seam, with a peg built on, as where no flat face fits. */
+let pegged = false;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
+const real = vi.hoisted(() => ({ mesh: null as unknown as typeof import('@charm-studio/mesh') }));
 vi.mock('@charm-studio/mesh', async (load) => ({
-  ...(await load<typeof import('@charm-studio/mesh')>()),
+  ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); calls.push({ bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); calls.push({ flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -68,6 +71,22 @@ it('a split kept with cleanup 16 is made again with the tries of then', async ()
   expect(loose).toEqual(['alone gives', 'alone gives', 'along gives', 'along gives', 'along own gives', 'along own gives']);
   // Held between two sides of the rest, once more with the skin that nobody sees, where there is any.
   expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
+}, 120_000);
+
+it('only a cut of cleanup 24 or later asks for a flat face', async () => {
+  why = 'falls-apart';
+  const asked = async (cleanup: number): Promise<boolean[]> => { calls.length = 0; await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false); return [...new Set(calls.map((c) => c.flat))]; };
+  expect([await asked(16), await asked(23), await asked(24)]).toEqual([[false], [false], [true]]);
+}, 120_000);
+
+it('with no connector asked for, a part that gets no flat face is cut as before: no peg is built on', async () => {
+  why = 'held';
+  const kinds = async (kind: 'auto' | 'none') => { calls.length = 0; const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, kind }, false, undefined, 0, false); return [calls.length > 0, parts.flatMap((p) => p.clean?.connectors ?? []).map((c) => c.kind)]; };
+  pegged = true;
+  try {
+    expect(await kinds('auto')).toEqual([true, ['peg']]);
+    expect(await kinds('none')).toEqual([true, []]);
+  } finally { pegged = false; }
 }, 120_000);
 
 it('what is chosen by hand goes straight off only where it keeps nearly all of its skin', async () => {

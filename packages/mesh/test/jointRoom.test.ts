@@ -100,6 +100,9 @@ describe('what a joint gets', () => {
     expect(gapAt(Infinity, 0, room, S)).toBeCloseTo(S.bowlMm, 6);
     for (let d = 0; d < 4; d += 0.05) { expect(gapAt(d + 0.05, 0, room, S)).toBeGreaterThanOrEqual(gapAt(d, 0, room, S) - 1e-9); expect(gapAt(d, 0, room, S)).toBeLessThanOrEqual(Math.max(S.rimMm, d - S.wallMm) + 1e-9); }
     expect(gapAt(S.bandMm - 0.01, 0, { rimMm: 0, roomMm: S.flatMm }, S)).toBeLessThan(0);
+    // With a taper and a flat face the room is on the taper, and at the seam it is what it is elsewhere.
+    const T = { ...S, ...S.flatBack }, back = roomFor({ areaMm2: 1500, acrossMm: 44, bent: 0.2 }, T)!;
+    expect([gapAt(Infinity, 0, back, T), gapAt(Infinity, 1, back, T), gapAt(0, 1, back, T)].map((g) => +g.toFixed(6))).toEqual([T.flatMm, T.taperMm, T.rimMm]);
   });
 });
 
