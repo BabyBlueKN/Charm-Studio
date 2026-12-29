@@ -71,8 +71,10 @@ export function ClipPop() {
       if (!box) return;
       // The room for each width: the text under the picture is higher when it is narrow.
       const own = box.style.width, sizes = widthsPx.map((w) => { box.style.width = `${w}px`; return { width: w, height: box.offsetHeight }; }), b = shown.button.getBoundingClientRect(), tools = (shown.button.closest('[role="group"], [role="tablist"]') ?? shown.button).getBoundingClientRect(), view = document.querySelector('.model-view')?.getBoundingClientRect();
+      // The tools beside the model, when the button is one of the panel or a tile.
+      const others = [...document.querySelectorAll('.model-view > .tool-rail-3d')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
       box.style.width = own;
-      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view) : null;
+      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others) : null;
       setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
     };
     place();

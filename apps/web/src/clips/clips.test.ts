@@ -66,6 +66,15 @@ describe('where a clip goes', () => {
   it('is in the lower corner, not on the first buttons of the panel, when the model fills the view', () => {
     expect(placeClip(at(17, 449, 84, 71), at(12, 90, 94, 474), at(110, 80, 980, 780), sizes, { width: 1440, height: 900 }, at(0, 78, 1100, 794))).toMatchObject({ left: 1144, size: 0 });
   });
+  it('leaves the tools beside the model free as well, for a tile or a button of the panel', () => {
+    const rail = at(410, 88, 94, 316), tile = [at(4, 278, 67, 62), at(0, 76, 76, 420), at(690, 265, 440, 455), sizes, { width: 1440, height: 900 }, at(398, 76, 1042, 796)] as const;
+    expect(apart(at(406, placeClip(...tile)!.top, sizes[0]!.width, sizes[0]!.height), rail)).toBe(false);
+    const to = placeClip(...tile, [rail])!;
+    expect(to.left).toBe(406);
+    expect(apart(at(to.left, to.top, sizes[to.size]!.width, sizes[to.size]!.height), rail)).toBe(true);
+    // With tools everywhere it still comes.
+    expect(placeClip(...tile, [at(0, 0, 1440, 900)])).toEqual(placeClip(...tile));
+  });
   it('stays inside at the lower edge', () => expect(check(at(12, 840, 90, 50), null, { width: 1440, height: 900 })!.top).toBeLessThan(840));
   it('is over the panel on a phone, with the model above and the button between', () => expect(check(at(80, 380, 66, 48), at(60, 60, 250, 300), { width: 375, height: 812 })!.top).toBeGreaterThan(420));
   it('does not come where it would cover the model anyway', () => expect(placeClip(at(12, 100, 90, 60), at(12, 100, 90, 60), at(0, 0, 700, 500), sizes, { width: 700, height: 500 })).toBeNull());

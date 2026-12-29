@@ -14,7 +14,8 @@ async function clear(page: Page, button: string) {
     const at = '/src/clips/ClipPop.tsx', { modelPlace } = (await import(at)) as { modelPlace: { of: () => DOMRect } };
     const box = (e: Element) => e.getBoundingClientRect(), one = document.querySelector(`[data-testid="${button}"]`)!, view = box(document.querySelector('.model-view')!), pop = box(document.querySelector('[data-testid="clip-pop"]')!), tools = box(one.closest('[role="group"], [role="tablist"]') ?? one);
     const hits = (b: DOMRect) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
-    return { tools: hits(tools), model: hits(modelPlace.of()), near: pop.left - Math.max(tools.right, view.left) < 20, out: pop.left < view.left || pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom };
+    const rail = document.querySelector('.model-view > .tool-rail-3d');
+    return { tools: hits(tools) || (!!rail && hits(box(rail))), model: hits(modelPlace.of()), near: pop.left - Math.max(tools.right, view.left) < 20, out: pop.left < view.left || pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom };
   }, button);
   expect(over).toEqual({ tools: false, model: false, near: true, out: false });
 }
@@ -55,7 +56,8 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await expect(id(page, 'clip-pop')).toHaveCount(0);
   await shot(page, 'card-click');
   await id(page, 'tool-back').click();
-  // Off: the small drawings, as before.
+  // Off: the small drawings, as before; in the panel there are only the words.
+  await id(page, 'tile-prepare').click();
   await id(page, 'clips-ask').click();
   await plays(page, 'split');
   await id(page, 'clips-on').uncheck();
