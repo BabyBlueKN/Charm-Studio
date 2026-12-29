@@ -46,7 +46,7 @@ export interface Cradled {
   clearMm: number;
 }
 /** Support of our own for a part: whether it could be of use (`can`), and what there is. */
-export interface CradleSaid { can: boolean; /** Nothing hidden hangs: only the thin rib against tipping is of use. */ only?: 'ribs'; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; asked: boolean; /** Ours was asked for, but nothing hidden hangs: it got a wide foot instead, or nothing. */ idle?: 'foot' | 'none'; /** The thin ribs that let go (fan.ts) were asked for: what they cost, or why there are none. */ fan?: FanCost & { points: number; /** What of it touches the part, mm². */ touchMm2: number; /** Bambu Studio supports what the ribs do not reach. */ slicerToo?: true; /** Not used: the slicer's support takes less, too little of what hangs could be reached, or one line would have to stand too high. */ not?: 'heavier' | 'no-room' | 'tall' };
+export interface CradleSaid { can: boolean; /** Nothing hidden hangs: only the thin rib against tipping is of use. */ only?: 'ribs'; /** Small, and flat on one side: it needs none lying on that. */ flat?: true; /** So small that support was very hard to take off a piece like it. */ small?: true; /** Some of it is painted against support, which ours keeps to. */ red?: true; asked: boolean; /** Ours was asked for, but nothing hidden hangs: it got a wide foot instead, or nothing. */ idle?: 'foot' | 'none'; /** The thin ribs that let go (fan.ts) were asked for: what they cost, or why there are none. */ fan?: FanCost & { points: number; /** What of it touches the part, mm². */ touchMm2: number; /** Bambu Studio supports what the ribs do not reach. */ slicerToo?: true; /** Not used: the slicer's support takes less, too little of what hangs could be reached, or one line would have to stand too high. */ not?: 'heavier' | 'no-room' | 'tall' };
   /** One thin rib beside a part that leans, against tipping over, and at how many points it touches. Asked for with the ribs. */ stay?: { nubs: number; grams: number; footMm2: number; touchMm2: number }; made: (Pick<Cradled, 'necks' | 'touches' | 'sure' | 'buttresses' | 'liftMm'> & { /** Bambu Studio supports what is left. */ slicerToo: boolean }) | null }
 type V3 = [number, number, number];
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
@@ -152,7 +152,7 @@ function islands(on: Uint8Array, ny: number): number[][] {
 }
 
 /** How a cradle is asked for. `lift`: hold the part above the plate, so that it stands on its support alone; only with necks that are one with the part (`neck.intoMm`), as else it would begin on a few loose dots. `weak`: it holds badly by itself, so one foot joins it to its support. */
-export interface CradleWish { lift: boolean; weak?: boolean }
+export interface CradleWish { lift: boolean; weak?: boolean; /** 1 for each triangle that nothing may touch, though the part would tip over. */ never?: ArrayLike<number> }
 /** Triangles near the line between two colours, where nothing may touch what shows. */
 function atBorder({ positions: p, indices: t }: Shape, paint: ArrayLike<number> | undefined, mm: number): (x: number, y: number, z: number) => boolean {
   if (!paint) return () => false;
@@ -171,7 +171,7 @@ const inside = (at: readonly (readonly [number, number])[], x: number, y: number
  * The cradle for a part as it lies, in its coordinates. Null: nothing hangs that is worth it, or no
  * cradle can be made that keeps clear of what shows, or that carries the weight.
  */
-export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<number>, { lift, weak = false }: CradleWish, r: CradleRules, hold: HoldRules): Cradled | null {
+export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<number>, { lift, weak = false, never }: CradleWish, r: CradleRules, hold: HoldRules): Cradled | null {
   if (lift && r.neck.intoMm <= 0) return null;
   const { positions: p, indices: t } = part, n = t.length / 3, { lo, hi } = boundsOf([part]), z0 = lo[2]! - (lift ? r.liftMm : 0), look = looksOf(part), h = r.cellMm, pad = Math.ceil((r.buttress.reachMm / 4 + 2) / h), f: Field = { x0: lo[0]! - pad * h, y0: lo[1]! - pad * h, nx: Math.ceil((hi[0]! - lo[0]!) / h) + 2 * pad, ny: Math.ceil((hi[1]! - lo[1]!) / h) + 2 * pad, h };
   const size = f.nx * f.ny, low = new Float64Array(size).fill(Infinity), who = new Int32Array(size).fill(-1);
@@ -208,7 +208,7 @@ export function cradleFor(part: Mesh & { filament: number }, hidden: ArrayLike<n
     if (lift) return null;
     const S = r.seen, border = atBorder(part, part.paint, S.borderMm), foot = disc(S.postMm / 2, f), can: number[] = [];
     for (let c = inner; c < size - inner; c++) {
-      if (!flat(c, S.flatNz) || hidden[who[c]!] || low[c]! < z0 + S.leastUpMm || foot.some(({ by }) => who[c + by]! < 0 || low[c + by]! < low[c]! - S.slope * S.postMm)) continue;
+      if (!flat(c, S.flatNz) || hidden[who[c]!] || never?.[who[c]!] || low[c]! < z0 + S.leastUpMm || foot.some(({ by }) => who[c + by]! < 0 || low[c + by]! < low[c]! - S.slope * S.postMm)) continue;
       const x = xOf(f, c), y = yOf(f, c);
       if (!border(x, y, low[c]!) && free(x, y, z0, low[c]! - S.freeBelowMm)) can.push(c);
     }
