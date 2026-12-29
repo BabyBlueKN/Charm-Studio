@@ -5768,13 +5768,23 @@ async function changedOf(cut: PlanCut, now: PlanState, /** Only a seam was moved
   const own = new Set<string>((seam ? [] : cut.open ?? []).flatMap((o) => (o.why === 'stopped' && now.items.some((i) => i.id === o.id && i.on) ? [o.id] : []))), plug = JSON.stringify(was.plug) !== JSON.stringify(now.plug);
   for (const [i, item] of now.items.entries()) if ((item.on && seen.includes(i)) || (plug && plugged(item)) || how(item) !== how(was.items.find((w) => w.id === item.id))) own.add(item.id);
   for (const item of was.items) if (item.on && !now.items.some((i) => i.id === item.id)) own.add(item.id);
+  return { own, out: withTheirs(cut, own) };
+}
+/** Something that changes was cut out of a part that does not: that part is cut again as well. */
+function withTheirs(cut: PlanCut, own: ReadonlySet<string>): Set<string> {
   const out = new Set(own);
-  // Something that changes was cut out of a part that does not: that part is cut again as well.
   for (let more = true; more;) {
     more = false;
     for (const s of cut.steps) if (!out.has(s.id) && cut.steps.some((c) => out.has(c.id) && c !== s && s.pieces.some((p) => under(c.at, p)))) { out.add(s.id); more = true; }
   }
-  return { own, out };
+  return out;
+}
+/** From where on a plan is cut again: the first cut of it, the part it is joined to before, the cuts that stay, and what those took out of that part. */
+function joinFor(cut: PlanCut, out: ReadonlySet<string>, part: string, all = false): { first: PlanCutStep; root: string; stays: PlanCutStep[]; gaps: string[][] } | null {
+  const first = all ? cut.steps[0] : cut.steps.find((s) => out.has(s.id)), stays = all ? [] : cut.steps.filter((s) => !out.has(s.id));
+  if (!first) return null;
+  const root = all || cut.again ? part : first.at;
+  return { first, root, stays, gaps: stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(first) && under(s.at, root))).map((s) => [s.at, ...s.left]) };
 }
 /** How many parts of the plan are cut again as it is now, of how many. */
 export async function toRecut(): Promise<{ again: number; of: number } | null> {
@@ -5787,6 +5797,24 @@ export async function toRecut(): Promise<{ again: number; of: number } | null> {
 let recutting = -1;
 /** The parts that stay cannot be kept apart from what is cut again; any other fault is a fault, and is said. */
 class NotRejoined extends Error { constructor(readonly why: 'loose' | 'unsound') { super('The other parts cannot be left as they are.'); } }
+/** Said when a seam cannot be moved because of the parts beside it. */
+const SEAM_HELD = { hand: 'This seam cannot be moved while the parts beside it stay as they are. Undo the cuts made after it, then move it.', plan: 'This seam cannot be moved by itself. Choose “Go over the parts” and change its line there: the other parts are cut again with it.' };
+/**
+ * Whether the parts beside a seam can stay when it is moved, asked as soon as its points are shown: what they are joined to does not depend on the new line.
+ * What is wrong in plain words, or null. The joining is kept for the cut.
+ */
+export async function seamHeld(id: string): Promise<string | null> {
+  const me = session, of = aside, { now } = get();
+  if (!of?.seam) return null;
+  const out = withTheirs(of.cut, new Set([id])), to = joinFor(of.cut, out, of.cut.plan.part);
+  if (!to?.gaps.length) return null;
+  const why = await ask((a) => a.rejoinAhead(to.root, to.gaps, splitterDefaults.planFix.rejoin));
+  if (!why || me !== session || aside !== of || get().now !== now) return null;
+  if (of.cut.hand) return SEAM_HELD.hand;
+  return why === 'loose' && (await heldBy(of.cut, out, of.kept.now)).length ? null : SEAM_HELD.plan;
+}
+/** A seam was left as it was: nothing has to be joined for it. */
+export const seamLeft = (): void => { if (desk) ask((a) => a.noAhead()).catch(() => undefined); };
 /** The parts that stay which touch one that is cut again. */
 async function heldBy(cut: PlanCut, out: ReadonlySet<string>, now: Shown): Promise<string[]> {
   const of = (key: string): string | undefined => cut.steps.find((s) => s.pieces.some((p) => under(key, p)))?.id, links = await ask((a) => a.links(now.parts.map((p) => p.key)));
@@ -5878,16 +5906,16 @@ export async function recutPlan(/** What the part is called whose seam was dragg
     for (let wider = false; ;) {
       const hers = lockedIn((i) => all || out.has(i.id));
       if (hers) return back(says(hers));
-      first = all ? cut.steps[0] : cut.steps.find((s) => out.has(s.id));
-      stays = all ? [] : cut.steps.filter((s) => !out.has(s.id));
-      if (!first) break;
-      const start = first, root = all || cut.again ? part : start.at, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
+      const to = joinFor(cut, out, part, all);
+      first = to?.first;
+      stays = to?.stays ?? (all ? [] : cut.steps.filter((s) => !out.has(s.id)));
+      if (!to) break;
+      const { root, gaps } = to, off = (s: PlanCutStep, k: string): boolean => s.pieces.some((p) => p !== root && under(k, p)), largest = (l: ModelPart[]): string | undefined => l.reduce<ModelPart | undefined>((a, b) => (a && a.volumeMm3 >= b.volumeMm3 ? a : b), undefined)?.key;
       const parts = now.parts.filter((p) => under(p.key, root) && !stays.some((s) => off(s, p.key))), mine = parts.map((p) => p.key), leaf = largest(parts.filter((p) => !cut.steps.some((s) => off(s, p.key)))) ?? largest(parts);
       if (!leaf) return back('There is nothing left to cut this from.');
       const coats = new Set(mine.flatMap((k) => (hand[k] ?? []).slice(0, 1).flatMap((h) => h.paint.coats.map(spoolId))));
       if (coats.size > MOST_COATS) return back(`More than ${MOST_COATS} filaments are painted on what would be cut again, and one part cannot hold so many. Use fewer there first.`);
       again = mine;
-      const gaps = stays.filter((s) => cut.again || (cut.steps.indexOf(s) > cut.steps.indexOf(start) && under(s.at, root))).map((s) => [s.at, ...s.left]);
       cutting = me;
       set({ busy: 'Joining what is cut again…' });
       try {
@@ -5903,7 +5931,7 @@ export async function recutPlan(/** What the part is called whose seam was dragg
           fail(e instanceof RangeError || (e instanceof Error && /call stack/i.test(e.message)) ? new Error(`Unreachable: ${e.message}`) : e);
           return back(get().problem ?? 'It could not be cut again.');
         }
-        if (cut.hand) return back('The parts beside this seam cannot be left as they are.');
+        if (cut.hand) return back(SEAM_HELD.hand);
         // It sits in a part that stays, as an eye in a face: then that one is cut again as well, not all of them.
         const more = wider || e.why !== 'loose' ? [] : await heldBy(cut, out, now);
         if (me !== session) return;
