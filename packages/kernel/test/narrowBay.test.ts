@@ -27,11 +27,11 @@ it.each([-0.2, 0.2, 0.75, 2.5, 5.5])('matches the real cutter with %f mm per sid
   const settings = { ...defaultCutterSettings(), clearanceMm: 0.45 };
   const cutter = silhouetteCutter(backing, settings);
   expect(cutter.clearanceMeasuredMm).toBeGreaterThanOrEqual(settings.clearanceMm);
-  const preview = cookiePreviewRegions(node, settings);
+  const preview = cookiePreviewRegions(node, settings, true);
   const read = (rs: Region[]) => p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs;
   expect(preview.outline).toEqual(read(cutter.inner));
   expect(preview.cutter).toEqual({ edge: read(cutter.edge), lip: read(cutter.lip) });
-  expect(cookiePreviewRegions(node, settings.clearanceMm).outline).toEqual(preview.outline);
+  expect(cookiePreviewRegions(node, settings).outline).toEqual(preview.outline);
   expect(preview.outline[0]!.holes).toHaveLength(0);
   if (extra < 0) expect(offset(silhouette, backingMarginMm(p))[0]!.holes.length).toBeGreaterThan(0);
   if (extra === 0.2) expect(offset(backing, settings.clearanceMm)[0]!.holes.length).toBeGreaterThan(0);

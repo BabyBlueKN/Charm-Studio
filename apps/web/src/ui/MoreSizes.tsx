@@ -32,7 +32,7 @@ type Job = { thicken: boolean; entry?: Entry; error?: string };
 
 async function draw(n: StampNode, made: Pick<MadeSize, 'artwork' | 'settings'>): Promise<Drawn> {
   const stamp = { ...n, artwork: made.artwork, settings: { ...n.settings, ...made.settings } } as StampNode;
-  const { outline } = await kernel.cookiePreview(stamp, defaultCutterSettings().clearanceMm);
+  const { outline } = await kernel.cookiePreview(stamp, defaultCutterSettings());
   const b = boundsOfRegions(outline);
   return { outline, art: made.artwork.detail, w: b ? b.x1 - b.x0 : 0, h: b ? b.y1 - b.y0 : 0 };
 }

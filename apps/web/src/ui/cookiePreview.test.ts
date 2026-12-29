@@ -11,12 +11,14 @@ const art = { detail: square, silhouette: square }, settings = stampSettingsForM
 const plan: CookiePreviewRegions = { outline: square, top: [], thin: [] };
 
 it('the picture page works on a cutter until it is known, or until it cannot be made', () => {
-  expect(planNow(null, art, settings, cutter)).toEqual({ plan: null, working: true });
-  expect(planNow({ art, settings, cutter, plan }, art, settings, cutter)).toEqual({ plan, working: false });
-  expect(planNow({ art, settings, cutter, plan: null }, art, settings, cutter)).toEqual({ plan: null, working: false });
+  expect(planNow(null, art, settings, cutter, true)).toEqual({ plan: null, working: true });
+  expect(planNow({ art, settings, cutter, withCutter: true, plan }, art, settings, cutter, true)).toEqual({ plan, working: false });
+  expect(planNow({ art, settings, cutter, withCutter: true, plan: null }, art, settings, cutter, true)).toEqual({ plan: null, working: false });
   // The answer for the picture before is not the one for this picture.
-  expect(planNow({ art, settings, cutter, plan }, { ...art }, settings, cutter)).toEqual({ plan: null, working: true });
+  expect(planNow({ art, settings, cutter, withCutter: true, plan }, { ...art }, settings, cutter, true)).toEqual({ plan: null, working: true });
+  // Nor is the outline alone the answer when the cutter is shown too.
+  expect(planNow({ art, settings, cutter, withCutter: false, plan }, art, settings, cutter, true).working).toBe(true);
   // Without a picture there is nothing to wait for.
-  expect(planNow(null, null, settings, cutter).working).toBe(false);
-  expect(planNow(null, { detail: [], silhouette: [] }, settings, cutter).working).toBe(false);
+  expect(planNow(null, null, settings, cutter, true).working).toBe(false);
+  expect(planNow(null, { detail: [], silhouette: [] }, settings, cutter, true).working).toBe(false);
 });

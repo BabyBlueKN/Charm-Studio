@@ -79,12 +79,12 @@ const api = {
     return Comlink.transfer(bytes, [bytes.buffer]);
   },
   /** Display-only cookie outlines for a stamp (2D; never part of an export). */
-  cookiePreview(stamp: StampNode, settings: number | CutterSettings): CookiePreviewRegions {
-    return cookiePreviewRegions(stamp, settings);
+  cookiePreview(stamp: StampNode, settings: CutterSettings, withCutter?: boolean): CookiePreviewRegions {
+    return cookiePreviewRegions(stamp, settings, withCutter);
   },
   /** The shape the cookie should follow so that the dough holds together (2D). */
-  widenCookie(stamp: StampNode, clearanceMm: number): Region[] {
-    return widenedCookieShape(stamp, clearanceMm);
+  widenCookie(stamp: StampNode, settings: CutterSettings): Region[] {
+    return widenedCookieShape(stamp, settings);
   },
   /** Whether changed parts could be made, before the change is offered. */
   canMake(nodes: Record<string, SceneNode>): Promise<boolean> {
