@@ -266,9 +266,9 @@
 .print-stage > .sheet-keep { position: absolute; width: max-content; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }
 
 /* How each part prints: HowParts.tsx. */
-[data-testid='how'] .segmented { flex: 0 1 auto; margin: 0; }
-[data-testid='how'] .segmented button { flex: 1 0 auto; padding-inline: 10px; min-height: 32px; font-size: var(--fs-sm); }
-.how-fine { display: flex; align-items: center; gap: var(--sp-2); min-height: 38px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+[data-testid='how'] .segmented { flex: 0 1 auto; flex-wrap: wrap; margin: 0; }
+[data-testid='how'] .segmented button { flex: 1 0 auto; height: auto; padding-inline: 10px; min-height: 32px; font-size: var(--fs-sm); }
+.how-fine { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-height: 38px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
 .how-fine > input { flex: 1 1 60px; min-width: 60px; height: 32px; accent-color: var(--accent); }
 .how-fine > label, .how-fine > span, .how-fine > strong { flex: none; white-space: nowrap; }
 .how-fine > strong { min-width: 8.5em; font-weight: 600; text-align: right; }

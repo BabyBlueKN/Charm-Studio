@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
-import { axe, reach, settle } from './reach';
+import { axe, reach, settle, textSize } from './reach';
 
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
@@ -30,9 +30,20 @@ const clean = async (page: Page) => {
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
 };
+/** With letters twice as large, a wide font and a small window nothing is cut off. */
+async function large(page: Page) {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.addStyleTag({ content: '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+  await textSize(page, 2);
+  await settle(page);
+  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+}
 
 test('layers by themselves: for all parts and for one, with the cost before and after', async ({ page }) => {
   test.setTimeout(400_000);
+  // A mistake in what the graphics card is told shows here.
+  const wrong: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error' && m.text().includes('THREE')) wrong.push(m.text()); });
   await page.goto('/');
   await split(page);
   await id(page, 'tab-print').click();
@@ -47,9 +58,18 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less|same)/, { timeout: 90_000 });
   const words = id(page, 'how-fine-words'), middle = await words.textContent();
   // The words follow the slider at once.
+  // So do the colors on the parts, before the slider is let go and anything is laid out again. The graphics card draws them.
+  await laid(page);
+  const view = id(page, 'print-view'), slider = (await id(page, 'how-fine').boundingBox())!, before = await view.screenshot();
+  await page.mouse.move(slider.x + slider.width / 2, slider.y + slider.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(slider.x + 2, slider.y + slider.height / 2, { steps: 4 });
+  await expect(words).not.toHaveText(middle!);
+  await expect.poll(async () => (await view.screenshot()).equals(before)).toBe(false);
+  await expect(id(page, 'print-stage-note')).toBeHidden();
+  await page.mouse.up();
   await id(page, 'how-fine').focus();
   await page.keyboard.press('Home');
-  await expect(words).not.toHaveText(middle!);
   await laid(page);
   await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText('more', { timeout: 90_000 });
   await shots(page, 'layers-all');
@@ -68,6 +88,30 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   expect(mixed).not.toBe(all);
   await expect(one.locator('option').nth(1)).toContainText('its own');
   await shots(page, 'layers-one');
+  // One part left with settings of its own: still said which of them is meant.
+  await id(page, 'print-part-on').nth(1).uncheck();
+  await expect(one).toBeVisible();
+  await expect(one.locator('option')).toHaveCount(2);
+  // With nothing of its own and all chosen there is nothing to choose between, and a click on it changes nothing.
+  await id(page, 'set-back-all').click();
+  await one.selectOption('');
+  await expect(one).toHaveCount(0);
+  await laid(page);
+  const box = (await view.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await id(page, 'how-layers-1').click();
+  await expect(one).toHaveCount(0);
+  await expect(id(page, 'set-changed')).toContainText('Save as my settings');
+  await laid(page);
+  // Shared over two printers, the parts are not shown in colors: no switch that does nothing.
+  await id(page, 'print-part-on').nth(1).check();
+  await laid(page);
+  await expect(id(page, 'how-view')).toHaveCount(1);
+  await id(page, 'two-on').check();
+  await expect(id(page, 'how-view')).toHaveCount(0);
+  await id(page, 'how-more').locator('summary').click();
+  await expect(id(page, 'how-apart')).toBeVisible();
+  expect(wrong).toEqual([]);
 });
 
 test('filling that changes: a level, and a place of one’s own in the part that was clicked', async ({ page }) => {
@@ -113,6 +157,10 @@ test('filling that changes: a level, and a place of one’s own in the part that
   await expect(id(page, 'how-cost')).toHaveCount(0);
   await laid(page);
   expect(modifiers((await saved(page))['model_settings.config']!)).toEqual([]);
+  await id(page, 'how-place-add').click();
+  await id(page, 'how-layers-1').click();
+  await expect(id(page, 'how-fine')).toBeVisible();
+  await large(page);
 });
 
 test('print order: numbers on the parts, moved with the keys or dragged, and one press back', async ({ page }) => {
@@ -185,4 +233,8 @@ test('print order: a warning at once when the printer would hit a part, no file,
   await id(page, 'how-order-usual').click();
   await expect(id(page, 'how-wrong')).toHaveCount(0);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'how-grip').first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(id(page, 'how-wrong')).toBeVisible();
+  await large(page);
 });

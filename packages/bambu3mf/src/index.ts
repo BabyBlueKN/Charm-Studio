@@ -20,7 +20,7 @@ export { loadsOf, outsideNozzle, loadLists, type LoadList, type LoadRow, type Pl
 export { cradleFor, TOUCHES, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
 export { densePlaces, prismIn, type DensePlace, type DenseRules } from './densePlaces';
 export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
-export { evenProfile, finestOf, rulesAt, shapeLayers, thickAt, topsOfProfile, type ShapeLayers, type ShapeLayerRules } from './shapeLayers';
+export { evenProfile, finestOf, layersFor, rulesAt, shapeLayers, slopesOf, thickAt, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';
 export { materialOf, mayTouch } from './touchFilament';

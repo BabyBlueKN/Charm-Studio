@@ -4,7 +4,8 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { shapeLayerDefaults as R, shapeLayerEnds } from '@charm-studio/defaults';
-import { buildFigureProject, evenProfile, finestOf, rulesAt, shapeLayers, topsOfProfile, type FigureInput, type FigurePart } from '../src';
+import { buildFigureProject, evenProfile, finestOf, rulesAt, shapeLayers, thickAt, topsOfProfile, type FigureInput, type FigurePart } from '../src';
+import { fitsHeight } from '../src/finalJob';
 
 /** A ball of 20 mm on a cylinder of 20 mm, both open below: only its slopes count. */
 function dome(): { positions: number[]; indices: number[] } {
@@ -50,6 +51,14 @@ describe('layers that follow the shape', () => {
     expect(at(29.5)).toBeLessThan(0.1);
     expect(at(40)).toBe(0.2);
   });
+  it('go back to what the others want as soon as the one that wants finer ones has ended', () => {
+    for (const turn of [false, true]) {
+      const { profile } = of(), both = [profile, evenProfile(0.2, 0.2, 60)], one = finestOf(turn ? both.reverse() : both).split(';').map(Number);
+      expect(thickAt(one, 29.9)).toBeLessThan(0.1);
+      for (const z of [30.1, 31, 45, 60]) expect(thickAt(one, z)).toBeCloseTo(0.2, 4);
+      expect(fitsHeight(one.join(';'), 60)).toBe(true);
+    }
+  });
 });
 
 describe('a figure whose layers follow the shape', () => {
@@ -82,5 +91,15 @@ describe('a figure whose layers follow the shape', () => {
     expect(r.layering![0]!.split(';').length).toBeGreaterThan(20);
     expect(r.layering![2]).toBeNull();
     expect(at(parts, { own: {}, byColour: true }).list).toHaveLength(1);
+  });
+  it('of one color and unequal height do not hold each other back above the lower one, whichever comes first', () => {
+    const low = (scale: number, own?: FigurePart['own']): FigurePart => { const p = part('Low', 1); return { ...p, positions: Array.from(p.positions, (v) => v * scale), ...(own && { own }) }; }, tall = (own?: FigurePart['own']): FigurePart => ({ ...part('Tall', 1), ...(own && { own }) });
+    const lists = (parts: FigurePart[]): number[][] => [parts, [...parts].reverse()].map((p) => at(p, { own: {}, byColour: true, layoutOnly: true }).r.layering![0]!.split(';').map(Number));
+    // 10 mm with even layers beside 30 mm in fast ones: thick again above the low one.
+    const fast = lists([low(1 / 3), tall({ follow_layers: '1', follow_fine: '100' })]);
+    for (const l of fast) { expect(thickAt(l, 5)).toBeCloseTo(0.2, 3); expect(thickAt(l, 14)).toBeCloseTo(0.28, 3); }
+    // 10 mm in fine layers beside 30 mm in even ones: even above the low one.
+    const fine = lists([low(1 / 3, { follow_layers: '1', follow_fine: '0' }), tall()]);
+    for (const l of fine) { expect(thickAt(l, 9.8)).toBeLessThan(0.15); for (const z of [10.1, 20, 30]) expect(thickAt(l, z)).toBeCloseTo(0.2, 3); }
   });
 });

@@ -12,6 +12,7 @@ import { buildBambuProject, TOWER_CLEARANCE_MM, TOWER_RESERVE_MM, type BambuExpo
 import { inTurns, purgePiece, type HeadRoom, type PieceZones, type PurgePiece, type PurgeRules } from './purge';
 import type { PieceShape } from './pieceShape';
 import { lastTop } from './finalJob';
+import type { Slopes } from './shapeLayers';
 import type { Stood } from './turns';
 import { boundsOf, type Hold, type JoinedFoot } from './hold';
 import type { ThinPost } from './post';
@@ -84,6 +85,8 @@ export interface Ordered {
   even?: number[];
   /** The layers of each part, as the list of heights of the object it is in; null: even ones. Only with `layoutOnly`, and only where some are not even. */
   layering?: (string | null)[];
+  /** With `layering`: how each part that follows its shape slopes, so that other places between finer and faster can be shown at once (`layersFor`). */
+  slopes?: (Slopes | null)[];
   /** Where the filling is denser, in the coordinates of each part as it lies, and how full each is elsewhere, %. Only with `layoutOnly`, and only where there is such a place or a level. */
   dense?: { lo: [number, number, number]; hi: [number, number, number]; percent: number; /** A place by hand. */ own?: true }[][];
   full?: number[];

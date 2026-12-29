@@ -243,7 +243,7 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 
 One group on the page (`print/HowParts.tsx`), for all parts or for the one that is clicked on the plate, with what it takes before and after, both worked out here. It writes own changes (`ownChanges.ts`), so nothing chosen means a file as before.
 
-**Layer height that changes** (`follow_layers`, `follow_fine`): the layers follow the shape, as before, and a slider moves the rules between a fine end, the usual ones in the middle and a fast end (`shapeLayerEnds`). The plate shows the thickness in colors. All parts of one color are one object, and an object has one list of heights: a part that keeps even layers comes in with those, the thinnest counts at every height, and the page names the parts it counts for. Parts of several colors that share a prime tower keep even layers.
+**Layer height that changes** (`follow_layers`, `follow_fine`): the layers follow the shape, as before, and a slider moves the rules between a fine end, the usual ones in the middle and a fast end (`shapeLayerEnds`). The plate shows the thickness in colors. The graphics card puts them on by height (`placeColours.ts`), and how a shape slopes is found once, in the worker (`slopesOf`), so dragging the slider goes through no triangles. All parts of one color are one object, and an object has one list of heights: a part that keeps even layers comes in with those, the thinnest counts at every height, right above the end of a part only the others count, and the page names the parts it counts for. Parts of several colors that share a prime tower keep even layers.
 
 Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-check.ts`: a turned shape 63 mm high with a flat foot, a neck, a ball and a peg.
 
@@ -253,6 +253,8 @@ Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-ch
 | By itself, finest | 72 min, 12.9 g | 76 min, 11.8 g | 535 | 0.13 to 0.14 mm | 0.08 mm |
 | By itself, middle | 55 min, 12.6 g | 57 min, 11.8 g | 396 | 0.14 to 0.20 mm | 0.08 to 0.11 mm |
 | By itself, fastest | 39 min, 12.9 g | 41 min, 12.5 g | 250 | 0.22 to 0.28 mm | 0.16 to 0.22 mm |
+
+Of one color and unequal height, sliced in both orders: beside a part of 10 mm with even layers a pillar of 30 mm at the fastest end has 0.20 mm, above it 0.28 mm; beside one at the finest end an even pillar has 0.08 to 0.09 mm, above it 0.20 mm.
 
 No print has shown how the ends of the slider look.
 

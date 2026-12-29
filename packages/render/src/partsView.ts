@@ -13,6 +13,7 @@ import { GLOW, GROUND, themeName } from './themeColours';
 import type { CameraView } from './viewport';
 import { BEFORE, LightUp, LIT, PULL, skinLine, type LitPoint, type LitShape } from './lightUp';
 import { flatColours, flatShape, type PrintedPaint } from './printedLook';
+import { placeUniforms, setPlaces, shadePlaces, type PartPlaces, type PlaceUniforms } from './placeColours';
 import { linear, reached, roomFor } from './skinRoom';
 import { SizeBox, type SizeShown } from './sizeBox';
 import { DOT_REACH, dotMeant, dotsNear, dotsOnLine, gapOf, LINE_REACH, piecesNear, type Px } from './dotsHit';
@@ -49,6 +50,8 @@ export interface PartItem {
   visible: boolean;
   /** Colour when parts are shown each in one colour, and of its cut faces. */
   tint: string;
+  /** Places in colours of their own, over any others: only these change while a slider is dragged. */
+  places?: PartPlaces | undefined;
   /** Only shown: clicks go through it. */
   loose?: boolean;
   /** Loose, but a plain click on it still counts (a peg): not while choosing, drawing or putting dots. */
@@ -1092,6 +1095,7 @@ export class PartsView implements TurnedView {
     const skin = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, flatShading: (shape.used?.triangles ?? shape.indices.length / 3) < FLAT_BELOW, side: THREE.DoubleSide }));
     // The line where the plane meets the surface, drawn by the graphics card: it follows the slider without any work.
     skin.material.onBeforeCompile = (shader) => {
+      shadePlaces(shader, (skin.userData['places'] ??= placeUniforms()) as PlaceUniforms);
       shader.uniforms['cutPlane'] = this.plane;
       shader.uniforms['cutOn'] = (skin.userData['cutOn'] ??= { value: 0 }) as { value: number };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOwn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOwn = position;');
@@ -1123,6 +1127,7 @@ export class PartsView implements TurnedView {
     this.keptPieces(s, null);
     s.group.removeFromParent();
     s.plain.dispose();
+    (s.skin.userData['places'] as PlaceUniforms | undefined)?.placeRamp.value?.dispose();
     s.printed?.geometry.dispose();
     for (const m of [s.skin, s.cut]) {
       m.geometry.dispose();
@@ -1169,9 +1174,13 @@ export class PartsView implements TurnedView {
       // On the plate there is nothing but the parts.
       s.group.visible = s.item.visible && (!this.laid || !!lies);
       const m = s.skin.material, printed = s.skin.userData['printed'] === true, colours = printed || (!!s.item.shape.colours && !this.single), map = !printed && s.item.shape.uv && !this.single ? this.surface : null;
-      if (m.vertexColors !== colours || m.map !== map) {
+      const { places } = s.item, placed = !!places;
+      if (places) setPlaces((s.skin.userData['places'] ??= placeUniforms()) as PlaceUniforms, places);
+      if (m.vertexColors !== colours || m.map !== map || placed !== (m.defines?.['IN_PLACES'] !== undefined)) {
         m.vertexColors = colours;
         m.map = map;
+        if (placed) m.defines = { ...m.defines, IN_PLACES: '' };
+        else delete m.defines?.['IN_PLACES'];
         m.needsUpdate = true;
       }
       m.color.set(colours || map ? '#ffffff' : s.item.tint);

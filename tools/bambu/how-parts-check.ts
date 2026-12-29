@@ -63,6 +63,14 @@ if (only.includes('layers')) {
   const two = slice('layers one color', { printerId: 'N2S', byColour: true, parts: [one({ follow_layers: '1' }), { name: 'Pillar', filament: 1, support: false, ...pillar(8, 40) }, { name: 'Other', filament: 2, support: false, ...pillar(8, 20) }] });
   console.log(`  one part of a color follows, the other two do not: ${facts(two.plates)} (estimate ${two.about}), neck ${two.plates[0] ? thick(two.plates[0], 21, 29) : '?'} mm; ${two.said}`);
 }
+if (only.includes('layers')) {
+  // The lower part ends at 10 mm; above it the taller one has what it wants by itself.
+  const small = (own?: FigurePart['own']): FigurePart => ({ name: 'Low', filament: 1, support: false, ...turned([[8, 0], [8, 5], [2, 10]]), ...(own && { own }) }), tall = (own?: FigurePart['own']): FigurePart => ({ name: 'Tall', filament: 1, support: false, ...pillar(8, 30), ...(own && { own }) });
+  for (const [name, parts] of [['low even, tall fastest', [small(), tall({ follow_layers: '1', follow_fine: '100' })]], ['low finest, tall even', [small({ follow_layers: '1', follow_fine: '0' }), tall()]]] as const) for (const [turn, list] of [['low first', parts], ['tall first', [...parts].reverse()]] as const) {
+    const { plates, said } = slice(`layers ${name} ${turn}`, { printerId: 'N2S', byColour: true, parts: [...list] });
+    console.log(`  one color, ${name}, ${turn}: ${plates[0] ? `beside the low one ${thick(plates[0], 5, 9.5)} mm, above it ${thick(plates[0], 10.8, 29)} mm` : 'no layers'}; ${said}`);
+  }
+}
 if (only.includes('filling')) {
   console.log('Filling, mm of line for each mm of height: in the foot low down (2 to 9 mm) and under its flat top (11 to 13.5 mm), in the neck (18 to 28 mm), in the ball (38 to 48 mm):');
   const say = (name: string, p: Print): void => { const { plates, said, about } = slice(`filling ${name}`, p), f = (a: number, b: number): string => plates.reduce((n, l) => n + filled(l, a, b), 0).toFixed(0); console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}); foot ${f(2, 9)}, under its top ${f(11, 13.5)}, neck ${f(18, 28)}, ball ${f(38, 48)}` : 'no layers'}; ${said}`); };
