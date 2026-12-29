@@ -51,7 +51,7 @@ test('without Bambu Studio there is no button, and the page says where to go', a
   test.setTimeout(200_000);
   const h = await host(page, false);
   await cookieSet(page);
-  await expect(id(page, 'layers-elsewhere')).toContainText('No layers here');
+  await expect(id(page, 'layers-elsewhere')).toContainText('Estimates only');
   await id(page, 'layers-elsewhere').getByRole('button').click();
   await expect(page.getByTestId('help-text')).toContainText('the computer that has Bambu Studio');
   await page.keyboard.press('Escape');
