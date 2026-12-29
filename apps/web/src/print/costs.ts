@@ -13,6 +13,8 @@ interface Costs { /** Everything the figures depend on, but the way itself. */ b
 const useStore = create<Costs>(() => ({ basis: [], of: {} }));
 const put = (basis: readonly unknown[], id: string, cost: PrintCost): void => useStore.setState((s) => ({ basis, of: { ...(sameOf(basis, s.basis) ? s.of : {}), [id]: cost } }));
 const NONE: Readonly<Record<string, PrintCost>> = {};
+/** What the changes cost, as shares, stays that of the estimate: the slicer does not say for which part they are. */
+const wasteOf = (basis: readonly unknown[], id: string): Pick<Extract<PrintCost, { seconds: number }>, 'waste'> => { const s = useStore.getState(), c = sameOf(basis, s.basis) ? s.of[id] : undefined; return c && !('problem' in c) && c.waste ? { waste: c.waste } : {}; };
 
 /**
  * `ways`: which to work out, the first ones first. `now`: the one that is chosen, and `of` what its layers would be of. `cost`: null when it
@@ -31,12 +33,16 @@ export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonl
       for (const way of ways) {
         const s = useStore.getState();
         if (gone) return;
-        if (sameOf(basis, s.basis) && s.of[way]) continue;
+        // The figures of the slicer do not say what the changes cost: that is still worked out.
+        const had = sameOf(basis, s.basis) ? s.of[way] : undefined;
+        if (had && ('problem' in had || had.about || had.waste || !had.changes)) continue;
         const c = await cost(way).catch((e: unknown): PrintCost => ({ problem: e instanceof Error ? e.message : String(e) }));
         if (gone || !c) return;
         // The slicer may have been faster.
         const t = useStore.getState();
-        if (!sameOf(basis, t.basis) || !t.of[way]) put(basis, way, c);
+        const first = sameOf(basis, t.basis) ? t.of[way] : undefined;
+        if (!first) put(basis, way, c);
+        else if (!('problem' in first) && !first.waste && !('problem' in c) && c.waste) put(basis, way, { ...first, waste: c.waste });
       }
     }, 400);
     return () => { gone = true; clearTimeout(soon); };
@@ -44,7 +50,7 @@ export function useCosts({ basis, ways, now, of, cost, ready }: { basis: readonl
   useEffect(() => {
     if (!kept || !of || !sameOf(of, kept.of)) return;
     const plates = [...kept.plates.values()], sum = (f: (p: (typeof plates)[number]) => number): number => plates.reduce((n, p) => n + f(p), 0);
-    put(basis, now, { seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false, uses: kept.made.files.flatMap((f) => f.job?.uses ?? []) });
+    put(basis, now, { ...wasteOf(basis, now), seconds: sum((p) => p.seconds), grams: sum((p) => p.grams), binGrams: sum((p) => Object.values(p.thrown).reduce((n, g) => n + g, 0)), changes: sum((p) => p.changes), plates: plates.length, about: false, uses: kept.made.files.flatMap((f) => f.job?.uses ?? []) });
   }, [kept, now, stays]); // eslint-disable-line react-hooks/exhaustive-deps
   return known;
 }

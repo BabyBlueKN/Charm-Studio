@@ -178,7 +178,8 @@ const api = {
     if (!all) return null;
     const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, positions: turnedPoints(p.positions, t.turn) } : p; }) : all;
     const list = listOf(as ? inOther(lying, as) : lying, plain, spots), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
-    return figuresOf(buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }));
+    const r = buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), cost = figuresOf(r), places = kept(all.map((_, i) => i), skip);
+    return 'problem' in cost ? cost : { ...cost, ...(cost.waste && { waste: { ...cost.waste, parts: cost.waste.parts.map((p) => ({ ...p, part: places[p.part] ?? -1 })) } }), ...(r.ok && r.even && { even: r.even.length }) };
   },
   /** For each of these parts the way up with the fewest changes of filament, where that is worth a `figureCost`. Null: another figure is in view by now. */
   figureFewer(key: string, layerMm: number, which: readonly number[]): (FewerWay | null)[] | null {
