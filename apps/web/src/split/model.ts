@@ -3954,6 +3954,8 @@ function looseNow(s: ModelState, job: PrintJob, key: string): TriMesh | null | u
   const tilt = tiltNow(s, key), steady = steadyNow(s, key);
   return job.touch || (job.touchSeen && !tilt && holdsSeen(steady)) ? (tilt ?? steady)?.support : null;
 }
+/** Who asked for the rooms last: the worker makes them for one at a time, and ends the others itself. */
+let roomsFor: object | null = null;
 /** Room behind the seams, for all parts as they lie now: which part gives it goes by its neighbours too, also when only one is saved. Null when it was stopped, or the model was closed. */
 async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Promise<Rooms | null> {
   const me = session, { now, busy } = get(), keys = now.parts.map((p) => p.key), mine = {}, seats = now.seats?.some((q) => q.room);
@@ -3965,8 +3967,9 @@ async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Pr
     const { held, lay } = laidNowAs(s, key), support = (tiltNow(s, key) ?? steadyNow(s, key))?.support;
     return { key, turned: s.lay.on, ...downOf(s, key), ...(held && lay && { held, lay }), ...(support && { support }), ...(held && job && looseNow(s, job, key) && { loose: true }) };
   });
-  // Beside everything else it says nothing, and is stopped by whoever does not wait for it any more.
-  const watch = gone && window.setInterval(() => { if (gone()) void ask((a) => a.noRooms()).catch(() => undefined); }, 500);
+  roomsFor = mine;
+  // Beside everything else it says nothing, and is stopped by whoever does not wait for it any more, unless somebody else has asked since.
+  const watch = gone && window.setInterval(() => { if (gone() && roomsFor === mine) void ask((a) => a.noRooms()).catch(() => undefined); }, 500);
   if (!gone) { stopping = mine; set({ busy: 'Making room behind the seams…', stoppable: true }); }
   try {
     const r = await ask((a) => a.rooms(list, ...roomAsk(s), pegs, gone ? undefined : Comlink.proxy((stage: RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); })));
