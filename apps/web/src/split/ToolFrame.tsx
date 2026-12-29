@@ -2,7 +2,7 @@
  * The splitting tools on the screen (CX-56): their four buttons beside the model, and for the one that is open the whole window: three steps on
  * top, the model, and one small panel with what is needed now. What they do is in `cutTool.ts`.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, SwatchBook, Trash2, Undo2, WandSparkles, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
@@ -23,7 +23,8 @@ import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planPar
 import { plateOf, useSplitPrinter } from './plates';
 import { dot, reach, TAPER_RANGE } from './recipe';
 import { goToStep } from './side';
-import { showOthers, useOnlyPart } from './onlyPart';
+import { HideOthers } from './HideOthers';
+import { useEven } from './even';
 import { useSculpt } from './sculpt';
 import { canTouch, closeTouch, openTouch, useTouch } from './touch';
 import { canPaint, closePaint, openPaint } from './byHand';
@@ -39,9 +40,9 @@ const RAIL: { of: 'split' | ToolKind; name: string; about: string; icon: typeof 
   { of: 'straight', name: NAMES.straight, about: 'Cut straight through: level, upright or at a slant.', icon: Scissors },
 ];
 
-/** The four tools beside the model. `most`: how many parts Split it for me may make. */
-export function SplitToolRail({ most }: { most: number }) {
-  const brushing = useSculpt((t) => t.open), ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open), paints = useModel(canPaint), painting = useInks((i) => i.panel);
+/** The four tools beside the model. `most`: how many parts Split it for me may make; `under`: its settings and its plan, which stay when the tools make way. */
+export function SplitToolRail({ most, under }: { most: number; under?: ReactNode }) {
+  const brushed = useSculpt((t) => t.open), evening = useEven((t) => t.open), brushing = brushed || evening, ready = useModel((s) => s.phase === 'open' && !!s.health?.ready && !s.busy && !s.plan && !s.onPlate) && !brushing, id = useId(), colours = useModel(canTouch), touching = useTouch((t) => t.open), paints = useModel(canPaint), painting = useInks((i) => i.panel);
   // A line across it, dots or a colour are put on the model with the pointer, from any side: the tools make way until that is done.
   const away = useModel((s) => !!(s.dividing || s.drawing || s.choosing || s.dots || s.mend));
   // A model just opened is looked over by itself, once, so that the first click need not wait for it.
@@ -53,18 +54,21 @@ export function SplitToolRail({ most }: { most: number }) {
   }, [ready, model]);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id)); };
   return (
-    <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid="split-rail" hidden={away}>
+    <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid={under && away ? undefined : 'split-rail'} hidden={away && !under}>
       {RAIL.map(({ of, name, about, icon: Icon }) => (
-        <div className="tool-choice" key={of}>
+        <Fragment key={of}>
+        <div className="tool-choice" hidden={away}>
           <button type="button" disabled={!ready} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>
           <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p>{about}</p></div>
         </div>
+        {of === 'split' && under}
+        </Fragment>
       ))}
-      {colours && <div className="tool-choice">
+      {colours && <div className="tool-choice" hidden={away}>
         <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colours</span></button>
         <div className="tool-about" role="tooltip" id={`${id}-touch`}><p>Click a wrong colour, and it takes the colour around it.</p></div>
       </div>}
-      {paints && <div className="tool-choice">
+      {paints && <div className="tool-choice" hidden={away}>
         <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
         <div className="tool-about" role="tooltip" id={`${id}-paint`}><p>See the model in real filaments, and choose which.</p></div>
       </div>}
@@ -272,11 +276,6 @@ function DoneCut() {
   );
 }
 
-/** Only the part that is cut is shown; this brings the others back, to see where it belongs. */
-function OtherParts() {
-  const mine = useCutTool((s) => (s.step === 'done' ? 2 : 1)), several = useModel((m) => m.now.parts.length > mine), others = useOnlyPart((o) => o.others);
-  return several ? <label className="check"><input type="checkbox" checked={others} data-testid="tool-others" onChange={(e) => showOthers(e.target.checked)} /> Show the other parts</label> : null;
-}
 /** The small panel beside the model. */
 export function ToolPanel() {
   const s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
@@ -305,7 +304,7 @@ export function ToolPanel() {
     <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
       <div className="tool-body">
         {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
-        <OtherParts />
+        <HideOthers />
       </div>
       <div className="tool-end">
         {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}

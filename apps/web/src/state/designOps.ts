@@ -49,6 +49,13 @@ function mapPoints(e: DesignEntity, f: (p: XY) => XY): void {
   else for (const c of [e.outer, ...e.holes]) for (const s of c.segments) s.start = f(s.start);
 }
 
+/** The whole design, its pieces and the cookie outline, moved. */
+export function moveDesign(d: CookieDesign, dx: number, dy: number): void {
+  const f = ([x, y]: XY): XY => [x + dx, y + dy];
+  for (const e of d.entities) mapPoints(e, f);
+  for (const o of d.outline ?? []) for (const s of o.segments) s.start = f(s.start);
+}
+
 function pointsOf(e: DesignEntity): XY[] {
   return e.kind === 'stroke' ? e.path.points.map((q) => q.at) : e.outer.segments.map((s) => s.start);
 }

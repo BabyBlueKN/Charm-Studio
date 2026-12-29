@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import Module from 'manifold-3d';
 import AxeBuilder from './axe';
 import { side } from './side';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
@@ -39,7 +40,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024],
     await page.setViewportSize({ width, height });
     await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
     await page.goto('/');
-    await page.getByTestId('tab-splitter').click();
+    await toSplit(page);
     await page.getByTestId('model-input').setInputFiles({ name: 'ball.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await ball()) });
     await side(page, 'ready', 'model-size');
     await expect(page.getByTestId('model-height')).toBeVisible();
@@ -112,7 +113,7 @@ test('a named place: shown by its name, cleaned by its own button, undone, and k
   const shot = async (name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/clean-spot-${name}.png` }); };
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'stripe.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await ball(true)) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible();

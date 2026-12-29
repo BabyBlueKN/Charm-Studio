@@ -1,9 +1,12 @@
 /** The piece that shows which gap fits (W-70b): every hole has the gap written beside it, and is the hole a split would get. */
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, FIT_KINDS, fitPiece, gapMark, loadEngine, pegParts, type Engine, type FitKind, type FitPiece, type TriMesh, type Vec3 } from '../src';
+import { modelingDefaults, splitterDefaults } from '@charm-studio/defaults';
+import { checkMesh, connect, cutAtPlane, FIT_KINDS, fitPiece, lyingFitPiece, gapMark, loadEngine, pegParts, type Engine, type FitKind, type FitPiece, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
+import { withSections } from '../src/builtIn';
+import { withSolids } from '../src/engine';
+import { postHole, postSolid, type Post } from '../src/pegs';
 import { boundsOf, roomsBetween } from './measure';
 
 const { pegs: sizes, fitTest: F } = splitterDefaults, gaps = sizes.testGapsMm;
@@ -78,5 +81,77 @@ describe('the fit test piece', () => {
     expect(open(x, y - tallMm / 4)).toBe(true);
     expect(open(x, y + tallMm / 4)).toBe(false);
     expect(open(35 - all / 2 + lineMm / 2, y + tallMm / 2 - lineMm / 2)).toBe(true);
+  });
+});
+
+describe('lying fit piece', () => {
+  it('matches a real square peg and hole at the mouth, shaft and bevel', () => {
+    const { block, peg } = lyingFitPiece(engine, gaps, sizes, F);
+    const post: Post = { ...F.peg, on: 0, into: 1, at: [0, 0, 0], way: [0, 0, 1], side: [1, 0, 0], apartMm: 0, pointed: true };
+    const pitch = F.longMm / gaps.length, z = F.lying.wallMm + Math.max(...gaps) + F.peg.widthMm / 2;
+    withSolids((own) => withSections((keep) => {
+      const upright = (m: TriMesh, offset: Vec3) => own(own(own(solidOf(m)).translate(offset)).rotate([90, 0, 0]));
+      const probe = upright(peg, [-F.foot.wideMm / 2, -F.lying.depthMm, -F.peg.widthMm / 2]);
+      const real = own(postSolid(engine, post, sizes.post.rootMm, sizes.edge));
+      const cell = keep(engine.CrossSection.square([pitch, 2 * z], true));
+      gaps.forEach((gapMm, i) => {
+        const rail = upright(block, [-(i + 0.5) * pitch, 0, -z]);
+        const hole = own(postHole(engine, post, { ...sizes, gapMm, endGapMm: Math.max(sizes.endGapMm, gapMm) }));
+        for (const at of [sizes.mouthMm / 2, F.peg.lengthMm / 2, F.peg.lengthMm - sizes.mouthMm / 2]) {
+          const cut = (s: Manifold) => keep(s.slice(at));
+          const same = (a: typeof cell, b: typeof cell) => {
+            expect(keep(a.subtract(b)).area() + keep(b.subtract(a)).area()).toBeCloseTo(0, 4);
+          };
+          same(cut(probe), cut(real));
+          same(keep(cell.subtract(cut(rail))), cut(hole));
+        }
+      });
+    }));
+  });
+  it('has closed parts seated on one A1 plate, short bridges and printable walls and marks', () => {
+    const p = lyingFitPiece(engine, gaps, sizes, F), { wallMm, depthMm } = F.lying;
+    let across = 0;
+    for (const m of Object.values(p)) {
+      expect(checkMesh(engine, m).ready).toBe(true);
+      const { min, size } = boundsOf(m);
+      expect(min[2]).toBeCloseTo(0);
+      across += size[0] + depthMm;
+      expect(size[1]).toBeLessThan(modelingDefaults.buildPlate.depth);
+    }
+    expect(across).toBeLessThan(modelingDefaults.buildPlate.width);
+    const pitch = F.longMm / gaps.length, bridge = F.peg.widthMm + 2 * Math.max(...gaps);
+    expect(bridge).toBeLessThan(7);
+    expect(Math.min((pitch - bridge) / 2, wallMm, (depthMm - F.digit.tallMm) / 2)).toBeGreaterThanOrEqual(1.2);
+    expect(Math.min(F.digit.lineMm, F.digit.apartMm, F.digit.wideMm - 2 * F.digit.lineMm,
+      (F.digit.tallMm - 3 * F.digit.lineMm) / 2)).toBeGreaterThanOrEqual(0.4);
+    for (const rail of [p.block, p.filament]) {
+      const solid = solidOf(rail), top = solid.slice(boundsOf(rail).size[2] - F.digit.deepMm / 2);
+      expect(top.numContour()).toBeGreaterThan(1 + (rail === p.block ? gaps.length : F.lying.boresMm.length));
+      top.delete();
+      solid.delete();
+    }
+  });
+
+  it('measures each inserted probe all around, including its flat underside, and each filament bore', () => {
+    for (const steps of [gaps, [0.08, 0.22]]) {
+      const p = lyingFitPiece(engine, steps, sizes, F), { wallMm, boresMm, filamentMm, depthMm, segments } = F.lying;
+      const pitch = F.longMm / steps.length, max = Math.max(...steps);
+      const check = (probe: TriMesh, rail: TriMesh, gap: number, start = 0.1) => {
+        const room = roomsBetween(probe, rail, (q, n) => q[1] > start && Math.abs(n[1]) < 0.01 ? 'side' : null).side!;
+        expect(room.least).toBeCloseTo(gap, 2);
+        expect(room.most).toBeCloseTo(gap, 2);
+      };
+      steps.forEach((gap, i) => {
+        const x = (i + 0.5) * pitch - F.foot.wideMm / 2;
+        check(moved(p.peg, [x, -depthMm, wallMm + max]), p.block, gap, sizes.mouthMm + sizes.endGapMm);
+        check(moved(p.pin, [x, -depthMm, 2 * wallMm + 3 * max + F.peg.widthMm]), p.block, gap);
+      });
+      const cylinder = engine.Manifold.cylinder(depthMm, filamentMm / 2, filamentMm / 2, segments);
+      const rod = cylinder.rotate([-90, 0, 0]), mesh = rod.getMesh();
+      boresMm.forEach((d, i) => check(moved({ positions: mesh.vertProperties, indices: mesh.triVerts },
+        [(i + 0.5) * pitch, 0, wallMm + Math.max(...boresMm) / 2]), p.filament, (d - filamentMm) / 2));
+      rod.delete();
+      cylinder.delete();
+    }
   });
 });

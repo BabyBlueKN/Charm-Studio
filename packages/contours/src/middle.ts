@@ -84,17 +84,20 @@ export class Edges {
 
 /** Weighted fit of a parabola (or a line) around each sample; `ys` are the numbers to even out. */
 export function evenOut(ys: readonly (readonly number[])[], w: readonly number[], reach: readonly number[], closed: boolean, bend: boolean): number[][] {
-  const n = w.length, out = ys.map(() => new Array<number>(n).fill(0));
+  const n = w.length, out = ys.map(() => new Array<number>(n).fill(0)), b = ys.map(() => [0, 0, 0]);
+  // The weights by distance: the same for every sample with the same reach.
+  let bell = new Float64Array(0), of = -1;
   for (let i = 0; i < n; i++) {
     const s = Math.max(1, reach[i]! / STEP), k = Math.ceil(2.6 * s);
+    if (s !== of) { of = s; bell = new Float64Array(k + 1); for (let j = 0; j <= k; j++) { const t = j / s; bell[j] = Math.exp(-t * t / 2); } }
     let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0;
-    const b = ys.map(() => [0, 0, 0]);
+    for (const z of b) z[0] = z[1] = z[2] = 0;
     for (let j = Math.max(i - k, closed ? i - (n >> 1) : 0); j <= Math.min(i + k, closed ? i + (n >> 1) : n - 1); j++) {
-      const q = closed ? ((j % n) + n) % n : j, t = (j - i) / s, g = w[q]! * Math.exp(-t * t / 2);
+      const q = closed ? ((j % n) + n) % n : j, t = (j - i) / s, g = w[q]! * bell[Math.abs(j - i)]!;
       if (!(g > 0)) continue;
       const t2 = t * t;
       s0 += g; s1 += g * t; s2 += g * t2; s3 += g * t2 * t; s4 += g * t2 * t2;
-      ys.forEach((y, c) => { const v = g * y[q]!, z = b[c]!; z[0]! += v; z[1]! += v * t; z[2]! += v * t2; });
+      for (let c = 0; c < ys.length; c++) { const v = g * ys[c]![q]!, z = b[c]!; z[0]! += v; z[1]! += v * t; z[2]! += v * t2; }
     }
     if (!(s0 > 1e-12)) { ys.forEach((y, c) => { out[c]![i] = y[i]!; }); continue; }
     const e = 1e-3 * s0;

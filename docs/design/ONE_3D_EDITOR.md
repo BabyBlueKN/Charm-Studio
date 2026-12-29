@@ -53,3 +53,16 @@ The light theme stays as it is.
 ## Generate (owner, 2026-12-28)
 
 The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same workspace, beside opening a file and starting a cookie cutter. It asks for pictures, size and wishes; the finished model opens in the same 3D view with Prepare, Edit, Split, Paint, Join and Print. This replaces the tab of its own that `MODEL_GENERATOR.md` planned. It is built after the tabs are joined and after the accuracy work on splitting.
+
+## As built, step 2: one tab with the tiles (2026-12-28)
+
+- **The name** is `EDITOR_NAME` in `apps/web/src/state/uiMode.ts`, and nowhere else.
+- **Two places inside, one tab outside.** `editor` (the tile Edit) and `splitter` (the other tiles) stay the two internal places, with the names people have stored (`charm-studio:mode`, `print-from`, the row of open designs). So everything stored opens where it belongs, and `sharedModel.ts` goes on carrying the model between them. `charm-studio:editor-place` remembers which of the two was last.
+- **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, shows what the old step Print had; the tab Print is still there.
+- **A model opens at Prepare**: its size is asked there and faults are found there, and a cut on a faulty model does not hold. The four cutting tools also stand beside the model in Prepare, Paint, Join and Print, so that none is further away than before.
+- **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Create, "Open a 3D file in Edit" does that with every file.
+- **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
+- **One row of open designs.** A model and its design from Edit are one entry (`tabOfModel`).
+- **What is chosen and hidden** goes along (`state/chosenParts.ts`). When the changed shape is taken over, the parts that are only hidden are in it as well: it is one piece then, so they show there, and stay hidden in Edit.
+- **One entry for a model and its design** in the row of open designs. A click shows what was done last (`showOpenModel`), closing closes both.
+- **A design of exact shapes** has Edit and Split. The others are off and say why.

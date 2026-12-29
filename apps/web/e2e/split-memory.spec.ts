@@ -11,6 +11,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { loadEngine } from '../../../packages/mesh/src/engine';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.skip(!process.env.CHARM_MEMORY, 'Only with CHARM_MEMORY=1: it takes many minutes.');
@@ -74,7 +75,7 @@ test('a painted figure of 400,000 triangles, split by colour and then at the joi
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('crash', () => errors.push('the tab crashed'));
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'figure.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(obj) });
   await side(page, 'ready', 'model-size');
   await expect(page.getByTestId('model-height')).toBeVisible({ timeout: LONG });

@@ -8,6 +8,7 @@ import { plateOf, useSplitPrinter } from '../split/plates';
 import { lookNow, readyAll, useReady } from '../split/ready';
 import { readyReport } from '../split/readyWords';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { roomForModel } from '../ui/openFiles';
 import { asBytes } from './helper';
 import { tallFor } from './size';
 import { Fault, Stopped, type Result, type Run } from './types';
@@ -38,7 +39,9 @@ function until(of: string, good: () => boolean, signal: AbortSignal): Promise<bo
 const american = (words: string): string => words.replaceAll('colour', 'color');
 export async function bringAndOpen(run: Run, data: Uint8Array, fileName: string, signal: AbortSignal, know: (modelId: string) => Promise<void>): Promise<{ result: Result; modelId: string | null; seen: Partial<Record<Side, Uint8Array>> }> {
   const { name } = run.ask, state = useModel.getState, closed = new Fault('The model was closed before it was ready. Open it again to go on.');
-  toModel();
+  // What is open in Edit stays in its own tab: it is not handed over to make place for this one.
+  closePages();
+  roomForModel();
   if (state().busy) throw new Fault(`Wait until “${state().name}” is ready, then go on here.`);
   let capped = false;
   const recipe = (info: Parameters<typeof defaultRecipe>[0]) => { const r = defaultRecipe(info), tall = tallFor(run.ask, info, splitterDefaults.heightRangeMm[1]); capped = !!tall?.capped; return { ...r, ...(tall && { tallMm: tall.tallMm }) }; };
@@ -70,9 +73,8 @@ function sidesOf(): Partial<Record<Side, Uint8Array>> {
 
 /** Shows the model of a run again. False when it is no longer in the list. */
 export async function showMade(modelId: string): Promise<boolean> {
-  toModel();
-  if (useModel.getState().id === modelId) showModel();
-  else await openKeptModel(modelId);
+  if (useModel.getState().id === modelId) { toModel(); showModel(); }
+  else { closePages(); roomForModel(); await openKeptModel(modelId); }
   return useModel.getState().id === modelId;
 }
 /** "Split it for me", from here: the plan of the parts is made and shown, and nothing is cut before it was looked at. Gives back how many parts it has. */

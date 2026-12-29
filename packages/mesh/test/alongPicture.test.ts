@@ -120,6 +120,31 @@ describe('a model painted by a picture finer than its triangles', () => {
     expect(astray(mesh, body)).toBe(0);
   });
 
+  it.each([[60, 0.5], [60, 1], [60, 2.4], [90, 1.6], [120, 1], [120, 2.4]])('paints nothing in a mix along a soft edge: a ball of %i, an edge of %f mm (review of CX-80)', (fine, wide) => {
+    const body = connect(sphere(R, fine)), soft = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (off(c) - 5 + wide / 2) / wide)); return BLACK.map((v, k) => v + w * (ORANGE[k]! - v)) as Rgb; }, q = painted(soft, body), { softMm: _s, ...without } = D;
+    /** What was repainted further than so much from both colours, mm2. */
+    const mixed = (sizes: typeof D, most: number): number => { const { mesh } = colourLines(body, q.rgb, q.mixed, MOST, sizes, { picture: q.picture, sizes: A })!; return mesh.source.reduce((s, v, t) => { const c = shown(mesh, q, soft, t); return v < -1 && Math.min(...[ORANGE, BLACK].map((o) => Math.hypot(...o.map((e, k) => e - c[k]!)))) > most ? s + triangleArea(mesh.positions, mesh.indices, t) : s; }, 0); };
+    expect(mixed(D, 30)).toBe(0);
+    // And no more that is only a little off than where nothing but whole triangles shows the picture.
+    expect(mixed(D, 10)).toBeLessThanOrEqual(mixed(without as typeof D, 10) + 0.01);
+  });
+
+  it('ends the soft edge of a picture where the line lies in a groove, and leaves it on flat skin', () => {
+    // From pink to purple over 1.2 mm; two parts of one model meet in the groove.
+    const PINK: Rgb = [250, 193, 206], PURPLE: Rgb = [189, 120, 195], ball2 = connect(sphere(R, 120));
+    const soft = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (off(c) - 4.4) / 1.2)); return PINK.map((v, k) => v + w * (PURPLE[k]! - v)) as Rgb; };
+    const left = (deepMm: number): number => {
+      const positions = ball2.positions.slice();
+      for (let v = 0; v < positions.length; v += 3) { const c: Vec3 = [positions[v]!, positions[v + 1]!, positions[v + 2]!], down = 1 - (deepMm * Math.exp(-(((off(c) - 5) / 0.45) ** 2))) / R; for (let k = 0; k < 3; k++) positions[v + k]! *= down; }
+      const body = { ...ball2, positions }, q = painted(soft, body), { mesh } = colourLines(body, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
+      expect(checkMesh(engine, mesh).ready).toBe(true);
+      // Skin beside the line that is shown in neither of the two.
+      return [...mesh.source.keys()].reduce((s, t) => { const c = shown(mesh, q, soft, t); return Math.abs(off(middle(mesh, t)) - 5) < 0.5 && Math.min(...[PINK, PURPLE].map((o) => Math.hypot(...o.map((v, k) => v - c[k]!)))) > 20 ? s + triangleArea(mesh.positions, mesh.indices, t) : s; }, 0);
+    }, groove = left(0.4), flat = left(0);
+    expect(flat).toBeGreaterThan(5);
+    expect(groove).toBeLessThan(0.15 * flat);
+  });
+
   it('gives a small patch the colour of what is near it, so that a choice of one spot does not take a bit of another', () => {
     // A dark dot too small for a triangle of its own beside one dark spot, and a second spot, a shade darker, on the other side.
     const at = (deg: number): Vec3 => { const a = 2 + (deg * Math.PI) / 180; return [Math.cos(0.3) * Math.cos(a), Math.cos(0.3) * Math.sin(a), Math.sin(0.3)]; }, from = (c: Vec3, o: Vec3): number => R * Math.acos(Math.max(-1, Math.min(1, (c[0] * o[0] + c[1] * o[1] + c[2] * o[2]) / Math.hypot(...c))));
@@ -129,6 +154,13 @@ describe('a model painted by a picture finer than its triangles', () => {
     for (const t of inDot) { expect(dark(shown(mesh, q, two, t))).toBe(true); expect(from(middle(ball, Math.max(mesh.source[t]!, likeOf(mesh.source[t]!))), other)).toBeGreaterThan(20); }
   });
 
+  it.each([1.2, 1.5, 1.8])('leaves a small patch its own shade, not the clean colour of its filament from elsewhere: a pink sole of %f mm and a red dress', (r) => {
+    // Pink is on the way from red to cream, so all of the patch counts as a blend.
+    const PINK: Rgb = [240, 112, 128], CREAM: Rgb = [251, 215, 197], RED: Rgb = [239, 31, 43], up = (c: Vec3): number => R * Math.acos(Math.min(1, c[2] / Math.hypot(...c))), sole = (c: Vec3): Rgb => (up(c) < r ? PINK : c[2] / Math.hypot(...c) < -0.5 ? RED : CREAM), q = painted(sole), { mesh } = colourLines(ball, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: A })!;
+    const mm2 = (is: (c: Rgb) => boolean): number => [...mesh.source.keys()].filter((t) => up(middle(mesh, t)) < 9 && is(shown(mesh, q, sole, t))).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0);
+    expect(mm2((c) => c[1] < 100)).toBe(0);
+    expect(mm2((c) => c[1] < 140)).toBeGreaterThan(0.8 * Math.PI * r * r);
+  });
   it('leaves nothing thinner than a printed line in a colour that is neither that of the picture nor that round it: the pale of a claw on a sole', () => {
     // A sole with a pattern and a claw in it that is paler, one filament both, on orange with a soft edge.
     const body = connect(sphere(R, 60)), CLAW: Rgb = [182, 183, 185], sole = (c: Vec3): Rgb => { const v = Math.sin(9 * c[0]) * Math.sin(9 * c[1]) * Math.sin(9 * c[2]) > 0.1 ? 142 : 170; return [v, v - 9, v - 24]; };
@@ -137,8 +169,9 @@ describe('a model painted by a picture finer than its triangles', () => {
     // The pattern goes over every triangle of the sole.
     for (let t = 0; t < q.mixed.length; t++) { const m = middle(body, t); if (off(m) < 6 && !claw(m)) q.mixed[t] = 1; }
     /** Skin in the pale of the claw that is neither claw nor right beside it, mm2. */
-    const pale = (sizes: typeof A): number => { const { thin, ...rest } = sizes, { mesh } = colourLines(body, q.rgb, q.mixed, MOST, D, { picture: q.picture, sizes: thin ? sizes : rest })!; expect(checkMesh(engine, mesh).ready).toBe(true); expect(astray(mesh, body)).toBe(0); return [...mesh.source.keys()].filter((t) => { const m = middle(mesh, t); return mesh.source[t]! < 0 && !claw(m, 0.4) && shown(mesh, q, foot, t)[2] > 170; }).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0); };
-    const before = pale({ ...A, thin: undefined } as unknown as typeof A), now = pale(A);
+    const pale = (sizes: typeof A, lines: Parameters<typeof colourLines>[4] = D): number => { const { thin, ...rest } = sizes, { mesh } = colourLines(body, q.rgb, q.mixed, MOST, lines, { picture: q.picture, sizes: thin ? sizes : rest })!; expect(checkMesh(engine, mesh).ready).toBe(true); expect(astray(mesh, body)).toBe(0); return [...mesh.source.keys()].filter((t) => { const m = middle(mesh, t); return mesh.source[t]! < 0 && !claw(m, 0.4) && shown(mesh, q, foot, t)[2] > 170; }).reduce((s, t) => s + triangleArea(mesh.positions, mesh.indices, t), 0); };
+    // A step from before has neither the sizes for thin bits nor those for grooves.
+    const { grooves: _, softMm: __, hueOff: ___, ...lines } = D, before = pale({ ...A, thin: undefined } as unknown as typeof A, lines), now = pale(A);
     expect(before).toBeGreaterThan(1);
     expect(now).toBeLessThan(0.3 * before);
   });

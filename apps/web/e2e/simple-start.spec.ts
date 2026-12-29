@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { photoDefaults } from '@charm-studio/defaults';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -289,7 +290,7 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await start(page, 'simple', 'picture');
   const box = page.getByTestId('redraw-disclosure');
   await box.locator('summary').first().click();
-  await expect(box).toContainText('Your photo goes to ChatGPT with your own ChatGPT sign-in (through Codex) and uses your ChatGPT allowance');
+  await expect(box).toContainText('Your photo goes to ChatGPT with your own ChatGPT sign-in. Each drawing uses some of your ChatGPT allowance.');
   await expect(box).toContainText('a few minutes for each cookie');
   await expect(box).toContainText('up to 3 rounds');
   await expect(page.getByTestId('redraw-basis')).toHaveCount(0);
@@ -303,7 +304,7 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await page.getByTestId('redraw-size').fill('70');
   await page.getByTestId('redraw-run').click();
   await expect(page.getByTestId('redraw-result')).toBeVisible({ timeout: 20_000 });
-  expect(sent).toMatchObject({ longestMm: 70, request: 'the goat' });
+  expect(sent).toMatchObject({ provider: 'ChatGPT', longestMm: 70, request: 'the goat' });
   await page.getByTestId('redraw-use').click();
   await expect(page.getByTestId('import-summary')).toContainText('70 mm long', { timeout: 60_000 });
 });
@@ -327,3 +328,231 @@ for (const [name, field, button, typed] of [['text', 'text-cap', 'text-apply', '
     if (name === 'text') expect((stamp.artwork!.text as { capHeightMm: number }).capHeightMm).toBe(9);
     else expect(Math.max(box.max[0]! - box.min[0]!, box.max[1]! - box.min[1]!)).toBeCloseTo(80, 1);
   });
+
+test('without a photo helper the page says what to install, and a drawing can still be chosen', async ({ page }) => {
+  await page.route('**/__charm_status', r => r.fulfill({ json: { redraw: false, redrawProviders: [] } }));
+  await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'pretend-pairing-code-for-this-test-only'));
+  await start(page, 'simple', 'picture');
+  await page.getByTestId('redraw-disclosure').locator('summary').first().click();
+  const none = page.getByTestId('redraw-unavailable');
+  await expect(none).toContainText('No photo helper found.');
+  await none.getByLabel('How to set up photo redraw').click();
+  await expect(none.getByText('Install Codex or Claude Code on this computer and sign in.')).toBeVisible();
+  await expect(page.getByTestId('redraw-provider')).toHaveCount(0);
+  await expect(page.getByTestId('import-choose')).toBeEnabled();
+});
+
+test('photo helpers remember the choice, disclose the recipient and use the only helper', async ({ page }) => {
+  let providers = ['ChatGPT', 'Claude'];
+  let result = { pass: false, hard: ['Two lines are too close.'], soft: [] as string[] };
+  let sent: Record<string, unknown> | undefined, finished: Record<string, unknown> | undefined;
+  await page.route('**/__charm_status', r => r.fulfill({ json: { redraw: true, redrawProviders: providers } }));
+  await page.route('**/__charm_redraw', r => {
+    const body = r.request().postDataJSON();
+    if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'fake' } }); }
+    if (body.action === 'finish') {
+      finished = body;
+      return r.fulfill({ json: { saved: 'redraws/one.png', report: { rounds: 1, checked: false, measured: true, ...result } } });
+    }
+    return r.fulfill({ json: { state: 'done', svg: 'Here it is\n<svg viewBox="0 0 100 100"><defs><clipPath id="c"><rect x="-50" y="-50" width="100" height="100"/></clipPath></defs><g clip-path="url(#c)" transform="translate(50 50)"><circle r="40" fill="none" stroke="black" stroke-width="2"/><path d="M0 0 L10 10" stroke="black"/></g></svg>' } });
+  });
+  await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'pretend-pairing-code-for-this-test-only'));
+  await start(page, 'simple', 'picture');
+  const open = () => page.getByTestId('redraw-disclosure').locator('summary').first().click();
+  await open();
+  const select = page.getByTestId('redraw-provider');
+  await select.selectOption('Claude');
+  await page.reload();
+  await page.waitForFunction(() => '__charmStudio' in window);
+  await go(page, 'picture');
+  await open();
+  await expect(select).toHaveValue('Claude');
+  await expect(page.getByText('Your photo goes to Claude with your own Claude sign-in. Each drawing uses some of your Claude allowance.')).toBeVisible();
+  await expect(page.getByTestId('redraw-untried')).toContainText('not been tried with a real photo yet');
+  await expect(page.getByTestId('redraw-reference')).toHaveCount(0);
+  await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
+  await page.getByTestId('redraw-request').fill('the goat');
+  expect(sent).toBeUndefined();
+  await page.getByTestId('redraw-run').click();
+  const img = page.getByTestId('redraw-result');
+  await expect(img).toBeVisible();
+  expect(sent).toMatchObject({ provider: 'Claude' });
+  expect(sent).not.toHaveProperty('reference');
+  // The picture made here goes back to be kept and measured, and the page says what came of it.
+  expect(finished).toMatchObject({ job: 'fake', image: expect.stringMatching(/^iVBORw0KGgo/) });
+  await expect(page.getByTestId('redraw-report')).toContainText('Two lines are too close.');
+  await expect(page.getByTestId('redraw-item')).toContainText('Saved as redraws/one.png');
+  expect(await img.evaluate(async el => {
+    const image = el as HTMLImageElement;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 100;
+    const g = canvas.getContext('2d')!;
+    g.drawImage(image, 0, 0, 100, 100);
+    return [g.getImageData(0, 0, 1, 1).data[0], g.getImageData(50, 10, 1, 1).data[0]];
+  })).toEqual([255, 0]);
+  await expect(page.getByTestId('redraw-use')).toBeEnabled();
+  // Wide gaps do not mean that thin lines are fine too.
+  result = { pass: true, hard: [], soft: ['1 line is thinner than 0.8 mm.'] };
+  await page.getByTestId('redraw-run').click();
+  await expect(page.getByTestId('redraw-report')).toContainText('Only the gaps between the lines were judged. They are wide enough to print. Look at the style notes too.');
+  providers = ['ChatGPT'];
+  await page.reload();
+  await page.waitForFunction(() => '__charmStudio' in window);
+  await go(page, 'picture');
+  await open();
+  await expect(page.getByText('Your photo goes to ChatGPT', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('redraw-untried')).toHaveCount(0);
+  await expect(select).toHaveCount(0);
+});
+
+test('photo SVG filter rejects active, external, broken and oversized content', async ({ page }) => {
+  await page.goto('/');
+  const accepted = await page.evaluate(async () => {
+    const path = '/src/ai/redrawSvg.ts';
+    const { cleanDrawing } = await import(/* @vite-ignore */ path);
+    const bad = [
+      '<script>alert(1)</script>', '<foreignObject/>', '<image href="x"/>', '<use href="#x"/>',
+      '<style>@import "x"</style>', '<g onclick="alert(1)"/>', '<g style="fill:red"/>',
+      '<path fill="url(https://invalid.example/x)"/>', '<g clip-path="url(//x)"/>',
+      '<g clip-path="url(#missing)"/>', '<g transform="scale(1e99)"/>', '<g>',
+      '<clipPath id="c"><g clip-path="url(#c)"/></clipPath>', '<path d="M1 2"/>'.repeat(600),
+      '<g>'.repeat(30) + '</g>'.repeat(30), ' '.repeat(100_000), '<animate/>', '<?xml-stylesheet href="x"?>',
+      '<a href="x"><path d="M1 2"/></a>', '<path href="x" d="M1 2"/>', '<title><script/></title>', '<path d="M1 2" mask="url(#m)"/>',
+      '<path d="M1 2" stroke="#777"/>', '<path d="M1 2" stroke="rgb(200,0,0)"/>', '<path d="M1 2" opacity="0.3"/>', '<path d="M1 2" stroke-width="2mm"/>', '&own;',
+      '<path d="M1 2" paint-order="stroke"/>', '<g transform-box="fill-box"/>', '<g transform-origin="1e99 0"/>', '<g transform-origin="calc(1px) 0"/>',
+      '<g color="red"><path d="M1 2" fill="currentColor"/></g>', '<g fill="currentColor"><path d="M1 2" color="red"/></g>', '<path d="M1 2" systemLanguage="fr"/>',
+    ];
+    return bad.filter(part => {
+      try { cleanDrawing('<svg viewBox="0 0 100 100"><circle r="2"/>' + part + '</svg>'); return true; }
+      catch { return false; }
+    });
+  });
+  expect(accepted).toEqual([]);
+});
+
+test('photo SVG filter leaves harmless extras out and still draws the picture', async ({ page }) => {
+  await page.goto('/');
+  const failed = await page.evaluate(async () => {
+    const path = '/src/ai/redrawSvg.ts';
+    const { cleanDrawing, drawingPng } = await import(/* @vite-ignore */ path);
+    const box = 'viewBox="0 0 100 100"', dot = '<circle cx="50" cy="50" r="20"/>';
+    const good: Record<string, string> = {
+      plain: `<svg ${box}>${dot}</svg>`,
+      version: `<svg ${box} version="1.1">${dot}</svg>`,
+      'width in percent': `<svg ${box} width="100%" height="100%">${dot}</svg>`,
+      'width in px': `<svg ${box} width="500px" height="500px">${dot}</svg>`,
+      'width in mm': `<svg ${box} width="80mm" height="80mm">${dot}</svg>`,
+      'px without a viewBox': `<svg width="100px" height="100px">${dot}</svg>`,
+      preserveAspectRatio: `<svg ${box} preserveAspectRatio="xMidYMid meet">${dot}</svg>`,
+      'xmlns:xlink': `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ${box}>${dot}</svg>`,
+      'class on a group': `<svg ${box}><g class="lines" id="left ear" data-part="1">${dot}</g></svg>`,
+      title: `<svg ${box} role="img" aria-label="Bear"><title>Bear &amp; bow</title>${dot}</svg>`,
+      desc: `<svg ${box}><desc>A bear</desc>${dot}</svg>`,
+      'stroke-width in px': `<svg ${box}><circle cx="50" cy="50" r="20" stroke="black" stroke-width="2px"/></svg>`,
+      '#111': `<svg ${box}><circle cx="50" cy="50" r="20" fill="#111"/></svg>`,
+      'rgb(0,0,0)': `<svg ${box}><circle cx="50" cy="50" r="20" fill="rgb(0,0,0)"/></svg>`,
+      'white ground in percent': `<svg ${box}><rect width="100%" height="100%" fill="#fefefe"/>${dot}</svg>`,
+      'nothing see-through': `<svg ${box} opacity="1"><circle cx="50" cy="50" r="20" stroke-dasharray="none"/></svg>`,
+    };
+    const wrong: string[] = [];
+    for (const [name, svg] of Object.entries(good)) {
+      try {
+        const clean: string = cleanDrawing(svg);
+        if (/version|preserve|xlink|class|title|desc|role|aria|data-|px|mm|#|rgb|opacity|dash/.test(clean)) wrong.push(name + ': kept an extra: ' + clean);
+        const picture = await createImageBitmap(await drawingPng(svg)), canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 100;
+        const g = canvas.getContext('2d')!;
+        g.drawImage(picture, 0, 0, 100, 100);
+        const at = (x: number, y: number) => g.getImageData(x, y, 1, 1).data[0]!;
+        if (at(50, 50) > 5 || at(5, 5) < 250 || at(50, 20) < 250) wrong.push(`${name}: drawn wrongly (${at(50, 50)}, ${at(5, 5)}, ${at(50, 20)})`);
+      } catch (e) { wrong.push(name + ': ' + String(e)); }
+    }
+    return wrong;
+  });
+  expect(failed).toEqual([]);
+});
+
+test('photo SVG filter draws what is turned, mirrored or in the current color as it was meant', async ({ page }) => {
+  await page.goto('/');
+  const changed = await page.evaluate(async () => {
+    const path = '/src/ai/redrawSvg.ts';
+    const { drawingPng } = await import(/* @vite-ignore */ path);
+    const bar = '<rect x="20" y="40" width="50" height="8"', ear = '<path d="M10 10 L30 10 L20 35 Z"/>';
+    const drawings: Record<string, string> = {
+      'a turned bar': `${bar} transform="rotate(40)" transform-origin="50 50"/>`,
+      'a turned bar, in px': `${bar} transform="rotate(40)" transform-origin="50px 50px"/>`,
+      'a turned bar, by words': `${bar} transform="rotate(40)" transform-origin="center"/>`,
+      'a mirrored ear': `${ear}<g transform="scale(-1 1)" transform-origin="50% 50%">${ear}</g>`,
+      'a usual box and order': `<g transform-box="view-box" paint-order="normal">${bar} transform="rotate(20)" transform-origin="50 50" stroke="black" stroke-width="4" fill="white"/></g>`,
+      'white from the group': `<rect width="100" height="100"/><g color="white">${bar} fill="currentColor"/></g>`,
+      'black nearer than white': `<g color="white"><g color="#000">${bar} fill="currentColor"/></g></g>`,
+      'white as the group has it': `<rect width="100" height="100"/><g color="white">${bar} color="inherit" fill="currentColor"/></g>`,
+      'white on a part, the current color on its group': `<rect width="100" height="100"/><g fill="currentColor" stroke="currentColor" stroke-width="3"><circle cx="75" cy="75" r="15" color="black" stroke="white"/>${bar} color="white"/></g>`,
+      'a color that nothing uses': `<g color="red">${bar}/></g>`,
+    };
+    const points = async (svg: Blob) => {
+      const img = new Image();
+      img.src = URL.createObjectURL(svg);
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 512;
+      const g = canvas.getContext('2d')!;
+      g.fillStyle = 'white';
+      g.fillRect(0, 0, 512, 512);
+      g.drawImage(img, 0, 0, 512, 512);
+      return g.getImageData(0, 0, 512, 512).data;
+    };
+    const wrong: string[] = [];
+    for (const [name, inside] of Object.entries(drawings)) {
+      try {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">${inside}</svg>`;
+        const meant = await points(new Blob([svg], { type: 'image/svg+xml' })), drawn = await points(await drawingPng(svg));
+        // The picture is made larger and small again, so only the soft edge of a line may differ a little.
+        let other = 0, dark = 0;
+        for (let i = 0; i < meant.length; i += 4) { if (Math.abs(meant[i]! - drawn[i]!) > 128) other++; if (meant[i]! < 128) dark++; }
+        if (other > 20 || !dark) wrong.push(`${name}: ${other} points differ, ${dark} are dark`);
+      } catch (e) { wrong.push(name + ': ' + String(e)); }
+    }
+    return wrong;
+  });
+  expect(changed).toEqual([]);
+});
+
+test('a large photo is made small enough before it is sent, a small one keeps its size', async ({ page }) => {
+  await page.goto('/');
+  const got = await page.evaluate(async () => {
+    const path = '/src/ai/sendPhoto.ts';
+    const { readyPhoto } = await import(/* @vite-ignore */ path);
+    // Noise is what a picture format makes least smaller.
+    const photo = async (w: number, h: number, type: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = w; canvas.height = h;
+      const g = canvas.getContext('2d')!, d = g.createImageData(w, h);
+      let seed = 1;
+      for (let i = 0; i < d.data.length; i++) { seed = (seed * 48271) % 2147483647; d.data[i] = i % 4 === 3 ? 255 : seed & 255; }
+      g.putImageData(d, 0, 0);
+      return new Promise<Blob>(done => canvas.toBlob(b => done(b!), type, 1));
+    };
+    const read = async (file: Blob, limits?: object) => {
+      const r = await readyPhoto(file, limits), data = Uint8Array.from(atob(r.image), c => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([data], { type: r.type }));
+      return { type: r.type, w: image.width, h: image.height, bytes: data.length };
+    };
+    return {
+      large: await read(await photo(3200, 1600, 'image/jpeg')),
+      small: await read(await photo(300, 200, 'image/png')),
+      heavy: await read(await photo(300, 200, 'image/png'), { sendSide: 300, sendBytes: 20_000 }),
+      broken: await readyPhoto(new Blob(['no photo'], { type: 'image/png' })).then(() => '', (e: Error) => e.message),
+    };
+  });
+  expect(got.large.type).toBe('image/jpeg');
+  expect(got.large.w).toBeLessThanOrEqual(photoDefaults.sendSide);
+  expect(got.large.w / got.large.h).toBeCloseTo(2, 1);
+  expect(got.large.bytes).toBeLessThanOrEqual(photoDefaults.sendBytes);
+  expect(got.small).toMatchObject({ type: 'image/png', w: 300, h: 200 });
+  expect(got.heavy.type).toBe('image/jpeg');
+  expect(got.heavy.w).toBeLessThan(300);
+  expect(got.heavy.bytes).toBeLessThanOrEqual(20_000);
+  expect(got.broken).toContain('cannot be opened');
+});

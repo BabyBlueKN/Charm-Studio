@@ -23,7 +23,8 @@ import { platesOf, wayOf } from './useSplitPlates';
 
 /** Two printers of the owner: the one that is chosen, and this. Kept while the app is open. `fine`: instead two files for the same printer, the second with the tiny parts for a fine nozzle. */
 const useShare = create<{ on: boolean; /** Null: nobody chose, so as it is best. */ fine: boolean | null; other: string | null; moved: Readonly<Record<string, 0 | 1>>; subject: string }>(() => ({ on: false, fine: null, other: null, moved: {}, subject: '' }));
-const PAIR = ['N2S', 'N6'] as const;
+/** The two that share, when nobody chose. */
+export const PAIR = ['N2S', 'N6'] as const;
 const NONE: Readonly<Record<string, 0 | 1>> = {};
 let states = 0;
 interface Known { of: string; at: number[] | null; pegs: boolean; seconds: [number, number][] }

@@ -26,6 +26,15 @@ The owner prints every cookie-cutter part in **Bambu PLA Tough+** for now. This 
 
 Use the 17.00 mm overall cutter height and 0.50 mm cutting edge from section 2 of R23.5 on all new jobs. Retain the straight bore, 2.00 mm lower wall and existing lip geometry. Older cutter dimensions and plate examples are superseded.
 
+### Proposals of the program for outlines this profile cannot make • 29 December 2026
+
+**Pending owner approval. No size above changes:** the 0.35 mm gap, the 2.00 mm wall and the 0.50 mm cutting edge stay as they are. On some outlines two sides of a cookie come so close together that these sizes leave no room for each other. For those places only, the program does the following on cutters of R23.5:
+
+1. **No wall thinner than the cutting edge.** Where the two bores beside each other leave less than the 0.50 mm cutting edge between them over more than 1.5 mm, the cookie stays in one piece there. Open space behind such a neck is then not cut out. The part says so, as a warning from 100 mm² on, and a bigger cookie is the way to keep it.
+2. **No slot narrower than 0.50 mm** between two walls or lips, longer than 1.5 mm, at the height where it would be. It is filled. Pointed ends of inside corners stay.
+
+Cutters of older standards keep their outline. The values are `cuttingEdgeMm`, `minBladeGapMm`, `cutterTightLengthMm` and `closedSpaceAdvice` in `packages/defaults`; the tests are in `packages/contours/test/cutterGaps.test.ts`. Neither rule has been tried in a print.
+
 ## Print time and infill
 
 Use **100% infill on every part**. Optimize total plate time with the section 4.1 cutter schedule and section 5 stamp backing ranges. Preserve surface finish, fit and precision. Sparse trial settings in test records are historical comparisons.

@@ -1,5 +1,6 @@
 /** The 3D Editor and the 3D Splitter with one model, through the app's own code with its workers: what is there is compared to the last triangle, and every design that is kept has to open again. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { splitterTestMeshes } from '@charm-studio/defaults';
 import { triangles, transformToMatrix, validateProject, type Project } from '@charm-studio/document';
 import { writeBinaryStl } from '@charm-studio/io';
 import { LinkLibrary, ModelLibrary } from '@charm-studio/persistence';
@@ -239,6 +240,34 @@ describe('what the second review found', () => {
     await go(w, 'splitter', true);
     alike(await inSplitter(w), plain);
   });
+  it('a hidden part is in the changed shape, and so is a hidden shape that was in it before; both stay hidden in the design', async () => {
+    const w = await openWindow();
+    await toy(w);
+    await cut(w, 0.4);
+    await go(w, 'editor');
+    const [half] = doc(w).rootIds, first = box(w, [100, 0, 0]), hide = (id: string): void => void w.app.docStore.transact('Hide', (d) => { d.nodes[id]!.visible = false; });
+    /** All of these, also what is hidden, and the exact shapes as the kernel here makes them. */
+    const whole = (p: Project, ids: string[]): Shape => shapeOf(ids.flatMap((id) => {
+      const n = p.nodes[id]!, m = transformToMatrix(n.transform);
+      if (n.kind !== 'mesh') return [boxMesh([[...n.transform.position]], 10)];
+      const { positions: q, indices } = triangles(n);
+      return [{ positions: Float32Array.from(q, (_, i) => { const at = i - (i % 3), k = i % 3; return m[k]! * q[at]! + m[4 + k]! * q[at + 1]! + m[8 + k]! * q[at + 2]! + m[12 + k]!; }), indices }];
+    }));
+    hide(half!);
+    let p = doc(w);
+    await go(w, 'splitter', true);
+    alike(await inSplitter(w), whole(p, p.rootIds));
+    await go(w, 'editor');
+    expect(doc(w).nodes[half!]!.visible).toBe(false);
+    hide(first);
+    const second = box(w, [140, 0, 0]), never = box(w, [180, 0, 0]);
+    hide(never);
+    p = doc(w);
+    await go(w, 'splitter', true);
+    alike(await inSplitter(w), whole(p, p.rootIds.filter((id) => id !== never)));
+    await go(w, 'editor');
+    expect([half, first, second, never].map((id) => doc(w).nodes[id!]?.visible)).toEqual([false, false, true, false]);
+  });
   it('a hole beside the model stays', async () => {
     const w = await openWindow();
     await toy(w);
@@ -373,10 +402,12 @@ async function all(w: Win): Promise<{ designs: Map<string, Project>; cuts: Map<s
 }
 
 describe('a plan of parts', () => {
+  // Replay cuts the model again on every reload and redo. Keep the four colored knobs on a smaller ball.
+  const planBall = ballObj(splitterTestMeshes.planScale, splitterTestMeshes.ballRows);
   const planned = async (many = 2): Promise<Win> => {
     const w = await openWindow();
     w.bar.goToTab('splitter');
-    await w.model.openModelFile(new File([ballObj().slice()], 'Ball.obj'));
+    await w.model.openModelFile(new File([planBall], 'Ball.obj'));
     await rest(w);
     await vi.waitFor(() => expect(model(w).rough).not.toBeNull(), { timeout: 20_000, interval: 5 });
     await w.model.planParts(8, { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 });

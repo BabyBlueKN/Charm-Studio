@@ -5,6 +5,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { look, openToy, spot } from './toy';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -184,7 +185,7 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   const names = await id(page, 'model-part').allInnerTexts();
   await page.waitForTimeout(1500);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await page.locator('.kept-model button').first().click();
   await expect(id(page, 'model-part')).toHaveCount(3, { timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0);
@@ -321,7 +322,7 @@ test('only the part that is cut is shown; the others come back, and one hidden b
   await click(page, ARM);
   await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.', { timeout: 60_000 });
   // One part only: there is nothing to show or hide.
-  await expect(id(page, 'tool-others')).toHaveCount(0);
+  await expect(id(page, 'hide-others')).toHaveCount(0);
   await id(page, 'tool-go').click();
   await checked(page);
   await id(page, 'tool-go').click();
@@ -332,9 +333,9 @@ test('only the part that is cut is shown; the others come back, and one hidden b
   await shown(1);
   await shot(page, 'S-only-the-body');
   await sound(page);
-  await id(page, 'tool-others').check();
+  await id(page, 'tool-panel').getByTestId('hide-others').uncheck();
   await shown(2);
-  await id(page, 'tool-others').uncheck();
+  await id(page, 'tool-panel').getByTestId('hide-others').check();
   await click(page, [0.3, 0.45]);
   await expect(id(page, 'tool-chosen')).toHaveText('Right arm is chosen.', { timeout: 60_000 });
   await id(page, 'tool-go').click();

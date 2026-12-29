@@ -727,7 +727,11 @@ export function widen(drawing: Region[], o: ThickenOptions): Omit<ThickenResult,
         // A counter of the drawing that growth made too narrow gets its space back instead.
         (owners === 1 && !(o.fair && closesHole(a, g)) ? fill : cut).push(g);
       }
-      if (fill.length) r = union(r, offset(fill, 0.001));
+      if (fill.length) {
+        const next = union(r, offset(fill, 0.001));
+        // What the drawing's own narrow gaps left of a filling can hang on nothing: that would be a loose crumb.
+        r = next.length > r.length ? touching(next, a, 1e-9) : next;
+      }
       if (cut.length) r = touching(union(difference(r, offset(cut, o.minGapMm / 2 + step)), a), a, 1e-9);
       r = dropSlivers(r, a);
     }
