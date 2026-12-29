@@ -18,4 +18,5 @@
 - The panel with nothing chosen would have been 1 px over its height limit, so the card is not there; it is with the stamp and the cutter.
 - Labelled pictures: [computer](dough-helper/computer.png), [phone](dough-helper/phone.png).
 - The older tests of the app, the panels, the phone and the sizes: their results are in the text of pull request 421.
-- Not run: the full run of all tests, slicing, a print, a bake. Only a bake can prove the first guesses, and how well one test cookie predicts another size. Independent review pending.
+- Found by the independent reading: a double click on "Make the cutter" could make the cookie far too large (160 mm for 120 mm asked), as the second click used the size from before the first. The button now waits until the new size is known; a test presses it twice, on the computer and on the phone.
+- Not run: the full run of all tests, slicing, a print, a bake. Only a bake can prove the first guesses, and how well one test cookie predicts another size.

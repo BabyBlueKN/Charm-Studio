@@ -208,3 +208,45 @@ test.describe('recipes and words', () => {
     expect(await steps(page)).toBe(undo + 1);
   });
 });
+
+/** A cookie whose picture has many small lines, so that its new size takes a moment to work out. */
+async function rich(page: Page) {
+  await page.goto('/');
+  await page.waitForFunction(() => !!(window as unknown as W).__charmStudio?.kernel);
+  await page.evaluate(() => {
+    const cs = (window as unknown as { __charmStudio: { commands: { addCookieSet(s: unknown, o: unknown): { stampId: string } }; docStore: unknown; actions: { setSelection(ids: string[]): void } } }).__charmStudio;
+    const ring = (x: number, y: number, r: number, n: number, wave = 0) => Array.from({ length: n }, (_, i) => {
+      const a = (i * 2 * Math.PI) / n, q = r + wave * Math.sin(a * 30);
+      return [x + q * Math.cos(a), y + q * Math.sin(a)];
+    });
+    const detail: unknown[] = [];
+    for (let x = -20; x <= 20; x += 5) for (let y = -20; y <= 20; y += 5) if (Math.hypot(x, y) < 24) detail.push({ outer: ring(x, y, 1.8, 160, 0.1), holes: [ring(x, y, 1, 160).reverse()] });
+    const r = cs.commands.addCookieSet(cs.docStore, { name: 'Rich', artwork: { detail, silhouette: [{ outer: ring(0, 0, 32, 1500, 0.6), holes: [] }], source: null }, stampSettings: { backingClearanceMm: 0 } });
+    cs.actions.setSelection([r.stampId]);
+  });
+}
+for (const place of ['computer', 'phone'] as const) {
+  test.describe(`pressed twice, ${place}`, () => {
+    test.use(place === 'computer' ? { viewport: { width: 1280, height: 800 } } : { viewport: { width: 390, height: 844 } });
+    test('the size asked for, not a larger one', async ({ page }) => {
+      await rich(page);
+      if (place === 'phone') await expect(id(page, 'phone-dough')).toBeVisible({ timeout: 60_000 });
+      const undo = (await stampMm(page), await steps(page));
+      await id(page, place === 'phone' ? 'phone-dough' : 'section-simple-dough').click();
+      await id(page, 'dough-baking-on').check();
+      await type(page, 'dough-before', '70');
+      await type(page, 'dough-after', '83');
+      await type(page, 'dough-wanted', place === 'phone' ? '90' : '120');
+      const button = id(page, 'dough-apply');
+      await expect(button).toBeEnabled();
+      await button.scrollIntoViewIfNeeded();
+      const box = (await button.boundingBox())!, x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(200);
+      await page.mouse.click(x, y);
+      await expect(id(page, 'dough-result')).toHaveText(`Your cookie will be about ${place === 'phone' ? 90 : 120} mm`);
+      expect(await stampMm(page)).toBeCloseTo(((place === 'phone' ? 90 : 120) * 70) / 83 - 0.7, 0);
+      expect(await steps(page)).toBe(undo + 1);
+    });
+  });
+}

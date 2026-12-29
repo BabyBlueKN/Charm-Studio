@@ -113,19 +113,22 @@ function Recipes({ recipe }: { recipe: Recipe | typeof BLANK }) {
 
 // ---------------------------------------------------------------- the size after baking
 
-/** What the cutter cuts, across the longer way: the inside of the cutter. The last one while the next is worked out. */
-function useCutMm(stamp: StampNode, cutter: CutterNode): number | null {
-  const [mm, setMm] = useState<number | null>(null);
+/**
+ * What the cutter cuts, across the longer way: the inside of the cutter. `mm` is the last one while the next is worked out; `now` says
+ * whether it belongs to the stamp as it is: only then may a new size be worked out from it.
+ */
+function useCutMm(stamp: StampNode, cutter: CutterNode): { mm: number | null; now: boolean } {
+  const [found, setFound] = useState<{ mm: number | null; stamp: StampNode; settings: CutterNode['settings'] } | null>(null);
   const { settings } = cutter;
   useEffect(() => {
     let live = true;
     regionsFor(stamp, settings).then((r) => {
       const b = boundsOfRegions(r.outline);
-      if (live) setMm(b && Math.max(b.x1 - b.x0, b.y1 - b.y0));
-    }, () => { if (live) setMm(null); });
+      if (live) setFound({ mm: b && Math.max(b.x1 - b.x0, b.y1 - b.y0), stamp, settings });
+    }, () => { if (live) setFound({ mm: null, stamp, settings }); });
     return () => { live = false; };
   }, [stamp, settings]);
-  return mm;
+  return { mm: found?.mm ?? null, now: found?.stamp === stamp && found.settings === settings };
 }
 
 /** How a cookie gets another size where the dough helper stands. */
@@ -141,7 +144,7 @@ interface Sizing {
 }
 
 function AfterBaking({ stamp, cutter, sizing }: { stamp: StampNode; cutter: CutterNode; sizing: Sizing }) {
-  const L = useLengths(), recipe = useDough((s) => recipeInUse(s)) ?? BLANK, cut = useCutMm(stamp, cutter);
+  const L = useLengths(), recipe = useDough((s) => recipeInUse(s)) ?? BLANK, { mm: cut, now } = useCutMm(stamp, cutter);
   const [wanted, setWanted] = useState<number | null>(null), [error, setError] = useState<string | null>(null), [working, setWorking] = useState(false);
   const put = (sizes: Partial<Pick<Recipe, 'beforeMm' | 'afterMm'>>) => kept(recipe.id ? editRecipe(recipe.id, sizes) : addRecipe(recipe.name, sizes));
   const growth = growthOf(recipe), typed = recipe.beforeMm !== null && recipe.afterMm !== null, baked = growth !== null && cut !== null ? bakedMm(cut, growth) : null;
@@ -151,7 +154,7 @@ function AfterBaking({ stamp, cutter, sizing }: { stamp: StampNode; cutter: Cutt
   // The stamp is smaller than what the cutter cuts by the gap, which stays the same.
   const next = cutFor === null || cut === null ? null : Math.round((sizing.mm + cutFor - cut) * 10) / 10, possible = next !== null && next >= sizing.range[0] && next <= sizing.range[1];
   const apply = async () => {
-    if (next === null) return;
+    if (next === null || !now) return;
     setError(null);
     setWorking(true);
     try { setError((await sizing.resize(next)) || null); } finally { setWorking(false); }
@@ -172,7 +175,7 @@ function AfterBaking({ stamp, cutter, sizing }: { stamp: StampNode; cutter: Cutt
         <NumberField label="Size you want" description="The longer way across, after baking." value={want} min={least} max={most} disabled={sizing.locked} testId="dough-wanted" onCommit={(v) => { setError(null); setWanted(v); }} />
         {other && (sizing.instead ? <p className="dough-line" data-testid="dough-instead">For that the cutter has to cut {L.len(cutFor!, 0)}. {sizing.instead}</p>
           : !possible ? <p className="dough-line look" role="alert" data-testid="dough-impossible"><TriangleAlert aria-hidden /><span>For that the cutter has to cut {L.len(cutFor!, 0)}. That size cannot be made here.</span></p>
-            : <button type="button" className="btn dough-apply" disabled={sizing.locked || sizing.busy || working} data-testid="dough-apply" onClick={() => void apply()}>Make the cutter {L.len(cutFor!, 0)}</button>)}
+            : <button type="button" className="btn dough-apply" disabled={sizing.locked || sizing.busy || working || !now} data-testid="dough-apply" onClick={() => void apply()}>Make the cutter {L.len(cutFor!, 0)}</button>)}
         {error && <p className="dough-line look" role="alert" data-testid="dough-error"><TriangleAlert aria-hidden /><span>{L.text(error)}</span></p>}
       </>}
     </div>
