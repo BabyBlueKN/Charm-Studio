@@ -73,7 +73,7 @@ export interface ModelPart {
   tint?: string;
   /** Of an object split off with filling and connecting: what that did. */
   clean?: PartClean;
-  /** Which way of it is down on the flat back it was given (cleanup 20), also of what was cut from it later: it is laid on that. */
+  /** Which way of it is down on the flat back it was given (cleanup 25), also of what was cut from it later: it is laid on that. */
   flatDown?: Vec3;
 }
 export interface Joined {

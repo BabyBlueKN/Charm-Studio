@@ -335,17 +335,24 @@ export const splitterDefaults = {
    * explained; lengths for a figure of 150 mm). Chosen on two made-up dolls, NOT TESTED on prints.
    */
   /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-68). Beside an eye or a mouth, where small things are seen, only what is no longer than `speckMm`, about two lines of a 0.4 mm nozzle (from cleanup 18, NOT TESTED in print). */
+  /**
+   * Something large split off by hand (packages/mesh/src/bandsRound.ts and cutCrumbs.ts explain each): what goes round it and holds it goes
+   * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). Tried on six real figures. NOT TESTED in print.
+   */
+  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, splinterShare: 0.0005, backShare: 0.5, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
+  straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
-  /** From cleanup 21, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
+  /** From cleanup 26, of what was chosen too: a splinter without skin of the figure, up to this size, mm3, about 1.7 mm each way (`CutCrumbSizes.hiddenMm3`). NOT TESTED in print. */
   hiddenCrumb: { hiddenMm3: 5 },
   /**
-   * From cleanup 21, instead of `pull.pegWorth`: pegs are printed by themselves and glued in, so room for one decides between two ways off that
+   * From cleanup 26, instead of `pull.pegWorth`: pegs are printed by themselves and glued in, so room for one decides between two ways off that
    * are about as good, and no longer makes up for skin on the wrong part. With 0.05 a face with arms went up past the chest and left
    * 60 mm2 of skin on the wrong part, with this 19 mm2.
    */
   loosePull: { pegWorth: 0.01 },
   /**
-   * From cleanup 21: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
+   * From cleanup 26: a straight cut that leaves more skin in sight on the wrong part than both of these, further than `nearMm` from its line, is not
    * made while a plan is cut. The part waits until more is off, and stays on when that does not help (packages/mesh/src/pullOrder.ts, `leftOver`).
    * On six real figures the cuts that looked right left up to 9 mm2, or up to 0.9 % of the part; one that tore a brooch left 13 mm2 (1.4 %),
    * one with a patch of skirt at the front 67 mm2 (2.6 %). NOT TESTED in print.
@@ -558,14 +565,14 @@ export const splitterDefaults = {
    * NOT TESTED in print.
    */
   /**
-   * The deep flat back of an eye, a mouth, a brow or the middle of a flower (packages/mesh/src/deepBack.ts, where each number is explained; cleanup 20).
+   * The deep flat back of an eye, a mouth, a brow or the middle of a flower (packages/mesh/src/deepBack.ts, where each number is explained; cleanup 25).
    * Of two printed eyes of 8 x 7 mm, 1 to 1.5 mm thick behind their edge, one failed; with 4.7 to 5 mm in all, made by hand, nothing begins in the
    * air. `gapMm`: eyes with 0.12 a side sat a little loose in a print (brows and a mouth with 0.10 held without glue), so a deep one gets 0.065.
    * NOT PROVEN YET, print pending (2026-12-27).
    */
   deepInlay: { thickShare: 0.85, leastMm: 2, mostMm: 12, tries: [1, 0.85, 0.7, 0.55, 0.4] as readonly number[], faceMm: 0.8, closeDeg: 3, stepMm: 0.25, narrowMm: 0.5, gapMm: 0.065, endGapMm: 0.2, spreadMm: 0.1, spreadHighMm: 0.3, wallMm: 0.8, edgeShare: 0.6, /** Less than this of its layers hanging out past 45 degrees is no overhang, mm2. */ hangsMm2: 0.1 },
   /**
-   * How such a back may lean (cleanup 20; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
+   * How such a back may lean (cleanup 25; owner, 2026-12-27: a flat back is the rule). `degs` are tried towards `ways` sides. What of the seen face
    * lies less than `flatDeg` off flat shows its layers as steps. On four real eyes a lean of 30 degrees brought that from 25 to 12 % and from 51 to 8 %. NOT TESTED in print.
    */
   leanBack: { degs: [10, 15, 20, 25, 30] as readonly number[], ways: 16, flatDeg: 20, footShare: 0.5, gainShare: 0.05 },
@@ -625,7 +632,7 @@ export const splitterDefaults = {
   },
   heldBy: HELD_BY,
   /**
-   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 20). The seat is two layers of
+   * The flat back of a small part (packages/mesh/src/flatBack.ts, where each number is explained; cleanup 25). The seat is two layers of
    * 0.2 mm deep at least, or there is none; the gap is that of the pegs. The rim is wider than the gap, so that the hole does not show.
    * A cut that gives a small part a back of at least `enough` of what it covers, with at most `littleMm3` of support, is flat enough as it
    * is: the rim alone, narrower than half a printed line, is counted down to the plate as up to 8 mm3 on a flower of 10 mm. Tried on the small parts of six real figures: first layers of 38 to 55 mm2 under flowers, as large as those made by hand. NOT TESTED in print.
@@ -644,6 +651,13 @@ export const splitterDefaults = {
     alongCos: [0.5, 0.2] as const, stepShare: 0.02, stepMm: [0.3, 0.7] as const,
     /** The tip of a square peg that goes in along the way of the part leans in over this much. */
     bevelMm: 0.5,
+    /**
+     * The first layer of a part that is printed on a hidden flat face of its joint is set back by `backMm`, all of it up to `fullMm` above the
+     * plate and less and less up to `goneMm` (cleanup 23; 2026-12-28), but only where the face keeps `leastShare` of itself, and
+     * nothing within `clearMm` of what is seen. A printed head stood 0.5 to 1 mm out of its hair though the model had 0.24 mm of hidden
+     * room: a first layer 0.3 mm wider is enough to jam it in the model. That this was the cause is likely, not proven. NOT TESTED in print.
+     */
+    firstLayer: { backMm: 0.3, fullMm: 0.2, goneMm: 0.6, clearMm: 0.05, leastShare: 0.75 },
   },
   /**
    * What goes along with a part that is held because only what shows of it was chosen, such as the ruffle under a skirt
@@ -657,7 +671,7 @@ export const splitterDefaults = {
    * cut along (`SilhouetteSizes` in inlay.ts). Tried on the eyes of six figures. NOT TESTED in print.
    */
   wholeMark: { roundMm: [1, 3] as const, evenShare: 0.5, evenLab: 14, share: 0.5, gapMm: 0.4, farMm: 2, marginMm: 0.2, mostMm: 0.8, pureShare: 0.75, besideLab: 8, speckShare: 0.2, speckMm: 1.5, colourMm: 1.5, line: { stepMm: 0.15, evenMm: 0.8, mostMm: 0.2, cornerMm: 0.6 }, outline: { addMm: 0.08, closeMm: 0.2, stepMm: 0.3, openMm: 1, mostAstray: 0.12, lastShare: 0.6 } },
-  /** From cleanup 21 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
+  /** From cleanup 26 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
   dividedMark: { dividedShare: 0.05 },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
   /**

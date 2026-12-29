@@ -69,14 +69,19 @@ export interface CleanSizes {
  * part has to come out past everything of the rest in its way, however thin, not only where it was tried step by step, and the holes
  * are taken out of the rest one after another. A split with a flat seat is always made this way.
  */
-export const CLEANUP = 21;
+export const CLEANUP = 26;
 /**
  * Cleanup 19 (2026-12-27): room behind the seam of a joint, so that the seam that is seen closes first (`jointRoom.ts`), and pegs with a
- * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it. The number is this one, `CLEANUP`
- * above and `CLEANUP` in apps/web/src/split/recipe.ts, and nowhere else.
+ * bevelled tip where a part comes straight off. Nothing in this file changes with it; the app does it.
  */
 export const ROOM_CLEANUP = 19;
 export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= ROOM_CLEANUP;
+/**
+ * Cleanup 23 (2026-12-28): the first layer of a part that is printed on a hidden flat face of a joint is set back, as it comes out wider than
+ * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are not used, and 24 is kept for work that is not in here yet.
+ */
+export const PLATE_CLEANUP = 23;
+export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= PLATE_CLEANUP;
 /**
  * Cleanup 4 (2026-12-21, Split it for me): Automatic cuts what lies in the surface, such as an eye, as an inlay with a tapered back, and
  * pegs are laid out as from peg layout 2. Nothing here changes with it; what the app does from it is told by this, so that a split
@@ -132,13 +137,13 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
-/** Cleanup 20 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
-const FLATS_FROM = 20;
+/** Cleanup 25 (2026-12-27): a small part gets a flat back and no peg (`cutFlatBack`), where that prints better than the cuts before. Nothing in this file changes with it; the app does it. */
+const FLATS_FROM = 25;
 export const flatsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLATS_FROM;
-/** Cleanup 20 (2026-12-27): the deep back of an eye may lean (`LeanSizes`), only when that is asked for. Nothing in this file changes with it. */
-export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 20;
-/** Cleanup 21 (2026-12-27): the square pegs that a cut finds room for are not made with it: it says where they fit (`PegPlace`), and the joint gets a loose one or one that is part of a part, whichever prints well. */
-export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 21;
+/** Cleanup 25 (2026-12-27): the deep back of an eye may lean (`LeanSizes`), only when that is asked for. Nothing in this file changes with it. */
+export const leansIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 25;
+/** Cleanup 26 (2026-12-27): the square pegs that a cut finds room for are not made with it: it says where they fit (`PegPlace`), and the joint gets a loose one or one that is part of a part, whichever prints well. */
+export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 26;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
@@ -164,7 +169,7 @@ export interface Connector {
   down: Vec3;
   /** Of pegs put where the rest has room (cleanup 8), not in the middle of the face: how many. The object does not print standing on them. */
   placed?: number;
-  /** From cleanup 21: where they fit, in place of them. */
+  /** From cleanup 26: where they fit, in place of them. */
   places?: PegPlace[];
 }
 export interface CleanPart extends ObjectPart {
@@ -638,7 +643,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       }
     }
     if (!fitted) return { connector: null, why, supportMm3: null };
-    // From cleanup 21 nothing is made of a placed peg here: the joint is told where it fits, and gets one that prints well (`PegPlace`).
+    // From cleanup 26 nothing is made of a placed peg here: the joint is told where it fits, and gets one that prints well (`PegPlace`).
     if (fitted.posts && looseIn(sizes.cleanup)) {
       const { widthMm } = fitted.shape, deg = (turnOf(room) * Math.PI) / 180, deepMm = fitted.depth - end, side = [0, 1, 2].map((k) => Math.cos(deg) * u[k]! + Math.sin(deg) * v[k]!) as Vec3;
       const places = fitted.posts.map((q): PegPlace => { const { min, max } = q.section.bounds(), a = (min[0] + max[0]) / 2, b = (min[1] + max[1]) / 2, h = (q.low + q.high) / 2; return { at: [0, 1, 2].map((k) => a * u[k]! + b * v[k]! + h * w[k]!) as Vec3, way: w, side, widthMm: widthMm!, deepMm, riseMm: q.high - q.low, ...(sizes.kind === 'peg' && { asked: true as const }) }; });
@@ -751,7 +756,7 @@ function clean(engine: Engine, scope: Scope, whole: Local, parts: readonly Objec
       // walls and can leave no other way: all the way out. Any other, as before: twice as far as it and its connector are long.
       if (heldIn(engine, made, after, [u, v, w], o.seat ? null : 2 * span)) {
         // On placed pegs, and held by a splinter only, as along an edge beside an earlier cut: that much the object gives up.
-        const free = posts ? freedFrom(engine, own, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
+        const free = posts ? freedFrom(engine, scope, made, after, [u, v, w], 2 * span, (m) => read(m, o.tag), (m) => !strict || sealed(stitched(read(tidy(m), o.tag)))) : null;
         if (!free) return { connector: null, why: 'held', supportMm3: null };
         made = free;
       }
@@ -1025,20 +1030,34 @@ export function heldIn(engine: Engine, object: Manifold, rest: Manifold, [u, v, 
 }
 
 /** An object may give up at most this share of itself, and this much of its skin, mm2, to come out of the rest: a splinter, not a part of it. */
-const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1;
+const FREED_SHARE = 0.005, FREED_SKIN_MM2 = 1, SKIN_ROUNDING_MM2 = 0.1;
 /**
  * An object that is held in the rest (`heldIn`) without what holds it: the splinters of it that lie behind something of the rest on the
  * way out. Null when that is more than a little of it, when it is held still, or when it would no longer be one sound solid.
  */
-function freedFrom(engine: Engine, own: Own, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
-  const least = (1 - FREED_SHARE) * object.volume();
+function freedFrom(engine: Engine, scope: Scope, object: Manifold, rest: Manifold, frame: readonly [Vec3, Vec3, Vec3], reach: number, readIt: (m: Manifold) => Local, sound: (m: Manifold) => boolean): Manifold | null {
+  const least = (1 - FREED_SHARE) * object.volume(), own = scope.own;
+  // Only the last one is kept: each is as large as the object, and there can be hundreds (2026-12-28: a whole head of hair filled 4 GB).
   let less = object;
+  // Skin that is gone does not come back, so it stops as soon as too much of it is. Asked after the 1st, 2nd, 4th, 8th... time, since each
+  // asks the whole object (2026-12-28: hair hooked round a head lost 119 mm2, seen only after three minutes of taking away).
+  const had = readIt(object);
+  let gave = 0, bare = false;
+  const give = (space: Manifold): boolean => {
+    const was = less;
+    less = own(was.subtract(space));
+    const enough = less.volume() >= least; // worked out here, so that the one before is no longer needed
+    if (was !== object) scope.drop(was);
+    if (!enough || ++gave & (gave - 1)) return enough;
+    bare = skinMoved(had, readIt(less)).lostMm2 > FREED_SKIN_MM2 + SKIN_ROUNDING_MM2;
+    return !bare;
+  };
   // Once it has lost too much there is no need to look for the rest of what holds it.
-  if (!heldIn(engine, object, rest, frame, reach, (space) => { less = own(less.subtract(space)); return less.volume() >= least; })) return object;
-  if (less.volume() < least) return null;
+  if (!heldIn(engine, object, rest, frame, reach, give)) return object;
+  if (bare || less.volume() < least) return null;
   // The crumbs that come loose with them go too. One with a hollow inside, which counts as a piece of its own, is left alone.
   const pieces = less.decompose().map(own).sort((a, b) => b.volume() - a.volume()), free = pieces[0];
-  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= least) || skinMoved(readIt(object), readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
+  if (!free || pieces.some((q) => q.volume() < -HOLLOW_MM3) || !(free.volume() >= least) || skinMoved(had, readIt(free)).lostMm2 > FREED_SKIN_MM2) return null;
   return sound(free) && !heldIn(engine, free, rest, frame, reach) ? free : null;
 }
 

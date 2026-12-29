@@ -247,7 +247,7 @@ describe('a joint that is not level', () => {
   const bowl = (): Local[] => { const whole = engine.Manifold.cube([40, 40, 60], true), ball = (r: number): Manifold => engine.Manifold.sphere(r, 128).translate([0, 0, 30]); return [whole.subtract(ball(26)), whole.intersect(ball(25.9))].map((s) => cutOn(s, (p) => Math.abs(Math.hypot(p[0], p[1], p[2] - 30) - 26) < 0.15)); };
   const place = (widthMm: number, riseMm: number): PegPlace => ({ at: [3, 0, 4.05 + riseMm / 2], way: [0, 0, 1], side: [1, 0, 0], widthMm, deepMm: 6, riseMm });
   it('is found by the cut of a cap on a ball, which makes no peg there itself, and gets one loose peg that holds the cap from both sides', () => {
-    const m = sphere(20, 60), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number([0, 1, 2].reduce((n, k) => n + m.positions[3 * m.indices[3 * t + k]! + 2]! / 3, 0) > 8)), cut = cutPull(engine, m, on, { ...splitterDefaults.pull, pegGapMm: sizes.gapMm }, undefined, undefined, undefined, true);
+    const m = sphere(20, 60), on = Uint8Array.from({ length: m.indices.length / 3 }, (_, t) => Number([0, 1, 2].reduce((n, k) => n + m.positions[3 * m.indices[3 * t + k]! + 2]! / 3, 0) > 8)), cut = cutPull(engine, m, on, { ...splitterDefaults.pull, pegGapMm: sizes.gapMm }, undefined, undefined, undefined, undefined, true);
     expect(cut.places).toHaveLength(cut.pegs.length);
     expect(cut.places.length).toBeGreaterThan(0);
     const given = cut.parts.map((p) => p.mesh as Local), r = jointOf(given, { ...lying, places: cut.places });

@@ -1,6 +1,6 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, straySpotsHome, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { frontFromEyes, nameParts } from './figure';
 
 /** What lights up, in the part's own place. */
@@ -31,7 +31,8 @@ function namedParts(mesh: TriMesh, rgb: Uint8Array): { triangles: Uint8Array; na
   const found = figureParts(mesh, palette, list, (t) => [rgb[3 * t]!, rgb[3 * t + 1]!, rgb[3 * t + 2]!], D.manyColours);
   if (!found) return null;
   const total = found.parts.reduce((s, q) => s + q.areaMm2, 0), front = frontFromEyes(mesh, found.parts.slice(1), total) ?? [0, -1, 0];
-  return nameParts(mesh, found.parts, list, { front }).map((name, i) => ({ triangles: found.parts[i]!.triangles, name: name || 'Body' }));
+  const own = straySpotsHome(mesh, found.parts.map((q) => q.triangles), rgb, D.straySpots);
+  return nameParts(mesh, found.parts, list, { front }).map((name, i) => ({ triangles: own[i]!, name: name || 'Body' }));
 }
 
 export class PickJob {

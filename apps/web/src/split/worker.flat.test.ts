@@ -1,5 +1,5 @@
 /**
- * A flower on a head, split off by the model worker's own code, run here. From cleanup 20 it has a flat back in a shallow seat. A split kept
+ * A flower on a head, split off by the model worker's own code, run here. From cleanup 25 it has a flat back in a shallow seat. A split kept
  * before is made again exactly as it was: what it gave then (main at 94f27571) is told by a number made of every point of its parts.
  */
 import { createHash } from 'node:crypto';
@@ -37,7 +37,7 @@ async function split(cleanup: number): Promise<{ flower: ObjectCutData['parts'][
 }
 
 it('gives a new flower a flat back in a shallow seat, on which it prints with next to no support', async () => {
-  expect(CLEANUP).toBeGreaterThanOrEqual(20);
+  expect(CLEANUP).toBeGreaterThanOrEqual(25);
   const { clean } = (await split(CLEANUP)).flower, [back] = clean!.connectors;
   expect(clean!.connectors).toHaveLength(1);
   expect(back).toMatchObject({ kind: 'seat', flat: 'seat' });

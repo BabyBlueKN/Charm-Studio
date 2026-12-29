@@ -83,9 +83,9 @@ const api = {
   /** Which parts give room behind their seams, as they lie: `whoGives`. */
   gives: (parts: RoomPart[], pairs: Pair[]): { gives: Gives[]; lies: number } => whoGives(parts, pairs),
   /** One part with its room. `others`: those it meets, by their place, and `before`: what they were cut from. `joints`: with pegs, of which this part is number `at`. */
-  async room(own: RoomPart, to: Gives['to'], others: Record<number, Mesh>, before: Record<string, Mesh>, joints: PegJoint[], at: number, gapMm: number | null): Promise<{ mesh: Mesh; rooms: Rooms }> {
+  async room(own: RoomPart, to: Gives['to'], others: Record<number, Mesh>, before: Record<string, Mesh>, joints: PegJoint[], at: number, gapMm: number | null, foot?: Gives['foot']): Promise<{ mesh: Mesh; rooms: Rooms }> {
     const engine = await loadEngine(wasmUrl), solids = gapMm === null ? [] : joints.flatMap((j) => builtMeshes(engine, j, { ...splitterDefaults.pegs, gapMm })).filter((b) => b.on === at).map((b) => b.shape);
-    return giveRoom(engine, { ...own, ...(solids.length && { solids }) }, to, (i) => others[i]!, (key) => before[key]);
+    return giveRoom(engine, { ...own, ...(solids.length && { solids }) }, to, (i) => others[i]!, (key) => before[key], foot);
   },
   /** How many magnets of each common size fit between the first two parts, measured. */
   fits(parts: [Mesh, Mesh], pegs: PegSizes, roomMm: number): { magnet: Magnet; fit: 0 | 1 | 2 }[] {
