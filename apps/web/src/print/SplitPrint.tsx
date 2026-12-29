@@ -15,7 +15,9 @@ import { alikeNow, printAlike, useMeeting, withoutOurs, splitJob, joinedNow, joi
 import { openFitTest } from '../split/fitTest';
 import { jointWays } from '../split/jointWays';
 import { HARD_TO_CLEAN, ownWay, tooSmallForOurs } from '../split/holdWords';
-import { chooseHold, holdsNow, noSupportNow, partNamed, useModel } from '../split/model';
+import { withOurs } from '../split/recipe';
+import { SmallKept, StillOurs } from '../split/StillOurs';
+import { chooseHold, domesOfOurs, holdsNow, noSupportNow, partNamed, useModel } from '../split/model';
 import { chooseOrder, choosePrinter, chooseSplitWay, SPLIT_PROFILES, splitWayFor, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay } from '../split/plates';
 import { goToTab } from '../ui/AppTabs';
 import { useOwnedData } from '../ui/MyFilaments';
@@ -138,11 +140,11 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   if (health && !health.ready) return <Nothing title="This model needs repair first" go="3D Splitter" onGo={back}>It has faults that would spoil the print. 3D Splitter can repair it.</Nothing>;
   if (found?.of === now && found.inks === null) return <Nothing title="This model has no colours" go="3D Splitter" onGo={back}>A file for Bambu Studio is made from its colours, so there is none for this model yet. You can save its parts in 3D Splitter.</Nothing>;
 
-  const tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]), support: Support = noSupportNow(noSupport, lay) ? 'none' : lay.on && (lay.props === true || tilts.length) ? 'own' : 'studio';
+  const tilts = domesOfOurs(s), support: Support = noSupportNow(noSupport, lay) ? 'none' : lay.on && (withOurs(lay.props) || tilts.length) ? 'own' : 'studio';
   const setSupport = (to: Support): void => {
     if (to !== 'own') return withoutOurs(to === 'none');
     // A dome gets the better of its two ways, as in the 3D Splitter; laid for a purpose, by that.
-    chooseHold({ on: true, props: true, ...(!lay.goal && { tilt: Object.fromEntries(Object.entries(holdsNow(s)).flatMap(([k, h]) => { const way = ownWay(h), part = now.parts.find((p) => p.key === k); return way && part && !tooSmallForOurs(part) ? [[k, way]] : []; })) }) });
+    chooseHold({ on: true, props: 'large', ...(!lay.goal && { tilt: Object.fromEntries(Object.entries(holdsNow(s)).flatMap(([k, h]) => { const way = ownWay(h), part = now.parts.find((p) => p.key === k); return way && part && !tooSmallForOurs(part) ? [[k, way]] : []; })) }) });
     setInks({ noSupport: false });
   };
   const opening = phase !== 'open' || !health, fixed = saving || opening, off = !!busy || fixed;
@@ -250,11 +252,13 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {!orders.length && <Pick label="Colour the parts" value={painted ? 'painted' : 'plain'} options={[{ id: 'plain', name: many > 1 ? 'One for each part' : 'One for the model' }, { id: 'painted', name: 'Painted like the model' }]} disabled={fixed} testId="print-painted" onChoose={(v) => setInks({ painted: v === 'painted' })} />}
       </Group>
       <Group title="Order and support">
+        <StillOurs disabled={off} />
         {orders.length > 0 ? <PrintOrders ids={orders} value={row} costs={Object.fromEntries(orders.map((o) => [o, costs[wayId(o, way.strategy)]]))} disabled={fixed} onChoose={chooseRow} /> : many > 1 && <Fact label="Print the parts">By colour, no changes</Fact>}
         {several && inTurn && <PurgeChoice value={order} shape={shape} pieces={plates.working ? null : plates.shown?.plates.flatMap((p) => p.pieces ?? []) ?? null} costs={Object.fromEntries(SHAPE_WORDS.map((w) => [w.id, costs[shapeId(w.id)]]))} headMm={plates.shown?.headMm} disabled={fixed} onChoose={chooseOrder} />}
         {printer && painted && !!plan && neededOf(plan, left).length > 1 && <ChangeRows h={host} tower={!several || !inTurn} stops={stops} />}
         <Pick<Support> label="Support" value={support} options={[{ id: 'studio', name: 'From Bambu Studio' }, ...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours, hard to take off' }] : []), { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />
         {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. Bambu Studio supports the rest. ${HARD_TO_CLEAN}` : 'No part needs ours. Bambu Studio supports them.'}</p>}
+        {support === 'own' && <SmallKept />}
         {!looking && postRows}
         {support === 'own' && !!plates.own && <HoldTouch disabled={off} />}
         {printer && support !== 'none' && <SupportContact rolls={rolls} value={contact} inTurn={several && inTurn} second={plates.outside ? withContact.length > 0 && withContact.every((p) => p.outside === contactNo) : null} plain={withContact.every((p) => p.uses!.length === 2)} used={plates.working || contactNo > 0} disabled={off} />}

@@ -16,7 +16,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
-import { askModel, changePaint, chooseHold, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, supportNow, useModel, type PrintJob } from './model';
+import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksOfModel, makeProject, meetingOfModel, noSupportNow, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
 import { piecesOf } from '../printing/purgePlaces';
 import { splitWayFor, turnsOf, useOrder, usePieceShape, useSecondNozzle, useSplitPrinter, useSplitWay, type Order } from './plates';
@@ -74,7 +74,7 @@ export function joinSupport(keys: readonly string[]): void {
 }
 /** Bambu Studio holds the parts, or nothing does: ours goes. A brim, or another side to stand on, is no support and stays. */
 export function withoutOurs(noSupport: boolean): void {
-  const { lay } = useModel.getState(), tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]);
+  const s = useModel.getState(), { lay } = s, tilts = domesOfOurs(s);
   chooseHold({ ...(lay.props && { props: 'steady' as const }), tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
   setInks({ noSupport });
 }
