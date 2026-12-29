@@ -29,7 +29,7 @@ export function readPlates(raw: unknown): PlatesByHand | null {
   return Object.keys(parts).length ? { parts, held: Array.isArray(raw.held) ? raw.held.filter((k): k is string => typeof k === 'string' && k in parts) : [] } : null;
 }
 const store = placesKept('charm-studio:hand-plates:v1', readPlates), useHand = create<{ of: Readonly<Record<string, PlatesByHand | null>> }>(() => ({ of: store.read() }));
-useHand.subscribe(({ of }) => store.write(of));
+useHand.subscribe(({ of }, was) => store.write(of, was.of));
 /** The same object as long as nothing changes; null: the app's plates. */
 export const platesOfHand = (subject: string): PlatesByHand | null => useHand.getState().of[subject] ?? null;
 export const usePlatesOfHand = (subject: string): PlatesByHand | null => useHand((s) => s.of[subject] ?? null);

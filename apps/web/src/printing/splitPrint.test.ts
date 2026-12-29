@@ -33,6 +33,14 @@ it('a model that is opened again without another split finds its places too, one
   expect(plates.platesOfHand('model again')).toEqual(by);
   expect(pieces.piecesOf('model again')).toEqual({ '0.1': [10, 15] });
   expect(plates.platesOfHand('model null')).toBeNull();
+  // Another window with another model takes nothing of it away.
+  plates.putPlates('model other', by);
+  putPlates('model third', by);
+  vi.resetModules();
+  const later = await import('./handPlaces');
+  for (const m of ['again', 'other', 'third']) expect(later.platesOfHand(`model ${m}`)).toEqual(by);
+  putPlates('model third', null);
+  expect(localStorage.getItem('charm-studio:hand-plates:v1')).not.toContain('third');
 });
 it('the plates that parts were put on belong to their split', () => {
   const now = { '0.1': { file: 0, plate: 0, at: { x: 40, y: 40, spin: 0 } }, '0.2': { file: 0, plate: 0, at: { x: 90, y: 40, spin: 0 } } } as const, by = partTo(null, now, new Set(), '0.2', { file: 0, plate: 1 });

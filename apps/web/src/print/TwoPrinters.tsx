@@ -124,6 +124,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
 }
 
 export function TwoPrinters({ sharing: s, parts, printers, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[], more?: readonly MoreFilament[]) => Loaded[]; disabled: boolean }) {
+  const partsToo = useSecondNozzle((n) => n.partsToo);
   if (parts.length < 2) return null;
   const { at, known, label, moved } = s;
   return (
@@ -146,7 +147,7 @@ export function TwoPrinters({ sharing: s, parts, printers, loadedOf, disabled }:
                     <li key={p.key} data-testid="two-part"><span>{p.name}</span><button type="button" className="link-btn" disabled={disabled || !fits} data-testid="two-move" onClick={() => s.choose({ moved: { ...moved, [p.key]: (1 - k) as 0 | 1 } })} aria-label={`Move to ${label(1 - k)}: ${p.name}`}>{fits ? `Move to ${label(1 - k)}` : `Too large for ${label(1 - k)}`}</button></li>
                   ); })}
                 </ul>
-                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given, share.more)} outside={share.outside} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} disabled={disabled} />}</GoesWhere>}
+                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given, share.more)} outside={share.outside} mainNozzle={!partsToo.includes(s.pair[k]!)} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} disabled={disabled} />}</GoesWhere>}
               </section>
             );
           })}

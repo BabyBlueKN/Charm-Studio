@@ -10,7 +10,7 @@ const NONE: PiecePlaces = {};
 /** Of whatever was stored, what can be read. */
 export const readPieces = (raw: unknown): PiecePlaces => (raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).flatMap(([k, v]: [string, unknown]) => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [[k, [v[0], v[1]] as [number, number]]] : []))) : NONE);
 const store = placesKept('charm-studio:purge-places:v1', (raw) => { const p = readPieces(raw); return Object.keys(p).length ? p : null; }), usePlaces = create<{ of: Readonly<Record<string, PiecePlaces>> }>(() => ({ of: store.read() }));
-usePlaces.subscribe(({ of }) => store.write(of));
+usePlaces.subscribe(({ of }, was) => store.write(of, was.of));
 export const onPieces = (told: () => void): (() => void) => usePlaces.subscribe(told);
 /** The same object as long as nothing changes. */
 export const piecesOf = (subject: string): PiecePlaces => usePlaces.getState().of[subject] ?? NONE;
