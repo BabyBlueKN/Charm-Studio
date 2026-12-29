@@ -70,14 +70,16 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
   const view = useWorkspace((s) => s.view);
   const empty = project.rootIds.length === 0;
   const [checking, setChecking] = useState(false);
-  const host = useRef<HTMLElement>(null);
+  const host = useRef<HTMLElement>(null), note = useRef<HTMLDivElement>(null);
   const thin = useThinLines();
   const flow = useMemo(() => cookieFlow(project, selection, results, current, thin), [project, selection, results, current, thin]);
 
   // The check list closes on a click elsewhere or Escape.
   useEffect(() => {
     if (!checking) return;
-    const away = (e: PointerEvent) => { if (!host.current?.contains(e.target as Node)) setChecking(false); };
+    // The strip gives its room back, so what is being pressed would move away: only after the click.
+    const press = tiles ? 'click' : 'pointerdown', close = () => setChecking(false);
+    const away = (e: Event) => { if ([host, note].some((r) => r.current?.contains(e.target as Node))) return; if (tiles) setTimeout(close); else close(); };
     // Escape closes the list and nothing else: it is taken before the shortcuts that clear a selection.
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -86,10 +88,10 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
       setChecking(false);
       host.current?.querySelector<HTMLElement>('[data-testid="flow-check"]')?.focus();
     };
-    window.addEventListener('pointerdown', away, true);
+    window.addEventListener(press, away, true);
     window.addEventListener('keydown', esc, true);
-    return () => { window.removeEventListener('pointerdown', away, true); window.removeEventListener('keydown', esc, true); };
-  }, [checking]);
+    return () => { window.removeEventListener(press, away, true); window.removeEventListener('keydown', esc, true); };
+  }, [checking, tiles]);
 
   const { stamp, cutterId, handleIds, ready, loose } = flow;
   const onParts = selection.some((id) => id === cutterId || handleIds.includes(id));
@@ -148,7 +150,32 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
     }
   };
 
-  return (
+  // Beside the tiles it has a strip of its own over the tools, so that it covers none of them.
+  const list = checking && simple && (
+    <div className={`flow-check${tiles ? ' flow-note' : ''}`} ref={note} role="region" aria-label="Check results" data-testid="flow-check-list">
+      {!current ? (
+        <p className="hint">{CHECK_WORDS.working}</p>
+      ) : flow.issues.length === 0 ? (
+        <p className="hint">{loose ? `${problemWords(0, 0)}.` : CHECK_WORDS.clean}</p>
+      ) : (
+        <ul>
+          {flow.issues.map((i, k) => (
+            <li key={k} className={`flow-plain is-${i.severity}`}>
+              {i.severity === 'error' ? <CircleAlert aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
+              <div>
+                <strong>{i.name}</strong>
+                <span>{i.severity === 'error' ? CHECK_WORDS.error : CHECK_WORDS.warning}</span>
+                <details><summary>Details</summary><p>{i.message}</p></details>
+              </div>
+              <button type="button" className="btn" onClick={() => show(i)}>Show me</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {stamp && handleIds.length > 0 && <p className="hint">{handleNote(handleRevision(stamp.settings.recess.enabled, stamp.settings.standard))}</p>}
+    </div>
+  );
+  return <>
     <nav className={tiles ? 'tiles flow-tiles' : `flowbar${simple ? ' simple' : ''}`} aria-label="Cookie cutter steps" data-testid="flowbar" ref={host} inert={inert}>
       <ol ref={row} className={tight ? 'tight' : undefined}>
         {flow.steps.filter((s) => !tiles || TILES[s.id]).map((s, i) => {
@@ -193,30 +220,7 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
         )}
       </ol>
       <span className="sr-only" role="status">{checking ? current ? problemWords(errors, warnings) : CHECK_WORDS.working_sr : null}</span>
-      {checking && simple && (
-        <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
-          {!current ? (
-            <p className="hint">{CHECK_WORDS.working}</p>
-          ) : flow.issues.length === 0 ? (
-            <p className="hint">{loose ? `${problemWords(0, 0)}.` : CHECK_WORDS.clean}</p>
-          ) : (
-            <ul>
-              {flow.issues.map((i, k) => (
-                <li key={k} className={`flow-plain is-${i.severity}`}>
-                  {i.severity === 'error' ? <CircleAlert aria-hidden="true" /> : <AlertTriangle aria-hidden="true" />}
-                  <div>
-                    <strong>{i.name}</strong>
-                    <span>{i.severity === 'error' ? CHECK_WORDS.error : CHECK_WORDS.warning}</span>
-                    <details><summary>Details</summary><p>{i.message}</p></details>
-                  </div>
-                  <button type="button" className="btn" onClick={() => show(i)}>Show me</button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {stamp && handleIds.length > 0 && <p className="hint">{handleNote(handleRevision(stamp.settings.recess.enabled, stamp.settings.standard))}</p>}
-        </div>
-      )}
+      {!tiles && list}
       {checking && !simple && (
         <div className="flow-check" role="region" aria-label="Check results" data-testid="flow-check-list">
           {!current ? (
@@ -239,5 +243,6 @@ export function FlowBar({ tiles = false, inert = false }: { tiles?: boolean; ine
         </div>
       )}
     </nav>
-  );
+    {tiles && list}
+  </>;
 }

@@ -1,5 +1,5 @@
 import { decorateSpool, type SpoolPattern } from './spool';
-import { LookInside } from './lookInside';
+import { LookInside, seenOf, seenSpan } from './lookInside';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
@@ -94,6 +94,8 @@ export interface PickHit {
   smooth?: Vec3;
   /** A vertex of the triangle that was hit, for `faceOf`. */
   vertex?: number;
+  /** On the cut through the object that is looked into: it says which object that is, but there is no surface to put anything on. */
+  inner?: true;
 }
 
 /** The face under the cursor, from the display mesh, in world space. */
@@ -1752,13 +1754,30 @@ export class Viewport {
     return new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   }
 
+  /** All that the ray now set meets and that is seen, nearest first: not what is cut away (`inside`). */
+  private seenHits(meshes: THREE.Mesh[], both = false): { hits: THREE.Intersection[]; inner: PickHit | null } {
+    const { origin, direction } = this.raycaster.ray, cut = this.inside.cut, span = seenSpan(cut, origin, direction);
+    // Surfaces that face away are only hit when both sides count; nothing is drawn in between.
+    const sides = meshes.map((m) => (m.material as THREE.Material).side);
+    if (both || cut) meshes.forEach((m) => { (m.material as THREE.Material).side = THREE.DoubleSide; });
+    const met = this.raycaster.intersectObjects(meshes, false);
+    meshes.forEach((m, i) => { (m.material as THREE.Material).side = sides[i]!; });
+    if (!cut) return { hits: met, inner: null };
+    const { hits, inner } = seenOf(met, span, direction);
+    const front = hits.filter((h) => both || !h.face || h.face.normal.clone().transformDirection(h.object.matrixWorld).dot(direction) < 0);
+    const at = origin.clone().addScaledVector(direction, span?.near ?? 0), n = cut.normal;
+    return { hits: front, inner: inner ? { id: hits[0]!.object.userData.id as string, point: [at.x, at.y, at.z], normal: [-n.x, -n.y, -n.z], inner: true } : null };
+  }
+
   /** `only`: hit this object alone, through anything in front of it. `except`: look through this one. */
   pick(ev: { clientX: number; clientY: number }, includeHoles = true, only: string | null = null, except: string | null = null): PickHit | null {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = false;
     // Prefer solids over translucent holes when both are hit at nearly the same depth.
-    const hit = this.raycaster.intersectObjects(this.targets(includeHoles, only, except), false)[0];
-    return hit ? this.pickHit(hit) : null;
+    const { hits, inner } = this.seenHits(this.targets(includeHoles, only, except));
+    // To choose by a click the cut will do; a place to put something needs a surface.
+    if (inner) return includeHoles && only === null ? inner : null;
+    return hits[0] ? this.pickHit(hits[0]) : null;
   }
 
   /** The view turns round a point as deep as what is under the pointer, so that zooming and moving stay as quick from close by. */
@@ -1769,9 +1788,9 @@ export class Viewport {
     turnRoundDepth(camera, this.controls, depthToTurn(camera, box, () => {
       const el = this.renderer.domElement;
       this.raycaster.setFromCamera(new THREE.Vector2((2 * x) / el.clientWidth - 1, 1 - (2 * y) / el.clientHeight), camera);
-      (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = true;
-      const hit = this.raycaster.intersectObjects(meshes, false)[0];
-      return hit ? depthOf(camera, hit.point) : Infinity;
+      (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = !this.inside.cut;
+      const { hits, inner } = this.seenHits(meshes), at = inner ? new THREE.Vector3(...inner.point) : hits[0]?.point;
+      return at ? depthOf(camera, at) : Infinity;
     }));
   }
 
@@ -1779,13 +1798,7 @@ export class Viewport {
   pickAll(ev: { clientX: number; clientY: number }, only: string | null = null, except: string | null = null): PickHit[] {
     this.raycaster.setFromCamera(this.ndc(ev), this.camera);
     (this.raycaster as unknown as { firstHitOnly: boolean }).firstHitOnly = false;
-    const meshes = this.targets(false, only, except);
-    // Surfaces that face away are only hit when both sides count; nothing is drawn in between.
-    const sides = meshes.map((m) => (m.material as THREE.Material).side);
-    meshes.forEach((m) => { (m.material as THREE.Material).side = THREE.DoubleSide; });
-    const hits = this.raycaster.intersectObjects(meshes, false);
-    meshes.forEach((m, i) => { (m.material as THREE.Material).side = sides[i]!; });
-    return hits.map((h) => this.pickHit(h)).filter((h): h is PickHit => !!h);
+    return this.seenHits(this.targets(false, only, except), true).hits.map((h) => this.pickHit(h)).filter((h): h is PickHit => !!h);
   }
 
   private targets(includeHoles: boolean, only: string | null, except: string | null): THREE.Mesh[] {
