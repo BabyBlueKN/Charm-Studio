@@ -49,8 +49,8 @@ export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbE
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
-export { edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes } from './snapLine';
-export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type Seam, type SeamSizes, type SeamSkin } from './seam';
+export { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes } from './snapLine';
+export { hitOn, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';

@@ -2,7 +2,7 @@
  * Dots for a line that is already there (CX-45b): as few as draw it again closely, so that a cut the app worked out can be changed like one
  * drawn by hand. Straight and evenly curved stretches get few dots; where the line drawn through them strays most, one is added.
  */
-import { onSkin, seamThrough, type SeamSizes, type SeamSkin } from './seam';
+import { onSkin, seamThrough, type KnownLegs, type SeamSizes, type SeamSkin } from './seam';
 import type { Vec3 } from './types';
 
 export interface PlaceDotsSizes {
@@ -43,11 +43,11 @@ function evenly(line: readonly Vec3[], stepMm: number): { points: Vec3[]; stepMm
 /** `loop`: the closed line, on the skin or close to it. `seam`: how the line through the dots is drawn; the dots do not move into grooves. */
 export function placeDots(skin: SeamSkin, loop: readonly Vec3[], sizes: PlaceDotsSizes, seam: SeamSizes): PlacedDots {
   if (loop.length < 3) throw new Error('This cut has no line to put dots on.');
-  const { points: given, stepMm } = evenly(loop, seam.stepMm), points = given.map((q) => onSkin(skin, q).at), n = points.length, gap = Math.max(1, Math.ceil(sizes.apartMm / stepMm)), plain = { ...seam, groove: 0 };
+  const { points: given, stepMm } = evenly(loop, seam.stepMm), points = given.map((q) => onSkin(skin, q).at), n = points.length, gap = Math.max(1, Math.ceil(sizes.apartMm / stepMm)), plain = { ...seam, groove: 0 }, known: KnownLegs = new Map();
   const first = Math.max(3, Math.min(sizes.first, Math.floor(n / gap)));
   let at = Array.from({ length: first }, (_, i) => Math.floor((i * n) / first)), best: PlacedDots | null = null;
   for (;;) {
-    const dots = at.map((i) => points[i]!), line = seamThrough(skin, dots, true, plain).points, off = points.map((q) => offLine(q, line)), offMm = off.reduce((a, b) => Math.max(a, b), 0);
+    const dots = at.map((i) => points[i]!), line = seamThrough(skin, dots, true, plain, known).points, off = points.map((q) => offLine(q, line)), offMm = off.reduce((a, b) => Math.max(a, b), 0);
     if (!best || offMm < best.offMm) best = { dots, offMm };
     if (offMm <= sizes.nearMm || at.length >= sizes.most) return best;
     // One more dot in every stretch that strays too far, where it strays most; the worst stretches first when there is no room for all.
