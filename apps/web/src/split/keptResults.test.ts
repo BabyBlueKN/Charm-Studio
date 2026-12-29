@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine, packChoice, type HealMark, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { ResultLibrary, sumOf } from '@charm-studio/persistence';
-import { runHand, type CutDesk } from './handCut';
+import { HandStopped, runHand, stopHandCut, type CutDesk } from './handCut';
 import type { Desk, Mesh } from './keptResults';
 import { CLEANUP, outlineSizes, PEG_LAYOUT, touchSizes, type CutStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
@@ -175,6 +175,20 @@ describe('a cut by hand, in a worker of its own', () => {
     await opened(api);
     alike(await runHand(asDesk(api), () => { throw new Error('not needed'); }, '0', 'Cutting', (a) => made(a as unknown as ModelWorkerApi, {}) as Promise<{ parts: { key: string }[] }>), there);
   }, 240_000);
+  it('stopped while a cut made before is looked up, the parts that Redo has under the same names stay', async () => {
+    const library = store(), api = workWith(library), desk = asDesk(api);
+    await api.open('post.obj', post.slice(0)); api.settle(1, 0); await api.check();
+    await api.cut('0', flat(29.4), null, CLEANUP);
+    expect(await written(library)).toBeGreaterThan(1);
+    await api.cut('0', flat(20), null, CLEANUP);
+    const was = structuredClone(inside());
+    let found: Promise<unknown> | undefined;
+    const looks: CutDesk = { ...desk, api: new Proxy({}, { get: (_, job: string) => (...args: unknown[]) => { const answer = (desk.api as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[job]!(...args); if (job === 'handKnown') { found = answer; stopHandCut(); } return answer; } }) as CutDesk['api'] };
+    await expect(runHand(looks, () => { throw new Error('not needed'); }, '0', 'Cutting', (a) => (a as unknown as ModelWorkerApi).cut('0', flat(29.4), null, CLEANUP) as Promise<{ parts: { key: string }[] }>)).rejects.toThrow(HandStopped);
+    // It was there, and is not put back.
+    expect(await found).toBe(true);
+    alike(inside(), was);
+  }, 120_000);
 });
 
 describe('colours touched up, opened again from the store', () => {

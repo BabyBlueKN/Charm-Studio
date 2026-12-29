@@ -170,11 +170,13 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   };
 
   const askedAs = (what: string, a: Args): Args => (what === 'makeReady' ? [a[0], readyAs(a[1], (a[1] as { done?: unknown }).done)] : what === 'touch' ? touchAs(a) : a);
-  /** What this step gave before, with its parts put back; null when that is not known. */
-  const known = async (what: string, a: Args): Promise<object | null> => {
+  /** What this step gave before, and the way to put its parts back; null when that is not known. Looking changes nothing. */
+  const find = async (what: string, a: Args): Promise<(() => Promise<object | null>) | null> => {
     const { from, first, said } = STEPS[what]!, keys = from(a), before = keys.map((k) => desk.parts.get(k)), key = nameOf(what, before.map((m) => m && names.get(m)), askedAs(what, a));
     const kept = key && !first?.(a) ? ((await library.get(key)) as KeptStep | null) : null;
-    if (kept && kept.meshes.every(({ mesh }) => closedMesh(mesh)) && keys.every((k, i) => desk.parts.get(k) === before[i])) {
+    if (!kept || !kept.meshes.every(({ mesh }) => closedMesh(mesh))) return null;
+    return async () => {
+      if (!keys.every((k, i) => desk.parts.get(k) === before[i])) return null;
       const [origin] = before as Mesh[];
       kept.meshes.forEach(({ name, mesh, aside }, i) => {
         desk.parts.set(name, mesh);
@@ -190,9 +192,9 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
       const pictures: Transferable[] = [];
       const answer = eachPart(kept.answer, (p) => { const d = desk.dataOf(p.key); pictures.push(...desk.buffersOf(d)); return { ...p, picture: d.picture }; }) as object;
       return Comlink.transfer(said ? said(a, answer) : answer, pictures);
-    }
-    return null;
+    };
   };
+  const known = async (what: string, a: Args): Promise<object | null> => (await (await find(what, a))?.()) ?? null;
   /** What a step gave is named and kept as it will be asked for when it is made again from the list of steps. `before`: the parts it was made from. */
   const remember = (what: string, a: Args, before: readonly (Mesh | undefined)[], r: Record<string, unknown> | null): void => {
     const { again, whole } = STEPS[what]!, later = r && (!whole || whole(r)) ? nameOf(what, before.map((m) => m && names.get(m)), again ? again(a, r) : askedAs(what, a)) : null;
@@ -216,7 +218,10 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
     return r;
   };
   // A cut by hand is made in a worker of its own (`handCut.ts`): it is looked for before that one starts, and what it made is kept as if it was made here.
-  out.handKnown = async (...a) => { const [what, asked] = a as [string, Args]; return what in STEPS ? known(what, asked) : null; };
+  // Looking and putting back are two calls: a look that was given up leaves the parts behind Redo as they are, which have the same names.
+  let looked: (() => Promise<object | null>) | null = null;
+  out.handKnown = async (...a) => { const [what, asked] = a as [string, Args]; looked = what in STEPS ? await find(what, asked) : null; return !!looked; };
+  out.handBack = async () => { const back = looked; looked = null; return (await back?.()) ?? null; };
   out.keepHand = (...a) => {
     const [, what, asked, answer] = a as [unknown, string, Args, Record<string, unknown>], before = what in STEPS ? STEPS[what]!.from(asked).map((k) => desk.parts.get(k)) : [];
     const r = plainApi.keepHand!(...a);

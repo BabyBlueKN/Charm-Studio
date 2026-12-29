@@ -59,7 +59,13 @@ export async function runHand<T extends { parts: { key: string }[] | null }>(
   const wait = <R>(answer: Promise<R>): Promise<R> => Promise.race([ended, answer, model.lost, ...(fresh ? [fresh.lost.catch(() => { throw new HandBroke(); })] : [])]);
   const cut = async (what: string, args: unknown[]): Promise<unknown> => {
     const asked = args.map((a) => (typeof a === 'function' ? undefined : a)), known = await wait(model.api.handKnown(what, asked));
-    if (known) return known;
+    if (known) {
+      // From here on it is made: Stop comes too late, as its parts take the names of those behind Redo.
+      useHandCut.setState({ active: null });
+      const back = await Promise.race([model.api.handBack(), model.lost]);
+      if (back) return back;
+      useHandCut.setState({ active: { since, note, stop } });
+    }
     const input = await wait(model.api.handInput(key));
     fresh = start();
     const { api } = fresh;
