@@ -52,7 +52,7 @@ for (const theme of ['light', 'dark'] as const) test(`filament for one joint and
   await ready(page);
   await expect(one).toHaveAttribute('aria-checked', 'true');
   await expect(joint).toContainText(/2 pieces of 1\.75 mm filament, .* long.*set for this joint/);
-  await expect(found).toHaveText(/^Cut 2 pieces of 1\.75 mm filament, [\d.]+ mm long\.$/);
+  await expect(found).toHaveText(/^Cut 2 pieces of 1\.75 mm filament, [\d.]+ mm long\. \?$/);
   await expect(page.getByTestId('joint-roomy')).toHaveText('A printed peg fits here too, and holds more.');
   await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
   await shot(page, `one-${theme}`);

@@ -23,7 +23,7 @@ type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
 const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on' } as const;
 /** Why this connector, by what it does to the printing of the two parts. */
-const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'so both parts lie flat', lifts: 'needs support' } as const;
+const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'parts lie flat', lifts: 'needs support' } as const;
 /** Shapes a peg had in splits from before; they are kept, and not offered any more. */
 const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
 
