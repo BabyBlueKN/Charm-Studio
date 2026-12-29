@@ -150,6 +150,9 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await which.selectOption({ label: 'Workshop' });
   await id(page, 'loaded-these').click();
   await expect(sum).toHaveText('Everything is loaded.');
+  // The browser keeps it under the printer's number: no name stays in it.
+  const kept = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  expect([kept.includes('A1: p1'), /Workshop|Kitchen/.test(kept)]).toEqual([true, false]);
   await which.selectOption({ label: 'Kitchen' });
   await expect(rows.first().locator('th')).toHaveText('Slot 2');
   await expect(sum).toHaveText(new RegExp(`^Put in ${all - 1}`));

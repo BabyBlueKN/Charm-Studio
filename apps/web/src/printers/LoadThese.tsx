@@ -17,9 +17,9 @@ import type { Roll } from './status';
 import './printers.css';
 
 const SLOTS = splitterDefaults.project.amsSlots;
-/** What is in the printer now. `from`: who says so. `mine`: under which name the person's word is kept; null: there are several of this model, and it was not said which is meant. `outside`: the print takes a roll from outside. */
+/** What is in the printer now. `from`: who says so. `mine`: under what the person's word is kept, never the printer's name; null: there are several of this model, and it was not said which is meant. `outside`: the print takes a roll from outside. */
 export function useThere(printer: string, outside = false): { rolls: Roll[] | null; from: 'printer' | 'person' | null; mine: string | null } {
-  const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), mine = printersOf(list, printer).length < 2 ? printer : live ? `${printer}: ${live.name}` : null, said = useSaid((s) => (mine === null ? undefined : s.all[mine])), cat = usePrinting((s) => s.catalog);
+  const { list } = useLivePrinters(), which = usePrinters((s) => s.which), live = printerOf(list, printer, which), mine = printersOf(list, printer).length < 2 ? printer : live ? `${printer}: ${live.id}` : null, said = useSaid((s) => (mine === null ? undefined : s.all[mine])), cat = usePrinting((s) => s.catalog);
   const heard = useMemo(() => (live?.link === 'on' && live.rolls?.some((r) => r.ams !== null) ? named(live.rolls, cat) : null), [live, cat]);
   const rolls = useMemo(() => rollsSaid(said, SLOTS, outside), [said, outside]);
   return heard ? { rolls: heard, from: 'printer', mine } : { rolls, from: rolls && 'person', mine };

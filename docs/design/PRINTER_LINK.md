@@ -25,7 +25,7 @@ From away it is the same: the page asks the owner's own computer at home through
 - **On the phone** the same list is on the first page.
 - **On the computer** (`tools/printers.ts`, `tools/mqttListen.ts`): hears the printers and answers the page. It listens only while a page asks, and stops 90 s after.
 
-**Several printers of one model:** the list asks "Which A1?" and names no slots before; what a person said is kept for each. Not yet: keeping the choice, so it asks each time the page is opened anew.
+**Several printers of one model:** the list asks "Which A1?" and names no slots before; what a person said is kept for each, in this browser, under the printer's number and never its name. Not yet: keeping the choice, so it asks each time the page is opened anew.
 
 ## Built: "Load these filaments"
 
