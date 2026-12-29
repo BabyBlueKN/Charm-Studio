@@ -5,10 +5,11 @@
 //
 //   node tools/image-to-3d.mjs token
 //       Prints a new random gateway token, for CHARM_GATEWAY_TOKEN when the Pod is created.
-//   node tools/image-to-3d.mjs connect <pod id>
+//   node tools/image-to-3d.mjs connect <pod id> [--price 0.59] [--gpu "A40"] [--started 2026-12-28T10:00:00Z]
 //       Remembers the Pod for this computer in ~/.charm-studio/image-to-3d.json (never in the repo).
 //       The token comes from CHARM_I23D_TOKEN or standard input, never the command line (which other
-//       programs and the shell history can see).
+//       programs and the shell history can see). The price per hour, disks included, the graphics card
+//       and when the Pod was created are for the Generate page: without a price it cannot keep a limit.
 //   node tools/image-to-3d.mjs make <picture> <model.glb> [--quality best|full|fast] [--tries 1-8] [--height 60] [--faces] [--detail] [--seed 1234] [--no-colour]
 //                                  [--back <picture>] [--left <picture>] [--right <picture>] [--no-project]
 //   The picture's own colours are laid onto the model (--no-project keeps only the paint model's);
@@ -32,7 +33,7 @@ const VIEW_NAMES = ['back', 'left', 'right'];
 const MAX_MODEL = 300_000_000;
 const CALL_TIMEOUT = 90_000;
 const DOWNLOAD_TIMEOUT = 15 * 60_000; // a 50 MB model through the proxy on a slow line
-const settingsFile = () => process.env.CHARM_I23D_SETTINGS || join(homedir(), '.charm-studio', 'image-to-3d.json');
+export const settingsFile = () => process.env.CHARM_I23D_SETTINGS || join(homedir(), '.charm-studio', 'image-to-3d.json');
 
 export const newToken = () => randomBytes(36).toString('base64url');
 
@@ -156,6 +157,26 @@ async function waitForModel(call, id, { wait, poll, now, began }) {
   }
 }
 
+/** The options of `connect`: what the Generate page needs to keep a limit and to write the receipt. */
+export function readConnect(args, now = Date.now()) {
+  const facts = { startedAt: new Date(now).toISOString() };
+  for (let i = 0; i < args.length; i += 2) {
+    const [flag, value] = [args[i], args[i + 1]];
+    if (flag === '--price') {
+      facts.pricePerHour = Number(value);
+      if (!(facts.pricePerHour > 0 && facts.pricePerHour < 100)) throw new Error('--price is dollars per hour');
+    } else if (flag === '--gpu') {
+      if (!/^[\w .+-]{1,40}$/.test(value ?? '')) throw new Error('--gpu is the name of the graphics card');
+      facts.gpu = value;
+    } else if (flag === '--started') {
+      const at = Date.parse(value ?? '');
+      if (!(at <= now + 60_000 && at > now - 86_400_000)) throw new Error('--started is when the Pod was created, within the last day');
+      facts.startedAt = new Date(at).toISOString();
+    } else throw new Error('Unknown option. Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
+  }
+  return facts;
+}
+
 /** The token from CHARM_I23D_TOKEN, or else from standard input when it is piped in. */
 async function readToken() {
   if (process.env.CHARM_I23D_TOKEN) return process.env.CHARM_I23D_TOKEN.trim();
@@ -181,9 +202,8 @@ const chosenGateway = () => (process.env.CHARM_I23D_URL ? { url: process.env.CHA
 async function main([command, ...args]) {
   if (command === 'token') return console.log(newToken());
   if (command === 'connect') {
-    const [pod, extra] = args;
-    if (extra !== undefined) throw new Error('Give the token in CHARM_I23D_TOKEN or on standard input, not on the command line');
-    const gateway = checkGateway({ url: podUrl(pod ?? ''), token: await readToken() });
+    const [pod, ...rest] = args, facts = readConnect(rest);
+    const gateway = { ...checkGateway({ url: podUrl(pod ?? ''), token: await readToken() }), ...facts };
     mkdirSync(dirname(settingsFile()), { recursive: true });
     writeFileSync(settingsFile(), JSON.stringify(gateway, null, 2), { mode: 0o600 });
     return console.log(`Saved the Pod ${pod} for this computer.`);

@@ -9,6 +9,9 @@ bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_T
     GET  /jobs/<id>           -> {"status": "queued|working|done|failed", ...}
     GET  /jobs/<id>/model.glb -> the model (kept until DELETE, so a broken download can be retried)
     DELETE /jobs/<id>         -> drops the job and its model once the client has saved it
+    POST /remove              -> 202; removes this Pod now, also while a job runs (the client's Stop)
+    POST /until               {"seconds": 1200} -> the Pod removes itself then, whatever it is doing: the
+                              money limit of a run, kept here so that it holds without the client
     GET  /health              -> {"model", "revision", "loaded", "busy"}
     PUT  /box/<name>          -> stores a file in CHARM_BOX (model comparisons only; off when unset)
     GET  /box/<name>          -> sends it back
@@ -61,6 +64,8 @@ class State:
         self.remove_pod = remove_pod or remove_this_pod
         self.exit = exit or os._exit
         self.tick = tick
+        self.until: float | None = None
+        self.leaving = threading.Event()
         threading.Thread(target=self.work, daemon=True).start()
         threading.Thread(target=self.watch, daemon=True).start()
 
@@ -128,7 +133,12 @@ class State:
 
     def watch(self):
         while True:
-            time.sleep(self.tick)
+            if self.leaving.wait(self.tick):
+                print("asked to go: removing this Pod", flush=True)
+                return self.remove_or_exit(5)
+            if self.until is not None and time.monotonic() > self.until:
+                print("limit reached: removing this Pod", flush=True)
+                return self.remove_or_exit(6)
             if self.hung():
                 print("job: over the time limit, removing this Pod", flush=True)
                 return self.remove_or_exit(3)
@@ -287,10 +297,28 @@ def make_handler(state: State):
                 file.write(data)
             self.reply(201, {"stored": parts[1]})
 
+        def until(self):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                seconds = json.loads(self.rfile.read(length))["seconds"] if 0 < length <= 1000 else None
+            except (ValueError, KeyError, TypeError):
+                seconds = None
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= 86400:
+                self.close_connection = True
+                return self.reply(400, {"error": "send seconds, 0 to 86400"})
+            state.until = time.monotonic() + seconds
+            self.reply(200, {"seconds": seconds})
+
         def do_POST(self):
             if not self.gate():
                 return
-            if self.path.split("?")[0].rstrip("/") != "/jobs":
+            route = self.path.split("?")[0].rstrip("/")
+            if route == "/remove":
+                self.refuse(202, {"removing": True})  # also drops a small body
+                return state.leaving.set()
+            if route == "/until":
+                return self.until()
+            if route != "/jobs":
                 return self.refuse(404, {"error": "not found"})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
