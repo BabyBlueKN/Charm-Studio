@@ -118,4 +118,21 @@ describe('what each filament gives', () => {
     expect(x3.binGrams).toBeGreaterThan(x.binGrams);
     expect(x3.binGrams).toBeLessThan(a3.binGrams);
   });
+  it('counts support where it is painted, and none where it may not come', () => {
+    // A top of 40 x 40 mm, 20 mm up on a leg: its first two triangles look down.
+    const top = box(-20, -20, 20, 20, 20, 24), leg = box(-3, -3, 0, 3, 3, 20), n = top.positions.length / 3, positions = [...Array.from(top.positions), ...Array.from(leg.positions)], indices = [...Array.from(top.indices), ...Array.from(leg.indices, (i) => i + n)];
+    const under = indices.flatMap((_, i) => (i % 3 === 0 && [0, 1, 2].every((k) => positions[3 * indices[i + k]! + 2] === 20) && i / 3 < 12 ? [i / 3] : [])), of = (marks: [number, string][], support?: false) => {
+      const r = buildFigureProject({ title: 'Table', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: filaments.slice(0, 1), parts: [{ name: 'Table', positions, indices, filament: 1, ...(support === false && { support }), ...(marks.length && { marks: new Map([['paint_supports', new Map(marks)]]) }) }], layoutOnly: true, estimate: true });
+      if (!r.ok) throw new Error(r.issues[0]!.message);
+      return r.estimate![0]!.grams;
+    };
+    expect(under).toHaveLength(2);
+    const [a, b] = under as [number, number], all = of([]), bare = of([], false);
+    expect(all - bare).toBeGreaterThan(3);
+    expect(of([[a, '8'], [b, '8']])).toBeCloseTo(bare, 6);
+    expect(of([[a, '4'], [b, '4']])).toBeCloseTo(all, 6);
+    expect(of([[a, '8']]) - bare).toBeCloseTo((all - bare) / 2, 6);
+    // A quarter of one half is free of it.
+    expect(of([[a, '8003']]) - bare).toBeCloseTo(((all - bare) * 7) / 8, 6);
+  });
 });

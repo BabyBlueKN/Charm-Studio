@@ -100,6 +100,22 @@ function seams({ positions: p, indices: t, paint }: Pick<Mesh, 'positions' | 'in
   return out;
 }
 
+/** Of a triangle that was painted with support (`paint_supports`, see io/trianglePaint.ts), the shares with support and without it. */
+const painted = new Map<string, readonly [here: number, none: number]>();
+function sharesOf(mark: string): readonly [here: number, none: number] {
+  const known = painted.get(mark);
+  if (known) return known;
+  const out: [number, number] = [0, 0], left = [1];
+  for (let i = mark.length - 1; i >= 0 && left.length; i--) {
+    const d = parseInt(mark[i]!, 16), share = left.pop()!, cuts = d & 3, what = d >> 2;
+    // Cut in two, three or four: about as large each, which is near enough.
+    if (cuts) for (let k = 0; k <= cuts; k++) left.push(share / (cuts + 1)); else if (what === 1 || what === 2) out[what - 1]! += share;
+  }
+  if (painted.size > 5000) painted.clear();
+  painted.set(mark, out);
+  return out;
+}
+const UNPAINTED = [0, 0] as const;
 /**
  * Shells of a mesh that reach into each other are one solid to the slicer: what of the outline lies inside another shell is not printed, and what two of them
  * share is printed once. Looked at along lines across some of the layers; `edge` and `area` are the shares that are left, just 1 where nothing overlaps.
@@ -152,7 +168,7 @@ class Joined {
 }
 
 /** One mesh of an object, cut at the middle of every layer. */
-function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, two: boolean, strip = false): Work {
+function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<number> }, filament: number, layers: readonly { top: number; h: number; of: Of }[], count: number, filaments: readonly EstimateFilament[], machineAccel: number, support: boolean, two: boolean, strip = false, marks?: ReadonlyMap<number, string>): Work {
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
@@ -201,7 +217,12 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       if (up) topSkin[kz]! += step === Infinity ? flat : flat * Math.max(0, 1 - loops / step);
       for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { solid[k]! += flat * bare; if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
     }
-    if (support && over && flat / big > flatSupport) { const w = flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level; supportMm3 += flat * ((lo + hi) / 2) * w.share; supportMm2 += flat * w.mm; }
+    if (support && over) {
+      // A place painted with support that is steeper than the limit gets the wide and nearly empty kind too: a slope of 36 degrees, sliced on 2026-12-29.
+      const m = marks?.get(q / 3), [here, none] = m ? sharesOf(m) : UNPAINTED, held = flat * (flat / big > flatSupport ? 1 - none : here), w = flat / big > flatSupport && flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level;
+      supportMm3 += held * ((lo + hi) / 2) * w.share;
+      supportMm2 += held * w.mm;
+    }
   }
   const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   const left = joined.shares();
@@ -345,10 +366,9 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
   return objects.map((o): Works[number] => {
     const own = reader(o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
     for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
-    // Support is kept off a part by a mark on every triangle.
-    const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'), held = (m: typeof o.mesh): boolean => auto && m.marks?.get('paint_supports')?.size !== m.indices.length / 3;
-    const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, two, e.strip), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, held(o.mesh), two);
-    for (const w of others.map((e) => of(e, held(e.mesh)))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; }
+    const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
+    const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
+    for (const w of others.map((e) => of(e, auto))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; }
     // Purge pieces are many small blocks; together they are one more part of the object.
     const extra = volumes.filter((e) => !e.own).map((e) => of(e, false));
     if (!extra.length) return { part, piece: null };
