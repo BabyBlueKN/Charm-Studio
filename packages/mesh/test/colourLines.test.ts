@@ -138,8 +138,8 @@ describe('lines where two colours meet inside a part', () => {
 });
 
 /** A sheet 24 by 24 mm and 6 mm thick with a groove across its top at x = 12, painted as `colour` says. */
-function sheet(colour: (c: Vec3) => Rgb, deep: (x: number) => number): { mesh: Local; rgb: Uint8Array } {
-  const N = 80, S = 24, at = new Map<string, number>(), pos: number[] = [], idx: number[] = [], id = (q: number[]): number => { const k = q.join(); if (!at.has(k)) { at.set(k, pos.length / 3); const x = (q[0]! * S) / N, up = q[2] === N; pos.push(x, (q[1]! * S) / N, up ? 6 - deep(x) : (q[2]! * 4) / N); } return at.get(k)!; };
+function sheet(colour: (c: Vec3) => Rgb, deep: (x: number, y: number) => number): { mesh: Local; rgb: Uint8Array } {
+  const N = 80, S = 24, at = new Map<string, number>(), pos: number[] = [], idx: number[] = [], id = (q: number[]): number => { const k = q.join(); if (!at.has(k)) { at.set(k, pos.length / 3); const x = (q[0]! * S) / N, up = q[2] === N; pos.push(x, (q[1]! * S) / N, up ? 6 - deep(x, (q[1]! * S) / N) : (q[2]! * 4) / N); } return at.get(k)!; };
   for (const axis of [0, 1, 2]) for (const side of [0, N]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const on = (a: number, b: number): number => { const q = [0, 0, 0]; q[axis] = side; q[(axis + 1) % 3] = a; q[(axis + 2) % 3] = b; return id(q); }, [a, b, c, d] = [on(i, j), on(i + 1, j), on(i + 1, j + 1), on(i, j + 1)];
     idx.push(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
@@ -175,6 +175,13 @@ describe('lines brought into the groove beside them (CX-80)', () => {
     expect(Math.max(...offs(mesh, rgb, PINK))).toBeGreaterThan(0.8);
     expect(Math.max(...offs(made.mesh, rgb, PINK))).toBeLessThan(0.45);
     expect(checkMesh(engine, made.mesh).ready).toBe(true);
+  });
+  it.each([3, 4])('an edge along two colours leaves the skin alone where its groove has ended, for %f mm: the edge of a dress beside a strap', (long) => {
+    // The groove goes as far as y = 16. Beyond it the edge goes round a bow of skin, which a shorter line would take away.
+    const bow = (y: number): number => (y > 16 && y < 16 + long ? 1.3 * Math.sin((Math.PI * (y - 16)) / long) : 0), s = sheet((c) => (c[2] < 5 ? BLUE : c[0] < 12.9 + bow(c[1]) ? PINK : c[1] < 14 ? PURPLE : ORANGE), (x, y) => (y < 16 ? groove(x) : 0)), made = lines(s.mesh, s.rgb)!;
+    const area = (mesh: Local): number => mesh.source.reduce((q, _, t) => { const m = middle(mesh, t); return q + (m[2] > 5 && m[0] > 12.9 && m[1] > 16.3 && m[1] < 15.7 + long && shown(mesh, s.rgb, t) === PINK.join() ? triangleArea(mesh.positions, mesh.indices, t) : 0); }, 0);
+    expect(made.toGrooves).toBeGreaterThan(0);
+    expect(area(made.mesh) / area(s.mesh)).toBeGreaterThan(0.75);
   });
   it.each([[1.5, 'inside', 1], [2.5, 'inside', 1], [3.5, 'inside', 1], [2.5, 'inside', 0.6], [1.5, 'outside', 0.9], [2.5, 'outside', 0.9]])('a stripe of %f mm keeps its width where only one of its edges has a groove %s it, %f mm off (review of CX-80)', (wide, where, off) => {
     // Its one edge lies so far from the groove at 12, the other on flat skin.

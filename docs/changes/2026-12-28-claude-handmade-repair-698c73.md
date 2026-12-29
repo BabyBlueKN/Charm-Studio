@@ -3,7 +3,7 @@
 ### Get your model ready: colors go up to their groove
 
 - "Fix colors" and "Do it all for me" bring a line between two colors into the groove beside it, straight and even: a lace, a stripe of a sleeve, a slit. A line on flat skin, near an eye, over the rim of a lip or on both sides of a groove stays where it is.
-- A stripe keeps its width: where only one of its edges has a groove, both stay as they are. An edge that goes along several colors, as a skirt along a shoe, moves as one line and leaves no wedge.
+- A stripe keeps its width: where only one of its edges has a groove, both stay as they are. An edge that goes along several colors, as a skirt along a shoe, moves as one line and leaves no wedge; where a longer piece of it would lie in no groove, each stretch is looked at by itself.
 - A small patch keeps its own shade: a pink sole no longer takes the red of a dress.
 - A line that is even but lies beside its groove is something to do, too: the list no longer says there is nothing to fix.
 - An iris keeps its color. A green one between black and white was taken for a blend of the two and came out nearly black or brown.
@@ -43,7 +43,7 @@
 
 ### 2026-12-29, after the reviews
 
-- Each of these failed before its fix: a stripe of 1.5 to 3.5 mm with a groove at one edge keeps its width to 15 %; a line beside its groove is counted; Fix changes the named triangles and no others; a place painted by hand is off the list, also when the change is undone meanwhile; nothing of a model stays when it is closed while Keep runs; a line that always folds is not laid; no wedge of 0.6 to 2.4 mm; a pink sole of 1.2 to 1.8 mm stays pink.
+- Each of these failed before its fix: a stripe of 1.5 to 3.5 mm with a groove at one edge keeps its width to 15 %; a line beside its groove is counted; Fix changes the named triangles and no others; a place painted by hand is off the list, also when the change is undone meanwhile; nothing of a model stays when it is closed while Keep runs; a line that always folds is not laid; no wedge of 0.6 to 2.4 mm; bare skin beside a strap, past the end of the groove, stays skin; a pink sole of 1.2 to 1.8 mm stays pink.
 - The slider of Even out sends one number for each step and moves no point on the page (test). Not timed again on a large model.
 
 ### 2026-12-28, finder of wrong colours

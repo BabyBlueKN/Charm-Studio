@@ -42,6 +42,8 @@ export interface GrooveLineSizes {
 type Vec = readonly [number, number, number];
 /** A line in a groove may be so many times as long as the one it was. */
 const LONGER = 1.15;
+/** An edge along several colours has no piece longer than this out of a groove, mm: beside a strap 4 mm of it went over bare skin, the good rest of the line outweighed that. */
+const OUT_MM = 1.5;
 /** The other edge of a stripe faces the other way (cosine), and lies across from this one: no further to the side than this share of the way there. A line goes along triangles in steps, so its way is the mean of so much of it to each side, mm. */
 const ACROSS = -0.5, ASIDE = 0.35, ALONG_MM = 1;
 
@@ -149,6 +151,20 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
   }
   // One edge can go along several colours, as a skirt along the light shades of a shoe. Each stretch of it was looked at by itself, and what was
   // left between them would be a wedge: here a colour against all others is one line.
+  /** The longest of the pieces that these sides make together, mm. */
+  const longest = (sides: readonly number[]): number => {
+    const at = new Map<number, number[]>(), done = new Set<number>();
+    let most = 0;
+    for (const i of sides) for (const v of side(i)) { const l = at.get(v); if (l) l.push(i); else at.set(v, [i]); }
+    for (const i of sides) {
+      if (done.has(i)) continue;
+      const piece = [i];
+      done.add(i);
+      for (const j of piece) for (const v of side(j)) for (const o of at.get(v)!) if (!done.has(o)) { done.add(o); piece.push(o); }
+      most = Math.max(most, piece.reduce((s, j) => s + long(j), 0));
+    }
+    return most;
+  };
   const whole: number[][] = [], within = new Uint8Array(n), to = other.slice();
   for (const c of new Set(list.map((t) => was[t]!))) {
     const has = (t: number): boolean => band.has(t) && (was[t] === c || other[t] === c), done = new Set<number>();
@@ -174,13 +190,14 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
         let old = 0, oldCost = 0, fresh = 0, freshIn = 0, freshCost = 0;
         const mine = goesOver[g[0]!]!, colours = new Set(g.map((t) => (mine === 1 ? other[t]! : was[t]!)));
         if (colours.size < 2 || g.some((t) => within[t])) continue;
+        const out: number[] = [];
         for (const t of g) for (let k = 0; k < 3; k++) {
           const o = near[3 * t + k]!;
           if (o < 0 || goesOver[o] === mine) continue;
           const l = long(3 * t + k), d = low(3 * t + k), e = l * Math.exp(-Math.max(0, d) / sizes.lowMm);
-          if ((was[o] === c) === (mine === 1)) { fresh += l; freshCost += e; if (d >= sizes.leastMm) freshIn += l; } else { old += l; oldCost += e; }
+          if ((was[o] === c) === (mine === 1)) { fresh += l; freshCost += e; if (d >= sizes.leastMm) freshIn += l; else out.push(3 * t + k); } else { old += l; oldCost += e; }
         }
-        if (!good(old, oldCost, fresh, freshIn, freshCost)) continue;
+        if (!good(old, oldCost, fresh, freshIn, freshCost) || longest(out) > OUT_MM) continue;
         for (const t of g) { within[t] = 1; if (mine === 2) to[t] = c; }
         whole.push(g);
       }
