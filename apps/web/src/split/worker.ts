@@ -1544,7 +1544,10 @@ const api = {
     const lies = (key: string): Mesh => { const mesh = shapeOf(key, pegs), r = roomyOf(key, undefined, mesh); return r ? r.mesh : mesh; }, made = pegs ? pegged : null, keys = made ? [...made.parts.keys()] : [];
     const at = (i: number): number => list.findIndex((l) => l.key === keys[i]);
     const joints = (made?.joints ?? []).map((j) => ({ parts: [at(j.parts[0]), at(j.parts[1])] as const, pegs: heldAlong(j) })).filter((j) => !j.parts.includes(-1));
-    const work = checkParts(list.map(({ key, ways }) => ({ mesh: lies(key), ways })), joints, checkSizes());
+    // Keep tiny patches here. The usual paintOn cleanup would erase the evidence.
+    const palette = (await paletteNow(splitterDefaults.filaments.most))?.of;
+    if (checking !== mine) return null;
+    const work = checkParts(list.map(({ key, ways }) => ({ mesh: lies(key), ways, ...(palette && { palette }) })), joints, checkSizes());
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
         // Then the pockets for magnets: what is round and over them, on the finished parts.

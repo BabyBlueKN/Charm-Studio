@@ -155,6 +155,21 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
   });
 }
 
+test('shows the ragged stretch of a cut on its part', async ({ page }) => {
+  await start(page, 'light');
+  const solid = engine.Manifold.extrude([[-20, -10], [-1.2, -10], [-0.8, -10.4], [-0.64, -9.8], [-0.4, -10.36], [0, -9.68], [0.2, -10.16], [0.4, -10], [20, -10], [20, 10], [-20, 10]], 40);
+  await open(page, 'edge.obj', objOf(solid));
+  await cutFlat(page);
+  await side(page, 'save', 'model-before-print');
+  await page.getByTestId('before-print-go').click();
+  const row = page.locator('[data-kind="ragged"]').first();
+  await expect(row).toContainText('Ragged seam');
+  const show = row.getByTestId('before-print-show');
+  await show.click();
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-testid="model-part"][aria-pressed="true"]')).toContainText((await row.locator('strong').textContent())!);
+});
+
 test('says what was looked for when nothing was found, and looks again with pegs in the parts', async ({ page }) => {
   await start(page, 'light');
   await open(page, 'ball.obj', objOf(engine.Manifold.sphere(20, 96)));
@@ -162,7 +177,7 @@ test('says what was looked for when nothing was found, and looks again with pegs
   await side(page, 'save', 'model-before-print');
   await page.getByTestId('before-print-go').click();
   await expect(page.getByTestId('before-print-verdict')).toHaveText('Nothing found in 2 parts');
-  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, and parts that cannot be pushed into place.');
+  await expect(page.getByTestId('before-print-none')).toHaveText('Looked for walls thinner than a 0.4 mm nozzle, parts that run into each other, seams that stay open, ragged edges, small pieces of another color left by a cut, and parts that cannot be pushed into place.');
   await expect(page.getByTestId('before-print-estimate')).toBeVisible();
   // With holes for pegs they are other parts: checked again, and the peg goes in.
   await side(page, 'join', 'model-pegs');

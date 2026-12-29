@@ -1,0 +1,18 @@
+## Changelog
+
+### Check before printing highlights ragged seams and small pieces left by a cut
+
+The split model worker follows the closed edges between skin and cut faces. It samples each edge at even distances and compares it with a moving average. At a figure span of 100 mm the window is 4 mm and the deviation threshold is 0.25 mm. Four alternating peaks close together can trigger a warning. The check skips evenly spaced turns of similar size.
+
+A second warning marks a contrasting patch of skin beside a cut up to 2 mm² with less than one nozzle width of shared edges. A detached patch needs differently colored skin within 2 mm. Both warnings point to the part and suggest how to redo the cut. Neither changes the model, undo history or saved file.
+
+Short or regular chatter can go unnoticed. Uneven decoration can look ragged. Palette grouping can hide contrast, and intentional small accents can look like leftovers. Shared edge length estimates the attachment on the skin only.
+
+## Test results
+
+### Cut edges and contrasting patches
+
+- Single-worker Vitest passed 11 mesh tests and 10 page wording and grouping tests. A plane cut on a synthetic extrusion located the ragged edge on both halves. Straight, round, cornered, pointed, scalloped and evenly toothed controls stayed clear.
+- A synthetic prism with 300,000 triangles took 297.8 ms for palette construction and both seam checks in one run. This excludes image decoding and the existing parts checks.
+- TypeScript and ESLint on the changed TypeScript files passed. The six browser tests of the check before printing passed, run by the lead.
+- Written by Codex, read by the lead. On three private figures cut at the hairline the check named ten places on six parts; six were looked at up close: five are real rough spots, one could not be seen from the side it was looked at. No slicer or physical print.

@@ -9,6 +9,7 @@ import type { PartsFault, RoomStage } from './worker';
 
 /** How far it is, for the line under the model. */
 export function checkStage({ what, done, of }: PartsCheckStage | RoomStage): string {
+  if (what === 'ragged' || what === 'leftover') return 'Checking cut edges…';
   return what === 'room' ? `Making room behind the seams… ${Math.min(of, done + 1)} of ${of}` : what === 'thin' ? `Looking for thin walls… ${Math.floor((100 * done) / (of || 1))} %` : what === 'overlap' ? 'Looking for parts that run into each other…' : 'Trying to put the parts together…';
 }
 
@@ -20,13 +21,15 @@ export function verdictWords(faults: readonly Pick<PartsFault, 'kind'>[], parts:
 }
 
 /** What was looked for: said when nothing was found, so that it is clear what that covers. */
-export const lookedFor = (nozzleMm: number, magnets = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, seams that stay open, ${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
+export const lookedFor = (nozzleMm: number, magnets = false): string => `Looked for walls thinner than a ${nozzleMm} mm nozzle, parts that run into each other, seams that stay open, ragged edges, small pieces of another color left by a cut, ${magnets ? 'parts that cannot be pushed into place, and pockets for magnets with too little around them or too wide a roof' : 'and parts that cannot be pushed into place'}.`;
 export const ESTIMATE = 'These are estimates from the shape, not a test print. Parts are only tried in a straight line, so a part may still go in at an angle. How tight they fit, how strong they are and the support they need are not checked.';
 
 export interface FaultWords { tag: string; tone: 'error' | 'warn'; title: string; what: string; fix: string }
 /** `name`: of a part, by its key. `len`: a length as it is shown on screen. The nozzle stays in mm, as nozzles are sold. */
 export function faultWords(f: Pick<PartsFault, 'kind' | 'part' | 'other' | 'blocker' | 'pegs' | 'flake' | 'magnet' | 'mm'>, name: (key: string) => string, len: (mm: number, decimals?: number) => string, nozzleMm: number): FaultWords {
   const part = name(f.part), other = f.other === undefined ? 'another part' : name(f.other);
+  if (f.kind === 'ragged') return { tag: 'Ragged seam', tone: 'warn', title: part, what: 'The cut edge zigzags here.', fix: 'Undo the cut and draw a smoother line here.' };
+  if (f.kind === 'leftover') return { tag: 'Piece left behind', tone: 'warn', title: part, what: 'A tiny piece of another color may break off here.', fix: 'Undo the cut and move the line around this piece.' };
   if (f.kind === 'thin' && f.flake) {
     // Something to look at, not a fault: the part fits and prints without it.
     return { tag: 'Thin edge', tone: 'warn', title: part, what: `The edge here is thinner than ${len(0.1, 1)}. It may come out a little open, or as a loose fin.`, fix: 'Look at it in your printing program. A fin comes off with a fingernail.' };
@@ -66,11 +69,11 @@ export function checkSummary(faults: readonly Pick<PartsFault, 'kind' | 'flake'>
 /** Keep the worker's place ids. Start each row at the deepest clash, widest roof or thinnest wall. */
 export function groupedFaults(faults: readonly Pick<PartsFault, 'kind' | 'part' | 'flake' | 'mm'>[]): number[][] {
   const groups = new Map<string, number[]>();
-  const order = ['stuck', 'overlap', 'inside-first', 'pocket-wall', 'pocket-roof', 'thin', 'flake'];
+  const order = ['stuck', 'overlap', 'inside-first', 'pocket-wall', 'pocket-roof', 'thin', 'leftover', 'ragged', 'flake'];
   const rank = (i: number) => order.indexOf(faults[i]!.flake ? 'flake' : faults[i]!.kind);
   const severity = (i: number) => {
     const f = faults[i]!;
-    return f.kind === 'thin' || f.kind === 'pocket-wall' ? -f.mm : f.mm;
+    return f.kind === 'thin' || f.kind === 'pocket-wall' || f.kind === 'leftover' ? -f.mm : f.mm;
   };
   const worst = (a: number, b: number) => rank(a) - rank(b) || severity(b) - severity(a);
   for (const i of faults.map((_, i) => i).sort(worst)) {

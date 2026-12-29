@@ -47,6 +47,17 @@ describe('check before printing, in words', () => {
     expect(lookedFor(0.4)).toMatch(/thinner than a 0\.4 mm nozzle.*run into each other.*pushed into place/);
     expect(ESTIMATE).toMatch(/estimates from the shape, not a test print/);
   });
+  it('keeps cut warnings separate and starts at the worst place on each part', () => {
+    const faults = [
+      { kind: 'ragged', part: '0.1', mm: 0.4 }, { kind: 'leftover', part: '0.1', mm: 0.2 },
+      { kind: 'ragged', part: '0.1', mm: 0.6 }, { kind: 'leftover', part: '0.1', mm: 0 },
+    ] as const;
+    expect(groupedFaults(faults)).toEqual([[3, 1], [2, 0]]);
+    expect(verdictWords(faults, 1)).toEqual({ tone: 'warn', text: '4 places to look at' });
+    expect(faultWords(faults[0], name, mm, 0.4)).toMatchObject({ tag: 'Ragged seam', title: 'Head', fix: expect.stringContaining('smoother') });
+    expect(faultWords(faults[1], name, mm, 0.4)).toMatchObject({ tag: 'Piece left behind', title: 'Head', fix: expect.stringContaining('move the line') });
+    expect(checkStage({ what: 'ragged', done: 0, of: 1 })).toContain('cut edges');
+  });
   it('says how far it is', () => {
     expect(checkStage({ what: 'thin', done: 0.426, of: 1 })).toBe('Looking for thin walls… 42 %');
     expect(checkStage({ what: 'overlap', done: 1, of: 9 })).toMatch(/run into each other…$/);

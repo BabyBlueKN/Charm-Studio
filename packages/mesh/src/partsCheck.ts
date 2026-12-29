@@ -20,10 +20,12 @@
  *   A part with a peg has only the way of the peg; one without may come out any way there is.
  */
 import type { Peg } from './pegs';
+import { checkSeams, type SeamSizes } from './seamCheck';
 import { TriTree } from './tree';
 import type { TriMesh, Vec3 } from './types';
 
 export interface PartsCheckSizes {
+  seam?: SeamSizes;
   /** Points on a surface are at most this far apart, mm. */
   stepMm: number;
   /** A wall thinner than this is too thin: one line of the nozzle, mm. */
@@ -45,12 +47,12 @@ export interface PartsCheckSizes {
   clearMm: number;
 }
 /** `ways`: the ways out that the cuts of the part were planned with, the one to try first in front. */
-export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[] }
+export interface CheckedPart { mesh: TriMesh; ways: readonly Vec3[]; /** Palette index per original triangle. */ palette?: Uint8Array }
 /** Two parts, by number, that loose pegs join. */
 export interface CheckedJoint { parts: readonly [number, number]; pegs: readonly Pick<Peg, 'way' | 'lengthMm' | 'apartMm'>[] }
 
 export interface PartsFinding {
-  kind: 'thin' | 'overlap' | 'stuck';
+  kind: 'thin' | 'overlap' | 'stuck' | 'ragged' | 'leftover';
   part: number;
   /** The part that the place is on: with stuck also the one that is in the way. */
   on: number;
@@ -594,7 +596,7 @@ function wholePlace({ points, box }: Part, q: Points, size: number, list: readon
 }
 
 /**
- * Looks for all three. Gives up its turn often, with how far it is, so that whoever runs it can show that and stop it. Findings come
+ * Gives up its turn often, with how far it is, so that whoever runs it can show that and stop it. Findings come
  * worst first: parts that do not go together, then those that run into each other, then thin places, the largest first.
  */
 export function* checkParts(given: readonly CheckedPart[], joints: readonly CheckedJoint[], sizes: PartsCheckSizes): Generator<PartsCheckStage, PartsFinding[]> {
@@ -607,6 +609,14 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
     yield tell(0);
     for (const p of yield* thinPlaces(part, sizes, tell)) places.push({ i, p });
     done += share;
+  }
+  const seams: PartsFinding[] = [];
+  if (sizes.seam && n) {
+    const span = Math.max(...[0, 1, 2].map(k => Math.max(...parts.map(p => p.box[k + 3]!)) - Math.min(...parts.map(p => p.box[k]!))));
+    for (const [i, part] of given.entries()) {
+      yield { what: 'ragged', done: i, of: n };
+      for (const finding of checkSeams(part.mesh, part.palette, sizes.seam, span, sizes.thinMm, parts[i]!.tree)) seams.push({ ...finding, part: i, on: i });
+    }
   }
   for (const { i, p } of places) {
     yield { what: 'thin', done: 1, of: 1 };
@@ -647,5 +657,5 @@ export function* checkParts(given: readonly CheckedPart[], joints: readonly Chec
     }
   }
   const by = (a: PartsFinding, b: PartsFinding): number => b.areaMm2 - a.areaMm2;
-  return [...stuck.sort(by), ...overlap.sort(by), ...thin.sort(by)];
+  return [...stuck.sort(by), ...overlap.sort(by), ...thin.sort(by), ...seams.sort(by)];
 }
