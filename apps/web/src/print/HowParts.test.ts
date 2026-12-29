@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { OwnChanges } from '@charm-studio/printopt';
-import { HowParts, useHow } from './HowParts';
+import { fitWords, HowParts, useHow } from './HowParts';
 import type { Over } from './laidNow';
 import { valueOf, type SettingsHost } from './SettingRows';
 import type { PlatesShown } from './plates';
@@ -75,4 +75,9 @@ it('says of a part that is too low for its own filling what became of it', () =>
 });
 it('says what becomes of a print order of one’s own when the parts are shared', () => {
   expect(page(false, [], 'Your own print order counts in both files.').html).toContain('Your own print order counts in both files.');
+});
+
+it('says which hidden edges were set back, and which are to be trimmed by hand', () => {
+  expect(fitWords([{ name: 'Head', mm: 20, leftMm: 0 }, { name: 'Lace', mm: 50, leftMm: 50 }, { name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('Set back a little in the first layer: Head. Too little would stand on the plate, so trim the edge by hand: Lace.');
+  expect(fitWords([{ name: 'Skirt', mm: 0, leftMm: 0 }])).toBe('No hidden edge on the plate is in the way.');
 });
