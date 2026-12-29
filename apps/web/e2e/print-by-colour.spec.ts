@@ -32,7 +32,8 @@ test('plates by colour: what is printed already is left out, and another figure 
   await laid(page);
   // The best way up without being asked.
   await expect(id(page, 'print-flat')).toBeChecked();
-  await expect(id(page, 'print-support')).toHaveValue('studio');
+  // Support of the slicer only when somebody picks it.
+  await expect(id(page, 'print-support')).toHaveValue('none');
   const both = await saved(page);
   expect(both.objects.reduce((n, k) => n + k, 0)).toBe(2);
   for (const [name, width, height] of [['1440', 1440, 900], ['768', 768, 1024]] as const) for (const theme of ['light', 'dark'] as const) {

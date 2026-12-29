@@ -699,7 +699,7 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   const me = session, { spared } = get();
   lastGood = goodNow();
   settling = false;
-  const before = { pose: get().pose, info: get().info }, stood = { tallMm: get().tallMm, turns: get().turns, pose: get().pose };
+  const before = { pose: get().pose, info: get().info }, turned = !!shape || turns !== get().turns, stood = { tallMm: get().tallMm, turns: get().turns, pose: get().pose };
   // Places that were left go along to another size; turned or stretched they lie elsewhere.
   const k = tallMm / get().tallMm, left = turns === get().turns && (!shape || JSON.stringify(shape.pose) === JSON.stringify(before.pose)) ? get().leftAlone.map((q) => ({ ...q, at: q.at.map((v) => v * k) as Vec3 })) : [];
   if (shape) set({ pose: shape.pose, info: { ...before.info!, size: shape.size } });
@@ -710,9 +710,11 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
       if (spared) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
+      // A side that was chosen to lie down is another one now.
+      const { down, hand, ...lay } = get().lay, byHand = Object.entries(hand ?? {}).filter(([k]) => !down?.[k]);
       const { splits } = get(), stay = splits.filter((k) => !splitAway(k, stood));
       // The worker let go of their parts. At another height their steps are made at that height; standing another way they wait as they are.
-      set({ rest: [], spared: null, leftAlone: left, ...(places && { tidyColours: tidy }), splits: splits.map(({ live: _, ...k }) => (stay.some((q) => q.id === k.id) ? atHeight(k, stood) : k)) });
+      set({ rest: [], spared: null, leftAlone: left, ...(places && { tidyColours: tidy }), ...(turned && down && { lay: { ...lay, ...(byHand.length && { hand: Object.fromEntries(byHand) }) } }), splits: splits.map(({ live: _, ...k }) => (stay.some((q) => q.id === k.id) ? atHeight(k, stood) : k)) });
       const wait = stay.filter((k) => splitAway(get().splits.find((q) => q.id === k.id)!)).map((k) => `“${k.name}”`);
       if (wait.length) toast(`${listed(wait)} ${wait.length === 1 ? 'was' : 'were'} cut from the model as it was before. ${wait.length === 1 ? 'It stays' : 'They stay'} kept, and Compare says how to use ${wait.length === 1 ? 'it' : 'them'}.`, 'info', 8000);
       keep();
@@ -3635,8 +3637,10 @@ export function chooseHold({ on, props, tilt }: { on?: true; props?: Props; tilt
 export function setNecks(on: boolean): void {
   if (!!get().lay.necks !== on) holdStep({ necks: on || undefined } as LayHold);
 }
-/** Supports of the slicer are off for all parts. Not while ours hold them: that choice comes back with one Undo, which this one is no part of. */
-export const noSupportNow = (noSupport: boolean, { on, props, goal, tilt }: LayChoice): boolean => noSupport && !(on && (withOurs(props) || (!goal && Object.values(tilt ?? {}).some(Boolean))));
+/** Support of ours is chosen for the parts. */
+export const oursChosen = ({ on, props, goal, tilt }: LayChoice): boolean => on && (withOurs(props) || (!goal && Object.values(tilt ?? {}).some(Boolean)));
+/** The slicer makes no support: nobody asked for it, or ours was chosen. It is never what is left over (owner, 2026-12-29). */
+export const noSlicerNow = (noSupport: boolean, lay: LayChoice): boolean => noSupport || oursChosen(lay);
 /** Prints a dome tilted with its own support (true), standing with a brace, the better of the two, or the usual way. */
 export const setTilt = (key: string, on: DomeWay): void => chooseHold({ tilt: { [key]: on } });
 /**
@@ -4060,7 +4064,7 @@ export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.colours, job.painted, handOf(), colourAskNow()));
   // Taken out only now: the parts are painted, and the pegs made, for all of them together.
   const wanted = (i: number): boolean => (i < r.list.length ? !job.leave?.keys.includes(r.list[i]!.key) : !job.leave?.pegs) && (!job.only || (i < r.list.length ? job.only.keys.includes(r.list[i]!.key) : job.only.pegs));
-  return { ...r, loose: parts.length > r.list.length, parts: parts.flatMap((p, i) => { if (!wanted(i)) return []; const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? '']; return [{ ...p, ...(p.stuck && { key: r.list[i]!.key }), ...(pieceAt && { pieceAt }), ...(job.noSupport && { support: false as const }), ...(own && { own }) }]; }) };
+  return { ...r, loose: parts.length > r.list.length, parts: parts.flatMap((p, i) => { if (!wanted(i)) return []; const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? '']; return [{ ...p, ...(p.stuck && { key: r.list[i]!.key }), ...(pieceAt && { pieceAt }), ...(job.noSupport && { noSlicer: true as const }), ...(own && { own }) }]; }) };
 }
 /** How a job lays the parts on plates and prints them. */
 export const orderOf = (job: PrintJob): { touch?: number; byColour?: true; set?: SetAsk; contactOnly?: true; inTurn?: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true; alone?: true } & FigureWay => ({ ...(job.way?.strategy && { strategy: job.way.strategy }), ...(job.way?.nozzleMm && { nozzleMm: job.way.nozzleMm }), ...(job.way?.bedType && { bedType: job.way.bedType }), ...(job.way?.own && { own: job.way.own }), ...(job.purgeMm3 && { inTurn: true, purgeMm3: job.purgeMm3, ...(job.shape && { shape: job.shape }) }), ...(job.noPiece && { inTurn: true, noPiece: true }), ...(job.alone && { alone: true }), ...(job.byColour && { byColour: true }), ...(job.set && { set: job.set }), ...(job.contact && { touch: job.contact }), ...(job.contactOnly && { contactOnly: true }) });
