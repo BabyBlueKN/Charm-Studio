@@ -73,12 +73,14 @@ export class Film {
 
   /** A button of the panel is pressed, which is beside the picture: it is shown in its corner for that long, as it looks in the app. */
   async pressButton(which: string | Locator): Promise<void> {
-    const own = typeof which === 'string' ? this.page.getByTestId(which) : which, show = (how: string | null) => own.evaluate((e, how) => { if (how) (e as HTMLElement).style.setProperty('visibility', how, 'important'); else (e as HTMLElement).style.removeProperty('visibility'); }, how);
-    // One over the model is out of the picture otherwise.
-    await show('visible');
+    const own = typeof which === 'string' ? this.page.getByTestId(which) : which, was = await own.getAttribute('style');
+    // As wide as its words, so that they can be read, and in the picture also when it lies over the model.
+    await own.evaluate((e) => { for (const [k, v] of [['visibility', 'visible'], ['width', 'max-content'], ['min-width', '0'], ['flex', 'none'], ['justify-self', 'start'], ['align-self', 'start']] as const) (e as HTMLElement).style.setProperty(k, v, 'important'); });
+    const b = (await own.boundingBox())!, wide = Math.min(OVER, (HIGH * b.width) / b.height);
     this.button = { picture: (await own.screenshot({ type: 'png' })).toString('base64'), down: false };
-    await show(null);
-    await this.to(BUTTON, 500);
+    await own.evaluate((e, was) => { if (was === null) e.removeAttribute('style'); else e.setAttribute('style', was); }, was);
+    // Beside the words, not on them.
+    await this.to([BUTTON[0] + (0.38 * wide) / SIZE[0], BUTTON[1] + 0.03], 500);
     this.button.down = true;
     await this.press(() => own.dispatchEvent('click'));
     this.button = null;
@@ -114,7 +116,7 @@ export class Film {
     try {
       await page.route('**/clip-maker', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
       await page.goto('/clip-maker');
-      const made = await page.evaluate(develop, { shots: this.shots, poster: this.poster ?? this.shots.length - 1, size: [...SIZE] as [number, number], corner: [...BUTTON] as [number, number], most: OVER });
+      const made = await page.evaluate(develop, { shots: this.shots, poster: this.poster ?? this.shots.length - 1, size: [...SIZE] as [number, number], corner: [...BUTTON] as [number, number], most: OVER, tall: HIGH });
       const bytes = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64')), frames: Coded[] = made.frames.map((f) => ({ ...f, data: bytes(f.data) }));
       return { clip: mp4({ width: SIZE[0], height: SIZE[1], setup: bytes(made.setup), colours: made.colours, frames }), still: bytes(made.still), seconds: frames.reduce((s, f) => s + f.ms, 0) / 1000 };
     } finally { await page.close(); }
@@ -124,9 +126,11 @@ export class Film {
 const BUTTON: Spot = [0.76, 0.88];
 /** The most it is wide, in points of the clip. */
 const OVER = 210;
+/** How high it is, in points of the clip. */
+const HIGH = 44;
 
 /** Runs in the browser. */
-async function develop({ shots, poster, size: [w, h], corner, most }: { shots: Shot[]; poster: number; size: [number, number]; corner: [number, number]; most: number }) {
+async function develop({ shots, poster, size: [w, h], corner, most, tall }: { shots: Shot[]; poster: number; size: [number, number]; corner: [number, number]; most: number; tall: number }) {
   const c = new OffscreenCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true })!, load = async (s: string, kind: string) => createImageBitmap(await (await fetch(`data:image/${kind};base64,${s}`)).blob());
   const base = async (b: Blob | Uint8Array<ArrayBuffer>): Promise<string> => { const all = new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b); let s = ''; for (const x of all) s += String.fromCharCode(x); return btoa(s); };
   const HAND = new Path2D('M0 0v14l3.6-3.2 2.4 5.6 2.6-1.1-2.4-5.5h4.9z');
@@ -156,7 +160,7 @@ async function develop({ shots, poster, size: [w, h], corner, most }: { shots: S
     picture.close();
     if (s.button) {
       // Larger than in the app beside the model, so that it can be read in a small clip.
-      const b = await load(s.button.picture, 'png'), high = 44, wide = Math.min(most, (high * b.width) / b.height), high2 = (wide * b.height) / b.width, [x, y] = [corner[0] * w - wide / 2, corner[1] * h - high2 / 2 + (s.button.down ? 1.5 : 0)];
+      const b = await load(s.button.picture, 'png'), wide = Math.min(most, (tall * b.width) / b.height), high2 = (wide * b.height) / b.width, [x, y] = [corner[0] * w - wide / 2, corner[1] * h - high2 / 2 + (s.button.down ? 1.5 : 0)];
       g.save();
       g.shadowColor = 'rgb(0 0 0 / 0.35)'; g.shadowBlur = 10; g.shadowOffsetY = 2;
       g.drawImage(b, x, y, wide, high2);
@@ -173,7 +177,7 @@ async function develop({ shots, poster, size: [w, h], corner, most }: { shots: S
     }
     if (i === poster) still = await base(await c.convertToBlob({ type: 'image/webp', quality: 0.82 }));
     const frame = new VideoFrame(c, { timestamp: 1000 * time, duration: 1000 * s.ms });
-    coder.encode(frame, { keyFrame: i === 0, ...(isEven && { avc: { quantizer: 27 } }) } as VideoEncoderEncodeOptions);
+    coder.encode(frame, { keyFrame: i === 0, ...(isEven && { avc: { quantizer: 25 } }) } as VideoEncoderEncodeOptions);
     if (wrong) throw wrong;
     frame.close();
     time += s.ms;

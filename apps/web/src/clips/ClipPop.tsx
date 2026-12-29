@@ -63,15 +63,17 @@ export function ClipPop() {
       document.removeEventListener('click', chosen);
     };
   }, [on]);
-  const there = shown && on && clipOf(shown.name, theme);
+  const there = !!shown && on && !!clipOf(shown.name, theme);
   useLayoutEffect(() => {
     if (!there || !shown) return setAt(null);
     const place = (): void => {
       const box = pop.current;
       if (!box) return;
       // The room for each width: the text under the picture is higher when it is narrow.
-      const sizes = widthsPx.map((w) => { box.style.width = `${w}px`; return { width: w, height: box.offsetHeight }; }), b = shown.button.getBoundingClientRect(), tools = (shown.button.closest('[role="group"]') ?? shown.button).getBoundingClientRect();
-      setAt(b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }) : null);
+      const own = box.style.width, sizes = widthsPx.map((w) => { box.style.width = `${w}px`; return { width: w, height: box.offsetHeight }; }), b = shown.button.getBoundingClientRect(), tools = (shown.button.closest('[role="group"]') ?? shown.button).getBoundingClientRect();
+      box.style.width = own;
+      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }) : null;
+      setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
     };
     place();
     // A tool that was chosen changes the panel beside it a moment later.
