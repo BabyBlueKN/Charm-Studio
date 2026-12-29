@@ -17,6 +17,7 @@ import { resolveTheme, setPrefs, useWorkspace, type WorkspaceView } from '../sta
 import { chooseGizmo, useSplit } from '../state/split';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
+import { InsideMenu } from './LookInside';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { EditorBar } from './EditorBar';
@@ -131,6 +132,7 @@ function PrintToolbar() {
     <header className={`toolbar simple${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
       <AppTabs />
+      {print && <InsideMenu />}
       {print && <div className="tb-group">
         <Btn title={tip('Undo the last change', 'undo')} onClick={model ? undoModel : A.undo} disabled={model ? !back || !idle : !canUndo} testId="undo"><Undo2 /></Btn>
         <Btn title={tip('Redo it', 'redo')} onClick={model ? redoModel : A.redo} disabled={model ? !forth || !idle : !canRedo} testId="redo"><Redo2 /></Btn>

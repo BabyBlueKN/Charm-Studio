@@ -17,6 +17,7 @@ import { setPrefs, useWorkspace } from '../state/workspace';
 import { AppTabs, goToTab } from './AppTabs';
 import { Btn } from './BarControls';
 import { MenuButton, type MenuEntries } from './ContextMenu';
+import { InsideMenu } from './LookInside';
 import { Gear, ThemeSwitch, ViewSwitch } from './Toolbar';
 import { ViewTools } from './ToolPanel';
 import { fitClass, useFit } from './useFit';
@@ -93,6 +94,8 @@ export function EditorBar() {
         <Btn title={steps.redo.title} onClick={steps.redo.run} disabled={!steps.redo.can} testId="redo"><Redo2 /></Btn>
       </div>
       <div className="tb-spacer" />
+      {/* In Edit it is with the other view tools. */}
+      {model && <InsideMenu />}
       <MenuButton title="Export: save files for printing" menu="Export" className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>Export</span></>} testId="export-menu" entries={exports} />
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
       <ThemeSwitch />
