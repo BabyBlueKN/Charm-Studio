@@ -12,5 +12,5 @@
 
 ### The printers at home, 2026-12-29
 
-- `tools/printers.test.ts` (28): against a pretended printer with a certificate of its own: what it says, changes, a wrong access code, another printer, a changed certificate, one that cannot be saved, who may ask, two servers on one file, numbers that stay, links into the folder of the app, messages that are no report, `npm run printers:add`, and that nothing but the question for its state is ever sent. `apps/web/src/printers/printers.test.ts` (17). Browser: `apps/web/e2e/printer-link.spec.ts` (2), both themes, axe.
+- `tools/printers.test.ts` (29): against a pretended printer with a certificate of its own: what it says, changes, a wrong access code, another printer, a changed certificate, one that cannot be saved, who may ask, two servers on one file, a certificate that stays forgotten, numbers that stay, links into the folder of the app, messages that are no report, `npm run printers:add`, and that nothing but the question for its state is ever sent. `apps/web/src/printers/printers.test.ts` (17). Browser: `apps/web/e2e/printer-link.spec.ts` (2), both themes, axe.
 - Not tried with a real printer. The names of the messages come from open projects, not from Bambu.
