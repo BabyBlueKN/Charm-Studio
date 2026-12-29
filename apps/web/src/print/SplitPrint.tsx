@@ -105,7 +105,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   useEffect(() => { if (phase === 'open') setInks({ on: true }); }, [phase]);
   const aside = useLeftOut(subject), away = useAwayOf(subject), others = othersOf(useFigureSet((f) => f.list), subject), layOut = phase === 'open' && now.cuts.length > 0 && !aside.stand;
   // The parts lie the best way up, unless someone chose otherwise.
-  useEffect(() => { if (layOut) layForPrint(); }, [layOut, lay]);
+  useEffect(() => { if (layOut) return layForPrint(); }, [layOut, now]);
   const back = () => goToTab('splitter'), many = now.parts.length, painted = paintedNow(chosen, many), several = painted && many > 1, inTurn = isTurns(order);
   // What the file is made from: also what its layers are of.
   const settled = [...slicedOf(s), JSON.stringify(plan), left.join(), painted, noSupport, touch, touchSeen, plates.roll, joinOk.join(), most, printer, order, shape, chosenWay, partsToo, changes, plates.places, aside.done, aside.pegs, away, ...others], byHand = usePlatesOfHand(subject), of = [...settled, byHand];

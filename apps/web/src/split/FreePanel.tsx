@@ -33,6 +33,7 @@ export function FreePanel() {
       <>
         <p className="free-done" role="status" tabIndex={-1} ref={says} data-testid="free-says"><CircleCheck aria-hidden className="check-ok" /> <span>{n === 1 ? `${tried.step.things[0]!.name}: free` : `${n} parts are free`}. Turn the model and compare.</span></p>
         {refused.map((i) => <p key={i.object} className="free-why" data-testid="free-why"><TriangleAlert aria-hidden /> <span>{i.name}: {i.why}</span></p>)}
+        {tried.thin.map((t) => <p key={t.name} className="free-why" data-testid="free-thin"><TriangleAlert aria-hidden /> <span>{t.name}: only {t.mm.toFixed(1)} mm of the figure is left beside the gap. It may break there.</span></p>)}
         {tried.older && <p className="hint" data-testid="free-older">Older faults of this model are still there, as before. Once this is kept, “What the check found” under More shows where.</p>}
         <div className="ready-both" role="group" aria-label="Before and after">
           <button type="button" aria-pressed={tried.before} className={tried.before ? 'btn on' : 'btn'} disabled={busy} data-testid="free-before" onClick={() => lookBefore(true)}>Before</button>

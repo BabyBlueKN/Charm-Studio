@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 import { exportAs, toSplit } from './places';
@@ -132,7 +132,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(own).toBeChecked();
     // In the project the slicer makes no support, as nobody asked for it.
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     await page.getByTestId('project-printer').selectOption('N2S');
     const project = await saved(page, 'project-save'), support = settingOf(project, 'enable_support');
     expect(support['Shell']).toBe('0');

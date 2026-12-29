@@ -988,7 +988,7 @@ function printingOf({ side: { ball, socket }, frame, lying }: Plan, options: Bal
 /** Which of the seven bars of a figure are drawn: top, upper right, lower right, bottom, lower left, upper left, middle. */
 const BARS: Record<string, string> = { 0: '1111110', 1: '0110000', 2: '1101101', 3: '1111001', 4: '0110011', 5: '1011011', 6: '1011111', 7: '1110000', 8: '1111111', 9: '1111011' };
 /** A number in raised bars, its middle at (x, 0) and its foot on y: figures 3 mm wide and 5 mm high, which a 0.4 mm nozzle prints clearly. */
-function numberSolids(engine: Engine, own: Own, text: string, x: number, y: number, z: number, high: number): Manifold[] {
+export function numberSolids(engine: Engine, own: Own, text: string, x: number, y: number, z: number, high: number): Manifold[] {
   const bar = 0.9, wide = 3, tall = 5, gap = 0.9, mid = (tall - bar) / 2, long = mid + bar, right = wide - bar, step = (c: string): number => (c === '.' ? bar : wide) + gap;
   const boxes = [[0, tall - bar, wide, bar], [right, mid, bar, long], [right, 0, bar, long], [0, 0, wide, bar], [0, 0, bar, long], [0, mid, bar, long], [0, mid, wide, bar]] as const, out: Manifold[] = [];
   let at = x - ([...text].reduce((n, c) => n + step(c), 0) - gap) / 2;
