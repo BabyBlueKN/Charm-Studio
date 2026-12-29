@@ -112,7 +112,7 @@ it('drags the seam of a cut made by hand: a straight cut becomes a line, a part 
   useModel.setState({ names: { [low]: 'Low', [mid]: 'Middle', [cap]: 'Cap' } });
   // Both lie on the face of the cut that is moved, and the third on its own.
   setPartsDown({ [low]: [0, 0, 1], [mid]: [0, 0, -1], [cap]: [0, 0, -1] });
-  const before = keys(), was = Object.fromEntries([low, mid, cap].map((k) => [k, corners(k)])), look = Object.fromEntries(s().now.parts.map((p) => [s().names[p.key], p.number])), past = s().past.length;
+  const before = keys(), was = Object.fromEntries([low, mid, cap].map((k) => [k, corners(k)])), look = Object.fromEntries(s().now.parts.map((p) => [s().names[p.key], p.number])), past = s().past.length, whole = s().now.parts.reduce((n, p) => n + p.volumeMm3, 0);
   expect(seamJoints(s())).toEqual([]);
   const joints = await allSeamJoints(), joint = joints.find((j) => j.hand!.two.includes(low))!;
   expect(joints).toHaveLength(2);
@@ -132,6 +132,8 @@ it('drags the seam of a cut made by hand: a straight cut becomes a line, a part 
   expect(keys()).toHaveLength(3);
   expect(corners(named('Cap'))).toBe(was[cap]);
   expect(Object.fromEntries(s().now.parts.map((q) => [s().names[q.key], q.number]))).toEqual(look);
+  // Nothing is lost between the parts, and they do not go into each other.
+  expect(s().now.parts.reduce((n, p) => n + p.volumeMm3, 0) / whole).toBeCloseTo(1, 5);
   // The low half reaches up to the line, which goes by the point that was dragged.
   const step = s().now.cuts.find((c) => 'bend' in c)!;
   const up = Math.max(...(step as { bend: { line: Vec3[] } }).bend.line.map((q) => q[2])), reach = s().now.parts.find((q) => q.key === named('Low'))!.max[2];
