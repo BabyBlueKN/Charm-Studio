@@ -18,7 +18,7 @@ const { lookJob, makeJob } = await import('./readyJob');
 made.jobs = { look: lookJob, make: makeJob };
 const { cutPlan, planParts, resizeModel, stopStep, undoModel, useModel, workerForTest } = await import('./model');
 const { readyAll, readyOne, useReady } = await import('./ready');
-const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo } = await import('./readyWords');
+const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo, shadowsTaken } = await import('./readyWords');
 const { readRecipe } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -114,6 +114,12 @@ describe('the version of the step', () => {
     const { shadows: _s1, ownShade: _o1, grooves: now1, ...unshaded } = readySizes().colourLines, { wholeMm2: _w1, ...plain } = now1!, shaded = step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...unshaded, grooves: plain } } });
     expect(read(shaded)!.cuts).toEqual([shaded]);
     expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, shadows: { ...readySizes().colourLines.shadows!, ring: -1 } } } }))).toBeNull();
+    // Shadows that were taken are kept with it, so that each can be put back; damaged ones are not read.
+    const kept = [{ like: 4, faces: [2, 3, 9, 1] }, { like: 20, faces: [20, 1] }], took = step({ colours: { ...colours, shadows: kept } }, { jobs: ['colours'] });
+    expect(read(took)!.cuts).toEqual([took]);
+    expect(shadowsTaken([took, now, took])).toEqual([...kept, ...kept]);
+    expect(doneLines({ colours: { lines: 0, specks: 0, mm2: 3, shadows: kept } })).toEqual(['2 shadows in folds cleaned away']);
+    for (const shadows of [[], 2, [{ like: -1, faces: [2, 3] }], [{ like: 1, faces: [2] }], [{ like: 1, faces: [4, 3, 5, 1] }], [null]]) expect(read(step({ colours: { ...colours, shadows: shadows as never } }, { jobs: ['colours'] }))).toBeNull();
     expect(read(step({ colours: { ...colours, unlaid: 1 as never } }, { jobs: ['colours'] }))).toBeNull();
   });
   it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {

@@ -40,7 +40,7 @@ import { KeptDesk, type Spared } from './keptDesk';
 import { evenDesk } from './evenDesk';
 import { sculptDesk } from './sculptDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
-import { findOneColour, type OneColourSizes, partPictures, type SmallPicture, type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { findOneColour, type OneColourSizes, partPictures, type SmallPicture, type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, foldShadows, seenFromOutside, takenSkin, type ShadowSizes, type TakenShadow, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
@@ -149,7 +149,7 @@ export interface BaseData { part: PartData; addedMm3: number; removedMm3: number
 export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
 /** The face of a cut for the sliders of a connector: which ways are right and up on it, and how far it reaches. */
 export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[number, number], [number, number]] }
-const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 const faceShown = (face: JoinFace): FaceShown => ({ face, ...acrossOf(face.way), reach: reachOf(face) });
 /** What was chosen by hand, by the names of the parts. `roomMm`: round a magnet. */
 export interface ChosenJoints { shape?: PegShape; joints?: Record<string, JointChoice>; layout?: number; roomMm?: number; all?: 'peg' | 'pin' | 'taper'; /** Cuts that left a flat face with nothing on it, by the part that was cut (`FlatCut`), and the way the piece came off, where that is known. */ loose?: [string, Vec3 | null][]; /** What locked parts keep, by their names. */ locks?: Record<string, KeptJoints> }
@@ -560,9 +560,14 @@ function fitMark(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, s
   return (r.ok ? inPattern(mesh, paint, m, r, least, plates, sizes.fill, thin) : r.why === 'large' && onShape(mesh, paint, m, least, plates, sizes.fill, thin, mostMm2)) || m;
 }
 /** A place whose colour looks wrong, as the page has it. */
-export interface StrayPlace { id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark; /** A whole part that would be one colour: how it looks now and how then. */ part?: { before: SmallPicture; after: SmallPicture } }
+export interface StrayPlace { id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark; /** How it looks now and how then: of a whole part that would be one colour, and of a shadow. */ part?: { before: SmallPicture; after: SmallPicture }; /** `shadow`: a dark line that could be shadow in a fold. `taken`: one that was cleaned away, to be put back. */ is?: 'shadow' | 'taken' }
 /** So large are these two, dots. */
 const SMALL = [216, 168] as const;
+/** How a place looks now, and how in the colour it would take. */
+function beforeAfter(mesh: Mesh, paint: HealPaint, { triangles, to, way }: { triangles: number[]; to: Vec3; way: Vec3 }, near: Int32Array): { before: SmallPicture; after: SmallPicture } {
+  const shows = (t: number): Uint8Array => { const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!), 0); return paint.rgb.subarray(3 * s, 3 * s + 3); }, on = new Set(triangles), [before, after] = partPictures(mesh, triangles, way, [shows, (t) => (on.has(t) ? to : shows(t))], ...SMALL, near) as [SmallPicture, SmallPicture];
+  return { before, after };
+}
 /** Those found last: their triangles with the ones beside them, and what each of them showed. */
 let named: { places: Vec3[]; source: number[] }[] = [];
 /** Protected places of the model that is open. */
@@ -1576,11 +1581,11 @@ const api = {
    * Places whose colour looks wrong (packages/mesh/src/faults.ts and strays.ts), worst first, each with the mark that puts it right: just the triangles
    * that are shown, in the colour that is shown.
    */
-  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes, faults: FaultSizes, one: OneColourSizes): Promise<StrayPlace[]> {
+  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes, faults: FaultSizes, one: OneColourSizes, shade?: { sizes: ShadowSizes; leastMm2: number; most: number }): Promise<StrayPlace[]> {
     const mesh = part(key), paint = await paintToTouch(sizes), tree = touchTree(mesh);
     named = [];
     if (!paint) return [];
-    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), hex = (rgb: Vec3): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, grooves = groovesOf(mesh, faults), parts = findOneColour(mesh, paint, grooves, one), whole = new Set(parts.flatMap((f) => f.triangles)), found = findFaults(mesh, paint, faults, splitterDefaults.fill.depthsMm[splitterDefaults.fill.usual]!, grooves).filter((f) => !f.triangles.some((t) => whole.has(t))), taken = new Set([...whole, ...found.flatMap((f) => f.triangles)]), out: StrayPlace[] = [];
+    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), grooves = groovesOf(mesh, faults), parts = findOneColour(mesh, paint, grooves, one), whole = new Set(parts.flatMap((f) => f.triangles)), found = findFaults(mesh, paint, faults, splitterDefaults.fill.depthsMm[splitterDefaults.fill.usual]!, grooves).filter((f) => !f.triangles.some((t) => whole.has(t))), taken = new Set([...whole, ...found.flatMap((f) => f.triangles)]), out: StrayPlace[] = [];
     const add = (f: Omit<Fault, 'kind' | 'weight' | 'areaMm2'>): void => {
       const on = new Uint8Array(mesh.source.length), round = new Set(f.triangles);
       for (const t of f.triangles) on[t] = 1;
@@ -1588,16 +1593,30 @@ const api = {
       for (const t of f.triangles) for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0) round.add(o); }
       const all = [...round];
       named.push({ places: all.map((t) => middleAt(mesh, t)), source: all.map((t) => mesh.source[t]!) });
-      out.push({ id: named.length - 1, at: f.at, way: f.way, hex: hex(f.rgb), to: hex(f.to), mm2: f.mm2, shape: choiceShape(mesh, near, on), mark: faultMark(mesh, f) });
+      out.push({ id: named.length - 1, at: f.at, way: f.way, hex: hexOf(f.rgb), to: hexOf(f.to), mm2: f.mm2, shape: choiceShape(mesh, near, on), mark: faultMark(mesh, f) });
     };
     // A part that would be one colour stands for all patches on it.
-    for (const f of parts) {
-      add(f);
-      const shows = (t: number): Uint8Array => { const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!), 0); return paint.rgb.subarray(3 * s, 3 * s + 3); }, on = new Set(f.triangles), [before, after] = partPictures(mesh, f.triangles, f.way, [shows, (t) => (on.has(t) ? f.to : shows(t))], ...SMALL) as [SmallPicture, SmallPicture];
-      out.at(-1)!.part = { before, after };
-    }
+    for (const f of parts) { add(f); out.at(-1)!.part = beforeAfter(mesh, paint, f, near); }
     found.forEach(add);
-    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: seenFrom(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles, faults.fix) });
+    for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) { add({ ...s, way: seenFrom(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles, faults.fix) }); for (const t of s.triangles) taken.add(t); }
+    // A dark line in a fold may be shadow, or painted there: with a picture of both, as nothing else tells them apart.
+    if (shade) for (const f of foldShadows(mesh, paint, grooves, shade.sizes, faults.fix, shade.leastMm2, shade.most)) if (!f.triangles.some((t) => taken.has(t))) { add(f); Object.assign(out.at(-1)!, { is: 'shadow', part: beforeAfter(mesh, paint, f, near) }); }
+    return out;
+  },
+  /** Shadows that Fix colours took away and that are still away, each with the mark that puts it back. To be asked for after `touchStrays`. */
+  async touchTaken(key: string, shadows: TakenShadow[], sizes: TouchSizes): Promise<StrayPlace[]> {
+    const mesh = part(key), paint = await paintToTouch(sizes);
+    if (!paint || !placed || !shadows.length) return [];
+    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = touchTree(mesh), first = new TriTree(placed.positions, placed.indices), area = Float64Array.from({ length: mesh.source.length }, (_, t) => triangleArea(mesh.positions, mesh.indices, t)), out: StrayPlace[] = [];
+    for (const s of shadows) {
+      const triangles = takenSkin(mesh, placed, first, s), seen = triangles.length > 0 && seenFromOutside(mesh, tree, triangles, area), on = new Uint8Array(mesh.source.length);
+      // Of one that nobody can see nothing is told.
+      if (!seen) continue;
+      const now = Math.max(mesh.source[triangles[0]!]!, likeOf(mesh.source[triangles[0]!]!)), rgbOf = (t: number): Vec3 => Array.from(paint.rgb.subarray(3 * t, 3 * t + 3)) as unknown as Vec3, to = rgbOf(s.like);
+      for (const t of triangles) on[t] = 1;
+      named.push({ places: triangles.map((t) => middleAt(mesh, t)), source: triangles.map((t) => mesh.source[t]!) });
+      out.push({ id: named.length - 1, ...seen, hex: hexOf(rgbOf(now)), to: hexOf(to), mm2: triangles.reduce((q, t) => q + area[t]!, 0), shape: choiceShape(mesh, near, on), mark: faultMark(mesh, { like: s.like, triangles }), part: beforeAfter(mesh, paint, { triangles, to, way: seen.way }, near), is: 'taken' });
+    }
     return out;
   },
   /** Which of these places are still as they were found: none that a click, a brush or another Fix has changed since, or the skin right beside it. */

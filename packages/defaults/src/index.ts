@@ -660,7 +660,7 @@ export const splitterDefaults = {
      * Shadow painted into the folds of one colour (packages/mesh/src/foldShadow.ts explains each; CX-85; owner, 2026-12-29: "make sure color cleanup ... is accurate"). Chosen
      * on six figures of 150 mm against the same ones cut by hand: of 3,100 mm2 it takes there, none has the darker colour by hand. Without `inFold` a painted pattern in a darker shade would go too.
      */
-    shadows: { mostMm: 1.5, ring: 0.8, hueDeg: 20, darker: 12, strong: 30, aroundMm2: 300, inFold: 0.05, deepMm: 0.02, edge: 4, edgeMm: 0.8, eyeMm: 5, inMm2: 200 },
+    shadows: { mostMm: 1.5, ring: 0.8, hueDeg: 20, darker: 12, strong: 30, aroundMm2: 300, inFold: 0.05, deepMm: 0.02, times: 4, along: 0.6, fadeMm: 0.15, lostShare: 0.04, edge: 4, edgeMm: 0.8, eyeMm: 5, inMm2: 200 },
     /** No line is moved across a bit with a shade this far (of 441) from its filament colour and wider than a soft edge (2026-12-29: the brown brow of a figure with yellow hair was lost). */
     ownShade: { off: 120, wideMm: 0.7 },
     /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
@@ -675,6 +675,8 @@ export const splitterDefaults = {
    */
   alongPicture: { stepMm: 0.3, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 }},
   /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
+  /** Dark lines in folds that could be shadow or painted: from this size on, mm2, and at most so many are offered. */
+  shadowOffer: { leastMm2: 1, most: 12 },
   strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1] as const /* a flat disc is 1: the round centre of a flower came to 1.16 */, twinMm: 8, twinTimes: 1.4, pattern: 3, patternTimes: 2.5 },
   /**
    * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,

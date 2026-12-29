@@ -330,6 +330,7 @@
 .touch-colour.on { border-color: var(--accent); }
 .touch-colour:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
+.strays h4 { display: flex; align-items: center; gap: 6px; margin: var(--sp-2) 0 6px; font-size: var(--fs-md); }
 .strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 290px; overflow-y: auto; }
 .strays li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
 .strays .stray-show { flex: 1; justify-content: flex-start; }

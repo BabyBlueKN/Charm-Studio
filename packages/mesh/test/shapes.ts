@@ -141,3 +141,18 @@ export function turn(m: TriMesh, a: number, b: number, by: readonly number[] = [
   }
   return { positions, indices: m.indices };
 }
+
+/** A plate of 24 by 24 mm and 6 mm high in triangles of 0.3 mm, its top so deep at each point. */
+export function slab(deep: (x: number, y: number) => number): TriMesh {
+  const N = 80, S = 24, at = new Map<string, number>(), positions: number[] = [], indices: number[] = [];
+  const id = (q: number[]): number => {
+    const k = q.join();
+    if (!at.has(k)) { at.set(k, positions.length / 3); const x = (q[0]! * S) / N, y = (q[1]! * S) / N; positions.push(x, y, q[2] === N ? 6 - deep(x, y) : (q[2]! * 4) / N); }
+    return at.get(k)!;
+  };
+  for (const axis of [0, 1, 2]) for (const side of [0, N]) for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const on = (a: number, b: number): number => { const q = [0, 0, 0]; q[axis] = side; q[(axis + 1) % 3] = a; q[(axis + 2) % 3] = b; return id(q); }, [a, b, c, d] = [on(i, j), on(i + 1, j), on(i + 1, j + 1), on(i, j + 1)];
+    indices.push(...(side ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
+  }
+  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+}

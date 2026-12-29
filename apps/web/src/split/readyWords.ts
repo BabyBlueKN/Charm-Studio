@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): its settings, its buttons, and what it did, in words. Plain functions, without the app around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type ThroughStage } from '@charm-studio/mesh';
+import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type TakenShadow, type ThroughStage } from '@charm-studio/mesh';
 import type { Found } from './readyJob';
 import type { CutStep, ReadyStep } from './recipe';
 
@@ -28,6 +28,8 @@ export function readyDone(cuts: readonly CutStep[]): ReadyJob[] {
   const done = readySteps(cuts).map((c) => c.ready.done);
   return READY_JOBS.filter((j) => done.some((d) => d?.[j]) || (j === 'simplify' && simplified(cuts)));
 }
+/** The shadows that Fix colours cleaned away: each can be put back in Touch up colours. */
+export const shadowsTaken = (cuts: readonly CutStep[]): TakenShadow[] => readySteps(cuts).flatMap((c) => c.ready.done?.colours?.shadows ?? []);
 /** What the button for all of it would do now. Nothing twice, but for a fault that is still there. */
 export const readyToDo = (look: Found, cuts: readonly CutStep[]): ReadyJob[] => readyPlan({ ...look, places: {}, faces: [] }, readyDone(cuts));
 
@@ -60,7 +62,8 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
     if (colours.lines) out.push(`${count(colours.lines, 'colour line')} made even`);
     if (colours.grooves) out.push(`Colours brought into the groove beside them in ${count(colours.grooves, 'place')}`);
     if (colours.specks) out.push(`${count(colours.specks, 'speck')} of colour cleaned away`);
-    if (!colours.lines && !colours.specks && !colours.grooves) out.push('Blended colours cleaned');
+    if (colours.shadows) out.push(`${count(colours.shadows.length, 'shadow')} in folds cleaned away`);
+    if (!colours.lines && !colours.specks && !colours.grooves && !colours.shadows) out.push('Blended colours cleaned');
     if (colours.unlaid) out.push('Colour lines left as they were: moving them would have folded the surface');
   }
   if (simplify) {
@@ -103,7 +106,7 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
     if (!look.smooth) return none;
     return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
   }
-  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : count(look.colours.specks, 'speck')) : none;
+  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : look.colours.shadows ? `${count(look.colours.shadows, 'shadow')} in folds` : count(look.colours.specks, 'speck')) : none;
   if (id === 'loose') return look.loose ? rest(count(look.loose.crumbs + look.loose.hollows, 'bit')) : none;
   if (simplified(cuts)) return { text: 'Done', todo: false };
   return look.simplify ? { text: count(look.simplify.triangles, 'triangle'), todo: true } : none;

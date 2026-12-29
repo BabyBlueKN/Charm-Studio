@@ -83,6 +83,7 @@ export { propsFor, propTestPiece, standing, standingWay, standWords, steady, ste
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
+export { foldShadows, takenSkin, type ShadowSizes, type TakenShadow } from './foldShadow';
 export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
 export { type GrooveLineSizes } from './grooveLines';
 export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPicture';
@@ -103,7 +104,7 @@ export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
 export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';
 export { partPictures, type SmallPicture } from './partPicture';
 export { findOneColour, type OneColour, type OneColourSizes } from './oneColour';
-export { asFixed, faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
+export { asFixed, faceOf, faultMark, findFaults, seenFromOutside, type Fault, type FaultKind, type FaultSizes } from './faults';
 export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
 export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
