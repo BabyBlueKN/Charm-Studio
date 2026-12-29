@@ -234,3 +234,15 @@ A lock beside each part in the list. A locked part keeps its shape, its seam, it
 - Kept with the design as `locks`, in a recipe of version 4. A version from before refuses that file: it would lay the connectors out anew, and a part that is printed already would not fit. Designs without a lock are kept as before. A damaged lock is left out and that part is not locked.
 - Locking and unlocking are one step of Undo each. Once a design is opened again its locks are no step any more, and Undo does not take a locked part away.
 - Not held: the room behind a seam (made when saving, from how the part beside it lies) and which filament stands for a color of the whole model.
+
+## Comparing two splits (2026-12-29)
+
+**Keep this split** below the list of parts keeps what is in view as "Split 1". **Compare** opens a window with the split now on the left and a kept one on the right.
+
+- Both views turn together. Front, Back, Left, Right, Below, a slider that moves the parts apart, and a check box for a color per part.
+- Told of each: parts, parts without support, thin spots, seams in plain skin, print time. All but the last are worked out from the shape without connectors, one after the other, and a check mark is beside the better one. The print time is what the Print tab worked out for these very parts; until then it says "Not known".
+- A seam runs in plain skin (`plainSeams.ts`) where both sides have the same color and the skin does not fold there. It is for comparing only and changes nothing.
+- **Use Split 1** takes it whole: one step of Undo, back to all the steps from before. The split that was in view is kept as well, so it is still there once the design is closed.
+- **Take only Hair and Body**: offered for a piece that had the very same shape in both before it was cut further, so the seams round it agree. Not offered when a step reached over several parts (joined again, fitted, enhanced), nor where the two differ from the first cut on.
+- A split that would take a locked part away or change it is refused, with Unlock.
+- Kept with the design as `splits`: the steps of each, at most 6. One that cannot be read is left out. A version from before ignores them. After the design is opened again **Make it again** works the steps out anew, from the last step both have in common; the split in view stays as it is, also when that is stopped.

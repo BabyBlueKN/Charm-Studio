@@ -58,6 +58,7 @@ import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
 import { useBase, type SettingsHost } from './SettingRows';
 import { isHandInk } from '../split/handPaint';
+import { printTimes } from '../split/splitsKept';
 import { useSplitPlates, wayOf } from './useSplitPlates';
 import { slicedOf, useLayers, sameOf } from './layers';
 import { looksOf } from './looks';
@@ -113,6 +114,9 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' || what === 'alike' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
     return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.held), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }), ...(what === 'alike' && tip !== '-' && { as: insteadOf(job.filaments.length, ...(tip!.split('>').map(Number) as [number, number])) }) });
   } });
+  // For comparing two splits: how long all parts of this one take, the way it is chosen.
+  const took = costs[wayId(row, way.strategy)], whole = useModel((m) => !m.hidden.length);
+  useEffect(() => { if (whole && took && !('problem' in took)) printTimes.set(now.parts, { seconds: took.seconds, about: took.about }); }, [whole, took, now]);
   // The prime tower and the purge pieces have outside walls too.
   const more = printEstimateDefaults.gloss[painted ? 'painted' : 'plain'];
   const post: PostFix = (tip) => {

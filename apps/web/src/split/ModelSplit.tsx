@@ -18,6 +18,7 @@ import { finishedBox,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, leaveModel, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
 } from './model';
+import { SplitsRow } from './CompareSplits';
 import { LockButton, UnlockOffer } from './LockUi';
 import { dragJoin, otherTool, tiltJoin } from './joinView';
 import { THROUGH_ITSELF, LINE_MOST, dot, hollowOf, reach, sizeFromFile, sizeSource, type JoinKind } from './recipe';
@@ -95,6 +96,7 @@ export function ModelSplit() {
         {!opening && (
           <>
             <PartsList />
+            <SplitsRow />
             <CheckSummary />
             <div className="side-scroll">
               <Problem />
