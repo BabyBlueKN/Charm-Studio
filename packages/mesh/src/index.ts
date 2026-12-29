@@ -95,10 +95,10 @@ export { nearestTo, under, heal, healFind, healPaint, type HealColour, type Heal
 export { strayPatches, type Stray, type StraySizes } from './strays';
 export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
 export { faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
-export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
-export { strokeInside, brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
+export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
+export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
-export { plateAt, groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { plateAt, groovesOf, platesOf, shapesOf, heldShare, type Grooves, type PlateSizes, type Plates } from './plates';
 export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';

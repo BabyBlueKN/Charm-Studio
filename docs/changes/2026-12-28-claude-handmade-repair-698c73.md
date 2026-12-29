@@ -16,6 +16,12 @@
 - New button for a skirt or a back that is a little wavy. A slider sets how much, the model changes while it is dragged, Before and After compare, and Keep it makes one step to undo. It moves the surface by at most 0.2 mm.
 - Folds, hems, the face, protected places, thin and round things, and colors that are mostly folds (hair, lace) stay. One deep dent is not evened out: Brush the shape is for that.
 
+### Touch up colours: small crossed ribbons
+
+- Patch, Brush and Stripe work on ribbons 1 to 2 mm wide that cross each other. One click cleans one ribbon up to the bottom of its groove, also where it goes under another. A brush stroke along its middle paints it to its edge, also with a brush wider than the ribbon.
+- Patch no longer wipes away a whole lacing: a click on one of its ribbons cleans that ribbon. With a colour chosen it is still the whole patch that takes it.
+- Where most of a ribbon is covered by the colour of the cloth, it still takes its own colour when at least 40 % of it shows. Steps saved before come out as they were.
+
 ## Test results
 
 ### 2026-12-28, colors in their grooves
@@ -29,3 +35,7 @@
 ### 2026-12-28, wide surfaces made even
 
 - New tests: waves lose at least 65 % of their height; a nose and a groove stay to 0.05 mm; protected skin, thin things and a half with strands do not move at all; the same twice; in the app the slider, Keep it, opening the design again and Undo. On seven private figures 3,800 to 9,900 mm2 of cloth moved, at most 0.20 mm, in 13 to 28 s each on a busy computer, and no hair in the pictures looked at. The change is small to the eye. Not printed.
+
+### 2026-12-28, colours on small crossed ribbons
+
+- New tests on two crossed ribbons of 1.1 mm, painted 0.35 mm beside where they are: Stripe, Patch and Brush leave over 99 % of the ribbon in its own colour, and the cloth and the other ribbon as they were. On the lacing of a private figure six clicks or six strokes gave six clean ribbons, 0.2 to 3 s each. A stray of the ribbon's colour out on the cloth still needs Brush.
