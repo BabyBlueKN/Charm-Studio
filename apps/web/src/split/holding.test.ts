@@ -104,7 +104,7 @@ describe('the words', () => {
   const len = (mm: number): string => `${Math.round(mm)} mm`, of = (more: Partial<Steady>): Steady => ({ what: 'prop', now: { verdict: 'falls', why: 'weight', atMm: 60 }, props: 2, seen: 0, grams: 2.4, brimMm: 0, ...more });
   it('are a plain verdict', () => {
     expect(standsWords(of({ what: 'nothing' }), true, len)).toBe('Stands by itself while it prints.');
-    expect(standsWords(of({}), false, len)).toBe('Could fall over from 60 mm up.');
+    expect(standsWords(of({}), false, len)).toBe('Could fall over from 60 mm up. Leave the supports of your printing program on.');
     expect(standsWords(of({}), true, len)).toBe('Gets two small props (about 2 g of filament): without them, it could fall over from 60 mm up. Break them off by hand after printing. They hold a face that is hidden when the parts are together.');
     expect(standsWords(of({ props: 1, seen: 1, brimMm: 5, now: { verdict: 'wobbly', why: null, atMm: 41 } }), true, len)).toMatch(/^Gets one small prop .* and a brim of 5 mm, .*could wobble from 41 mm up\. Break it off by hand after printing\. It leaves a small mark on what shows\.$/);
     expect(standsWords(of({ what: 'none' }), true, len)).toContain('leave the supports of your printing program on');
