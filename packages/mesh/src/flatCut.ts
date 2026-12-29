@@ -14,11 +14,13 @@ import type { Plane } from './cut';
 import { thinnest, type Limb } from './limbs';
 import { neighboursOf } from './regions';
 import type { TriMesh, Vec3 } from './types';
-import { bestWayUp, supportOf, type WayUp } from './wayUp';
+import { bestWayUp, supportOf, wayOf, type WayUp } from './wayUp';
 
 export interface FlatCutSizes {
   /** A surface leaning over more than this, from upright, needs support. */
   overhangDeg: number;
+  /** The support that is told counts what leans over more than this, as the slicer does; `overhangDeg` without it. The cut is chosen by `overhangDeg` all the same. */
+  countDeg?: number;
   /** The plane is turned by these angles, degrees, to `ways` sides... */
   turns: readonly number[];
   ways: number;
@@ -377,6 +379,13 @@ export function lineRing(mesh: TriMesh, limb: Pick<Limb, 'triangles' | 'plane' |
 }
 
 /** The triangles of a piece as a mesh of its own, nothing of it under the plane. */
+/** What is told of a piece that was chosen, counted from the angle of the slicer; nothing without `countDeg`. Standing on its cut face, or `lying` another way. */
+function toldOf(mesh: TriMesh, piece: Piece, n: Vec3, { countDeg }: { countDeg?: number }, lying?: Vec3): { supportMm3: number; touchedMm2: number } | null {
+  if (countDeg === undefined) return null;
+  const part = meshOf(mesh, piece.list, n, piece.middle), { mesh: closed, hidden } = lying ? closedOf(part, piece, n) : { mesh: part, hidden: null };
+  const { supportMm3, touchedMm2 } = lying ? wayOf(closed, lying, { overhangDeg: countDeg }, 1, hidden) : supportOf(closed, [-n[0], -n[1], -n[2]], { overhangDeg: countDeg });
+  return { supportMm3, touchedMm2 };
+}
 function meshOf({ positions: p, indices: x }: TriMesh, list: readonly number[], n: Vec3, q: Vec3): TriMesh {
   const at = new Map<number, number>(), points: number[] = [], tris = new Uint32Array(3 * list.length), base = n[0] * q[0] + n[1] * q[1] + n[2] * q[2];
   list.forEach((t, i) => {
@@ -578,12 +587,12 @@ export function printablePlane(mesh: TriMesh, limb: Pick<Limb, 'triangles' | 'pl
   const { n, piece } = pick, triangles = new Uint8Array(count);
   for (const t of piece.list) triangles[t] = 1;
   return {
-    plane: { normal: n, point: piece.middle }, triangles, ...measure(pick), before,
+    plane: { normal: n, point: piece.middle }, triangles, ...measure(pick), ...toldOf(mesh, piece, n, sizes), before,
     turnDeg: Math.round((Math.acos(Math.max(-1, Math.min(1, n[0] * n0[0] + n[1] * n0[1] + n[2] * n0[2]))) * 1800) / Math.PI) / 10,
     moveMm: (piece.middle[0] - j[0]) * n0[0] + (piece.middle[1] - j[1]) * n0[1] + (piece.middle[2] - j[2]) * n0[2],
     colourShare: piece.colourMm / piece.seamMm, lineShare: share(pick), lineBefore: joint ? share(joint) : null,
     ring: ring ? { lineMm: ring.lineMm, openMm: ring.openMm, unevenMm: ring.unevenMm, offMm: off(pick).mean, farMm: off(pick).most, offBefore: joint ? off(joint).mean : null } : null,
-    lies: lies ? { down: lies.down, supportMm3: lies.supportMm3, touchedMm2: lies.touchedMm2, contactMm2: lies.contactMm2 } : null,
+    lies: lies ? { down: lies.down, supportMm3: lies.supportMm3, touchedMm2: lies.touchedMm2, ...toldOf(mesh, piece, n, sizes, lies.down), contactMm2: lies.contactMm2 } : null,
   };
 }
 
@@ -675,5 +684,5 @@ export function shellPlane(mesh: TriMesh, shell: Uint8Array, sizes: FlatCutSizes
     off += seam[i + 3]! * Math.sqrt(d);
     farMm = Math.max(farMm, Math.sqrt(d));
   }
-  return { plane: { normal: best.n, point: best.piece.middle }, triangles, supportMm3: best.supportMm3, touchedMm2: best.touchedMm2, turnDeg: best.turn, leftMm2: shellArea - best.piece.own, biteMm2: best.piece.area - best.piece.own, unevenMm, offMm: off / best.piece.seamMm, farMm };
+  return { plane: { normal: best.n, point: best.piece.middle }, triangles, supportMm3: best.supportMm3, touchedMm2: best.touchedMm2, ...toldOf(mesh, best.piece, best.n, sizes), turnDeg: best.turn, leftMm2: shellArea - best.piece.own, biteMm2: best.piece.area - best.piece.own, unevenMm, offMm: off / best.piece.seamMm, farMm };
 }
