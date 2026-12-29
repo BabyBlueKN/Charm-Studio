@@ -82,6 +82,14 @@ describe('places whose colour looks wrong', () => {
     for (let v = 0; v < p.length; v += 3) { const c: Vec3 = [p[v]!, p[v + 1]!, p[v + 2]!], s = 1 - (0.6 / R) * Math.exp(-(((from(c, A) - 2.5) / 0.5) ** 2)); p.set(c.map((q) => q * s), v); }
     expect(look(round(A, 2.5, YELLOW), { ...ball, positions: p }).found).toEqual([]);
   });
+  it.each([['names the black of a lash on the hair beside an eye, most of it in the hairline', spot(1, 0.75), 1], ['does not name such black far from the eyes', spot(3.6, 0.6), 0]] as const)('%s', (_, at, count) => {
+    // Hair above, skin below with an eye; most of the edge of the black lies in a groove.
+    const E = spot(1, 0.15), ball = connect(sphere(R, 110)), p = ball.positions.slice();
+    for (let v = 0; v < p.length; v += 3) { const c: Vec3 = [p[v]!, p[v + 1]!, p[v + 2]!], up = c[2] - at[2] < -0.4, s = 1 - (up ? 0.6 / R : 0) * Math.exp(-(((from(c, at) - 1.8) / 0.5) ** 2)); p.set(c.map((q) => q * s), v); }
+    const { found } = look((c) => round(at, 1.8, BLACK)(c) ?? round(E, 1.5, BLACK)(c) ?? round(E, 3, WHITE)(c) ?? (c[2] > 7 ? YELLOW : SKIN), { ...ball, positions: p });
+    expect(found).toHaveLength(count);
+    if (count) expect(found[0]!.to).toEqual(YELLOW);
+  });
   it('does not name what nobody can see: the skin of a hollow inside', () => {
     const ball = connect(sphere(R, 80)), inner = connect(sphere(R / 2, 60)), v = ball.positions.length / 3, positions = new Float32Array([...ball.positions, ...inner.positions]), flipped = inner.indices.slice();
     for (let i = 0; i < flipped.length; i += 3) [flipped[i + 1], flipped[i + 2]] = [flipped[i + 2]!, flipped[i + 1]!];
