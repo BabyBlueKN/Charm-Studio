@@ -47,7 +47,7 @@ const LINES: readonly string[] = ['1111110', '0110000', '1101101', '1111001', '0
 export const gapMark = (gapMm: number): string => `.${String(Math.round(100 * gapMm)).padStart(2, '0')}`;
 
 /** Boxes [left, bottom, wide, tall] that write a mark, its middle at 0. */
-function strokes(mark: string, { wideMm, tallMm: t, lineMm: l, apartMm }: FitPieceSizes['digit']): [number, number, number, number][] {
+export function strokes(mark: string, { wideMm, tallMm: t, lineMm: l, apartMm }: FitPieceSizes['digit']): [number, number, number, number][] {
   const wide = [...mark].map((c) => (c === '.' || c === '1' ? l : wideMm)), all = wide.reduce((a, b) => a + b, 0) + apartMm * (mark.length - 1), half = (t + l) / 2;
   let x = -all / 2;
   return [...mark].flatMap((c, i) => {

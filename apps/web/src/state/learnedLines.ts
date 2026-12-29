@@ -1,5 +1,5 @@
 /** The page What I learned in plain words (W-72): a sentence for each kind of thing that was learned from prints, sliced files and cuts, and one for each entry it goes by. */
-import { byCase, COLOUR, habits, HELD, learnFactor, leverOf, PARTS, type Decision, type Value } from '@charm-studio/learning';
+import { byCase, COLOUR, EASY, SMOOTH, habits, HELD, learnFactor, leverOf, PARTS, type Decision, type Value } from '@charm-studio/learning';
 import type { LearnedLine } from './learning';
 import { holdDefaults } from '@charm-studio/defaults';
 import { FIT, holdLimitFor, SURFACE } from './learnedUse';
@@ -45,6 +45,9 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
     const n = (k: string): number => fit.filter((d) => d.kept === k).length;
     out.push({ about: FIT, title: 'How parts fit', from: fit.length, text: `Too tight ${n('too-tight')}, too loose ${n('too-loose')}. Nothing is changed by it yet.` });
   }
+  const easy = of(EASY), smooth = of(SMOOTH);
+  // Two entries, so that each can be forgotten.
+  for (const [about, title, l] of [[EASY, 'How support comes off', easy], [SMOOTH, 'Skin over support', smooth]] as const) if (l.length) out.push({ about, title, from: l.length, text: `${cap(count(l.length, 'sample'))} rated from 1 to 5. Print says beside the thin ribs whether they did better.` });
   out.push(...estimates(all, 'print-grams', 'Filament a print takes', 'less', 'more'), ...estimates(all, 'print-minutes', 'Time a print takes', 'shorter', 'longer'));
   if (parts.length) {
     const h = habits(parts), good = h.filter((x) => x.learned), says = good.slice(0, 3).map((x) => `${cap(words(x.a))} and ${words(x.b)} ${x.choice === 'apart' ? 'are cut apart' : 'stay in one piece'} (${x.agree} of ${x.figures})`);
@@ -54,7 +57,7 @@ export function usedLines(all: readonly Decision[]): LearnedLine[] {
   return out;
 }
 
-const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
+const TITLE: Record<string, string> = { 'picture-line-width': 'Lines of a picture', 'picture-line-smooth': 'Smooth lines of a picture', [HELD]: 'On the plate', [SURFACE]: 'Surface', [FIT]: 'Fit', [EASY]: 'Support came off', [SMOOTH]: 'Skin over support', 'print-grams': 'Filament', 'print-minutes': 'Time', [PARTS]: 'Cut', [COLOUR]: 'Colour' };
 const num = (v: Value): string => (typeof v === 'number' ? String(Number(v.toFixed(v < 10 ? 1 : 0))) : words(v));
 /** One entry, short enough for one line. `size` writes a length in the unit of the app. */
 export function entryWords(d: Decision, size: (mm: number) => string): string {
@@ -66,6 +69,7 @@ export function entryWords(d: Decision, size: (mm: number) => string): string {
       case SURFACE: return k === 'smooth' ? 'smooth' : `rough ${ROUGH[String(k)] ?? words(k)}`;
       case 'print-grams': return `${num(k)} g, worked out ${num(d.usual)} g`;
       case 'print-minutes': return `${num(k)} min, worked out ${num(d.usual)} min`;
+      case EASY: case SMOOTH: return `sample ${num(s.sample ?? 0)}, ${num(k)} of 5`;
       case PARTS: return `${words(s.a ?? '')} and ${words(s.b ?? '')} ${k === 'apart' ? 'apart' : 'in one piece'}`;
       case COLOUR: return 'a filament chosen for a colour';
       default: return words(k);
