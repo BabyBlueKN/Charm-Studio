@@ -605,7 +605,7 @@ export const splitterDefaults = {
    * its face; of ways about as clean, up to `worth` of the skin of the part, the one with the most flat is taken. Tried on models, NOT TESTED in print.
    */
   pullFlat: { rise: 7, mostLeanDeg: 52, smooth: true, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
-  // Saved cuts from cleanup 24 to 27.
+  /** The same for a cut kept with cleanup 24 to 27. From 28 on (`smooth`) the face may lean both ways, further with the seam, for a narrower taper, whose edge runs evenly. */
   pullFlat24: { rise: 5, mostLeanDeg: 35, beyondMm: 4, leastMm2: 20, leastFlat: 0.2, narrowMm: 1.5, wallMm: 2, mostThin: 0.1, wedge: 0.6, worth: 0.05 },
   /**
    * Room behind the seam of a joint (packages/mesh/src/jointRoom.ts, where each number is explained; owner, 2026-12-27: a printed head

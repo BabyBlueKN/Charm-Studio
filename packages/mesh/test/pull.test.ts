@@ -174,6 +174,26 @@ describe('a part that comes straight off', () => {
     expect(at(41, 50)).toBeGreaterThan(1);
   });
 
+  it('the taper starts on every tooth of the seam and is even a millimetre further in', () => {
+    const n: Vec3 = [90, 90, 130], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 45, j - 45) < 40, edge = (h: number, j: number): boolean => on(h, j) && (!on(h - 1, j) || !on(h + 1, j) || !on(h, j - 1) || !on(h, j + 1));
+    const off = Float32Array.from({ length: many }, (_, c) => (on(c % 90, Math.floor(c / 90)) && !edge(c % 90, Math.floor(c / 90)) ? 1e6 : 0)), solid = new Uint8Array(many * n[2]).map((_, i) => Number(on(i % 90, Math.floor(i / 90) % 90) && i < 128 * many));
+    farFrom([n[0], n[1], 1], off);
+    type Flat = typeof splitterDefaults.pullFlat | typeof splitterDefaults.pullFlat24;
+    // The seam goes up and down by 12 mm, with teeth of 0.9 mm on it.
+    const face = (teeth: number, flat?: Flat): Float32Array => {
+      const rim = Float32Array.from({ length: many }, (_, c) => { const h = c % 90, j = Math.floor(c / 90), a = Math.atan2(j - 45, h - 45); return edge(h, j) ? 40 + 40 * Math.sin(a) ** 2 + teeth * Math.sin(60 * a) : NaN; });
+      return sheetOf({ n, step, solid, skin: new Uint8Array(many * n[2]), rim }, { ...sizes, ...(flat && { flat }) });
+    };
+    // How unevenly the teeth change the taper from half a millimetre in on, mm; the flat face as a whole may lie a little higher over them.
+    const ridges = (flat: Flat): number => {
+      const [with_, without] = [face(1.5, flat), face(0, flat)], high = Math.max(...without.filter((_, c) => off[c]!)), by = [...off.keys()].filter((c) => off[c]! * step > 0.5 && without[c]! < high - 3).map((c) => (with_[c]! - without[c]!) * step), mean = by.reduce((q, v) => q + v, 0) / by.length;
+      return Math.sqrt(by.reduce((q, v) => q + (v - mean) ** 2, 0) / by.length);
+    };
+    expect(ridges(splitterDefaults.pullFlat)).toBeLessThan(0.05);
+    expect(ridges(splitterDefaults.pullFlat24)).toBeGreaterThan(0.15);
+    const film = face(1.5), flat = face(1.5, splitterDefaults.pullFlat);
+    for (let c = 0; c < many; c++) if (edge(c % 90, Math.floor(c / 90))) expect(flat[c]).toBe(film[c]);
+  });
   it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
     // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.
     const n: Vec3 = [70, 41, 60], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 20, j - 20) < 16 || (h >= 20 && h < 64 && Math.abs(j - 20) <= 1), solid = new Uint8Array(many * n[2]), rim = new Float32Array(many).fill(NaN);

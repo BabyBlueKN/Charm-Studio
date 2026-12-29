@@ -1,13 +1,22 @@
 ## Changelog
 
-### Cleanup 28 fits a flatter back and gives requested loose pegs priority
+### The back of a flat cut is one flat face with a short, even taper (cleanup 28)
 
-The pull cut fits a single plane by adjusting both slopes against the high points of the seam. The new taper rises seven units per unit of run and the plane may lean up to 52 degrees. The fit penalizes deep wall stops. Smoothing stays between the original sheet and the wall and taper limits, leaving the seam and narrow tongues fixed. The full wall target remains 2 mm, with the existing wedge at the seam.
+A part that comes straight off with a flat face (packages/mesh/src/pull.ts, `flatten`) now gets a cleaner one:
 
-Explicit loose pegs on these joints use the pull direction when clear. They are tried before unpegged seats can put neighbours on the wrong side of the assembly check. A leaning plane can now supply hole centres even beyond the old 37 degree search limit. The solid fit and assembly checks still apply. Saved cuts through cleanup 27 retain their previous geometry and peg order.
+- The face may lean both ways, and up to 52 degrees instead of 35, whichever leaves most of the joint flat. Before it only followed the plane through the seam, so one high place, such as an ear, lifted all of it and left a wide slope on two sides. The taper rises 7 in 1 instead of 5 in 1.
+- No dent any more where one line of the grid was read as empty, nor over a hollow of the rest under the joint, such as the socket of an eye.
+- The taper starts from an even line through the seam and ends in an even edge, so that the small steps of the seam no longer run on inward as ridges. The seam itself does not move, and the walls of 2 mm stay.
+- Because the taper is narrower, a way straight off that had no flat face before can have one now, and is weighed as such when the way is chosen.
+
+1, 2 or 3 loose pegs asked for on such a face were refused ("lock"), because parts that sit in a seat without a peg were taken for standing still. They now go with the part they sit in when it is checked whether everything comes apart, and the pegs go along the way the part comes off.
+
+A split saved with cleanup 27 or earlier keeps its own numbers (`pullFlat24`) and its own order of pegs, and comes out as before. NOT TESTED in print.
 
 ## Test results
 
-### Cleanup 28 geometry and connector regressions
+### Flat back of cleanup 28
 
-Synthetic cases cover a ball with a wavy seam, ear and thin neck, two passive seats around a joint, and holes along a pull at 45 degrees to the plane normal. Full assembly replay, independent review and physical validation remain open.
+New tests with made-up bodies: a ball with a wavy hairline, an ear and a thin neck (one plane, seam unmoved, walls measured); a grid with an empty line and the socket of an eye (no dent; the earlier numbers leave one of more than 1 mm); a seam with teeth (from half a millimetre in, the taper is the same within 0.05 mm as without them; the earlier numbers leave more than 0.15 mm); loose pegs beside parts in seats, and on a face that leans from the way off. TESTS_RUN
+
+On real figures the sheets of the earlier numbers are the same to the last bit as before this change. Not sliced and not printed.
