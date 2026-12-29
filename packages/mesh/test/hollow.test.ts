@@ -65,7 +65,7 @@ describe('a hollow part', () => {
       const s = room.slice(z);
       expect(s.offset(0.4, 'Round').offset(-0.4, 'Round').subtract(s).offset(-0.05, 'Round').area()).toBeLessThan(0.5);
     }
-    const block = meshOf(engine.Manifold.cube([50, 50, 80], true)), halves = cutAtPlane(engine, block, { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local), joined = pegParts(engine, halves, splitterDefaults.pegs, [], { layout: 4 }), carried = pegParts(engine, halves, splitterDefaults.pegs, [], { layout: 9 }), loose = pegParts(engine, halves, splitterDefaults.pegs);
+    const block = meshOf(engine.Manifold.cube([50, 50, 80], true)), halves = cutAtPlane(engine, block, { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local), joined = pegParts(engine, halves, splitterDefaults.pegs, [], { layout: 4 }), carried = pegParts(engine, halves, splitterDefaults.pegs, [], { layout: 10 }), loose = pegParts(engine, halves, splitterDefaults.pegs);
     // One large peg, as every flat joint gets: its hole is the widest there can be to keep a wall around.
     expect(joined.joints[0]!.pegs).toHaveLength(1);
     expect(joined.joints[0]!.pegs[0]!.widthMm).toBe(splitterDefaults.pegs.big.mostMm);

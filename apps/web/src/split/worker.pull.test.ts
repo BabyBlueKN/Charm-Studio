@@ -88,8 +88,8 @@ it('with loose pegs, room for a peg counts for little beside skin on the wrong p
     await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, false);
     return [...new Set(calls.map((c) => c.worth))];
   };
-  expect(await worths(25)).toEqual([splitterDefaults.pull.pegWorth]);
-  expect(await worths(26)).toEqual([splitterDefaults.loosePull.pegWorth]);
+  expect(await worths(26)).toEqual([splitterDefaults.pull.pegWorth]);
+  expect(await worths(27)).toEqual([splitterDefaults.loosePull.pegWorth]);
   expect(splitterDefaults.loosePull.pegWorth).toBeLessThan(splitterDefaults.pull.pegWorth / 2);
 }, 120_000);
 
@@ -199,7 +199,7 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
 }, 120_000);
 
 it('a cut that leaves a patch of what is seen on the wrong part is not made by a plan: it waits, and stays on when nothing helps', async () => {
-  const made = (mayWait: MayWait, cleanup = 26) => { calls.length = 0; return api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, mayWait); };
+  const made = (mayWait: MayWait, cleanup = 27) => { calls.length = 0; return api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk(ask)!, cleanup }, false, undefined, 0, mayWait); };
   try {
     wider = 0;
     expect((await made('last')).parts.length).toBe(2);

@@ -118,7 +118,7 @@ export interface CleanAsk { fill: boolean; kind: ConnectorKind; gapMm: number; /
 export interface Body { key: string; positions: Float32Array; indices: Uint32Array; rgb?: Uint8Array; /** The filament of each triangle, by its place in `InFilaments.hexes`; `rgb` has its colour then. */ of?: Uint8Array }
 /** What the parts are painted with, as for `paintLook`. `hexes`: the colour of each filament. */
 export interface InFilaments { most: number; to: number[]; colours: string[]; painted: boolean; hand: HandNow; hexes: string[] }
-export interface PartClean { /** The way it comes straight off, where nothing holds it on a flat face: loose pegs go along it. */ way?: Vec3; /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; /** What was not chosen and went along, such as a band round the hair that held it: skin that shows, mm2. */ tookMm2?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number; /** Where the cut found room for them (cleanup 26): the joint gets them. */ places?: PegPlace[]; /** The flat back of a small part: it sits in a shallow seat, or is glued on flat; that of an eye goes deep. */ flat?: 'seat' | 'glue' | 'deep'; /** Less deep than it was to be: the body has no more room. */ short?: boolean; /** The back leans by this, degrees. */ leanDeg?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean; /** No way off was clean: a patch of what is seen is on the wrong part. */ torn?: true }
+export interface PartClean { /** The way it comes straight off, where nothing holds it on a flat face: loose pegs go along it. */ way?: Vec3; /** Of what was chosen by hand: skin that stays on the rest, as the part could not come off with it, mm2. */ leftMm2?: number; /** What was not chosen and went along, such as a band round the hair that held it: skin that shows, mm2. */ tookMm2?: number; filled: boolean; connectors: { kind: 'plug' | 'bars' | 'peg' | 'seat'; areaMm2: number; depthMm: number; holeMm: number; share: number; /** Pegs put where the body has room: how many. */ placed?: number; /** Where the cut found room for them (cleanup 27): the joint gets them. */ places?: PegPlace[]; /** The flat back of a small part: it sits in a shallow seat, or is glued on flat; that of an eye goes deep. */ flat?: 'seat' | 'glue' | 'deep'; /** Less deep than it was to be: the body has no more room. */ short?: boolean; /** The back leans by this, degrees. */ leanDeg?: number }[]; why: NoConnector | null; supportMm3: number | null; /** What points down when it stands on its connector, as `supportMm3` was estimated. */ down?: Vec3 | null; /** It got a flat seat to lie on. */ seat?: boolean; /** No way off was clean: a patch of what is seen is on the wrong part. */ torn?: true }
 export interface ObjectCutData {
   /** `out`: the way an object comes out, null when that is not clear. The rest is what was left. `clean`: only when it was asked for. */
   parts: (PartData & { chosen: boolean; out: Vec3 | null; clean?: PartClean })[];
@@ -880,7 +880,7 @@ function inlayOf(engine: Engine, mesh: Mesh, on: Uint8Array, gapMm: number, plug
   }
 }
 /**
- * A small part with a flat back (`cutFlatBack`; cleanup 25), or how it is cut without that (`inlay`), whichever prints better: compared are
+ * A small part with a flat back (`cutFlatBack`; cleanup 26), or how it is cut without that (`inlay`), whichever prints better: compared are
  * what of it lies on the plate and the support it needs, as `wayOf` finds them for the size it has. Null: it is no small part, or no flat back can be made.
  */
 function flatOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: Uint8Array }[], gapMm: number, inlay: ReturnType<typeof inlayOf>, onStage?: (stage: ObjectStage, attempt: number) => void): typeof inlay {
@@ -1450,8 +1450,8 @@ const api = {
     const chosen = (): Uint8Array => mark?.on ?? unpackChoice(mesh, object as string), even = fix && !clean?.stand && !Array.isArray(object) ? await evened(mesh, chosen(), clean?.end, mark ? { ...splitterDefaults.evenSeam, ...splitterDefaults.wholeMark.line } : undefined) : null;
     // The connectors of a large part grow with it.
     const grow = straight && flatsIn(clean.cleanup) ? growth(coverOf({ mesh, on: chosen() }, null).acrossMm, splitterDefaults.heldBy) : 1;
-    // From cleanup 25 that back leans when asked to, and only then.
-    // From cleanup 25 with a deep flat back, on which it prints with nothing beginning in the air; not where its plug was set by hand.
+    // From cleanup 26 that back leans when asked to, and only then.
+    // From cleanup 26 with a deep flat back, on which it prints with nothing beginning in the air; not where its plug was set by hand.
     const deep = !!clean && flatsIn(clean.cleanup) && !clean.plug && (leansIn(clean.cleanup) && clean.slant ? 'lean' : 'flat');
     const cutIn = seats && inlaysIn(clean.cleanup) ? (mark && inlayOf(engine, mesh, mark.on, clean.gapMm, plugSizes(clean.cleanup, clean.plug), clean.cleanup, undefined, undefined, true, 1, deep)) ?? inlayOf(engine, even?.mesh ?? mesh, even?.on ?? chosen(), clean.gapMm, plugsIn(clean.cleanup) ? plugSizes(clean.cleanup, clean.plug) : null, clean.cleanup, clean.stand, clean.end, false, grow, deep) : null;
     // An eye keeps its own seat. Anything else that is small gets a flat back, where that prints better: also a flower whose colour ends where

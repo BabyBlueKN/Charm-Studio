@@ -15,7 +15,7 @@ export interface CutCrumbSizes {
   chosenShare?: number;
   /** When the last thing is taken off a piece, what stays is a crumb too if it lies inside and has at most this share of the size of what was taken. */
   leftShare: number;
-  /** From cleanup 26: a piece of what was chosen, beside a larger one, with next to no skin on it is left out up to this size, mm3: a splinter between two seats. */
+  /** From cleanup 27: a piece of what was chosen, beside a larger one, with next to no skin on it is left out up to this size, mm3: a splinter between two seats. */
   hiddenMm3?: number;
 }
 

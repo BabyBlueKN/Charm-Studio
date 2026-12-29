@@ -77,7 +77,7 @@ export interface ModelPart {
   tint?: string;
   /** Of an object split off with filling and connecting: what that did. */
   clean?: PartClean;
-  /** Which way of it is down on the flat back it was given (cleanup 25), also of what was cut from it later: it is laid on that. */
+  /** Which way of it is down on the flat back it was given (cleanup 26), also of what was cut from it later: it is laid on that. */
   flatDown?: Vec3;
   /** The cuts it comes from that left a flat face with nothing on it: the part that was cut, and the way the piece came off. Handed on to all that is cut from it. */
   flats?: readonly FlatCut[];
@@ -2952,7 +2952,7 @@ function builtOf({ posts, pins, taper: t }: PegJoint, keys: readonly string[]): 
   return t ? { built: { kind: 'taper', on: keys[t.on]!, count: 1, widthMm: 2 * Math.sqrt(t.areaMm2 / Math.PI), lengthMm: t.shape.heightMm, shape: t.shape } } : {};
 }
 /** The peg layout that uses the places the cuts found. */
-const PLACED_FROM = 10;
+const PLACED_FROM = 11;
 /** Whether the joints get pegs, and at those places: not in a split whose pegs were laid out before, until something new is cut. */
 const placesUsed = (): boolean => { const { on, layout } = get().pegs; return on && (layout ?? 1) >= PLACED_FROM; };
 /** Where the cuts found room for pegs, of all parts; which two they join follows from where they lie. */

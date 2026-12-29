@@ -5,7 +5,7 @@ import { checkMesh, connect, cutAtPlane, cutPull, loadEngine, pegKinds, pegMesh,
 import type { Local } from '../src/cut';
 import { sphere } from './shapes';
 
-/** Peg layout 10 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
+/** Peg layout 11 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
 const sizes = splitterDefaults.pegs, L = sizes.loose;
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -113,8 +113,8 @@ describe('a peg that is part of a part, or a loose one', () => {
     const moved = jointOf(block(), { ...standing, joints: () => ({ mode: 'on', loose: true, at: [6, 0] }) }).joint;
     expect(moved.place!.at[0]).toBeCloseTo(6, 0);
   });
-  it('comes out as before in a split kept with layout 9', () => {
-    const { joint } = jointOf(block(), { ...lying, layout: 9 });
+  it('comes out as before in a split kept with layout 10', () => {
+    const { joint } = jointOf(block(), { ...lying, layout: 10 });
     expect(joint.pegs).toEqual([]);
     expect(joint.posts).toHaveLength(1);
   });

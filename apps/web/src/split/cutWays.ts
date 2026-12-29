@@ -1,5 +1,5 @@
 /**
- * The way two parts came apart in the cut between them (peg layout 10). A piece keeps the key of what it was cut from with a number after it, and
+ * The way two parts came apart in the cut between them (peg layout 11). A piece keeps the key of what it was cut from with a number after it, and
  * its way is that of the piece before with what its own cut added. Connectors along these ways always let the parts go together again, in the
  * order of the cuts backwards, also where many parts meet.
  */

@@ -71,8 +71,8 @@ describe('an inlay: something small in the surface, cut straight back', () => {
     expect(older.joints.every((q) => !q.pegs.length)).toBe(true);
     older.parts.forEach((p, i) => expect(p).toBe(parts[i]));
     // Asked for by hand, one square peg goes in its flat back, as deep into the eye as into the body, and stays inside the eye.
-    onePost(pegParts(engine, parts, D.pegs, [], { layout: 9, joints: () => ({ mode: 'on' }) }), Math.max(sizes.endGapMm, sizes.gapMm));
-    // From layout 10 a loose one, or where the eye is too thin for that a piece of filament.
+    onePost(pegParts(engine, parts, D.pegs, [], { layout: 10, joints: () => ({ mode: 'on' }) }), Math.max(sizes.endGapMm, sizes.gapMm));
+    // From layout 11 a loose one, or where the eye is too thin for that a piece of filament.
     expect(pegParts(engine, parts, D.pegs, [], { joints: () => ({ mode: 'on' }) }).joints[0]).toMatchObject({ why: null, prints: 'loose' });
     const hand = pegParts(engine, parts, D.pegs, [], { layout: 4, joints: () => ({ mode: 'on' }) }), peg = hand.joints[0]!.pegs[0]!;
     expect(hand.joints[0]!.pegs).toHaveLength(1);

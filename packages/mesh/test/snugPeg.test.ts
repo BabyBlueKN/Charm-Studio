@@ -18,7 +18,7 @@ const sound = (parts: readonly Local[]): void => parts.forEach((p) => expect(che
 describe('a peg on the end of a thin tail', () => {
   /** A tail 9 by 11 mm that ends in something that gets thicker at once, as a flame. */
   const neck = (): Local[] => cutAt(meshOf(engine.Manifold.cylinder(20, 5.5, 5.5, 64).scale([9 / 11, 1, 1]).translate([0, 0, -20]).add(engine.Manifold.cylinder(6, 5.5, 12, 64).scale([9 / 11, 1, 1])).add(engine.Manifold.cylinder(14, 10, 4, 64).translate([0, 0, 6]))), 0);
-  const made = (o: PegOptions, given: typeof sizes = sizes) => { const parts = neck(), r = pegParts(engine, parts, given as never, [], { layout: 9, ...DOWN, ...o }); return { ...r, was: parts, post: r.joints[0]!.posts![0]! }; };
+  const made = (o: PegOptions, given: typeof sizes = sizes) => { const parts = neck(), r = pegParts(engine, parts, given as never, [], { layout: 10, ...DOWN, ...o }); return { ...r, was: parts, post: r.joints[0]!.posts![0]! }; };
 
   it('is as wide as a wall round its hole allows, and wider than before', () => {
     const before = made({ layout: 7 }), now = made({});
@@ -39,7 +39,7 @@ describe('a peg on the end of a thin tail', () => {
   it('goes by the wall it is given, and says plainly when there is no room', () => {
     const thick = { ...sizes, post: { ...sizes.post, small: { ...small, wallMm: 1.8 } } } as unknown as typeof sizes, none = { ...sizes, wallMm: 3.5, post: { ...sizes.post, small: { ...small, wallMm: 3.5 } } } as unknown as typeof sizes;
     expect(made({}, thick).post.widthMm).toBeLessThan(made({}).post.widthMm);
-    expect(pegParts(engine, neck(), none as never, [], { layout: 9, ...DOWN }).joints[0]).toMatchObject({ why: 'no-room', pegs: [] });
+    expect(pegParts(engine, neck(), none as never, [], { layout: 10, ...DOWN }).joints[0]).toMatchObject({ why: 'no-room', pegs: [] });
   }, 60_000);
   it('is no wider than chosen by hand, and is as it was where it is to lean', () => {
     const by = (o: object, layout = 8) => made({ layout, joints: () => o }).post;

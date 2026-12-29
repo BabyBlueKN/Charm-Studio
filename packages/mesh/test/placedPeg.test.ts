@@ -12,7 +12,7 @@ let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
 
 type Local = TriMesh & { source: Int32Array };
-/** Made with the part, as before cleanup 26. */
+/** Made with the part, as before cleanup 27. */
 const SIZES: CleanSizes = { cleanup: 20, fill: true, kind: 'auto', gapMm: 0.15, endGapMm: 0.4, aroundMm: 2.5, widthsMm: [6, 5, 4, 3], overhangDeg: 50, ledgeMm: 0.2, behindMm: 0.8, deepMm: 2, mostDeepMm: 4, leastDeepMm: 1, insetsMm: [0, 0.5, 1, 2, 3.5] };
 const meshOf = (s: Manifold): Local => {
   const q = s.refineToLength(1.5).getMesh();
@@ -157,8 +157,8 @@ describe('a peg where the rest has room', () => {
     expect(inTheWay(now)).toBeLessThan(0.01);
   });
 
-  it('from cleanup 26 is not made with the part: it says where one fits, at the same place, for a loose one or one that prints well', () => {
-    const m = foot(4), was = split(m, { cleanup: 6 }), made = split(m), now = split(m, { cleanup: 26 }), [c] = now.parts[0]!.connectors;
+  it('from cleanup 27 is not made with the part: it says where one fits, at the same place, for a loose one or one that prints well', () => {
+    const m = foot(4), was = split(m, { cleanup: 6 }), made = split(m), now = split(m, { cleanup: 27 }), [c] = now.parts[0]!.connectors;
     expect(now.parts[0]).toMatchObject({ why: null });
     expect(c).toMatchObject({ kind: 'peg' });
     expect(c!.placed).toBeUndefined();
@@ -168,7 +168,7 @@ describe('a peg where the rest has room', () => {
     // Out of the rest (the leg above) into the sole below it.
     expect(q!.way[2]).toBeCloseTo(-1, 3);
     expect(q!.asked).toBeUndefined();
-    expect(split(m, { cleanup: 26, kind: 'peg' }).parts[0]!.connectors[0]!.places![0]).toMatchObject({ asked: true });
+    expect(split(m, { cleanup: 27, kind: 'peg' }).parts[0]!.connectors[0]!.places![0]).toMatchObject({ asked: true });
     // Nothing stands on the sole and nothing is taken out of the leg.
     for (const [i, p] of now.parts.entries()) expect(p.volumeMm3).toBeCloseTo(was.parts[i]!.volumeMm3, 1);
   });

@@ -47,12 +47,12 @@ export interface PegSizes {
    */
   post?: { rootMm: number; up: number; down: number; turned: number; small: { widthsMm: readonly number[]; longMm: readonly number[]; shortMm: readonly number[]; wallMm: number; /** Layout 8, see `snugPeg.ts`. */ snug?: SnugSizes } };
   /**
-   * When a peg may be part of a part by itself, and the loose ones otherwise (layout 10). Built in: only on the largest part, at least `leastMm` thick, and no
+   * When a peg may be part of a part by itself, and the loose ones otherwise (layout 11). Built in: only on the largest part, at least `leastMm` thick, and no
    * more than `uprightDeg` from straight up as that part lies on a flat face. Loose: the first of `sizes` (width and whole length, mm) that fits with
    * `wallMm` round its hole, at least `leastDeepMm` into each part, in the middle of the joint. `skinMm`: so near to the faces of a cut its hole is not looked at, they need not be flat.
    */
   loose?: { leastMm: number; uprightDeg: number; sizes: readonly (readonly [number, number])[]; leastDeepMm: number; wallMm: number; skinMm: number; /** Two parts that share no more than this on their way apart still come apart, mm³: a rim that gives. */ clearMm3: number; /** Pieces of a joint smaller than this get no peg of their own. */ leastFaceMm2: number; /** Where none of `sizes` fits: a cut piece of filament so thick in two round holes, the deepest that fits first; it is shorter than both together. Two of them so far apart where one alone would let the part turn. */ filament: { widthMm: number; holeMm: number; deepMm: readonly number[]; shorterMm: number; leastApartMm: number; mostApartMm: number } };
-  /** What counts as a small part (layout 9). Missing: none does. */
+  /** What counts as a small part (layout 10). Missing: none does. */
   glued?: HoldSizes;
   /** Connectors that are part of one of the two parts (layout 5). */
   pin?: PinSizes;
@@ -79,9 +79,9 @@ export interface Peg {
    * that part's own face, as one between parts that touch: (lengthMm - apartMm) / 2. Missing: they touch.
    */
   apartMm?: number;
-  /** How far the two parts lie apart along the peg there, where the face also rises under it (layout 10). */
+  /** How far the two parts lie apart along the peg there, where the face also rises under it (layout 11). */
   openMm?: number;
-  /** One of the few sizes of loose pegs (layout 10): printed with one spare of each. */
+  /** One of the few sizes of loose pegs (layout 11): printed with one spare of each. */
   sized?: true;
   /** A piece of filament to cut to this length, not printed: how wide its holes are. */
   filament?: { holeMm: number };
@@ -101,13 +101,13 @@ export const PEG_SHAPES: readonly PegShape[] = ['square', 'round', 'hex', 'd'];
  * by others already, or one sits in a tapered seat). `widthMm` and `depthMm` (into each part) are kept when they fit; else the largest that
  * fits, and the joint says what could not be had. 'pin': round pins that are part of part `on`, with holes in the other; 'taper': the outline
  * of the cut, narrower and leaning in, on part `on` (missing: the larger part, so that the smaller one lies flat on its cut face), with the numbers in `taper`.
- * 'filament' (from layout 10): only cut pieces of filament in holes of both parts, however small they are; it takes none of the numbers.
+ * 'filament' (from layout 11): only cut pieces of filament in holes of both parts, however small they are; it takes none of the numbers.
  *
  * From layout 6 on (owner, 2026-12-23: "adjustments using sliders"): `gapMm`: the room round a peg or pins of this joint; `turnDeg`: a square peg turned
  * round its own axis, 0 for level; `count`: one pin or two, or one to three loose pegs; `betweenMm`: from the middle of the one pin to that of the other; `at`: the middle of the
  * connector, to the right of the middle of the joint and up (`acrossOf`), mm. What does not fit is taken back as far as needed, sizes first.
  */
-export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament'; /** A peg of its own, or part of one of the two (layout 10); missing: whichever prints better. */ loose?: boolean; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape>; gapMm?: number; turnDeg?: number; count?: 1 | 2 | 3; betweenMm?: number; at?: readonly [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`). */ tiltDeg?: number; towardDeg?: number }
+export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament'; /** A peg of its own, or part of one of the two (layout 11); missing: whichever prints better. */ loose?: boolean; shape?: PegShape; widthMm?: number; depthMm?: number; on?: number; taper?: Partial<TaperShape>; gapMm?: number; turnDeg?: number; count?: 1 | 2 | 3; betweenMm?: number; at?: readonly [number, number]; /** Leaning, all connectors of the joint alike (`Tilt`). */ tiltDeg?: number; towardDeg?: number }
 /** `shape`: for every peg not chosen by hand. `joints`: the choices by hand, by the two parts of a joint. */
 /**
  * How pegs are laid out, by number, kept with a model so that its pegs are made again the same. 2 (2026-12-21): one large peg on a flat
@@ -124,13 +124,13 @@ export interface PegOverride { mode?: 'off' | 'on' | 'pin' | 'taper' | 'filament
  * is thick enough (`PegSizes.loose`), and only on the largest part, else a loose one of a few sizes in the middle of the joint, or a piece of filament where it is thin; and the cut says where one fits (`PegPlace`). 1: none
  * of these, the pegs of before.
  */
-export const PEG_LAYOUT = 10;
+export const PEG_LAYOUT = 11;
 /** The layout from which a joint goes by the real size of its smaller part. */
-const SIZED_FROM = 9;
+const SIZED_FROM = 10;
 /** Which way to look for the skin round a point: along no edge of anything. */
 const LOOK: Vec3 = [0.2672, 0.5345, 0.8018];
 /** The layout from which a peg is loose unless it prints well as part of a part. */
-const LOOSE_FROM = 10;
+const LOOSE_FROM = 11;
 /** Whether made skin counts as skin with this layout; see `PEG_LAYOUT`. */
 export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PEG_LAYOUT) >= 7;
 /**
@@ -138,7 +138,7 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way the second part went off the first in the cut that parted them (layout 10): connectors between them go that way, so all go together again in the order of the cuts, backwards. */ apart?: (a: number, b: number) => Vec3 | undefined; /** All that hung on each of the two in the cut that parted them, itself too: a connector that does not go the way of the cut is tried with these. */ sides?: (a: number, b: number) => readonly [readonly number[], readonly number[]]; /** Where the cuts found room for a peg. */ places?: readonly PegPlace[]; /** Whether a part lies on a flat face as it is printed; missing: not known. */ flat?: (part: number) => boolean; /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper' | 'filament'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3 }
+export interface PegOptions { /** The way the second part went off the first in the cut that parted them (layout 11): connectors between them go that way, so all go together again in the order of the cuts, backwards. */ apart?: (a: number, b: number) => Vec3 | undefined; /** All that hung on each of the two in the cut that parted them, itself too: a connector that does not go the way of the cut is tried with these. */ sides?: (a: number, b: number) => readonly [readonly number[], readonly number[]]; /** Where the cuts found room for a peg. */ places?: readonly PegPlace[]; /** Whether a part lies on a flat face as it is printed; missing: not known. */ flat?: (part: number) => boolean; /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper' | 'filament'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3 }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
@@ -146,13 +146,13 @@ export interface PegOptions { /** The way the second part went off the first in 
  */
 export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off' | 'small' | 'plain';
 /**
- * What a connector does to the printing of the two parts (layout 9), as each lies on the plate: `flat`: none, and the small part lies on its flat
+ * What a connector does to the printing of the two parts (layout 10), as each lies on the plate: `flat`: none, and the small part lies on its flat
  * cut face; `up`: it points up, or to the side by so little that it needs nothing under it; `side`: it sticks out to the side; `loose`: a peg of its
  * own, as it would be under either part; `lifts`: it is on the side that its part lies on, which then stands on it and needs support.
  */
 export type Prints = 'flat' | 'up' | 'side' | 'loose' | 'lifts';
 /** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */
-export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ posts?: Post[]; pins?: Pin[]; taper?: Taper; why: NoPeg | null; /** Held by one round piece on a level face, and nothing else keeps the part from turning. */ turns?: true; prints?: Prints; /** Filament was chosen, and a printed peg has room too. */ roomy?: true; /** The smaller part of the two, as it comes off, and what that asks for (layout 9). */ size?: PartSize & Held & { part: number }; /** The room round its connector, where that was chosen for this joint. */ gapMm?: number; smaller?: Smaller; /** Where its connector is, as `PegOverride` has it. Missing where there are several pegs, or none. */ place?: { at: [number, number]; turnDeg?: number; betweenMm?: number }; /** How its connectors lean, and the way out of the first part square to the face; the parts go together along `axisOf` of the two. */ tilt?: Tilt; square?: Vec3 }
+export interface PegJoint { parts: [number, number]; centre: Vec3; areaMm2: number; pegs: Peg[]; /** Built in, in place of loose pegs. */ posts?: Post[]; pins?: Pin[]; taper?: Taper; why: NoPeg | null; /** Held by one round piece on a level face, and nothing else keeps the part from turning. */ turns?: true; prints?: Prints; /** Filament was chosen, and a printed peg has room too. */ roomy?: true; /** The smaller part of the two, as it comes off, and what that asks for (layout 10). */ size?: PartSize & Held & { part: number }; /** The room round its connector, where that was chosen for this joint. */ gapMm?: number; smaller?: Smaller; /** Where its connector is, as `PegOverride` has it. Missing where there are several pegs, or none. */ place?: { at: [number, number]; turnDeg?: number; betweenMm?: number }; /** How its connectors lean, and the way out of the first part square to the face; the parts go together along `axisOf` of the two. */ tilt?: Tilt; square?: Vec3 }
 /** What was asked for by hand and could not be had. */
 export interface Smaller { widthMm?: number; depthMm?: number; coverShare?: number; count?: 2 | 3; betweenMm?: number; at?: [number, number]; turnDeg?: number; tiltDeg?: number }
 
@@ -164,7 +164,7 @@ export interface Smaller { widthMm?: number; depthMm?: number; coverShare?: numb
 export interface Post { on: number; into: number; at: Vec3; way: Vec3; side: Vec3; widthMm: number; lengthMm: number; apartMm: number; /** Its hole goes on to a point, as that of a `Peg`. */ pointed?: true; tilt?: Tilt }
 
 /**
- * Where a cut found room for a square peg between a part and what it was cut off (layout 10). `at`: in the middle of the peg on the face, which rises by
+ * Where a cut found room for a square peg between a part and what it was cut off (layout 11). `at`: in the middle of the peg on the face, which rises by
  * `riseMm` across it; `way`: out of the rest into the part, the way that comes off. `asked`: a peg was chosen by hand, so a small part gets it too.
  */
 export interface PegPlace { at: Vec3; way: Vec3; side: Vec3; widthMm: number; deepMm: number; riseMm: number; asked?: true }
@@ -378,7 +378,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const [p, q] = [big, big === a ? b : a], [x, y] = [rate(p), rate(q)];
       return Math.max(x, y) < 0 ? null : y > x ? q : p;
     };
-    /** The part that a peg may be part of by itself (layout 10): it points straight up on it as it lies on a flat face. Only the largest, so no arm, hair or flower carries one. */
+    /** The part that a peg may be part of by itself (layout 11): it points straight up on it as it lies on a flat face. Only the largest, so no arm, hair or flower carries one. */
     const stands = (a: number, b: number, way: Vec3): number | null => {
       const least = Math.cos((sizes.loose!.uprightDeg * Math.PI) / 180), all = parts.map(volumeOf), most = Math.max(...all), i = [a, b].find((q) => all[q] === most), d = i === undefined ? undefined : downOf(i);
       return d && options.flat?.(i!) && -dot(i === a ? way : back(way), d) >= least ? i! : null;
@@ -480,7 +480,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       return in_(b, off(1)) && in_(a, off(-1)) ? [q] : in_(a, off(1)) && in_(b, off(-1)) ? [{ ...q, way: back(q.way) }] : [];
     }));
     /**
-     * Whether a peg with its wall has room in both parts, whatever the shape of the face between them; its holes are kept then (layout 10). `faceMm`: so far
+     * Whether a peg with its wall has room in both parts, whatever the shape of the face between them; its holes are kept then (layout 11). `faceMm`: so far
      * from its middle the face may still lie. Nearer than that the wall is made by both parts together.
      */
     /** The hole of a loose peg with its wall, where it goes from one part into the other: all of it lies in the two parts together. Its mouth is wider by less than the wall. */
@@ -498,7 +498,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       return true;
     };
     /**
-     * The peg of a joint, one for each piece of it (layout 10): in the middle, else as near to it as there is room, else where the cut found
+     * The peg of a joint, one for each piece of it (layout 11): in the middle, else as near to it as there is room, else where the cut found
      * some. `on`: the part it may be part of, `byHand` when that was asked for. A loose one is of the few sizes, or a piece of filament; `thinOnly`: only that.
      */
     const inMiddle = (contact: Contact, way: Vec3, places: readonly PegPlace[], want: Want, on: number | null, byHand: boolean, k: number, sizes: PegSizes, thinOnly = false): { pegs: Peg[]; built: boolean; turns: boolean; middle?: Flat } => {
@@ -884,7 +884,7 @@ function against(faces: readonly Face[], way: Vec3, steep: number = AGAINST.stee
  * Whether parts held by pegs come apart again, and so go together: there is a joint that can be pulled, with all that hangs on each side,
  * and the same is true for both halves. Faces without pegs count too.
  */
-/** `slides`: also a part that slides off all its pegs one way (layout 2); 'together': several parts go at once, with all that they carry (layout 10). */
+/** `slides`: also a part that slides off all its pegs one way (layout 2); 'together': several parts go at once, with all that they carry (layout 11). */
 function comesApart(parts: readonly number[], placed: readonly Placed[], contacts: readonly Contact[], slides: boolean | 'together' = true, steep: number = AGAINST.steep): boolean {
   const mine = placed.filter((j) => j.contact.parts.every((i) => parts.includes(i)));
   if (!mine.length) return true;
