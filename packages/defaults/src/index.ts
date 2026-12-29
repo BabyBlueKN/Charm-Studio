@@ -2166,6 +2166,51 @@ export const ballDefaults = {
 } as const;
 
 /**
+ * Ball joints with a loose piece (CX-46, owner, 2026-12-29: "robust and can be printed in small scale"): a ball with a slit, on a neck that is
+ * glued in as a peg (packages/mesh/src/ballKey.ts). NOT TESTED: every number is a starting value, from `ballDefaults`, from what makers write
+ * (up to 0.1 mm of play is firm, more is loose; a mouth over the ball by a hundredth of its width went in and stayed) and from the sums in
+ * `keySpring`. The test plate finds which of the three widths holds.
+ */
+export const ballKeyDefaults = {
+  sizes: {
+    ...ballDefaults.sizes,
+    /** Under 5 mm the piece holds hardly more than a bare arm weighs, and its neck gets thinner than 2 mm. */
+    ballsMm: [10, 8, 6, 5],
+    customMm: [5, 12],
+    /** Two lines of a 0.4 mm nozzle round the socket, which nothing bends, and round and behind the hole of the peg. */
+    lipMm: 0.84,
+    wallMm: 0.84,
+    besideMm: 0,
+    slots: 0,
+    /** Where the slanted floor of the socket comes to a point, times the radius of the ball. */
+    slotDeep: Math.SQRT2,
+    leadMm: 0.4,
+    key: {
+      gripShare: 0.012,
+      leastGripMm: 0.05,
+      tightsMm: [0.02, 0.05, 0.09],
+      /** One line and a little, so that a slicer never closes it. */
+      slitMm: 0.5,
+      slitInto: [0.4, 1.2],
+      /** Bent along its layers: as `ballDefaults.filaments.PLA.strain.lying`. The stiffness is that of common PLA. */
+      mostStrain: 0.02,
+      stiffNmm2: 2800,
+      /** At this height the round of the neck rises at 45 degrees, so that it prints on its flat side without support. */
+      flat: 0.71,
+      peg: 1.2,
+      leastPegMm: 3.5,
+      gapMm: 0.1,
+      looseMm: 0.25,
+      endMm: 0.4,
+    },
+  },
+  /** PLA on PLA slides at 0.12 to 0.38 of the force between them (inclined plane, printed parts); what is said to people is worked out with the low end. */
+  friction: 0.12,
+  /** The test plate: a socket for each of three balls, and for each the loosest and the tightest piece on an arm of its own. The third piece is between them. */
+  test: { ballsMm: [5, 6, 8], tights: [0, 2], armMm: [32, 8] },
+} as const;
+
+/**
  * "Look at these" on the Print page (W-65, apps/web/src/printing/lookFor.ts): what in the sliced layers may go wrong. Widths of lines and heights
  * of layers come from the G-code itself; these are only shares of them, and sizes that no setting gives. Lead defaults, checked on sliced files
  * (docs/design/PRINT_WORKSPACE.md) and NOT TESTED in print. Rather too few than too many: a list that cries wolf is not read.

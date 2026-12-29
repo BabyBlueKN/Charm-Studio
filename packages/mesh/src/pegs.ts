@@ -3,6 +3,7 @@
  * cuts made them, so pegs can be switched on and off at any time without touching the cuts.
  */
 import type { Manifold } from 'manifold-3d';
+import { keyBox, keyLying, keyMesh, type BallKey } from './ballKey';
 import { cosOf, footOf, furthestOut, leaned, pinsIn, pinSolids, plugSolids, taperIn, taperShow, withSections, type Pin, type PinSizes, type Taper, type TaperShape, type TaperSizes } from './builtIn';
 import { checkMesh } from './check';
 import { concat, prepare, read, type Local } from './cut';
@@ -69,6 +70,8 @@ export interface Peg {
    * that part's own face, as one between parts that touch: (lengthMm - apartMm) / 2. Missing: they touch.
    */
   apartMm?: number;
+  /** The loose piece of a ball joint (ballJoint.ts), with the middle of its ball at `at`. `widthMm` is then its ball, and `lengthMm` all of it. */
+  ball?: BallKey;
 }
 /**
  * The shape of a peg across (owner, 2026-12-21: chosen by hand, as in the KitCut add-on). `widthMm` is the width across its flat sides
@@ -681,6 +684,7 @@ function comesApart(parts: readonly number[], placed: readonly Placed[], contact
 
 /** A peg as a solid, where it sits in the parts. */
 export function pegMesh(engine: Engine, peg: Peg, sizes: PegSizes): TriMesh {
+  if (peg.ball) return keyMesh(engine, peg.ball, peg.at, peg.way, peg.side);
   return withSolids((own) => meshOf(own(prism(engine, peg, 0, 0, 0, sizes.edge))));
 }
 /** The holes of the pegs, pins or taper of a joint, each from the face of the part it is in, to be drawn through that part. */
@@ -715,6 +719,12 @@ export function pegsToPrint(engine: Engine, pegs: readonly Peg[], sizes: PegSize
       x = 0;
       y += high + space;
       high = 0;
+    }
+    if (p.ball) {
+      const m = keyLying(engine, p.ball, x, y), box = keyBox(p.ball);
+      x += box.long + space;
+      high = Math.max(high, box.across);
+      return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) };
     }
     // On its flat side, which is the lowest: see `outline`. Across, it reaches as far as its corners.
     const { across, low, top } = shapeBox(p.shape ?? 'square', p.widthMm);

@@ -92,7 +92,8 @@ export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFl
 export { laidWith, newFaces, type LaidWith } from './laidWith';
 export { holdLeaning, shellLook, shellWay, type LeaningSizes, type ShellLook, type ShellSupport, type ShellWay, type ShellWaySizes } from './shellWay';
 export { braceFor, HANGING_CELL_MM, hanging, hiddenSide, uprightWay, waysToHold, type Brace, type BraceSizes, type Hangs, type StandLook, type Upright } from './brace';
-export { ballChoices, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
+export { keyBox, keyHold, keyMesh, keySpring, type BallKey, type KeySizes, type KeySpring } from './ballKey';
+export { ballChoices, ballKeyTestPiece, ballLip, ballOver, ballTestPiece, connectWithBall, type BallAsk, type BallChoice, type BallFilament, type BallJoint, type BallLip, type BallOptions, type BallSizes, type BallTurn, type NoBall } from './ballJoint';
 export { eyeParts, eyeShape, eyeTestPiece, type EyeAsk, type EyeJoint, type EyeShape, type EyeSizes, type NoEye } from './ballEye';
 export { closeLoop, evenPlan, leastSkin, piecesTouched, planLoops, planPieces, type PlanPiece, type PlanPieceSizes } from './planPieces';
 export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, lookAt, ownersOf, patchAt, planBits, seen, settle, takeFrom, widthOf, type Masks, type PlanBit, type PlanBitSizes, type SettleSizes } from './planFix';
