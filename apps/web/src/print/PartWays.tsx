@@ -1,7 +1,7 @@
 /** "How should the parts lie?" (W-65, slice 6): Best looking, Simple or Strong for all parts of a split at once, with what the chosen one costs in one line, and other than that for one part by hand. */
 import { useEffect } from 'react';
 import { compareGoals, costNow, holdsNow, liesOtherwise, oursFor, partNamed, setGoal, setPartWay, standsNow, useModel } from '../split/model';
-import { withOurs, type ByHandWay, type FreeWay } from '../split/recipe';
+import { withOurs, type ByHandWay } from '../split/recipe';
 import { costLine, costWords, GOAL_NAMES, GOALS, goalWords, listed, together } from '../split/goals';
 import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -12,10 +12,10 @@ import { EDITOR_NAME } from '../state/uiMode';
 export function PartWay({ part: key, disabled }: { part: string; disabled: boolean }) {
   const s = useModel(), { lay } = s, p = s.now.parts.find((q) => q.key === key), way = lay.hand?.[key], goal = lay.on ? lay.goal ?? null : null;
   if (!p) return null;
-  const free = typeof way === 'object', ways: { id: Exclude<ByHandWay, FreeWay> | 'all' | 'free'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(free ? [{ id: 'free' as const, name: 'Turned so that it stands' }] : []), ...(goal || way === 'own' ? [{ id: 'own' as const, name: `As in ${EDITOR_NAME}` }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
+  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal || way === 'own' ? [{ id: 'own' as const, name: lay.down?.[key] ? 'On the side you chose' : `As in ${EDITOR_NAME}` }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
   return (
     <div data-testid="print-part-way">
-      <Pick label="How it lies" value={free ? 'free' : way ?? 'all'} options={ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => { if (id !== 'free') setPartWay(key, id === 'all' ? null : id); }} />
+      <Pick label="How it lies" value={way ?? 'all'} options={ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => setPartWay(key, id === 'all' ? null : id)} />
       {way && <p className="print-back"><button type="button" className="link-btn" disabled={disabled} aria-label={`${back}: ${partNamed(s, p)}`} data-testid="print-part-back" onClick={() => setPartWay(key, null)}>{back}</button></p>}
     </div>
   );

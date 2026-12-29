@@ -2,8 +2,8 @@
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, builtMeshes, connectParts, holeMeshes, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { bracePart, freePart, goalParts, leanPart, steadyPart, tiltPart, type FreeLaid, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
+import { bestWayUp, builtMeshes, connectParts, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import type { Goal } from './goals';
 import { giveRoom, whoGives, type Gives, type Pair, type RoomPart, type Rooms } from './rooms';
 import type { MagnetChoice } from './recipe';
@@ -13,7 +13,7 @@ const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
 export type JoinAll = 'peg' | 'pin' | 'taper';
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: JoinAll; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null][] }
+export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: JoinAll; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null][]; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -32,12 +32,12 @@ const WAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: spli
 const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
   async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
-    const byHand = chosenIn(hand.joints), options = { down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.loose?.length && { loose: (a: number, b: number): boolean | Vec3 => { const one = hand.loose!.find(([i, k]) => (i === a && k === b) || (i === b && k === a)); return one ? one[2] ?? true : false; } }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+    const engine = await loadEngine(wasmUrl), kept = pegs && hand.locked?.length ? keptNow(engine, given, pegs, hand.locked) : null;
+    const byHand = chosenIn(hand.joints), options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.loose?.length && { loose: (a: number, b: number): boolean | Vec3 => { const one = hand.loose!.find(([i, k]) => (i === a && k === b) || (i === b && k === a)); return one ? one[2] ?? true : false; } }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
-    const engine = await loadEngine(wasmUrl);
     // Without magnets just as before there were any.
     const { parts: holed, joints, magnets = [] }: { parts: Mesh[]; joints: PegJoint[]; magnets?: MagnetJoint[] } = !pegs ? { parts: given, joints: [] }
-      : hand.joints.some(([, , o]) => isMagnet(o)) ? connectParts(engine, given, pegs, magnetSizesFor(pegs, hand.roomMm), asked, seated, options) : pegParts(engine, given, pegs, seated, options);
+      : hand.joints.some(([, , o]) => isMagnet(o)) || kept?.magnets.length ? connectParts(engine, given, pegs, magnetSizesFor(pegs, hand.roomMm), asked, seated, options, kept?.magnets) : pegParts(engine, given, pegs, seated, options);
     // One part that cannot be made hollow does not stop the others.
     const made = holed.map((p, i) => {
       try {
@@ -72,8 +72,6 @@ const api = {
   async goals(list: ToLay[], mirror: Vec3 | null, tableMm: number): Promise<{ data: Goals; meshes: Partial<Record<Goal, Mesh>> }[]> {
     return goalParts(await loadEngine(wasmUrl), list, mirror, tableMm);
   },
-  /** A part with a side down that was chosen for it: `freePart`. */
-  free: (part: Mesh, down: [number, number, number], tableMm: number): FreeLaid => freePart(part, down, tableMm),
   /** The support of a part that leans for a purpose: `leanPart`. */
   async lean(part: Mesh, plain: Mesh | null, laid: GoalLaid, tableMm: number): Promise<{ data: GoalLaid; mesh: Mesh } | null> {
     return leanPart(await loadEngine(wasmUrl), part, plain, laid, tableMm);

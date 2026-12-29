@@ -20,7 +20,7 @@ vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: 'pegs' | 'model'; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : 'model'; } terminate(): void { /* it does not run apart */ } });
 await import('./worker');
 await import('./pegs.worker');
-const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel } = await import('./model');
+const { costNow, goalOf, holdsNow, layOf, compareGoals, modelLibrary, openKeptModel, quiet, redoModel, saveParts, setGoal, setPartsDown, setPartWay, setProps, setStay, setTilt, tiltNow, undoModel, useModel, waysNow } = await import('./model');
 const { costLine, costWords, domeFor, goalWords, together } = await import('./goals');
 const { readRecipe } = await import('./recipe');
 
@@ -140,35 +140,50 @@ describe('all parts laid for a purpose', () => {
     expect(now().lay).toEqual({ on: false, stay: [] });
   }, 250_000);
 
-  it('lays a part with any side down that was chosen for it, in the files too, and keeps that with the split', async () => {
-    await open({ on: true, stay: [] });
-    const before = await files(), down: [number, number, number] = [0.6, 0, 0.8], high = (): number => layOf(now(), TOP)!.size[2];
-    const lies = layOf(now(), TOP), low = layOf(now(), LOW);
-    setPartWay(TOP, down);
-    const got = await files();
-    expect(got['Base']).toBe(before['Base']);
-    expect(got['Shell']).not.toBe(before['Shell']);
-    expect([layOf(now(), TOP)!.turn[2], layOf(now(), LOW)]).toEqual([down.map((v) => -v), low]);
-    expect(high()).toBeGreaterThan(lies!.size[2]);
-    expect(costNow(now(), TOP, down)).toMatchObject({ heightMm: expect.closeTo(high(), 3) });
-    expect(tiltNow(now(), TOP)).toBeNull();
-    const lay = now().lay;
-    expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
-    undoModel();
-    expect(layOf(now(), TOP)).toEqual(lies);
-    redoModel();
-    expect(now().lay).toEqual(lay);
-    await open(lay);
-    expect(await files()).toEqual(got);
-  }, 200_000);
-
   it('is refused in a file when it is damaged', () => {
     const lay = { on: true, stay: [] };
     expect(readRecipe(recipe({ ...lay, goal: 'fast' }))).toBeNull();
     expect(readRecipe(recipe({ ...lay, hand: { '0.1': 'brace' } }))).toBeNull();
     expect(readRecipe(recipe({ ...lay, hand: [] }))).toBeNull();
-    for (const way of [[0, 0], [0, 0, 5], [0, 0, null], ['0', '0', '1']]) expect(readRecipe(recipe({ ...lay, hand: { '0.1': way } }))).toBeNull();
     expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
+  });
+});
+
+describe('a side chosen to lie down, for fewer changes of color', () => {
+  const ways = () => vi.waitFor(() => expect(waysNow(now())).not.toBeNull(), { timeout: 60_000 });
+  it('lays only that part so, with one step to undo and to do again, and is kept', async () => {
+    await open({ on: true, stay: [], flat: true });
+    await ways();
+    const was = now().lay, top = layOf(now(), TOP), low = layOf(now(), LOW), side: [number, number, number] = [1, 0, 0];
+    setPartsDown({ [TOP]: side });
+    expect(now().lay).toMatchObject({ hand: { [TOP]: 'own' }, down: { [TOP]: side } });
+    await ways();
+    const laid = layOf(now(), TOP)!;
+    // What was the right side points to the plate.
+    expect([0, 1, 2].map((k) => laid.turn[2]![k]!)).toEqual([expect.closeTo(-1, 5), expect.closeTo(0, 5), expect.closeTo(0, 5)]);
+    expect(layOf(now(), LOW)).toEqual(low);
+    const lay = now().lay, got = await files();
+    expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
+    undoModel();
+    expect(now().lay).toEqual(was);
+    await ways();
+    expect(layOf(now(), TOP)).toEqual(top);
+    redoModel();
+    await ways();
+    expect(layOf(now(), TOP)).toEqual(laid);
+    // Any other choice for the part takes its place.
+    setPartWay(TOP, 'simple');
+    expect(now().lay.down).toBeUndefined();
+    undoModel();
+    expect(now().lay.down).toEqual({ [TOP]: side });
+    await open(lay);
+    await ways();
+    expect(layOf(now(), TOP)).toEqual(laid);
+    expect(await files()).toEqual(got);
+  }, 200_000);
+
+  it('is refused in a file when it is damaged', () => {
+    for (const down of [[], { [TOP]: [0, 0] }, { [TOP]: [0, 0, 5] }, { [TOP]: ['a', 0, 1] }, 'x']) expect(readRecipe(recipe({ on: true, stay: [], down }))).toBeNull();
   });
 });
 

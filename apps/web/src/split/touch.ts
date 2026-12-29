@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { HealMark, HealWhy } from '@charm-studio/mesh';
+import type { HealMark, HealWhy, SmallPicture } from '@charm-studio/mesh';
 import type { LitShape } from '@charm-studio/render';
 import { askModel, clearWork, correcting, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
 import { touchSizes } from './recipe';
@@ -13,7 +13,7 @@ import { touchSizes } from './recipe';
 /** `fill`: a click fills the area between grooves (CX-67). */
 export type TouchWay = 'click' | 'brush' | 'fill';
 /** A place whose colour looks wrong, the colour it would take, and the mark that gives it that. */
-export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark }
+export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark; /** A whole part that would be one colour: how it looks now and how then. */ part?: { before: SmallPicture; after: SmallPicture } }
 interface TouchState {
   open: boolean;
   way: TouchWay;
@@ -110,7 +110,7 @@ export async function findStrays(): Promise<void> {
   const mine = turn, now = useModel.getState().now, key = now.parts[0]!.key;
   set({ finding: true, problem: null, strays: null, shown: null, since: false });
   try {
-    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults));
+    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults, splitterDefaults.oneColour));
     if (mine === turn && now === useModel.getState().now) set({ strays: found.filter((s) => !isLeft(s)), strayPart: key });
   } catch {
     if (mine === turn) set({ problem: 'The model could not be looked over for wrong patches.' });
