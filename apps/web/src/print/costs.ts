@@ -78,5 +78,12 @@ export function moreNote(one: PrintCost | undefined, than: PrintCost | undefined
   const s = one.seconds - than.seconds, g = one.grams - than.grams, list = [...(s >= 150 ? [aboutTime(s)] : []), ...(g >= 0.5 ? [aboutGrams(g)] : [])];
   return list.length ? `≈ ${list.map((t) => t.replace('≈ ', '')).join(', ')} more` : 'hardly any more';
 }
+/** What one choice takes more or less than another, both worked out here: "≈ 30 min more, 2 g less". */
+export function changeNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
+  if (!one || !than || 'problem' in one || 'problem' in than) return null;
+  const s = one.seconds - than.seconds, g = one.grams - than.grams, time = Math.abs(s) >= 150 ? aboutTime(Math.abs(s)).slice(2) : null, weight = Math.abs(g) >= 0.5 ? aboutGrams(Math.abs(g)).slice(2) : null, way = (v: number): string => (v > 0 ? 'more' : 'less');
+  if (!time && !weight) return 'about the same';
+  return `≈ ${time && weight ? (s > 0 === g > 0 ? `${time} and ${weight} ${way(s)}` : `${time} ${way(s)}, ${weight} ${way(g)}`) : `${time ?? weight} ${way(time ? s : g)}`}`;
+}
 /** On a card: "≈ 3 h 40 min, 210 g". */
 export const costNote = (c: PrintCost | undefined): string | undefined => (c && !('problem' in c) ? `${costTime(c)}, ${costGrams(c).replace('≈ ', '')}` : undefined);

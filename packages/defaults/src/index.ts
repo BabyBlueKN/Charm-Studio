@@ -1718,6 +1718,11 @@ export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as c
  * layer anyway. `changeMm`: from one slab of `slabMm` to the next at most. Sizes of one file made by hand that sliced well; how it looks has not been seen on a print.
  */
 export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 0.075, share: 0.12, leastNz: 0.3, flatNz: 0.995, changeMm: 0.01, passes: 1, around: 3 } as const;
+/**
+ * From finer to faster (`follow_fine`, 0 to 100): at `usual` the sizes above, towards each end these. The thickest layer of the fast end is what a 0.4 mm nozzle may print, 0.28 mm.
+ * Lead choices; how the ends look has not been seen on a print.
+ */
+export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
 
 /**
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.

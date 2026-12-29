@@ -264,3 +264,15 @@
 .sheet-number > input { width: 4.6em; min-height: 32px; }
 .sheet-number > select { min-height: 32px; }
 .print-stage > .sheet-keep { position: absolute; width: max-content; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }
+
+/* How each part prints: HowParts.tsx. */
+[data-testid='how'] .segmented { flex: 0 1 auto; margin: 0; }
+[data-testid='how'] .segmented button { flex: 1 0 auto; padding-inline: 10px; min-height: 32px; font-size: var(--fs-sm); }
+.how-fine { display: flex; align-items: center; gap: var(--sp-2); min-height: 38px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.how-fine > input { flex: 1 1 60px; min-width: 60px; height: 32px; accent-color: var(--accent); }
+.how-fine > label, .how-fine > span, .how-fine > strong { flex: none; white-space: nowrap; }
+.how-fine > strong { min-width: 8.5em; font-weight: 600; text-align: right; }
+.how-cost { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); margin: var(--sp-2) 0 0; padding: 6px 10px; border-radius: var(--radius); background: var(--bg); font-size: var(--fs-sm); line-height: 1.45; }
+.how-cost strong { font-weight: 600; white-space: nowrap; }
+.how-legend { position: absolute; left: 50%; bottom: var(--sp-3); display: flex; align-items: center; gap: var(--sp-2); max-width: 94%; margin: 0; padding: 6px 12px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; pointer-events: none; }
+.how-legend > i { flex: none; width: 90px; height: 12px; border-radius: 6px; }

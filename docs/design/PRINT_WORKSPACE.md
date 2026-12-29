@@ -18,7 +18,7 @@ The person brings a figure in parts or a cookie design, and the tab prepares the
 | **It stays on the plate.** Height against the width under the weight for every part, support included | "Will it hold on the plate?" (`hold.ts`, `HoldCheck.tsx`): said once beside Save, with one button for a brim or a joined foot; after slicing, whether the ring round a part is really there (`lookFor.ts`, "ring") | The limits come from **one** print that failed, and careful guesses |
 | **Every piece stands on the plate** | Checked for each file we make; it is not saved otherwise | |
 | **Own support under hidden faces**, never against one that shows | `cradle.ts`, `OwnSupport.tsx`, see below | Off until chosen, for each part or all at once |
-| **Layers that follow the shape** | "Layers follow the shape" (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
+| **Layers that follow the shape** | "How each part prints", for all parts or one, from finer to faster (`shapeLayers.ts`), with the time it takes | Parts of several colours that share a prime tower keep even layers. How it looks has not been seen |
 | **Smoother faces over the slicer's support** | "Lines under the part": apart, close, closed | Which is best with which filament |
 | **Support that touches in another material** | "Contact layers" (`touchFilament.ts`, `SupportContact.tsx`), offered with such a roll at home: PETG under PLA or the other way round, no gap. With the same material a gap is always kept | No print yet. On one nozzle: is enough flushed to keep the two apart? Not for designs, nor for parts printed one after another |
 | **Parts turned for the best surface** | The 3D Splitter's ways to lie | Together with the choice of printer: no |
@@ -238,6 +238,23 @@ A painted figure keeps its other three orders as they were. Not tested in print.
 - **By hand.** A part is dragged on its plate, its name is dragged to another plate, or the plate is chosen in the list. From then on all others stay where they are. "Hold" keeps a part or a whole plate in its place while "Arrange again" lays out the rest; nothing else comes onto a held plate by itself. A part put over the edge is set back onto the plate; one that has no room on the plate asked for gets another, and the page says so. Two parts too close to each other, or both too tall for the head to pass, are named, and nothing is saved until one is moved or all is arranged again. A part in several colours gets its place by itself and cannot be held.
 - **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
 - Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
+
+## How each part prints (W-83 c, 2026-12-28)
+
+One group on the page (`print/HowParts.tsx`), for all parts or for the one that is clicked on the plate, with what it takes before and after, both worked out here. It writes own changes (`ownChanges.ts`), so nothing chosen means a file as before.
+
+**Layer height that changes** (`follow_layers`, `follow_fine`): the layers follow the shape, as before, and a slider moves the rules between a fine end, the usual ones in the middle and a fast end (`shapeLayerEnds`). The plate shows the thickness in colors. All parts of one color are one object, and an object has one list of heights: a part that keeps even layers comes in with those, the thinnest counts at every height, and the page names the parts it counts for. Parts of several colors that share a prime tower keep even layers.
+
+Sliced with Bambu Studio for the A1, 0.4 mm nozzle, by `tools/bambu/how-parts-check.ts`: a turned shape 63 mm high with a flat foot, a neck, a ball and a peg.
+
+| Layers | Bambu Studio | Estimate here | Layers in all | On the neck | On top of the ball |
+|---|---|---|---|---|---|
+| Even, 0.2 mm | 46 min, 12.5 g | 49 min, 11.8 g | 315 | 0.20 mm | 0.20 mm |
+| By itself, finest | 72 min, 12.9 g | 76 min, 11.8 g | 535 | 0.13 to 0.14 mm | 0.08 mm |
+| By itself, middle | 55 min, 12.6 g | 57 min, 11.8 g | 396 | 0.14 to 0.20 mm | 0.08 to 0.11 mm |
+| By itself, fastest | 39 min, 12.9 g | 41 min, 12.5 g | 250 | 0.22 to 0.28 mm | 0.16 to 0.22 mm |
+
+No print has shown how the ends of the slider look.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 

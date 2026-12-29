@@ -81,6 +81,10 @@ export interface Ordered {
   parted?: true;
   /** With layers that follow the shape: the parts whose layers stay even all the same, as they share a plate with a prime tower. */
   even?: number[];
+  /** The layers of each part, as the list of heights of the object it is in; null: even ones. Only with `layoutOnly`, and only where some are not even. */
+  layering?: (string | null)[];
+  /** Printed by colour: the objects as they are printed, each with its plate and its parts, in the order the parts were given. Only with `layoutOnly`. */
+  objects?: { plate: number; parts: number[] }[];
   /** Between two parts of a plate that prints them one after another, for the print head, mm. */
   headMm?: number;
 }

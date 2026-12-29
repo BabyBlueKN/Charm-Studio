@@ -30,9 +30,9 @@ function Brim({ h, part = null }: { h: SettingsHost; part?: string | null }) {
   );
 }
 
-/** Layers, walls, filling, tops and hold. `parts`: those that can have settings of their own, when there are several. `more`: what else can be chosen for one of them. `figure`: rows for the parts of a figure, with what even gloss and layers that follow the shape take. */
-export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: string | null; follow: string | null }; h: SettingsHost; parts: readonly { id: string; name: string; /** Something of `more` is chosen for it. */ chosen?: boolean }[]; more?: (part: string) => ReactNode }) {
-  const [chosen, setChosen] = useState(''), part = parts.find((p) => p.id === chosen);
+/** Layers, walls, filling, tops and hold. `parts`: those that can have settings of their own, when there are several. `more`: what else can be chosen for one of them. `figure`: rows for the parts of a figure, with what even gloss takes. */
+export function SettingGroups({ h, parts, more, figure, one }: { figure?: { gloss: string | null }; /** The part that is chosen elsewhere too, such as on the plate. */ one?: { part: string | null; choose: (part: string | null) => void }; h: SettingsHost; parts: readonly { id: string; name: string; /** Something of `more` is chosen for it. */ chosen?: boolean }[]; more?: (part: string) => ReactNode }) {
+  const [here, setHere] = useState(''), chosen = one ? one.part ?? '' : here, setChosen = (v: string): void => (one ? one.choose(v || null) : setHere(v)), part = parts.find((p) => p.id === chosen);
   if (!h.base || !h.plan) return <p className="print-hint" role="status">Getting the settings of the profile…</p>;
   const { plan } = h, mine = plan.objects.filter((o) => h.base!.parts[o.id]), zones = mine.some((o) => o.ranges.some((r) => 'layer_height' in r.settings)), file = !!plan.fromFile, gloss = !!figure && glossCounts(h.process);
   return (
@@ -42,7 +42,6 @@ export function SettingGroups({ h, parts, more, figure }: { figure?: { gloss: st
         {!(file && zones) && <NumberRow h={h} k="layer_height" {...(zones && { label: 'Walls and base' })} />}
         {!file && zones && <NumberRow h={h} k="fine_layer_height" />}
         {!(file && zones) && <NumberRow h={h} k="initial_layer_print_height" />}
-        {figure && <SwitchRow h={h} k="follow_layers" note={figure.follow} />}
         <NumberRow h={h} k="initial_layer_speed" />
       </Group>
       <Group title="Walls and filling" testId="set-filling"><NumberRow h={h} k="wall_loops" /><Inside h={h} /></Group>

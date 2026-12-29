@@ -81,6 +81,7 @@ export const WORDS: Readonly<Record<OwnKey, Words>> = {
   // No row: its button stands where the tip is named (LookAtThese.tsx).
   thin_post: { label: 'Thin post', help: 'A post beside this part, as tall as its tip.', slicer: 'the list of objects, inside its part', names: YES },
   follow_layers: { label: 'Layers follow the shape', help: 'Thin layers on gentle slopes that show, where steps are seen most, and thicker ones on steep walls. Parts of several colours that are printed together keep even layers.', slicer: 'the tool Variable layer height', names: YES },
+  follow_fine: { label: 'Finer or faster', help: 'How fine the layers are that follow the shape.', slicer: 'the tool Variable layer height', names: { '50': 'the middle' } },
   own_cradle: { label: 'Our support', help: 'Solid support under the faces that are hidden later, held by thin necks that snap off. Not yet proven by a print.', slicer: 'the list of objects, inside its part', names: YES },
   joined_foot: { label: 'Joined foot', help: 'A thin sheet round all places where this part stands.', slicer: 'the list of objects, inside its part', names: YES },
   speed: { label: 'Speed', help: 'Slower or faster than the profile, for walls, filling and tops. The first layer, places in the air and the most a filament can flow stay as they are.', slicer: 'the page Speed', names: { [String(ownPrintDefaults.speed.slower)]: 'Slower', '1': 'Normal', [String(ownPrintDefaults.speed.faster)]: 'Faster' } },
@@ -103,7 +104,7 @@ export const goOn = (...to: string[]): void => { requestAnimationFrame(() => { f
 export const byKey = (e: { detail: number }): boolean => e.detail === 0;
 const idOf = (k: OwnKey, part: string | null): string => `${part === null ? 'set' : 'part'}-${k}`;
 /** One line, with the way back in the margin before it. */
-function Row({ h, k, part, start, children }: { h: SettingsHost; k: OwnKey; part: string | null; start: string | null; children: ReactNode }) {
+export function Row({ h, k, part, start, children }: { h: SettingsHost; k: OwnKey; part: string | null; start: string | null; children: ReactNode }) {
   const changed = changedOf(h, k, part) !== null, to = start === null ? 'the profile' : valueWords(k, start), { label } = WORDS[k];
   return (
     <div className={`print-set-row${changed ? ' changed' : ''}`} data-testid={idOf(k, part)} data-changed={changed}>

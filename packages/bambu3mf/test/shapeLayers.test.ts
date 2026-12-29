@@ -3,8 +3,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
-import { shapeLayerDefaults as R } from '@charm-studio/defaults';
-import { buildFigureProject, shapeLayers, type FigureInput, type FigurePart } from '../src';
+import { shapeLayerDefaults as R, shapeLayerEnds } from '@charm-studio/defaults';
+import { buildFigureProject, evenProfile, finestOf, rulesAt, shapeLayers, topsOfProfile, type FigureInput, type FigurePart } from '../src';
 
 /** A ball of 20 mm on a cylinder of 20 mm, both open below: only its slopes count. */
 function dome(): { positions: number[]; indices: number[] } {
@@ -33,11 +33,28 @@ describe('layers that follow the shape', () => {
     const { tops } = of(new Array(dome().indices.length / 3).fill(1));
     expect(tops).toHaveLength(150);
   });
+  it('are more and thinner towards the fine end, fewer and thicker towards the fast one, and in the middle as they always were', () => {
+    const at = (fine: number) => shapeLayers([dome()], undefined, 0.2, 0.4, ends, rulesAt(fine, R, shapeLayerEnds)), thickest = (p: string): number => Math.max(...pairs(p).filter(([z]) => z > 1).map(([, h]) => h));
+    expect(rulesAt(50, R, shapeLayerEnds)).toEqual({ ...R });
+    expect(at(50)).toEqual(of());
+    const n = [0, 20, 50, 80, 100].map((f) => at(f).tops.length);
+    expect([...n].sort((a, b) => b - a)).toEqual(n);
+    expect(new Set(n).size).toBe(5);
+    expect(thickest(at(0).profile)).toBeCloseTo(0.14, 6);
+    expect(thickest(at(100).profile)).toBeCloseTo(0.28, 6);
+  });
+  it('of an even part are even, also as such a list, and leave those of another part finer where that wants it', () => {
+    expect(topsOfProfile(evenProfile(0.2, 0.2, 30), 0.2, 30)).toHaveLength(150);
+    expect(evenProfile(0.2, 0.2, 0.2)).toBe('0;0.2;0.2;0.2');
+    const { profile } = of(), one = finestOf([evenProfile(0.2, 0.2, 40), profile]), at = (z: number): number => pairs(one).reduce((b, v) => (Math.abs(v[0] - z) < Math.abs(b[0] - z) ? v : b))[1];
+    expect(at(29.5)).toBeLessThan(0.1);
+    expect(at(40)).toBe(0.2);
+  });
 });
 
 describe('a figure whose layers follow the shape', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, d = dome(), part = (name: string, filament: number, second?: number): FigurePart => ({ name, filament, ...d, support: false, ...(second && { paint: d.indices.filter((_, i) => i % 3 === 0).map((_, t) => (t === 0 ? second : 0)) }) });
-  const at = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: basic.colours.slice(0, 3).map((c) => slotFor(basic, c)), parts, estimate: true, own: { follow_layers: '1' }, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return { r, list: strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean) }; };
+  const at = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: basic.colours.slice(0, 3).map((c) => slotFor(basic, c)), parts, estimate: true, own: { follow_layers: '1' }, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return { r, list: more.layoutOnly ? [] : strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean) }; };
   it('has a list for each part, and takes longer than with even layers', () => {
     const { r, list } = at([part('One', 1), part('Two', 1)]), even = at([part('One', 1), part('Two', 1)], { own: {} });
     expect(list.map((l) => l.split('|')[0])).toEqual(['object_id=1', 'object_id=2']);
@@ -48,5 +65,22 @@ describe('a figure whose layers follow the shape', () => {
     const two = [part('One', 1, 2), part('Two', 1, 2)];
     expect(at(two).list).toEqual([]);
     expect(at(two, { inTurn: true, noPiece: true }).list).toHaveLength(2);
+  });
+  it('can be chosen for one part alone, finer or faster than the others', () => {
+    const chosen = (own: FigurePart['own']) => [{ ...part('One', 1), ...(own && { own }) }, part('Two', 1)], off = at(chosen({ follow_layers: '1' }), { own: {} });
+    expect(off.list.map((l) => l.split('|')[0])).toEqual(['object_id=1']);
+    expect(at(chosen({ follow_layers: '0' })).list.map((l) => l.split('|')[0])).toEqual(['object_id=2']);
+    expect(at(chosen({ follow_fine: '0' })).list[0]!.length).not.toBe(at(chosen(undefined)).list[0]!.length);
+    const seconds = (own: FigurePart['own']): number => at(chosen(own)).r.estimate!.reduce((n, p) => n + p.seconds, 0);
+    expect(seconds({ follow_fine: '0' })).toBeGreaterThan(seconds(undefined));
+    expect(seconds({ follow_fine: '100' })).toBeLessThan(seconds(undefined));
+  });
+  it('printed by colour count for all parts of the colour, which stay one object, and the plates say which parts those are', () => {
+    const parts = [{ ...part('One', 1), own: { follow_layers: '1' } }, part('Two', 1), part('Three', 2)], { r } = at(parts, { own: {}, byColour: true, layoutOnly: true });
+    expect(r.objects!.map((o) => o.parts).sort()).toEqual([[0, 1], [2]]);
+    expect(r.layering![0]).toBe(r.layering![1]);
+    expect(r.layering![0]!.split(';').length).toBeGreaterThan(20);
+    expect(r.layering![2]).toBeNull();
+    expect(at(parts, { own: {}, byColour: true }).list).toHaveLength(1);
   });
 });

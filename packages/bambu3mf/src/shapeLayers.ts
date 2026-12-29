@@ -8,8 +8,16 @@ import type { Mesh } from './writer';
 export interface ShapeLayerRules { slabMm: number; thin: number; thick: number; stepMm: number; share: number; leastNz: number; flatNz: number; changeMm: number; passes: number; around: number }
 export interface ShapeLayers { /** Height and thickness by turns, as Bambu Studio keeps it. */ profile: string; /** The top of each layer it makes of that. */ tops: number[] }
 
+/** The rules for a place between finer (0) and faster (100). */
+export function rulesAt(fine: number, r: ShapeLayerRules, ends: { usual: number; fine: Partial<ShapeLayerRules>; fast: Partial<ShapeLayerRules> }): ShapeLayerRules {
+  const to = fine < ends.usual ? ends.fine : ends.fast, share = Math.min(1, fine < ends.usual ? (ends.usual - fine) / ends.usual : (fine - ends.usual) / (100 - ends.usual));
+  return { ...r, ...Object.fromEntries((Object.entries(to) as [keyof ShapeLayerRules, number][]).map(([k, v]) => [k, r[k] + share * (v - r[k])])) };
+}
+/** The list of a part whose layers are even: for one that is an object with others whose layers are not. */
+export const evenProfile = (firstMm: number, layerMm: number, heightMm: number): string => { const high = Number(heightMm.toFixed(6)); return [0, firstMm, firstMm, firstMm, ...(high > firstMm + 1e-6 ? [firstMm, layerMm, high, layerMm] : [])].join(';'); };
+
 /** The thickness at a height: a straight line between the entries. */
-function thickAt(list: readonly number[], z: number): number {
+export function thickAt(list: readonly number[], z: number): number {
   let i = 0;
   while (i + 2 < list.length && list[i + 2]! < z) i += 2;
   if (i + 2 >= list.length) return list.at(-1)!;
