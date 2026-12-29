@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe } from './reach';
 import { bars } from './bars';
-import { toSplit } from './places';
+import { toPrint, toSplit } from './places';
 import { side } from './side';
 
 test.use({ actionTimeout: 30_000 });
@@ -20,7 +20,7 @@ test('says that another way up saves changes of color, and lays the parts so wit
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
   // Each link stands on a line of its own, not run together with what is before it.

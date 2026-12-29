@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
+import { toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.PRINT_SHOTS) { await page.waitForTimeout(500); await page.screenshot({ path: `${process.env.PRINT_SHOTS}/${name}.png` }); } };
@@ -43,7 +44,7 @@ async function savedFor(page: Page, count: number) {
 async function open(page: Page, theme = 'light') {
   await page.addInitScript((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); }, theme);
   await page.goto('/');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'sheet-open').click();
   await expect(id(page, 'sheet-start')).toBeVisible();
 }
@@ -125,6 +126,59 @@ test('a part is moved by dragging its name to another plate, and on the plate it
   await row(page, 'Blue box').locator('.sheet-line').dragTo(plates(page).nth(Number(at) - 1));
   await expect.poll(async () => { const of = async (n: string) => (await row(page, n).innerText()).match(/plate (\d)/)?.[1]; return (await of('Blue box')) === (await of('Red box')); }, { timeout: 60_000 }).toBe(true);
   await ready(page);
+});
+
+test('all plates beside each other: what each takes, and a part goes to another by mouse and by keys', async ({ page }) => {
+  test.setTimeout(400_000);
+  const errors: string[] = [], cards = id(page, 'all-plate'), on = (name: string) => cards.filter({ has: page.locator(`.plate-part[aria-label^="${name}"]`) }), part = (name: string) => page.locator(`.plate-part[aria-label^="${name}"]`);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await open(page, process.env.PRINT_THEME ?? 'light');
+  await id(page, 'sheet-input').setInputFiles([...FILES, TABLE]);
+  await expect(id(page, 'sheet-file')).toHaveCount(4, { timeout: 60_000 });
+  await ready(page);
+  await id(page, 'view-all').click();
+  await expect(cards).toHaveCount(1);
+  await expect(page.locator('.plate-part')).toHaveCount(4);
+  await expect(id(page, 'all-plate-takes')).toHaveText(/^≈ .*(min|h), \d+ g$/);
+  await expect(cards.locator('.print-dots i')).toHaveCount(3);
+  const before = await id(page, 'all-plate-takes').innerText();
+
+  // With the mouse, to a plate that is not there yet.
+  await part('Blue box').dragTo(id(page, 'all-plate-new'));
+  await expect(cards).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(1);
+  await expect(on('Blue box').locator('.print-dots i')).toHaveCount(1);
+  await expect(on('Red box').locator('.plate-part')).toHaveCount(3);
+  expect(await on('Red box').getByTestId('all-plate-takes').innerText()).not.toBe(before);
+  // And from one picture to the other.
+  await part('Plain block').dragTo(on('Blue box'));
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  await settle(page);
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await shot(page, 'all-plates');
+
+  // The arrow keys do the same, and stay with the part: back to where it was before, and here again.
+  const first = (await on('Red table').getByTestId('all-plate-open').innerText()) === 'Plate 1', there = first ? 'ArrowLeft' : 'ArrowRight', back = first ? 'ArrowRight' : 'ArrowLeft';
+  await part('Plain block').focus();
+  await page.keyboard.press(there);
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(1, { timeout: 60_000 });
+  await ready(page);
+  await expect(part('Plain block')).toBeFocused();
+  await page.keyboard.press(back);
+  await expect(on('Blue box').locator('.plate-part')).toHaveCount(2, { timeout: 60_000 });
+  await ready(page);
+  // Enter chooses it in the list; its plate's name shows that plate alone.
+  await page.keyboard.press('Enter');
+  await expect(row(page, 'Plain block').getByTestId('sheet-more')).toBeVisible();
+  await expect(part('Plain block')).toHaveAttribute('aria-pressed', 'true');
+  await on('Blue box').getByTestId('all-plate-open').click();
+  await expect(id(page, 'all-plates')).toHaveCount(0);
+  await expect(plates(page)).toHaveCount(2);
+  await expect(page.locator('.plate-list button.on')).toHaveAttribute('title', /Blue box/);
+  await expect(id(page, 'plate-takes')).toHaveCount(2);
+  expect(errors).toEqual([]);
 });
 
 test('each way to arrange says what it takes before it is taken, one Undo goes back, and a second printer takes its share', async ({ page }) => {

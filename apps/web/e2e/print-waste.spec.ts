@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe } from './reach';
 import { bars } from './bars';
-import { toSplit } from './places';
+import { toPrint, toSplit } from './places';
 import { side } from './side';
 import { setTheme } from './theme';
 
@@ -30,7 +30,7 @@ test('says what the changes of color cost, and offers ways to save them with the
   await id(page, 'model-cut-flat').click();
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
   await id(page, 'print-order-layers').click();

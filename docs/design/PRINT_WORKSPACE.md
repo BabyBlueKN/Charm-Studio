@@ -2,7 +2,7 @@
 
 Owner, 2026-12-23: "the prepare print feature [...] should be where I configure the print settings, custom support, select custom print settings, pick a profile (speed, accuracy, or balanced). I should be able to see how each layer is printed, inspect for any issues that might arise. And I should be able to select colors either based on my inventory or known brand colors. Basically almost like an orca slicer but custom tailored to my specs." Roadmap: W-65. Design; built are the tab with today's functions (slice 1, 2026-12-23), the reader of the layers (last section) and, switched off, slicing on the owner's computer (Security). No page uses the last two yet.
 
-**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
+**Decided by the lead:** a fourth tab, **Print**, that every other tab sends its parts to. (Since 2026-12-29 no tab of its own: the last tile of 3D Imagine and the last step of the Cookie Cutter, `ONE_3D_EDITOR.md`, step 4. "The tab" below is this page.) "Save now" stays for who wants no more. The layers come from the Bambu Studio that is installed on the owner's computer, run in the background as a separate program; our code reads and draws what it wrote. We write no slicer and copy none of its AGPL code. The owner starts every print: nothing is sent to a printer.
 
 ## What the tab is to do by itself (list of 2026-12-26)
 
@@ -313,6 +313,14 @@ Three pillars of 6, 12 and 20 mm, each in its color, were sliced in three orders
 - **Seen in sliced files** (Bambu Studio's command line, plain test shapes, 2026-12-29): support comes only where it was painted green and leaves out what was painted red; own walls and smooth tops are on that part alone, also when it is joined with others of its colour; the outer wall starts on the hidden side, tried on all four sides of a block.
 - **Left out:** a pause for magnets. Bambu Studio keeps it on a plate with one object and drops it without a word on a plate with two that print one after the other, which is how plates are made here. A brim for one part is in the check that a part holds (W-83 c).
 - Not tested in print. Places without support can sag.
+
+### All plates beside each other (W-83 e, 2026-12-29)
+
+"All plates" over the stage of "Print several files" (`print/AllPlates.tsx`) shows every plate from above with its colours, time and grams, and a place for a new plate.
+
+- **A part is dragged from one picture to another**, one print of it at a time; a name dragged from the list, which moves all its copies, can be dropped there too. With the keyboard Tab goes to a part and the arrow keys move it to the plate before or after; the part keeps the keys on its new plate. A click chooses it in the list. The rules are those of W-83 a: the others stay where they are, a part without room there gets another plate and the page says so, a part in several colours gets its place by itself.
+- **One scale** for all pictures (`acrossAll`, `allPlatesDefaults`): as much round the middle of the plates as the outermost part needs, at least 40 %. So parts look equally large on every plate, and small ones are still big enough to take hold of.
+- **Time and grams** are the estimate of each plate (`SheetRun.each`), told with ≈, until the layers are known; then they are those of Bambu Studio. They are on the small plates over the 3D view as well.
 
 ## A purge piece of use (slice 9, 2026-12-24)
 
