@@ -48,7 +48,7 @@ import { colourCandidates, figureParts, findLimbs, heldOrder, leftLoose, type Co
 import { PartPaint, type PartColours } from './partPaint';
 import type { ColourAsk } from './colourAsk';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet } from '@charm-studio/mesh';
+import { withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -692,7 +692,9 @@ export type Lay = ReturnType<typeof layDown>;
 /** `flat`: found for a part with a flat back whose way down is that. */
 export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay; flat?: string }
 /** Worked out once for each shape. */
-const waysOf = new WeakMap<TriMesh, PartWay>();
+const waysOf = new WeakMap<TriMesh, PartWay>(), flatWays = new WeakMap<TriMesh, PartWay>();
+/** As the model in view asks for it: on a flat side first (`flatWayUp`), or as before 2026-12-28. */
+let flatFirst = false;
 /** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
 const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 const placeOf = (p: { id: number; areaMm2: number; centre: Vec3; face: TriMesh }): PlaceData => ({ id: p.id, ...spotOf(p), positions: p.face.positions, indices: p.face.indices });
@@ -2486,19 +2488,21 @@ const api = {
     dropCutter(); // its memory is needed
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
-  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. */
-  ways(keys: string[], finished: boolean, flats?: (Vec3 | null)[]): PartWay[] {
+  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first; missing: as asked before. `backs`: the way down of those made with a flat back. */
+  ways(keys: string[], finished: boolean, flat = flatFirst, backs?: (Vec3 | null)[]): PartWay[] {
+    flatFirst = flat;
+    const list = flat ? flatWays : waysOf;
     return keys.map((key, i) => {
-      const mesh = shapeOf(key, finished), known = waysOf.get(mesh), flat = flats?.[i];
-      if (known && (!flat || known.flat === String(flat))) return known;
+      const mesh = shapeOf(key, finished), known = list.get(mesh), back = backs?.[i];
+      if (known && (!back || known.flat === String(back))) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
-      const { now, best } = bestWayUp(mesh, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), w: PartWay = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down), ...(flat && { flat: String(flat) }) };
+      const hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { now, best } = flat ? { now: wayOf(mesh, [0, 0, -1], LAY, 1, hidden), best: flatWayUp(mesh, LAY, splitterDefaults.flatWay, hidden) } : bestWayUp(mesh, LAY, 1, hidden), w: PartWay = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down), ...(back && { flat: String(back) }) };
       // Made with a flat back to print on, it lies on that, whatever the estimate says: laid on its side an eye shows its layers across its face.
-      if (flat) {
-        const lies = wayOf(mesh, flat, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), lay = layDown(mesh.positions, flat);
+      if (back) {
+        const lies = wayOf(mesh, back, LAY, 1, hidden), lay = layDown(mesh.positions, back);
         if (lies.contactMm2 >= splitterDefaults.flatEnough.standsOn * lay.size[0] * lay.size[1]) Object.assign(w, { best: lies, turned: lay });
       }
-      waysOf.set(mesh, w);
+      list.set(mesh, w);
       return w;
     });
   },

@@ -182,6 +182,10 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
+  // On its flat side it needs none; as it stood it hangs.
+  await expect(id(page, 'own-support-row')).toHaveCount(0);
+  await id(page, 'print-flat').uncheck();
+  await laid(page);
   const row = id(page, 'own-support-row').first();
   await expect(row).toHaveAttribute('data-on', 'false', { timeout: 90_000 });
   await expect(id(page, 'own-support')).toContainText('Not yet proven by a print.');
@@ -216,7 +220,7 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   const file = async (count: number) => {
-    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }); };
+    const got: { name: string; printer: string; parts: string[] }[] = [], take = async (d: Download) => { const z = unzipSync(readFileSync((await d.path())!)); got.push({ name: d.suggestedFilename(), printer: (JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }).printer_settings_id, parts: strFromU8(z['Metadata/model_settings.config']!).split('<part ').slice(1).map((o) => /key="name" value="([^"]+)"/.exec(o)![1]!) }); };
     const all: Promise<void>[] = [], on = (d: Download) => void all.push(take(d));
     page.on('download', on);
     await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
@@ -226,6 +230,10 @@ test('a figure is shared over two printers, a part moves with one click, and eac
     page.off('download', on);
     return got;
   };
+  // The loose pegs only when they are ticked.
+  expect((await file(1))[0]!.parts.sort()).toEqual(['Part 1', 'Part 2']);
+  await id(page, 'print-pegs').check();
+  await laid(page);
   // Everything that is printed, the loose pegs among it: nothing may be lost or made twice.
   const whole = (await file(1))[0]!.parts.sort();
   expect(whole).toHaveLength(3);
@@ -338,9 +346,6 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
-  // Also where the second nozzle may print parts.
-  await id(page, 'second-nozzle').selectOption('parts');
-  await laid(page);
   const files = async (count: number) => {
     const all: Download[] = [], on = (d: Download) => void all.push(d);
     page.on('download', on);
@@ -350,6 +355,14 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
     page.off('download', on);
     return Promise.all(all.map(async (d) => { const z = unzipSync(readFileSync((await d.path())!)), cfg = strFromU8(z['Metadata/model_settings.config']!), project = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as { printer_settings_id: string }; return { name: d.suggestedFilename(), printer: project.printer_settings_id, parts: cfg.split('<object ').length - 1, maps: [...cfg.matchAll(/filament_maps" value="([^"]+)"/g)].map((m) => m[1]!) }; }));
   };
+  // On by itself (owner, 2026-12-28), and off with one click.
+  await expect(id(page, 'tiny-on')).toBeChecked();
+  await id(page, 'tiny-on').uncheck();
+  await laid(page);
+  // Also where the second nozzle may print parts.
+  await id(page, 'second-nozzle').selectOption('parts');
+  await laid(page);
+  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
   const whole = await files(1);
   await id(page, 'tiny-on').check();
   await expect(id(page, 'tiny-side')).toHaveCount(2, { timeout: 120_000 });
@@ -373,7 +386,7 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   await id(page, 'two-on').check();
   await expect(id(page, 'tiny-on')).not.toBeChecked();
   await id(page, 'two-on').uncheck();
-  await expect(id(page, 'print-save')).toHaveText('Save for Bambu Studio');
+  await expect(id(page, 'print-save')).toHaveText('Save both files');
 });
 
 for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-dark', 1440, 900, true], ['768', 768, 1024, false], ['768-dark', 768, 1024, true]] as const) test(`the whole panel, ${name}`, async ({ page }) => {
@@ -385,6 +398,8 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await page.setViewportSize({ width, height });
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await id(page, 'print-flat').uncheck();
   await laid(page);
   await expect(id(page, 'own-support-row').first()).toBeVisible({ timeout: 90_000 });
   await shot(id(page, 'print-quality'), `panel-top-${name}`);
