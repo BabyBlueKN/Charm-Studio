@@ -21,7 +21,7 @@ import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
-import { touchSizes, HELD, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
+import { touchSizes, type FlatFirst, HELD, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
 import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
@@ -724,9 +724,9 @@ function widthOf({ positions: p, indices: x }: Mesh, on: Uint8Array): number {
 export type Lay = ReturnType<typeof layDown>;
 export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
 /** Worked out once for each shape. */
-const waysOf = new WeakMap<TriMesh, PartWay>(), flatOf = new WeakMap<TriMesh, PartWay>();
+const waysOf = new WeakMap<TriMesh, PartWay>(), flatOf = { 1: new WeakMap<TriMesh, PartWay>(), 2: new WeakMap<TriMesh, PartWay>() };
 /** As the model in view asks for it: on a flat side first (`flatWayUp`), or as before 2026-12-28. */
-let flatFirst = false;
+let flatFirst: FlatFirst | false = false;
 /** Sides that were chosen by hand to lie down, by the key of the part (`LayChoice.down`), and those ways, worked out once. */
 let downs: Readonly<Record<string, Vec3>> = {};
 const downOf = new WeakMap<TriMesh, Map<string, PartWay>>();
@@ -734,11 +734,11 @@ const downOf = new WeakMap<TriMesh, Map<string, PartWay>>();
 const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 /** For laying it on a flat side: with what a hollow part must stand firmly on to be turned over. */
 const FLAT = { ...splitterDefaults.flatWay, stand: { ...standDefaults.sizes, ...standDefaults.filaments[splitterDefaults.filaments.type] } };
-function wayUpOf(mesh: Mesh, flat: boolean): PartWay {
-  const list = flat ? flatOf : waysOf, known = list.get(mesh);
+function wayUpOf(mesh: Mesh, flat: FlatFirst | false): PartWay {
+  const rule = flat === true ? 1 : 2, list = flat ? flatOf[rule] : waysOf, known = list.get(mesh);
   if (known) return known;
   // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
-  const hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { now, best } = flat ? { now: wayOf(mesh, [0, 0, -1], LAY, 1, hidden), best: flatWayUp(mesh, LAY, FLAT, hidden) } : bestWayUp(mesh, LAY, 1, hidden), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
+  const hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { now, best } = flat ? { now: wayOf(mesh, [0, 0, -1], LAY, 1, hidden), best: flatWayUp(mesh, LAY, FLAT, hidden, rule) } : bestWayUp(mesh, LAY, 1, hidden), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
   list.set(mesh, w);
   return w;
 }
@@ -2654,7 +2654,7 @@ const api = {
     dropCutter(); // its memory is needed
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
-  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first, and `sides`: parts with a side down that was chosen by hand; missing: as asked before. */
+  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first, by which rule, and `sides`: parts with a side down that was chosen by hand; missing: as asked before. */
   ways(keys: string[], finished: boolean, flat = flatFirst, sides = downs): PartWay[] {
     flatFirst = flat;
     downs = sides;
