@@ -74,8 +74,11 @@ test('the slot list takes over what is in the printer, by itself', async ({ page
   await split(page);
   await id(page, 'tab-print').click();
   await id(page, 'print-printer').first().selectOption('N2S');
+  // In its colours: three filaments.
+  await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
+  await id(page, 'print-order-layers').click();
   const list = id(page, 'goes-where-list').first(), rows = list.locator('tr');
-  await expect(rows.first()).toBeVisible({ timeout: 120_000 });
+  await expect(rows).toHaveCount(3, { timeout: 90_000 });
   await expect(rows.locator('th').first()).toHaveText('Slot 1');
   await expect(id(page, 'goes-put').first()).toHaveText('Put it in');
   const first = await rows.first().evaluate((r) => { const [, a, b, c] = /(\d+), (\d+), (\d+)/.exec(getComputedStyle(r.querySelector('i')!).backgroundColor)!; return `#${[a, b, c].map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`; });
