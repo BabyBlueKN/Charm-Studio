@@ -20,7 +20,7 @@ export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFa
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
 export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
 export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Prints, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
-export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
+export { FIT_KINDS, fitPiece, lyingFitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { withBands, type BandSizes } from './bandsRound';
