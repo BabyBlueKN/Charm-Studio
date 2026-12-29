@@ -321,7 +321,7 @@ test('only the part that is cut is shown; the others come back, and one hidden b
   await click(page, ARM);
   await expect(id(page, 'tool-chosen')).toHaveText('Left arm is chosen.', { timeout: 60_000 });
   // One part only: there is nothing to show or hide.
-  await expect(id(page, 'tool-others')).toHaveCount(0);
+  await expect(id(page, 'hide-others')).toHaveCount(0);
   await id(page, 'tool-go').click();
   await checked(page);
   await id(page, 'tool-go').click();
@@ -332,9 +332,9 @@ test('only the part that is cut is shown; the others come back, and one hidden b
   await shown(1);
   await shot(page, 'S-only-the-body');
   await sound(page);
-  await id(page, 'tool-others').check();
+  await id(page, 'tool-panel').getByTestId('hide-others').uncheck();
   await shown(2);
-  await id(page, 'tool-others').uncheck();
+  await id(page, 'tool-panel').getByTestId('hide-others').check();
   await click(page, [0.3, 0.45]);
   await expect(id(page, 'tool-chosen')).toHaveText('Right arm is chosen.', { timeout: 60_000 });
   await id(page, 'tool-go').click();
@@ -508,5 +508,46 @@ test('a part put right before it is cut: smaller and larger, the brush, what sta
   await checked(page);
   await id(page, 'tool-go').click();
   await expect(id(page, 'tool-name')).toBeVisible({ timeout: 60_000 });
+  expect(await parts(page)).toBe(2);
+});
+
+test('stop a hand cut by button and Escape, then cut again', async ({ page }) => {
+  // Hold the first two worker replies so even a fast cut stays in flight until Stop.
+  await page.addInitScript(() => {
+    let left = 2;
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        super(url, options);
+        if (options?.name === 'hand-cut' && left-- > 0) this.addEventListener('message', (e) => {
+          if (e.data?.value?.parts) e.stopImmediatePropagation();
+        });
+      }
+    };
+  });
+  await openToy(page);
+  await id(page, 'tool-straight').click();
+  await id(page, 'tool-places').getByRole('checkbox').nth(1).uncheck();
+  await id(page, 'tool-go').click();
+  await checked(page);
+  for (const escape of [false, true]) {
+    await id(page, 'tool-go').click();
+    await expect(id(page, 'hand-cut-working')).toContainText('Cutting through the part');
+    if (escape) {
+      // In the first second the key is for the tool that has just closed: the cut goes on.
+      await page.keyboard.press('Escape');
+      await expect(id(page, 'hand-cut-working')).toContainText('2 s so far');
+      await page.keyboard.press('Escape');
+    } else await id(page, 'hand-cut-stop').click();
+    await expect(id(page, 'tool-go')).toBeEnabled({ timeout: 2000 });
+    await expect(id(page, 'hand-cut-stop')).toHaveCount(0);
+    await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
+    expect(await parts(page)).toBe(1);
+  }
+  await id(page, 'tool-join-pin').click();
+  await checked(page);
+  const start = Date.now();
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'tool-name')).toBeVisible();
+  console.info('Browser cut after Stop in seconds', (Date.now() - start) / 1000);
   expect(await parts(page)).toBe(2);
 });

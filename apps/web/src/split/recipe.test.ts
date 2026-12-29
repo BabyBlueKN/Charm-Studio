@@ -118,7 +118,11 @@ it('reads back a part made whole', () => {
   for (const bad of [null, {}, { spots: [], keepColours: true }, { spots: [{ triangle: 4, radiusMm: 5 }] }, { spots: [{ triangle: -1, radiusMm: 5 }], keepColours: true }, { spots: [{ triangle: 1, radiusMm: 0 }], keepColours: true }]) expect(smoothed(bad)).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: ['0.1'] } })?.lay).toEqual({ on: true, stay: ['0.1'] });
   expect(readRecipe({ ...r, lay: { on: true, stay: [], tilt: { '0.1': true, '0.2': false } } })?.lay).toEqual({ on: true, stay: [], tilt: { '0.1': true, '0.2': false } });
+  for (const props of [true, 'steady', 'large'] as const) expect(readRecipe({ ...r, lay: { on: true, stay: [], props } })?.lay).toEqual({ on: true, stay: [], props });
+  expect(readRecipe({ ...r, lay: { on: true, stay: [], props: 'held' as never } })).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: [], props: false } })?.lay).toEqual({ on: true, stay: [], props: false });
+  expect(readRecipe({ ...r, lay: { on: true, stay: [], necks: true } })?.lay).toEqual({ on: true, stay: [], necks: true });
+  expect(readRecipe({ ...r, lay: { on: true, stay: [], necks: 'yes' as never } })).toBeNull();
   for (const lay of [null, {}, { on: true }, { on: true, stay: [], props: 1 }, { on: 1, stay: [] }, { on: true, stay: [3] }, { on: true, stay: [], tilt: ['0.1'] }, { on: true, stay: [], tilt: { '0.1': 1 } }, { on: true, stay: [], tilt: null }]) expect(readRecipe({ ...r, lay })).toBeNull();
   const deep = (deeper: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper }] });
   expect(deep({ depthMm: 5, gapMm: 0 })).not.toBeNull();
@@ -557,7 +561,7 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
 it('keeps a new split with cleanup 25, and reads one kept with 4, 5, 6, 8, 9, 11 to 19, 23 or 24 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }
@@ -615,6 +619,9 @@ it('keeps the round pins and the taper of a joint, and what all joints get, and 
   // The gap, turn, count, distance and place and the slant that the sliders set.
   const tuned = { mode: 'pin', widthMm: 5, gapMm: 0.2, turnDeg: -20, count: 2, betweenMm: 14, at: [3, -2.5], tiltDeg: 20, towardDeg: 270 };
   expect(joint(tuned)!.pegs!.joints).toEqual({ 'a|b': tuned });
+  // Three are for loose pegs only.
+  expect(joint({ mode: 'on', count: 3 })!.pegs!.joints).toEqual({ 'a|b': { mode: 'on', count: 3 } });
+  expect(read({ ...pegs, all: 'peg' })!.pegs!.all).toBe('peg');
   for (const bad of [{ gapMm: 5 }, { gapMm: '0.1' }, { turnDeg: 60 }, { count: 3 }, { betweenMm: 0 }, { betweenMm: 500 }, { at: [1] }, { at: [1, NaN] }, { at: 'middle' }, { tiltDeg: 50 }, { tiltDeg: -5 }, { towardDeg: 400 }]) expect(joint({ mode: 'pin', ...bad })).toBeNull();
   expect(testGapsFor(0.15)).toEqual([0.05, 0.1, 0.15, 0.2, 0.25, 0.3]);
   expect(testGapsFor(0)).toEqual([0, 0.05, 0.1, 0.15, 0.2, 0.25]);
