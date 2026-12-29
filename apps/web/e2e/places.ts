@@ -13,3 +13,29 @@ export async function tile(page: Page, name: Tile): Promise<void> {
 export const toEdit = (page: Page): Promise<void> => tile(page, 'edit');
 /** Where a 3D model is split. */
 export const toSplit = (page: Page): Promise<void> => tile(page, 'split');
+
+const IN_EDIT = { 'add-text': 'rb-text', 'new-shape': 'add-panel-open' } as const;
+/** Something new: from Create in the Cookie Cutter, from the tools at the left in Edit. */
+export async function create(page: Page, item: keyof typeof IN_EDIT): Promise<void> {
+  const menu = page.getByTestId('new-menu');
+  await page.getByTestId('open-settings').waitFor();
+  if (!(await menu.count())) return page.getByTestId(IN_EDIT[item]).click();
+  await menu.click();
+  await page.getByTestId(item).click();
+}
+/** Export, in the same place in every tile, then one of its entries: `save-parts` for the parts of a model. */
+export async function exportAs(page: Page, item = 'save-parts'): Promise<void> {
+  await page.getByTestId('export-menu').click();
+  await page.getByTestId(item).click();
+}
+/** Wait until the shapes are made and the parts have stopped moving, so that each edit is one undo step. */
+export const placed = (page: Page) => page.evaluate(async () => {
+  const w = window.__charmStudio as unknown as { docStore: { project: unknown }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { resultsProject: unknown; project: unknown } } };
+  for (let quiet = 0, last = w.docStore.project; quiet < 5;) {
+    await w.kernel.whenIdle();
+    await new Promise((r) => setTimeout(r, 100));
+    const s = w.useApp.getState();
+    quiet = w.docStore.project === last && s.resultsProject === s.project ? quiet + 1 : 0;
+    last = w.docStore.project;
+  }
+});

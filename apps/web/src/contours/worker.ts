@@ -15,8 +15,10 @@ import {
   removeThinParts,
   settleFootprint,
   totalArea,
+  traceOutline,
   tracePixels,
   sizeRaster,
+  thinLines,
   usualFair,
   widen,
   type Alternative,
@@ -53,8 +55,8 @@ export interface WidthOptions {
   removeThin?: boolean;
 }
 
-/** Sent beside the replies while a picture is worked on. */
-export interface StepMessage { step: WidenStep }
+/** Sent beside the replies while a picture is worked on. `outline`: its outer edge, long before the lines are drawn. */
+export interface StepMessage { step?: WidenStep; outline?: Region[] }
 
 /** What the check of the finished lines finds. */
 export type Checked = Pick<ProcessResult, 'thin' | 'narrowGaps' | 'minWidthMm' | 'minGapMm' | 'alternatives' | 'issues'>;
@@ -133,6 +135,11 @@ const api = {
     const d = structuredClone(design);
     applyLineMarks(d, marks);
     return d;
+  },
+
+  /** Whether a picture has lines thinner than this (the dough helper). */
+  hasLinesUnder(regions: Region[], widthMm: number): boolean {
+    return thinLines(regions, widthMm).length > 0;
   },
 
   /** Lines closer together than the standard's minimum gap. */
@@ -218,6 +225,7 @@ const api = {
       if (pixels?.key !== pixelKey) {
         if (!file?.raster) throw new Error('No matching picture trace.');
         pixels = { key: pixelKey, rings: tracePixels(file.raster, options) };
+        if (w.traceOnly) (self as DedicatedWorkerGlobalScope).postMessage({ outline: traceOutline(pixels.rings, options) } satisfies StepMessage);
       }
       artwork = sizeRaster(pixels.rings, options);
     }

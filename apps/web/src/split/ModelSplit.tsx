@@ -755,7 +755,7 @@ function SheetSection() {
   return (
     <div className="simple-line">
       <button type="button" className="btn btn-main" disabled={!!s.busy} data-testid="save-sheet" onClick={() => void saveSheet()}><ListOrdered aria-hidden /> Save the assembly sheet</button>
-      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Save the parts, at the top, gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
+      <HelpMark name="What are the files?">{helpLines('Assembly sheet: a page with pictures that shows how to put the printed parts together, step by step. It opens on a phone and can be printed. Choose the filaments first, and it lists them too.', 'Export, at the top, then Save the parts gives one STL file for each part, hidden ones too. These have the shape but not the colours. For colours, save the project under “Colours and filaments”.')}</HelpMark>
     </div>
   );
 }

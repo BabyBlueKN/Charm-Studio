@@ -8,7 +8,7 @@ vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof imp
 
 import { setInks, useInks, withoutOurs } from './inkChoice';
 import { layKept, readRecipe } from './recipe';
-import { chooseHold, laidNow, noSupportNow, oursFor, redoModel, setGoal, smallWithOurs, steadyNow, stillOurs, tiltNow, undoModel, useModel, workerForTest, type ModelPart } from './model';
+import { chooseHold, laidNow, noSlicerNow, oursChosen, oursFor, redoModel, setGoal, smallWithOurs, steadyNow, stillOurs, tiltNow, undoModel, useModel, workerForTest, type ModelPart } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
 const part = (key: string): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], way: [0, 0, 0], number: Number(key.slice(2)) });
@@ -92,15 +92,18 @@ it('small necks instead of touching are kept with the model, one step to undo, a
   useModel.setState({ phase: 'open', lay: { on: true, stay: [] } });
   expect(useInks.getState().touch).toBe(true);
 });
-it('"None" gives way to ours once these are back by Undo, so that the page and the file say the same', () => {
+it('ours is told by the design alone, and support of the slicer is never on by itself', () => {
   const lay = { on: true, stay: [] };
-  expect(noSupportNow(true, { ...lay, props: false })).toBe(true);
-  expect(noSupportNow(true, { ...lay, props: true })).toBe(false);
+  expect(useInks.getInitialState().noSupport).toBe(true);
+  expect(oursChosen({ ...lay, props: false })).toBe(false);
+  expect(oursChosen({ ...lay, props: true })).toBe(true);
+  expect(oursChosen({ ...lay, on: false, props: true })).toBe(false);
   // A brim or another side is no support of ours.
-  expect(noSupportNow(true, { ...lay, props: 'steady' })).toBe(true);
-  expect(noSupportNow(true, { ...lay, props: false, tilt: { '0.1': 'brace' } })).toBe(false);
-  expect(noSupportNow(true, { ...lay, props: false, goal: 'looks', tilt: { '0.1': 'brace' } })).toBe(true);
-  expect(noSupportNow(false, { ...lay, props: false })).toBe(false);
+  expect(oursChosen({ ...lay, props: 'steady' })).toBe(false);
+  expect(oursChosen({ ...lay, props: false, tilt: { '0.1': 'brace' } })).toBe(true);
+  expect(oursChosen({ ...lay, props: false, goal: 'looks', tilt: { '0.1': 'brace' } })).toBe(false);
+  // Where ours was chosen the slicer does not fill in, also when ours is back by Undo: the page and the file say the same.
+  expect([noSlicerNow(false, { ...lay, props: false }), noSlicerNow(false, { ...lay, props: true }), noSlicerNow(true, { ...lay, props: false })]).toEqual([false, true, true]);
 });
 
 describe('ours for all parts, and small ones', () => {

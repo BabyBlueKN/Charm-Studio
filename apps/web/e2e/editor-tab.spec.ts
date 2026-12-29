@@ -2,7 +2,7 @@
 import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
-import { toEdit } from './places';
+import { toEdit, placed } from './places';
 import { openTools, openView, ribbonTool } from './ribbon';
 
 const id = (page: Page, t: string) => page.getByTestId(t);
@@ -19,17 +19,6 @@ const addSet = (page: Page, name = 'Bar') => page.evaluate((name) => {
   const r = (x: number, y: number) => ({ outer: [[-x, -y], [x, -y], [x, y], [-x, y]], holes: [] });
   w.actions.setSelection([w.commands.addCookieSet(w.docStore, { name, artwork: { detail: [r(12, 1.5)], silhouette: [r(20, 20)], source: null } }).stampId]);
 }, name);
-/** Wait until the shapes are made and the parts have stopped moving, so that each edit is one undo step. */
-const placed = (page: Page) => page.evaluate(async () => {
-  const w = window.__charmStudio as unknown as { docStore: { project: unknown }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { resultsProject: unknown; project: unknown } } };
-  for (let quiet = 0, last = w.docStore.project; quiet < 5;) {
-    await w.kernel.whenIdle();
-    await new Promise((r) => setTimeout(r, 100));
-    const s = w.useApp.getState();
-    quiet = w.docStore.project === last && s.resultsProject === s.project ? quiet + 1 : 0;
-    last = w.docStore.project;
-  }
-});
 /** A tetrahedron, 30 mm high. */
 const STL = `solid t\n${[[0, 1, 2], [0, 3, 1], [1, 3, 2], [2, 3, 0]].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((i) => `vertex ${[[0, 0, 0], [0, 20, 0], [20, 0, 0], [5, 5, 30]][i]!.join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid t\n`;
 /** Hold a file over the window, or let go of it there. */
@@ -73,17 +62,15 @@ test('empty: one slim column without scrolling, 3D even after "2D" was chosen, n
   await expect(id(page, 'welcome')).toHaveCount(0);
 });
 
-test('a 3D file opens from the tools, the start card, the list and Create, and by dropping it anywhere', async ({ page }) => {
+test('a 3D file opens from the tools, the start card and the list, and by dropping it anywhere', async ({ page }) => {
   await start(page);
   for (const [press, input] of [['rail-open', 'rail-open-input'], ['welcome-open', 'welcome-open-input'], ['empty-open', 'empty-open-input']] as const) {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, press).click()]);
     expect(await chooser.element().getAttribute('data-testid')).toBe(input);
     for (const kind of ['.stl', '.obj', '.glb', '.3mf', '.step']) expect(await chooser.element().getAttribute('accept')).toContain(kind);
   }
-  await id(page, 'new-menu').click();
-  await expect(id(page, 'context-menu').getByRole('menuitem').first()).toContainText('Open a 3D file');
-  await expect(id(page, 'context-menu').getByRole('menuitem').last()).toContainText('Sketch');
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, 'create-open').click()]);
+  // From Add it comes into this design, and its size is asked.
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), id(page, 'add-panel-open').click().then(() => id(page, 'add-file').click())]);
   await chooser.setFiles({ name: 'tip.stl', mimeType: 'model/stl', buffer: Buffer.from(STL) });
   await id(page, 'open-shapes').click();
   await expect.poll(() => roots(page)).toEqual(['mesh']);
@@ -280,16 +267,15 @@ const cookieWords = (page: Page) => page.evaluate(() => {
   return [...said];
 });
 
-test('no cookie tools without a cookie: start card, Create, Add, text, sketch, layouts and a dropped picture are about 3D models only', async ({ page }) => {
+test('no cookie tools without a cookie: start card, Add, text, sketch, layouts and a dropped picture are about 3D models only', async ({ page }) => {
   await start(page);
   expect(await cookieWords(page), 'empty').toEqual([]);
   await expect(id(page, 'start-cookie')).toHaveCount(0);
-  await id(page, 'new-menu').click();
-  await expect(id(page, 'new-shape')).toBeVisible();
+  // What is new comes from the tools at the left; Create is the menu of the Cookie Cutter.
+  await expect(id(page, 'new-menu')).toHaveCount(0);
   await expect(id(page, 'open-studio')).toHaveCount(0);
-  expect(await cookieWords(page), 'Create').toEqual([]);
 
-  await id(page, 'new-shape').click();
+  await id(page, 'add-panel-open').click();
   const panel = id(page, 'add-panel');
   await expect(panel.locator('h2.panel-title').nth(1)).toHaveText('Basic shapes');
   await expect(id(page, 'add-box')).toBeInViewport({ ratio: 1 });
