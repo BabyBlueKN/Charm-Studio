@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
 import { lockedIn } from '../src/partsCheck';
-import { planPulls, pullWays, sheetOf } from '../src/pull';
+import { columnsOf, farFrom, frameOf, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
 import { looseWithRoom, lumpOf } from '../src/object';
@@ -82,7 +82,8 @@ describe('a part that comes straight off', () => {
   it('stays on the seam where a flat face would leave a long lock as a shell, and a peg is built as before where nothing became flat', () => {
     // Hair on a head of 40 mm, with a wide lock far down one side.
     const m = connect(sphere(20, 48)), hair = pick(m, ([x, y, z]) => z > 9 || (x > 0 && Math.abs(y) < 14 && z > -10));
-    const volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume(), film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), careless = cutPull(engine, m, hair, { ...sizes, flat: { ...splitterDefaults.pullFlat, wallMm: 1.2, mostThin: 1 } });
+    // Keep the original thin-shell counterexample fixed. The new fitter penalizes dents even when mostThin is disabled.
+    const volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume(), film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), careless = cutPull(engine, m, hair, { ...sizes, flat: { ...splitterDefaults.pullFlat24, wallMm: 1.2, mostThin: 1 } });
     expect(careless.flat).toBe(true);
     expect(volume(careless)).toBeLessThan(0.75 * volume(film));
     expect(volume(cut)).toBeGreaterThan(0.9 * volume(film));
@@ -137,6 +138,68 @@ describe('a part that comes straight off', () => {
       expect(pegs.length, JSON.stringify(o)).toBeGreaterThanOrEqual('count' in o ? (o.count ?? 1) : 1);
       for (const p of pegs) { expect(Math.abs(p.way.reduce((q, v, k) => q + v * way[k]!, 0))).toBeGreaterThan(0.999); expect(!!p.filament).toBe(o.mode === 'filament'); }
     }
+  });
+  it('fits the sloping wavy hairline of a ball with an ear and a thin neck without moving any seam sample', () => {
+    const { Manifold: M } = engine;
+    const q = M.union([M.sphere(18, 64), M.sphere(4, 32).translate([17, 0, 0]), M.cylinder(16, 3, 3, 32).rotate([90, 0, 0]).translate([0, -15, 0])]).refineToLength(1).getMesh();
+    const m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    const hair = pick(m, ([x, y, z]) => z > 0.9 * y + 1.5 * Math.sin(3 * Math.atan2(y, x)));
+    const { grid } = columnsOf(m, hair, frameOf([0, 0, 1]), 96, sizes.rootMm);
+    const film = sheetOf(grid, sizes), old: { flat?: number } = {}, now: { flat?: number } = {};
+    sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat24 }, false, old);
+    const flat = sheetOf(grid, { ...sizes, flat: splitterDefaults.pullFlat }, false, now);
+    expect(now.flat).toBeGreaterThan(old.flat ?? 0);
+    expect(grid.rim.some(Number.isFinite)).toBe(true);
+    grid.rim.forEach((z, c) => { if (Number.isFinite(z)) expect(flat[c]).toBe(film[c]); });
+    // The hair keeps its wall wherever the face was raised, square to its skin, but beside the seam.
+    const { n, step, solid } = grid, many = n[0] * n[1], air = Float32Array.from(solid, (yes) => (yes ? 1e6 : 0)), off = Float32Array.from({ length: many }, (_, c) => (Number.isFinite(grid.rim[c]!) || !solid[Math.max(0, Math.round(film[c]!)) * many + c] ? 0 : 1e6)), { wallMm, wedge } = splitterDefaults.pullFlat;
+    farFrom(n, air);
+    farFrom([n[0], n[1], 1], off);
+    const walls = [...flat.keys()].filter((c) => flat[c]! > film[c]! + 1 && off[c]! * step > wallMm / wedge).map((c) => air[Math.round(flat[c]!) * many + c]! * step);
+    expect(walls.length).toBeGreaterThan(100);
+    expect(Math.min(...walls)).toBeGreaterThan(wallMm - step);
+  });
+  it('one flat face also where a line of the grid was read as empty, and over the socket of an eye: neither leaves a dent', () => {
+    // A round joint that slopes, 24 mm across, with a wavy seam.
+    const n: Vec3 = [90, 90, 110], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 45, j - 45) < 40;
+    const face = (empty: (h: number, j: number, k: number) => boolean, flat: typeof splitterDefaults.pullFlat | typeof splitterDefaults.pullFlat24): Float32Array => {
+      const solid = new Uint8Array(many * n[2]), rim = new Float32Array(many).fill(NaN);
+      for (let j = 1; j < 89; j++) for (let h = 1; h < 89; h++) {
+        if (!on(h, j)) continue;
+        const c = j * n[0] + h;
+        for (let k = 0; k < 108; k++) if (!empty(h, j, k)) solid[k * many + c] = 1;
+        if (!on(h - 1, j) || !on(h + 1, j) || !on(h, j - 1) || !on(h, j + 1)) rim[c] = 45 + 0.6 * (h - 45) + 4 * Math.sin(3 * Math.atan2(j - 45, h - 45));
+      }
+      return sheetOf({ n, step, solid, skin: new Uint8Array(many * n[2]), rim }, { ...sizes, flat });
+    };
+    const now = splitterDefaults.pullFlat, whole = face(() => false, now), dent = (other: Float32Array, but = -1): number => whole.reduce((most, z, c) => (c === but ? most : Math.max(most, z - other[c]!)), 0);
+    const line = (h: number, j: number): boolean => h === 40 && j === 50, socket = (h: number, j: number, k: number): boolean => Math.hypot(h - 50, j - 45) < 9 && k < 43;
+    expect(dent(face(line, now), 50 * n[0] + 40)).toBeLessThan(0.01);
+    expect(dent(face(socket, now))).toBeLessThan(0.01);
+    // As it was before cleanup 26, a dent of more than a millimetre.
+    const then = splitterDefaults.pullFlat24, was = face(() => false, then), at = (h: number, j: number): number => (was[j * n[0] + h]! - face(line, then)[j * n[0] + h]!) * step;
+    expect(at(41, 50)).toBeGreaterThan(1);
+  });
+
+  it('the taper starts on every tooth of the seam and is even a millimetre further in', () => {
+    const n: Vec3 = [90, 90, 130], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 45, j - 45) < 40, edge = (h: number, j: number): boolean => on(h, j) && (!on(h - 1, j) || !on(h + 1, j) || !on(h, j - 1) || !on(h, j + 1));
+    const off = Float32Array.from({ length: many }, (_, c) => (on(c % 90, Math.floor(c / 90)) && !edge(c % 90, Math.floor(c / 90)) ? 1e6 : 0)), solid = new Uint8Array(many * n[2]).map((_, i) => Number(on(i % 90, Math.floor(i / 90) % 90) && i < 128 * many));
+    farFrom([n[0], n[1], 1], off);
+    type Flat = typeof splitterDefaults.pullFlat | typeof splitterDefaults.pullFlat24;
+    // The seam goes up and down by 12 mm, with teeth of 0.9 mm on it.
+    const face = (teeth: number, flat?: Flat): Float32Array => {
+      const rim = Float32Array.from({ length: many }, (_, c) => { const h = c % 90, j = Math.floor(c / 90), a = Math.atan2(j - 45, h - 45); return edge(h, j) ? 40 + 40 * Math.sin(a) ** 2 + teeth * Math.sin(60 * a) : NaN; });
+      return sheetOf({ n, step, solid, skin: new Uint8Array(many * n[2]), rim }, { ...sizes, ...(flat && { flat }) });
+    };
+    // How unevenly the teeth change the taper from half a millimetre in on, mm; the flat face as a whole may lie a little higher over them.
+    const ridges = (flat: Flat): number => {
+      const [with_, without] = [face(1.5, flat), face(0, flat)], high = Math.max(...without.filter((_, c) => off[c]!)), by = [...off.keys()].filter((c) => off[c]! * step > 0.5 && without[c]! < high - 3).map((c) => (with_[c]! - without[c]!) * step), mean = by.reduce((q, v) => q + v, 0) / by.length;
+      return Math.sqrt(by.reduce((q, v) => q + (v - mean) ** 2, 0) / by.length);
+    };
+    expect(ridges(splitterDefaults.pullFlat)).toBeLessThan(0.05);
+    expect(ridges(splitterDefaults.pullFlat24)).toBeGreaterThan(0.15);
+    const film = face(1.5), flat = face(1.5, splitterDefaults.pullFlat);
+    for (let c = 0; c < many; c++) if (edge(c % 90, Math.floor(c / 90))) expect(flat[c]).toBe(film[c]);
   });
   it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
     // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.

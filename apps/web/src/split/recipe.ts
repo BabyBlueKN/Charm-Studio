@@ -189,7 +189,7 @@ export function partedAt(a: string, b: string): string {
   return p.slice(0, k).join('.');
 }
 /** A cut that left a flat face with nothing on it: the part that was cut, and the way the piece came off. */
-export interface FlatCut { cut: string; way: Vec3 | null }
+export interface FlatCut { cut: string; way: Vec3 | null; cleanup?: number }
 /** Whether these two meet in such a face: it was made by the cut that parted them. */
 export const flatBetween = (parts: readonly { key: string; flats?: readonly FlatCut[] }[], between: readonly [string, string]): boolean => { const at = partedAt(...between); return parts.some((p) => between.includes(p.key) && p.flats?.some((f) => f.cut === at)); };
 /** The most that can be stored of a connector set by hand: how far two pins stand apart, and how far one sits from the middle of its joint. */
