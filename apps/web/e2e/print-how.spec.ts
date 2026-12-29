@@ -155,9 +155,11 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
 
 test('print order: a warning at once when the printer would hit a part, no file, and one press puts it right', async ({ page }) => {
   test.setTimeout(400_000);
-  // The figure is too low for the rod of any printer. Here whatever stands on the right half of the plate is in its way; the rule itself has its own test (packages/bambu3mf/test/turns.test.ts).
+  // The figure is too low for the rod of any printer. Here the one on the right is in its way while the one on the left is not done; the rule itself has its own test (packages/bambu3mf/test/turns.test.ts).
+  let taken = 0;
   await page.route('**/bambu3mf/src/turns.ts*', async (route) => {
-    const r = await route.fetch(), text = await r.text(), changed = text.replace('a.high > underRodMm', 'a.x0 > 128');
+    taken++;
+    const r = await route.fetch(), text = await r.text(), changed = text.replace('a.high > underRodMm', 'a.x0 > order[order.length - 1].x0');
     expect(changed).not.toBe(text);
     await route.fulfill({ response: r, body: changed });
   });
@@ -171,6 +173,7 @@ test('print order: a warning at once when the printer would hit a part, no file,
   await id(page, 'how-order').locator('summary').click();
   await expect(id(page, 'how-order-list').locator('li')).toHaveCount(2, { timeout: 90_000 });
   await expect(id(page, 'how-wrong')).toHaveCount(0);
+  expect(taken).toBeGreaterThan(0);
   await id(page, 'how-grip').first().focus();
   await page.keyboard.press('ArrowDown');
   await expect(id(page, 'how-wrong')).toContainText('The rod of the print head would hit it');

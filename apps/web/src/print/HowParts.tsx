@@ -136,8 +136,8 @@ function PrintTurns({ h, how, colorOf }: { h: SettingsHost; how: ReturnType<type
   if (!orders.length) return null;
   const nameOf = ({ parts }: PlateOrder['list'][number]): string => (parts.length === 1 ? parts[0]!.name : `${colorOf(parts[0]?.tint ?? '') ?? 'One color'}, ${parts.length} parts`), tooHigh = orders.flatMap((o) => o.clashes.map((c) => ({ o, c, a: o.list[c.first]!, b: o.list[c.then]! })));
   const without = (o: PlateOrder): Record<string, OwnValues> => { const mine = new Set(o.list.flatMap((q) => q.keys)); return Object.fromEntries(Object.entries(h.wanted.parts).map(([k, v]) => [k, mine.has(k) ? withoutKeys(v, ['print_turn']) : v] as const).filter(([, v]) => Object.keys(v).length)); };
-  /** Without turns the lowest is first; but painted parts stand in rows, where the usual order goes by the row. */
-  const usual = (o: PlateOrder): void => { setMove(null); if (byHeight) h.setAll({ ...h.wanted, parts: without(o) }); else keep(o, [...o.now].sort((a, b) => o.list[o.now.indexOf(a)]!.high - o.list[o.now.indexOf(b)]!.high)); };
+  /** Without turns the lowest is first; but painted parts stand in rows, where the usual order goes by the row. Of two that are as high, the one that comes first in the list of parts. */
+  const usual = (o: PlateOrder): void => { setMove(null); if (byHeight) h.setAll({ ...h.wanted, parts: without(o) }); else keep(o, o.now.map((n, i) => ({ n, ...o.list[i]! })).sort((a, b) => (Math.abs(a.high - b.high) > 0.01 ? a.high - b.high : Number(a.id) - Number(b.id))).map(({ n }) => n)); };
   /** Kept as a turn for each part. */
   const keep = (o: PlateOrder, order: readonly number[]): void => {
     const list = order.map((i) => o.list[o.now.indexOf(i)]!);
