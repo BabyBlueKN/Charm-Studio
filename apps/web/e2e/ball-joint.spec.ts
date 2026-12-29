@@ -134,6 +134,7 @@ test('a ball joint is made, sized, tightened, saved with its loose piece, taken 
   expect(await saved(page)).toEqual(tight);
 
   // Back to what the app picks.
+  await id(page, 'joint-more').click();
   await id(page, 'peg-auto').click();
   await ready(page);
   await expect(line).not.toContainText('Ball joint');

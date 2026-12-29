@@ -12,5 +12,9 @@
 
 ### 2026-12-29 Ball joints
 
-- TESTS_HERE
+- `ballKey.test.ts` (8 tests, on arms made by code): the piece bends no more than 2 % when it goes in, checked by a second sum; it lies flat with no overhang over 45 degrees and its slit open; it goes in and turns without touching; three tightnesses in the same socket; the test plate. `ballWork.test.ts` (5): the loose piece in the list of joints, the ring, the size that fits, tipping once the seam may open, thin arms. All passed.
+- With them the recipe, magnets, assembly sheet, pegs, locked parts, ball joints of before and the areas of the browser tests: 435 passed. TypeScript, and ESLint on the changed files, passed.
+- Browser test `ball-joint.spec.ts` in Chrome (3): choosing, size, tightness (only the loose piece changes), tipping further, saved files closed, the test plate, opened again the same, back to automatic, Undo, the refusal with the size that fits, the pin where none does; axe and no sideways scrolling in the light theme at 1440 px and in the dark one at 768 px. All passed. `ball-eyes.spec.ts` (3) passed as before.
+- Sliced in Bambu Studio, PLA, no support: the test plate takes 29 min and 9.0 g on an A1 with 0.4 nozzle, 91 min and 8.1 g on an X2D with 0.2 nozzle. The slit and the narrower mouth of the socket are there in both files. The only warnings are about the timelapse.
+- A locked part: what was chosen for its ball joint cannot be changed, but a new cut through the part beside it is not checked against the joint yet.
 - NOT TESTED: no print, no real figure. How hard it holds and how much it bends are worked out, not measured. No fit is proven. Independent review pending.
