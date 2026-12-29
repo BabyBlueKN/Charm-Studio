@@ -311,8 +311,9 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     const at = (c: number, k: number): number => ((k - lo[2]) * m[1] + Math.floor(c / X) - lo[1]) * m[0] + (c % X) - lo[0];
     for (let k = 0, i = 0; k < m[2]; k++) for (let j = 0; j < m[1]; j++) for (let h = 0; h < m[0]; h++, i++) if (!solid[((k + lo[2]) * n[1] + j + lo[1]) * X + h + lo[0]]) air[i] = 0;
     for (const c of rim) off[at(c, Math.round(sheet[c]!))] = 0;
-    farFrom(m, air);
-    farFrom(m, off);
+    // Further than this neither says anything more below.
+    farFrom(m, air, wall);
+    farFrom(m, off, wall / sizes.wedge + 1);
     for (const c of cells) {
       let was = Math.round(sheet[c]!), k = was + 1;
       // What is thin already may become thicker, not thinner.
@@ -346,18 +347,51 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
   return lies / (all || 1);
 }
 
-/** How far each point of a grid is from the nearest one that has 0, in steps, near enough. */
-function farFrom([X, Y, Z]: Vec3, far: Float32Array): void {
+/** How far each point of a grid is from the nearest one that has 0, in steps, near enough. What is as far as `most` or further is only known to be so: that takes a tenth of the time. */
+export function farFrom([X, Y, Z]: Vec3, far: Float32Array, most = Infinity): void {
   const ways: [number, number, number, number][] = [];
   for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) ways.push([a, b, c, Math.hypot(a, b, c)]);
-  for (const q of [1, -1]) for (let kk = 0; kk < Z; kk++) for (let jj = 0; jj < Y; jj++) for (let hh = 0; hh < X; hh++) {
-    const h = q > 0 ? hh : X - 1 - hh, j = q > 0 ? jj : Y - 1 - jj, k = q > 0 ? kk : Z - 1 - kk, i = (k * Y + j) * X + h;
-    if (!far[i]) continue;
+  // Which of them lie in the grid is the same all along a row, but for its two ends: worked out for each row and not for each point.
+  const by = new Int32Array(ways.length), more = new Float64Array(ways.length), side = new Int32Array(ways.length);
+  // From where to where a row has anything nearer than `most`: beside that there is nothing to tell.
+  const first = new Int32Array(Y * Z).fill(X), last = new Int32Array(Y * Z).fill(-1);
+  for (let r = 0, i = 0; r < Y * Z; r++) for (let h = 0; h < X; h++, i++) if (far[i]! < most) { if (first[r] === X) first[r] = h; last[r] = h; }
+  for (const q of [1, -1]) for (let kk = 0; kk < Z; kk++) for (let jj = 0; jj < Y; jj++) {
+    const j = q > 0 ? jj : Y - 1 - jj, k = q > 0 ? kk : Z - 1 - kk, r = k * Y + j, row = r * X;
+    let many = 0, lo = first[r]!, hi = last[r]!;
     for (const [a, b, c, d] of ways) {
-      const x = h + a * q, y = j + b * q, z = k + c * q;
-      if (x < 0 || x >= X || y < 0 || y >= Y || z < 0 || z >= Z) continue;
-      const o = far[(z * Y + y) * X + x]! + d;
-      if (o < far[i]!) far[i] = o;
+      if (j + b * q < 0 || j + b * q >= Y || k + c * q < 0 || k + c * q >= Z) continue;
+      const o = r + (c * Y + b) * q;
+      // The row itself always: it may get something from the others first.
+      if (last[o]! < 0 && o !== r) continue;
+      by[many] = ((c * Y + b) * X + a) * q;
+      side[many] = a * q;
+      more[many++] = d;
+      if (last[o]! < 0) continue;
+      lo = Math.min(lo, first[o]! - 1);
+      hi = Math.max(hi, last[o]! + 1);
+    }
+    if (hi < 0) continue;
+    lo = Math.max(0, lo);
+    hi = Math.min(X - 1, hi);
+    // Along the row it goes on as far as it is told.
+    for (let h = q > 0 ? lo : hi, on = false; h >= 0 && h < X && (on || (h >= lo && h <= hi)); h += q) {
+      const i = row + h, end = h === 0 || h === X - 1;
+      let least = far[i]!;
+      if (least) {
+        for (let w = 0; w < many; w++) {
+          if (end && (h + side[w]! < 0 || h + side[w]! >= X)) continue;
+          const o = far[i + by[w]!]! + more[w]!;
+          // Rounded as it is kept.
+          if (o < least && o < most) least = Math.fround(o);
+        }
+        far[i] = least;
+      }
+      on = least < most;
+      if (on) {
+        if (h < first[r]!) first[r] = h;
+        if (h > last[r]!) last[r] = h;
+      }
     }
   }
 }
