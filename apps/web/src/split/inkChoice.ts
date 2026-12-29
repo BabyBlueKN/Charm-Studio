@@ -15,6 +15,7 @@ import { planInks, spoolsToPrint, unchosen, type Finish, type InkPlan, type Owne
 import { saveMade, type Made } from '../printing/madeFiles';
 import { ownOf, setOwn, useOwnPrint } from '../printing/ownPrint';
 import type { TidyColours } from './colourAsk';
+import { heirsOf } from './partHeirs';
 import { chosenWith, MOST_COATS, handInks, handNow, namesBrands, type HandInk, type Paint } from './handPaint';
 import { askModel, changePaint, chooseHold, domesOfOurs, setPaint, handOf, inksFrom, inksOfModel, makeProject, meetingOfModel, noSlicerNow, setNecks, supportNow, useModel, type PrintJob } from './model';
 import { contactOf } from '../printing/contact';
@@ -112,6 +113,14 @@ export function undoJoin(): void {
   const j = joinedNow(useInks.getState());
   if (j) setInks(j.was);
 }
+/** A part that was cut again prints as the one it was cut from, also after Undo and Redo: what is set for it goes along as it is now. */
+function printsAlong(s: ReturnType<typeof useModel.getState>, was: ReturnType<typeof useModel.getState>): void {
+  if (s.now === was.now && s.cutPlans === was.cutPlans) return;
+  const pairs = heirsOf(was.now.parts, s.now.parts), subject = splitSubject(s.id), own = ownOf(subject), next = { ...own.parts };
+  if (!pairs.length) return;
+  for (const [a, b] of pairs) { const set = own.parts[a]; if (set) next[b] = set; else delete next[b]; }
+  setOwn(subject, { ...own, parts: next });
+}
 // Another model has other colours. A model that is not kept yet has no name, so what was changed for it moves along when it gets one.
 useModel.subscribe((s, was) => {
   const nameless = splitSubject(null);
@@ -125,6 +134,7 @@ useModel.subscribe((s, was) => {
     // It goes on as a copy, because another window changed the one it was (`keep`).
     setOwn(splitSubject(s.id), ownOf(splitSubject(was.id)));
   }
+  if (s.phase === 'open') printsAlong(s, was);
   // Opened with it, or taken back.
   if (s.phase === 'open' && (was.phase !== 'open' || s.lay.necks !== was.lay.necks)) useInks.setState((i) => (i.touch === !s.lay.necks ? i : { touch: !s.lay.necks, joinOk: null }));
   // Opened with its filaments, chosen in "Paint with filaments", or taken back.

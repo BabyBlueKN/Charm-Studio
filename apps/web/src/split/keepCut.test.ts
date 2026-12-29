@@ -11,7 +11,7 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 // The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
-const { cutPlan, cutPlanOf, cutRest, leaveOpen, modelLibrary, planParts, resizeModel, setPlanItem, showOpen, unfinished, useModel, workerForTest, fixPlan } = await import('./model');
+const { cutPlan, cutPlanOf, cutRest, leaveOpen, modelLibrary, planParts, resizeModel, setPlanItem, redoModel, showOpen, undoModel, unfinished, useModel, workerForTest, fixPlan } = await import('./model');
 const { closeWalk, cutAgain, useWalk, walkCut } = await import('./walk');
 const { readRecipe } = await import('./recipe');
 
@@ -134,4 +134,48 @@ it('cuts the others later, though there would be more parts than allowed at firs
   await planBall();
   await cutPlan();
   sizes().forEach((v, i) => expect(v / all[i]!).toBeCloseTo(1, 2));
+}, 240_000);
+
+it('names a part whose cut was taken back, as it broke the model into too many pieces, and cuts it later', async () => {
+  const [one] = await planBall();
+  // Of the first cut comes, beside its two parts, a heap of crumbs.
+  instead = async (name, own) => { const r = (await own()) as { parts: PartData[] }; return name === one ? { ...r, parts: [...r.parts, ...Array.from({ length: 9 }, (_, k) => ({ ...r.parts[1]!, key: `${r.parts[1]!.key}.9${k}` }))] } : r; };
+  const cut = await cutPlan(4), id = cut!.plan.items.find((i) => i.name === one)!.id;
+  expect(cut!.open).toEqual([{ id, name: one, why: 'limit' }]);
+  expect(made.said.at(-1)).toContain(one);
+  expect(keys()).toHaveLength(3);
+  instead = (_, own) => own();
+  await cutRest();
+  expect(unfinished(s())).toBe(false);
+  expect(keys()).toHaveLength(4);
+  expect(Object.values(s().names)).toContain(one);
+}, 240_000);
+
+it('has the plan again after Undo, with what was grouped, renamed and set in it, and the model it was made for', async () => {
+  const [one, two] = await planBall(), at = s().plan!.items.findIndex((i) => i.name === one);
+  // Two made one and renamed: what is left of them in the plan is one part that knows which it was made of.
+  useModel.setState((n) => ({ plan: { ...n.plan!, back: [n.plan!.items], items: n.plan!.items.map((i) => (i.name === one ? { ...i, mine: true as const, group: { was: [i], order: [i.id], beside: [], rings: [] } } : i)) } }));
+  setPlanItem(at, { name: 'My ear', connector: 'pin', tune: { gapMm: 0.3 } });
+  const items = s().plan!.items, part = s().plan!.part, before = s().past.length;
+  await cutPlan();
+  free();
+  const cut = keys();
+  expect(Object.values(s().names)).toContain('My ear');
+  undoModel();
+  expect(keys()).toEqual([part]);
+  expect(s().past).toHaveLength(before);
+  expect(s().plan!.items).toEqual(items);
+  expect(s().plan!.items[at]).toMatchObject({ name: 'My ear', connector: 'pin', tune: { gapMm: 0.3 }, group: { was: [{ name: one }] } });
+  // Changed, cut again with Redo, and undone once more: the change is still there.
+  setPlanItem(s().plan!.items.findIndex((i) => i.name === two), { name: 'Other ear' });
+  redoModel();
+  expect(s().plan).toBeNull();
+  expect(keys()).toEqual(cut);
+  undoModel();
+  expect(s().plan!.items.map((i) => i.name)).toEqual(expect.arrayContaining(['My ear', 'Other ear']));
+  // And it can be cut as it is.
+  await cutPlan();
+  free();
+  expect(keys()).toHaveLength(4);
+  expect(Object.values(s().names)).toEqual(expect.arrayContaining(['My ear', 'Other ear']));
 }, 240_000);
