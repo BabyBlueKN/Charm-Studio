@@ -28,7 +28,7 @@ function isTyping(t: EventTarget | null): boolean {
 }
 
 /** Text entry fields, where the peek key types a letter (checkboxes and sliders do not). */
-function isTextEntry(t: EventTarget | null): boolean {
+export function isTextEntry(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el) return false;
   if (el.tagName === 'INPUT') return !['checkbox', 'radio', 'range', 'button', 'color'].includes((el as HTMLInputElement).type);

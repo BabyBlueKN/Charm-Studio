@@ -15,6 +15,26 @@ const all = () => useFits.getState().all;
 
 describe('which test is offered for a connector', () => {
   const now = { printerId: 'N2S', nozzleMm: 0.4, productIds: ['GFA10'] };
+  it('ranks filaments by the row used for this peg', () => {
+    const b = { ...A1, productId: 'GFA05' }, both = { ...now, productIds: [A1.productId, b.productId] };
+    keepFit(A1, { peg: 0.10 });
+    keepFit(b, { peg: 0.20 });
+    keepFit(A1, { peg: 0.10, lying: { peg: 0.25 } });
+    const saved = readFits(fitsFile(all().values()))!;
+    expect(fitFor(saved, both, 'peg').fit?.gaps.peg).toBe(0.20);
+    expect(fitFor(saved, both, 'peg', true).fit?.gaps.lying?.peg).toBe(0.25);
+    expect(fitOf(saved, b)?.times).toBeUndefined();
+  });
+  it('keeps missing rows removed when an early combined test meets an older copy', () => {
+    const read = (gaps: object, at: number) => readFits({ format: 'charm-studio-fit-tests', version: 2, tests: [{ ...A1, gaps, at }], removed: [] })!;
+    const old = read({ peg: 0.1, lying: { peg: 0.2 } }, 1);
+    for (const gaps of [{ lying: { peg: 0.25 } }, { peg: 0.25 }]) {
+      const newer = read(gaps, 2);
+      expect(fitOf(newer, A1)?.times).toEqual({ standing: 2, lying: 2 });
+      expect(joinFits(old.values(), newer.values())).toEqual(newer);
+      expect(joinFits(newer.values(), old.values())).toEqual(newer);
+    }
+  });
   it('reads standing-only version 1, saves both rows and validates lying-only results', () => {
     const file = { format: 'charm-studio-fit-tests', version: 1, tests: [{ ...A1, gaps: { pin: 0.12 }, at: 1 }], removed: [] };
     const old = fitOf(readFits(file)!, A1)!.gaps;
