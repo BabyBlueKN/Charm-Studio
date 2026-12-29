@@ -28,7 +28,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
 import { toast } from '../state/app';
 import { outstanding } from '../state/outstanding';
-import { deletedOf, touchSizes, type FreeStep, type TouchStep } from './recipe';
+import { deletedOf, isFree, touchSizes, type FreeStep, type TouchStep } from './recipe';
 import { handNow, isBare, MOST_COATS, NO_PAINT, spoolId, tidyPaint, type HandNow, type Paint } from './handPaint';
 import { HELD, STAYS, WAITS, type MayWait, cleanAsk, seamsOf, sizeGuessWords, withSeams, PLUG_DEEP_MM, PLUG_SHARE, type PlugChoice, DRAWN_CLEANUP, madeOf, madeOtherwise, planTries, splitStep, loopStep, recipeVersion, isMagnet, MAGNET_LAYOUT, PEG_LAYOUT, defaultRecipe, dot, reach, readRecipe, recipeProblem, uncutSteps, hollowOf, jointKey, type ConnectorChoice, type DivideSizes, type LayChoice, type CutStep, type HandChoice, type HollowChoice, type JoinKind, type JointChoice, type PegChoice, type Plane, type Recipe, type DrawnArea, laidAnew, laidFlat, layOpen, type DomeWay, type ByHandWay, type PartLooks, type FlatCut, layKept, withOurs, type Props } from './recipe';
 import { goOn, hasMagnets, saveNote, withJoints, type JointMagnets, type ShownMagnet } from './magnets';
@@ -57,7 +57,7 @@ import { checkStage } from './beforePrint';
 import { doneLines, readyDone, readySizes, readyStage, simplified, type ReadyButton } from './readyWords';
 import type { Found } from './readyJob';
 import { takeOffWords, tooSmallForOurs } from './holdWords';
-import type { GoalLaid, Goals, Steady, Tilted } from './holding';
+import type { FreeLaid, GoalLaid, Goals, Steady, Tilted } from './holding';
 import { braceBetter } from './holdWords';
 import { bestDome, domeCost, domeFor, laidCost, type Goal, type GoalCost } from './goals';
 import { EDITOR_NAME } from '../state/uiMode';
@@ -102,9 +102,9 @@ export interface Joined {
 /** How the parts in view would stand on the plate. */
 export interface Ways { now: Shown; joined: Joined | null; /** Laid on a flat side first (`LayChoice.flat`). */ flat: boolean; parts: Record<string, PartWay>; /** Parts that are each other's mirror image, such as two eyes. */ twins: [string, string][] }
 /** What was worked out to hold a part while it prints, for the ways in view. `problem`: it could not be worked out. */
-export interface PartHolds { tilt?: Tilted & { problem?: string }; /** A dome on its edge with a brace. */ brace?: Tilted & { problem?: string }; /** Whether it stands as it is turned, and as it stands when it is left so. */ turned?: Steady & { problem?: string }; stays?: Steady & { problem?: string }; /** How it lies to look best, to be simple and to be strong. `null`: that could not be worked out, `goalProblem` says why. */ goals?: Goals | null; goalProblem?: string }
+export interface PartHolds { tilt?: Tilted & { problem?: string }; /** A dome on its edge with a brace. */ brace?: Tilted & { problem?: string }; /** Whether it stands as it is turned, and as it stands when it is left so. */ turned?: Steady & { problem?: string }; stays?: Steady & { problem?: string }; /** How it lies to look best, to be simple and to be strong. `null`: that could not be worked out, `goalProblem` says why. */ goals?: Goals | null; goalProblem?: string; /** With the side down that was chosen for it. */ free?: FreeLaid & { problem?: string } }
 /** `with`: its mirror image, laid with it. 'lean': the support of a part that leans for a purpose. */
-type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goals' | 'lean'; with?: string };
+type HoldJob = { key: string; what: 'tilt' | 'brace' | 'turned' | 'stays' | 'goals' | 'lean' | 'free'; with?: string };
 /**
  * `choices`, of a step back or forth that is no cut but magnets chosen or taken away: what these joints get when it is taken (null: automatic).
  * `pegs`, of a step that changed what is chosen for the joints: all of it on the other side of the step, and on this one. As long as nothing
@@ -684,7 +684,7 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
   const me = session, { spared } = get();
   lastGood = goodNow();
   settling = false;
-  const before = { pose: get().pose, info: get().info };
+  const before = { pose: get().pose, info: get().info }, turned = !!shape || turns !== get().turns;
   if (shape) set({ pose: shape.pose, info: { ...before.info!, size: shape.size } });
   try {
     // Cuts that could not be made again belong to the old size: they go once the model has its new one, and not when that fails.
@@ -693,7 +693,9 @@ export async function resizeModel(tallMm: number, turns: number, shape?: { pose:
       if (spared) toast(`The protected places were let go, as the model ${shape ? 'was turned or stretched in Edit' : 'has another size now'}.`, 'info');
       // Places cleaned by hand were of the old size or shape too.
       const { places, ...tidy } = get().tidyColours;
-      set({ rest: [], spared: null, ...(places && { tidyColours: tidy }) });
+      // A side that was chosen to point down is another one now.
+      const { hand, ...lay } = get().lay, left = Object.entries(hand ?? {}).filter(([, way]) => !isFree(way));
+      set({ rest: [], spared: null, ...(places && { tidyColours: tidy }), ...(turned && hand && { lay: { ...lay, ...(left.length && { hand: Object.fromEntries(left) }) } }) });
       keep();
     }
   } catch (e) {
@@ -3053,12 +3055,12 @@ function findWays(): Promise<void> {
 /** How a part is laid on the plate. */
 export const layOf = (s: ModelState, key: string): Lay | null => {
   const w = waysNow(s)?.parts[key];
-  return w ? tiltNow(s, key)?.lay ?? steadyNow(s, key)?.lay ?? laidNow(s, key)?.lies.lay ?? (holdOfPart(s, key) === 'stays' ? w.stands : w.turned) : null;
+  return w ? freeNow(s, key)?.lay ?? tiltNow(s, key)?.lay ?? steadyNow(s, key)?.lay ?? laidNow(s, key)?.lies.lay ?? (holdOfPart(s, key) === 'stays' ? w.stands : w.turned) : null;
 };
 /** Which way of a part is down when it is printed, when it is turned for that. */
 export const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
   const w = s.lay.on ? waysNow(s)?.parts[key] : undefined;
-  return w ? { down: tiltNow(s, key)?.down ?? steadyNow(s, key)?.down ?? laidNow(s, key)?.lies.down ?? (holdOfPart(s, key) === 'stays' ? w.now : w.best).down } : {};
+  return w ? { down: freeWay(s, key) ?? tiltNow(s, key)?.down ?? steadyNow(s, key)?.down ?? laidNow(s, key)?.lies.down ?? (holdOfPart(s, key) === 'stays' ? w.now : w.best).down } : {};
 };
 
 /* ------------------------------------------------------------------ supports of our own */
@@ -3066,7 +3068,10 @@ export const downOf = (s: ModelState, key: string): { down?: Vec3 } => {
 const NO_HOLDS: Record<string, PartHolds> = {};
 export const holdsNow = (s: ModelState): Record<string, PartHolds> => (s.holds && s.holds.ways === waysNow(s) ? s.holds.parts : NO_HOLDS);
 /** What a part is laid for: chosen for it by hand, or for all; null when it lies as chosen in the 3D Splitter. */
-export const goalOf = (s: ModelState, key: string): Goal | null => { const by = s.lay.hand?.[key] ?? s.lay.goal; return !by || by === 'own' ? null : by; };
+export const goalOf = (s: ModelState, key: string): Goal | null => { const by = s.lay.hand?.[key] ?? s.lay.goal; return !by || by === 'own' || isFree(by) ? null : by; };
+/** The side that is down because that was chosen for this part, and what is known of it; null until it is worked out. */
+const freeWay = (s: ModelState, key: string): Vec3 | null => { const way = s.lay.hand?.[key]; return isFree(way) ? way : null; };
+export const freeNow = (s: ModelState, key: string): PartHolds['free'] | null => { const way = freeWay(s, key), free = holdsNow(s)[key]?.free; return way && free && way.every((v, k) => v === free.down[k]) ? free : null; };
 /**
  * Whether the choice for all parts puts support of ours under this one: the only place that asks, for props, for domes laid for a purpose and for the support a part leans on.
  * What was chosen for one part by itself (`lay.tilt`) goes before it. Splits from before 2026-12-28 (`props: true`) keep it on small parts too.
@@ -3086,6 +3091,7 @@ const holdOfPart = (s: ModelState, key: string): 'stays' | 'turned' | Goal => { 
 /** The way chosen for a dome; null for the usual one, and as long as it is not known which is best. */
 const domeOf = (s: ModelState, key: string): 'brace' | 'tilt' | null => {
   const goal = goalOf(s, key);
+  if (freeWay(s, key)) return null;
   if (goal) return (oursFor(s, key) && domeFor(goal, holdsNow(s)[key] ?? {})) || null;
   return domeChosen(s, key);
 };
@@ -3097,7 +3103,7 @@ export const tiltNow = (s: ModelState, key: string): (Tilted & { kind: 'brace' |
 };
 /** Whether a part stands as it lies, or would without what holds it; null for a tilted one, and until it is worked out. */
 export const standsNow = (s: ModelState, key: string): (Steady & { problem?: string }) | null => {
-  if (tiltNow(s, key)) return null;
+  if (tiltNow(s, key) || freeWay(s, key)) return null;
   const how = holdOfPart(s, key);
   return (how === 'stays' || how === 'turned' ? holdsNow(s)[key]?.[how] : laidNow(s, key)) ?? null;
 };
@@ -3137,7 +3143,9 @@ const drawn = new WeakMap<TriMesh, PartShape>();
 const twinOf = (s: ModelState, key: string): string | undefined => { const two = waysNow(s)?.twins.find((t) => t.includes(key)); return two?.find((k) => k !== key); };
 /** What is to be worked out, in this order: first the ways chosen for domes, then whether the other parts stand, then what other ways a dome has. With `chosen` only what these parts are saved with. */
 function* holdJobs(s: ModelState, chosen?: readonly string[]): Generator<HoldJob> {
-  if (!mayLay(s) || !waysNow(s) || !s.now.cuts.length || (chosen && !s.lay.on)) return;
+  if (!mayLay(s) || !waysNow(s) || (chosen && !s.lay.on)) return;
+  for (const { key } of s.now.parts) if ((!chosen || chosen.includes(key)) && freeWay(s, key) && !freeNow(s, key)) yield { key, what: 'free' };
+  if (!s.now.cuts.length) return;
   const has = holdsNow(s), keys = s.now.parts.map((p) => p.key).filter((k) => !chosen || chosen.includes(k)), sizeOf = (key: string): number => s.now.parts.find((p) => p.key === key)!.shape.indices.length;
   /** How a part lies for each purpose, with its mirror image. What a dome has of its own is asked first, as another support has to be better than that. */
   const purposes = (key: string): HoldJob => {
@@ -3147,14 +3155,14 @@ function* holdJobs(s: ModelState, chosen?: readonly string[]): Generator<HoldJob
   for (const key of keys) if (goalOf(s, key) && has[key]?.goals === undefined) yield purposes(key);
   for (const key of keys) if (laidNow(s, key)?.rough) yield { key, what: 'lean' };
   for (const key of keys) {
-    if (goalOf(s, key)) continue;
+    if (goalOf(s, key) || freeWay(s, key)) continue;
     const way = s.lay.tilt?.[key], first = way === 'best' ? 'tilt' : domeOf(s, key);
     if (first && !has[key]?.[first]) yield { key, what: first };
     else if (way === 'best' && !has[key]?.brace) yield { key, what: 'brace' };
   }
   if (!chosen || s.lay.props) for (const key of keys) {
     const what = holdOfPart(s, key);
-    if (!tiltNow(s, key) && (what === 'stays' || what === 'turned') && !has[key]?.[what]) yield { key, what };
+    if (!freeWay(s, key) && !tiltNow(s, key) && (what === 'stays' || what === 'turned') && !has[key]?.[what]) yield { key, what };
   }
   if (chosen) return;
   // What each purpose costs is only asked on the Print page. The largest part first, as it takes longest: with it last the others wait for nothing.
@@ -3212,13 +3220,16 @@ async function holdOne({ key, what, with: twin }: HoldJob, still: () => boolean)
     } else if (what === 'tilt' || what === 'brace') {
       const dome = await ask((a) => a[what](key, finished, w.best.down));
       made = dome && { [key]: { [what]: dome } };
+    } else if (what === 'free') {
+      const free = await ask((a) => a.layFree(key, finished, freeWay(s, key)!, tableMm));
+      made = free && { [key]: { free } };
     } else {
       const how = await ask((a) => a.steady(key, finished, what === 'stays'));
       made = how && { [key]: { [what]: how } };
     }
   } catch (e) {
     const problem = words(e), none = { levelMm2: 0, marksMm2: 0 };
-    made = Object.fromEntries(keys.map((k) => [k, what === 'goals' || what === 'lean' ? { goals: null, goalProblem: problem } : what === 'tilt' || what === 'brace' ? { [what]: { worth: false, dome: false, words: '', shows: none, usual: none, problem } satisfies PartHolds['tilt'] } : { [what]: { what: 'none', now: { verdict: 'stands', why: null, atMm: null }, props: 0, seen: 0, grams: 0, brimMm: 0, problem } satisfies PartHolds['turned'] }]));
+    made = Object.fromEntries(keys.map((k) => [k, what === 'free' ? { free: { down: freeWay(s, k)!, lay: w.turned, way: w.best, cost: { grams: 0, marksMm2: 0, underMm2: 0, stepsMm2: 0, heightMm: 0 }, problem } } : what === 'goals' || what === 'lean' ? { goals: null, goalProblem: problem } : what === 'tilt' || what === 'brace' ? { [what]: { worth: false, dome: false, words: '', shows: none, usual: none, problem } satisfies PartHolds['tilt'] } : { [what]: { what: 'none', now: { verdict: 'stands', why: null, atMm: null }, props: 0, seen: 0, grams: 0, brimMm: 0, problem } satisfies PartHolds['turned'] }]));
   }
   if (still() && made && waysNow(get()) === ways) set((n) => { const now = holdsNow(n); return { holds: { ways, parts: { ...now, ...Object.fromEntries(Object.entries(made!).map(([k, m]) => [k, { ...now[k], ...m }])) } } }; });
   if (still()) settleDomes();
@@ -3244,7 +3255,7 @@ async function holdsReady(keys: readonly string[], gone = (): boolean => false):
   const me = session, { busy } = get();
   for (let job = nextHold(get(), keys); job !== null; job = nextHold(get(), keys)) {
     const p = get().now.parts.find((q) => q.key === job!.key)!, name = partNamed(get(), p);
-    set({ busy: job.what === 'tilt' || job.what === 'brace' ? `Working out the support of ${name}…` : job.what === 'goals' ? `Working out how ${name} should lie…` : job.what === 'lean' ? `Making the support of ${name}…` : `Checking whether ${name} stands while it prints…` });
+    set({ busy: job.what === 'tilt' || job.what === 'brace' ? `Working out the support of ${name}…` : job.what === 'goals' || job.what === 'free' ? `Working out how ${name} should lie…` : job.what === 'lean' ? `Making the support of ${name}…` : `Checking whether ${name} stands while it prints…` });
     void workOutHolds();
     await new Promise((r) => setTimeout(r, 100));
     if (me !== session) return false;
@@ -3258,6 +3269,8 @@ async function holdsReady(keys: readonly string[], gone = (): boolean => false):
   if (bad) throw new Error(`The support of ${partNamed(s, bad)} could not be worked out. Under “On the plate”, choose the usual way up for it.`);
   const lost = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && goalOf(s, p.key) && holdsNow(s)[p.key]?.goals === null);
   if (lost) throw new Error(`How ${partNamed(s, lost)} should lie could not be worked out. Under “How should the parts lie?”, choose “As in ${EDITOR_NAME}” for this part.`);
+  const stuck = s.now.parts.find((p) => keys.includes(p.key) && s.lay.on && freeNow(s, p.key)?.problem);
+  if (stuck) throw new Error(`How ${partNamed(s, stuck)} should lie could not be worked out. In Print, choose another way for it.`);
   const unsure = s.now.parts.find((p) => keys.includes(p.key) && s.lay.props && standsNow(s, p.key)?.problem);
   if (unsure) throw new Error(`Whether ${partNamed(s, unsure)} stands while it prints could not be worked out. Under “On the plate”, switch off “Keep parts from falling over” to save without that.`);
   return true;
@@ -3308,13 +3321,14 @@ export function setGoal(goal: Goal): void {
 /** Lays one part otherwise than all, by hand; null gives it back. */
 export function setPartWay(key: string, way: ByHandWay | null): void {
   const { lay } = get(), { [key]: was, ...others } = lay.hand ?? {};
-  if ((was ?? null) === way) return;
+  if (JSON.stringify(was ?? null) === JSON.stringify(way)) return;
   holdStep({ hand: way ? { ...others, [key]: way } : others, ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
 }
 /** Whether the Print page is open, which says what each purpose costs. */
 export const compareGoals = (comparing: boolean): void => { if (get().comparing !== comparing) set({ comparing }); };
 /** What a part costs when it is laid for a purpose, or 'own'; null as long as that is worked out, or when it could not be. */
 export function costNow(s: ModelState, key: string, way: ByHandWay): GoalCost | null {
+  if (isFree(way)) return freeNow(s, key)?.cost ?? null;
   const known = holdsNow(s)[key], goals = known?.goals;
   if (!goals) return null;
   const kind = way === 'own' ? domeChosen(s, key) : oursFor(s, key) ? domeFor(way, known) : null;

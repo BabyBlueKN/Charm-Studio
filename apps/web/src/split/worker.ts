@@ -18,7 +18,7 @@ import { readyDesk } from './readyDesk';
 import { loadTried, loopTried, toolDesk, triedOn } from './toolDesk';
 import { freeDesk } from './freeDesk';
 import type { Found } from './readyJob';
-import type { GoalLaid, Goals, Steady, Tilted } from './holding';
+import type { FreeLaid, GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
 import { touchSizes, HELD, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor } from './recipe';
@@ -2573,11 +2573,13 @@ const api = {
     if (r?.mesh) keepHeld(mesh, { [stays ? 'stays' : 'turned']: r.mesh });
     return r && r.data;
   },
-  /** A part lying so, for the check whether it can stand (print/turnSafely.ts). Null: as it stands. */
-  laidPart(key: string, lay: Lay | null): TriMesh {
-    const { positions, indices } = part(key);
-    return { positions: lay ? laid(positions, lay) : positions.slice(), indices: indices.slice() };
+  /** A part as it was cut, and which of its faces are hidden, to look for a way up on which it stands (print/turnSafely.ts). */
+  plainPart(key: string): TriMesh & { hidden: Uint8Array } {
+    const { positions, indices, source } = part(key);
+    return { positions: positions.slice(), indices: indices.slice(), hidden: Uint8Array.from(source, (s) => Number(s === -1)) };
   },
+  /** A part with a side down that was chosen for it. Null: it was stopped. */
+  layFree: (key: string, finished: boolean, down: Vec3, tableMm: number): Promise<FreeLaid | null> => { const mesh = shapeOf(key, finished); return holding((h) => h.free(mesh, down, tableMm)); },
   /** Parts that are each other's mirror image, side by side, such as two eyes or two legs: they are to be laid alike. Not one above the other, as of these people see other sides. */
   twins(keys: string[], finished: boolean): [string, string][] {
     return pairsOf(keys.map((k) => shapeOf(k, finished))).map(([a, b]) => [keys[a]!, keys[b]!]);

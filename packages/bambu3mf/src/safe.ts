@@ -17,7 +17,7 @@ export interface SafeRules {
    * A neck: at least `share` of the part is above it, somewhere at least `wider` times as large as it, and the middle of that weight lies `slim` times as high above it as the neck is wide.
    * Looked at every `stepMm`, in squares of `cellMm`, at most `mostCells` to a side.
    */
-  neck: { share: number; wider: number; slim: number; stepMm: number; cellMm: number; mostCells: number };
+  neck: { fromMm: number; share: number; wider: number; slim: number; stepMm: number; cellMm: number; mostCells: number };
 }
 export interface Risk {
   why: 'tip' | 'neck' | 'top';
@@ -55,7 +55,7 @@ function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly numbe
   let above = 0, moment = 0, widest = 0, worst: { atMm: number; wideMm: number; slim: number } | null = null;
   for (const { z, area, wide } of cuts.reverse()) {
     const slim = above && wide ? (moment / above - z) / wide : 0;
-    if (above >= N.share * sum && widest >= N.wider * area && slim >= N.slim && slim > (worst?.slim ?? 0)) worst = { atMm: z, wideMm: wide, slim };
+    if (z >= N.fromMm && above >= N.share * sum && widest >= N.wider * area && slim >= N.slim && slim > (worst?.slim ?? 0)) worst = { atMm: z, wideMm: wide, slim };
     above += area; moment += area * z; widest = Math.max(widest, area);
   }
   return worst && { atMm: worst.atMm, wideMm: worst.wideMm };

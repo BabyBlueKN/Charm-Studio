@@ -37,7 +37,7 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
     if (row.fault?.piece && row.fault.small) {
       const way = part && (model.lay.hand?.[part.key] ?? (model.lay.on ? model.lay.goal : undefined) ?? 'own');
       // Only where that is not how it lies already.
-      if (part && way && (way === 'own' ? !sameCost(costNow(model, part.key, 'own'), costNow(model, part.key, 'simple')) : liesOtherwise(model, part.key, way))) return { label: 'Lay it flat', run: () => setPartWay(part.key, 'simple') };
+      if (part && way && (typeof way !== 'string' || (way === 'own' ? !sameCost(costNow(model, part.key, 'own'), costNow(model, part.key, 'simple')) : liesOtherwise(model, part.key, way)))) return { label: 'Lay it flat', run: () => setPartWay(part.key, 'simple') };
     }
     if (AIR.has(row.kind)) return noSupport ? { none: 'Turn the part, use our own support, or cut it.' } : null;
     if (row.kind === 'ring') return key ? { label: 'Add a joined foot', run: () => changeOwn(subject, key, 'joined_foot', '1') } : null;

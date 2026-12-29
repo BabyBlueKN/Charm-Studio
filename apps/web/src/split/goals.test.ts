@@ -140,11 +140,34 @@ describe('all parts laid for a purpose', () => {
     expect(now().lay).toEqual({ on: false, stay: [] });
   }, 250_000);
 
+  it('lays a part with any side down that was chosen for it, in the files too, and keeps that with the split', async () => {
+    await open({ on: true, stay: [] });
+    const before = await files(), down: [number, number, number] = [0.6, 0, 0.8], high = (): number => layOf(now(), TOP)!.size[2];
+    const lies = layOf(now(), TOP), low = layOf(now(), LOW);
+    setPartWay(TOP, down);
+    const got = await files();
+    expect(got['Base']).toBe(before['Base']);
+    expect(got['Shell']).not.toBe(before['Shell']);
+    expect([layOf(now(), TOP)!.turn[2], layOf(now(), LOW)]).toEqual([down.map((v) => -v), low]);
+    expect(high()).toBeGreaterThan(lies!.size[2]);
+    expect(costNow(now(), TOP, down)).toMatchObject({ heightMm: expect.closeTo(high(), 3) });
+    expect(tiltNow(now(), TOP)).toBeNull();
+    const lay = now().lay;
+    expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
+    undoModel();
+    expect(layOf(now(), TOP)).toEqual(lies);
+    redoModel();
+    expect(now().lay).toEqual(lay);
+    await open(lay);
+    expect(await files()).toEqual(got);
+  }, 200_000);
+
   it('is refused in a file when it is damaged', () => {
     const lay = { on: true, stay: [] };
     expect(readRecipe(recipe({ ...lay, goal: 'fast' }))).toBeNull();
     expect(readRecipe(recipe({ ...lay, hand: { '0.1': 'brace' } }))).toBeNull();
     expect(readRecipe(recipe({ ...lay, hand: [] }))).toBeNull();
+    for (const way of [[0, 0], [0, 0, 5], [0, 0, null], ['0', '0', '1']]) expect(readRecipe(recipe({ ...lay, hand: { '0.1': way } }))).toBeNull();
     expect(readRecipe(recipe(lay))!.lay).toEqual(lay);
   });
 });

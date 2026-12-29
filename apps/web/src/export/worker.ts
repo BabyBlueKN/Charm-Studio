@@ -10,12 +10,12 @@ import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
-import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Risk, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
+import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
 import { howOf, partsOfShapes, sizeOf, turnedAway, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
-import { riskAs } from './saferWay';
+import { saferWay, type Shape } from './saferWay';
 import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
 import { asksSupport, type Marks, type PaintedShape } from './supportPaint';
 import { costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
@@ -251,7 +251,7 @@ const api = {
     return saidOf(id, next);
   },
   /** What speaks against a shape standing while it prints, as it lies. */
-  risk: (m: { positions: Float32Array; indices: Uint32Array }): Risk | null => riskAs(m),
+  safer: (m: Shape, from: [number, number, number]) => saferWay(m, from),
   /** Begins to paint support on a part, as it lies. `shape`: the part, with what hangs in another colour. Null: it is not there any more. */
   sheetPaint(id: string): PaintOpened | null {
     const p = sheet.get(id);

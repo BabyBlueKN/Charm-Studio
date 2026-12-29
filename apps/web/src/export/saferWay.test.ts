@@ -1,5 +1,6 @@
 /** Another way up for a part that cannot stand while it prints, on made-up shapes like the two hairs that failed. */
 import { describe, expect, it } from 'vitest';
+import { laid, layDown } from '@charm-studio/mesh';
 import { gradeOf, shakyWords, holdSaysIt, worstFirst } from '../print/standWords';
 import { riskAs, saferWay, type Shape } from './saferWay';
 import { turnedAway, type SheetPart } from './sheetParts';
@@ -31,6 +32,15 @@ describe('another way up on which it stands', () => {
     const back = turnedAway(turned, false)!;
     expect([back.was, high(back.part.positions)]).toEqual([undefined, high(tail.positions)]);
     expect(turnedAway(back, false)).toBeNull();
+  });
+  it('looks at what shows: a face that is hidden may hang', () => {
+    const down = saferWay(tail)!, some = saferWay({ ...tail, hidden: new Uint8Array(tail.indices.length / 3).fill(1) })!;
+    for (const d of [down, some]) expect(gradeOf(riskAs({ positions: laid(tail.positions, layDown(tail.positions, d)), indices: tail.indices }))).toBeLessThan(2);
+    // As it lies already, there is nothing better.
+    expect(saferWay(tail, down)).toBeNull();
+    // Where nothing shows, only the height is left.
+    const high = (d: [number, number, number]): number => layDown(tail.positions, d).size[2];
+    expect(high(some)).toBeLessThanOrEqual(high(down) + 1e-6);
   });
   it('goes back to the size it has by then, where it has the points of its file', () => {
     const turned = turnedAway({ ...part(tail), stood: tail.positions }, true)!, twice = { ...turned, stood: tail.positions.map((v) => 2 * v) };

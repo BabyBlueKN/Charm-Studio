@@ -3,7 +3,7 @@ import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { bestWayUp, builtMeshes, connectParts, holeMeshes, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type HollowSizes, type JoinMade, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type PegJoint, type PegOverride, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
-import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
+import { bracePart, freePart, goalParts, leanPart, steadyPart, tiltPart, type FreeLaid, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import type { Goal } from './goals';
 import { giveRoom, whoGives, type Gives, type Pair, type RoomPart, type Rooms } from './rooms';
 import type { MagnetChoice } from './recipe';
@@ -72,6 +72,8 @@ const api = {
   async goals(list: ToLay[], mirror: Vec3 | null, tableMm: number): Promise<{ data: Goals; meshes: Partial<Record<Goal, Mesh>> }[]> {
     return goalParts(await loadEngine(wasmUrl), list, mirror, tableMm);
   },
+  /** A part with a side down that was chosen for it: `freePart`. */
+  free: (part: Mesh, down: [number, number, number], tableMm: number): FreeLaid => freePart(part, down, tableMm),
   /** The support of a part that leans for a purpose: `leanPart`. */
   async lean(part: Mesh, plain: Mesh | null, laid: GoalLaid, tableMm: number): Promise<{ data: GoalLaid; mesh: Mesh } | null> {
     return leanPart(await loadEngine(wasmUrl), part, plain, laid, tableMm);

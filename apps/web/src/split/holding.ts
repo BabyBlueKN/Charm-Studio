@@ -119,6 +119,13 @@ const spoils = (c: GoalCost): number => goalWayDefaults.markTimes * c.marksMm2 +
 /** One part to be laid. `usual`: as it lies otherwise, before what holds it. `now`: whether it stands then, when that is known already. `dome`: what its brace or tilt would cost, when that is worth it: a support for leaning has to look better than that. */
 export interface ToLay { part: Mesh; plain: Mesh | null; usual: { down: Vec3; lay: Lay }; now?: Pick<Steady, 'what' | 'down' | 'grams'> | null; dome?: GoalCost | null }
 
+/** A part with a side down that was chosen for it: where it lies, the support that needs, and its cost. */
+export interface FreeLaid { down: Vec3; lay: Lay; way: WayUp; cost: GoalCost }
+export function freePart(part: Mesh, down: Vec3, tableMm: number): FreeLaid {
+  const w = goalWays(part, showing(part, tableMm, goalWayDefaults), down, WAY, STAND, goalWayDefaults).usual;
+  return { down, lay: layDown(part.positions, down), way: w, cost: costOf(w, w.grams) };
+}
+
 type Made = Pick<ShellSupport, 'mesh' | 'support' | 'grams' | 'stands'>;
 export const lean = (engine: Engine, { part, plain }: Pick<ToLay, 'part' | 'plain'>, shows: Uint8Array, down: Vec3, rough: boolean): { made: Made; under: boolean } | null => {
   const laid = { ...part, positions: turnedTo(part, down).positions }, keep = plain && newFaces(part, plain);
