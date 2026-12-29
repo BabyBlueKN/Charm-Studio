@@ -6,6 +6,7 @@ import { openInEditor } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openView } from './ribbon';
+import { toEdit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 768 } });
 test.setTimeout(240_000);
@@ -270,7 +271,7 @@ test('the section cards: one colour each, in both modes, and selecting opens the
     await page.evaluate((t) => { document.documentElement.dataset['theme'] = t; }, theme);
     for (const kind of ['stamp', 'cutter', 'handle']) {
       await select(page, kind);
-      await page.getByTestId('tab-editor').click();
+      await toEdit(page);
       await expect.poll(() => page.locator('.props').evaluate((el) => el.scrollTop)).toBe(0);
       while (await page.locator('.inspector .section-toggle[aria-expanded="false"]').count()) await page.locator('.inspector .section-toggle[aria-expanded="false"]').first().click();
       await fitsAndReads(page, `all tools, ${kind}, ${theme}`);

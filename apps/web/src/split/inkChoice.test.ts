@@ -7,7 +7,7 @@ import { spoolsToPrint } from '../printing/spools';
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
-vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, setNecks: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
+vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksFrom: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, setNecks: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
 const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
 const { filamentsOn } = await import('./paintWork');
 const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
