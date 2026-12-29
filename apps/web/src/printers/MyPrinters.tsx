@@ -1,6 +1,7 @@
 /** The printers at home, on the Print page (W-85): how each is and how long it still takes; opened, what is in every slot. Nothing is there when no printer is set up on the computer. */
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { Camera } from './Camera';
 import { LINK_HELP, minutesWords, stateWords, useLivePrinters, type Printer } from './printers';
 import { rollName, slotName } from './place';
 import './printers.css';
@@ -9,7 +10,7 @@ import './printers.css';
 const mood = ({ link, status }: Printer): string => (link === 'connecting' ? 'wait' : link !== 'on' ? 'bad' : status?.fault || status?.phase === 'paused' || status?.phase === 'failed' ? 'look' : status?.phase === 'printing' || status?.phase === 'preparing' ? 'busy' : 'good');
 
 export function MyPrinters() {
-  const { list, lost } = useLivePrinters(), id = useId(), mark = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
+  const { list, lost } = useLivePrinters(), id = useId(), mark = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), [open, setOpen] = useState(false);
   if (!list.length) return null;
   const place = (): void => {
     const at = mark.current!.getBoundingClientRect(), wide = box.current!.getBoundingClientRect().width, room = document.documentElement.clientWidth;
@@ -25,14 +26,14 @@ export function MyPrinters() {
         </span>
         <ChevronDown aria-hidden />
       </button>
-      <div ref={box} id={id} popover="auto" role="dialog" aria-label="My printers" className="printers-box" data-testid="printers-box" onToggle={(e) => { if (e.newState === 'open') place(); }}>
-        {list.map((p) => <One key={p.id} printer={p} lost={lost} />)}
+      <div ref={box} id={id} popover="auto" role="dialog" aria-label="My printers" className="printers-box" data-testid="printers-box" onToggle={(e) => { setOpen(e.newState === 'open'); if (e.newState === 'open') place(); }}>
+        {list.map((p) => <One key={p.id} printer={p} lost={lost} open={open} />)}
       </div>
     </div>
   );
 }
 
-function One({ printer: p, lost }: { printer: Printer; lost: boolean }) {
+function One({ printer: p, lost, open }: { printer: Printer; lost: boolean; open: boolean }) {
   const id = useId(), s = p.link === 'on' ? p.status : undefined, rolls = p.link === 'on' ? p.rolls ?? [] : [], busy = s && s.percent !== null, help = LINK_HELP[p.link];
   return (
     <section aria-labelledby={id} data-testid="printer-one">
@@ -43,6 +44,7 @@ function One({ printer: p, lost }: { printer: Printer; lost: boolean }) {
       {busy && <progress max={100} value={s.percent!} aria-label={`${p.name}: how far the print is`} />}
       {busy && s.layer !== null && s.layers !== null && <p className="printer-small">Layer {s.layer} of {s.layers}{s.minutesLeft ? `, ready in ${minutesWords(s.minutesLeft)}` : ''}</p>}
       {s?.fault && <p className="printer-fault" data-testid="printer-fault">The printer reports something. Look at its screen.</p>}
+      {open && !lost && p.link === 'on' && p.camera && <Camera id={p.id} name={p.name} />}
       {rolls.length > 0 && (
         <ul aria-label={`What is in ${p.name}`}>
           {rolls.map((r) => (

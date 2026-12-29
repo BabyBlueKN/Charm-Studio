@@ -116,4 +116,4 @@ export function listen(to: ListenTo): () => void {
   return () => end(null);
 }
 /** The name a certificate is made out to. */
-const nameOn = (c: X509Certificate): string | undefined => /^CN=(.+)$/m.exec(c.subject)?.[1];
+export const nameOn = (c: X509Certificate): string | undefined => /^CN=(.+)$/m.exec(c.subject)?.[1];

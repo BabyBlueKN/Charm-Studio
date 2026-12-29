@@ -137,7 +137,7 @@ network, and at `http://127.0.0.1:<port>` (also on this PC), it must not say so,
 
 ### The printers at home
 
-**Off by default.** The Print page then shows how the printers are and what is in the slots of the AMS. It only listens: it cannot start, stop or change a print ([PRINTER_LINK.md](design/PRINTER_LINK.md)). It has been tried with a pretended printer only, and its security is not reviewed yet.
+**Off by default.** The Print page then shows how the printers are, what is in the slots of the AMS and, for A1 and P1, the camera picture. It only listens: it cannot start, stop or change a print ([PRINTER_LINK.md](design/PRINTER_LINK.md)). It has been tried with a pretended printer only, and its security is not reviewed yet.
 
 First, on this PC, once for each printer. It asks for the name, the model, the IP address, the serial number and the access code; all are on the printer's screen. They are kept in `.charm-studio\printers.json` in your user folder, or where `CHARM_PRINTERS` says:
 

@@ -9,7 +9,7 @@ import type { Phase, PrinterNow } from './status';
 export const PRINTERS_AT = '/__charm_printers';
 /** `off`: does not answer. `code`: its access code is wrong. `other`, `changed`: another printer, or another certificate than the first time. */
 export type LinkState = 'connecting' | 'on' | 'off' | 'code' | 'other' | 'changed';
-export interface Printer extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState }
+export interface Printer extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState; /** Its camera can be shown here. */ camera?: boolean }
 
 /** `there`: the server has printers for this person. Null: not asked yet. `lost`: the last question was not answered. */
 export const usePrinters = create<{ there: boolean | null; list: Printer[]; lost: boolean }>(() => ({ there: null, list: [], lost: false }));

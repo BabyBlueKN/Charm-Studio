@@ -25,13 +25,15 @@ export interface Pretended {
   codes: string[];
   joined: () => number;
   report: (print: object) => void;
+  /** What it shows, for its camera. */
+  certificate: { key: string; cert: string };
   close: () => Promise<void>;
 }
 export async function pretendPrinter({ serial, code, first, named = serial, port = 0 }: { serial: string; code: string; /** What it says when it is asked for everything. */ first: object; /** The name on its certificate. */ named?: string; port?: number }): Promise<Pretended> {
-  const told: Pretended['told'] = [], codes: string[] = [], on = new Set<TLSSocket>();
+  const certificate = pretendCertificate(named), told: Pretended['told'] = [], codes: string[] = [], on = new Set<TLSSocket>();
   const topicOf = (t: string): Buffer => { const b = Buffer.from(t), n = Buffer.alloc(2); n.writeUInt16BE(b.length); return Buffer.concat([n, b]); };
   const say = (s: TLSSocket, print: object): void => void s.write(packet(0x30, topicOf(`device/${serial}/report`), Buffer.from(JSON.stringify({ print }))));
-  const server = createServer(pretendCertificate(named), (s) => {
+  const server = createServer(certificate, (s) => {
     let rest: Buffer = Buffer.alloc(0);
     on.add(s);
     s.on('close', () => on.delete(s)).on('error', () => undefined).on('data', (d: Buffer) => {
@@ -57,7 +59,35 @@ export async function pretendPrinter({ serial, code, first, named = serial, port
   server.on('tlsClientError', () => undefined);
   await new Promise<void>((done) => { server.listen(port, '127.0.0.1', done); });
   return {
-    port: (server.address() as AddressInfo).port, told, codes, joined: () => on.size, report: (print) => { for (const s of on) say(s, print); },
+    certificate, port: (server.address() as AddressInfo).port, told, codes, joined: () => on.size, report: (print) => { for (const s of on) say(s, print); },
     close: () => new Promise((done) => { for (const s of on) s.destroy(); server.close(() => done()); }),
   };
+}
+
+export interface PretendedCamera { port: number; /** All that it was sent, by each that came. */ got: Buffer[]; joined: () => number; show: (jpeg: Buffer) => void; close: () => Promise<void> }
+/** Its camera. A picture goes out in pieces, as over a real network. */
+export async function pretendCamera(certificate: Pretended['certificate'], code: string): Promise<PretendedCamera> {
+  const got: Buffer[] = [], on = new Set<TLSSocket>();
+  let last: Buffer | null = null;
+  const send = (s: TLSSocket, jpeg: Buffer): void => {
+    const head = Buffer.alloc(16);
+    head.writeUInt32LE(jpeg.length, 0);
+    const all = Buffer.concat([head, jpeg]);
+    for (const [a, b] of [[0, 3], [3, 40], [40, all.length]] as const) if (a < all.length) s.write(all.subarray(a, b));
+  };
+  const server = createServer(certificate, (s) => {
+    const k = got.push(Buffer.alloc(0)) - 1;
+    let in_ = false;
+    s.on('close', () => on.delete(s)).on('error', () => undefined).on('data', (d: Buffer) => {
+      got[k] = Buffer.concat([got[k]!, d]);
+      if (in_ || got[k].length < 80) return;
+      if (got[k].toString('latin1', 48, 80).replace(/\0+$/, '') !== code) return void s.destroy();
+      in_ = true;
+      on.add(s);
+      if (last) send(s, last);
+    });
+  });
+  server.on('tlsClientError', () => undefined);
+  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
+  return { port: (server.address() as AddressInfo).port, got, joined: () => on.size, show: (jpeg) => { last = jpeg; for (const s of on) send(s, jpeg); }, close: () => new Promise((done) => { for (const s of on) s.destroy(); server.close(() => done()); }) };
 }

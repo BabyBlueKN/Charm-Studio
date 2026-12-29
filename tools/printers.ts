@@ -1,6 +1,6 @@
 /**
  * The owner's printers in the home network, for the Print page (W-85, docs/design/PRINTER_LINK.md): status, time left and what is in the AMS.
- * Reading only (mqttListen.ts). Off unless it is switched on (docs/DEPLOYMENT.md), and then only for the owner.
+ * Reading only (mqttListen.ts, camera.ts). Off unless it is switched on (docs/DEPLOYMENT.md), and then only for the owner.
  *
  * Address, serial number and access code are in one file outside the repository. They never go into an answer, a log or a message of
  * an error. A page cannot name an address: it gets the printers of the file or nothing. While no page asks, nobody listens.
@@ -11,6 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Reports, type PrinterNow } from '../apps/web/src/printers/status';
+import { CAMERA, hasPictures, watchCamera } from './camera';
 import { listen, type LostWhy } from './mqttListen';
 import { dataOnly, ownerOnly, ownerSettings, Refused, type Owner, type OwnerOnly } from './ownerOnly';
 
@@ -21,13 +22,15 @@ export const LIMITS = {
   quiet: 90_000,
   /** Before the next try, longer each time (ms). After a wrong code or certificate the longest. */
   again: [5_000, 15_000, 60_000], wrong: 300_000,
+  /** Nobody looked at the camera for so long: it is let go. Before the next try, when it did not answer (ms). */
+  look: 12_000, lookAgain: 20_000,
 };
 type Limits = typeof LIMITS;
 
 export interface PrinterEntry { name: string; model: string; address: string; serial: string; code: string }
 export type LinkState = 'connecting' | 'on' | LostWhy;
 /** What the page gets. */
-export interface PrinterSaid extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState }
+export interface PrinterSaid extends Partial<PrinterNow> { id: string; name: string; model: string; link: LinkState; /** Its camera sends pictures that can be shown. */ camera?: true }
 
 /** The address of a device at home, so that a slip in the file cannot send the access code out of the house. */
 export function homeAddress(a: string): boolean {
@@ -69,18 +72,19 @@ class Link {
   private tries = 0;
   private reports = new Reports();
   private state: LinkState = 'connecting';
-  constructor(readonly id: string, private readonly entry: PrinterEntry, private readonly port: number, private readonly limits: Limits, private readonly known: () => string | null, private readonly learn: (print: string) => void) {}
+  constructor(readonly id: string, private readonly entry: PrinterEntry, private readonly ports: { reports: number; camera: number }, private readonly limits: Limits, private readonly known: () => string | null, private readonly learn: (print: string) => void) {}
 
   want(): void {
     if (this.stop || this.timer) return;
     const { address, serial, code } = this.entry;
     this.reports = new Reports();
     this.stop = listen({
-      address, serial, code, port: this.port, known: this.known(), onCertificate: this.learn,
+      address, serial, code, port: this.ports.reports, known: this.known(), onCertificate: this.learn,
       onReady: () => { this.tries = 0; },
       onReport: (m) => { if (this.reports.take(m)) this.state = 'on'; },
       onLost: (why) => {
         this.stop = null;
+        this.away();
         this.state = why;
         const wait = why === 'off' ? this.limits.again[Math.min(this.tries++, this.limits.again.length - 1)]! : this.limits.wrong;
         this.timer = setTimeout(() => { this.timer = undefined; }, wait);
@@ -88,7 +92,28 @@ class Link {
       },
     });
   }
+  private watching: (() => void) | null = null;
+  private watchAgain = 0;
+  private looked: NodeJS.Timeout | undefined;
+  private last: Buffer | null = null;
+  /** The newest picture, or null while there is none. Only while the printer is heard, so that its certificate is known. */
+  picture(): Buffer | null {
+    const { address, serial, code, model } = this.entry, known = this.known();
+    if (this.state !== 'on' || known === null || !hasPictures(model)) return null;
+    clearTimeout(this.looked);
+    this.looked = setTimeout(() => this.away(), this.limits.look);
+    this.looked.unref();
+    if (!this.watching && Date.now() >= this.watchAgain) this.watching = watchCamera({ address, serial, code, known, port: this.ports.camera, onPicture: (p) => { this.last = p; }, onLost: () => { this.away(); this.watchAgain = Date.now() + this.limits.lookAgain; } });
+    return this.last;
+  }
+  /** Nobody looks: no picture is kept. */
+  private away(): void {
+    clearTimeout(this.looked);
+    this.watching?.();
+    this.watching = this.last = null;
+  }
   rest(): void {
+    this.away();
     this.stop?.();
     this.stop = null;
     clearTimeout(this.timer);
@@ -97,11 +122,11 @@ class Link {
     this.state = 'connecting';
   }
   said(): PrinterSaid {
-    return { id: this.id, name: this.entry.name, model: this.entry.model, link: this.state, ...(this.state === 'on' && this.reports.read()) };
+    return { id: this.id, name: this.entry.name, model: this.entry.model, link: this.state, ...(this.state === 'on' && { ...this.reports.read(), ...(hasPictures(this.entry.model) && { camera: true as const }) }) };
   }
 }
 
-export interface PrintersParts { limits?: Limits; /** Only for tests: a pretended printer is on this computer. */ port?: number; address?: (a: string) => boolean }
+export interface PrintersParts { limits?: Limits; /** Only for tests: a pretended printer is on this computer. */ port?: number; camera?: number; address?: (a: string) => boolean }
 export interface PrinterRequests { isOwner: OwnerOnly['isOwner']; answer(req: IncomingMessage, res: ServerResponse, path: string): Promise<void>; close(): void }
 
 export async function printerRequests(settings: PrintersSettings, parts: PrintersParts = {}): Promise<PrinterRequests> {
@@ -120,27 +145,33 @@ export async function printerRequests(settings: PrintersSettings, parts: Printer
     seen.set(serial, print);
     writing = writing.then(async () => { const tmp = `${seenFile}.${randomBytes(4).toString('hex')}.tmp`; await writeFile(tmp, JSON.stringify(Object.fromEntries(seen), null, 1), { mode: 0o600 }); await rename(tmp, seenFile); }).catch(() => undefined);
   };
-  const links = entries.map((e, k) => new Link(`p${k + 1}`, e, parts.port ?? 8883, limits, () => seen.get(e.serial) ?? null, (print) => learn(e.serial, print)));
+  const links = entries.map((e, k) => new Link(`p${k + 1}`, e, { reports: parts.port ?? 8883, camera: parts.camera ?? CAMERA.port }, limits, () => seen.get(e.serial) ?? null, (print) => learn(e.serial, print)));
   let quiet: NodeJS.Timeout | undefined;
   const rest = (): void => { clearTimeout(quiet); for (const l of links) l.rest(); };
   return {
     isOwner: who.isOwner,
     close: rest,
     async answer(req, res, path) {
-      let code = 500, said: object = { error: 'failed' };
+      let code = 500, said: object = { error: 'failed' }, picture: Buffer | null = null;
       try {
         who.check(req);
-        if (path !== PRINTERS_PATH) throw new Refused(404, 'not-here');
+        const of = path === PRINTERS_PATH ? null : links.find((l) => path === `${PRINTERS_PATH}/${l.id}/picture`);
+        if (of === undefined) throw new Refused(404, 'not-here');
         if (req.method !== 'GET') throw new Refused(405, 'not-allowed');
         clearTimeout(quiet);
         quiet = setTimeout(rest, limits.quiet);
         quiet.unref();
         for (const l of links) l.want();
+        if (of && !(picture = of.picture())) throw new Refused(503, 'no-picture');
         [code, said] = [200, { printers: links.map((l) => l.said()) }];
       } catch (e) {
         if (e instanceof Refused) [code, said] = [e.code, { error: e.word }];
       }
       if (res.destroyed) return;
+      if (picture) {
+        res.writeHead(200, { ...dataOnly('image/jpeg', 'picture.jpg', req), 'Content-Length': picture.length });
+        return void res.end(picture);
+      }
       res.writeHead(code, dataOnly('application/json; charset=utf-8', 'printers.json', req));
       res.end(JSON.stringify(said), () => { if (!req.complete) req.destroy(); });
     },
