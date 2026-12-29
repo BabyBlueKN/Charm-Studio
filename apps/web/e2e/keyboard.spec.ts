@@ -76,7 +76,9 @@ test('one straight cut in the 3D Splitter, with Tab alone', async ({ page }) => 
   await expect(page.getByTestId('model-part')).toHaveCount(2);
   await goesOn(page, 'the cut');
   const file = page.waitForEvent('download');
-  await press(page, 'save-parts');
+  await press(page, 'export-menu');
+  await expect(id(page, 'save-parts')).toBeFocused();
+  await page.keyboard.press('Enter');
   await file;
   await goesOn(page, 'saving the parts');
 });
