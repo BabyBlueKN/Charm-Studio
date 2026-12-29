@@ -7,7 +7,7 @@ import { Eraser, Undo2 } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { supportPaintDefaults as D } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
-import { paintStepInWorker, paintStrokeInWorker } from '../export/client';
+import { paintAreaInWorker, paintStepInWorker, paintStrokeInWorker } from '../export/client';
 import type { PaintCosts, PaintOpened } from '../export/painting';
 import type { PaintedShape, SupportBrush } from '../export/supportPaint';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -19,6 +19,7 @@ import { Segments } from './parts';
 
 const nothing = (): void => {}, ID = 'part', BELOW: Vec3 = [0.35, -1, -0.8], ABOVE: Vec3 = [0.35, -1, 0.8];
 const BRUSHES: readonly { id: SupportBrush; name: string }[] = [{ id: 'none', name: 'No support here' }, { id: 'here', name: 'Support here' }, { id: 'off', name: 'Rub out' }];
+const WITH = [{ id: 'brush', name: 'Brush' }, { id: 'area', name: 'Whole area' }] as const;
 const css = (c: readonly number[], most = 1): string => `rgb(${c.map((v) => Math.round((v / most) * 255)).join(' ')})`;
 
 export interface SupportStageProps {
@@ -38,7 +39,7 @@ export interface SupportStageProps {
 /** For another part, give it another `key`. */
 export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportStageProps) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false), [open, setOpen] = useState(false);
-  const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<PaintCosts | null>(null), [closing, setClosing] = useState(false), [asking, setAsking] = useState(false);
+  const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [tool, setTool] = useState<'brush' | 'area'>('brush'), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<PaintCosts | null>(null), [closing, setClosing] = useState(false), [asking, setAsking] = useState(false);
   /** One thing after another, so that a stroke never comes before the one it goes over. */
   const work = useRef<Promise<unknown>>(Promise.resolve()), brush = useRef({ how, wide });
   brush.current = { how, wide };
@@ -49,7 +50,7 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
   useLayoutEffect(() => {
     let v: PartsView;
     try {
-      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: nothing, onBrush: (_, eye, ways) => next(() => paintStrokeInWorker(eye, ways, brush.current.wide / 2, brush.current.how), 1) });
+      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: (_, eye, way) => next(() => paintAreaInWorker(eye, way, brush.current.how), 1), onBrush: (_, eye, ways) => next(() => paintStrokeInWorker(eye, ways, brush.current.wide / 2, brush.current.how), 1) });
     } catch {
       setLost(true); // no graphics in this browser
       return;
@@ -73,7 +74,13 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
     }, nothing);
     return () => { gone = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (open) view.current?.setBrush(wide, css(how === 'here' ? D.tints.here : how === 'none' ? D.tints.none : [0.5, 0.5, 0.5])); }, [open, wide, how]);
+  useEffect(() => {
+    const v = view.current, at = document.activeElement;
+    if (!open || !v) return;
+    if (tool === 'area') { v.setBrush(null); v.setChoosing(true); } else { v.setChoosing(false); v.setBrush(wide, css(how === 'here' ? D.tints.here : how === 'none' ? D.tints.none : [0.5, 0.5, 0.5])); }
+    // The view takes the keys; whoever chooses here with the keyboard goes on here.
+    if (at instanceof HTMLElement && at.closest('.support-card')) at.focus({ preventScroll: true });
+  }, [open, wide, how, tool]);
   useEffect(() => { if (open) view.current?.setChoice(ID, shape); }, [open, shape]);
   useEffect(() => {
     if (!open || !costs) return;
@@ -89,12 +96,13 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
       <div className="support-card" role="group" aria-label={`Support of ${name}`}>
         <div className="support-head"><strong title={name}>{name}</strong><HelpMark name="How do I paint support?" testId="support-help">{helpLines(
           off ? 'This part gets support only where you paint it green.' : 'Brown places hang over: they get support by themselves. Paint them red to keep it away, or paint other places green to add some.',
-          'Drag on the part to paint. Drag beside it to turn the view, or use the right button.',
+          'Drag on the part to paint. Whole area paints a face up to its edges with one click. Drag beside it to turn the view, or use the right button.',
           'What you paint stays with the part when the plates are arranged again. If you turn the part, look at it once more.',
           'Places without support can sag. Whether they come out well shows only in a print.',
         )}</HelpMark><button type="button" className="link-btn" disabled={busy} data-testid="support-side" onClick={() => look(!below)}>See it from {below ? 'above' : 'below'}</button></div>
         <Segments label="What the brush does" value={how} options={BRUSHES} disabled={busy} testId="support-brush" onChoose={setHow} />
-        <NumberField label="Brush size" value={wide} min={D.rangeMm[0]} max={D.rangeMm[1]} step={D.stepMm} slider={D.rangeMm} testId="support-size" onSlide={setWide} onCommit={(v) => setWide(v)} />
+        <div className="support-with"><Segments label="Paint with" value={tool} options={WITH} disabled={busy} testId="support-tool" onChoose={setTool} />
+        <NumberField label="Brush size" disabled={tool === 'area'} value={wide} min={D.rangeMm[0]} max={D.rangeMm[1]} step={D.stepMm} slider={D.rangeMm} testId="support-size" onSlide={setWide} onCommit={(v) => setWide(v)} /></div>
         <div className="support-tools">
           <button type="button" className="btn" disabled={busy || !steps} data-testid="support-undo" onClick={() => next(() => paintStepInWorker('undo'), -1)}><Undo2 aria-hidden /> Undo</button>
           <button type="button" className="btn" disabled={busy || !shape?.indices.length} data-testid="support-clear" onClick={() => next(() => paintStepInWorker('clear'), 1)}><Eraser aria-hidden /> Clear all</button>
