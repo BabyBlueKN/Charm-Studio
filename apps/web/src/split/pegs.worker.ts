@@ -12,7 +12,8 @@ const isMagnet = (o: PegOverride | MagnetChoice | undefined): o is MagnetChoice 
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What was chosen for the joints of two parts, by their numbers. `roomMm`: round a magnet. */
-export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: 'pin' | 'taper'; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[] }
+export type JoinAll = 'peg' | 'pin' | 'taper';
+export interface ByHand { shape?: PegShape; joints: [number, number, PegOverride | MagnetChoice][]; layout?: number; roomMm?: number; all?: JoinAll; /** Two that meet in a flat face with nothing on it, and the way they come apart, where that is known. */ loose?: [number, number, Vec3 | null][]; /** Parts that are locked, and the connectors they keep. */ locked?: (KeptJoints & { part: number })[] }
 /** A magnet as it sits in its part, and the pen mark on it where that is seen. `joint`: its place among the joints with magnets. */
 export interface Disc { joint: number; part: number; shape: TriMesh; mark: TriMesh | null }
 /**
@@ -32,7 +33,7 @@ const api = {
   /** `seated`: the parts that sit in a tapered seat, and take no peg. `hand`: the shape for all, and what was chosen by hand for a joint of two parts. */
   async make(given: Mesh[], pegs: PegSizes | null, hollow: (HollowSizes | null)[], seated: number[] = [], hand: ByHand = { joints: [] }): Promise<Finished> {
     const engine = await loadEngine(wasmUrl), kept = pegs && hand.locked?.length ? keptNow(engine, given, pegs, hand.locked) : null;
-    const byHand = chosenIn(hand.joints), options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
+    const byHand = chosenIn(hand.joints), options = { ...(kept && { kept: kept.joints, closed: kept.closed }), down: (i: number) => bestWayUp(given[i]!, WAY, 1, Uint8Array.from(given[i]!.source, (s) => Number(s === -1))).best.down, ...(hand.shape && { shape: hand.shape }), ...(hand.all && { kind: hand.all }), ...(hand.layout !== undefined && { layout: hand.layout }), ...(hand.loose?.length && { loose: (a: number, b: number): boolean | Vec3 => { const one = hand.loose!.find(([i, k]) => (i === a && k === b) || (i === b && k === a)); return one ? one[2] ?? true : false; } }), joints: (a: number, b: number): PegOverride | undefined => { const o = byHand(a, b); return isMagnet(o) ? undefined : o; } };
     const asked = (a: number, b: number): MagnetAsk | undefined => { const o = byHand(a, b); return isMagnet(o) ? { magnet: o.magnet, ...(o.hold && { hold: o.hold }) } : undefined; };
     // Without magnets just as before there were any.
     const { parts: holed, joints, magnets = [] }: { parts: Mesh[]; joints: PegJoint[]; magnets?: MagnetJoint[] } = !pegs ? { parts: given, joints: [] }

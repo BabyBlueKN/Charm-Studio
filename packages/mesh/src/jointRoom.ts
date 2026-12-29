@@ -34,6 +34,8 @@ export interface JointRoomSizes {
   /** The room behind the band: of a flat face, and of a large bowl, mm. */
   flatMm: number;
   bowlMm: number;
+  /** The room where the face runs along the way in, mm, where that is not the same as elsewhere. */
+  taperMm?: number;
   /** A joint less wide than this keeps full contact, mm; a bowl has all its room from `largeMm` on. */
   leastAcrossMm: number;
   largeMm: number;
@@ -118,7 +120,7 @@ export function roomFor({ acrossMm, bent }: JointFace, s: JointRoomSizes): Joint
 }
 /** The gap wanted `under` mm below the skin that is seen. `along`: 0 where the face lies across the way in, 1 where it runs along it. Less than nothing: the tool stays clear of the face. */
 export function gapAt(under: number, along: number, { rimMm, roomMm }: JointRoom, s: JointRoomSizes): number {
-  const inner = Math.min(roomMm, Math.max(rimMm, under - s.wallMm));
+  const inner = Math.min(roomMm + ((s.taperMm ?? roomMm) - roomMm) * along, Math.max(rimMm, under - s.wallMm));
   if (!rimMm) return Math.max(-0.1, Math.min(inner, s.slope * (under - s.bandMm)));
   return Math.max(-0.1, Math.min(rimMm + (inner - rimMm) * smooth((under - s.bandMm) / s.rampMm), s.slope * (under - s.ledgeMm) + along));
 }
