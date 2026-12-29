@@ -13,10 +13,10 @@ export function MyPrinters() {
   if (!list.length) return null;
   const place = (): void => {
     const at = mark.current!.getBoundingClientRect(), wide = box.current!.getBoundingClientRect().width, room = document.documentElement.clientWidth;
-    // Below it, or above where there is more room: on the page without a print it stands low.
-    const below = document.documentElement.clientHeight - at.bottom, up = at.top > below;
+    // Below it, or above where there is more room, but never over the tabs: on the page without a print it stands low.
+    const below = document.documentElement.clientHeight - at.bottom, above = at.top - (document.querySelector('.print-tab')?.getBoundingClientRect().top ?? 0), up = above > below;
     Object.assign(box.current!.style, {
-      left: `${Math.max(8, Math.min(at.right - wide, room - wide - 8))}px`, maxHeight: `${Math.round((up ? at.top : below) - 14)}px`,
+      left: `${Math.max(8, Math.min(at.right - wide, room - wide - 8))}px`, maxHeight: `${Math.round((up ? above : below) - 14)}px`,
       top: up ? 'auto' : `${at.bottom + 6}px`, bottom: up ? `${below + at.height + 6}px` : 'auto',
     });
   };
