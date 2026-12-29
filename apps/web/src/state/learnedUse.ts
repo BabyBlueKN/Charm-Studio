@@ -2,7 +2,8 @@
  * What other parts of the app ask of learning and tell it (W-72, docs/design/LEARNING.md), and how a print came out. Each answer is the fixed rule
  * until learning beats that rule on cases it has not seen, and while learning is off. Names of designs and parts are never kept, only codes.
  */
-import { codeOf, COLOUR, HELD, holdLimit, learnColour, learnFactor, habits, PARTS, pairOf, readEvidence, type Change, type Decision, type Evidence, type Factor, type Habit, type HoldLimit, type Together, type Value } from '@charm-studio/learning';
+import { answerCode, cameOff, codeOf, COLOUR, FIT, hardSupport, HELD, holdLimit, learnColour, learnFactor, learnGap, habits, PARTS, pairOf, readEvidence, SUPPORT, type CameOff, type Change, type Decision, type Evidence, type Factor, type Habit, type HardSupport, type HoldLimit, type LearnedGap, type Together, type Value } from '@charm-studio/learning';
+export { FIT, SUPPORT };
 import { create } from 'zustand';
 import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, learnedAgain, photoKey, takeBackChange } from './learning';
 
@@ -70,9 +71,31 @@ export function filamentFor<T extends FilamentKey>(rgb: readonly [number, number
 
 // ---------------------------------------------------------------- how did it come out?
 
+/** How one connector of a part was made. `lying`: it lies on its side while it is printed. */
+export interface JointFacts { kind: 'peg' | 'pin' | 'taper'; gapMm: number; sizeMm?: number; lying: boolean }
+export type SupportKind = 'none' | 'studio' | 'contact' | 'own';
+/** One part of a saved file. Its name stays in this browser, for the question after the print, and never goes into the record. */
+export interface PartFacts {
+  name: string;
+  /** Its height against the width it stands on. */
+  lever?: number;
+  heightMm?: number;
+  brim?: boolean;
+  foot?: boolean;
+  /** Name of its main filament in the catalogue. */
+  material?: string;
+  support?: SupportKind;
+  /** What it was laid for, as a code. */
+  way?: string;
+  joints?: readonly JointFacts[];
+}
+/** What the file was worked out to take. `estimate`: which way of working it out (`printEstimateDefaults.version`). */
+export interface EstimateFacts { estimate: number; seconds: number; grams: number; colours: 'one' | 'two' | 'more' }
 /** What the Print tab knows of a file when it is saved. All of it may be missing: then the answer is kept and moves no limit. */
 export interface PrintFacts {
   printer?: string;
+  nozzle?: number;
+  layerMm?: number;
   /** Of the weakest part: its height against the width it stands on. */
   lever?: number;
   heightMm?: number;
@@ -81,67 +104,148 @@ export interface PrintFacts {
   warned?: boolean;
   /** The filament that only the contact of the support is printed in: no part is of it. */
   contact?: string;
+  parts?: readonly PartFacts[];
+  /** There is support from the slicer in it. */
+  support?: boolean;
+  estimate?: EstimateFacts;
 }
-const FACTS = 'charm-studio:print-facts', MOST_FACTS = 60;
+const FACTS = 'charm-studio:print-facts', MOST_FACTS = 60, MOST_PARTS = 24;
+/** 1, until 2026-12-29, was the bare list. Its entries are read as they are: what came new may be missing in each. */
+export const FACTS_VERSION = 2;
 type Kept = [subject: string, facts: PrintFacts][];
-const readFacts = (): Kept => { try { const v = JSON.parse(localStorage.getItem(FACTS) ?? '[]') as unknown; return Array.isArray(v) ? v.filter((e): e is Kept[number] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'object' && e[1] !== null) : []; } catch { return []; } };
+/** Null: written by a newer app, so left alone. */
+function readFacts(): Kept | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(FACTS) ?? '[]') as { version?: unknown; prints?: unknown } | unknown[] | null, list = Array.isArray(v) ? v : v?.prints;
+    if (!Array.isArray(v) && typeof v?.version === 'number' && v.version > FACTS_VERSION) return null;
+    return Array.isArray(list) ? list.filter((e): e is Kept[number] => Array.isArray(e) && typeof e[0] === 'string' && typeof e[1] === 'object' && e[1] !== null) : [];
+  } catch { return []; }
+}
 /** `subject` as in `MadeJob`. Only on this device. */
 export function notePrintFacts(subject: string, facts: PrintFacts): void {
-  try { localStorage.setItem(FACTS, JSON.stringify([...readFacts().filter(([s]) => s !== subject), [subject, facts]].slice(-MOST_FACTS))); } catch { /* storage is off */ }
+  const all = readFacts(), kept: PrintFacts = facts.parts && facts.parts.length > MOST_PARTS ? { ...facts, parts: facts.parts.slice(0, MOST_PARTS) } : facts;
+  if (!all) return;
+  try { localStorage.setItem(FACTS, JSON.stringify({ version: FACTS_VERSION, prints: [...all.filter(([s]) => s !== subject), [subject, kept]].slice(-MOST_FACTS) })); } catch { /* storage is off */ }
 }
-/** A side of a design has the subject in front. */
-const factsOf = (id: string): PrintFacts => { const all = readFacts(); return (all.find(([s]) => s === id) ?? all.find(([s]) => id.startsWith(`${s} `)))?.[1] ?? {}; };
+/** A side of a design has the subject in front. What the whole design takes is not what one side takes. */
+function factsOf(id: string): PrintFacts {
+  const all = readFacts() ?? [], own = all.find(([s]) => s === id)?.[1];
+  if (own) return own;
+  const { estimate: _, ...whole } = all.find(([s]) => id.startsWith(`${s} `))?.[1] ?? {};
+  return whole;
+}
 
-export interface Ask { id: string; name: string; /** A code for this print. */ of: string; situation: Record<string, Value>; warned: boolean }
+export interface Ask { id: string; name: string; /** A code for this print. */ of: string; situation: Record<string, Value>; warned: boolean; facts: PrintFacts; /** All of it was printed. */ whole: boolean; at: number }
 /** The print that is asked about now. */
 export const usePrintAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
+const good = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const codeFor = (name: string | undefined): string | undefined => (name && wordCode(name)) || undefined;
 /**
  * Somebody said that it was printed. Not asked while learning is off. `materials`: names from the catalogue. `at`: when the print was saved, which is the same on
- * the phone and the computer, so that an answer on each of them is about the same print. Returns the code of the print.
+ * the phone and the computer, so that an answer on each of them is about the same print. `whole`: false when it stopped before its end. Returns the code of the print.
  */
-export function askAbout({ id, name, materials, at }: { id: string; name: string; materials: readonly string[]; at: number }): string | null {
+export function askAbout({ id, name, materials, at, whole = true }: { id: string; name: string; materials: readonly string[]; at: number; whole?: boolean }): string | null {
   if (!isLearning()) return null;
-  const f = factsOf(id), contact = f.contact && wordCode(f.contact), kinds = [...new Set(materials.map(wordCode).filter((m) => m && m !== contact))], good = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+  const f = factsOf(id), contact = codeFor(f.contact), kinds = [...new Set(materials.map(wordCode).filter((m) => m && m !== contact))], printer = codeFor(f.printer);
   const of = `p-${codeOf(`${id}|${at}`)}`;
-  usePrintAsk.setState({ ask: { id, name, of, warned: f.warned === true, situation: {
-    ...(f.printer && wordCode(f.printer) && { printer: wordCode(f.printer) }), ...(kinds.length === 1 && { material: kinds[0]! }), ...(f.brim !== undefined && { brim: f.brim ? 'yes' : 'no' }),
-    ...(good(f.lever) && { lever: Number(f.lever.toFixed(2)) }), ...(good(f.heightMm) && { heightMm: Number(f.heightMm.toFixed(1)) }),
+  usePrintAsk.setState({ ask: { id, name, of, warned: f.warned === true, facts: f, whole, at, situation: {
+    ...(printer && { printer }), ...(kinds.length === 1 && { material: kinds[0]! }), ...(f.brim !== undefined && { brim: f.brim ? 'yes' : 'no' }),
+    ...(good(f.lever) && { lever: Number(f.lever.toFixed(2)) }), ...(good(f.heightMm) && { heightMm: Number(f.heightMm.toFixed(1)) }), ...(good(f.nozzle) && { nozzle: f.nozzle }),
   } } });
   return of;
 }
 export const stopAsking = (): void => usePrintAsk.setState({ ask: null });
-/** What was answered here since the page was loaded, by the code of the print. */
-const answered = new Map<string, Change>();
+/** What was answered here since the page was loaded, by the code of the print: how it came out, and what it really took. */
+const answered = new Map<string, Change>(), really = new Map<string, Change>();
 /** It was not printed after all: the question goes, and what was answered to it here. An answer from the other device stays, and one that this one took the place of is back. */
 export function takeBack(of: string | null): void {
   if (usePrintAsk.getState().ask?.of === of) stopAsking();
-  const done = of === null ? undefined : answered.get(of);
-  if (!done) return;
-  answered.delete(of!);
-  takeBackChange(done);
+  for (const all of [answered, really]) {
+    const done = of === null ? undefined : all.get(of);
+    if (!done) continue;
+    all.delete(of!);
+    takeBackChange(done);
+  }
+}
+/** Keeps it for this print. Another answer here takes the place of the first, and Undo goes back to what stood there before both. */
+function keepIn(all: Map<string, Change>, of: string, entries: readonly New[]): Change | null {
+  const done = keepChange(entries), was = all.get(of);
+  if (!done) return null;
+  const same = (a: Decision, b: Decision): boolean => a.about === b.about && a.of === b.of && a.when === b.when;
+  all.set(of, was && done.before.some((d) => was.made.some((m) => same(m, d))) ? { made: done.made, before: was.before } : done);
+  return done;
 }
 
-export const SURFACE = 'print-surface', FIT = 'connector-fit';
+export const SURFACE = 'print-surface';
 export type Rough = 'over-support' | 'on-top' | 'on-the-sides' | 'underneath';
-export type Answer = 'well' | 'came-loose' | 'too-tight' | 'too-loose' | { rough: Rough };
-/** The entries of one answer, always kept together: another answer about the same print takes the place of all of them. Whatever did not come loose held on the plate; what did says nothing about the rest. */
-export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'>, a: Answer): New[] {
-  const one = (about: string, usual: Value, kept: Value): New => ({ about, of: ask.of, situation: { case: ask.of, ...ask.situation }, usual, proposed: usual, kept, from: 'print' }), said = ask.warned ? 'came-loose' : 'held';
-  if (a === 'came-loose') return [one(HELD, said, 'came-loose')];
-  const held = one(HELD, said, 'held');
-  if (a === 'well') return [held, one(SURFACE, 'smooth', 'smooth')];
-  if (typeof a === 'object') return [held, one(SURFACE, 'smooth', a.rough)];
-  return [held, one(FIT, 'fits', a)];
+export type Answer = 'well' | 'came-loose' | 'support-hard' | 'too-tight' | 'too-loose' | { rough: Rough };
+/** The parts that an answer can be about, by their number in the facts. Fewer than two: there is nothing to choose. */
+export function partsFor({ facts: { parts = [] } }: Pick<Ask, 'facts'>, a: Answer): number[] {
+  const can = (p: PartFacts): boolean => (a === 'support-hard' ? p.support !== undefined && p.support !== 'none' : a === 'too-tight' || a === 'too-loose' ? !!p.joints?.length : a !== 'well');
+  return parts.flatMap((p, i) => (can(p) ? [i] : []));
 }
-/** Keeps the answer. The key its photo goes under, or null when it could not be stored. */
-export function answerPrint(a: Answer): string | null {
+const jointKey = (j: JointFacts): string => `${j.kind} ${j.gapMm} ${j.lying}`;
+/** Connectors that are alike count once. */
+const alike = (joints: readonly JointFacts[]): JointFacts[] => [...new Map(joints.map((j) => [jointKey(j), j])).values()];
+/** What all of them have in common, or nothing. */
+const common = <T,>(all: readonly (T | undefined)[]): T | undefined => (all.length && all.every((v) => v === all[0]) ? all[0] : undefined);
+/** Kinds of connector of one print that "came out well" is kept for. */
+const MOST_JOINTS = 4;
+/**
+ * The entries of one answer, always kept together: another answer about the same print takes the place of all of them. Whatever did not come loose held on the plate; what did says
+ * nothing about the rest. `which`: the parts it is about, by their numbers in the facts; none: the print as a whole, and then only what all its parts have in common is kept.
+ */
+export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'> & Partial<Pick<Ask, 'facts'>>, a: Answer, which: readonly number[] = []): New[] {
+  const { facts = {} } = ask, { nozzle, ...plate } = ask.situation, print = { case: ask.of, ...(plate.printer !== undefined && { printer: plate.printer }), ...(nozzle !== undefined && { nozzle }) };
+  const parts = facts.parts ?? [], some = which.flatMap((i) => parts[i] ?? []), about = some.length ? some : [null], layer: Record<string, Value> = good(facts.layerMm) && facts.layerMm > 0 ? { layerMm: Number(facts.layerMm.toFixed(2)) } : {};
+  const material = (p: PartFacts | null): Record<string, Value> => { const m = codeFor(p?.material) ?? plate.material; return m === undefined ? {} : { material: m }; };
+  const one = (kind: string, usual: Value, kept: Value, situation: Record<string, Value>, nth = 0): New => ({ about: kind, of: answerCode(ask.of, nth), situation: { ...print, ...situation }, usual, proposed: usual, kept, from: 'print' }), said = ask.warned ? 'came-loose' : 'held';
+  const { printer: _, material: __, ...weakest } = plate, held = one(HELD, said, 'held', { ...material(null), ...weakest });
+  const stood = (p: PartFacts | null): Record<string, Value> => (p ? { ...material(p), ...(p.brim !== undefined && { brim: p.brim ? 'yes' : 'no' }), ...(p.foot && { foot: 'yes' }), ...(good(p.lever) && { lever: Number(p.lever.toFixed(2)) }), ...(good(p.heightMm) && { heightMm: Number(p.heightMm.toFixed(1)) }) } : { ...material(null), ...weakest });
+  if (a === 'came-loose') return about.map((p, i) => one(HELD, said, 'came-loose', stood(p), i));
+  // Without a part, what every part with support, or with a connector, has.
+  const supports = parts.filter((p) => p.support !== undefined && p.support !== 'none'), kind = common(supports.map((p) => p.support)), lies = (p: PartFacts | null): Record<string, Value> => { const way = p ? p.way : common(parts.map((q) => q.way)); return way ? { way } : {}; };
+  const support = (p: PartFacts | null): Record<string, Value> => { const s = p ? p.support : kind; return { ...material(p), ...layer, ...(s && { support: s }), ...lies(p) }; };
+  const joint = (p: PartFacts | null, j: JointFacts | undefined): Record<string, Value> => ({ ...material(p), ...(j && { connector: j.kind, gapMm: Number(j.gapMm.toFixed(3)), lying: j.lying ? 'yes' : 'no', ...(j.sizeMm !== undefined && { sizeMm: Number(j.sizeMm.toFixed(1)) }) }) });
+  const joints = alike(parts.flatMap((p) => p.joints ?? []));
+  if (a === 'well') return [held, one(SURFACE, 'smooth', 'smooth', { ...material(null), ...layer }), ...(kind && (kind === 'own' || facts.support) ? [one(SUPPORT, 'easy', 'easy', support(null))] : []), ...joints.slice(0, MOST_JOINTS).map((j, i) => one(FIT, 'fits', 'fits', joint(null, j), i))];
+  if (a === 'support-hard') return [held, ...about.map((p, i) => one(SUPPORT, 'easy', 'hard', support(p), i))];
+  if (typeof a === 'object') return [held, ...about.map((p, i) => one(SURFACE, 'smooth', a.rough, support(p), i))];
+  // Of several kinds of connector nobody said which one it was.
+  return [held, ...about.map((p, i) => { const its = p ? alike(p.joints ?? []) : joints; return one(FIT, 'fits', a, joint(p, its.length === 1 ? its[0] : undefined), i); })];
+}
+/** Keeps the answer. `which`: the parts it is about. The key its photo goes under, or null when it could not be stored. */
+export function answerPrint(a: Answer, which: readonly number[] = []): string | null {
   const { ask } = usePrintAsk.getState();
   if (!ask) return null;
-  const done = keepChange(entriesOf(ask, a));
-  if (!done) return null;
-  answered.set(ask.of, done);
-  return photoKey(done.made.at(-1)!);
+  const done = keepIn(answered, ask.of, entriesOf(ask, a, which));
+  return done && photoKey(done.made.at(-1)!);
 }
+
+// ---------------------------------------------------------------- what did it really take?
+
+export const MINUTES = 'print-minutes', GRAMS = 'print-grams';
+/** A real value more than so many times off the estimate is a slip of the keyboard, or of another print. */
+const SLIP = 5;
+/** Whether it can be asked: all of it was printed, and the app had worked it out. */
+export const canSayTook = (ask: Ask): boolean => ask.whole && !!ask.facts.estimate && !!codeFor(ask.facts.printer);
+/** Keeps what the person read off the printer, beside what the app had worked out. 'odd': too far off to be of this print, so nothing is kept. */
+export function noteTook({ minutes, grams }: { minutes?: number | undefined; grams?: number | undefined }): 'kept' | 'odd' | 'failed' {
+  const { ask } = usePrintAsk.getState(), e = ask?.facts.estimate, printer = codeFor(ask?.facts.printer);
+  if (!ask || !e || !printer) return 'failed';
+  const rows = [[MINUTES, e.seconds / 60, minutes], [GRAMS, e.grams, grams]] as const, given = rows.flatMap(([about, usual, kept]) => (kept === undefined ? [] : [{ about, usual, kept }]));
+  if (!given.length || given.some(({ usual, kept }) => !(kept > 0 && usual > 0 && kept <= SLIP * usual && usual <= SLIP * kept))) return 'odd';
+  // The same design printed three times is one model, not three.
+  const of = `t-${codeOf(`${ask.id}|${ask.at}`)}`, situation = { case: `f-${codeOf(ask.id)}`, printer, colours: e.colours, estimate: e.estimate };
+  return keepIn(really, ask.of, given.map(({ about, usual, kept }): New => ({ about, of, situation, usual: Number(usual.toFixed(1)), proposed: Number(usual.toFixed(1)), kept, from: 'print' }))) ? 'kept' : 'failed';
+}
+
+// ---------------------------------------------------------------- what earlier prints say of this one
+
+/** The gap that prints ask for, for a connector of a figure on this printer in this filament; `now`: the usual gap, or that of a fit test. */
+export const gapFromPrints = (here: { printer: string; material: string; nozzle: number; connector: string; lying: boolean }, now: number, range: readonly [number, number]): LearnedGap => learnGap(decisionsInUse(), here, now, range);
+export const cameOffBefore = (here: Parameters<typeof cameOff>[1]): CameOff | null => cameOff(decisionsInUse(), here);
+export const hardSupportBefore = (here: Parameters<typeof hardSupport>[1]): HardSupport | null => hardSupport(decisionsInUse(), here);
 
 // ---------------------------------------------------------------- results from outside
 

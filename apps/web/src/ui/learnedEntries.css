@@ -10,3 +10,10 @@
 .print-ask-ways { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-1); }
 .print-ask-ways > .btn { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-sm); white-space: nowrap; }
 .phone .print-ask-ways > .btn { min-height: 44px; }
+.print-ask-ways > .btn.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.print-ask-more { display: block; margin-top: var(--sp-2); }
+.print-ask-more [role='alert'] { color: var(--error-text); }
+.print-ask-took { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); margin-top: var(--sp-1); }
+.print-ask-took input { width: 4.5em; min-height: 32px; padding: 0 var(--sp-2); }
+.print-ask-took > .btn { min-height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-sm); }
+.phone .print-ask-took :is(input, .btn) { min-height: 44px; }

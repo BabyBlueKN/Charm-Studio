@@ -1,6 +1,7 @@
 /** The Print page for parts of several files on shared plates (W-83 a). See docs/design/PRINT_WORKSPACE.md, "Many files, many plates". */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { filamentById, printerById, type BambuCatalog } from '@charm-studio/catalog';
+import { splitterDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
 import { sheetFileInWorker, sheetPaintCostInWorker, sheetPaintEndInWorker, sheetPaintInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
@@ -8,6 +9,7 @@ import { useOwned } from '../printing/ownedFilaments';
 import { nearness, spoolFor } from '../printing/spools';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { SPLIT_PROFILES, choosePrinter, chooseSplitWay, useSplitPrinter } from '../split/plates';
+import { fileFacts } from '../split/fileFacts';
 import { useOwnedData } from '../ui/MyFilaments';
 import { Problem } from '../ui/Problem';
 import { COMMON_PRINTERS } from '../ui/printerChoice';
@@ -86,13 +88,13 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     if (!job) return null;
     const files = await sheetFileInWorker(job), tags = runNames(files, job, (id) => shortPrinter(job.catalog, id), !!job.other), all: Made['files'] = [], names: string[] = [];
     let n = 0;
-    for (const [k, { result: f, printerId }] of files.entries()) {
+    for (const [k, { result: f, printerId, nozzleMm }] of files.entries()) {
       if (!f.ok) { toast(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.', 'error'); return null; }
       // Each printer and nozzle has a file of its own, with a name that says so.
       const file = FILE.replace('.3mf', `${tags[k] ? `, ${tags[k]}` : ''}.3mf`);
       n += f.plates.length;
       names.push(file);
-      all.push({ file, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: SUBJECT, printer: { id: printerId, name: printerById(job.catalog, printerId)?.name ?? printerId }, name: 'Several files', about: true, uses: f.needs } }) });
+      all.push({ file, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: SUBJECT, printer: { id: printerId, name: printerById(job.catalog, printerId)?.name ?? printerId }, name: 'Several files', about: true, uses: f.needs, facts: fileFacts(printerById(job.catalog, printerId)?.name ?? printerId, nozzleMm ?? splitterDefaults.project.nozzleMm, f) } }) });
     }
     return { files: all, told: () => { keepHows([...parts.values()].filter((q) => !choiceOf(sheet.choices, q.id).done), sheet.hows); setSaved({ of, text: `${names.join(' and ')}, ${n} ${n === 1 ? 'plate' : 'plates'}.` }); toast(`Saved ${names.join(' and ')}. Open ${names.length > 1 ? 'them' : 'it'} in Bambu Studio and slice ${names.length > 1 ? 'them' : 'it'} there.`, 'success'); } };
   };
