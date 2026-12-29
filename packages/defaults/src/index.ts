@@ -1751,6 +1751,10 @@ export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 
  * Lead choices; how the ends look has not been seen on a print.
  */
 export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
+/** Parts of one object with layers of their own: so near above the end of one the others go on by themselves, and ends closer to each other than this count as one, mm. */
+export const layerEndDefaults = { justAboveMm: 0.001 } as const;
+/** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
+export const placeColourDefaults = { underMm: 0.02 } as const;
 /**
  * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
  * have. Lead choices: how much stronger a part gets has not been measured.

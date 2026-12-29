@@ -2,6 +2,7 @@
  * Layers that follow the shape of a part (W-65): thin where a face that shows slopes gently, as there the steps are wide, thick where it stands steep. Written as Bambu Studio's
  * own list of heights (`Metadata/layer_heights_profile.txt`), so it can be seen and changed there. Sizes: `shapeLayerDefaults`.
  */
+import { layerEndDefaults } from '@charm-studio/defaults';
 import { boundsOf } from './hold';
 import type { Mesh } from './writer';
 
@@ -36,20 +37,25 @@ export function topsOfProfile(profile: string, firstMm: number, heightMm: number
   }
 }
 
-/** So near above the end of a part the others go on by themselves, mm. */
-const JUST_ABOVE = 0.001;
 /** One list for several parts that are one object: at every height as thin as the thinnest of those that reach it. */
 export function finestOf(profiles: readonly string[]): string {
+  const { justAboveMm } = layerEndDefaults;
   const lists = profiles.map((p) => p.split(';').map(Number)), tops = lists.map((l) => l.at(-2)!), high = Math.max(...tops), at = [...new Set(lists.flatMap((l) => l.filter((_, i) => i % 2 === 0)))].sort((a, b) => a - b), first = lists[0]![1]!;
   const out = [0, first, first, first], thinnest = (z: number, ofTop: (top: number) => boolean): number => Number(Math.min(...lists.flatMap((l, k) => (ofTop(tops[k]!) ? [thickAt(l, z)] : []))).toFixed(4));
+  // The list must never go down again: what lies under `done` was told already.
+  let done = first;
   for (const z of at) {
-    if (z <= first || z >= high) continue;
-    const here = thinnest(z, (top) => top >= z), above = Number((z + JUST_ABOVE).toFixed(6));
+    if (z <= done || z >= high) continue;
+    const here = thinnest(z, (top) => top >= z), near = tops.filter((top) => top >= z && top <= z + justAboveMm);
     out.push(z, here);
-    // Where a part ends, it still counts for the entry at its top; right above it only the others do.
-    if (!tops.includes(z) || above >= high) continue;
-    const next = thinnest(above, (top) => top > z);
-    if (next !== here) out.push(above, next);
+    // Where a part ends, it still counts for the entry at its top; right above it only the others do. Ends as near to each other as that are one.
+    if (!near.length) continue;
+    const end = Math.max(...near), above = Number((end + justAboveMm).toFixed(6));
+    if (above >= high) continue;
+    const next = thinnest(above, (top) => top > above);
+    if (next === here) continue;
+    out.push(above, next);
+    done = above;
   }
   out.push(high, Math.min(...lists.flatMap((l, k) => (tops[k] === high ? [l.at(-1)!] : []))));
   return out.join(';');

@@ -61,6 +61,37 @@ describe('layers that follow the shape', () => {
   });
 });
 
+describe('one list of heights for several parts', () => {
+  const rising = (list: string): boolean => list.split(';').map(Number).filter((_, i) => i % 2 === 0).every((z, i, all) => !i || z >= all[i - 1]!);
+  const flat = (high: number, mm: number): string => `0;0.2;0.2;0.2;${high};${mm}`;
+  it('never goes down again where two parts end nearly at the same height', () => {
+    const tops = [[36.121064, 0.28], [5.001582, 0.12], [5.001555, 0.08]] as const;
+    for (const order of [[0, 1, 2], [2, 1, 0], [1, 0, 2], [1, 2, 0]]) {
+      const list = finestOf(order.map((i) => flat(tops[i]![0], tops[i]![1])));
+      expect(rising(list), list).toBe(true);
+      const l = list.split(';').map(Number);
+      expect(thickAt(l, 5.0015)).toBeCloseTo(0.08, 2);
+      expect(thickAt(l, 5.1)).toBeGreaterThan(0.19);
+    }
+  });
+  it('never goes down again for 4,000 made-up groups, half of them with parts nearly as high as each other', () => {
+    // The same numbers each time.
+    let seed = 7;
+    const chance = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const wrong: string[] = [];
+    for (let n = 0; n < 4000; n++) {
+      const base = 3 + 30 * chance(), parts = Array.from({ length: 2 + Math.floor(3 * chance()) }, (_, k) => {
+        const high = Number((k && n % 2 ? base + 0.003 * (chance() - 0.5) : 3 + 40 * chance()).toFixed(6)), list = [0, 0.2, 0.2, 0.2];
+        for (let z = 0.2 + chance() * 3; z < high; z += 0.0004 + chance() * 3) list.push(Number(z.toFixed(6)), Number((0.08 + 0.2 * chance()).toFixed(4)));
+        return [...list, high, Number((0.08 + 0.2 * chance()).toFixed(4))].join(';');
+      });
+      const list = finestOf(parts);
+      if (!rising(list) || Number(list.split(';').at(-2)) !== Math.max(...parts.map((p) => Number(p.split(';').at(-2))))) wrong.push(list);
+    }
+    expect(wrong.length).toBe(0);
+  });
+});
+
 describe('a figure whose layers follow the shape', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, d = dome(), part = (name: string, filament: number, second?: number): FigurePart => ({ name, filament, ...d, support: false, ...(second && { paint: d.indices.filter((_, i) => i % 3 === 0).map((_, t) => (t === 0 ? second : 0)) }) });
   const at = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: basic.colours.slice(0, 3).map((c) => slotFor(basic, c)), parts, estimate: true, own: { follow_layers: '1' }, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return { r, list: more.layoutOnly ? [] : strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean) }; };

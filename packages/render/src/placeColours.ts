@@ -3,6 +3,7 @@
  * that a slider can be dragged over a model of any size: nothing of the shape is worked out again.
  */
 import * as THREE from 'three';
+import { placeColourDefaults } from '@charm-studio/defaults';
 
 export type PlaceColour = readonly [number, number, number];
 /** All in the coordinates of the shape. */
@@ -13,8 +14,7 @@ export type PartPlaces =
   | { boxes: readonly { lo: readonly [number, number, number]; hi: readonly [number, number, number]; colour: PlaceColour }[]; rest: PlaceColour };
 /** Boxes that the graphics card looks through; more are left out. */
 export const MOST_BOXES = 24;
-/** A point counts by what lies this deep under the surface, mm: a level top belongs to what is below it. */
-const UNDER_MM = 0.02, FAR = 1e6;
+const FAR = 1e6;
 
 const own = { placeKind: () => ({ value: 0 }), placeSpan: () => ({ value: new THREE.Vector2(0, 1) }), placeRamp: () => ({ value: null as THREE.DataTexture | null }), placeCount: () => ({ value: 0 }), placeRest: () => ({ value: new THREE.Color() }) };
 const many = <T>(make: () => T): { value: T[] } => ({ value: Array.from({ length: MOST_BOXES }, make) });
@@ -62,7 +62,7 @@ uniform vec3 placeColour[${MOST_BOXES}];
     .replace('#include <color_fragment>', `#include <color_fragment>
 #ifdef IN_PLACES
 {
-  vec3 inside = vOwn - ${UNDER_MM} * normalize(vOwnWay + vec3(1e-6));
+  vec3 inside = vOwn - ${placeColourDefaults.underMm} * normalize(vOwnWay + vec3(1e-6));
   if (placeKind == 0) diffuseColor.rgb = texture2D(placeRamp, vec2(clamp((inside.z - placeSpan.x) / placeSpan.y, 0.0, 1.0), 0.5)).rgb;
   else {
     diffuseColor.rgb = placeRest;
