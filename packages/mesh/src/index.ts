@@ -62,7 +62,7 @@ export { cutLoopPlug, loopPlan, plugPreview, readyForLoops, type LoopPlan, type 
 export { cornersOf, cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';
 export { keepFeet, type FootRoomSizes } from './footRoom';
-export { evenSeam, oneColour, ownColours, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type SeamColours, type SeamColourSizes } from './smoothSeam';
+export { evenSeam, oneColour, ownColours, trueSeam, trueSeams, type TrueSeamSizes, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type SeamColours, type SeamColourSizes } from './smoothSeam';
 export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { cutStanding, type ClawSizes } from './claw';
 export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } from './clawRow';

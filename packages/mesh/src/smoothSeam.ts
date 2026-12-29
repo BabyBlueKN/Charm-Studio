@@ -249,6 +249,244 @@ function evenLine(edge: readonly Vec3[], closed: boolean, wanted: EvenSeamSizes,
   return { points, closed, corners: [...corners].sort((a, b) => a - b), offMm };
 }
 
+export interface TrueSeamSizes {
+  /** The even line has a point this often, mm. */
+  stepMm: number;
+  /** How stiff it is: teeth shorter than about three times this fade, mm. */
+  evenMm: number;
+  /** No point of the seam moves further than this, mm. */
+  mostMm: number;
+  /** As for `evenSeam`: a turn that stays a corner. */
+  cornerDeg: number;
+  cornerMm: number;
+  /** The skin and the cut face beside the seam go along with it, less the further off they are, up to here, mm. */
+  bandMm: number;
+}
+/**
+ * A point may turn a triangle beside it by this much, as the cosine of the angle. One that is left with less than this share of its size is
+ * flat, a tooth pressed into the line, and may lie any way; so may a splinter smaller than `SPLINTER`, twice its mm2: a cut leaves many
+ * along a seam, a hundredth of a mm wide, and which way such a one faces says nothing.
+ */
+const TURN = 0.1, FLAT = 0.05, SPLINTER = 2e-3;
+/** A point of the seam that would do more goes half as far, this often; then it stays. And so many times all of them are looked at again. */
+const HALVES = 3, LOOKS = 40;
+/**
+ * A point held back beside one that goes all its way would be a tooth of its own. So how far the points go changes slowly along the seam:
+ * from all to nothing over no less than `EASE` times `mostMm`. And no point may stand out from the seam more than it did, measured against
+ * the points `SPAN` mm before and after it, but for `SPIKE` mm: where the skin has relief a point can come down on another strand than
+ * the one beside it.
+ */
+const EASE = 3, SPAN = 0.5, SPIKE = 0.03;
+
+/** The point of a triangle that is nearest to a point. */
+function onTriangle(q: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(q, a), d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return a;
+  const bp = sub(q, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return b;
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3 || 1); return [a[0] + v * ab[0], a[1] + v * ab[1], a[2] + v * ab[2]]; }
+  const cp = sub(q, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return c;
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6 || 1); return [a[0] + w * ac[0], a[1] + w * ac[1], a[2] + w * ac[2]]; }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6) || 1); return [b[0] + w * (c[0] - b[0]), b[1] + w * (c[1] - b[1]), b[2] + w * (c[2] - b[2])]; }
+  const all = va + vb + vc || 1, v = vb / all, w = vc / all;
+  return [a[0] + v * ab[0] + w * ac[0], a[1] + v * ab[1] + w * ac[1], a[2] + v * ab[2] + w * ac[2]];
+}
+
+/**
+ * The seam of a finished part made even. A cutter is a mesh some tenths of a mm wide, and where it meets the skin its facets leave teeth
+ * of that size on the part, however even the line was that it followed. So each stretch of the seam, the edge between skin and cut face,
+ * gets an even line of its own, and its points go sideways onto that line, none further than `mostMm`. What lies beside the seam within
+ * `bandMm` goes along, less the further off it is, so that the small triangles there are carried and not turned over; skin stays on the
+ * skin (`skin`, the model before the cut). The part keeps its triangles and stays closed: only points move. Where that would turn a
+ * triangle over, or leave a point standing out from the seam more than before, the seam there goes less far, or stays. Corners of the
+ * seam stay corners, and so does a place where more than two stretches meet. `stays`: triangles of the part that stay as they are with all
+ * their points, the faces of cuts made before: the part that was cut off there has the same edge.
+ */
+export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree = new TriTree(skin.positions, skin.indices), stays?: (triangle: number) => boolean): { mesh: Local; movedMm: number; points: number } {
+  const p0 = part.positions, x = part.indices, source = part.source, count = p0.length / 3, same = { mesh: part, movedMm: 0, points: 0 };
+  // Points at one place are one point: the two sides of a sharp edge may each have their own.
+  const first = new Map<string, number>(), one = new Int32Array(count), group = new Map<number, number[]>();
+  for (let v = 0; v < count; v++) {
+    const key = `${p0[3 * v]},${p0[3 * v + 1]},${p0[3 * v + 2]}`, o = first.get(key);
+    if (o === undefined) first.set(key, v);
+    one[v] = o ?? v;
+    if (o !== undefined) (group.get(o) ?? group.set(o, [o]).get(o)!).push(v);
+  }
+  // The seam: every edge with skin on one side and a face of this cut on the other. The edge of a face that stays is none, and its points stay.
+  const sides = new Map<number, number>(), pinned = new Uint8Array(count);
+  for (let t = 0; t < source.length; t++) {
+    const kind = stays?.(t) ? 4 : source[t]! < 0 ? 2 : 1;
+    for (let k = 0; k < 3; k++) {
+      const a = one[x[3 * t + k]!]!, b = one[x[3 * t + ((k + 1) % 3)]!]!;
+      if (kind === 4) pinned[a] = 1;
+      if (a === b) continue;
+      const key = a < b ? a * count + b : b * count + a;
+      sides.set(key, (sides.get(key) ?? 0) | kind);
+    }
+  }
+  const next = new Map<number, number[]>();
+  for (const [key, kinds] of sides) {
+    if (kinds !== 3) continue;
+    const a = Math.floor(key / count), b = key % count;
+    (next.get(a) ?? next.set(a, []).get(a)!).push(b);
+    (next.get(b) ?? next.set(b, []).get(b)!).push(a);
+  }
+  // Its stretches: from one place where more than two meet to the next, and the rings that have none.
+  const gone = new Set<number>(), edge = (a: number, b: number): number => (a < b ? a * count + b : b * count + a), chains: { at: number[]; closed: boolean }[] = [];
+  const walk = (from: number, to: number): number[] => {
+    const at = [from, to];
+    gone.add(edge(from, to));
+    for (let was = from, now = to; next.get(now)!.length === 2 && now !== from; ) {
+      const on = next.get(now)!.find((o) => o !== was && !gone.has(edge(now, o))) ?? next.get(now)!.find((o) => !gone.has(edge(now, o)));
+      if (on === undefined) break;
+      gone.add(edge(now, on));
+      at.push(on);
+      was = now;
+      now = on;
+    }
+    return at;
+  };
+  for (const [a, list] of next) if (list.length !== 2) for (const b of list) if (!gone.has(edge(a, b))) chains.push({ at: walk(a, b), closed: false });
+  for (const [a, list] of next) if (list.length === 2 && !gone.has(edge(a, list[0]!))) { const at = walk(a, list[0]!); chains.push(at.length > 3 && at.at(-1) === a ? { at: at.slice(0, -1), closed: true } : { at, closed: false }); }
+  // The triangles round each point.
+  const starts = new Uint32Array(count + 1);
+  for (const v of x) starts[one[v]! + 1]!++;
+  for (let v = 0; v < count; v++) starts[v + 1]! += starts[v]!;
+  const round = new Uint32Array(x.length), filled = starts.slice(0, count);
+  for (let c = 0; c < x.length; c++) round[filled[one[x[c]!]!]!++] = Math.floor(c / 3);
+  const face = (q: ArrayLike<number>, t: number): Vec3 => { const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!; return cross([q[b]! - q[a]!, q[b + 1]! - q[a + 1]!, q[b + 2]! - q[a + 2]!], [q[c]! - q[a]!, q[c + 1]! - q[a + 1]!, q[c + 2]! - q[a + 2]!]); };
+  // Where each point of the seam is to go: to the place of its even line that is as far along as it is, but only sideways in the skin. In
+  // depth the even line leaves a skin with relief, strands of hair, and put back onto it the points would come to lie unevenly.
+  const was = (v: number): Vec3 => [p0[3 * v]!, p0[3 * v + 1]!, p0[3 * v + 2]!], aim = new Map<number, Vec3>(), steps: number[][] = [];
+  for (const { at: chain, closed } of chains) {
+    const raw = chain.map(was), along = [0];
+    for (let i = 1; i < raw.length + (closed ? 1 : 0); i++) along.push(along[i - 1]! + far(raw[i - 1]!, raw[i % raw.length]!));
+    steps.push(along);
+    if (raw.length < 4) continue;
+    const line = evenLine(raw, closed, { ...sizes, foldMm: sizes.mostMm, foldDeg: 180, speckMm2: 0 }, raw.map(() => false)).points, n = line.length;
+    if (n === raw.length && line.every((q, i) => q === raw[i])) continue;
+    const all = along.at(-1)!, pieces = closed ? n : n - 1;
+    for (let i = closed ? 0 : 1; i < raw.length - (closed ? 0 : 1); i++) {
+      const s = (along[i]! / (all || 1)) * pieces, k = Math.min(pieces - 1, Math.floor(s)), f = s - k, a = line[k]!, b = line[(k + 1) % n]!, from = raw[i]!;
+      const to: Vec3 = [a[0] + f * (b[0] - a[0]) - from[0], a[1] + f * (b[1] - a[1]) - from[1], a[2] + f * (b[2] - a[2]) - from[2]], v = chain[i]!, faces: Vec3 = [0, 0, 0];
+      for (let j = starts[v]!; j < starts[v + 1]!; j++) if (source[round[j]!]! >= 0) { const m = face(p0, round[j]!); faces[0] += m[0]; faces[1] += m[1]; faces[2] += m[2]; }
+      const across = unit(cross(faces, sub(b, a))), off = dot(to, across), less = Math.abs(off) > sizes.mostMm ? sizes.mostMm / Math.abs(off) : 1;
+      if (Math.abs(off) >= ON_MM && !pinned[v]) aim.set(v, [across[0] * off * less, across[1] * off * less, across[2] * off * less]);
+    }
+  }
+  if (!aim.size) return same;
+  // What lies beside the seam, by the paths along the sides of the triangles, with the point of the seam each is nearest to.
+  const far0 = new Float64Array(count).fill(Infinity), from = new Int32Array(count).fill(-1), queue = [...next.keys()];
+  for (const v of queue) { far0[v] = 0; from[v] = v; }
+  for (let q = 0; q < queue.length; q++) {
+    const v = queue[q]!, a = was(v);
+    for (let j = starts[v]!; j < starts[v + 1]!; j++) for (let k = 0; k < 3; k++) {
+      const u = one[x[3 * round[j]! + k]!]!, d = u === v ? Infinity : far0[v]! + far(a, was(u));
+      if (d < far0[u]! - 1e-9 && d < sizes.bandMm) { far0[u] = d; from[u] = from[v]!; queue.push(u); }
+    }
+  }
+  // Each goes the way of the seam at the place nearest to it, between two of its points: a splinter that lies along the seam is carried whole.
+  const mate = new Int32Array(count).fill(-1), between = new Float32Array(count), band: number[] = [], follows = new Map<number, number[]>();
+  for (const u of new Set(queue)) {
+    const v = from[u]!, a = was(v), q = was(u);
+    let least = far(q, a);
+    if (u !== v) for (const o of next.get(v)!) {
+      const d = sub(was(o), a), f = Math.max(0, Math.min(1, dot(sub(q, a), d) / (dot(d, d) || 1))), off = far(q, [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]]);
+      if (off < least) { least = off; mate[u] = o; between[u] = f; }
+    }
+    if (pinned[u] || (!aim.has(v) && !(mate[u]! >= 0 && aim.has(mate[u]!)))) continue;
+    band.push(u);
+    for (const o of mate[u]! >= 0 ? [v, mate[u]!] : [v]) (follows.get(o) ?? follows.set(o, []).get(o)!).push(u);
+  }
+  const skinned = new Uint8Array(count);
+  source.forEach((s, t) => { if (s >= 0) for (let k = 0; k < 3; k++) skinned[one[x[3 * t + k]!]!] = 1; });
+  // Each goes as far as its share of that way, by how much of its own way the seam goes there (`hold`); skin goes back onto the skin.
+  const p = Float32Array.from(p0), hold = new Float32Array(count).fill(1), none: Vec3 = [0, 0, 0], sx = skin.positions, si = skin.indices;
+  const corner = (t: number, k: number): Vec3 => { const v = 3 * si[3 * t + k]!; return [sx[v]!, sx[v + 1]!, sx[v + 2]!]; };
+  const place = (u: number): void => {
+    const v = from[u]!, o = mate[u]!, f = 1 - far0[u]! / sizes.bandMm, w = f * f * (3 - 2 * f), a = was(u);
+    const mine = aim.get(v) ?? none, other = o < 0 ? none : aim.get(o) ?? none, k = w * (1 - between[u]!) * hold[v]!, l = o < 0 ? 0 : w * between[u]! * hold[o]!;
+    let to: Vec3 = [a[0] + k * mine[0] + l * other[0], a[1] + k * mine[1] + l * other[1], a[2] + k * mine[2] + l * other[2]];
+    if (far(to, a) > 0 && skinned[u]) { const [, t] = tree.near(to[0], to[1], to[2], 2 * sizes.mostMm); to = t < 0 ? a : onTriangle(to, corner(t, 0), corner(t, 1), corner(t, 2)); }
+    for (const each of group.get(u) ?? [u]) p.set(to, 3 * each);
+  };
+  band.forEach(place);
+  // How far each point of the seam stands out from it: off the straight way between the points `SPAN` before and after it.
+  const spans = chains.map(({ at, closed }, c): [number, number][] => {
+    const along = steps[c]!, n = at.length;
+    const reach = (i: number, way: 1 | -1): number => {
+      let j = i;
+      for (let gone = 0; gone < SPAN && (closed ? Math.abs(j - i) < n - 1 : j + way >= 0 && j + way < n); j += way) { const a = ((Math.min(j, j + way) % n) + n) % n; gone += along[a + 1]! - along[a]!; }
+      return ((j % n) + n) % n;
+    };
+    return at.map((_, i): [number, number] => (closed && along.at(-1)! < 4 * SPAN ? [i, i] : [reach(i, -1), reach(i, 1)]));
+  });
+  const out = (q: ArrayLike<number>, v: number, a: number, b: number): number => {
+    const at = (o: number): Vec3 => [q[3 * o]!, q[3 * o + 1]!, q[3 * o + 2]!], from = at(a), d = sub(at(b), from), here = at(v), f = Math.max(0, Math.min(1, dot(sub(here, from), d) / (dot(d, d) || 1)));
+    return far(here, [from[0] + f * d[0], from[1] + f * d[1], from[2] + f * d[2]]);
+  };
+  const stood = chains.map(({ at }, c) => at.map((v, i) => out(p0, v, at[spans[c]![i]![0]]!, at[spans[c]![i]![1]]!)));
+  // No triangle may be turned over by it, and no point of the seam may stand out more: there the seam goes half as far, and in the end stays.
+  const touched = [...new Set(band.flatMap((u) => [...round.subarray(starts[u]!, starts[u + 1]!)]))], halved = new Uint8Array(count);
+  const before = touched.map((t) => face(p0, t)), sized = before.map((b) => Math.hypot(...b));
+  for (let look = 0; ; look++) {
+    const less = new Set<number>();
+    touched.forEach((t, j) => {
+      const now = face(p, t), l = Math.hypot(...now);
+      if (l < SPLINTER || l < FLAT * sized[j]! || dot(before[j]!, now) >= TURN * sized[j]! * l) return;
+      for (let k = 0; k < 3; k++) { const u = one[x[3 * t + k]!]!; if (from[u]! >= 0) { less.add(from[u]!); if (mate[u]! >= 0) less.add(mate[u]!); } }
+    });
+    chains.forEach(({ at }, c) => at.forEach((v, i) => {
+      const [a, b] = spans[c]![i]!;
+      if (a !== b && out(p, v, at[a]!, at[b]!) > stood[c]![i]! + SPIKE) for (const o of [v, at[a]!, at[b]!]) less.add(o);
+    }));
+    const changed = new Set<number>();
+    for (const v of less) if (hold[v]! > 0 && aim.has(v)) { hold[v] = halved[v]!++ < HALVES ? hold[v]! / 2 : 0; changed.add(v); }
+    if (!less.size) break;
+    if (look === LOOKS || !changed.size) return same;
+    // Slowly along the seam.
+    chains.forEach(({ at, closed }, c) => {
+      const along = steps[c]!, n = at.length, slope = 1 / (EASE * sizes.mostMm);
+      const ease = (i: number, j: number, apart: number): void => { const most = hold[at[j]!]! + apart * slope; if (hold[at[i]!]! > most) { hold[at[i]!] = most; changed.add(at[i]!); } };
+      for (let turn = closed ? 2 : 1; turn--; ) {
+        for (let i = 1; i < n; i++) ease(i, i - 1, along[i]! - along[i - 1]!);
+        if (closed) ease(0, n - 1, along[n]! - along[n - 1]!);
+        for (let i = n - 2; i >= 0; i--) ease(i, i + 1, along[i + 1]! - along[i]!);
+        if (closed) ease(n - 1, 0, along[n]! - along[n - 1]!);
+      }
+    });
+    for (const u of new Set([...changed].flatMap((v) => follows.get(v) ?? []))) place(u);
+  }
+  let movedMm = 0, points = 0;
+  for (const u of band) { const d = far([p[3 * u]!, p[3 * u + 1]!, p[3 * u + 2]!], was(u)); movedMm = Math.max(movedMm, d); if (!far0[u] && d >= ON_MM) points++; }
+  return { mesh: { ...part, positions: p }, movedMm, points };
+}
+
+/** A face of a part lies on a face of the model this near, mm. */
+const ON_FACE = 1e-3;
+/**
+ * `trueSeam` for each part of a cut of `skin`, after all else was counted on them: it slides skin a little along itself, and what is told
+ * by the size of each triangle (`lostSkin`) would no longer be true. The face of a cut made before, `source` -1 in `skin`, stays as it is
+ * on every part, with its edge: what was cut off there has the same.
+ */
+export function trueSeams<P extends { mesh: Local }>(parts: readonly P[], skin: TriMesh & { source?: Int32Array }, sizes: TrueSeamSizes): P[] {
+  const tree = new TriTree(skin.positions, skin.indices), old = skin.source?.includes(-1) ? skin.source : null;
+  return parts.map((part) => {
+    const { positions: q, indices: y, source } = part.mesh;
+    const before = (t: number): boolean => {
+      if (source[t]! >= 0) return false;
+      const [a, b, c] = [3 * y[3 * t]!, 3 * y[3 * t + 1]!, 3 * y[3 * t + 2]!], [off, on] = tree.near((q[a]! + q[b]! + q[c]!) / 3, (q[a + 1]! + q[b + 1]! + q[c + 1]!) / 3, (q[a + 2]! + q[b + 2]! + q[c + 2]!) / 3, 10 * ON_FACE);
+      return on >= 0 && off < ON_FACE && old![on] === -1;
+    };
+    const mesh = trueSeam(part.mesh, skin, sizes, tree, old ? before : undefined).mesh;
+    return mesh === part.mesh ? part : { ...part, mesh };
+  });
+}
+
 /** Looks up the nearest of many short stretches by where they are. */
 class Stretches {
   private readonly cells = new Map<string, number[]>();
