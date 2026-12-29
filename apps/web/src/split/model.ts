@@ -3542,7 +3542,7 @@ function nextHold(s: ModelState, chosen?: readonly string[], taken: readonly str
   return null;
 }
 /** So much is worked out at once, each beside the page: large parts take seconds, and memory. */
-const LANES = (({ hardwareConcurrency: n = 1, deviceMemory: gb = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }) => (gb < 8 || n < 6 ? 1 : n < 12 ? 2 : 3))(globalThis.navigator ?? {});
+export const LANES = (({ hardwareConcurrency: n = 1, deviceMemory: gb = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }) => (gb < 8 || n < 6 ? 1 : n < 12 ? 2 : 3))(globalThis.navigator ?? {});
 let holdWork: { of: number } | null = null, holdSoon = 0;
 /** Works it all out, a few at a time, beside everything else: a shell takes ten seconds and more. */
 async function workOutHolds(): Promise<void> {
@@ -3644,7 +3644,7 @@ function holdStep(change: LayHold): void {
   keep();
 }
 /** `and`: a step that also changed these gives them back too. */
-const holdOf = ({ on, stay, tilt, props, goal, hand, down, necks, slicer }: LayChoice, and: LayHold = {}): LayHold => ({ ...(and.on !== undefined && { on }), ...(and.stay && { stay }), ...(tilt && { tilt }), ...(props !== undefined && { props }), ...(goal && { goal }), ...(hand && { hand }), ...(down && { down }), ...(necks && { necks }), ...(slicer && { slicer }) });
+const holdOf = ({ on, stay, tilt, props, goal, hand, down, posed, necks, slicer }: LayChoice, and: LayHold = {}): LayHold => ({ ...(and.on !== undefined && { on }), ...(and.stay && { stay }), ...(tilt && { tilt }), ...(props !== undefined && { props }), ...(goal && { goal }), ...(hand && { hand }), ...(down && { down }), ...(posed && { posed }), ...(necks && { necks }), ...(slicer && { slicer }) });
 /** For all parts that would fall over: another side or a brim ('steady'), with props of ours too but for small ones ('large'), or nothing. */
 export const setProps = (on: Props): void => chooseHold({ props: on });
 /**
@@ -3688,11 +3688,16 @@ export function setPartsWay(all: readonly string[], way: ByHandWay | null): void
   holdStep({ hand: way ? { ...others, ...Object.fromEntries(keys.map((k) => [k, way] as const)) } : others, ...(keys.some((k) => lay.down?.[k]) && { down: withoutDown(lay, keys) }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
 }
 const withoutDown = ({ down = {} }: LayChoice, keys: readonly string[]): LayChoice['down'] => { const rest = Object.entries(down).filter(([k]) => !keys.includes(k)); return rest.length ? Object.fromEntries(rest) : undefined; };
-/** Lays parts with these sides down, by hand, whatever they would lie like: one step to undo. */
-export function setPartsDown(down: Readonly<Record<string, Vec3>>): void {
-  const { lay } = get(), others = Object.entries(lay.tilt ?? {}).filter(([k]) => !down[k]);
-  holdStep({ hand: { ...lay.hand, ...Object.fromEntries(Object.keys(down).map((k) => [k, 'own' as const])) }, down: { ...lay.down, ...down }, stay: lay.stay.filter((k) => !down[k]), ...(lay.tilt && { tilt: others.length ? Object.fromEntries(others) : undefined }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' });
+/**
+ * Lays parts with these sides down, whatever they would lie like: one step to undo. They lie by hand from then on, but where the app found the side (`found`), so that Position for me may lay
+ * them anew.
+ */
+export function setPartsDown(down: Readonly<Record<string, Vec3>>, found = false): void {
+  const { lay } = get(), others = Object.entries(lay.tilt ?? {}).filter(([k]) => !down[k]), posed = [...(lay.posed ?? []).filter((k) => !down[k]), ...(found ? Object.keys(down) : [])];
+  holdStep({ hand: { ...lay.hand, ...Object.fromEntries(Object.keys(down).map((k) => [k, 'own' as const])) }, down: { ...lay.down, ...down }, ...((posed.length > 0 || lay.posed) && { posed: posed.length ? posed : undefined }), stay: lay.stay.filter((k) => !down[k]), ...(lay.tilt && { tilt: others.length ? Object.fromEntries(others) : undefined }), ...(!lay.on && { on: true }), props: lay.props ?? 'steady' } as LayHold);
 }
+/** A person said how this part lies. What Position for me found is no such thing. */
+export const laidByHand = ({ stay, tilt, hand, down, posed }: LayChoice, key: string): boolean => !(down?.[key] && posed?.includes(key)) && (stay.includes(key) || !!tilt?.[key] || !!hand?.[key]);
 /** Whether the Print page is open, which says what each purpose costs. */
 export const compareGoals = (comparing: boolean): void => { if (get().comparing !== comparing) set({ comparing }); };
 /** What a part costs when it is laid for a purpose, or 'own'; null as long as that is worked out, or when it could not be. */

@@ -2680,9 +2680,9 @@ const api = {
     if (r?.mesh) keepHeld(mesh, { brace: r.mesh });
     return r && r.data;
   },
-  /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). As `tilt`. */
+  /** Whether a part stands while it prints as it is laid, or `stays` as it stands, and what holds it when not (CX-51). One with a side chosen for it is not turned off that. As `tilt`. */
   async steady(key: string, finished: boolean, stays: boolean): Promise<Steady | null> {
-    const mesh = shapeOf(key, finished), [way] = api.ways([key], finished), r = await holding((h) => h.steady(mesh, plainOf(key, mesh), stays ? way!.stands : way!.turned, !stays));
+    const mesh = shapeOf(key, finished), [way] = api.ways([key], finished), r = await holding((h) => h.steady(mesh, plainOf(key, mesh), stays ? way!.stands : way!.turned, !stays && !downs[key]));
     if (r?.mesh) keepHeld(mesh, { [stays ? 'stays' : 'turned']: r.mesh });
     return r && r.data;
   },
@@ -2690,6 +2690,11 @@ const api = {
   plainPart(key: string): TriMesh & { hidden: Uint8Array } {
     const { positions, indices, source } = part(key);
     return { positions: positions.slice(), indices: indices.slice(), hidden: Uint8Array.from(source, (s) => Number(s === -1)) };
+  },
+  /** The same for Position for me. `finished`: with its holes and pins, as a pin on a face keeps it from lying on that. */
+  laidPart(key: string, finished: boolean): { positions: Float32Array; indices: Uint32Array; hidden: Uint8Array } {
+    const { positions, indices, source } = shapeOf(key, finished);
+    return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices), hidden: Uint8Array.from(source, (s) => Number(s === -1)) };
   },
   /** Parts that are each other's mirror image, side by side, such as two eyes or two legs: they are to be laid alike. Not one above the other, as of these people see other sides. */
   twins(keys: string[], finished: boolean): [string, string][] {

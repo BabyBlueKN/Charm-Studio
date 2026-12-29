@@ -175,7 +175,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
               ) : <p className="print-hint">There are no layers for this plate.</p>}
             </div>
           )}
-          <NeedsOf of={needs} subject={subject}>{children}</NeedsOf>
+          <ShowPart.Provider value={noView ? null : showPart}><NeedsOf of={needs} subject={subject}>{children}</NeedsOf></ShowPart.Provider>
         </div>
         <div className="print-foot">
           {problem && !run && canShow && <Problem severity="warning" message={problem} testId="layers-problem" />}

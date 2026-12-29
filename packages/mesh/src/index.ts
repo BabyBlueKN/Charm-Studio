@@ -36,7 +36,7 @@ export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, typ
 export { rejoin, type RejoinSizes } from './rejoin';
 export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
 export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
-export { bandBack, bestWayUp, flatWayUp, hollowSide, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
+export { airStarts, type AirStart, bandBack, bestWayUp, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
 export { fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
