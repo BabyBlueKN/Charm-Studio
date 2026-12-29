@@ -121,7 +121,7 @@ export const LESSONS: readonly Lesson[] = [
       { text: 'Press “Cut here”.', hint: 'You can move the cut first, with the slider above the button.', target: [id('model-cut-go'), id('section-model-cut'), id('side-cut')], done: (w) => w.parts > 1 },
       { text: 'Drag the slider a bit towards “Apart”.', hint: 'It is under the model.', target: [id('apart')], done: (w) => w.apart >= 0.35 /* a cut leaves it at 0.25 */, rest: true },
     ],
-    end: 'The model is in two parts. “Export” at the top gives you a file for each one.',
+    end: 'The model is in two parts. The blue button at the top gives you a file for each one.',
   },
   {
     id: 'dots', space: 'splitter', start: 'line',
