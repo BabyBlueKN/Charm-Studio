@@ -10,8 +10,13 @@ import { PartsView } from '@charm-studio/render';
 import { paintStepInWorker, paintStrokeInWorker } from '../export/client';
 import type { PaintCosts, PaintOpened } from '../export/painting';
 import type { PaintedShape, SupportBrush } from '../export/supportPaint';
+import { useApp } from '../state/app';
+import { keyOverrides } from '../state/keyBindings';
+import { openedPage } from '../state/pages';
+import { resolveKey } from '../state/shortcutRegistry';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
+import { isTextEntry } from '../ui/shortcuts';
 import { useShownTheme } from '../ui/theme';
 import { costTime } from './costs';
 import { timeWords } from './paintWords';
@@ -43,9 +48,9 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
   const work = useRef<Promise<unknown>>(Promise.resolve()), brush = useRef({ how, wide });
   brush.current = { how, wide };
   /** How many steps there are to lose, also past what Undo goes back; and how to end it when the page goes away. */
-  const made = useRef(0), over = useRef(false), last = useRef(onEnd);
+  const made = useRef(0), left = useRef(0), over = useRef(false), last = useRef(onEnd);
   last.current = onEnd;
-  const next = (does: () => Promise<PaintedShape | null>, step: number): void => { work.current = work.current.then(does).then((s) => { if (s) made.current += step; if (!view.current) return; if (s) { setShape(s); setSteps((n) => Math.max(0, Math.min(D.undo, n + step))); } view.current.endBrush(); }, nothing); };
+  const next = (does: () => Promise<PaintedShape | null>, step: number): void => { work.current = work.current.then(does).then((s) => { if (s) made.current += step; if (!view.current) return; if (s) { setShape(s); setSteps((left.current = Math.max(0, Math.min(D.undo, left.current + step)))); } view.current.endBrush(); }, nothing); };
   useLayoutEffect(() => {
     let v: PartsView;
     try {
@@ -56,6 +61,21 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
     }
     view.current = v;
     return () => { view.current = null; v.dispose(); };
+  }, []);
+  /** Asked when its turn comes, as a key that is held down asks more often than there are steps. */
+  const undo = (): void => next(async () => (left.current ? paintStepInWorker('undo') : null), -1), back = useRef(undo);
+  back.current = undo;
+  // The keys for Undo and Redo mean the strokes here, wherever one is on the page: else they would change the design or the cut behind it, unseen.
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      const { id } = resolveKey(keyOverrides(), e, ['app']) ?? {};
+      if ((id !== 'undo' && id !== 'redo') || isTextEntry(e.target) || openedPage() || useApp.getState().helpOpen) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (id === 'undo') back.current();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
   }, []);
   // The page goes away in the middle of it, for another tab or another list: no stroke is lost.
   useEffect(() => () => { if (!over.current) void work.current.then(() => { if (made.current > 0) last.current(true); }); }, []);
@@ -96,7 +116,7 @@ export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportS
         <Segments label="What the brush does" value={how} options={BRUSHES} disabled={busy} testId="support-brush" onChoose={setHow} />
         <NumberField label="Brush size" value={wide} min={D.rangeMm[0]} max={D.rangeMm[1]} step={D.stepMm} slider={D.rangeMm} testId="support-size" onSlide={setWide} onCommit={(v) => setWide(v)} />
         <div className="support-tools">
-          <button type="button" className="btn" disabled={busy || !steps} data-testid="support-undo" onClick={() => next(() => paintStepInWorker('undo'), -1)}><Undo2 aria-hidden /> Undo</button>
+          <button type="button" className="btn" disabled={busy || !steps} data-testid="support-undo" onClick={undo}><Undo2 aria-hidden /> Undo</button>
           <button type="button" className="btn" disabled={busy || !shape?.indices.length} data-testid="support-clear" onClick={() => next(() => paintStepInWorker('clear'), 1)}><Eraser aria-hidden /> Clear all</button>
           {hides && <button type="button" className="btn" disabled={busy} data-testid="support-hidden" onClick={() => next(() => paintStepInWorker('hidden'), 1)}>Only on hidden faces</button>}
         </div>
