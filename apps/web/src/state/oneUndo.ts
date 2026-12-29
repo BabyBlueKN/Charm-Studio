@@ -10,7 +10,7 @@ import { modelInView, openingNow, redoModel, stepModel, undoModel, useModel, vie
 import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
-import { broughtSteps, designOfModel, handingOver, linkedNow, toEditor, toSplitter, useShared } from './sharedModel';
+import { broughtSteps, designOfModel, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, redoCounts, toEditor, toSplitter, useShared } from './sharedModel';
 import { showTab, stepsOfTab, useTabs } from './tabs';
 import { useUiMode } from './uiMode';
 
@@ -29,10 +29,11 @@ useModel.subscribe((s, was) => {
   if (s.past !== was.past && s.past.length >= was.past.length && s.past.at(-1) !== was.past.at(-1)) {
     mark(s.past.at(-1));
     if (handingOver.now) carried.add(s.past.at(-1)!);
-    else if (!working && !s.future.length) newest = count;
+    else if (!working && !onTheWay() && !s.future.length) { newest = count; nothingAhead(); }
   }
   if (s.future !== was.future && s.future.length > was.future.length) mark(s.future.at(-1));
 });
+redoCounts.now = () => { const top = useModel.getState().future.at(-1); return !!top && at(top) > newest; };
 /** Hand-overs that bring what the model has no step for, such as another size before it is cut: for Undo they are the step of the person. */
 const own = new WeakSet<object>();
 /** A step that is still being added to, such as a drag, is as late as its last change. */
@@ -49,6 +50,7 @@ docStore.subscribe((_, kind) => {
   if (handingOver.now && (at(past.at(-1)) > before || at(future.at(-1)) > before)) return;
   if (handingOver.now) own.add(top);
   newest = count;
+  nothingAhead();
 });
 
 /** The last step of the person in a design, and how many there are up to it with those of hand-overs. */
@@ -68,6 +70,8 @@ const ownSteps = (s: ModelState): boolean => !!(useCutTool.getState().kind || s.
 /** Which side goes next. Null: only the one on screen has steps, so it is the Undo of that side alone. */
 function next(way: Way): { side: 'design' | 'model' | 'none'; many: number; tab: number } | null {
   const { tab: place } = useUiMode.getState(), s = useModel.getState(), pair = designOfModel(), here = useTabs.getState().active;
+  // Both were kept: neither side may take away what is on the other.
+  if (keptApart()) return null;
   if (!pair || pair.tab === null || s.phase !== 'open' || (place !== 'editor' && place !== 'splitter')) return null;
   if (place === 'splitter' ? !modelInView(s) || ownSteps(s) : here !== pair.tab || docStore.project.id !== pair.project) return null;
   const d = inDesign(stepsOfTab(pair.tab), way), m = inModel(s, way);
@@ -117,4 +121,6 @@ export const redoOne = (): void => go('redo');
 /** Whether there is a step to take back or to do again, on either side. Null: as the side on screen says. */
 const can = (way: Way): boolean | null => { const to = next(way); return to && to.side !== 'none'; };
 const listen = (f: () => void): (() => void) => { const all = [useModel.subscribe(f), useApp.subscribe(f), useTabs.subscribe(f), useShared.subscribe(f), useUiMode.subscribe(f), useCutTool.subscribe(f)]; return () => all.forEach((x) => x()); };
+/** On which side the next step is. */
+export const useNextSide = (way: Way): 'design' | 'model' | 'none' | null => useSyncExternalStore(listen, () => next(way)?.side ?? null);
 export const useCan = (way: Way): boolean | null => useSyncExternalStore(listen, () => can(way));

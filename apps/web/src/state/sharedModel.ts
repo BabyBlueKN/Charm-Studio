@@ -22,13 +22,14 @@ import { handPlaced } from './placement';
 import { changeOf, colourOf, isExact, knownMark, placesOf, sentOf, short, untouched, type Change, type Sent } from './sameShape';
 import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
-import { onlyIn, ownTab, ownWorkspace, roomForDesign, showTab, tabOfProject, useTabs } from './tabs';
+import { stepsAhead, backTo } from './stepsAhead';
+import { onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, tabOfProject, useTabs } from './tabs';
 import { useUiMode } from './uiMode';
 import { withDetails } from './wording';
 
 /** What is shared, said while it takes a moment; and the question when a split would be lost. `cut`: the model has steps; else only its size was changed. */
 /** `links`: counts what is new about which design shows which model. */
-export const useShared = create<{ links: number; busy: string | null; ask: { name: string; parts: number; cut: boolean; answer: (use: boolean) => void } | null }>(() => ({ links: 0, busy: null, ask: null }));
+export const useShared = create<{ links: number; busy: string | null; ask: { name: string; parts: number; cut: boolean; /** Hidden parts that come along. */ hidden: number; answer: (use: boolean) => void } | null }>(() => ({ links: 0, busy: null, ask: null }));
 
 /** What both sides had when one went from one to the other: a few letters and numbers, no triangles and no pictures. */
 interface Both {
@@ -45,6 +46,8 @@ interface Both {
   paint?: string;
   /** The steps themselves, until the page closes: for when Undo in the 3D Editor brings the parts of then back. */
   steps?: Recipe;
+  /** With the steps that were taken back when its model made way for an earlier one: Redo brings them back too. */
+  later?: Recipe;
 }
 const sizeOf = ({ paint: _, ...steps }: Recipe): string => stampOf({ ...steps, cuts: [] });
 const paintMark = ({ paint }: Pick<Recipe, 'paint'>): string => short(JSON.stringify(readPaint(paint)));
@@ -103,6 +106,8 @@ function remember(link: Link): void {
 export const broughtSteps = new WeakSet<object>();
 /** True while a hand-over changes the design. */
 export const handingOver = { now: false };
+/** Whether what was taken back in the model can still be done again: not after a newer step on either side (`oneUndo.ts`). */
+export const redoCounts = { now: (): boolean => false };
 const bringing = (label: string, change: Parameters<typeof docStore.transact>[1]): void => {
   handingOver.now = true;
   try { if (docStore.transact(label, change)) broughtSteps.add(docStore.historyMark()!); } finally { handingOver.now = false; }
@@ -114,9 +119,23 @@ export function linkedNow(project: string): (() => void) | null {
   const l = links.find((x) => x.project === project);
   return l ? () => remember(l) : null;
 }
+/** The split was kept beside a design that was changed since: each has steps of its own until one of them is chosen. */
+export function keptApart(): boolean {
+  const left = links.find((l) => l.opening === openingNow())?.left?.deref();
+  return !!left && useModel.getState().phase !== 'none' && openProjects().includes(left);
+}
+/** A new step on either side ends what could be done again, also what waits with a state of before. */
+export function nothingAhead(): void { for (const l of links) for (const b of [l, ...l.earlier]) delete b.later; }
+/** The design is as it was when more was done to its model, which is not on screen in the tile Edit: it comes back in the others. */
+export function cutsWait(): boolean {
+  const p = docStore.project, link = links.find((l) => l.project === p.id);
+  if (!link || link.opening !== openingNow()) return false;
+  const { base, change } = atThatTime(link, p);
+  return base !== link && change === 'none' && !!base.later;
+}
 /** Both are the same from here on. What they had before stays known, for Undo. */
 function same(at: Omit<Link, 'earlier' | 'left'>, was: Link | null): void {
-  remember({ ...at, brought: at.brought ?? was?.brought, earlier: was ? [{ paint: was.paint, source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps }, ...was.earlier].slice(0, EARLIER) : [] });
+  remember({ ...at, brought: at.brought ?? was?.brought, earlier: was ? [{ paint: was.paint, source: was.source, model: was.model, stamp: was.stamp, size: was.size, sent: was.sent, parts: was.parts, steps: was.steps, later: was.later }, ...was.earlier].slice(0, EARLIER) : [] });
 }
 // Its place in the list is known once its file is written there, and is another one when another window changed the one it was.
 useModel.subscribe((s, was) => {
@@ -130,7 +149,10 @@ useModel.subscribe((s, was) => {
 /** What both had when the design looked as it does now: at the last time, or, after Undo, at one before. Else the last time, with what changed since. */
 function atThatTime(link: Link, p: Project): { base: Both; change: Change } {
   const all = [link, ...link.earlier].map((base: Both) => ({ base, change: changeOf(p, base.sent, base.parts) }));
-  return all.find((x) => x.change === 'none') ?? all.find((x) => x.change !== 'other') ?? all[0]!;
+  const found = all.find((x) => x.change === 'none');
+  // The design can have looked so twice, before and after its parts came and went: what was taken back belongs to both.
+  if (found && !found.base.later) found.base.later = all.find(({ base: b }) => b.later && b.stamp === found.base.stamp && b.source === found.base.source)?.base.later;
+  return found ?? all.find((x) => x.change !== 'other') ?? all[0]!;
 }
 
 /** A file opened in the 3D Editor: the 3D Splitter gets the file itself, with its picture and all its colours. */
@@ -179,6 +201,9 @@ async function modelRests(tab: 'editor' | 'splitter'): Promise<boolean> {
   return false;
 }
 /** Counts each wish to go: only the last one is carried out, after the one before has ended, so that two never work on the same model. */
+/** How many hand-overs have not ended. */
+let under = 0;
+export const onTheWay = (): boolean => under > 0;
 let going = 0, last: Promise<void> = Promise.resolve();
 /** Done when no model is on its way. */
 export const arrived = async (): Promise<void> => { await last; await writing; };
@@ -187,6 +212,7 @@ function go(tab: 'editor' | 'splitter', name: string, failed: string, job: (mine
   endWork?.();
   useShared.getState().ask?.answer(false);
   const wait = setTimeout(() => { if (mine()) useShared.setState({ busy: `Bringing “${name}” here…` }); }, 150);
+  under++;
   return (last = (async () => {
     await before;
     try {
@@ -196,6 +222,7 @@ function go(tab: 'editor' | 'splitter', name: string, failed: string, job: (mine
       if (mine()) { if (tab === 'editor') ownWorkspace('editor'); else showModel(); }
       toast(withDetails(failed, e), 'error', 8000);
     } finally {
+      under--;
       clearTimeout(wait);
       if (me === going) useShared.setState({ busy: null });
     }
@@ -365,20 +392,34 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
 /** Whether the design on screen is a 3D model that the 3D Splitter can take: opened triangles, perhaps with exact shapes on them. */
 export const isModel = (p: Project = docStore.project): boolean => p.rootIds.some((id) => p.nodes[id]!.kind === 'mesh' && p.nodes[id]!.visible);
 
-/** What goes along: what one sees of the design. Holes and hidden parts stay where they are. */
-const shownIn = (p: Project) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => n.visible && n.role !== 'hole');
+/** Every part that was in the model on both sides, also in the states Undo leads back to. */
+const partsOf = (link: Link | null): ReadonlySet<string> => new Set(link ? [link, ...link.earlier].flatMap((b) => b.sent.map((x) => x.id)) : []);
+/** What goes along: what one sees of the design, and the parts of the model that are only hidden, which would be missing from it. Holes, and hidden shapes that were never in it, stay where they are. */
+const shownIn = (p: Project, own: ReadonlySet<string>) => p.rootIds.map((id) => p.nodes[id]!).filter((n) => (n.visible || own.has(n.id)) && n.role !== 'hole');
 /** The parts of the design with their colours, as they stand. Exact shapes are worked out for it, as finely as for a file: what is on screen may be from before the last change. */
-async function given(p: Project): Promise<Given[]> {
-  const shown = shownIn(p), exact = shown.filter((n) => n.kind !== 'mesh'), inkOf = (n: SceneNode): string | null => n.filamentId ?? null;
-  const made = exact.length ? await kernel.exportMeshes(p, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
+async function given(p: Project, own: ReadonlySet<string>): Promise<Given[]> {
+  const shown = shownIn(p, own), exact = shown.filter((n) => n.kind !== 'mesh'), inkOf = (n: SceneNode): string | null => n.filamentId ?? null;
+  // The kernel makes nothing that is hidden.
+  const seen: Project = { ...p, nodes: { ...p.nodes, ...Object.fromEntries(exact.map((n) => [n.id, { ...n, visible: true }])) } };
+  const made = exact.length ? await kernel.exportMeshes(seen, exact.map((n) => n.id)) : [], none = exact.find((n) => !made.some((m) => m.id === n.id));
   if (none) throw new Error(`“${none.name}” could not be made.`);
   return shown.flatMap((n): Given[] => (n.kind === 'mesh' ? [{ matrix: [...transformToMatrix(n.transform)], colour: colourOf(n, p), filamentId: inkOf(n), node: n }]
     : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), filamentId: inkOf(n), positions: m.positions, indices: m.indices }))));
 }
 
 /** The model with the steps of then, on the file of then, whichever file is open now. Null when that file is gone. */
-async function asThen({ source, model, steps, stamp }: Both): Promise<number | null> {
+async function asThen({ source, model, steps, stamp, later }: Both): Promise<number | null> {
   if (!steps) return null;
+  if (later) {
+    const kept = model !== null ? await readKeptModel(model) : null, recipe = kept?.source === source && readRecipe(kept.recipe);
+    if (kept && recipe && stampOf(recipe) === stamp) await openAsRead(model!, { ...kept, recipe: later });
+    else if (source === sourceNow()) await openSteps(later);
+    else if (kept?.source === source) await openWith(kept.fileName, kept.card.name, kept.data, () => later, source);
+    else return null;
+    if (useModel.getState().phase !== 'open' || sourceNow() !== source) return null;
+    backTo((s) => stampOf(s) === stamp, steps.cuts.length);
+    return openingNow();
+  }
   if (source === sourceNow()) return openSteps(steps);
   // Read once: what is looked at is what is opened, whatever another window keeps meanwhile.
   const kept = model !== null ? await readKeptModel(model) : null, recipe = kept && readRecipe(kept.recipe);
@@ -397,21 +438,22 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
   return go('splitter', p.name, 'The model could not be shown here. It is still in Edit.', async (mine) => {
     let link = (await known()).find((l) => l.project === p.id) ?? null;
     if (!mine()) return;
-    const was = link, source = files.get(p.id), first = (sent: readonly Sent[]): CameraView | null => beside(seen, sent[0], p, true);
+    const was = link, own = partsOf(link), source = files.get(p.id), first = (sent: readonly Sent[]): CameraView | null => beside(seen, sent[0], p, true);
     /** Both are the same from here on, unless another model was opened meanwhile. */
-    const synced = (opening: number | null, sent: Sent[], parts = false): void => {
+    const synced = (opening: number | null, sent: Sent[], parts = false, at: Both | null = null): void => {
       if (opening === null || opening !== openingNow() || useModel.getState().phase !== 'open') return;
-      const { steps } = stepsNow();
+      // With more in it than the design has, it goes there on the way back.
+      const steps = (at?.later && at.steps) ?? stepsNow().steps;
       same({ project: p.id, tab, source: sourceNow(), model: useModel.getState().id, opening, stamp: stampOf(steps), size: sizeOf(steps), steps, sent, parts, paint: paintMark(steps) }, was);
     };
-    const fresh = (): Sent[] => shownIn(p).map((n) => sentOf('0', n, p));
+    const fresh = (): Sent[] => shownIn(p, own).map((n) => sentOf('0', n, p));
     /** Opens a file as a new model; the one before stays in the list. */
     const open = (fileName: string, data: ArrayBuffer, unit: number): Promise<number | null> =>
       openWith(fileName, p.name, data, ({ size, up }) => ({ version: 1, tallMm: size[up === 'y' ? 1 : 2] * unit, turns: up === 'y' ? 1 : 0, cuts: [], names: {} }));
     /** What the design was painted with when it came from the 3D Splitter. */
     let paint: Paint | null = null;
     const fromScratch = async (): Promise<void> => {
-      const parts = await given(p);
+      const parts = await given(p, own);
       if (!mine()) return;
       const buffers = parts.flatMap((g) => ('node' in g ? [] : [g.positions.buffer as ArrayBuffer, g.indices.buffer as ArrayBuffer])), { bytes, of, inks } = await inWorker((a) => a.file(Comlink.transfer(parts, buffers)));
       if (!mine()) return;
@@ -458,11 +500,21 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
         const keys = useModel.getState().now.parts.map((x) => x.key);
         if (keys.length === rest.length && rest.every((x) => keys.includes(x.key))) { const view = first(rest); synced(opening, rest, true); if (view) lookAgain(view); return; }
       }
+      // Undo leads back from here: what was taken back before that is kept for Redo.
+      if (was) {
+        handingOver.now = true;
+        try { was.later = (stamp === link.stamp && redoCounts.now() && stepsAhead()) || undefined; } finally { handingOver.now = false; }
+      }
+      if (change === 'none' && base !== link && base.later) {
+        const again = await asThen(base);
+        if (again !== null) return synced(again, base.sent, base.parts, base);
+        if (!mine()) return;
+      }
       const cut = s.now.cuts.length + waiting > 0, then = base === link ? null : base.steps;
       if (cut || stamp !== link.stamp) {
         useShared.setState({ busy: null });
         // Undo took the design back to what both had once: that is opened again with its steps, so nothing is lost. Else a split is never lost without a question.
-        const use = sure || (change === 'none' && stamp === link.stamp && !waiting) || await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, answer } }));
+        const use = sure || (change === 'none' && stamp === link.stamp && !waiting) || await new Promise<boolean>((answer) => useShared.setState({ ask: { name: s.name, parts: s.now.parts.length, cut, hidden: shownIn(p, own).filter((n) => !n.visible).length, answer } }));
         useShared.setState({ ask: null });
         if (!mine()) return;
         if (!use) { link.left = new WeakRef(p); return remember(link); }
@@ -488,14 +540,14 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
       return;
     }
     ownTab('splitter');
-    const own = source ? changeOf(p, source.sent, false) : 'other';
-    if (!source || own === 'other' || (own !== 'none' && !isPose(own.pose))) return await fromScratch();
+    const since = source ? changeOf(p, source.sent, false) : 'other';
+    if (!source || since === 'other' || (since !== 'none' && !isPose(since.pose))) return await fromScratch();
     const data = await source.file.arrayBuffer();
     if (!mine()) return;
     const opening = await open(source.file.name, data, source.unit);
-    if (opening === null || (own !== 'none' && !(await reshape(own.pose)))) return;
+    if (opening === null || (since !== 'none' && !(await reshape(since.pose)))) return;
     synced(opening, fresh());
-    const view = own === 'none' ? first(source.sent) : null;
+    const view = since === 'none' ? first(source.sent) : null;
     if (view && mine()) lookAgain(view);
   });
 }
