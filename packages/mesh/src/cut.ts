@@ -326,7 +326,7 @@ function hasEvent(x: Uint32Array, height: Float64Array, close: number): boolean 
 
 export type Own = <S extends Manifold>(solid: S) => S;
 
-interface Prepared { originalId: number; bodies: { part: Local; volume: number; solid(): Manifold; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
+export interface Prepared { originalId: number; bodies: { part: Local; volume: number; solid(): Manifold; split(offset: number, normal: Vec3, own: Own): Manifold[] }[] }
 interface Division { pieces: Piece[]; places: CutPlace[]; originalId: number }
 
 /** All that is the same for every plane. */
