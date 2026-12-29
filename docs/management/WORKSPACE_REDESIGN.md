@@ -220,6 +220,7 @@ IDs are W-nn (workspace). Order within a priority is the build order.
 | W-79 | P1 | **Connector "Filament 1.75 mm"** for small parts and small figures (owner, 2026-12-27: "so there's no need to print the pegs or pins"): holes in both parts, a list of the lengths to cut | In work |
 | W-80 | P1 | **Group and split further before the cut** (owner, 2026-12-28): several parts of a plan chosen on the model, Group and Ungroup; one part split by colour, by shape, by a drawn line or straight, all others as they are | In work, after the review of parts by shape and colour |
 | W-81 | P1 | **Brim that holds small parts**: parts with a small foot get a brim that touches them (gap 0, no elephant foot), checked in the first layer of the sliced file. From small parts of the owner that came off the plate on 2026-12-27 | Queued; the corrected settings are not printed yet |
+| W-82 | P1 | **One 3D workspace**: the 3D Editor and the 3D Splitter are one tab with tiles (Prepare, Edit, Split, Paint, Join, Print), called 3D Imagine for now; then one Undo and one list of parts; then Print; the Cookie Cutter last. Design: `docs/design/ONE_3D_EDITOR.md` | First part built 2026-12-28 (branch `claude/one-editor-7e616a`), second on top of it (`claude/one-parts-list`) |
 
 Owner review 2026-12-14: W-01 to W-12 covered the workspace and artwork tools but not a complete overhaul of every screen or one designed flow from input to export; W-13 to W-15 add that, W-13 first.
 

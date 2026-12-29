@@ -10,3 +10,12 @@
 - The parts of a split are on the right, each with its name over its size.
 - What was stored before opens as it was: designs, splits, the last tab, and Print opened from the 3D Splitter.
 
+
+## Test results
+
+### 2026-12-28 - One tab with tiles (W-82, first part)
+
+- Type check and lint: clean.
+- Unit tests of `split`, `print`, `lessons`, `state` and `ui`: 1556 of 1559 passed in one run on a busy computer. The three others, two limits of time in `sharedModel.test.ts` and one in `keptResults.test.ts`, passed when they ran alone.
+- Browser tests of every file that was changed, Chrome: passed, some after a fix in the app or in the test. New: `one-editor.spec.ts` (9). `quick-reopen-faults`, `quick-reopen.perf` and the whole suite: on GitHub.
+- Faults the tests found, now fixed: the tab did not lead back from the Sketch page; a click in the middle of a part's row hit "One color"; the word about the quick preview lay under the view cube at 768 px; a hint named a button that is in another tile.
