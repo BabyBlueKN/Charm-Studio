@@ -53,7 +53,7 @@ describe('the thin rib against tipping', () => {
     expect(leanRibFor(cut, F, S, (q) => !below.includes(q) && !above.includes(q))).toBeNull();
   });
   it('comes with the thin ribs when they are asked for, as a volume that is weak and keeps its own outline', () => {
-    const part = leaning(18, 50, 5), basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, make = (own?: Record<string, string>, hidden = Uint8Array.from({ length: 12 }, (_, q) => Number(q === 6 || q === 7)), layoutOnly = false) => { const r = buildFigureProject({ title: '', layoutOnly, catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'post', filament: 1, ...part, hidden, ...(own && { own }) }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r; }, at = (...ask: Parameters<typeof make>) => strFromU8(unzipSync(make(...ask).bytes)['Metadata/model_settings.config']!);
+    const part = leaning(18, 50, 5), basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, make = (own?: Record<string, string>, hidden = Uint8Array.from({ length: 12 }, (_, q) => Number(q === 6 || q === 7)), layoutOnly = false, marks?: Map<number, string>) => { const r = buildFigureProject({ title: '', layoutOnly, catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'post', filament: 1, ...part, hidden, ...(own && { own }), ...(marks && { marks: new Map([['paint_supports', marks]]) }) }] }); if (!r.ok) throw new Error(r.issues[0]!.message); return r; }, at = (...ask: Parameters<typeof make>) => strFromU8(unzipSync(make(...ask).bytes)['Metadata/model_settings.config']!);
     expect(at()).not.toContain('rib beside it');
     const said = at({ own_cradle: '2' });
     expect(said).toContain('rib beside it');
@@ -61,7 +61,11 @@ describe('the thin rib against tipping', () => {
     // Where the side it leans to shows, there is none, and that is said.
     const bare = new Uint8Array(12);
     expect(at({ own_cradle: '2' }, bare)).not.toContain('rib beside it');
-    expect(make({ own_cradle: '2' }, bare, true).cradles![0]).toMatchObject({ leans: true });
+    expect(make({ own_cradle: '2' }, bare, true).cradles![0]).toMatchObject({ leans: 'shows' });
+    // Where that side is painted red there is none either, and that is said too.
+    const red = new Map([[6, '8'], [7, '8']]);
+    expect(make({ own_cradle: '2' }, undefined, true, red).cradles![0]).toMatchObject({ leans: 'red' });
+    expect(make({ own_cradle: '2' }, undefined, true, red).cradles![0]!.stay).toBeUndefined();
     expect(make({ own_cradle: '2' }, undefined, true).cradles![0]!.leans).toBeUndefined();
   });
 });

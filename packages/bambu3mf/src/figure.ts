@@ -129,18 +129,20 @@ const cuts: Known<PaintedCut | null> = new WeakMap();
 const cutOf = (p: FigurePart, hidden: ArrayLike<number>): PaintedCut | null => once(cuts, p, () => { const marks = paintingOf(p); return marks ? cutPainted(p, hidden, marks) : null; });
 /** Which pieces nothing of ours may stand below. */
 const redOf = (cut: PaintedCut | null): ((q: number) => boolean) | undefined => (cut?.state.includes(2) ? (q) => cut.state[q] === 2 : undefined);
-const stays: Known<{ stay: LeanRib | null; seen: boolean }> = new WeakMap();
-/** The rib against tipping. It touches hidden faces only, and what is painted green. `seen`: there would be one, if it were to touch what shows. */
-const stayOf = (p: FigurePart, cut: PaintedCut | null): { stay: LeanRib | null; seen: boolean } => once(stays, p, () => {
-  const red = redOf(cut), of = (may: (q: number) => boolean): LeanRib | null => leanRibFor(cut?.mesh ?? p, fanDefaults, stayDefaults, may, red), stay = of((q) => (cut ? !!cut.hidden[q] || cut.state[q] === 1 : !!p.hidden?.[q]));
-  return { stay, seen: !stay && !!of((q) => cut?.state[q] !== 2) };
+const stays: Known<{ stay: LeanRib | null; why?: CradleSaid['leans'] }> = new WeakMap();
+/** The rib against tipping. It touches hidden faces only, and what is painted green. `why`: there is none, but there would be one without the red, or if it were to touch what shows. */
+const stayOf = (p: FigurePart, cut: PaintedCut | null): { stay: LeanRib | null; why?: CradleSaid['leans'] } => once(stays, p, () => {
+  const red = redOf(cut), stay = leanRibFor(cut?.mesh ?? p, fanDefaults, stayDefaults, (q) => (cut ? !!cut.hidden[q] || cut.state[q] === 1 : !!p.hidden?.[q]), red);
+  if (stay) return { stay };
+  if (red && leanRibFor(p, fanDefaults, stayDefaults, (q) => !!p.hidden?.[q])) return { stay, why: 'red' };
+  return { stay, ...(leanRibFor(p, fanDefaults, stayDefaults, () => true) && { why: 'shows' as const }) };
 });
 /** The thin ribs that let go: `own_cradle` 2 is with points where the part holds badly by itself, 3 always with points. Used only where they take less than the slicer's support. */
 function fanned(p: FigurePart, all: ArrayLike<number>, weak: boolean, { layerMm, material, density }: Printed): { part: FigurePart; said: CradleSaid } {
   const D = fanDefaults, points = (weak && !p.fanAnyway) || p.own?.own_cradle === '3' ? D.points : 0, gapMm = fanGap(layerMm, material, D), key = `${points} ${gapMm}`, known = once(fans, p, () => new Map<string, Fan | null>());
   const cut = cutOf(p, all), body = cut?.mesh ?? p, hidden = cut?.hidden ?? all;
   // Against tipping one rib beside the part; what hangs gets ribs of its own below.
-  const { stay, seen } = weak ? stayOf(p, cut) : { stay: null, seen: false }, said = { can: true, asked: true, made: null, ...(cut?.state.includes(2) && { red: true as const }), ...(seen && { leans: true as const }), ...(stay && { stay: { nubs: stay.nubs.length, grams: (D.cost.printed * stay.mm3 * density) / 1000, footMm2: stay.footMm2, touchMm2: stay.touchMm2 } }) };
+  const { stay, why } = weak ? stayOf(p, cut) : { stay: null, why: undefined }, said = { can: true, asked: true, made: null, ...(cut?.state.includes(2) && { red: true as const }), ...(why && { leans: why }), ...(stay && { stay: { nubs: stay.nubs.length, grams: (D.cost.printed * stay.mm3 * density) / 1000, footMm2: stay.footMm2, touchMm2: stay.touchMm2 } }) };
   const own = (name: string, mesh: Mesh): PartInput => ({ name: `${p.name}, ${name}`, filament: p.filament, settings: { ...WEAK }, mesh }), beside = stay ? [own('rib beside it', stay.mesh)] : [], held1 = stay ? { ...p, with: [...(p.with ?? []), ...(p.fanAnyway ? beside : beside.map(unheld))] } : p;
   if (stay && hangingHidden(body, hidden, { hangDeg: D.hangDeg }) < D.leastMm2) return { part: { ...held1, ...(p.fanAnyway && { support: false as const }) }, said };
   if (!known.has(key)) known.set(key, fanFor(body, hidden, { points, gapMm }, D, redOf(cut)));

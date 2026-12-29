@@ -22,7 +22,7 @@ export const cost = (c: { grams: number; minutes: number }): string => `about ${
 /** What the thin ribs cost beside the slicer's support, or why there are none. */
 export function ribWords({ leans, ...said }: CradleSaid, better: boolean | null): string {
   // Without the rib a part like this may fall over: said first.
-  return `${leans ? 'It leans, and a rib could only touch a face that shows, so nothing keeps it from tipping. Lay it another way, or paint green where a rib may touch. ' : ''}${ribsSay(said, better)}`;
+  return `${leans === 'red' ? 'It leans, and it is painted red where a rib would keep it from tipping. Clear some of the red there, or lay it another way. ' : leans ? 'It leans, and a rib could only touch a face that shows, so nothing keeps it from tipping. Lay it another way, or paint green where a rib may touch. ' : ''}${ribsSay(said, better)}`;
 }
 function ribsSay({ fan, stay, only, red }: CradleSaid, better: boolean | null): string {
   const tried = better ? 'Came off better in your test.' : better === false ? 'Did not come off better in your test.' : 'Not printed yet.';
