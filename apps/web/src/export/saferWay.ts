@@ -29,9 +29,6 @@ function footAt({ positions: p, indices: t }: Shape, down: Vec3): number {
   }
   return sum;
 }
-/** What it costs in looks, and in height, which stands less firmly: as Way up weighs them (`layWay`). */
-const spoils = (w: Pick<WayUp, 'skinTouchedMm2' | 'heightMm'>): number => splitterDefaults.layWay.visibleTimes * w.skinTouchedMm2 + splitterDefaults.layWay.perMm * w.heightMm;
-
 /** 0: it stands, or a joined foot, which is offered with it, makes it stand. 1: on a tip or a neck that a joined foot would help. 2: neither. */
 const badly = (r: Risk | null): number => (r && markOnly({ risk: r }) ? 0 : gradeOf(r));
 /** `from`: what points down now. Null: it stands no better on any. */
@@ -39,10 +36,10 @@ export function saferWay({ positions, indices, hidden }: Shape, from: Vec3 = [0,
   const lying = (down: Vec3): Risk | null => riskAs({ positions: laid(positions, layDown(positions, down)), indices }), now = badly(lying(from));
   if (!now) return null;
   const { all, more } = waysAround({ positions, indices }, { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, hidden ?? null);
-  // Those that would stand on a tip last.
-  const sorted = (ways: readonly WayUp[]) => ways.map((w) => ({ down: [...w.down] as Vec3, spoils: spoils(w), tip: footAt({ positions, indices }, [...w.down]) < S.tipMm2 })).sort((a, b) => Number(a.tip) - Number(b.tip) || a.spoils - b.spoils);
+  // Those that would stand on a tip last, then by what hangs, most of all where it shows, and by height: as Way up weighs them (`layWay`).
+  const sorted = (ways: readonly WayUp[]) => ways.map((w) => ({ down: [...w.down] as Vec3, cost: w.costMm3, tip: footAt({ positions, indices }, [...w.down]) < S.tipMm2 })).sort((a, b) => Number(a.tip) - Number(b.tip) || a.cost - b.cost);
   // The ways looked at are far from each other: also a little to every side of the best ones.
-  const first = sorted(all), list = [...first, ...sorted(more(first.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3))))))].sort((a, b) => Number(a.tip) - Number(b.tip) || a.spoils - b.spoils);
+  const first = sorted(all), list = [...first, ...sorted(more(first.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3))))))].sort((a, b) => Number(a.tip) - Number(b.tip) || a.cost - b.cost);
   // A real look takes long: only at the best.
   let best: Vec3 | null = null, least = now;
   for (const { down } of list.slice(0, S.turnTries)) {
