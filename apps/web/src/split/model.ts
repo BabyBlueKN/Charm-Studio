@@ -890,7 +890,7 @@ async function splitAgain(want: { tallMm: number } | { taper: true }): Promise<v
   readingSize = null;
   if (!file) return set({ busy: null, stoppable: false, problem: `The file of this model could not be read again, so ${taper ? 'its joints stay as they are' : 'its size stays as it is'}.` });
   s = get();
-  const cutsBefore = recipeNow().cuts, done = new Set<string>(), count = { had: 0, kept: 0 };
+  const cutsBefore = recipeNow().cuts, boxes = new Map([...s.past, s.now].flatMap((q) => q.parts.map((p) => [p.key, p]))), done = new Set<string>(), count = { had: 0, kept: 0 };
   const good = goodNow(), { recipe: r, tail } = recipeAt(recipeNow(), k), old = shelf(s), was = old.state.now, cut = cutsOf.get(was.parts), shots: Shown[] = [], changed: string[] = [], plain: string[] = [], out = heldBack(s.pegs, k), joinedBefore = new Set([...old.state.past, was].flatMap((q) => q.parts.filter((p) => p.clean?.connectors.length).map((p) => p.key)));
   // Keep even the redo branch intact until the entire replay succeeds.
   old.state = { ...s, busy: null, stoppable: false, problem: reading.problem };
@@ -940,7 +940,7 @@ async function splitAgain(want: { tallMm: number } | { taper: true }): Promise<v
           if (me !== session) return;
           if (there) {
             const parts = get().now.parts.filter((p) => !had.parts.some((q) => q.key === p.key));
-            if (parts.some((p) => p.flats?.some((f) => f.cut === step.part)) && sameNames(before?.made, parts.map((p) => p.volumeMm3))) break;
+            if (parts.some((p) => p.flats?.some((f) => f.cut === step.part)) && sameNames(parts, boxes, before?.made)) break;
             takeBack(); dropFuture(); set({ future: [] });
             there = false;
           }

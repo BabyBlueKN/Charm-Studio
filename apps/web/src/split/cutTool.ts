@@ -779,7 +779,7 @@ async function cutNow(): Promise<void> {
   const s = get(), { part, line, cut, join, kind, picked } = s, m = model();
   if (s.area) return cutArea(s, s.area);
   if (!part || !line || !cut || !join) return;
-  const round: Before = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots }, plug = ownPlug(cut, join), chosen = (m.places ?? []).filter((p) => !m.kept.includes(p.id));
+  const round: Before = { tool: s, kept: keptNow(), clicks, joins, flat: flatDots }, chosen = (m.places ?? []).filter((p) => !m.kept.includes(p.id));
   const toolStep = stepNow();
   const step: CutStep = toolStep ?? { part, plane: m.plane!, at: chosen.length === m.places!.length ? null : chosen.map(({ centre, areaMm2, reachMm }) => ({ centre, areaMm2, reachMm })) };
   noTry();

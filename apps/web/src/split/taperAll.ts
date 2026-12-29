@@ -1,5 +1,7 @@
 /** One press for all joints (W-75): which cuts of a split can be made again with a joint that tapers in from its seam and then is flat, and as what. */
 import type { Vec3 } from '@charm-studio/mesh';
+import { splitterDefaults } from '@charm-studio/defaults';
+import { otherPart } from './newSize';
 import { CLEANUP, isMagnet, partedAt, taperShape, taperSizes, withSeams, type CutStep, type JointChoice, type PegChoice, type TaperStep } from './recipe';
 import type { CutLine, CutLineFailed } from './toolDesk';
 
@@ -43,15 +45,18 @@ export async function taperSteps(step: CutStep, kind: TaperKind, api: LineAsk): 
   const taper: Omit<TaperStep['taper'], 'on'> = { line: cut.level ?? line, way: cut.flat ? cut.plane.normal : cut.way, shape: taperShape(), sizes: taperSizes() };
   return (['part', 'body'] as const).map((on) => withSeams({ part: step.part, taper: { ...taper, on }, ...also } as CutStep));
 }
+interface Made { key: string; min: Vec3; max: Vec3; volumeMm3: number }
 /**
- * Whether the parts of a cut keep their names, which go by size: later steps ask for them by those. A taper moves a little from one part to the other,
- * so two parts that are nearly the same size cannot be told apart by what they weigh, and that counts as no.
+ * Whether the parts of a cut keep their names, which go by size: later steps ask for them by those, and a taper moves a little from one part to the
+ * other. `was`: the parts as they were shown before, by name: each has to be where it was. Of one that is not known any more its volume tells
+ * (`volumesMm3`), and two that are nearly the same size then cannot be told apart, which counts as no.
  */
-export function sameNames(was: readonly number[] | undefined, is: readonly number[]): boolean {
-  if (!was) return true;
-  if (was.length !== is.length) return false;
-  const moved = was.reduce((s, v, i) => s + Math.abs(v - is[i]!), 0);
-  return was.every((v, i) => was.every((w, j) => i === j || Math.abs(v - w) > 2 * moved));
+export function sameNames(parts: readonly Made[], was: ReadonlyMap<string, Made>, volumesMm3: readonly number[] | undefined): boolean {
+  if (parts.every((p) => was.has(p.key))) return otherPart(parts.map((p) => was.get(p.key)!), parts, 1, splitterDefaults.newSize.slackMm) === null;
+  if (!volumesMm3) return true;
+  if (volumesMm3.length !== parts.length) return false;
+  const moved = volumesMm3.reduce((s, v, i) => s + Math.abs(v - parts[i]!.volumeMm3), 0);
+  return volumesMm3.every((v, i) => volumesMm3.every((w, j) => i === j || Math.abs(v - w) > 2 * moved));
 }
 /**
  * The connectors after it. The new joints have none: no peg stands on a flat face, and loose ones can be added there. All others keep what they had,

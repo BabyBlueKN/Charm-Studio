@@ -83,7 +83,12 @@ it('knows which cuts it can make again', () => {
 });
 
 it('takes the parts for the same only where their names are sure', () => {
-  expect([sameNames([100, 20], [98, 21]), sameNames([100, 99], [97, 102]), sameNames([100, 20], [21, 98]), sameNames([100, 20], [100, 10, 10]), sameNames(undefined, [1])]).toEqual([true, false, false, false, true]);
+  const part = (key: string, volumeMm3: number, x = 0) => ({ key, volumeMm3, min: [x, 0, 0] as Vec3, max: [x + 50, 50, 50] as Vec3 }), was = new Map([part('0.1', 100), part('0.2', 99, 50)].map((p) => [p.key, p]));
+  // By where they are, however alike their volumes; and with the names the other way round it is seen.
+  expect(sameNames([part('0.1', 97, 2), part('0.2', 102, 50)], was, undefined)).toBe(true);
+  expect(sameNames([part('0.1', 102, 50), part('0.2', 97, 2)], was, undefined)).toBe(false);
+  const by = (is: number[], had: number[] | undefined) => sameNames(is.map((v, i) => part(`0.${i + 1}`, v)), new Map(), had);
+  expect([by([98, 21], [100, 20]), by([97, 102], [100, 99]), by([21, 98], [100, 20]), by([100, 10, 10], [100, 20]), by([1], undefined)]).toEqual([true, false, false, false, true]);
 });
 
 it('leaves the other joints the connector that was chosen for all, and magnets where they are', () => {

@@ -628,7 +628,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   };
   const taper = (c: TaperStep): boolean => {
     const t = c.taper, z = t?.sizes, { less: _, madeIsSkin: _1, ...numbers } = taperSizes();
-    return !!t && typeof t === 'object' && Array.isArray(t.line) && t.line.length >= 6 && t.line.length <= OUTLINE_MOST && t.line.every(three) && way(t.way) && (t.on === 'part' || t.on === 'body')
+    return !!t && typeof t === 'object' && Array.isArray(t.line) && t.line.length >= 3 && t.line.length <= OUTLINE_MOST && t.line.every(three) && way(t.way) && (t.on === 'part' || t.on === 'body')
       && !!t.shape && num(t.shape.deepMm, 0.1, 100) && num(t.shape.leanDeg, 0, 80) && num(t.shape.gapMm, 0, 5)
       && !!z && typeof z === 'object' && z.madeIsSkin === true && (Object.keys(numbers) as (keyof typeof numbers)[]).every((k) => num(z[k], 0, 1000)) && Array.isArray(z.less) && z.less.length > 0 && z.less.length <= 16 && z.less.every((q) => num(q, 0.01, 1));
   };
