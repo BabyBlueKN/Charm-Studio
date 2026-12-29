@@ -716,6 +716,9 @@ export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
 const waysOf = new WeakMap<TriMesh, PartWay>(), flatOf = new WeakMap<TriMesh, PartWay>();
 /** As the model in view asks for it: on a flat side first (`flatWayUp`), or as before 2026-12-28. */
 let flatFirst = false;
+/** Sides that were chosen by hand to lie down, by the key of the part (`LayChoice.down`), and those ways, worked out once. */
+let downs: Readonly<Record<string, Vec3>> = {};
+const downOf = new WeakMap<TriMesh, Map<string, PartWay>>();
 /** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
 const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 /** For laying it on a flat side: with what a hollow part must stand firmly on to be turned over. */
@@ -2549,17 +2552,26 @@ const api = {
     dropCutter(); // its memory is needed
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
-  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first; missing: as asked before. */
-  ways(keys: string[], finished: boolean, flat = flatFirst): PartWay[] {
+  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first, and `sides`: parts with a side down that was chosen by hand; missing: as asked before. */
+  ways(keys: string[], finished: boolean, flat = flatFirst, sides = downs): PartWay[] {
     flatFirst = flat;
-    const list = flat ? flatOf : waysOf;
-    return keys.map((key) => {
+    downs = sides;
+    const list = flat ? flatOf : waysOf, usual = (key: string): PartWay => {
       const mesh = shapeOf(key, finished), known = list.get(mesh);
       if (known) return known;
       // The faces a cut made are hidden once the parts are glued: support there leaves no mark that shows.
       const hidden = Uint8Array.from(mesh.source, (s) => Number(s === -1)), { now, best } = flat ? { now: wayOf(mesh, [0, 0, -1], LAY, 1, hidden), best: flatWayUp(mesh, LAY, FLAT, hidden) } : bestWayUp(mesh, LAY, 1, hidden), w = { now, best, stands: layDown(mesh.positions, now.down), turned: layDown(mesh.positions, best.down) };
       list.set(mesh, w);
       return w;
+    };
+    return keys.map((key) => {
+      const down = downs[key], way = usual(key);
+      if (!down) return way;
+      const mesh = shapeOf(key, finished), known = downOf.get(mesh) ?? new Map<string, PartWay>(), name = `${flat} ${down.join()}`, had = known.get(name);
+      if (had) return had;
+      const made: PartWay = { ...way, best: wayOf(mesh, down, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), turned: layDown(mesh.positions, down) };
+      downOf.set(mesh, known.set(name, made));
+      return made;
     });
   },
   /** A dome tilted, with its own support, or why that is not worth it (CX-58). Takes seconds, beside this worker. `usual`: what points down else. Null when it was stopped. */
