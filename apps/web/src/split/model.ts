@@ -1183,15 +1183,17 @@ const seamMade = new WeakMap<SeamData, { part: string; points: Vec3[]; closed: b
 const snaps = (d: { closed: boolean; snap?: boolean }): boolean => !!d.snap && !d.closed;
 /** Dots that were put beside an edge on purpose, with Alt held. */
 const freeDots = new WeakSet<Vec3>();
-/** Of the seam of a finished joint with Snap to edges: which of its points were moved, and which of those stay off the edges. Empty: the line is an even one. */
+/** Of the seam of a finished joint: which of its points were moved, and which of those stay off the edges, as all do without Snap to edges. Empty: none was. */
 const followOf = (d: NonNullable<ModelState['dots']>): ('no' | 'yes' | 'free')[] => {
-  const start = d.plan?.drag && d.snap && d.closed && !d.groove ? d.plan.start.points : null, moved = start ? d.points.map((p) => (start.includes(p) ? 'no' as const : freeDots.has(p) ? 'free' as const : 'yes' as const)) : [];
-  return moved.includes('yes') ? moved : [];
+  const start = d.plan?.drag && d.closed && !d.groove ? d.plan.start.points : null, moved = start ? d.points.map((p) => (start.includes(p) ? 'no' as const : !d.snap || freeDots.has(p) ? 'free' as const : 'yes' as const)) : [];
+  return moved.some((m) => m !== 'no') ? moved : [];
 };
+/** Where each point was before it was moved. Null: it was put in since. */
+const movedFrom = (d: NonNullable<ModelState['dots']>): (Vec3 | null)[] => { const start = d.plan!.start.points, same = start.length === d.points.length; return d.points.map((p, i) => (start.includes(p) ? p : same ? start[i]! : null)); };
 /** How long the worker took for the last line along the edges, ms: while a dot is dragged it is asked for at once only when that is quick. */
 let followMs = 0;
-async function followed(part: string, points: Vec3[], moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
-  const since = performance.now(), seam = await ask((a) => a.followed(part, points, moved));
+async function followed(part: string, d: NonNullable<ModelState['dots']>, moved: ('no' | 'yes' | 'free')[]): Promise<SeamData> {
+  const since = performance.now(), seam = await ask((a) => a.followed(part, d.points, moved, movedFrom(d)));
   followMs = performance.now() - since;
   return seam;
 }
@@ -1220,7 +1222,7 @@ function redrawSeam(): void {
       if (!d.part || d.points.length < 2) { set({ dots: { ...d, seam: null } }); continue; }
       const { part, points, closed, groove } = d, snap = snaps(d), follow = followOf(d);
       try {
-        const seam = follow.length ? await followed(part, points, follow) : await ask((a) => (snap ? a.snapped(part, points) : a.seam(part, points, closed, groove)));
+        const seam = follow.length ? await followed(part, d, follow) : await ask((a) => (snap ? a.snapped(part, points) : a.seam(part, points, closed, groove)));
         seamMade.set(seam, { part, points, closed, groove, snap, follow: follow.join() });
         const now = get().dots;
         if (me !== session || !now) return;
@@ -1444,7 +1446,7 @@ function goDrag(mine: Drag): void {
         const next = get().dots;
         if (next?.closed && next.seam && next.points !== then.points) {
           const line = Float32Array.from(liveLine(threes(next.seam.line), then.points, next.points).flat()), follow = followOf(next);
-          const on = follow.length && followMs < splitterDefaults.seamDrag.quickMs ? await followed(part, next.points, follow).then((q) => q.line, () => line) : await ask((a) => a.ontoSkin(part, line)).catch(() => line), shown = get().dots;
+          const on = follow.length && followMs < splitterDefaults.seamDrag.quickMs ? await followed(part, next, follow).then((q) => q.line, () => line) : await ask((a) => a.ontoSkin(part, line)).catch(() => line), shown = get().dots;
           if (mine.me !== session) return;
           if (shown?.seam && shown.points === next.points && shown.seam === next.seam) set({ dots: { ...shown, seam: { ...shown.seam, line: on } } });
         }

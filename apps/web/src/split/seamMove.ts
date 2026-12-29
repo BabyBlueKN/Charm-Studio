@@ -81,14 +81,39 @@ export interface FollowSizes { easeMm: number; asideMm: number; beyondMm: number
  * `moved`: which points were moved, and which of those are to stay off the edges. `snapped`: the way from one point to the next on the edges near it, and
  * which of its places lie on one. The line follows an edge from the point on, as far as that edge goes on within `asideMm` of the even one, which it is again within `easeMm`. So it
  * always goes through the points as they were put, and does not hop from one faint groove to the next on its way. An edge that leads past the point and
- * back, or back beside the line, is followed less far or not at all. `up`: how the skin faces at a place.
+ * back, or back beside the line, is followed less far or not at all. The even line does not go past the point either. `up`: how the skin faces at a place. `from`: where the moved points were.
  */
-export function followedLine(line: readonly Vec3[], points: readonly Vec3[], moved: readonly ('no' | 'yes' | 'free')[], snapped: (from: Vec3, to: Vec3) => { points: readonly Vec3[]; on: readonly boolean[] }, onto: (p: Vec3) => Vec3, up: (p: Vec3) => Vec3, { easeMm, asideMm, beyondMm, tongueMm }: FollowSizes): Vec3[] {
+type Out = ((q: Vec3) => number) & { way: Vec3 };
+export function followedLine(line: readonly Vec3[], points: readonly Vec3[], moved: readonly ('no' | 'yes' | 'free')[], snapped: (from: Vec3, to: Vec3) => { points: readonly Vec3[]; on: readonly boolean[] }, onto: (p: Vec3) => Vec3, up: (p: Vec3) => Vec3, { easeMm, asideMm, beyondMm, tongueMm }: FollowSizes, from?: readonly (Vec3 | null)[]): Vec3[] {
   const n = points.length;
   if (moved.every((m) => m !== 'no')) return line.slice();
+  const before = points.map((p, i) => from?.[i] ?? p), plane = unit(before.reduce((t, p, i) => plus(t, cross(p, before[(i + 1) % n]!)), [0, 0, 0] as Vec3));
+  /** How much further a place lies than a point that was dragged, the way it was dragged and across the line. Null: a point beside it lies as far, so the line may go on past it. */
+  const outOf = points.map((p, i): Out | null => {
+    if (moved[i] === 'no') return null;
+    const a = points[(i + n - 1) % n]!, b = points[(i + 1) % n]!;
+    // How the skin faces on the whole along both stretches: right at a point it may be the side of a groove. A seam that goes round a body has its own plane to go by, as grooves do not turn that.
+    const face = unit(stretch(line, nearest(line, a), nearest(line, b)).map(up).reduce(plus, [0, 0, 0] as Vec3)), chord = unit(less(b, a)), round = Math.abs(dot(plane, face)) < ROUND, m = round ? less(plane, times(chord, dot(plane, chord))) : cross(face, chord), long = Math.hypot(...m);
+    if (!(long > 0)) return null;
+    const lies = (q: Vec3): number => dot(less(q, p), m) / long, was = from?.[i], back = was ? lies(was) : (lies(a) + lies(b)) / 2, sign = back < 0 ? 1 : -1, f = (q: Vec3): number => sign * lies(q);
+    return Math.abs(back) < ON_MM || Math.max(f(a), f(b)) > -ON_MM ? null : Object.assign(f, { way: m.map((v) => (sign * v) / long) as Vec3 });
+  });
+  /** An even stretch that goes further than the point at one of its ends, as a smooth line does where the next points lie at very different distances: held level with the point there. */
+  const held = (l: Vec3[], f: Out | null | undefined, end: 0 | 1): Vec3[] => {
+    if (!f || !l.some((q) => f(q) > ON_MM)) return l;
+    const run = lengths(l), all = run.at(-1)!, away = (i: number): number => (end ? all - run[i]! : run[i]!), reach = Math.min(all, 2 * l.reduce((m, q, i) => (f(q) > 0 ? Math.max(m, away(i)) : m), 0));
+    return l.map((q, i) => {
+      if (!i || i === l.length - 1 || away(i) >= reach) return q;
+      const t = away(i) / reach, to = Math.min(0, t * t * (3 - 2 * t) * f(q));
+      let at = q;
+      // The skin may lead it a little further again.
+      for (let k = 0; k < 3 && Math.abs(f(at) - to) > 0.01; k++) { const by = to - f(at); at = onto(at.map((v, c) => v + by * f.way[c]!) as Vec3); }
+      return at;
+    });
+  };
   /** From one point to the next: the even line, and the line along the edges, followed this share of the way they go on from both ends. */
   const legs = points.map((_, a) => {
-    const b = (a + 1) % n, even = stretch(line, nearest(line, points[a]!), nearest(line, points[b]!)), leg = moved[a] === 'yes' || moved[b] === 'yes' ? snapped(points[a]!, points[b]!) : null, edge = leg?.points ?? [];
+    const b = (a + 1) % n, even = held(held(stretch(line, nearest(line, points[a]!), nearest(line, points[b]!)), outOf[a], 0), outOf[b], 1), leg = moved[a] === 'yes' || moved[b] === 'yes' ? snapped(points[a]!, points[b]!) : null, edge = leg?.points ?? [];
     const run = lengths(edge), all = run.at(-1) ?? 0, evenRun = lengths(even), evenAll = evenRun.at(-1)!;
     // How far the edge goes on from this end, small gaps in it left aside.
     const goes = (end: 0 | 1): number => {
@@ -112,16 +137,8 @@ export function followedLine(line: readonly Vec3[], points: readonly Vec3[], mov
     };
     return { even, made };
   });
-  /** How far out a place lies from a point that was dragged, across the line and the way it stands out of it. Null: it does not stand out. */
-  const outOf = points.map((p, i): ((q: Vec3) => number) | null => {
-    if (moved[i] !== 'yes') return null;
-    const [b, a] = [legs[(i + n - 1) % n]!.even, legs[i]!.even], back = lengths(b), on = lengths(a), t = less(alongAt(a, on, Math.min(ALONG_MM, on.at(-1)!)), alongAt(b, back, Math.max(0, back.at(-1)! - ALONG_MM))), m = cross(up(p), t), long = Math.hypot(...m);
-    if (!(long > 0)) return null;
-    const lies = (q: Vec3): number => dot(less(q, p), m) / long, rest = (lies(alongAt(b, back, back.at(-1)! / 2)) + lies(alongAt(a, on, on.at(-1)! / 2))) / 2;
-    return Math.abs(rest) < ON_MM ? null : (q) => (rest < 0 ? 1 : -1) * lies(q);
-  });
   const most = (l: readonly Vec3[], f: (q: Vec3) => number): number => l.reduce((m, q) => Math.max(m, f(q)), 0);
-  const good = (l: readonly Vec3[], even: readonly Vec3[], ends: readonly number[]): boolean => l === even || (ends.every((i) => { const f = outOf[i]; return !f || most(l, f) <= most(even, f) + beyondMm; }) && (!runsBack(l, tongueMm) || runsBack(even, tongueMm)));
+  const good = (l: readonly Vec3[], even: readonly Vec3[], ends: readonly number[]): boolean => l === even || (ends.every((i) => { const f = outOf[i]; return !f || most(l, f) <= Math.max(beyondMm, most(even, f)); }) && (!runsBack(l, tongueMm) || runsBack(even, tongueMm)));
   const how = legs.map(({ even, made }, a) => SHARES.find((f) => good(made(f), even, [a, (a + 1) % n]))!);
   // Also from one side of a point to the other: both along the same edge, there and back.
   points.forEach((_, i) => {
@@ -132,14 +149,17 @@ export function followedLine(line: readonly Vec3[], points: readonly Vec3[], mov
   });
   return legs.flatMap(({ made }, a) => made(how[a]!).slice(0, -1));
 }
-/** How much of the way along an edge is tried, one after the other, and how far to both sides of a point the way of the line is told by, mm. */
-const SHARES = [1, 0.75, 0.5, 0.25, 0], ALONG_MM = 1.5;
+/** How much of the way along an edge is tried, one after the other. */
+const SHARES = [1, 0.75, 0.5, 0.25, 0];
 /** Whether an open line comes back to within `mm` of itself, after a way three times as long. */
 export function runsBack(l: readonly Vec3[], mm: number): boolean {
   const run = lengths(l);
   for (let i = 0, from = 0; i < l.length; i++) { while (from < l.length && run[from]! - run[i]! < 3 * mm) from++; for (let k = from; k < l.length; k++) if (far(l[i]!, l[k]!) < mm) return true; }
   return false;
 }
+/** A seam whose plane lies nearer to square to the skin than this goes round a body, and not round a spot on it. */
+const ROUND = 0.8;
+const plus = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], times = (a: Vec3, f: number): Vec3 => [f * a[0], f * a[1], f * a[2]], unit = (a: Vec3): Vec3 => times(a, 1 / (Math.hypot(...a) || 1));
 const less = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** Gaps in an edge up to this long do not end it, an edge shorter than `LEAST_MM` is none, and a point this near to an edge lies on it, mm. */
 const GAP_MM = 1, LEAST_MM = 2, ON_MM = 0.05;

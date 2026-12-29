@@ -15,7 +15,7 @@ await import('./worker');
 await import('./pegs.worker');
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
 const { cutModel, cutPlan, cutPlanOf, cutRest, dotsDone, dragDot, lockPart, planParts, redoModel, resizeModel, setPlanItem, stopSplitting, undoModel, unlockParts, useModel, workerForTest } = await import('./model');
-const { allSeamJoints, cutSeam, openSeam, seamJoints } = await import('./seamDrag');
+const { allSeamJoints, cutSeam, leaveSeam, openSeam, seamJoints } = await import('./seamDrag');
 const { splitSubject } = await import('./inkChoice');
 const { changeOwn, ownOf } = await import('../printing/ownPrint');
 
@@ -226,6 +226,8 @@ it('says at once that a seam cannot be moved, and what to do, instead of after t
   await openSeam(joint);
   await vi.waitFor(() => expect(s().dots!.seam).not.toBeNull(), { timeout: 20_000 });
   expect(s().problem).toBeNull();
+  leaveSeam();
+  expect(s()).toMatchObject({ dots: null, plan: null });
 }, 300_000);
 it('a small part that the cut took off as well stays when the seam beside it is moved, and a crumb that does not come off again is told', async () => {
   const real = await openBall(), { normal, small } = await cutTips(real, 60);
