@@ -204,8 +204,8 @@ function bestOf(events: readonly number[]): { at: number; ties: number } {
 }
 /** What `sheetOf` tells besides the sheet. `flat`: what share of the joint became flat. `low`, `high`: between which heights the sheet may lie over each place. */
 export interface SheetTold { flat?: number; low?: Float32Array; high?: Float32Array }
-/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. `edged`: the edges of its jumps are found on the skins afterwards (`jumpOf`), so the grid need not make room beside one. */
-export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes, swells = false, told: SheetTold = {}, edged = false): Float32Array {
+/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. */
+export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes, swells = false, told: SheetTold = {}): Float32Array {
   const X = n[0], many = X * n[1], FAR = 1e6, low = new Float32Array(many).fill(-FAR), high = new Float32Array(many).fill(FAR), seen = new Uint8Array(many), under = new Uint8Array(many), events: number[] = [];
   for (let c = 0; c < many; c++) {
     events.length = 0;
@@ -227,7 +227,7 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
     if (at === events.length && events.some((e) => e > 0)) under[c] = 1;
   }
   // Beside a place where the part lies under something of the rest it gives way as well, by one step: the grid knows an edge no better than that, and would leave a strip that catches.
-  for (let c = 0; c < many && !edged; c++) {
+  for (let c = 0; c < many; c++) {
     if (under[c] || !seen[c] || high[c]! > FAR / 2) continue;
     const h = c % X;
     let up = -FAR;
@@ -292,7 +292,7 @@ export interface PullJump { (a: number, b: number, c: number, reach: number): nu
  * skin that stands along the way. On the grid such a jump lies between two places, and the edge of what goes along follows the squares of
  * the grid. Here it is found on the skins: the same reading of a line as `sheetOf` makes, at any place and not only at those of the grid,
  * tells on which side of the jump that place lies, and the edge is looked for between two places that differ, to `jumpMm`. Beside the edge
- * the rest keeps its skin with a wedge under it that grows as `rise`. A jump where the grid and the skins do not agree is left as the grid has it.
+ * the rest keeps its skin with a wedge under it that grows as `rise`. A jump that the grid has moved on purpose is left as it is.
  */
 function jumpOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], { n: [X, Y, Z], step }: Columns, from: Vec3, sheet: Float32Array, low: Float32Array, high: Float32Array, sizes: PullSizes): PullJump {
   const fine = sizes.jumpMm!, many = X * Y, FAR = 1e6, middle = new Float32Array(many).fill(NaN);
@@ -352,7 +352,7 @@ function jumpOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]
     floor = exact[at - 1]!;
     return -1;
   };
-  // A jump counts only where the grid and the skins agree at its four places.
+  // A jump counts only where the grid and the skins agree at its four places: beside something of the rest that hangs over the part the grid gives way by one step on purpose.
   const agrees = new Uint8Array(many);
   const holds = (o: number): boolean => {
     if (!agrees[o]) {
@@ -782,7 +782,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
 }
 /** The plan for one way out. */
 export function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told, !!sizes.jumpMm), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);

@@ -16,7 +16,7 @@ let unseenToo = false;
 /** Whether a band goes round it: then what was chosen with the first triangle that was not. */
 let bandToo = false;
 /** The sizes each cut had the seams of its parts made even with. */
-const evened: unknown[] = [];
+const evened: unknown[] = [], jumps: unknown[] = [];
 /** The real cut, while cuts are to be made and not only counted. */
 let live: ((...a: unknown[]) => unknown) | null = null;
 /** Whether the cut is made after all: along the seam, with a peg built on, as where no flat face fits. */
@@ -27,7 +27,7 @@ const real = vi.hoisted(() => ({ mesh: null as unknown as typeof import('@charm-
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(real.mesh = await load<typeof import('@charm-studio/mesh')>()),
   ...(await load<typeof import('@charm-studio/mesh')>().then((m) => ({ trueSeams: (...a: Parameters<typeof m.trueSeams>) => { evened.push(a[2]); return m.trueSeams(...a); }, withUnseen: (...a: Parameters<typeof m.withUnseen>) => (unseenToo ? a[1].map(() => 1) : m.withUnseen(...a)), withBands: (...a: Parameters<typeof m.withBands>) => (bandToo ? a[1].map((yes, t) => (yes || t === a[1].indexOf(0) ? 1 : 0)) : m.withBands(...a)) }))),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); calls.push({ flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number; unseenLess?: true; lumpMm2?: number; flat?: unknown }, _o: unknown, along: boolean, _f?: unknown, fits?: (cut: unknown) => boolean, ...more: unknown[]) => { if (live) { jumps.push((sizes as { jumpMm?: number }).jumpMm); return live(_e, _m, on, sizes, _o, along, _f, fits, ...more); } calls.push({ flat: !!sizes.flat, bare: fits?.({ parts: [] }) ?? null, on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong, less: sizes.unseenLess === true, lumps: sizes.lumpMm2 !== undefined }); if (pegged) { const { flat: _flat, ...film } = sizes; return real.mesh.cutPull(_e as never, _m as never, on, film as never, _o as never, along); } throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -178,15 +178,17 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
   expect(calls).toHaveLength(0);
 }, 120_000);
 
-it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the seam of its parts made even once more after the cut', async () => {
+it('only a whole part chosen by hand, in a split of cleanup 28 or later, has the seam of its parts made even once more after the cut; no cut is given the size for the edge of a jump yet', async () => {
   live = (await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh')).cutPull as never;
   try {
     for (const [whole, cleanup] of [[2, undefined], [2, 27], [true, undefined], [undefined, undefined]] as const) {
-      evened.length = 0;
+      evened.length = jumps.length = 0;
       const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk({ ...ask, ...(whole && { whole }) })!, ...(cleanup && { cleanup }) }, false, undefined, 0);
       expect(parts).toHaveLength(2);
       // A split kept before cleanup 28 is made again as it was: its seam stays as the cut left it.
       expect(evened).toEqual(whole === 2 && !cleanup ? [splitterDefaults.byHand.seamAfter] : []);
+      // Built and measured, and left off: with it three of six figures came off another way, one of them worse.
+      expect([jumps.length > 0, ...new Set(jumps)]).toEqual([true, undefined]);
     }
   } finally {
     live = null;

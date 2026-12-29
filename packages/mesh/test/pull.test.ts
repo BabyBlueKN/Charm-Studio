@@ -333,18 +333,6 @@ describe('where skin of the rest has to go along, because something of the part 
     expect(hangsOver(m, on, 1.5, () => false)(under)).toBe(true);
   });
 
-  it('where the part has to stay because much of the rest hangs before it, the edge of what stays lies on the edge of that rest as well, and no strip beside it stays too', () => {
-    // A chosen bar that reaches out from under two plates of the rest, which lie askew to the grid, with a chosen post on its free end as tall as all of it: pulled straight up, the bar comes off as far as it shows, and stays where it lies under the plates.
-    const { Manifold: M } = engine, plate = (z: number): Manifold => M.cube([40, 30, 2], true).rotate([0, 0, 30]).translate([0, 0, z]);
-    const q = M.union([plate(8), plate(12), M.cube([30, 8, 3], true).translate([20, 0, 1.5]), M.cube([4, 8, 16], true).translate([33, 0, 8])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), on = pick(m, (c) => c[2] < 3.5 || c[0] > 30.5);
-    // Places just over the bar along the edge of the plates, `off` mm outside it.
-    const beside = (off: number): Vec3[] => Array.from({ length: 25 }, (_, i) => { const s = -15 + i / 4, at: Vec3 = [(20 + off) * along[0] + s * out[0], (20 + off) * along[1] + s * out[1], 3.05]; return frame.map((a) => a[0] * at[0] + a[1] * at[1] + a[2] * at[2]) as Vec3; });
-    const jump = planAlong(m, on, frame, 0, { ...coarse, jumpMm: splitterDefaults.byHand.jumpMm }, false).jump!;
-    for (const [a, b, c] of beside(0.05)) expect(jump(a, b, c, 1.2)).toBeGreaterThan(0);
-    for (const [a, b, c] of beside(-0.05)) expect(jump(a, b, c, 1.2)).toBeLessThan(0);
-    for (const [a, b, c] of beside(0.4)) expect(jump(a, b, c, 1.2)).toBeCloseTo(0.4, 1);
-  });
-
   it('without that size the plan has no such edge, and the sheet alone is wrong by more than a tenth of a mm along the bar', () => {
     const { m, on } = scene(), plan = planAlong(m, on, frame, 0, coarse, false);
     expect(plan.jump).toBeUndefined();
