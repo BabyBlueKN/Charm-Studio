@@ -176,7 +176,7 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   await laid(page);
   // One color is one object: there is no order to choose.
   await expect(id(page, 'how-order')).toHaveCount(0);
-  await expect(id(page, 'how-together')).toContainText('one piece on each plate');
+  await expect(id(page, 'how-together')).toContainText('one color on each plate');
   // Printed all together there is none either, and one click changes that.
   await id(page, 'print-order-layers').click();
   await laid(page);

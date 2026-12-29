@@ -260,6 +260,7 @@ const api = {
   },
   /** On the part that is painted now, whichever page began it. */
   paintStroke(...stroke: Parameters<Painting['stroke']>): PaintedShape | null { return painting?.on.stroke(...stroke) ?? null; },
+  paintArea(...click: Parameters<Painting['area']>): PaintedShape | null { return painting?.on.area(...click) ?? null; },
   paintStep(what: PaintStep): PaintedShape | null { return painting?.on.step(what) ?? null; },
   /** About what the part takes by itself, as it is painted now, and without any painting. */
   async sheetPaintCost(job: SheetJob): Promise<PaintCosts | null> {
