@@ -1593,8 +1593,11 @@ export const printOptDefaults = {
  * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to
  * two sliced figures, 12 plate sets in all, with tools/bambu/estimate-check.ts (time 19 % off at most, weight 12 %); on plain shapes that were not
  * fitted time was 18 % off at most, weight 24 %, changes 1 %. Every figure made with it is shown as an estimate.
- * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two. `supportShare` of the
- * space under what is held up and `supportMm` of its area: fitted to 86 sliced plates of figures; before, support came out at a third of what it was.
+ * `readySeconds`: before the first layer, on a printer with one nozzle and with two (some 90 sliced plates).
+ * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
+ * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
+ * nearly empty support: seven sliced plates of plain shapes, 4 to 27 % off; `touching`: the same with a filament that touches the part, three layers without gaps.
+ * `curved`: all other faces, fitted to 86 sliced plates of figures. `flow`: mm3/s with all the short moves between its lines.
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
@@ -1609,9 +1612,9 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: 420, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
+  readySeconds: { one: 422, two: 330 }, solidMore: 2.3, curveMm: 6, airShare: 0.6, layerSeconds: 3, partSeconds: 0.5, moveSecondsPerMm: 0.0145, leastMm: 0.6, leastMm2: 0.65, changeSeconds: 9, swapSeconds: 7,
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12, flowShare: 1.1, inItShare: 2 },
-  supportShare: 0.26, supportMm: 0.5, supportFlow: 8, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, flow: 2.9 }, towerMm2: 230, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.3,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
   strip: { movesMm: 60, walls: 0.5 },

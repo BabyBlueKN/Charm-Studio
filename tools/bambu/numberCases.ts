@@ -19,6 +19,14 @@ const pillar = (r: number, h: number): Ring[] => [[r, 0], [r, h]];
 const mushroom = (r: number, h: number): Ring[] => [[r * 0.5, 0], [r * 0.4, h * 0.6], [r, h * 0.62], [r * 0.7, h * 0.9], [r * 0.2, h]];
 const of = (name: string, rings: Ring[], filament = 1, ink: (z: number, turn: number) => number = none): FigurePart => ({ ...lathe(name, rings, ink), filament });
 
+/** A post with a level wing on each side, 30 mm long and 20 mm above the plate (the shape comes from the session that checks painted support). */
+const wings = (): FigurePart => {
+  const ring: Ring[] = [[-5, 0], [5, 0], [5, 20], [35, 20], [35, 24], [-35, 24], [-35, 20], [-5, 20]], n = ring.length, positions = [0, 24].flatMap((y) => ring.flatMap(([x, z]) => [x, y, z])), indices: number[] = [];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; indices.push(i, n + j, j, i, n + i, n + j); }
+  for (const [a, b, c] of [[0, 1, 2], [0, 2, 7], [2, 3, 4], [7, 5, 6], [7, 2, 4], [7, 4, 5]] as const) indices.push(a, b, c, n + a, n + c, n + b);
+  return { name: 'wings', filament: 1, positions, indices };
+};
+
 const basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = ['Orange', 'Black', 'White', 'Blue'].map((c, i) => slotFor(basic, basic.colours.find((q) => q.name.includes(c)) ?? basic.colours[i]!));
 const many = (count: number, size: number): FigurePart[] => Array.from({ length: count }, (_, i) => { const r = size * (0.7 + 0.1 * (i % 5)); return of(`part ${i + 1}`, [ball(r), pillar(r * 0.6, r * 2.2), cone(r, r * 1.8), cup(r, r * 1.6, 1.6)][i % 4]!); });
 const inColors = (parts: FigurePart[], count: number): FigurePart[] => parts.map((p, i) => ({ ...p, filament: 1 + (i % count) }));
@@ -35,6 +43,7 @@ export const NUMBER_CASES: readonly NumberCase[] = [
   { id: 'a1-mixed', what: 'A1, 6 parts of 3 colors together', way: { printerId: 'N2S', parts: inColors(many(6, 14), 3) } },
   { id: 'a1-turns', what: 'A1, 3 colors, one part after another', way: { printerId: 'N2S', parts: plainShapes().parts, inTurn: true } },
   { id: 'a1-support', what: 'A1, 3 parts with support', way: { printerId: 'N2S', parts: [of('m1', mushroom(20, 36)), of('m2', mushroom(14, 28)), of('m3', mushroom(10, 24))] } },
+  { id: 'a1-wings', what: 'A1, level wings with support', way: { printerId: 'N2S', parts: [wings()] } },
   { id: 'a1-fine-one', what: 'A1, 0.2 mm nozzle, one part', way: { printerId: 'N2S', nozzleMm: 0.2, parts: [of('ball', ball(12))] } },
   { id: 'a1-fine-many', what: 'A1, 0.2 mm nozzle, 10 parts together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: many(10, 7) } },
   { id: 'a1-fine-two', what: 'A1, 0.2 mm nozzle, 2 colors together', way: { printerId: 'N2S', nozzleMm: 0.2, parts: halves(many(2, 8), 2) } },

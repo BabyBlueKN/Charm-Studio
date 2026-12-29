@@ -4,6 +4,8 @@ import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
 import { box } from '../src/purge';
 import { buildFigureProject, type FigurePart } from '../src';
+import { estimatePlates, type EstimateFilament } from '../src/estimate';
+import type { ObjectInput, PlateInput } from '../src/writer';
 
 const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
 /** Blocks side by side in one part, each in its filament: a change on every layer for each. */
@@ -45,6 +47,15 @@ describe('what each filament gives', () => {
     // A plate without a change is nearer.
     const [one] = of(1, true).needs;
     expect(one!.most! - one!.grams).toBeCloseTo(Math.max(3, one!.grams / 4), 6);
+  });
+  it('flushes less than the file says by what an A1 pulls back before it cuts, and just that on two nozzles', () => {
+    // Read from the G-code: 620 mm3 in the file came out as 577, 900 as 858 and 255 as 212.
+    const box1 = { mesh: { positions: box(0, 0, 0, 10, 20, 0.4).positions, indices: box(0, 0, 0, 10, 20, 0.4).indices, paint: Uint8Array.from(Array.from({ length: 12 }, (_, i) => 1 + (i % 2))) }, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput;
+    const flush = (more: Record<string, string | string[]>): number => estimatePlates({ objects: [box1], plates: [{ objects: [0] } as unknown as PlateInput], filaments: ['#000000', '#ffffff'].map((hex) => ({ hex, gramsPerCm3: 1, flow: 12, coolSeconds: 0, primeMm3: 0 }) as unknown as EstimateFilament), settings: { enable_prime_tower: '0', flush_volumes_matrix: ['0', '620', '620', '0'], filament_diameter: ['1.75'], ...more } })[0]!.binGrams;
+    const back = { enable_long_retraction_when_cut: '2', filament_long_retractions_when_cut: ['1', '1'], filament_retraction_distances_when_cut: ['18', '18'] }, changes = flush({}) / 0.62;
+    expect(changes).toBeGreaterThan(0.9);
+    expect((1000 * flush(back)) / changes).toBeCloseTo(620 - 43.3, 0);
+    expect((1000 * flush({ ...back, filament_long_retractions_when_cut: ['0', '0'] })) / changes).toBeCloseTo(620, 0);
   });
   it('counts a purge piece once, for the filaments it is made of', () => {
     for (const printerId of ['N2S', 'N6']) {

@@ -34,7 +34,9 @@ export interface EstimateInput {
 function flushFrom(settings: Readonly<Config>, filaments: readonly EstimateFilament[], two: boolean): Flush {
   const n = filaments.length, matrix = [settings.flush_volumes_matrix ?? []].flat().map(Number), times = [settings.flush_multiplier ?? '1'].flat().map(Number);
   const said = n > 1 && matrix.length >= n * n && matrix.every(Number.isFinite), of = (a: number, b: number, nozzle: number): number | undefined => matrix[nozzle * n * n + (a - 1) * n + b - 1];
-  return (a, b, nozzle = 0) => (said && (of(a, b, nozzle) ?? of(a, b, 0))! * ((times[nozzle] ?? times[0]) || 1)) || flushed(filaments[a - 1], filaments[b - 1], two);
+  // An A1 pulls the filament back before it cuts it, and what it pulled back goes in first: that much less comes out. With two nozzles it does not count so (read from the G-code of both).
+  const back = !two && first(settings.enable_long_retraction_when_cut) === '2' && first(settings.filament_long_retractions_when_cut) === '1' ? num(settings.filament_retraction_distances_when_cut, 0) * Math.PI * (num(settings.filament_diameter, 1.75) / 2) ** 2 : 0;
+  return (a, b, nozzle = 0) => (said && Math.max(0, (of(a, b, nozzle) ?? of(a, b, 0))! * ((times[nozzle] ?? times[0]) || 1) - back)) || flushed(filaments[a - 1], filaments[b - 1], two);
 }
 
 const first = (v: unknown): string => String(Array.isArray(v) ? v[0] : v ?? '');
@@ -54,7 +56,7 @@ interface Work {
   mm3: Float64Array;
   /** Of all layers, by filament. */
   byFilament: Float64Array;
-  /** The space under what has to be held up, and its area seen from below. */
+  /** What support takes for the space under what has to be held up, and for its area seen from below, both mm³. */
   supportMm3: number;
   supportMm2: number;
 }
@@ -75,7 +77,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
   let supportMm3 = 0, supportMm2 = 0;
-  const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180);
+  const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180), level = Math.cos((E.support.levelDeg * Math.PI) / 180), touching = layers[0]!.of('support_top_z_distance', 0.2) === 0;
   for (let q = 0; q < t.length; q += 3) {
     const a = 3 * t[q]!, b = 3 * t[q + 1]!, c = 3 * t[q + 2]!, za = p[a + 2]!, zb = p[b + 2]!, zc = p[c + 2]!, lo = Math.min(za, zb, zc), hi = Math.max(za, zb, zc), f = paint?.[q / 3] || filament;
     from[0] = (p[b + 1]! - p[a + 1]!) * (zc - za) - (zb - za) * (p[c + 1]! - p[a + 1]!);
@@ -114,7 +116,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       if (up) topSkin[kz]! += flat * bare;
       for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { solid[k]! += flat * bare; if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
     }
-    if (support && over && flat / big > flatSupport) { supportMm3 += flat * ((lo + hi) / 2); supportMm2 += flat; }
+    if (support && over && flat / big > flatSupport) { const w = flat / big < level ? E.support.curved : touching ? E.support.touching : E.support.level; supportMm3 += flat * ((lo + hi) / 2) * w.share; supportMm2 += flat * w.mm; }
   }
   const seconds = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   for (let k = 0; k < n; k++) {
@@ -142,7 +144,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     const wall = lay(outer * share, wo, vo, of('outer_wall_acceleration', accel) || accel, E.curveMm) + (start ? 0 : over(0, 'overhang_2_4_speed', 50) + over(1, 'overhang_3_4_speed', 30) + over(2, 'overhang_4_4_speed', 10) * E.airShare);
     const iw = of('internal_solid_infill_line_width', 0.42), sw = of('sparse_infill_line_width', 0.45);
     seconds[k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, E.curveMm) + lay(close - top, iw, of('internal_solid_infill_speed', 250), accel, chord) + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), chord) + lay(rest, sw, of('sparse_infill_speed', 270), accel, chord)
-      + E.layerSeconds + moves * E.moveSecondsPerMm;
+      + E.partSeconds + moves * E.moveSecondsPerMm;
     mm3[k] = (outer + inner + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
@@ -287,7 +289,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
   return plates.map((plate): PlateEstimate => {
     const here = plate.objects.map((i) => works[i]!), turns = plate.printSequence === 'by object';
     const each = filaments.map(() => 0);
-    let seconds = E.readySeconds, grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
+    let seconds = E.readySeconds[two ? 'two' : 'one'], grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
     const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
     const flush = flushFrom(settings, filaments, two);
     const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns).flat(), count, flush);
@@ -319,17 +321,17 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
     for (const { part, piece } of here) {
       for (let f = 1; f <= count; f++) add(gram(part.byFilament[f]!, f) + gram(piece?.byFilament[f] ?? 0, f), f);
       if (piece) for (let f = 1; f <= count; f++) bin += gram(piece.byFilament[f]!, f);
-      const held = part.supportMm3 * E.supportShare + part.supportMm2 * E.supportMm, f = bits(part.uses[0] ?? 0)[0] ?? 1;
+      const held = part.supportMm3 + part.supportMm2, f = bits(part.uses[0] ?? 0)[0] ?? 1;
       add(gram(held, f), f);
       bin += gram(held, f);
-      seconds += held / E.supportFlow;
+      seconds += held / E.support.flow;
     }
     if (turns) {
       here.forEach(({ part, piece }) => {
         printer.begin();
         for (let k = 0; k < part.tops.length; k++) {
           const { cool } = change(part.uses[k]!);
-          seconds += Math.max(cool, part.seconds[k]! + (piece?.seconds[k] ?? 0));
+          seconds += Math.max(cool, E.layerSeconds + part.seconds[k]! + (piece?.seconds[k] ?? 0));
         }
       });
     } else {
@@ -350,7 +352,7 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
           // Each filament primes for itself; what the tower needs beside that is laid by the last one.
           for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
         }
-        seconds += Math.max(cool, l.s + more);
+        seconds += Math.max(cool, E.layerSeconds + l.s + more);
       });
     }
     return { seconds, grams, binGrams: bin, changes, swaps, changeSeconds: changing, each };
