@@ -1,9 +1,10 @@
 /** Lines drawn by hand (W-63, the pencil). */
+import { featureDefaults } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
 import { addEntity, addPoint, addStroke, closesItself, emptySketch, smoothStroke, sketchProfile, solveDrawing, type PencilOptions, type Piece, type SketchData } from '../src';
 
 type P = [number, number];
-const O: PencilOptions = { smoothMm: 1.5, fitMm: 0.3, cornerDeg: 50, closeMm: 3, closeShare: 0.1 };
+const O: PencilOptions = { smoothMm: 1.5, smoothShare: 0.05, fitMm: 0.3, cornerDeg: 50, cornerMm: 3, closeMm: 3, closeShare: 0.1 };
 /** A hand that trembles by up to `by`, the same every time. */
 const shaky = (p: P[], by = 0.35): P[] => { let k = 7; const r = () => ((k = (k * 16807) % 2147483647) / 2147483647 - 0.5) * 2 * by; return p.map(([x, y]) => [x + r(), y + r()]); };
 const ring = (r: number, from = 0, to = 360, n = 160): P[] => Array.from({ length: n + 1 }, (_, i) => { const a = ((from + ((to - from) * i) / n) * Math.PI) / 180; return [r * Math.cos(a), r * Math.sin(a)]; });
@@ -44,6 +45,20 @@ describe('a line drawn by hand', () => {
     const r = addStroke(emptySketch(), shaky(ring(25, a, b), 0.2), O) as { sketch: SketchData; closed: boolean };
     expect(r.closed).toBe(true);
     expect(Math.abs(whole(r.sketch).area)).toBeGreaterThan(0.97 * Math.PI * 625);
+  });
+
+  it('slow trembling is not copied as many small curves, and a small circle keeps its size (the sizes of the drawing window)', () => {
+    const { smoothPx, fitPx, cornerPx, closePx, ...own } = featureDefaults.pencil;
+    for (const px of [10, 12, 13, 14]) {
+      const o: PencilOptions = { ...own, smoothMm: smoothPx / px, fitMm: fitPx / px, cornerMm: cornerPx / px, closeMm: closePx / px };
+      const face = Array.from({ length: 90 }, (_, i): P => { const a = ((95 + (345 * i) / 89) * Math.PI) / 180, r = 13 + 0.25 * Math.sin(i * 2.7) + 0.2 * Math.sin(i * 1.3); return [r * Math.cos(a), r * Math.sin(a)]; });
+      const s = smoothStroke(face, o)!;
+      expect(s.closed).toBe(true);
+      expect(s.pieces.length).toBeLessThan(20);
+      expect(kinks(s.pieces, true)[0]).toBeLessThan(0.5);
+      const small = whole((addStroke(emptySketch(), ring(3), o) as { sketch: SketchData }).sketch);
+      expect(Math.abs(small.area) / (Math.PI * 9)).toBeGreaterThan(0.84);
+    }
   });
 
   it('a square keeps its four corners and gets four straight sides', () => {

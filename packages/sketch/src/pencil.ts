@@ -12,10 +12,14 @@ type P = [number, number];
 export interface PencilOptions {
   /** Trembling shorter than this is smoothed away, mm. */
   smoothMm: number;
+  /** But never more than this share of the length of the line, or a small circle would shrink. */
+  smoothShare: number;
   /** How far the curves may lie from the smoothed line, mm. */
   fitMm: number;
   /** A turn sharper than this within a short way is a corner, degrees. */
   cornerDeg: number;
+  /** That short way, to each side, mm. A line shorter than this is none. */
+  cornerMm: number;
   /** Ends nearer to each other than this are joined, mm. */
   closeMm: number;
   /** Or nearer than this share of the length of the line. */
@@ -227,30 +231,31 @@ export function closesItself(p: readonly P[], o: Pick<PencilOptions, 'closeMm' |
 export function smoothStroke(raw: readonly (readonly [number, number])[], o: PencilOptions, ends: { start?: P | undefined; end?: P | undefined } = {}): Stroke | null {
   let p: P[] = [];
   for (const [x, y] of raw) if (Number.isFinite(x) && Number.isFinite(y) && (!p.length || dist(p.at(-1)!, [x, y]) > SAME)) p.push([x, y]);
-  if (p.length < 2 || lengthOf(p) < 2 * o.smoothMm) return null;
-  let step = Math.max(o.smoothMm / FINE, lengthOf(p) / MOST);
+  if (p.length < 2 || lengthOf(p) < o.cornerMm) return null;
+  const smooth = Math.min(o.smoothMm, o.smoothShare * lengthOf(p));
+  let step = Math.max(Math.min(smooth, o.cornerMm / 2) / FINE, lengthOf(p) / MOST);
   p = evenly(p, step);
   let closed = false;
   if (!ends.start && !ends.end) {
     const m = meeting(p, step), cut = p.slice(m.from, m.to + 1);
     if (m.gap <= Math.max(o.closeMm, o.closeShare * lengthOf(p)) && areaOf(cut) > 0.01 * lengthOf(cut) ** 2) {
       closed = true;
-      p = bridged(cut, o.smoothMm, step) ?? shifted(cut, mix(cut[0]!, cut.at(-1)!, 0.5), mix(cut[0]!, cut.at(-1)!, 0.5));
+      p = bridged(cut, smooth, step) ?? shifted(cut, mix(cut[0]!, cut.at(-1)!, 0.5), mix(cut[0]!, cut.at(-1)!, 0.5));
     }
   } else p = shifted(p, ends.start ?? p[0]!, ends.end ?? p.at(-1)!);
   p = evenly(p, step);
   step = lengthOf(p) / (p.length - 1);
-  const way = Math.max(2, Math.round((2 * o.smoothMm) / step));
-  const calm = smoothed(p, o.smoothMm / 3, step, closed);
+  const way = Math.max(2, Math.round(o.cornerMm / step));
+  const calm = smoothed(p, o.cornerMm / 6, step, closed);
   const corners = cornersOf(calm, way, o.cornerDeg, closed);
-  if (closed && !corners.length) return { closed, pieces: stretch(smoothed(p, o.smoothMm, step, true), o.fitMm, 0, true) };
+  if (closed && !corners.length) return { closed, pieces: stretch(smoothed(p, smooth, step, true), o.fitMm, 0, true) };
   // A closed line begins at one of its corners.
   if (closed) p = [...p.slice(corners[0]!, -1), ...p.slice(0, corners[0]! + 1)];
   const n = p.length - 1, cuts = closed ? [0, ...corners.slice(1).map((c) => c - corners[0]!), n] : [0, ...corners, n];
   const pieces = cuts.slice(1).flatMap((to, i) => {
     const part = p.slice(cuts[i]!, to + 1);
     // A straight stretch of a hand is less straight than a curve is smooth.
-    return part.length < 2 ? [] : stretch(smoothed(part, o.smoothMm, step, false), o.fitMm, Math.max(2 * o.fitMm, 0.02 * lengthOf(part)), false);
+    return part.length < 2 ? [] : stretch(smoothed(part, smooth, step, false), o.fitMm, Math.max(2 * o.fitMm, 0.02 * lengthOf(part)), false);
   });
   return pieces.length ? { closed, pieces } : null;
 }

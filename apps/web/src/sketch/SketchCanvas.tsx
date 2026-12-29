@@ -467,7 +467,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
   };
 
   // ---- the pencil
-  const penSizes = () => { const { smoothPx, fitPx, closePx, ...own } = featureDefaults.pencil, mm = pxMm(); return { ...own, smoothMm: smoothPx * mm, fitMm: fitPx * mm, closeMm: closePx * mm }; };
+  const penSizes = () => { const { smoothPx, fitPx, cornerPx, closePx, ...own } = featureDefaults.pencil, mm = pxMm(); return { ...own, smoothMm: smoothPx * mm, fitMm: fitPx * mm, cornerMm: cornerPx * mm, closeMm: closePx * mm }; };
   /** The end of another line that a line drawn by hand joins there. */
   const penEnd = (m: [number, number]): [number, number] | null => { const p = P.get(looseEnd(value, m, penSizes().closeMm) ?? ''); return p ? [p.x, p.y] : null; };
   /** Where the hand has been since it was put down, mm. The handlers read the ref, as with a drag. */
