@@ -89,3 +89,46 @@ export function fitPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSi
     };
   }));
 }
+
+interface LyingSizes {
+  wallMm: number; depthMm: number; segments: number; boresMm: readonly number[];
+}
+
+/** Looking into the holes along Y. Both probes lie on their flat face. The square roof is a short
+ * bridge, the curved roofs close over still shorter spans. Top marks read from the entry side. */
+export function lyingFitPiece(engine: Engine, gaps: readonly number[], F: FitPieceSizes & { lying: LyingSizes }) {
+  const { wallMm: wall, depthMm: depth, segments, boresMm } = F.lying;
+  const width = F.peg.widthMm, radius = F.pin.widthMm / 2, max = Math.max(...gaps);
+  const squareZ = wall + max + width / 2, flatZ = squareZ + width / 2 + 2 * max + wall;
+  const height = flatZ + radius + max + wall + F.digit.deepMm;
+  const boreZ = wall + Math.max(...boresMm) / 2;
+  return withSolids((own) => withSections((keep) => {
+    const square = keep(engine.CrossSection.square([width, width], true));
+    const half = keep(new engine.CrossSection([Array.from({ length: segments / 2 + 1 }, (_, i): [number, number] => {
+      const angle = i * 2 * Math.PI / segments;
+      return [radius * Math.cos(angle), radius * Math.sin(angle)];
+    })]));
+    const along = (section: typeof square, length: number, x: number, z: number) =>
+      own(own(own(section.extrude(length)).rotate([90, 0, 0])).translate([x, length, z]));
+    const rail = (values: readonly number[], h: number, filament: boolean) => {
+      const pitch = F.longMm / gaps.length, cuts = values.flatMap((v, i) => {
+        const x = pitch * (i + 0.5), mark = filament ? v.toFixed(1) : gapMark(v);
+        const numbers = strokes(mark, F.digit).map(([left, bottom, w, t]) =>
+          own(own(engine.Manifold.cube([w, t, F.digit.deepMm])).translate([x + left, depth / 2 + bottom, h - F.digit.deepMm])));
+        return filament
+          ? [...numbers, along(keep(engine.CrossSection.circle(v / 2, segments)), depth, x, boreZ)]
+          : [...numbers, along(keep(square.offset(v, 'Round', 2, segments)), depth, x, squareZ),
+            along(keep(half.offset(v, 'Round', 2, segments)), depth, x, flatZ)];
+      });
+      return meshOf(own(own(engine.Manifold.cube([pitch * values.length, depth, h])).subtract(own(engine.Manifold.union(cuts)))));
+    };
+    const probe = (section: typeof square, length: number, z: number) => {
+      const grip = own(engine.Manifold.cube([F.foot.wideMm, depth, width]));
+      return meshOf(own(grip.add(own(along(section, length, F.foot.wideMm / 2, z).translate([0, depth, 0])))));
+    };
+    return {
+      block: rail(gaps, height, false), filament: rail(boresMm, 2 * boreZ + F.digit.deepMm, true),
+      peg: probe(square, F.peg.lengthMm, width / 2), pin: probe(half, F.pin.lengthMm, 0),
+    };
+  }));
+}
