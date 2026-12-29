@@ -13,7 +13,7 @@ const cost = (minutes: number, grams: number): PrintCost => ({ seconds: 60 * min
 describe('how a part prints', () => {
   it('says it in words', () => {
     expect(howWords({})).toBe('');
-    expect(howWords({ support: 'none', walls: 4, smooth: true, seam: true })).toBe('No support, 4 walls, smooth top, seam on hidden faces');
+    expect(howWords({ support: 'none', walls: 4, smooth: true, seam: true, foot: true })).toBe('No support, 4 walls, smooth top, seam on hidden faces, brim and joined foot');
   });
   it('knows what was used last for one of the same name and size, however it lies', () => {
     keepHows([part('a 0', 'Wheel', [10, 20, 30.2]), part('a 1', 'Door', [5, 5, 5])], { 'a 0': { walls: 4, seam: true } });

@@ -7,7 +7,7 @@ import { spoolsToPrint } from '../printing/spools';
 // Choosing needs neither the app nor the model.
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
-vi.mock('./model', () => ({ useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksFrom: () => undefined, inksOfModel: () => null, makeProject: () => null, noSupportNow: () => false, setNecks: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
+vi.mock('./model', () => ({ noSlicerNow: (none: boolean) => none, useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksFrom: () => undefined, inksOfModel: () => null, makeProject: () => null, setNecks: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
 const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
 const { filamentsOn } = await import('./paintWork');
 const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
@@ -105,7 +105,9 @@ it('takes a roll of another material for the contact of the support, and none th
   const pla = bambuCatalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, petg = bambuCatalog.filaments.find((f) => f.name === 'Bambu PETG HF')!, roll = (f: typeof pla) => ({ productId: f.id, colour: f.colours[0]!.name });
   const plan: InkPlan[] = ['#ffffff', '#ff0000'].map((hex, i) => ({ hex, own: null, has: false, buy: [{ distance: 0, spool: { productId: pla.id, vendor: '', product: '', type: 'PLA', finish: 'Basic', colour: pla.colours[i]!.name, code: '', hex } }] }));
   useSplitPrinter.setState({ id: 'N2S' });
-  setInks({ left: [], painted: true, contact: null });
+  // Support of Bambu Studio only where a person asked for it.
+  expect(splitJob(bambuCatalog, plan, { order: 'layers' })!.noSupport).toBe(true);
+  setInks({ left: [], painted: true, contact: null, noSupport: false });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })!.contact).toBeUndefined();
   // Chosen, but no longer at home: the file does without it too.
   setInks({ contact: roll(petg) });
