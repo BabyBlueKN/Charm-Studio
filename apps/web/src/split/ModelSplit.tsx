@@ -297,7 +297,7 @@ function View() {
     if (way) view.current?.face(way);
   }, [dots?.plan]);
   const chosenDot = dotEdit && dots && dotEdit.of === dots.points ? dotEdit.chosen : null;
-  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: dotsAt(dots), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()), others: dots.closed ? [] : (dots.seam?.others ?? []).map((o) => o.line), amber: dots.seam?.unsure ?? [] } : null), [dots, chosenDot, tool]);
+  useEffect(() => view.current?.setSeam(dots?.part ?? null, dots?.part ? { line: dots.seam?.line ?? new Float32Array(), dots: dotsAt(dots), closed: !!dots.seam?.closed, closes: tool === 'draw' && !dots.closed, chosen: chosenDot, through: Float32Array.from(seamDots(dots).flat()), others: dots.closed ? [] : (dots.seam?.others ?? []).map((o) => o.line), amber: [...(dots.seam?.unsure ?? []), ...(dots.seam?.over ?? []).filter((o) => !o.on)], dashed: (dots.seam?.over ?? []).filter((o) => o.on) } : null), [dots, chosenDot, tool]);
   // While drawing dots: Enter closes the loop, Backspace or Delete takes the chosen dot away (Backspace the last one when none is chosen),
   // The panel takes Backspace and Delete itself, to keep the focus. Escape, undo and redo are the app's: see `cancelModel` and `undoModel`.
   useEffect(() => {

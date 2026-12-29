@@ -1,0 +1,104 @@
+/**
+ * A line round a part where something that is grown together with it stands in the way: an arm before a skirt, a braid before a dress. There is
+ * no skin of the part under the front thing, so a line on the skin climbs over it or goes round its end. `bendAcross` tells how the skin of the part would go
+ * on behind it between two dots, and `climbsOver` what stands out over that. `sideBehind` gives the skin that comes off when the line goes
+ * behind: one side of it, with the front thing whole on the side that has more of it. The cut along the whole edge of that skin then runs
+ * behind the front thing by itself.
+ */
+import { triangleArea } from './topology';
+import type { TriTree } from './tree';
+import type { TriMesh, Vec3 } from './types';
+
+export interface OverSizes {
+  /** So far over the bend of the skin something stands out, mm, and as a share of the stretch between the dots. */
+  riseMm: number; riseShare: number;
+  /** How close it is looked for, mm. */
+  stepMm: number;
+  /** Pieces of skin smaller than this share of a side go with what is round them. */
+  crumbShare: number;
+}
+const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], long = (a: Vec3): number => Math.hypot(...a);
+
+/** From one end of a stretch to the other in the bend that the skin has there, by which way it faces at both ends (`from`, `to`): `count` points. On a round body it is its arc. */
+export function bendAcross(a: Vec3, b: Vec3, from: Vec3, to: Vec3, count: number): Vec3[] {
+  const across = sub(b, a), l = long(across);
+  const leave = (n: Vec3): Vec3 => {
+    const u = long(n) || 1, up = dot(across, n) / u, t = across.map((v, k) => v - (up * n[k]!) / u) as Vec3, m = long(t);
+    // Faces along the stretch itself: straight on.
+    if (m < 0.2 * l) return across;
+    return t.map((v) => (v / m) * l * (2 / (1 + m / Math.max(l, 1e-9)))) as Vec3;
+  };
+  const s = leave(from), e = leave(to), n = Math.max(2, count);
+  return Array.from({ length: n }, (_, i) => {
+    const t = i / (n - 1), t2 = t * t, t3 = t2 * t;
+    return a.map((v, k) => (2 * t3 - 3 * t2 + 1) * v + (t3 - 2 * t2 + t) * s[k]! + (3 * t2 - 2 * t3) * b[k]! + (t3 - t2) * e[k]!) as Vec3;
+  });
+}
+export interface Over {
+  /** The stretch as it is shown: on the skin of the part, and in its bend where something stands before it. */
+  shown: Vec3[];
+  /** The same on the outside of the model, over what stands before it. */
+  skin: Vec3[];
+  /** The first and the last point that is covered. */
+  from: number; to: number;
+  /** Where it stands out most: the point, by how much, and which triangle of the model that is. */
+  top: number; riseMm: number; triangle: number;
+}
+/** So far inside the bend the way out is looked for: skin a little inside of it is found too. */
+const INSIDE_MM = 1;
+/**
+ * What stands out over the bend of the skin between two dots, looked for `stepMm` by `stepMm`; null where nothing does. Not told by the line
+ * over the skin: that goes round the end of a short arm, over the elbow of another, or not at all.
+ */
+export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3, { riseMm, riseShare, stepMm }: OverSizes): Over | null {
+  const l = long(sub(b, a)), count = Math.max(5, Math.ceil(l / stepMm) + 1), bend = bendAcross(a, b, from, to, count), high: number[] = [], on: number[] = [], skin: Vec3[] = [];
+  bend.forEach((q, i) => {
+    const t = i / (count - 1), n = from.map((v, k) => (1 - t) * (v / (long(from) || 1)) + t * (to[k]! / (long(to) || 1))) as Vec3, m = long(n);
+    let far = Infinity, at = -1;
+    if (m > 0.05) tree.ray(q.map((v, k) => v - (INSIDE_MM * n[k]!) / m), n.map((v) => v / m), (triangle, d, side) => { if (side > 0 && d < far) { far = d; at = triangle; } });
+    const h = at < 0 ? 0 : far - INSIDE_MM;
+    high.push(h);
+    on.push(at);
+    skin.push(q.map((v, k) => v + (h * n[k]!) / (m || 1)) as Vec3);
+  });
+  const top = high.reduce((x, h, i) => (h > high[x]! ? i : x), 0), rise = high[top]!;
+  if (rise < Math.max(riseMm, riseShare * l)) return null;
+  let first = top, last = top;
+  // From the first place that is no longer skin of the part itself to the last: an arm with a hollow in it is one arm.
+  high.forEach((h, i) => { if (h > riseMm / 2) { first = Math.min(first, i); last = Math.max(last, i); } });
+  skin[0] = a;
+  skin[count - 1] = b;
+  return { shown: bend.map((q, i) => (i >= first && i <= last ? q : skin[i]!)), skin, from: first, to: last, top, riseMm: rise, triangle: on[top]! };
+}
+
+/** The pieces of skin with a 1 (or 0) in `on`: which each triangle belongs to, and how large each is. */
+function patches(near: Int32Array, on: Uint8Array, v: number, areas: Float64Array): { of: Int32Array; mm2: number[] } {
+  const of = new Int32Array(on.length).fill(-1), mm2: number[] = [];
+  for (let s = 0; s < on.length; s++) {
+    if (on[s] !== v || of[s] !== -1) continue;
+    const id = mm2.push(0) - 1, todo = [s];
+    of[s] = id;
+    while (todo.length) {
+      const t = todo.pop()!;
+      mm2[id]! += areas[t]!;
+      for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && on[o] === v && of[o] === -1) { of[o] = id; todo.push(o); } }
+    }
+  }
+  return { of, mm2 };
+}
+/**
+ * The skin of one side of a line that goes behind `front`. `inside`: the skin on one side of the line as it was drawn, over the front thing.
+ * All of the front thing goes with the side that has more of it. Null where a side then falls into pieces, or has nothing left.
+ */
+export function sideBehind(mesh: Pick<TriMesh, 'positions' | 'indices'>, near: Int32Array, inside: Uint8Array, front: Uint8Array, { crumbShare }: OverSizes): { on: Uint8Array; frontIn: boolean } | null {
+  const n = inside.length, areas = Float64Array.from({ length: n }, (_, t) => triangleArea(mesh.positions, mesh.indices, t));
+  let within = 0, all = 0;
+  for (let t = 0; t < n; t++) if (front[t]) { all += areas[t]!; if (inside[t]) within += areas[t]!; }
+  const frontIn = within > all / 2, on = Uint8Array.from(inside, (v, t) => (front[t] ? Number(frontIn) : v));
+  for (const v of [1, 0]) {
+    const { of, mm2 } = patches(near, on, v, areas), most = mm2.indexOf(Math.max(...mm2));
+    if (most < 0 || mm2.some((a, i) => i !== most && a > crumbShare * mm2[most]!)) return null;
+    for (let t = 0; t < n; t++) if (on[t] === v && of[t] !== most) on[t] = 1 - v;
+  }
+  return { on, frontIn };
+}

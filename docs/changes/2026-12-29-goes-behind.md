@@ -1,0 +1,14 @@
+## Changelog
+
+### Draw around it: the line can go behind something in the way
+
+Where the line would climb over something that is grown together with the part, an arm on a skirt or a braid on a dress, the panel says between which two dots, and the stretch is amber. With the switch Goes behind the line runs through the inside in the bend of the skin on both sides, dashed, and the cut goes along the whole edge of the skin beside it: what is in front stays whole on the side that has most of it. Where that cannot be cut soundly, it says so, with a button that takes the front part off first. Designs kept before open as they were: the cut is kept as one along the edge of a chosen area.
+
+## Test results
+
+### GOES-BEHIND-1, 2026-12-29
+
+- Geometry on a made-up post with an arm grown into its front: the bend matches the post, the arm is found and a plain post has none, cut at 40 and 75 mm of 100 the arm is whole on one side and both parts are closed, and a side that would fall into pieces is refused.
+- The app's own code with its workers: offered by itself, one step to take back, the arm whole with Snap to edges on and off, and the button for the front part takes the arm and nothing of the post.
+- Browser test with the mouse in both themes and with a finger; axe without findings.
+- The cut along a whole edge takes its time (about a minute and a half on a post of 16,000 triangles); this was so before. NOT TESTED in print.

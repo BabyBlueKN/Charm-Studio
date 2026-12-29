@@ -111,7 +111,7 @@ export interface PartsViewEvents {
   onBehind?(found: boolean): void;
 }
 /** A seam drawn dot by dot, as `setSeam` shows it: in the part's own place, x, y, z one after the other. `chosen`: the dot lit up. */
-export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boolean; chosen?: number | null; /** The dots the line was worked out for, when those are no longer `dots`: gaps are told by them. */ through?: Float32Array; /** A click on the first dot closes the loop: it is larger, and grows when the pointer is near. */ closes?: boolean; /** Second edges beside it, to choose by a click. */ others?: readonly Float32Array[]; /** Stretches of the line, by its points, shown in amber. */ amber?: readonly { from: number; to: number }[] }
+export interface SeamShown { line: Float32Array; dots: Float32Array; closed: boolean; chosen?: number | null; /** The dots the line was worked out for, when those are no longer `dots`: gaps are told by them. */ through?: Float32Array; /** A click on the first dot closes the loop: it is larger, and grows when the pointer is near. */ closes?: boolean; /** Second edges beside it, to choose by a click. */ others?: readonly Float32Array[]; /** Stretches of the line, by its points, shown in amber. */ amber?: readonly { from: number; to: number }[]; /** Stretches that go behind something, through the inside: dashed, and seen through the model. */ dashed?: readonly { from: number; to: number }[] }
 /** Two parts that were one before, and where they met. */
 export interface PartLink { between: readonly [string, string]; at: Vec3 }
 /** Parts as they lie on the plates: turned by the rows of `turn`, then moved to `at`. Plates by their middle. */
@@ -869,7 +869,7 @@ export class PartsView implements TurnedView {
       // A hair's breadth before the skin, so that it is not hidden in it.
       const before = BEFORE(0.995);
       // Transparent, though they are not: so they are drawn after a model faded by See inside, which would else be painted over them.
-      const dots = new THREE.BufferGeometry(), n = seam.line.length / 3, pairs = Array.from({ length: Math.max(0, seam.closed ? n : n - 1) }, (_, i) => [...seam.line.subarray(3 * i, 3 * i + 3), ...seam.line.subarray(3 * ((i + 1) % n), 3 * ((i + 1) % n) + 3)]).flat();
+      const dots = new THREE.BufferGeometry(), n = seam.line.length / 3, pairs = Array.from({ length: Math.max(0, seam.closed ? n : n - 1) }, (_, i) => i).filter((i) => !seam.dashed?.some((d) => i >= d.from && i < d.to)).map((i) => [...seam.line.subarray(3 * i, 3 * i + 3), ...seam.line.subarray(3 * ((i + 1) % n), 3 * ((i + 1) % n) + 3)]).flat();
       dots.setAttribute('position', new THREE.BufferAttribute(seam.dots, 3));
       const spot = new THREE.PointsMaterial({ map: dotPicture(), size: 11, sizeAttenuation: false, transparent: true, depthWrite: false });
       spot.onBeforeCompile = before;
@@ -879,6 +879,15 @@ export class PartsView implements TurnedView {
       if (pairs.length) { const drawn = skinLine(pairs, LIT.cut, 3); drawn.renderOrder = 6; this.seam.add(drawn); }
       const pairsOf = (l: Float32Array, from: number, count: number): number[] => Array.from({ length: Math.max(0, count) }, (_, i) => { const a = 3 * ((from + i) % (l.length / 3)), b = 3 * ((from + i + 1) % (l.length / 3)); return [...l.subarray(a, a + 3), ...l.subarray(b, b + 3)]; }).flat();
       for (const { from, to } of seam.amber ?? []) { const some = pairsOf(seam.line, from, (to - from + n) % n); if (some.length) { const drawn = skinLine(some, LIT.unsure, 5); drawn.renderOrder = 6; this.seam.add(drawn); } }
+      for (const { from, to } of seam.dashed ?? []) {
+        // Three pieces of the line, and two left out.
+        const some = Array.from({ length: Math.max(0, to - from) }, (_, i) => i).filter((i) => i % 5 < 3).flatMap((i) => pairsOf(seam.line, from + i, 1));
+        if (!some.length) continue;
+        const drawn = skinLine(some, LIT.cut, 3);
+        drawn.material.depthTest = false;
+        drawn.renderOrder = 6;
+        this.seam.add(drawn);
+      }
       for (const l of seam.others ?? []) { const some = pairsOf(l, 0, l.length / 3 - 1); if (some.length) { const drawn = skinLine(some, LIT.other, 3); drawn.material.opacity = 0.75; drawn.renderOrder = 6; this.seam.add(drawn); } }
       if (seam.closes && !seam.closed && seam.dots.length >= 9) {
         const one = new THREE.BufferGeometry(), big = new THREE.PointsMaterial({ map: dotPicture(), size: FIRST_PX.rest, sizeAttenuation: false, transparent: true, depthWrite: false });

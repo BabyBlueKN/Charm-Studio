@@ -400,6 +400,11 @@ export const splitterDefaults = {
    */
   snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
   /**
+   * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
+   * number is explained). Chosen on made-up shapes and two figures, NOT TESTED in print.
+   */
+  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepMm: 0.4, crumbShare: 0.02 },
+  /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
    * Chosen on two figures and on made-up ones, NOT TESTED in print.

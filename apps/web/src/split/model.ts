@@ -1112,6 +1112,23 @@ export const dotsAt = (d: NonNullable<ModelState['dots']>): Float32Array => {
 /** Dots that came with a second edge taken by hand: between two of them the line stays on it. One that is moved is another dot. */
 const onSecond = new WeakSet<Vec3>();
 const heldLegs = (points: readonly Vec3[], closed: boolean): number[] => points.flatMap((p, i) => { const q = points[closed ? (i + 1) % points.length : i + 1]; return q && onSecond.has(p) && onSecond.has(q) ? [i] : []; });
+/** Dots from which the line goes on behind something that is grown together with the part, to the next dot. */
+const goesOn = new WeakSet<Vec3>();
+export const legsBehind = (points: readonly Vec3[]): number[] => points.flatMap((p, i) => (goesOn.has(p) ? [i] : []));
+/** The line from this dot to the next goes behind what stands in the way, or over it again. One step to take back. */
+export function goBehind(leg: number, on: boolean): void {
+  const of = get().dots?.points;
+  editDots(() => {
+    const d = get().dots, p = d?.points[leg];
+    if (!d || !p || d.points !== of || goesOn.has(p) === on) return;
+    // Another dot at the same place, so that Undo gives the one from before back.
+    const q: Vec3 = [...p];
+    firstPlace.set(q, dotId(p));
+    if (onSecond.has(p)) onSecond.add(q);
+    if (on) goesOn.add(q);
+    changeDots({ ...loopOf(d), points: d.points.map((o) => (o === p ? q : o)) }, null);
+  });
+}
 /** The line goes along the second edge shown beside it, number `k`: dots on that take the place of those beside it. One step to take back. */
 export function takeOther(k: number): void {
   const shown = get().dots?.seam, o = shown?.others?.[k], of = shown && seamMade.get(shown)?.points;
@@ -1158,7 +1175,7 @@ function redrawSeam(): void {
       if (!d.part || d.points.length < 2) { set({ dots: { ...d, seam: null } }); continue; }
       const { part, points, closed, groove } = d, snap = snaps(d);
       try {
-        const seam = await ask((a) => (snap ? a.snapped(part, points, heldLegs(points, false)) : a.seam(part, points, closed, groove)));
+        const seam = await ask((a) => (snap ? a.snapped(part, points, heldLegs(points, false), legsBehind(points)) : a.seam(part, points, closed, groove, legsBehind(points))));
         seamMade.set(seam, { part, points, closed, groove, snap });
         const now = get().dots;
         if (me !== session || !now) return;
@@ -1205,7 +1222,7 @@ function editNow(): NonNullable<ModelState['dotEdit']> {
 function changeDots(next: DotLoop, chosen: number | null, step = true, line = true): void {
   const d = get().dots;
   if (!d) return;
-  const e = editNow(), history = step && !same(loopOf(d), next) ? recorded(e, loopOf(d)) : { past: e.past, future: e.future };
+  const e = editNow(), history = step && (!same(loopOf(d), next) || legsBehind(d.points).join() !== legsBehind(next.points).join()) ? recorded(e, loopOf(d)) : { past: e.past, future: e.future };
   set({ problem: null, ...(next.part && { selected: next.part }), dots: { ...d, ...next, seam: next.points.length < 2 ? null : d.seam }, dotEdit: { ...history, chosen: chosen !== null && chosen < next.points.length ? chosen : null, of: next.points } });
   if (line) redrawSeam();
 }
@@ -1250,7 +1267,9 @@ async function tidied(next: DotLoop): Promise<void> {
   const part = next.part;
   let points = next.points;
   try {
-    points = (await ask((a) => a.tidyLoop(part, next.points, heldLegs(next.points, true)))).dots;
+    const tidy = await ask((a) => a.tidyLoop(part, next.points, heldLegs(next.points, true), legsBehind(next.points)));
+    points = tidy.dots;
+    for (const i of tidy.behind ?? []) if (points[i]) goesOn.add(points[i]);
     // Made tidy once more, after it was turned off and on: still those that were put by hand.
     asDrawn.set(points, asDrawn.get(next.points) ?? next.points);
   } catch {
@@ -1370,6 +1389,7 @@ function goDrag(mine: Drag): void {
         if (mine.me !== session) return;
         if (!at || !then || then.part !== part || i < 0) continue;
         firstPlace.set(at, mine.id);
+        if (goesOn.has(then.points[i]!)) goesOn.add(at);
         changeDots(moved(loopOf(then), i, at), chosenIn(mine, i), false, false);
         clearTimeout(resting);
         // An open line follows the dot; one that is closed is checked as a cut each time, so that waits for a rest.
@@ -3452,7 +3472,7 @@ export const viewOfModel: { picture: (() => string) | null; /** Pictures to poin
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {
-  (window.__charmStudio ??= {}).splitter = { memory: (): Promise<number> => (desk ? ask((a) => a.memory()) : Promise.resolve(0)), held: () => viewOfModel.view?.held() ?? null, standing: (x: number, y: number) => viewOfModel.view?.standing(x, y) ?? null, seeing: () => viewOfModel.view?.seeing() ?? null, lookingFrom: () => viewOfModel.view?.lookingFrom() ?? null, joint: () => { const j = get().joinShown; return j && { live: j.live, stopped: j.stopped, ask: j.ask }; },
+  (window.__charmStudio ??= {}).splitter = { memory: (): Promise<number> => (desk ? ask((a) => a.memory()) : Promise.resolve(0)), reach: () => get().now.parts.map(({ min, max }) => ({ min, max })), held: () => viewOfModel.view?.held() ?? null, standing: (x: number, y: number) => viewOfModel.view?.standing(x, y) ?? null, seeing: () => viewOfModel.view?.seeing() ?? null, lookingFrom: () => viewOfModel.view?.lookingFrom() ?? null, joint: () => { const j = get().joinShown; return j && { live: j.live, stopped: j.stopped, ask: j.ask }; },
     // Draw dots, for tests: the dots and the line through them, where they are on the screen, and the chosen dot.
     dots: () => { const d = get().dots; return d && { part: d.part, points: d.points, closed: d.closed, line: d.seam ? [...d.seam.line] : null, lineClosed: d.seam?.closed ?? null, chosen: editNow().chosen, ...dotSteps(get()) }; },
     dotsShown: () => viewOfModel.view?.dotsShown() ?? null };

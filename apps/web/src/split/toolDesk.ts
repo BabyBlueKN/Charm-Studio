@@ -4,7 +4,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, sideBehind, taperFace, TriTree, unpackChoice, withMiddle, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PickName, PickShape, PickShown, PickTouch } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
@@ -47,6 +47,8 @@ function away(at: Vec3, line: readonly Vec3[]): number {
   return near;
 }
 /** What `cutTry` is asked: the cut as `outlineCut` makes it, or the one along a line that is not flat, with a flat floor for a peg or a pin (`loopCut` of the worker). */
+/** `why`: nothing stands in the way; what does could not be told from the part; or a side would be in pieces. */
+export type AreaBehind = { ok: true; text: string; shape: PickShape; front: { text: string; shape: PickShape } } | { ok: false; why: 'nothing' | 'front' | 'pieces'; front: { text: string; shape: PickShape } | null };
 export type CutAsked = { outline: OutlineStep['outline'] } | { loop: Vec3[]; way: Vec3 };
 /** `on`: of a cut with a flat floor, that floor as it was cut. */
 export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: string; stretch: { from: number; to: number } | null; /** The piece itself is too thin to print: no other way of cutting helps. */ thin?: true };
@@ -122,11 +124,16 @@ interface Given {
   loopSizes(fix: number): CurveCutSizes;
   /** Builds what dots on a part need; it is kept with the part. */
   skin(key: string): void;
+  /**
+   * The closed line through dots over what stands in the way of these of its legs: `tops`: where that stands out most, `covered`: the line on
+   * it, `beside`: the dots at both sides of it.
+   */
+  behindLine(key: string, dots: Vec3[], legs: number[]): { line: Vec3[]; tops: Vec3[]; covered: Vec3[]; beside: Vec3[] };
   /** The line round the place a plane goes through a part. */
   around(key: string, plane: Plane): Vec3[] | undefined;
 }
 
-export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes }: Given) {
+export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes, behindLine }: Given) {
   let picker: { mesh: Mesh; api: Comlink.Remote<PickWorkerApi>; ready: Promise<PickName[]>; lost: Promise<never>; end(): void } | null = null;
   const noPick = (): void => { picker?.end(); picker = null; };
   const pickerOf = (key: string): NonNullable<typeof picker> => {
@@ -195,6 +202,36 @@ export function toolDesk({ part, colours, engine, keep, around, skin, loopSizes 
       // Large triangles cannot follow the line: then this is not what was drawn.
       if (fromLine(shape.edge, line) > splitterDefaults.cutTools.edgeFromLineMm) return null;
       return Comlink.transfer({ text: packChoice(mesh, on), shape }, [shape.positions, shape.indices, shape.edge].map((a) => a.buffer as ArrayBuffer));
+    },
+
+    /**
+     * The skin that comes off along a closed line through dots, some of whose legs go behind something that is grown together with the part:
+     * all of that stays whole. `front`: what stands in the way, where it was found, to take it off first.
+     */
+    async areaBehind(key: string, dots: Vec3[], legs: number[]): Promise<AreaBehind> {
+      const mesh = part(key), { line, tops, covered, beside } = behindLine(key, dots, legs), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), at = (q: Vec3): number => tree.nearestTriangle(...q);
+      if (!tops.length) return { ok: false, why: 'nothing', front: null };
+      const add = tops.map(at), sides = beside.map(at), out = sides.map((triangle) => ({ triangle, out: true }));
+      let front: Uint8Array | null = null, shown: PickShown | null = null;
+      // What a click there takes, and once more where the line is covered by something else as well: a hand on an arm.
+      for (let i = 0; i < 4; i++) {
+        const r = await asked(key, (a) => a.pick([...add.map((triangle) => ({ triangle, out: false })), ...out]) as Promise<PickShown>);
+        if (!r.text) break;
+        const on = unpackChoice(mesh, r.text);
+        if (sides.some((t) => on[t])) break;
+        [front, shown] = [on, r];
+        const more = covered.map(at).find((t) => !on[t]);
+        if (more === undefined || add.includes(more)) break;
+        add.push(more);
+      }
+      if (!front || !shown?.shape) return { ok: false, why: 'front', front: null };
+      const own = { text: shown.text!, shape: shown.shape }, buffers = (s: PickShape): ArrayBuffer[] => [s.positions, s.indices, s.edge].map((a) => a.buffer as ArrayBuffer);
+      let inside: Uint8Array | null = null;
+      for (const bandMm of splitterDefaults.cutTools.besideLineMm) if ((inside = insideLine(mesh, near, tree, line, null, { ...splitterDefaults.planFix.line, bandMm }))) break;
+      const side = inside && sideBehind(mesh, near, inside, front, splitterDefaults.goesBehind);
+      if (!side) return Comlink.transfer({ ok: false, why: 'pieces', front: own }, buffers(own.shape));
+      const shape = choiceShape(mesh, near, side.on);
+      return Comlink.transfer({ ok: true, text: packChoice(mesh, side.on), shape, front: own }, [...buffers(shape), ...buffers(own.shape)]);
     },
 
     /** The line of a straight cut, for `cutLine`. */

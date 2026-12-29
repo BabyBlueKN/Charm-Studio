@@ -3,7 +3,7 @@ import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'rea
 import { ArrowLeftRight, Check, CircleDot, Layers2, Redo2, Scissors, Trash2, Undo2 } from 'lucide-react';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
-import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, keepPlanLine, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
+import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, goBehind, keepPlanLine, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
 import { toggleBehind, useLookBehind } from './lookBehind';
 
 /** What the amber stretches of the line mean, and the second edge beside it, for the keyboard too. */
@@ -14,6 +14,21 @@ export function SeamDoubts() {
       {second && <p className="hint">Amber: another edge lies right beside the line. Click the blue line to take that one.</p>}
       {second && seam!.others!.map((_, k) => <button key={k} type="button" className="btn" disabled={busy} data-testid={`dots-other-${k}`} onClick={() => takeOther(k)}><ArrowLeftRight aria-hidden /> Take the blue line{seam!.others!.length > 1 ? ` ${k + 1}` : ''}</button>)}
       {ragged && <p className="hint" data-testid="dots-ragged">Amber: the line goes to and fro there, and the cut would be ragged. {closed ? 'Drag a dot, or take one away.' : 'Put the dots closer there, or turn Snap to edges off.'}</p>}
+    </div>
+  );
+}
+
+/** Where something that is grown together with the part stands in the way of the line: whether the line goes behind it. */
+export function InTheWay() {
+  const over = useModel((s) => s.dots?.seam?.over), n = useModel((s) => s.dots?.points.length ?? 0), busy = useModel((s) => !!s.busy);
+  return (
+    <div role="status" className="seam-doubts" data-testid="in-the-way">
+      {over?.map(({ leg, on }) => (
+        <div key={leg}>
+          <p className="hint">{on ? 'The dashed line goes behind it. What is in front stays whole.' : `Something stands in the way between dots ${leg + 1} and ${((leg + 1) % n) + 1}.`}</p>
+          <label className="check"><input type="checkbox" checked={on} disabled={busy} data-testid={`goes-behind-${leg}`} onChange={(e) => goBehind(leg, e.target.checked)} /> Goes behind</label>
+        </div>
+      ))}
     </div>
   );
 }
