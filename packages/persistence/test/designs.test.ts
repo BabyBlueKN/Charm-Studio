@@ -26,7 +26,8 @@ describe('my designs', () => {
     expect((await l.list()).map((c) => c.name)).toEqual(['A', 'B']);
     const back = (await l.open(a.link.id))!;
     expect(width(back.project)).toBe(11);
-    expect(back.link).toEqual(a2.link);
+    // What is opened has nothing that its entry does not: it starts at the beginning (`steps.ts`).
+    expect(back.link).toEqual({ ...a2.link, step: 0 });
   });
 
   it('two windows with the same design never overwrite each other', async () => {
@@ -54,7 +55,7 @@ describe('my designs', () => {
     expect(await at(a.id)).toMatchObject({ version: a2.version, copied: a.version });
     // Changes that were not copied yet are neither replaced by the folder's version nor deleted with it.
     const theirs = { ...(await at(a.id))!, version: 'v9', name: 'Theirs' }, text = serializeProject(box(99, 'Theirs'));
-    await l.take(theirs, text);
+    await l.take(theirs, text, a.version);
     await l.removeCopied(a.id);
     expect(width((await l.open(a.id))!.project)).toBe(11);
     await l.copy(a.id, 'A copy');
@@ -65,11 +66,29 @@ describe('my designs', () => {
     expect(await at(a.id)).toBeUndefined();
     expect((await at(apart.id))!.copied).toBeUndefined();
     expect((await l.open(apart.id))!.project).toMatchObject({ name: 'A (from the phone)' });
-    await l.take(theirs, text);
+    await l.take(theirs, text, null);
     expect(await at(a.id)).toMatchObject({ name: 'Theirs', version: 'v9', copied: 'v9' });
-    await expect(l.take({ ...theirs, version: 'v10' }, 'not a design')).rejects.toThrow();
+    await expect(l.take({ ...theirs, version: 'v10' }, 'not a design', 'v9')).rejects.toThrow();
     expect((await at(a.id))!.version).toBe('v9');
     await l.removeCopied(a.id);
+    expect(await at(a.id)).toBeUndefined();
+  });
+
+  it('a download that comes late does not take the place of what came here since it was asked for', async () => {
+    const l = library(), at = async (id: string) => (await l.list()).find((c) => c.id === id), text = (w: number) => serializeProject(box(w));
+    const a = (await l.keep(box(10), card('A'), null)).link;
+    await l.setCopied(a.id, a.version);
+    const theirs = (version: string) => ({ ...card('A'), id: a.id, version, savedAt: '2026-12-28T10:00:00.000Z' });
+    // Two windows ask, one after the other; the answer to the first comes last.
+    await l.take(theirs('v3'), text(30), a.version);
+    await l.take(theirs('v2'), text(20), a.version);
+    expect([(await at(a.id))!.version, width((await l.open(a.id))!.project)]).toEqual(['v3', 30]);
+    // Nor of one that was not here when it was asked for.
+    await l.take(theirs('v2'), text(20), null);
+    expect((await at(a.id))!.version).toBe('v3');
+    // Deleted here meanwhile: it does not come back.
+    await l.removeCopied(a.id);
+    await l.take(theirs('v2'), text(20), 'v3');
     expect(await at(a.id)).toBeUndefined();
   });
 
@@ -79,7 +98,8 @@ describe('my designs', () => {
     await l.copy(a.link.id, 'A copy');
     const copy = (await l.list()).find((c) => c.name === 'A copy')!;
     expect((await l.open(copy.id))!.project).toMatchObject({ name: 'A copy' });
-    await l.remove(a.link.id);
+    expect(await l.remove(a.link.id, 'an earlier one')).toBe(false);
+    expect(await l.remove(a.link.id, a.link.version)).toBe(true);
     expect(await l.open(a.link.id)).toBeNull();
     expect((await l.list()).map((c) => c.id)).toEqual([copy.id]);
     expect(await l.keep(box(13), card('A'), a.link)).toMatchObject({ apart: false, link: { id: a.link.id } });

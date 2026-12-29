@@ -18,6 +18,13 @@ export function triangles(node: Pick<MeshNode, 'positions' | 'indices'>) {
   return { positions, indices };
 }
 
+/** How many triangles there are, by the length of the text alone: quick for a large model that was looked over already. */
+export function trianglesIn({ indices }: Pick<MeshNode, 'indices'>): number {
+  const bytes = (indices.length / 4) * 3 - (indices.endsWith('==') ? 2 : indices.endsWith('=') ? 1 : 0);
+  if (!bytes || bytes % 12) throw Error('Invalid mesh');
+  return bytes / 12;
+}
+
 /** Sizes an opened mesh can have, mm. Beyond them its 24 bit coordinates or a printer make no sense of it. */
 export const MESH_SIDE_MM = { min: 0.01, max: 10_000 } as const;
 
@@ -37,6 +44,9 @@ export function meshSize(node: MeshNode): readonly [number, number, number] {
   }
   return size;
 }
+
+/** For a part made in a worker, which has read its size already: it is not read again here. */
+export const knownSize = (node: MeshNode, size: readonly [number, number, number]): void => void sides.set(node, size);
 
 /**
  * The points of a mesh made larger or smaller about its own origin, for each of its directions. The triangles and their

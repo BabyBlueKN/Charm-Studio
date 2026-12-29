@@ -92,7 +92,7 @@ function maskOf(stamp: StampNode, d: CookieDesign, ids: readonly string[], reach
 /** The colours of the 2D view, as the theme has them. */
 export function pieceTheme(): PieceTheme {
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3157e0';
-  return { chosen: accent, pale: '#cdd8ff', rest: document.documentElement.dataset.theme === 'dark' ? '#4a5261' : '#e4e6ea' };
+  return document.documentElement.dataset.theme === 'dark' ? { chosen: accent, pale: '#d9fbe6', rest: '#4d5153' } : { chosen: accent, pale: '#cdd8ff', rest: '#e4e6ea' };
 }
 
 /**

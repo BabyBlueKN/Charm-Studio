@@ -56,7 +56,7 @@ export function AutoSection({ most, setMost }: { most: number; setMost: (n: numb
   const go = async (): Promise<void> => splitByItself(most, await plate());
   return (
     <Section kind="shape" icon={WandSparkles} title="Split it for me" id="model-auto" one="cut" force={!!splitting || !!plan || !!s.dots?.plan} help={helpLines('Looks at the shape and the colours and plans the parts that print faster and with less support on their own, such as eyes, arms and legs. You see the plan, with a connector for each part, before anything is cut.', 'Planning takes up to a minute or two for a large model. Every cut can be undone, and hidden parts are left alone.', 'Parts, at most: the parts one split or plan makes, here and under “Split off an object”. The parts there are already do not count.')}>
-      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping…' : 'Stop after this step'}</button> : s.dots?.plan ? (
+      {splitting ? <button type="button" className="btn" disabled={splitting === 'stopping'} data-testid="auto-stop" onClick={stopSplitting}>{splitting === 'stopping' ? 'Stopping after this part…' : 'Stop'}</button> : s.dots?.plan ? (
         <>
           <p className="hint" data-testid="plan-line-hint">{s.dots.plan.index < 0 ? <>Draw round what should be <strong>a part of its own</strong>.</> : <>Changing where <strong>{s.dots.plan.state.items[s.dots.plan.index]!.name || 'this part'}</strong> is cut off.</>} Nothing is cut yet.</p>
           {(s.dots.plan.edges ?? 1) > 1 && <button type="button" className="btn" disabled={!!busy || !!s.finding} data-testid="plan-line-next" onClick={() => { const { index, edge = 0, edges = 1 } = s.dots!.plan!; stopDots(); void editPlanLine(index, (edge + 1) % edges); }}>Another edge of it ({(s.dots.plan.edge ?? 0) + 1} of {s.dots.plan.edges})</button>}
@@ -112,7 +112,9 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       </label>
       <span className="plan-what">
         {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
-        {(planShort(item) || boxes[item.id]) && <small>{boxes[item.id] && <PlanSize box={boxes[item.id]!} />}{boxes[item.id] && planShort(item) && ' · '}{planShort(item)}</small>}
+        {/* Short lines: what it saves is behind the "?" beside it. */}
+        {boxes[item.id] && <small><PlanSize box={boxes[item.id]!} about={false} /></small>}
+        {planShort(item) && <small>{planShort(item)}</small>}
       </span>
       <HelpMark name={`Why is ${item.name || `part ${i + 1}`} ${item.chosen ? 'a part of its own' : 'left out'}?`}>{planWhy(item)}</HelpMark>
       <button type="button" className="btn plan-join" disabled={blocked || !item.on || !!item.band} aria-expanded={open === i && item.on && !item.band} aria-label={`Connector for ${item.name || `part ${i + 1}`}: ${item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto, picked for you'}`} data-testid="plan-connector" onClick={() => setOpen(open === i ? null : i)}>{item.band ? 'None' : joinKnown(item) ? JOIN_NAMES[planJoin(item, all)] : 'Auto'} <ChevronDown aria-hidden /></button>
@@ -140,7 +142,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
   ); };
   return (
     <>
-      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}</p>
+      <p className="hint" data-testid="plan-hint">{items.some((i) => i.chosen) ? 'The ticked parts would print better on their own.' : 'None of these pays on its own, but you can take any.'}{plan.smoothed ? ` ${plan.smoothed} rough ${plan.smoothed === 1 ? 'place was' : 'places were'} made smooth first${movedWords(plan.smoothedMm ?? 0)}.` : ''}{plan.stayed ? ` ${plan.stayed} rough ${plan.stayed === 1 ? 'place' : 'places'} stayed as ${plan.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there.` : ''}</p>
       <div className="simple-line"><button type="button" className="btn btn-main" disabled={blocked || !items.some((i) => i.on && i.object)} data-testid="plan-walk" onClick={() => void openWalk()}><Footprints aria-hidden /> Go over the parts</button><HelpMark what="Go over the parts">Shows each part close up, those that may be wrong first. Put them right with a brush, a click or a slider, before anything is cut.</HelpMark></div>
       <ul className="choice-list plan-list" data-testid="plan-list">
         {items.map((item, i) => (fold && folded.includes(i) ? null : row(item, i)))}
@@ -158,7 +160,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       {locks > 0 && <button type="button" className="btn" disabled={blocked} data-testid="plan-again" title="Locked parts stay exactly as they are" onClick={() => void planAgain()}><Lock aria-hidden /> Plan again, but keep {locks === 1 ? 'the locked part' : `${locks} locked parts`}</button>}
-      <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut {on === 1 ? 'this part' : `these ${on} parts`}</button>
+      <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut it</button>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>
     </>
   );

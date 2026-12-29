@@ -1,4 +1,5 @@
 /** W-14: the properties show what fits the thing that is chosen: words, a piece or a line of the picture, a side of a part, or several parts. */
+import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openCard } from './open';
@@ -21,9 +22,9 @@ async function panelIsSound(page: Page, where: string) {
   expect(wide, where).toEqual([]);
 }
 
-async function start(page: Page, theme = 'light', size = { width: 1440, height: 900 }) {
+async function start(page: Page, theme = 'light', size = { width: 1440, height: 900 }, stepsOpen = false) {
   await page.setViewportSize(size);
-  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+  await page.addInitScript((w) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify(w)); }, { theme, stepsOpen });
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__charmStudio?.kernel);
   await idle(page);
@@ -40,7 +41,8 @@ async function addText(page: Page, as?: 'text') {
   await page.getByTestId('add-text').click();
   await page.getByTestId('font-baloo-2').click();
   await page.getByTestId('text-content').fill('Mia');
-  if (as) await page.getByTestId('text-create').selectOption(as);
+  // 3D letters are all the 3D Editor makes of text, unless the design has a stamp or the cookie cutter steps are on.
+  await expect(page.getByTestId('text-create')).toHaveCount(as ? 0 : 1);
   await expect(page.getByTestId('text-apply')).toBeEnabled({ timeout: 60_000 });
   await page.getByTestId('text-apply').click();
   await expect(page.getByTestId('words-content')).toHaveValue('Mia');
@@ -50,7 +52,7 @@ async function addText(page: Page, as?: 'text') {
 for (const as of ['stamp', 'text'] as const) {
   test(`words of a ${as === 'stamp' ? 'stamp' : '3D text'}: changed in the panel, one undo step each, in both ways of working`, async ({ page }) => {
     test.setTimeout(180_000);
-    await start(page);
+    await start(page, 'light', undefined, as === 'stamp');
     await addText(page, as === 'text' ? 'text' : undefined);
     const spec = async () => { const n = (await nodes(page)).find((x) => x.kind === as); return as === 'text' ? n.text : n.artwork.text; };
     const outline = async () => { const n = (await nodes(page)).find((x) => x.kind === as); return JSON.stringify(as === 'text' ? n.regions : n.artwork.detail); };
@@ -82,7 +84,7 @@ for (const as of ['stamp', 'text'] as const) {
     await expect(page.getByTestId('words-content')).toHaveValue('Mia Louise');
     await expect(page.getByTestId('words-error')).toHaveCount(0);
     await panelIsSound(page, 'words, 3D Editor');
-    await page.getByTestId('tab-cookie').click();
+    await openIn(page, 'cookie');
     await expect(page.getByTestId('words-content')).toHaveValue('Mia Louise');
     await expect(page.getByTestId('words-content')).toHaveCount(1);
     await panelIsSound(page, 'words, Cookie Cutter');
@@ -138,7 +140,7 @@ test('a line and a shape of the picture: place, size, line width, mirror, and no
   await type(page, 'piece-line-width', '1.4');
   await expect.poll(async () => (await design()).entities.find((e: any) => e.kind === 'stroke').widthMm).toBeCloseTo(1.4, 6);
   await panelIsSound(page, 'line, 3D Editor');
-  await page.getByTestId('tab-cookie').click();
+  await openIn(page, 'cookie');
   await page.getByTestId('view-split').click().catch(() => undefined);
   await cs(page, (c) => c.actions.setSelection([(Object.values(c.docStore.project.nodes) as any[]).find((n) => n.kind === 'stamp').id]));
   const dot = page.locator('[data-testid^="artwork-piece-"]').nth(1);

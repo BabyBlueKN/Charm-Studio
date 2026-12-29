@@ -104,6 +104,64 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - By keyboard, in both themes, at 1024 × 768.
 - Open until a print: how wide the gap of the plug must be for each filament.
 
+## Room behind the seams: what a cut hands over
+
+A cut only cuts: snug, with nothing taken off for room. The room is made last, on the finished parts, by `withRoom` (packages/mesh/src/jointRoom.ts) through `apps/web/src/split/rooms.ts`. Any cut fits it, exact seams with a rim of gap 0 as well, when it gives this:
+
+| What | How it is given | Why |
+|---|---|---|
+| Hidden faces | `source` of each part: -1 for every triangle the cut made, the number of the old triangle for skin. No skin marked -1, and no cut face marked as skin. | Only faces marked -1 ever give way. |
+| Rim line | Nothing extra. It is read off as the edge between a triangle of -1 and one of skin, so these two have to share their corners exactly. A line that was worked out more exactly has to be in the mesh, not beside it. | Depth is measured from the skin that is seen: 0 at the rim. |
+| Inward direction | Nothing extra: it is the way deeper under the skin. A direction kept by the cut may be used to check, not instead. | One rule for all cuts. |
+| The joint | One `seatsOf(of, parts, cleanup, { way, withinMm, keep })` per cut. `of`: the part that was cut; `goes`: the piece that comes off; `way`: how it comes off, null when the cut has none. | Which side gives, and the check along its own way. |
+| Where the two meet | Both parts closed, in the same place as in the figure. Hidden faces that belong to the joint lie within `withinMm` of each other: 0.5 mm, or 0.05 when the cut already has a gap of its own that is to stay. | Further apart is no joint. |
+| Pegs of the cut | `keep`: a box for each peg that is part of a piece. | They keep their size and their own gap. |
+| The part before the cut | Kept under the key `of` while its cut is there. | Only by it is a flake made by the cut told from a thin sheet of the figure. |
+
+What this step then makes of a rim with gap 0: a flat joint goes on touching over the band (`bandMm`); a bent one touches at the seam itself (`ledgeMm`) and has `rimMm` behind it, also right through to the skin where the face runs along the way in, as there it would rub all the way. So `splitterDefaults.jointRoom.rimMm` decides the rim where the wall there is thick enough. Beside a seam that ends in a pointed edge the wall of `wallMm` leaves nothing to take within the first 1 to 1.3 mm, and the rim stays as the cut made it: 0.15 mm for a part pulled straight off (`cutPull` takes `rimMm` for a joint of 6 mm across or more, and `pull.gapMm`, 0.10, for a smaller one), and none at all after a cut with gap 0.
+
+A part is made hollow before it gets this room, so its wall is made thicker behind every hidden face by the most that may be taken (`behindOf` in rooms.ts, `behindMm` of `hollowPart`): the wall that was asked for is what stays.
+
+`rimMm` (0.15) and `bowlMm` (0.25, the room hidden in a large bowl) were chosen by the owner after one test print on an A1, one joint, three values (0.15, 0.25 and 0.38 mm inside), on 2026-12-27. That does not prove them for every joint, printer or filament. Walls that touch all round over the first 0.3 mm may bind.
+
+## Prepare · Free what touches (small gaps, 2026-12-26)
+
+**In the app.** Prepare has the button **Free what touches**, for a whole model before cutting. A click takes a thing as **Click a part** does; **Find them for me** lists what lies against something else, with ticks. Only those where it is known how they hang on are ticked by themselves; for the others the likely place lights up, and **Yes, joined there** or one click at the right place says it; until then **Free it** waits. With a plan, its dots or cut parts gone over open, the button changes nothing and says what to finish first; saving waits while the result is only looked at. The result is checked against the model before: more holes, pieces or places where the surface goes through itself refuse it, older ones do not. **Gap** is in mm (0.4 at first, 0.2 to 0.8). **Free it** works in a worker of its own, one thing after the other; Cancel ends that worker. What comes out is only looked at, **Before** and **After**, until **Keep it** makes it one step to undo; **Put it back** leaves the model as it was, with the choice still there. A refusal stands beside its thing and the others go on.
+
+- Files: `free.ts` (state), `FreePanel.tsx`, `freeJob.ts` (what touches, where it stays joined, one thing after the other), `free.worker.ts`, `freeDesk.ts` (in the model's worker). The step is `free` in `recipe.ts`: the things as choices of triangles, where they stay joined, and all sizes of the engine, so a saved model comes out the same. If one of them can not be freed again on opening, that is said, never skipped.
+- What stays joined, when no click says it: arms, sleeves, gloves and what is smaller than the thing; hair stays on face and head. What comes free: the body, the dress, hair and what is larger. Gloves are found as things of their own. Where face and arms are one piece of skin, only closed outlines that lie almost wholly on the clothes and where the skin does not come out of them are opened (`splitterDefaults.free.arms`), so the neckline and the sleeves stay joined. This goes by names, sizes and directions and can be wrong, hence the unticked ones.
+- Colours: the skin that comes to light, and old skin within 1.5 mm where the two colours ran into each other, takes the colour of the nearest clean skin of its own side (`freeColours.ts`). The 1.5 mm is for a model 150 mm tall and follows its height, because the colours ran in its picture. A colour that goes on as a patch of its own beyond that, such as a lace, is meant and stays. Only colours change there, never the shape.
+- Sizes: `splitterDefaults.free` and `smallGapDefaults`. NOT TESTED in print.
+
+**The engine.** Call `smallGaps(mesh, chosen, smallGapDefaults, attachment, { colours, tick })` with a connected indexed solid. `colours` are red, green and blue per triangle of the original; without them fewer edges are turned beside the gap. `tick` is called again and again, and what it throws stops the work. Pass the neighbouring triangles to keep as `{ triangles }`. The selection can contain several pieces. Keep each marked arc welded, including when a rim continues from the joint onto a surface to free. An explicit edge on one of several rims marks that whole rim. Without a mark, the largest footprint wins (medium confidence only if over twice the next area). A single outline uses the highest edge, preferring an end on ties and then the lowest X, Y and Z, whatever the order of the triangles, with low confidence: ask before Apply. Show the returned attachment, including any widening at short edges and small contacts right beside the joint, which stay joined because they would get too little air.
+
+When opening a gap under a limb, include both the joint and anything held in the attachment mask. When opening a gap behind the held detail, include the gripping surfaces. The operation does not infer a grip from colour. The mask must come from the caller.
+
+How it works, in this order:
+
+1. The outline is laid into the crease between thing and body, by up to 1.5 mm and never beside a joint. A colour that runs up the wall would otherwise leave a strip of the thing standing on the body. Triangles that change sides are shown (`shown`) in the colour of their new side at that contact; `source` still says where they lie. The middle of a narrow strip between two runs of the outline, such as the body between two fingers, never changes sides.
+2. Long triangles are halved, down to 0.4 mm beside the outline, because long thin ones show as teeth where the skin is bent.
+   When the result would be refused as too thin or for want of room, a tunnel in the skin finer than a printed line (no more than 1.2 mm round) right beside the contact is looked for, stopped up and taken out (`pores.ts`), and the work is done once more; such a tunnel would leave a film under the new skin. Without one, the first refusal stands.
+3. The contact is cut along the outline and closed twice. The body's new skin and 0.6 mm round it settle as one bent sheet; body points further out stay to the point. The thing's underside starts as a copy of that skin.
+4. The thing shifts off the body by the gap plus a small margin. The shift is carried along the whole thing and runs out to nothing at the joint, so the shape stays. A thing joined at two ends moves in the middle.
+5. The new edge of the thing is rounded within 1.5 mm, fading out towards the joint, but never over more than half the way to the middle of the contact, so that a finger is not hollowed out. Places still too near are pushed further, spread over the whole thing.
+
+An outline with long edges (0.6 mm on average) belongs to a plain shape with sharp edges, so its fill stays flat and nothing is rounded. Default air is 0.4 mm, as in the figures cut by hand, and runs out within 3 mm of the joint. All sizes are NOT TESTED in print.
+
+The work is done on a copy sorted by position, so the order of triangles and points does not change the result. Points of the input keep their numbers.
+
+Before it returns, `gapFault` (`gapCheck.ts`) judges the finished mesh against the model as it was. It does not know how the gap was made, looks at every triangle near one that moved, is new or got other corners, and refuses where it cannot be sure:
+
+- One closed shell, with one fan of triangles at every point, in the input as well.
+- No new crossing or touching, and none that was there gets deeper; a crossing that ends exactly on the sides of the triangles counts. No triangle folded onto a neighbour or without height, unless it was before.
+- At least 0.8 mm of material straight behind every point, up to the very edge of the new skin. Allowed is old skin that was already nearer than that, and no more than 0.06 mm nearer now, or that stood at the limit and moved by 0.005 mm at most; and a true edge or corner, where every solid is thin. That is one where the two faces really meet at one edge near the place, now or before the new edge was rounded, or both reach the joint there. A side between them, however low, makes it a wall; only a corner blunter than about 53 degrees may be rounded or cut off.
+- Full air everywhere further than 3 mm from the joint. A triangle that reaches over that line is divided only where something is too near; the last pieces on the line count whole. Besides, every contact must come free somewhere.
+- No more than 1.2 mm for the thing and 2 mm for any point (`movedMm`). The points of the new skin are measured from the taut fill of the cut.
+
+It refuses in plain words, and `at` of the error names one place where it is too thin or runs into something. Before each step that adds triangles it counts them and refuses beyond 4 million. There is no unchecked preview mode.
+
+Open for review - raised folds end at the fill instead of running on under the thing. Physical validation remains open. Split it for me does not free anything by itself.
+
 ## Go over the parts (2026-12-26)
 
 Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
@@ -113,3 +171,38 @@ Mistakes of Split it for me are put right on the plan, in colour on the model, n
 - A plan holds an area as whole triangles, so "0.5 mm" on the plan is right to about half a triangle; the cut evens the seam after that.
 - After a cut `cutPlan` remembers, for each part, the part it was cut from, what came off and what was left (`PlanCut`). It lasts as long as the page is open and the parts are the same. "Cut again": `planChanged` tells which parts differ; the step `rejoin` gives the body back with the room of all cuts that stay; only the parts that differ are cut from it. When that body does not pass its checks, the whole plan is cut anew; when a part cannot be cut, the old parts stay.
 - The memory of the plan is not stored with the model: after it was closed and opened again, the walk starts from a new plan.
+
+## Paint with filaments (2026-12-27)
+
+What the model prints in, chosen and seen in one place (`PaintPanel.tsx`), before and after a split.
+
+- **Paint is no cut.** What is chosen and painted is kept beside the cuts (`handPaint.ts`, `recipe.paint`), so nothing is cut again for it. Each change is a step of Undo. A design without paint is written as before.
+- **By hand** is a layer over the colours of the file (`packages/mesh/src/coats.ts`): for each part the filament of each triangle, packed. A part that has none of its own takes it from what it was cut from, by the triangle of the file and the place. A face made by a cut gets the filament the part has most of.
+- **One function gives a part a filament**: `setPartColour` in `paintPart.ts`. Other tools use it instead of one of their own. "One color" is something else: it says which colour of the file a part shows (`partColour.ts`).
+- **Clean colors lie under the paint.** Everything that shows, counts or saves filaments starts from the clean colours of the parts (`partPaint.ts`), and what was put on by hand lies over them, triangle by triangle. So cleaning never changes paint, and a streak that is gone needs no filament.
+- **One plan** (`useInkPlan`, `planInks`): the panel, the Print tab, the sheet and the file read the same one. The view asks the worker with the same function as the file (`printsIn`), so what is seen is what is saved, triangle by triangle.
+- **Matching** is by CIEDE2000, in words for people (`likeness` in `spools.ts`). The limits are in `splitterDefaults.filaments.paint`. Without the choice "Prefer Bambu" the nearest wins; with it a Bambu filament does, unless another is nearer by `muchCloser`, which is then shown beside it. A silk filament comes before a plain one only when its colour is nearer by `silkCosts`, because skin came out as shiny pink. All plain PLA of Bambu Lab counts (`products` and `alsoOurs`), so light skin finds a skin colour.
+- **White stays white**: for paint, white is a colour of its own beside a pale one (`whites` in `paletteOf`). The palettes that find parts to split are as before.
+- **Small details stay**: a small colour in at most three solid patches, clearly unlike the others (`details` in `paletteOf`), is given up only after shade and specks, which lie about in hundreds of bits. It never costs a colour above half a percent of the surface.
+- **Special plastics** (`paint.special` in the defaults) and spools of several colours are never matched by themselves, only by hand.
+- **Without a filament**: a colour that nobody chose a filament for ("Match automatically" off), or whose filament is not in the catalogue any more, has none (`open` and `gone` in `planInks`). The filament a colour really gets, one that was left out too, comes from `spoolsToPrint` alone: for the check, the main colour of a part, the view and the file. `splitJob` makes no project then; `missingWords` says what is missing. With one filament for each part, only the colour the part gets counts.
+- **Paint and "Cut again"**: the paint of the pieces from before goes straight onto the new parts (`handOnto` in the worker), never by way of the joined part, where a triangle that was cut is one again and holds one filament only. What was there before stays for Undo.
+- **Strokes** that were accepted are always painted; only closing the model lets them go (`finishPaint` in `byHand.ts`). One that failed is remembered and said before the panel closes.
+- **How a part is held** is asked above "Save the project" when our support cannot only touch it (`HoldAsk` in `Filaments.tsx`); the answer goes on with saving.
+- **Grams** come from the same estimate as on the Print page, once the model is painted and a printer is chosen. Until then no grams are said.
+- Colours on a screen differ a little from plastic; the "?" says so. No match was compared with a printed piece yet.
+
+## Quick preview (2026-12-27)
+
+The owner decided to have a rough split to look at and correct first, and the exact cut after it. As soon as the plan is there, the view shows its parts as pieces of their own, to be pulled apart with the slider and marked "Quick preview: edges, pegs and part count may still change".
+
+- A piece is the triangles of the model that the plan gives to that part, in their own colors (`packages/mesh/src/planPieces.ts`). Nothing is cut. The line between two parts is evened out by moving its points along the surface, for both sides at once, so neighbors always meet. No point moves further than `planPieces.mostMm`.
+- What lies open behind the line is closed by the skin with the least area over the edge, then stretched even. One skin serves both sides of a joint. An edge that ends where the model itself is open stays open: shown as it is, not guessed.
+- A correction makes only the pieces new that it touches. The preview is made in the model's worker and dropped when the plan goes or the model is closed.
+- "Cut it" starts the exact cut, which knows nothing of the preview. Each piece gives way to its exact part, with a count. Stop takes effect once the part being cut is done: the cutting library cannot be interrupted in the middle. Then the plan and its preview are there as before, and nothing is cut.
+- The cut is one operation (`operation` in `model.ts`). Until its last step nothing is stored. The parts from before wait in the worker (`holdParts`), because a new cut can give the names of undone parts to others: so Stop and a failure go back, with everything that could be redone. "Cut again" goes back by itself (`recutPlan`): the parts are as before, and the corrections wait under "Go over the parts". `gone()` is asked after every wait.
+- A click or a stroke on a piece carries the name of that piece, and only its own skin is looked at (`skinOfPiece`). A ray that meets the skin from behind came through a closing face: that is no place on the model.
+- A part that hangs together in several places is shown as several pieces (`id~2`). What is smaller than `planPieces.crumb` of the largest stays with it. The exact cut can still give a part more or less, and the view says so.
+- The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
+- Saving, the assembly sheet and the Print page refuse a preview and say why.
+- While a part is changed by dots or clicks, or with "See inside", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.

@@ -4,6 +4,8 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
+import { GROUND } from './themeColours';
 
 export interface LinesShown {
   /** x and y of the start and the end of each line, mm. */
@@ -52,6 +54,7 @@ export class LayersView {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.5, 5000);
   private readonly controls: OrbitControls;
+  private readonly stopLaying: () => void;
   private readonly plate = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
   private readonly resize: ResizeObserver;
   /** The same for all beads. `first` is each one's own. */
@@ -95,6 +98,7 @@ export class LayersView {
       canvas.setAttribute('aria-label', 'The layers in 3D. Two fingers turn and zoom them, one finger goes through the layers.');
     }
     this.controls.addEventListener('change', this.onTurn);
+    this.stopLaying = beforeMoving(host, canvas, [1, 2], (at) => this.layTurn(at));
     // Whoever takes hold of the view has it.
     this.controls.addEventListener('start', this.land);
     canvas.addEventListener('keydown', this.onKey);
@@ -107,7 +111,7 @@ export class LayersView {
 
   setTheme(theme: 'light' | 'dark'): void {
     this.theme = theme;
-    const ground = theme === 'dark' ? '#171a20' : '#e9edf3';
+    const ground = GROUND[theme];
     this.scene.background = new THREE.Color(ground);
     this.shared.ground.value.copy(shown(ground));
     this.drawPlate();
@@ -236,6 +240,7 @@ export class LayersView {
     this.setLines(null, false);
     this.plate.geometry.dispose();
     this.plate.material.dispose();
+    this.stopLaying();
     this.controls.dispose();
     this.renderer.dispose();
     // Not when the browser gets round to it: a large plate takes hundreds of megabytes there.
@@ -305,6 +310,17 @@ export class LayersView {
   };
   private readonly onRestored = (): void => this.draw();
 
+  /** The view turns round a point as deep as the print under the pointer, so that zooming and moving stay as quick from close by. */
+  private layTurn([x, y]: readonly [number, number]): void {
+    if (!this.data) return;
+    const { min, max } = this.data.box, box = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    turnRoundDepth(this.camera, this.controls, depthToTurn(this.camera, box, () => {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((2 * x) / this.host.clientWidth - 1, 1 - (2 * y) / this.host.clientHeight), this.camera);
+      const hit = box.containsPoint(this.camera.position) ? null : ray.ray.intersectBox(box, new THREE.Vector3());
+      return hit ? depthOf(this.camera, hit) : Infinity;
+    }));
+  }
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const turn = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], zoom = { '+': 1 / 1.15, '=': 1 / 1.15, '-': 1.15 }[e.key];
@@ -312,6 +328,7 @@ export class LayersView {
     e.preventDefault();
     e.stopPropagation();
     this.land();
+    if (zoom) this.layTurn([this.host.clientWidth / 2, this.host.clientHeight / 2]);
     const away = this.camera.position.clone().sub(this.controls.target);
     if (zoom) away.multiplyScalar(zoom);
     if (turn) {
@@ -325,7 +342,7 @@ export class LayersView {
   };
 
   private drawPlate(): void {
-    const [w = 0, d = 0] = this.size.split(' ').map(Number), points: number[] = [], tints: number[] = [], dark = this.theme === 'dark', thin = new THREE.Color(dark ? '#2c323d' : '#c5ccd8'), thick = new THREE.Color(dark ? '#7d889b' : '#5b6577');
+    const [w = 0, d = 0] = this.size.split(' ').map(Number), points: number[] = [], tints: number[] = [], dark = this.theme === 'dark', thin = new THREE.Color(dark ? '#2b2e30' : '#c5ccd8'), thick = new THREE.Color(dark ? '#85898c' : '#5b6577');
     const line = (x0: number, y0: number, x1: number, y1: number, c: THREE.Color): void => {
       points.push(x0, y0, -0.05, x1, y1, -0.05);
       tints.push(c.r, c.g, c.b, c.r, c.g, c.b);

@@ -137,3 +137,23 @@ test('a cookie that was only looked at on the phone stays in the folder when ano
   await expect.poll(inFolder, { timeout: 30_000 }).toContain('Snowman: 1 stamp and 1 cutter');
   expect(inFolder()).toContain('Pumpkin: 1 stamp and 1 cutter');
 });
+
+test('a large design reaches the folder over a slow connection, which takes longer than a folder may be silent', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const page = await device(browser, false), slow = await page.context().newCDPSession(page);
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as Cs).__charmStudio)).toBe(true);
+  // About 1 MB in one part. That it has no shape does not matter here.
+  await page.evaluate(() => {
+    const cs = (window as unknown as Cs).__charmStudio as unknown as { docStore: unknown; commands: { addImported(s: unknown, parts: object[]): string[] } };
+    cs.commands.addImported(cs.docStore, [{ name: 'Large', shape: 'QUJD'.repeat(250_000), position: [0, 0, 0], source: { fileName: 'large.step', unit: 'inches' } }]);
+  });
+  let began = 0, took = 0, bytes = 0;
+  page.on('request', (r) => { if (r.url().endsWith('/save')) { began ||= Date.now(); bytes = r.postDataBuffer()?.length ?? 0; } });
+  await slow.send('Network.enable');
+  await slow.send('Network.emulateNetworkConditions', { offline: false, latency: 20, downloadThroughput: -1, uploadThroughput: 50_000 });
+  await expect.poll(() => { const there = inFolder().some((d) => d.startsWith('Large')); if (there) took ||= Date.now() - began; return there; }, { timeout: 120_000 }).toBe(true);
+  expect(bytes).toBeGreaterThan(700_000);
+  // In one go: longer than the 10 seconds of silence, and not given up and begun again.
+  expect(took).toBeGreaterThan(12_000);
+  await expect(page.getByText(/cannot be reached/)).toHaveCount(0);
+});

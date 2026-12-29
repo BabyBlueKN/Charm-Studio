@@ -13,14 +13,14 @@ export interface PlateEstimate {
   /** All filament, and what of it ends in the bin: flushed, tower, purge pieces, support, brim. */
   grams: number;
   binGrams: number;
+  /** What each filament gives, g, with what is thrown away: in the order of the filaments. */
+  each: number[];
   /** Changes of filament. */
   changes: number;
   /** Of these, the ones that only go over to the other nozzle of a printer with two, whose filament is there already: nothing is flushed. */
   swaps: number;
   /** What all changes take together: cutting, loading and flushing, and what is laid on the prime tower after them. */
   changeSeconds: number;
-  /** What each filament gives, g, with what is thrown away: in the order of the filaments. */
-  each: number[];
 }
 export interface EstimateFilament { hex: string; gramsPerCm3: number; /** The most it can flow, mm³/s. */ flow: number; /** A layer that takes less is slowed down, s. */ coolSeconds: number; /** Goes onto the prime tower after a change, mm³. */ primeMm3: number }
 export interface EstimateInput {
@@ -29,6 +29,12 @@ export interface EstimateInput {
   /** Of the whole project: machine and profile, with what was changed. */
   settings: Readonly<Config>;
   filaments: readonly EstimateFilament[];
+}
+/** From one filament to another as the file says it (`flush_volumes_matrix`), so that what is shown is what is printed; worked out from the colours where it says nothing, or 0. Each nozzle has amounts and a multiplier of its own. */
+function flushFrom(settings: Readonly<Config>, filaments: readonly EstimateFilament[], two: boolean): Flush {
+  const n = filaments.length, matrix = [settings.flush_volumes_matrix ?? []].flat().map(Number), times = [settings.flush_multiplier ?? '1'].flat().map(Number);
+  const said = n > 1 && matrix.length >= n * n && matrix.every(Number.isFinite), of = (a: number, b: number, nozzle: number): number | undefined => matrix[nozzle * n * n + (a - 1) * n + b - 1];
+  return (a, b, nozzle = 0) => (said && (of(a, b, nozzle) ?? of(a, b, 0))! * ((times[nozzle] ?? times[0]) || 1)) || flushed(filaments[a - 1], filaments[b - 1], two);
 }
 
 const first = (v: unknown): string => String(Array.isArray(v) ? v[0] : v ?? '');
@@ -48,7 +54,9 @@ interface Work {
   mm3: Float64Array;
   /** Of all layers, by filament. */
   byFilament: Float64Array;
+  /** The space under what has to be held up, and its area seen from below. */
   supportMm3: number;
+  supportMm2: number;
 }
 
 function topsOf(o: ObjectInput, of: Of, heightMm: number): { top: number; h: number; of: Of }[] {
@@ -66,7 +74,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
   const { positions: p, indices: t, paint } = mesh, n = layers.length, tops = layers.map((l) => l.top);
   const area = new Float64Array(n), around = new Float64Array(n), twice = new Float64Array(n), slow = [new Float64Array(n), new Float64Array(n), new Float64Array(n)], solid = new Float64Array(n), topSkin = new Float64Array(n), uses = new Uint32Array(n), inkAround = Array.from({ length: count + 1 }, () => new Float64Array(n)), inkFlat = Array.from({ length: count + 1 }, () => new Float64Array(n));
   const under = (z: number): number => { let a = 0, b = n; while (a < b) { const m = (a + b) >> 1; if (tops[m]! < z - 1e-6) a = m + 1; else b = m; } return a; }, mid = layers.map((l) => l.top - l.h / 2);
-  let supportMm3 = 0;
+  let supportMm3 = 0, supportMm2 = 0;
   const from = new Float64Array(3), sup = layers[0]!.of('support_threshold_angle', 30), flatSupport = Math.cos((Math.max(1, sup) * Math.PI) / 180);
   for (let q = 0; q < t.length; q += 3) {
     const a = 3 * t[q]!, b = 3 * t[q + 1]!, c = 3 * t[q + 2]!, za = p[a + 2]!, zb = p[b + 2]!, zc = p[c + 2]!, lo = Math.min(za, zb, zc), hi = Math.max(za, zb, zc), f = paint?.[q / 3] || filament;
@@ -106,7 +114,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       if (up) topSkin[kz]! += flat * bare;
       for (let s = 0; s < shells; s++) { const k = up ? kz - s : kz + s; if (k >= 0 && k < n) { solid[k]! += flat * bare; if (step === Infinity || step > 3) inkFlat[f]![k]! += flat; } }
     }
-    if (support && over && flat / big > flatSupport) supportMm3 += flat * ((lo + hi) / 2);
+    if (support && over && flat / big > flatSupport) { supportMm3 += flat * ((lo + hi) / 2); supportMm2 += flat; }
   }
   const seconds = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   for (let k = 0; k < n; k++) {
@@ -136,36 +144,90 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     seconds[k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, E.curveMm) + lay(close - top, iw, of('internal_solid_infill_speed', 250), accel, chord) + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), chord) + lay(rest, sw, of('sparse_infill_speed', 270), accel, chord)
       + E.layerSeconds + moves * E.moveSecondsPerMm;
     mm3[k] = (outer + inner + close + rest) * h;
-    for (let f = 1; f <= count; f++) byFilament[f]! += mm3[k]! * (inkAround[f]![k]! / line);
+    // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.
+    const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
+    for (let f = 1; f <= count; f++) byFilament[f]! += (mm3[k]! - level) * (inkAround[f]![k]! / line) + (skin ? level * (inkFlat[f]![k]! / skin) : 0);
   }
-  return { tops, uses, seconds, mm3, byFilament, supportMm3 };
+  return { tops, uses, seconds, mm3, byFilament, supportMm3, supportMm2 };
 }
 
-const bits = (u: number): number[] => { const out: number[] = []; for (let f = 1; f < 32; f++) if (u & (1 << f)) out.push(f); return out; };
+/** The filaments in a layer's bits. The 32nd, the last there can be, is in bit 0: 1 << 32 is 1. */
+const bits = (u: number): number[] => { const out: number[] = []; for (let f = 1; f <= 32; f++) if (u & (1 << f)) out.push(f); return out; };
 /** How light a colour looks, 0 to 1. */
-const light = (hex: string): number => { const [r, g, b] = [1, 3, 5].map((k) => (parseInt(hex.slice(k, k + 2), 16) || 0) / 255) as [number, number, number]; return 0.299 * r + 0.587 * g + 0.114 * b; };
-/** Out of the nozzle at a change, mm³: a light colour after a dark one takes most. */
-const flushed = (from: EstimateFilament | undefined, to: EstimateFilament | undefined): number => E.flush.least + E.flush.lighter * Math.max(0, light(to?.hex ?? '#808080') - light(from?.hex ?? '#808080')) + E.flush.darker * Math.max(0, light(from?.hex ?? '#808080') - light(to?.hex ?? '#808080'));
+export const light = (hex: string): number => { const [r, g, b] = [1, 3, 5].map((k) => (parseInt(hex.slice(k, k + 2), 16) || 0) / 255) as [number, number, number]; return 0.299 * r + 0.587 * g + 0.114 * b; };
+/** Out of the nozzle at a change, mm³: a light colour after a dark one takes most, then one of quite another hue. `two`: on a printer with two nozzles. */
+export const flushed = (from: { hex: string } | undefined, to: { hex: string } | undefined, two: boolean): number => {
+  const a = from?.hex ?? '#808080', b = to?.hex ?? '#808080', lighter = light(b) - light(a), w = E.flush[two ? 'two' : 'one'], at = (h: string, k: number): number => (parseInt(h.slice(k, k + 2), 16) || 0) / 255;
+  return w.least + w.lighter * Math.max(0, lighter) + w.hue * Math.hypot(...[1, 3, 5].map((k) => at(b, k) - at(a, k) - lighter));
+};
 
 /** The filaments of a layer in the order they are printed: what is in the nozzle in use first, then what is in the others, then what has to be loaded. */
 interface Nozzles { /** Of each filament, its nozzle. */ of: readonly number[]; /** What is in each. */ holds: number[]; now: number }
-const inOrder = (u: number, { of, holds, now }: Nozzles): number[] => {
-  const all = bits(u), rank = (f: number): number => (f === now ? 0 : of[f] === of[now] ? 1 : 2) * 2 + (holds[of[f]!] === f ? 0 : 1);
-  return all.length < 2 ? all : all.sort((a, b) => rank(a) - rank(b) || a - b);
+/** `nozzle`: counted from 0. */
+type Flush = (from: number, to: number, nozzle?: number) => number;
+/** `known`: orders found before, since most layers are like the one below. */
+const inOrder = (u: number, { of, holds, now }: Nozzles, flush: Flush, known: Map<string, number[]>): number[] => {
+  const rank = (f: number): number => (f === now ? 0 : holds[of[f]!] === f ? 1 : of[f] === of[now] ? 2 : 3), all = bits(u).sort((a, b) => rank(a) - rank(b) || a - b);
+  if (all.length < 2) return all;
+  const key = [u, now, ...holds].join(), had = known.get(key);
+  if (had) return had;
+  // As the slicer does, the order that flushes least; of equal ones the first, which uses what is loaded. With many filaments the first will do.
+  let best = all, least = Infinity;
+  const go = (done: number[], left: number[], has: readonly number[], sum: number): void => {
+    if (sum >= least - 1e-6) return;
+    if (!left.length) { best = done; least = sum; return; }
+    for (const f of left) { const e = of[f]!, is = has[e]!; go([...done, f], left.filter((q) => q !== f), has.map((v, k) => (k === e ? f : v)), sum + (is && is !== f ? flush(is, f, e) : 0)); }
+  };
+  if (all.length <= 6) go([], all, holds, 0);
+  known.set(key, best);
+  return best;
 };
-/** What is flushed in these layers, mm³, with each filament on its nozzle. `nozzle`: of each filament, 0 or 1. */
-function flushSum(layers: readonly number[], nozzle: readonly number[], flush: (from: number, to: number) => number): number {
-  const of = [0, ...nozzle], n: Nozzles = { of, holds: [0, 0], now: 0 };
+/** The layers of a plate, as the bits of their filaments: of each part when they are printed one after another, else of all together. */
+type Order = readonly (readonly number[])[];
+/** `over`: it goes over to the other nozzle. `from`: the filament that is flushed out for it, 0 for none, and so many mm³. `inIt`: flushed though it was in there all the time. */
+interface Turn { f: number; first: boolean; over: boolean; from: number; mm3: number; inIt: boolean }
+/**
+ * What a printer does from layer to layer, for the estimate and for every choice that is made by it. `of`: the nozzle of each filament. `begin` when a part begins.
+ *
+ * One part after another, Bambu Studio 02.09 does not follow what a nozzle holds when it goes over from the other one: during a whole part it flushes as if the
+ * filament from before that part were still in it, each time, and during the first part it flushes nothing (read from its G-code, tools/bambu/estimate-check.ts).
+ * A part alone on its plate has none before it: there it follows what the nozzles hold.
+ */
+function printerOf(of: readonly number[], flush: Flush, two: boolean, parts: number): { nozzles: Nozzles; begin: () => void; layer: (u: number) => { all: number[]; turns: Turn[] } } {
+  const nozzles: Nozzles = { of, holds: [0, 0], now: 0 }, known = new Map<string, number[]>();
+  let before: number[] | null = null, fresh = false, begun = false;
+  return {
+    nozzles,
+    begin: () => { if (two && parts > 1) before = begun ? [...nozzles.holds] : [0, 0]; fresh = begun; begun = true; },
+    layer: (u) => {
+      const all = inOrder(u, nozzles, flush, known), turns: Turn[] = [];
+      for (const [i, f] of all.entries()) {
+        const { holds, now } = nozzles, e = of[f]!, over = !!now && of[now] !== e, has = over && before ? before[e]! : holds[e]!;
+        if (fresh && i === 0 && before && !over) before[e] = f;
+        if (f === now) continue;
+        const from = now && has !== f ? has : 0;
+        turns.push({ f, first: !now, over, from, mm3: from ? flush(from, f, e) : 0, inIt: holds[e] === f });
+        holds[e] = f;
+        nozzles.now = f;
+      }
+      fresh = false;
+      return { all, turns };
+    },
+  };
+}
+/** What is flushed on a plate, mm³. `of`: the nozzle of each filament, from place 1 on. */
+function flushSum(order: Order, of: readonly number[], flush: Flush, two: boolean): number {
+  const p = printerOf(of, flush, two, order.length);
   let sum = 0;
-  for (const u of layers) for (const f of inOrder(u, n)) { const has = n.holds[of[f]!]!; if (has && has !== f) sum += flush(has, f); n.holds[of[f]!] = f; n.now = f; }
+  for (const layers of order) { p.begin(); for (const u of layers) for (const t of p.layer(u).turns) sum += t.mm3; }
   return sum;
 }
 /**
  * Which nozzle each filament goes to on a printer with two, when the slicer chooses ("Auto For Flush"): so that least is flushed. `layers`: the filaments of
- * each layer, one after another. Tried by moving one filament at a time, so with many it need not be the very best.
+ * each layer, one after another; the slicer chooses by what the nozzles hold, also where it flushes otherwise then. Tried by moving one filament at a time, so with many it need not be the very best.
  */
-function bestNozzles(layers: readonly number[], count: number, flush: (from: number, to: number) => number): number[] {
-  const used = bits(layers.reduce((a, b) => a | b, 0)), cost = (of: readonly number[]): number => flushSum(layers, of.slice(1), flush);
+function bestNozzles(layers: readonly number[], count: number, flush: Flush): number[] {
+  const used = bits(layers.reduce((a, b) => a | b, 0)), cost = (of: readonly number[]): number => flushSum([layers], of, flush, true);
   let best = Array.from({ length: count + 1 }, () => 0), least = Infinity;
   used.forEach((f, i) => { best[f] = i % 2; });
   for (let better = true; better;) {
@@ -183,7 +245,7 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
   return objects.map((o): Works[number] => {
     const own = reader(o.settings, settings); let high = 0;
     for (let i = 2; i < o.mesh.positions.length; i += 3) high = Math.max(high, o.mesh.positions[i]!);
-    const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1');
+    const layers = topsOf(o, own, high), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual'));
     // Purge pieces are many small blocks; together they are one more part of the object.
     const extra = (o.extra ?? []).filter((e) => !e.kind).map((e) => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, false, e.strip));
     if (!extra.length) return { part, piece: null };
@@ -192,26 +254,26 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     return { part, piece: sum };
   });
 }
-/** The filaments of each layer of a plate, as bits, in the order they are printed. */
-function layersHere(here: Works, turns: boolean): number[] {
-  if (turns) return here.flatMap(({ part }) => [...part.uses]);
+function orderOf(here: Works, turns: boolean): Order {
+  if (turns) return here.map(({ part }) => [...part.uses]);
   const all = new Map<number, number>();
   for (const { part } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000); all.set(key, (all.get(key) ?? 0) | part.uses[k]!); });
-  return [...all].sort((a, b) => a[0] - b[0]).map(([, u]) => u);
+  return [[...all].sort((a, b) => a[0] - b[0]).map(([, u]) => u)];
 }
 /**
  * For each plate the filament that goes to the second nozzle, where a roll outside feeds it: the one with which least is flushed. Null: nothing would be saved. A roll
  * that hangs there for the plate before stays, as long as another one saves hardly more. `never`: for each plate, filaments that nozzle may not print.
  */
-export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works, never: readonly ReadonlySet<number>[] = []): (number | null)[] {
+export function outsideFilaments(plates: readonly PlateInput[], filaments: readonly EstimateFilament[], works: Works, settings: Readonly<Config> = {}, never: readonly ReadonlySet<number>[] = []): (number | null)[] {
   let before: number | null = null;
+  const flush = flushFrom(settings, filaments, true);
   return plates.map((plate, k) => {
-    const layers = layersHere(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object'), used = bits(layers.reduce((a, b) => a | b, 0));
+    const order = orderOf(plate.objects.map((i) => works[i]!), plate.printSequence === 'by object'), used = bits(order.flat().reduce((a, b) => a | b, 0));
     const may = used.filter((f) => !never[k]?.has(f));
     if (used.length < 2 || !may.length) return null;
-    const cost = (f: number): number => flushSum(layers, filaments.map((_, i) => (i + 1 === f ? 1 : 0)), (a, b) => flushed(filaments[a - 1], filaments[b - 1]));
+    const cost = (f: number): number => flushSum(order, [0, ...filaments.map((_, i) => (i + 1 === f ? 1 : 0))], flush, true);
     const all = may.map((f) => ({ f, mm3: cost(f) })), best = all.reduce((a, b) => (b.mm3 < a.mm3 - 1e-6 ? b : a)), same = all.find((c) => c.f === before);
-    return (before = same && same.mm3 <= best.mm3 + E.flush.lighter ? same.f : best.f);
+    return (before = same && same.mm3 <= best.mm3 + E.flush.two.lighter ? same.f : best.f);
   });
 }
 
@@ -220,69 +282,69 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
   const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0';
   return plates.map((plate): PlateEstimate => {
     const here = plate.objects.map((i) => works[i]!), turns = plate.printSequence === 'by object';
+    const each = filaments.map(() => 0);
     let seconds = E.readySeconds, grams = 0, bin = 0, changes = 0, swaps = 0, changing = 0;
-    const each = filaments.map(() => 0), add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
-    const nozzles: Nozzles = { of: !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(layersHere(here, turns), count, (a, b) => flushed(filaments[a - 1], filaments[b - 1])), holds: [0, 0], now: 0 };
+    const add = (g: number, f: number): void => { grams += g; if (each[f - 1] !== undefined) each[f - 1]! += g; };
+    const flush = flushFrom(settings, filaments, two);
+    const nozzleOf = !two ? Array.from({ length: count + 1 }, () => 0) : plate.filamentMapMode === 'Manual' ? [0, ...(plate.filamentMaps ?? []).map((e) => (e === 2 ? 1 : 0))] : bestNozzles(orderOf(here, turns).flat(), count, flush);
+    const printer = printerOf(nozzleOf, flush, two, turns ? here.length : 1), { nozzles } = printer;
     /** The filaments of one layer: what is in the nozzle goes first. */
-    const change = (u: number): { n: number; cool: number; mm3: number } => {
-      const all = inOrder(u, nozzles), cool = Math.max(0, ...all.map((f) => filaments[f - 1]?.coolSeconds ?? 0));
-      let n = 0, mm3 = 0;
-      for (const f of all) {
-        const { of, holds, now } = nozzles, e = of[f]!, has = holds[e]!;
-        if (f === now) continue;
-        if (now) {
-          n++;
-          mm3 += (filaments[f - 1]?.primeMm3 ?? 30) * E.primeShare;
-          let took = of[now] === e ? 0 : swap;
-          if (has && has !== f) {
-            const out = flushed(filaments[has - 1], filaments[f - 1]);
-            // A fine nozzle lets far less through, so flushing takes most of the time there.
-            took += load + E.changeSeconds + out / Math.min(E.flush.flow, E.flush.flowShare * (filaments[f - 1]?.flow ?? 12));
-            bin += gram(out, f);
-            add(gram(out, f), f);
-          } else {
-            took += E.swapSeconds;
-            swaps++;
-          }
-          seconds += took;
-          changing += took;
+    const change = (u: number): { n: number; cool: number; primes: [number, number][] } => {
+      const { all, turns: list } = printer.layer(u), cool = Math.max(0, ...all.map((f) => filaments[f - 1]?.coolSeconds ?? 0)), primes: [number, number][] = [];
+      for (const { f, first: start, over, from, mm3, inIt } of list) {
+        if (start) continue;
+        primes.push([f, (filaments[f - 1]?.primeMm3 ?? 30) * E.primeShare]);
+        let took = over ? swap : 0;
+        if (from) {
+          // A fine nozzle lets far less through, so flushing takes most of the time there.
+          const flow = Math.min(E.flush.flow, E.flush.flowShare * (filaments[f - 1]?.flow ?? 12));
+          // Flushed though it was in there all the time: nothing is cut or loaded.
+          took += inIt ? E.swapSeconds + mm3 / (E.flush.inItShare * flow) : load + E.changeSeconds + mm3 / flow;
+          bin += gram(mm3, f);
+          add(gram(mm3, f), f);
+        } else {
+          took += E.swapSeconds;
+          swaps++;
         }
-        holds[e] = f;
-        nozzles.now = f;
+        seconds += took;
+        changing += took;
       }
-      changes += n;
-      return { n, cool, mm3 };
+      changes += primes.length;
+      return { n: primes.length, cool, primes };
     };
     for (const { part, piece } of here) {
       for (let f = 1; f <= count; f++) add(gram(part.byFilament[f]!, f) + gram(piece?.byFilament[f] ?? 0, f), f);
       if (piece) for (let f = 1; f <= count; f++) bin += gram(piece.byFilament[f]!, f);
-      const held = part.supportMm3 * E.supportShare, f = bits(part.uses[0] ?? 0)[0] ?? 1;
+      const held = part.supportMm3 * E.supportShare + part.supportMm2 * E.supportMm, f = bits(part.uses[0] ?? 0)[0] ?? 1;
       add(gram(held, f), f);
       bin += gram(held, f);
       seconds += held / E.supportFlow;
     }
     if (turns) {
-      for (const { part, piece } of here) for (let k = 0; k < part.tops.length; k++) {
-        const { cool } = change(part.uses[k]!);
-        seconds += Math.max(cool, part.seconds[k]! + (piece?.seconds[k] ?? 0));
-      }
+      here.forEach(({ part, piece }) => {
+        printer.begin();
+        for (let k = 0; k < part.tops.length; k++) {
+          const { cool } = change(part.uses[k]!);
+          seconds += Math.max(cool, part.seconds[k]! + (piece?.seconds[k] ?? 0));
+        }
+      });
     } else {
       // Together: every height once, with all parts that have a layer there.
       const heights = new Map<number, { u: number; s: number }>();
       for (const { part, piece } of here) part.tops.forEach((z, k) => { const key = Math.round(z * 1000), l = heights.get(key) ?? { u: 0, s: 0 }; l.u |= part.uses[k]!; l.s += part.seconds[k]! + (piece?.seconds[k] ?? 0); heights.set(key, l); });
       const list = [...heights].sort((a, b) => a[0] - b[0]);
       let last = -1;
-      list.forEach(([, l], k) => { if (bits(l.u).length > 1) last = k; });
+      list.forEach(([, l], k) => { if (bits(l.u).length > 1 || (k && l.u !== list[k - 1]![1].u)) last = k; });
       const several = new Set(list.flatMap(([, l]) => bits(l.u))).size > 1;
       list.forEach(([z, l], k) => {
-        const { n, cool, mm3 } = change(l.u), h = (z - (list[k - 1]?.[0] ?? 0)) / 1000;
+        const { n, cool, primes } = change(l.u), h = (z - (list[k - 1]?.[0] ?? 0)) / 1000;
         let more = 0;
         if (tower && several && k <= Math.max(last, 0)) {
-          const built = Math.max(n ? mm3 : 0, E.towerMm2 * h);
+          const primed = primes.reduce((sum, [, mm3]) => sum + mm3, 0), built = Math.max(primed, E.towerMm2 * h);
           more = built / Math.min(E.towerMm2S * h, E.towerFlowShare * (filaments[nozzles.now - 1]?.flow ?? 12));
           if (n) changing += more;
-          add(gram(built, nozzles.now || 1), nozzles.now || 1);
-          bin += gram(built, nozzles.now || 1);
+          // Each filament primes for itself; what the tower needs beside that is laid by the last one.
+          for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
         }
         seconds += Math.max(cool, l.s + more);
       });

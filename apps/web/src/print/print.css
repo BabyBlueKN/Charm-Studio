@@ -71,6 +71,9 @@
 .print-pick { padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
 .print-hint, .print-fact { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .print-hint { padding-top: 6px; }
+/* Between which colours most is flushed: a row like the others, with its "?" after it. */
+.layers-most { display: flex; align-items: center; gap: var(--sp-2); }
+.layers-most > p { flex: 1; min-width: 0; }
 .print-fact strong { color: var(--text); }
 .print-problems { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .print-problems:empty { display: none; }

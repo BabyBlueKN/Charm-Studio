@@ -4,7 +4,7 @@ import type { Made } from '../printing/madeFiles';
 import { sampleCode } from '../printing/layersSample';
 import { showPlate } from '../printing/shownLayers';
 import type { SliceTools } from '../printing/sliceClient';
-import { forgetLayers, gramWords, progressWords, PROBLEM_WORDS, sameOf, showLayers, stopLayers, thrownList, timeWords, useLayers, type LayersSource } from './layers';
+import { flushedPairs, forgetLayers, gramWords, progressWords, PROBLEM_WORDS, sameOf, showLayers, slicedOf, stopLayers, thrownList, timeWords, useLayers, type LayersSource } from './layers';
 
 const plate = showPlate(readLayers(new TextEncoder().encode(sampleCode({ layers: 3 })), LAYER_LIMITS)), JOB = 'b'.repeat(32);
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
@@ -78,6 +78,11 @@ describe('showLayers', () => {
 });
 
 describe('in words', () => {
+  it('says between which colours most is flushed, all changes together', () => {
+    const [a, b] = plate.filaments, changing = { ...plate.changing, flushes: [{ from: 0, to: 1, count: 10, grams: 0.8 }, { from: 1, to: 0, count: 1, grams: 0.1 }, { from: 1, to: 2, count: 1, grams: 0.01 }] };
+    expect(flushedPairs({ ...plate, changing }, new Map([[a!.colour.toUpperCase(), 'Black'], [b!.colour.toUpperCase(), 'Green']]))).toEqual([{ grams: 8, what: 'Black to Green, 10 times' }, { grams: 0.1, what: 'Green to Black, once' }]);
+    expect(flushedPairs({ ...plate, changing }, new Map())[0]!.what).toBe('Filament 1 to Filament 2, 10 times');
+  });
   it('says time, grams and what is thrown away', () => {
     expect([timeWords(43_740), timeWords(3600), timeWords(20), timeWords(3599)]).toEqual(['12 h 9 min', '1 h', '1 min', '1 h']);
     expect([gramWords(125.6), gramWords(4.66), gramWords(0), gramWords(9.96)]).toEqual(['126 g', '4.7 g', '0 g', '10 g']);
@@ -89,6 +94,9 @@ describe('in words', () => {
     expect(progressWords({ state: 'slicing', ready: 0, of: 1 }, 1)).toBe('Bambu Studio is working out the layers…');
   });
   it('compares what the layers are of', () => {
+    // A part put in one colour, with the same filaments as before: other layers.
+    const model = { now: {}, pegs: {}, hollow: {}, lay: {}, names: {}, name: 'm', tidyColours: { on: true, one: [] } } as never as Parameters<typeof slicedOf>[0];
+    expect([sameOf(slicedOf(model), slicedOf(model)), sameOf(slicedOf(model), slicedOf({ ...model, tidyColours: { on: true, one: ['0.1'] } }))]).toEqual([true, false]);
     expect([sameOf([1, 'a'], [1, 'a']), sameOf([1], [1, 2]), sameOf([1], undefined)]).toEqual([true, false, false]);
   });
 });

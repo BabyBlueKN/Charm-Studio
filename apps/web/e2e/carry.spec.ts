@@ -5,6 +5,7 @@
  */
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { openStudio } from './cookiePages';
 
 type V3 = [number, number, number];
 interface Transform { position: V3; rotation: V3 }
@@ -382,7 +383,13 @@ test('a heart on the side of a stamp is a separate raised shape, and the stamp p
 test('artwork and text stand on any object or the build surface, with no stamp at all', async ({ page }) => {
   const box = await addBox(page);
   await openAdd(page);
-  await page.getByTestId('art-shape-heart').click();
+  // The Add panel has artwork only beside a stamp: here it is picked up as it does it.
+  await expect(page.getByTestId('art-shape-heart')).toHaveCount(0);
+  const pickUp = (payload: object, name: string) => page.evaluate(async ([payload, name]) => {
+    const path = '/src/state/carry.ts', c = (await import(/* @vite-ignore */ path)) as { artItem: (p: unknown, n: unknown) => unknown; pickUp: (i: unknown) => void };
+    c.pickUp(c.artItem(payload, name));
+  }, [payload, name] as const);
+  await pickUp({ kind: 'shape', shape: 'heart' }, 'Heart');
   const at = await spot(page, box, [4.4, -19.6, 17.1], [0, -1, 0]);
   const shown = await hover(page, at);
   near(shown.at, [4.3, -19.6, 17]);
@@ -394,8 +401,7 @@ test('artwork and text stand on any object or the build surface, with no stamp a
 
   // The panel is still open for the next one. Text stays editable text.
   await expect(page.getByTestId('add-panel')).toBeVisible();
-  await page.getByTestId('art-text').fill('Hi');
-  await page.getByTestId('art-text-add').click();
+  await pickUp({ kind: 'text', text: 'Hi' }, '"Hi"');
   const top = await spot(page, box, [-6.6, 5.5, 30], [0, 0, 1]);
   await page.mouse.move(top.x, top.y, { steps: 4 });
   await expect(page.getByTestId('drop-hint')).toHaveText('Separate raised shape on the top of Box', { timeout: 60_000 });
@@ -482,7 +488,7 @@ test('B steps to the surfaces behind: the far side, the underside and the build 
 });
 
 test('a library shape in hand offers a new cookie set instead', async ({ page }) => {
-  await addBox(page);
+  await addSet(page);
   await openAdd(page);
   await page.getByTestId('library-pumpkin').click();
   expect(await inHand(page)).toBe('art:library:pumpkin');
@@ -643,8 +649,7 @@ test('pictures of carrying, light and dark', async ({ page }) => {
 test('speed: following the pointer over the jumpsuit set', async ({ page }) => {
   test.skip(!process.env.PERF, 'set PERF=1 to run the benchmark');
   test.setTimeout(10 * 60_000);
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await openStudio(page);
   await page.getByTestId('studio-picture').click();
   await page.getByTestId('import-file').setInputFiles(fileURLToPath(new URL('../../../fixtures/artwork/jumpsuit.jpg', import.meta.url)));
   await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 120_000 });

@@ -1,13 +1,20 @@
 import type { Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { PLAN_TINTS } from './planShape';
+
+/** The colours of the parts of a plan, by its order, in its list, on its preview and on what it was cut into; and of what is left. */
+export const planTints = (order: readonly string[]): Map<string, readonly number[]> => new Map(order.map((id, k) => [id, PLAN_TINTS[k % PLAN_TINTS.length]!]));
+export const BODY_TINT: readonly number[] = [205, 205, 205];
+export const rgbOf = (c: readonly number[]): string => `rgb(${c.join(',')})`;
 
 /**
  * A colour for each part, none twice while there are colours enough. A part keeps the colour of its number when no other part has it, so
- * colours change as little as they can when parts are cut.
+ * colours change as little as they can when parts are cut. What a plan was cut into keeps the colours of the plan (`tint`).
  */
-export function partTints(parts: readonly { key: string; number: number }[]): Map<string, string> {
+export function partTints(parts: readonly { key: string; number: number; tint?: string }[]): Map<string, string> {
   const all = splitterDefaults.partColours, count = all.length, used = new Set<number>(), out = new Map<string, string>();
   for (const p of [...parts].sort((a, b) => a.number - b.number)) {
+    if (p.tint) { out.set(p.key, p.tint); continue; }
     let i = (p.number - 1) % count;
     if (used.size === count) used.clear();
     while (used.has(i)) i = (i + 1) % count;

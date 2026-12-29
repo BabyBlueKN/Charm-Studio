@@ -11,6 +11,7 @@
 - Not said: a bridge that is held at both ends, what begins over the brim, and on a larger part a speck that is part of it again within 0.4 mm.
 - **A warning names the part by its lines, never by where it stands.** Our files now give every object a number of its own (`identify_id`, `packages/bambu3mf/src/labels.ts`), which Bambu Studio writes beside its lines. Where the page has no part of that name, the name in the file is said and no button is offered; without a number it says "A part".
 - The limits (`lookDefaults` in `packages/defaults`) are from one real plate on which such a part failed, and careful guesses. The slicer's own mark for walls that float is not used: good plates have hundreds of them.
+- The check in front of the slicer (`tools/slicerProject.ts`) knows the number that names an object in the sliced lines (`identify_id`, digits only). Without it every plate of the app was refused; found by the tests before it was merged.
 
 ## Test results
 

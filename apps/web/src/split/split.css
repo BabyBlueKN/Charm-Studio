@@ -9,8 +9,15 @@
 .parts-loop polygon { fill-rule: evenodd; fill: rgb(224 36 36 / 0.12); stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; }
 .parts-stroke polyline { fill: none; stroke: #e02424; stroke-width: 3; stroke-dasharray: 8 5; stroke-linejoin: round; stroke-linecap: round; }
 .model-lost { margin: 20vh auto 0; max-width: 360px; text-align: center; }
-.model-fit { position: absolute; top: var(--sp-3); right: var(--sp-3); display: inline-flex; align-items: center; gap: 6px; }
-.model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; justify-items: center; pointer-events: none; }
+.model-note { position: absolute; left: 0; right: 0; top: var(--sp-3); display: grid; gap: var(--sp-2); justify-items: center; pointer-events: none; }
+/* The quick preview says what it is, and how many parts of it are ready. */
+.quick-note { display: flex; align-items: center; gap: 8px; max-width: calc(100% - 2 * var(--sp-3)); padding: 2px 6px 2px 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); white-space: nowrap; pointer-events: auto; }
+.quick-note strong { padding-right: 8px; }
+/* Where the view is narrow it stands between the tools and the view cube, and the rest of it is behind the "?". */
+@media (max-width: 1000px) {
+  .quick-note { justify-self: start; flex-wrap: wrap; max-width: 200px; margin-left: 118px; border-radius: var(--radius); }
+  .quick-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 .model-busy { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--fs-md); pointer-events: auto; }
 .model-busy .spinner { width: 16px; height: 16px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: model-spin 0.9s linear infinite; }
 @keyframes model-spin { to { transform: rotate(1turn); } }
@@ -18,12 +25,6 @@
 /* What lies over the bottom of the view: the bar in the middle and the six sides on the right. Where there is no room for both side by side, the sides go above the bar. */
 .model-foot { position: absolute; inset: auto var(--sp-3) var(--sp-3); z-index: 2; display: flex; flex-wrap: wrap-reverse; align-items: flex-start; gap: var(--sp-2); pointer-events: none; }
 .model-foot > * { pointer-events: auto; }
-.six-views { --picture: 60px; display: grid; grid: repeat(2, auto) / repeat(3, minmax(calc(var(--picture) + 10px), auto)); gap: 2px; flex: none; margin-left: auto; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-float); }
-.six-views button { display: grid; justify-items: center; gap: 1px; padding: 3px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font-size: var(--fs-sm); font-weight: 600; line-height: 1.2; white-space: nowrap; cursor: pointer; }
-.six-views button:hover { border-color: var(--accent); }
-.six-views :is(img, svg) { width: var(--picture); height: var(--picture); border-radius: 4px; }
-.six-views svg { padding: 8px; }
-@media (max-width: 1100px), (max-height: 760px) { .six-views { --picture: 44px; } }
 .model-bar { display: flex; flex-wrap: wrap; justify-content: center; margin-inline: auto; align-items: center; gap: 4px var(--sp-3); width: max-content; max-width: 100%; padding: 6px 14px; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--text); box-shadow: var(--shadow-float); }
 .apart { flex: 1 0 auto; display: flex; align-items: center; gap: 10px; font-size: var(--fs-md); font-weight: 600; }
 .apart input { flex: 1; min-width: 110px; width: clamp(140px, 24vw, 340px); height: 32px; accent-color: var(--accent); cursor: pointer; }
@@ -177,6 +178,10 @@
 .parts-check > .btn:not(.btn-main) { justify-self: start; }
 .parts-check .hint { margin: 0; }
 .peg-joints { margin: 0 0 10px; }
+.joint-drawing { display: block; margin: 0 auto 6px; }
+.joint-drawing .joint-upper { fill: var(--accent); opacity: 0.35; }
+.joint-drawing .joint-lower { fill: var(--text-2); opacity: 0.35; }
+.joint-drawing .joint-seam { fill: none; stroke: var(--text); stroke-width: 2.5; }
 .connector-pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 8px; }
 .connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
@@ -297,7 +302,7 @@
 .model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
 .model-side .plan-list li { min-height: 40px; gap: 4px; }
 .model-side .plan-list .plan-name { height: 22px; padding: 0 2px; }
-.model-side .plan-list small { padding-left: 3px; white-space: nowrap; }
+.model-side .plan-list small { display: block; padding-left: 3px; }
 .model-side .plan-list .plan-take .swatch { width: 18px; height: 18px; }
 .model-side .plan-list .icon-btn { width: 28px; height: 28px; }
 .model-side .plan-list li > .help { flex: none; }
@@ -330,6 +335,83 @@
 .touch-area small { color: var(--text-2); font-size: 12px; }
 .touch-area input { flex: 1; min-width: 60px; }
 
+/* Paint with filaments. */
+.side-steps-body[hidden] { display: none; }
+.paint-panel:focus { outline: none; }
+.paint-ways { display: flex; flex-wrap: wrap; gap: 0 var(--sp-3); }
+.paint-ways .check { min-height: 32px; white-space: nowrap; }
+.paint-rows, .paint-offers { margin: 0; padding: 0; list-style: none; }
+.paint-rows > li { border-top: 1px solid var(--border); }
+.paint-rows .left-out .ink-pair { opacity: 0.4; }
+.paint-row, .paint-offer { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 2px; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
+.paint-row > svg { flex: none; width: 16px; height: 16px; transition: transform 0.15s; }
+.paint-row[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.paint-row .ink-pair { width: 44px; height: 28px; }
+:is(.paint-row, .paint-offer):hover { background: var(--hover, transparent); }
+:is(.paint-row, .paint-offer):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.paint-says, .paint-offer span { flex: 1; min-width: 0; }
+:is(.paint-says, .paint-offer) b { display: block; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+:is(.paint-says, .paint-offer) small { display: block; overflow: hidden; color: var(--text-2); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.paint-not { display: block; font-size: var(--fs-xs); }
+.paint-not > * { display: inline-block; white-space: nowrap; }
+.paint-not small { display: inline-block; font-weight: 400; }
+.paint-chosen { flex: none; padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: 10px; color: var(--text-2); font-size: var(--fs-xs); }
+.paint-more { display: grid; gap: 4px; padding: 0 0 8px 8px; }
+.paint-offer i { flex: none; width: 26px; height: 26px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.paint-acts, .paint-end, .paint-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.paint-end .btn { flex: 1 1 auto; }
+:is(.paint-acts, .paint-chips) .btn { width: auto; min-height: 32px; padding: 2px 10px; }
+:is(.paint-acts, .paint-chips) .btn.on { border-color: var(--accent); color: var(--accent); }
+.paint-count { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }
+/* Only there to switch what is in it off while strokes are painted: it takes no part in the layout. */
+.paint-waits { display: contents; }
+.paint-missing { display: flex; gap: 6px; margin: 0; font-size: var(--fs-sm); }
+.paint-missing svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.paint-count svg { width: 16px; height: 16px; }
+.paint-dot { width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; }
+.paint-hand { display: grid; gap: 6px; }
+.paint-hand .tool-either button { flex-direction: column; gap: 1px; min-height: 44px; padding: 3px 2px; }
+.look-switch { display: inline-flex; gap: 4px; }
+@media (pointer: coarse) { .paint-row, .paint-offer, .paint-ways .check, :is(.paint-acts, .paint-chips) .btn { min-height: 44px; } }
+
+/* The colours of a part, as small dots in its row, and the box that keeps them clean. */
+.part-dots { display: inline-flex; align-items: center; gap: 2px; color: var(--text-2); font-style: normal; font-size: var(--fs-xs); }
+.part-dots b { width: 9px; height: 9px; border: 1px solid var(--text-2); border-radius: 50%; }
+.part-dots[data-more]::after { content: attr(data-more); }
+.model-side .part-dots { flex: none; margin-left: auto; }
+.model-side .part-dots + small { margin-left: 0; }
+.model-parts .icon-btn.on { color: var(--sec); background: var(--bg-2, var(--panel)); }
+/* Low, so that the step Cut needs no more scrolling than before. */
+.model-side .side-step > .check.clean-colors { gap: 6px; margin: -4px 0; }
+/* The places that keep the colour of another part, one in a row. */
+.left-on { margin: 0 0 8px; font-size: var(--fs-sm); }
+.left-on .hint { margin: 0 0 4px; }
+.left-on ul { margin: 0; padding: 0; list-style: none; }
+.left-on li { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.left-on li b { flex: none; width: 11px; height: 11px; border: 1px solid var(--text-2); border-radius: 50%; }
+.left-on li .link-btn { flex: 1; min-width: 0; min-height: 28px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.left-on li .btn { flex: none; min-height: 28px; padding: 2px 8px; font-size: var(--fs-xs); white-space: nowrap; }
+.left-on > .link-btn { min-height: 28px; }
+@media (pointer: coarse) { .left-on li .btn, .left-on li .link-btn, .left-on > .link-btn { min-height: 44px; } }
+
+/* Free what touches: the list of what to free, and why something did not come free. */
+.free-list { list-style: none; margin: 0; padding: 0; max-height: 40vh; overflow-y: auto; }
+.free-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; min-height: 36px; }
+.free-list .check { flex: 1; min-width: 0; }
+.free-list .check span { overflow-wrap: anywhere; }
+.free-why, .free-done { display: flex; gap: 6px; margin: 0; font-size: var(--fs-sm); line-height: 1.35; }
+.free-list .free-why { flex: 1 0 100%; padding-bottom: 6px; }
+.free-why svg, .free-done svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+/* Brush the shape: the brushes, two in a row. */
+.sculpt-brushes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.sculpt-brushes button { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
+.sculpt-brushes button.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.sculpt-brushes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sculpt-brushes svg { flex: none; width: 16px; height: 16px; }
+.kept-line > span { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.kept-line > span svg { flex: none; width: 16px; height: 16px; }
+@media (pointer: coarse) { .sculpt-brushes button { min-height: 44px; } }
+
 /* Go over the parts of a plan (WalkPanel.tsx). */
 .walk { display: grid; gap: 8px; }
 .walk-head, .walk-name, .walk-foot { display: flex; align-items: center; gap: 6px; }
@@ -347,3 +429,18 @@
 @media (pointer: coarse) { .walk .icon-btn { width: 44px; height: 44px; } }
 .too-large { color: var(--warn-text); font-weight: 600; }
 .walk-size { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* On a phone in the computer layout: the model above, the tools in one row under it, what is chosen below. */
+@media (max-width: 640px) {
+  .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
+  .model-split .model-side { border-top: 1px solid var(--border); border-left: 0; }
+  .model-split .six-views { display: none; }
+  /* Room to scroll past the button to the phone page. */
+  .model-split .side-scroll { padding-bottom: 60px; }
+  .model-split .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
+  .model-split .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
+  .model-split .model-foot { inset: auto 4px 58px; }
+  .model-split .model-foot > :first-child { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .model-split .tool-about { display: none; }
+  /* Saving is in the step Print too. */
+  .app.tab-splitter .toolbar :is([data-testid='help'], .tb-main) { display: none; }
+}

@@ -138,7 +138,7 @@ export function PrintPage({ name, on, shown, stage, saving, sliced, purge, needs
                 <>
                   <LookAtThese plate={layers} own={sliced.own === true} subject={sliced.subject} old={!fresh} post={sliced.post} keyOf={sliced.keyOf} note={sliced.note?.(layers, [...kept!.plates.values()], !fresh)} onShow={(place) => setLook({ plate: layers, place })}
                     others={plates.flatMap((p) => { const l = p === plate ? undefined : kept!.plates.get(p.key), count = l ? looksOf(l, sliced.own).length : 0; return count ? [{ name: p.name, count }] : []; })} />
-                  <LayersBin plate={layers} own={sliced.own === true} />
+                  <LayersBin plate={layers} own={sliced.own === true} names={sliced.names} />
                 </>
               ) : <p className="print-hint">There are no layers for this plate.</p>}
             </div>

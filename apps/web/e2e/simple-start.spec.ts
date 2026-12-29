@@ -28,7 +28,8 @@ async function start(page: Page, mode: 'simple' | 'full', name: PageName, theme:
   await page.goto('/');
   await page.evaluate(([m, t]) => {
     localStorage.clear();
-    localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t }));
+    // All tools opens in the 3D Editor, which makes cookie sets only with the cookie cutter steps on.
+    localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t, ...(m === 'full' ? { stepsOpen: true } : {}) }));
     if (m === 'full') localStorage.setItem('charm-studio:mode', 'full');
   }, [mode, theme] as const);
   await page.reload();

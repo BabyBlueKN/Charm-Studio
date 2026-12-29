@@ -2,6 +2,7 @@
  * W-14: the right-click menu in the 3D view and the 2D artwork view. Each action is followed to
  * the document.
  */
+import { openIn } from './openIn';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { ribbonTool, WITH_STEPS } from './ribbon';
@@ -19,8 +20,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('open-studio').click();
+  await page.getByTestId('flow-start').click();
   await page.getByTestId('studio-shape-heart').click();
   await expect(page.getByTestId('studio-create')).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId('studio-create').click();
@@ -461,7 +461,7 @@ for (const theme of ['light', 'dark'] as const) {
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${theme}-${name}.png` });
     };
     for (const tab of ['editor', 'cookie']) {
-      await page.getByTestId(`tab-${tab}`).click();
+      if (tab === 'cookie') await openIn(page, 'cookie'); else await page.getByTestId('tab-editor').click();
       await page.getByTestId('new-menu').click();
       await look(`${tab}-create`);
       await page.keyboard.press('Escape');

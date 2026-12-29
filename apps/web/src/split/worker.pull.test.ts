@@ -8,14 +8,14 @@ import type { ModelWorkerApi } from './worker';
 import { readFileSync } from 'node:fs';
 
 let api!: ModelWorkerApi;
-const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean }[] = [];
+const calls: { on: Uint8Array; along: boolean; own: boolean; gives: boolean; mostWrong: number }[] = [];
 /** Why the next cuts cannot be made. */
 let why: 'falls-apart' | 'held' | 'cut-failed' = 'falls-apart';
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 vi.mock('@charm-studio/mesh', async (load) => ({
   ...(await load<typeof import('@charm-studio/mesh')>()),
-  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0 }); throw new MeshError(why, 'not here'); },
+  cutPull: (_e: unknown, _m: unknown, on: Uint8Array, sizes: { own?: boolean; givesMm3: number; mostWrong: number }, _o: unknown, along: boolean) => { calls.push({ on, along, own: sizes.own === true, gives: sizes.givesMm3 > 0, mostWrong: sizes.mostWrong }); throw new MeshError(why, 'not here'); },
 }));
 await import('./worker');
 
@@ -59,6 +59,18 @@ it('a split kept with cleanup 16 is made again with the tries of then', async ()
   expect(loose).toEqual(['alone gives', 'alone gives', 'along gives', 'along gives', 'along own gives', 'along own gives']);
   // Held between two sides of the rest, once more with the skin that nobody sees, where there is any.
   expect(held.slice(0, 2)).toEqual(['alone gives', 'alone gives']);
+}, 120_000);
+
+it('what is chosen by hand goes straight off only where it keeps nearly all of its skin', async () => {
+  const { handWrong, mostWrong } = splitterDefaults.pull;
+  calls.length = 0;
+  why = 'held';
+  await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, whole: true })!, false, undefined, 0);
+  // Along both lines, and not again with the skin that nobody sees: that was not chosen.
+  expect(calls.map((c) => [c.along, c.mostWrong])).toEqual([[false, handWrong], [false, handWrong]]);
+  calls.length = 0;
+  await cut(false);
+  expect(new Set(calls.map((c) => c.mostWrong))).toEqual(new Set([mostWrong]));
 }, 120_000);
 
 it('has no such try where nothing came loose, nor while it may still wait', async () => {
