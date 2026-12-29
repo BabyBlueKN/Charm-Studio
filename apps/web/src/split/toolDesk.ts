@@ -55,6 +55,9 @@ export type CutTried = { ok: true; on?: CutLine['on'] } | { ok: false; message: 
  * same cut is asked for, which then is not worked out again, or until another is tried or the tools are closed. One for the whole worker.
  */
 let tried: { mesh: Mesh; about: string; outline?: Extract<LoopPlugCut, { ok: true }>; loop?: CurveCut } | null = null;
+/** Share a completed preview with the disposable cutter. Its usual mesh and line checks still apply. */
+export const triedOn = (mesh: Mesh): typeof tried => tried?.mesh === mesh ? tried : null;
+export function loadTried(previous: typeof tried): void { tried = previous; }
 const aboutLoop = (points: readonly Vec3[], way: Vec3): string => JSON.stringify(['loop', points, way]);
 /** The cut along this line with a flat floor as it was tried just before, or null: for `loopCut` of the worker, a new cut whose seams are fixed. It is handed out once. */
 export function loopTried(mesh: TriMesh, points: readonly Vec3[], way: Vec3): CurveCut | null {

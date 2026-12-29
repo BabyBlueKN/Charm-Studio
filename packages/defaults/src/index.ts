@@ -321,6 +321,7 @@ export const splitterDefaults = {
    * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). Tried on six real figures. NOT TESTED in print.
    */
   byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, splinterShare: 0.0005, backShare: 0.5, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  handCutTime: { secondMs: 1000, minuteSeconds: 60, escapeAfterMs: 1000 },
   /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
   cutCrumbs: { speckMm: 0.9, skinShare: 0.15, insideMm3: 1000, longMm: 4, chosenMm: 2, leftShare: 0.02 },
@@ -1652,6 +1653,13 @@ export const featureDefaults = {
   loftHeightMm: 20,
   /** Point snapping radius in the sketch editor, screen pixels. */
   sketchSnapPx: 8,
+  /**
+   * A line drawn by hand (packages/sketch/src/pencil.ts), in screen pixels, so that zooming in draws finer: trembling shorter than `smoothPx`
+   * (at most `smoothShare` of the length, or a small circle would shrink) is smoothed away, a turn of `cornerDeg` within `cornerPx` is a corner, the curves lie within `fitPx` of the smoothed line, and ends within `closePx`, or that share of the length, are joined.
+   */
+  pencil: { smoothPx: 16, smoothShare: 0.05, fitPx: 2, cornerDeg: 50, cornerPx: 18, closePx: 24, closeShare: 0.1 },
+  /** A picture laid under a drawing: at most this many pixels long, saved as JPEG of this quality, and shown this strong at first. */
+  trace: { mostPx: 1400, quality: 0.82, strength: 0.5, mostBytes: 50_000_000 },
 } as const;
 
 /** Axial clearance relative to V7.1 in mm. Positive gives more room under the tabs.
