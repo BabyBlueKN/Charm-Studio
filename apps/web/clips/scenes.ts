@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import type { Fault } from './figure';
 import type { Film } from './film';
 
-export interface Scene { /** What is wrong with the figure. */ fault?: Fault; /** The share of the view that is filmed, for a larger figure. */ near?: number; /** Not filmed. */ before?: (page: Page) => Promise<void>; film: (film: Film, page: Page) => Promise<void> }
+export interface Scene { /** What is wrong with the figure. */ fault?: Fault; /** The share of the view that is filmed, for a larger figure. */ near?: number; /** The middle of what is filmed, as shares of the view. */ middle?: readonly [number, number]; /** Not filmed. */ before?: (page: Page) => Promise<void>; film: (film: Film, page: Page) => Promise<void> }
 
 const look = async (page: Page, from: string): Promise<void> => { await page.getByTestId(`view-${from}`).dispatchEvent('click'); await page.waitForTimeout(700); };
 const tool = (name: string, from = 'front') => async (page: Page): Promise<void> => { await page.getByTestId(`tool-${name}`).dispatchEvent('click'); await look(page, from); };
@@ -24,8 +24,13 @@ async function toTheEnd(film: Film): Promise<void> {
 /** Opens a tool that has no window of its own. */
 const start = (button: string) => async (page: Page): Promise<void> => { await page.getByTestId(button).dispatchEvent('click'); await look(page, 'front'); };
 
-/** The figure stands lower and smaller where the panel of the tab is beside it. */
-const NEAR = 0.86;
+/** Of the view beside the panel, for the whole figure, and for a close look. */
+const NEAR = 0.86, CLOSE = 0.42;
+/** Where a place on the front of the figure (mm to the right and up, as in figure.ts) is in that view, as shares of it. */
+const inView = (x: number, z: number): [number, number] => [0.5 + 0.002867 * x, 0.5057 - 0.004587 * (z - 6)];
+/** A close look at a place, and where another one is in it. */
+const close = (x: number, z: number) => { const middle = inView(x, z); return { near: CLOSE, middle, at: (x: number, z: number): [number, number] => { const p = inView(x, z); return [(p[0] - middle[0]) / CLOSE + 0.5, (p[1] - middle[1]) / CLOSE + 0.5]; } }; };
+const HEAD = close(0, 46), SHIRT = close(4, 8), HAND = close(27, 3);
 const off = (page: Page, testId: string) => page.getByTestId(testId).evaluate((e: HTMLInputElement) => { if (e.checked) e.click(); });
 const write = async (page: Page, testId: string, value: string): Promise<void> => { await page.getByTestId(testId).fill(value); await page.getByTestId(testId).press('Enter'); };
 
@@ -47,12 +52,12 @@ export const SCENES: Record<string, Scene> = {
     before: tool('draw'),
     film: async (film, page) => {
       await film.hold(300);
-      for (const y of [0.4335, 0.498]) await film.click([0.618, y], 450);
+      for (const y of [0.442, 0.49]) await film.click([0.618, y], 450);
       await film.leave();
       // Round the back the line goes on.
       await page.getByTestId('view-back').dispatchEvent('click');
-      await film.run(600);
-      for (const y of [0.498, 0.4335]) await film.click([0.382, y], 450);
+      await film.run(700);
+      for (const y of [0.485, 0.447]) await film.click([0.382, y], 450);
       await film.until(async () => /4 dots/.test(await page.getByTestId('tool-dots').innerText()));
       await film.pressButton('tool-go');
       await toTheEnd(film);
@@ -62,7 +67,7 @@ export const SCENES: Record<string, Scene> = {
     before: tool('straight'),
     film: async (film) => {
       await film.hold(300);
-      await film.slide('tool-slide', '.tool-slide', 0.5, 0.72, 900);
+      await film.slide('tool-slide', '.tool-slide', 0.5, 0.66, 900);
       await film.pressButton('tool-go');
       await toTheEnd(film);
     },
@@ -77,23 +82,23 @@ export const SCENES: Record<string, Scene> = {
       await film.run(300);
       await film.hold(1100);
       await film.pressButton('plan-cut');
-      await film.until(async () => (await page.getByTestId('model-part').count()) > 1 && !(await page.getByTestId('model-busy').count()));
+      await film.until(async () => (await page.getByTestId('model-part').count()) > 1 && !(await page.getByTestId('model-busy').count()), 250_000);
       await film.run(700);
       await film.hold(1300);
       film.still();
     },
   },
   touch: {
-    near: NEAR,
+    near: SHIRT.near, middle: SHIRT.middle,
     fault: 'patch',
     before: start('tool-touch'),
     film: async (film, page) => {
       await film.until(async () => (await page.getByTestId('touch-colour').count()) > 1);
       await film.hold(500);
-      await film.to([0.535, 0.535]);
+      await film.to(SHIRT.at(7, 6));
       await film.hold(500);
       film.still();
-      await film.click([0.535, 0.535], 60);
+      await film.click(SHIRT.at(7, 6), 60);
       await film.until(async () => /Click/.test(await page.getByTestId('touch-says').innerText()));
       await film.leave();
       await film.hold(1300);
@@ -107,7 +112,7 @@ export const SCENES: Record<string, Scene> = {
       await film.hold(500);
       await film.pressButton('paint-go');
       await film.until(async () => !(await page.getByTestId('paint-making').count()));
-      await page.getByTestId('hand-part').dispatchEvent('click');
+      await page.getByTestId('hand-area').dispatchEvent('click');
       await film.hold(500);
       await film.until(async () => (await page.getByTestId('hand-chip').count()) > 2);
       // The red of the shoes for the shirt.
@@ -120,29 +125,30 @@ export const SCENES: Record<string, Scene> = {
     },
   },
   sculpt: {
-    near: NEAR,
+    near: HEAD.near, middle: HEAD.middle,
     fault: 'lump',
     before: start('sculpt-start'),
     film: async (film, page) => {
       await film.until(async () => /Brush over/.test(await page.getByTestId('sculpt-says').innerText()));
+      await page.getByTestId('sculpt-flatten').dispatchEvent('click');
       // The edge round the lump is a fold to the brush, which it would stop at.
       await off(page, 'sculpt-stops');
-      await write(page, 'sculpt-size', '9');
+      await write(page, 'sculpt-size', '20');
       await write(page, 'sculpt-strength', '100');
       await film.hold(500);
-      for (let i = 0; i < 2; i++) await film.drag([[0.47, 0.22], [0.555, 0.22], [0.475, 0.24], [0.555, 0.24], [0.48, 0.265], [0.55, 0.265]], 1500);
+      await film.drag([[-5, 61], [5, 61], [-5, 58], [5, 58], [-5, 55], [5, 55]].map(([x, z]) => HEAD.at(x!, z!)), 2400);
       await film.leave();
       await film.hold(1300);
       film.still();
     },
   },
   spot: {
-    near: NEAR,
+    near: HEAD.near, middle: HEAD.middle,
     fault: 'lump',
-    before: async (page) => { await page.getByTestId('ready-more').dispatchEvent('click'); await start('spot-start')(page); await off(page, 'spot-stops'); await write(page, 'spot-size', '7'); },
+    before: async (page) => { await page.getByTestId('ready-more').dispatchEvent('click'); await start('spot-start')(page); await off(page, 'spot-stops'); await write(page, 'spot-size', '6.5'); },
     film: async (film, page) => {
       await film.hold(500);
-      await film.click([0.514, 0.236]);
+      await film.click(HEAD.at(0, 58));
       await film.until(async () => /1 spot/.test(await page.getByTestId('spot-count').innerText()));
       await film.hold(600);
       film.still();
@@ -152,12 +158,12 @@ export const SCENES: Record<string, Scene> = {
     },
   },
   free: {
-    near: NEAR,
+    near: HAND.near, middle: HAND.middle,
     fault: 'stuck',
-    before: start('free-start'),
+    before: async (page) => { await start('free-start')(page); await write(page, 'free-gap', '0.8'); },
     film: async (film, page) => {
       await film.hold(500);
-      await film.click([0.657, 0.575]);
+      await film.click(HAND.at(48, 5));
       await film.until(async () => (await page.getByTestId('free-item').count()) > 0);
       await film.hold(500);
       if (await page.getByTestId('free-yes').count()) await film.pressButton('free-yes');

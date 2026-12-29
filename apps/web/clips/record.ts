@@ -44,8 +44,8 @@ for (const [name, scene] of Object.entries(SCENES)) for (const theme of ['light'
     await open(page, theme, scene.fault);
     await scene.before?.(page);
     // The middle of the view, in the shape of a clip.
-    const view = (await page.getByTestId('parts-view').boundingBox())!, high = (scene.near ?? 1) * Math.min(view.height, (view.width * SIZE[1]) / SIZE[0]), wide = (high * SIZE[0]) / SIZE[1];
-    const film = await Film.start(page, { x: view.x + (view.width - wide) / 2, y: view.y + (view.height - high) / 2, width: wide, height: high });
+    const view = (await page.getByTestId('parts-view').boundingBox())!, high = (scene.near ?? 1) * Math.min(view.height, (view.width * SIZE[1]) / SIZE[0]), wide = (high * SIZE[0]) / SIZE[1], [mx, my] = scene.middle ?? [0.5, 0.5];
+    const film = await Film.start(page, { x: view.x + mx * view.width - wide / 2, y: view.y + my * view.height - high / 2, width: wide, height: high });
     await scene.film(film, page);
     const { clip, still, seconds } = await film.develop();
     mkdirSync(files, { recursive: true });

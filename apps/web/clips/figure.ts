@@ -5,7 +5,7 @@ type P = [number, number, number];
 export const COLOURS = { fur: '0.93 0.66 0.36', shirt: '0.28 0.55 0.86', shoes: '0.86 0.29 0.33', pale: '0.98 0.91 0.78', dark: '0.13 0.11 0.13' } as const;
 type Colour = keyof typeof COLOURS;
 
-/** What is wrong with it, for the tools that mend: a patch of another colour on the shirt, a lump on the forehead, or an arm that sticks to the body. */
+/** What is wrong with it, for the tools that mend: a patch of another colour on the shirt, a lump on the forehead, or a hand that sticks to the shirt. */
 export type Fault = 'patch' | 'lump' | 'stuck';
 /** `edge`: mm from point to point. */
 export async function bear({ edge = 2, fault }: { edge?: number; fault?: Fault | undefined } = {}): Promise<string> {
@@ -20,10 +20,10 @@ export async function bear({ edge = 2, fault }: { edge?: number; fault?: Fault |
   const solids = [
     of('fur', neck), of('shirt', shirt), of('fur', hips), of('fur', ball([0, -2, 40], 24)),
     ...both((s) => [
-      of('fur', ball([s * 18, 0, 60], 8)), of('fur', fault === 'stuck' && s === 1 ? bar([26, 0, 10], [37, -4, -19], 8, 9) : bar([s * 24, 0, 7], [s * 55, -3, 18], 8, 9)), of('fur', bar([s * 14, -3, -18], [s * 20, -8, -44], 11, 10)),
+      of('fur', ball([s * 18, 0, 60], 8)), of('fur', fault === 'stuck' && s === 1 ? M.union([bar([25, 0, 10], [50, -4, 6], 7, 6), bar([50, -4, 6], [35, -6, -7], 6, 6)]) : bar([s * 24, 0, 7], [s * 55, -3, 18], 8, 9)), of('fur', bar([s * 14, -3, -18], [s * 20, -8, -44], 11, 10)),
       of('shoes', bar([s * 20, -8, -50], [s * 22, -18, -51], 11, 10)), of('dark', ball([s * 9, -22.5, 45], 3.6)),
     ]),
-    of('pale', ball([0, -20, 35], 9)), of('dark', ball([0, -28, 38], 3.4)), of('fur', ball([0, 32, -8], 9)), ...(fault === 'lump' ? [of('fur', ball([4, -19, 54], 5))] : []),
+    of('pale', ball([0, -20, 35], 9)), of('dark', ball([0, -28, 38], 3.4)), of('fur', ball([0, 32, -8], 9)), ...(fault === 'lump' ? [of('fur', ball([0, -16, 58], 5))] : []),
   ];
   // Without the slivers where two balls meet, which would be seen as teeth.
   const mesh = M.union(solids).simplify(0.2).refineToLength(edge).getMesh(), { vertProperties: v, triVerts: t, numProp: n, runIndex, runOriginalID } = mesh, out: string[] = [], faces: string[] = [];

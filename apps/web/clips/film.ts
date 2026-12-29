@@ -9,14 +9,16 @@ import { mp4, type Coded, type Colours } from './mp4';
 export const SIZE = [480, 300] as const, PER_SECOND = 15;
 const STEP = 1000 / PER_SECOND;
 type Spot = readonly [number, number];
-interface Shot { picture: string; at: Spot | null; /** How far the ring of a press has come, 0 to 1. */ ring: number | null; button: { picture: string; down: boolean } | null; ms: number }
+/** `round`: of its corners, as a share of its height. */
+interface Pressed { picture: string; down: boolean; round: number }
+interface Shot { picture: string; at: Spot | null; /** How far the ring of a press has come, 0 to 1. */ ring: number | null; button: Pressed | null; ms: number }
 interface Area { x: number; y: number; width: number; height: number }
 
 export class Film {
   readonly shots: Shot[] = [];
   /** The picture that stands for the clip where nothing may move. */
   private poster: number | null = null;
-  private button: { picture: string; down: boolean } | null = null;
+  private button: Pressed | null = null;
   private ring: number | null = null;
   private at: Spot | null = null;
   constructor(readonly page: Page, private readonly area: Area) {}
@@ -34,7 +36,7 @@ export class Film {
     // What a worker answers comes in its own time.
     await this.page.waitForTimeout(20);
     const picture = await this.page.screenshot({ type: 'jpeg', quality: 95, clip: this.area });
-    this.shots.push({ picture: picture.toString('base64'), at: this.at, ring: this.ring, button: this.button && { picture: this.button.picture, down: this.button.down }, ms });
+    this.shots.push({ picture: picture.toString('base64'), at: this.at, ring: this.ring, button: this.button && { ...this.button }, ms });
   }
   /** Films on for a while, with what moves by itself. */
   async run(ms: number): Promise<void> { for (let left = ms; left > 0; left -= STEP) await this.shoot(); }
@@ -77,7 +79,7 @@ export class Film {
     // As wide as its words, so that they can be read, and in the picture also when it lies over the model.
     await own.evaluate((e) => { for (const [k, v] of [['visibility', 'visible'], ['width', 'max-content'], ['min-width', '0'], ['flex', 'none'], ['justify-self', 'start'], ['align-self', 'start']] as const) (e as HTMLElement).style.setProperty(k, v, 'important'); });
     const b = (await own.boundingBox())!, wide = Math.min(OVER, (HIGH * b.width) / b.height);
-    this.button = { picture: (await own.screenshot({ type: 'png' })).toString('base64'), down: false };
+    this.button = { picture: (await own.screenshot({ type: 'png' })).toString('base64'), down: false, round: Math.min(0.5, (await own.evaluate((e) => parseFloat(getComputedStyle(e).borderRadius) || 0)) / b.height) };
     await own.evaluate((e, was) => { if (was === null) e.removeAttribute('style'); else e.setAttribute('style', was); }, was);
     // Beside the words, not on them.
     await this.to([BUTTON[0] + (0.38 * wide) / SIZE[0], BUTTON[1] + 0.03], 500);
@@ -92,13 +94,12 @@ export class Film {
     const set = async (share: number): Promise<void> => {
       await own.fill(String(Math.round(share * most)));
       const b = (await all.boundingBox())!, s = (await own.boundingBox())!, wide = OVER / SIZE[0], high = (wide * b.height * SIZE[0]) / (b.width * SIZE[1]);
-      this.button = { picture: (await all.screenshot({ type: 'png' })).toString('base64'), down: false };
+      this.button = { picture: (await all.screenshot({ type: 'png' })).toString('base64'), down: false, round: 0.15 };
       this.at = [BUTTON[0] + wide * ((s.x - b.x + 8 + share * (s.width - 16)) / b.width - 0.5), BUTTON[1] + high * ((s.y - b.y + s.height / 2) / b.height - 0.5)];
     };
     for (let i = 0; i <= n; i++) { const t = i / n; await set(from + t * t * (3 - 2 * t) * (to - from)); await this.shoot(); }
     await this.hold(300);
     this.button = null;
-    this.at = null;
   }
   /** What takes its time is not filmed: the clock goes on only so that the app does. */
   async until(done: () => Promise<boolean>, most = 90_000): Promise<void> {
@@ -163,6 +164,8 @@ async function develop({ shots, poster, size: [w, h], corner, most, tall }: { sh
       const b = await load(s.button.picture, 'png'), wide = Math.min(most, (tall * b.width) / b.height), high2 = (wide * b.height) / b.width, [x, y] = [corner[0] * w - wide / 2, corner[1] * h - high2 / 2 + (s.button.down ? 1.5 : 0)];
       g.save();
       g.shadowColor = 'rgb(0 0 0 / 0.35)'; g.shadowBlur = 10; g.shadowOffsetY = 2;
+      g.beginPath(); g.roundRect(x, y, wide, high2, s.button.round * high2); g.fill();
+      g.shadowColor = 'transparent'; g.clip();
       g.drawImage(b, x, y, wide, high2);
       g.restore();
     }
