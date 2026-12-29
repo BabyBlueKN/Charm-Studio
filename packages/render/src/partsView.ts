@@ -1708,7 +1708,8 @@ export class PartsView implements TurnedView {
       const dot = this.dotAt(h.at, false), near = dot === 0 && !!this.firstDot;
       const cursor = near ? 'pointer' : dot >= 0 ? 'grab' : this.otherAt(h.at, false) >= 0 ? 'pointer' : this.gapAt(h.at, false) !== null ? 'copy' : this.dotBehind(h.at, false) >= 0 ? 'pointer' : 'crosshair';
       this.renderer.domElement.style.cursor = cursor;
-      if (this.events.onSeamAim && !this.seamNow?.closed) {
+      // Before the first dot there is no line to draw on, and finding the part under the pointer reads a picture back.
+      if (this.events.onSeamAim && this.seamNow?.dots.length && !this.seamNow.closed) {
         const hit = cursor === 'crosshair' ? this.pick(h.at[0], h.at[1]) : null, on = hit && 'part' in hit ? hit.part : '', { from, way } = on ? this.rayTo(on, h.at) : { from: [0, 0, 0] as Vec3, way: [0, 0, 1] as Vec3 };
         this.events.onSeamAim(on, from, way);
       }

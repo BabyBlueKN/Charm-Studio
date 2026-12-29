@@ -393,7 +393,7 @@ function dotPlaces(line: readonly Vec3[], dots: readonly Vec3[]): number[] {
 /** The ways over the skin of a part from one dot to the next, along an edge where one leads there, by where the two lie: with one more dot only one of them is new. */
 const legsKnown = new WeakMap<SeamSkin, Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>>();
 function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], as: 'drawn' | 'led' = 'led'): (i: number) => readonly Vec3[] {
-  const legs = legsKnown.get(skin) ?? new Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
+  const legs = legsKnown.get(skin) ?? new Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0, towards: true };
   legsKnown.set(skin, legs);
   return (i) => {
     const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
@@ -2023,7 +2023,7 @@ const api = {
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[], held: number[] = [], behind: number[] = []): Promise<TidyLoop> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!) });
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!), drawn: legsOf(skin, marks, dots, 'drawn') });
     const placed = placeDots(skin, s.points, D.snap.dots, { ...SEAM_SIZES, ...D.seam }).dots, legs = behind.flatMap((i) => { const a = dots.indexOf(drawn[i]!), b = dots.indexOf(drawn[(i + 1) % drawn.length]!); return a < 0 || b < 0 ? [] : [[s.at[a]!, s.at[b]!] as const]; });
     if (!legs.length) return { dots: placed, onEdge: s.onEdge, behind: [] };
     // Both ends of what goes behind something stay dots, with none between them.
