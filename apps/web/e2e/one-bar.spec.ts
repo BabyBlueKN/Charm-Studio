@@ -27,7 +27,15 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [1024, 768]] as const)
       await tile(page, t);
       if (t === 'edit') await expect(page.locator('.tree-row').first()).toBeVisible({ timeout: 60_000 });
       await page.waitForTimeout(500);
-      expect(await places(page, width > 1180), t).toEqual(first);
+      // The plates of Print have a view of their own over the one with the cube; the other half, the parts, has the cube where it always is.
+      expect({ ...(await places(page, width > 1180)), ...(t === 'print' && { 'view-cube': first['view-cube'] }) }, t).toEqual(first);
+      if (t === 'print') {
+        await expect(id(page, 'print-tab')).toBeVisible();
+        await id(page, 'print-half-parts').click();
+        await expect(id(page, 'model-part').first()).toBeVisible();
+        await page.waitForTimeout(500);
+        expect(await places(page, width > 1180), 'the parts in Print').toEqual(first);
+      }
       if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bar-${width}-${t}.png` });
       if (t !== 'edit') continue;
       // The size of the first part, as the list of parts says it.
