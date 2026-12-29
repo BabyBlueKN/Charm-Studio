@@ -8,7 +8,7 @@ import { listed, type HeldPart } from './HoldCheck';
 
 interface Here { printer?: string; material?: string }
 const HELD_BY = { brim: 'a brim', foot: 'a joined foot' } as const;
-const KINDS: Readonly<Record<string, string>> = { studio: 'support from Bambu Studio', contact: 'a contact filament', own: 'our own support' };
+const KINDS: Readonly<Record<string, string>> = { studio: 'Bambu Studio’s', contact: 'A contact filament', own: 'Ours' };
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 export interface MovedHint { names: string[]; keys: string[]; prints: number; how: 'off-support' | 'shifted' | 'both' }
@@ -23,7 +23,7 @@ export function movedHint(parts: readonly HeldPart[], here: Here, supportOf: (ke
 export function MovedBeforeWarning({ hint, lower, disabled, onLower }: { hint: MovedHint; lower: readonly string[]; disabled: boolean; onLower: (keys: readonly string[]) => void }) {
   const did = hint.how === 'shifted' ? 'shifted near the top' : hint.how === 'off-support' ? 'came loose from its support' : 'moved while it printed';
   return (
-    <Problem severity="warning" testId="moved-before" message={`${listed(hint.names)}: a part like this ${did} ${times(hint.prints)} before. Lay it lower.`}>
+    <Problem severity="warning" testId="moved-before" message={`${listed(hint.names)}: a part like this ${did} ${times(hint.prints)} before.${lower.length ? '' : ` Lay ${hint.names.length > 1 ? 'them' : 'it'} lower.`}`}>
       {lower.length > 0 && <button type="button" className="btn" disabled={disabled} data-testid="moved-lower" onClick={() => onLower(lower)}>Lay {lower.length > 1 ? 'them' : 'it'} lower</button>}{' '}
       <HelpMark name="Why lower?">{helpLines(
         'It is tall for the little it stands on, as the one that moved. A brim holds only at the plate, so it does not stop the upper end from moving.',
@@ -61,5 +61,5 @@ export function HardSupportBefore({ here, support }: { here: Here; support: Excl
   const said = hardSupportBefore({ ...here, support });
   if (!said) return null;
   const better = said.better && KINDS[said.better];
-  return <p className="print-fact" data-testid="hard-support-before">Support like this was hard to take off in {said.hard} of {said.of} {said.of === 1 ? 'print' : 'prints'}.{better && ` It came off well with ${better}.`}</p>;
+  return <p className="print-fact" data-testid="hard-support-before">Hard to take off in {said.hard === said.of ? said.of : `${said.hard} of ${said.of}`} {said.of === 1 ? 'print' : 'prints'}.{better && ` ${better} came off well.`}</p>;
 }

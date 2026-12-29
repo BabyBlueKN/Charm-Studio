@@ -308,6 +308,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {several && inTurn && <PurgeChoice value={order} shape={shape} pieces={plates.working ? null : plates.shown?.plates.flatMap((p) => p.pieces ?? []) ?? null} costs={Object.fromEntries(SHAPE_WORDS.map((w) => [w.id, costs[shapeId(w.id)]]))} headMm={plates.shown?.headMm} disabled={fixed} onChoose={chooseOrder} />}
         {printer && painted && !!plan && neededOf(plan, left).length > 1 && <ChangeRows h={host} tower={!several || !inTurn} stops={stops} />}
         <Pick<Support> label="Support" value={support} options={[{ id: 'studio', name: 'From Bambu Studio' }, ...(now.cuts.length ? [{ id: 'own' as const, name: 'Ours, hard to take off' }] : []), { id: 'none', name: 'None' }]} disabled={off} testId="print-support" onChoose={setSupport} />
+        {printer && !plates.problem && support !== 'none' && <HardSupportBefore here={here} support={support === 'own' ? 'own' : contactNo ? 'contact' : 'studio'} />}
         {support === 'own' && <p className="print-hint" data-testid="print-own">{plates.working ? 'Working out which parts need ours…' : plates.own ? `${plates.own === 1 ? 'One part gets' : `${plates.own} parts get`} help of our own, to break off after printing. Bambu Studio supports the rest. ${HARD_TO_CLEAN}` : 'No part needs ours. Bambu Studio supports them.'}</p>}
         {support === 'own' && <SmallKept />}
         {!looking && postRows}
@@ -318,7 +319,6 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         {printer && <button type="button" className="link-btn print-fit" data-testid="print-let-go" onClick={openLetGoTest}>Test which support comes off</button>}
         {support === 'none' && <p className="print-hint">Parts that lean out far or start in the air may fail.</p>}
       </Group>
-      {printer && !plates.problem && support !== 'none' && <HardSupportBefore here={here} support={support === 'own' ? 'own' : contactNo ? 'contact' : 'studio'} />}
       {printer && !plates.problem && support !== 'none' && <OwnSupport parts={plates.cradles.map((said, i) => ({ key: plates.keys[i] ?? '', name: holding[i]?.name ?? 'A part', said, on: changes.parts[plates.keys[i] ?? '']?.own_cradle === '1', ribs: ['2', '3'].includes(changes.parts[plates.keys[i] ?? '']?.own_cradle ?? '') }))} better={products.length ? ribsWereBetter(catalog, { printerId: printer, productId: products[0]! }) : null} disabled={off} onSet={(keys, on) => { for (const k of keys) changeOwn(subject, k, 'own_cradle', on ? '1' : null); }} onRibs={(key, on) => changeOwn(subject, key, 'own_cradle', on ? '2' : null)} onTest={() => void saveContactPiece(catalog!, printer).catch((e: unknown) => toast(e instanceof Error ? e.message : String(e), 'error'))} />}
       {printer && !plates.problem && <TinyWarning parts={plates.tiny.flatMap((list, i) => (list.length ? [{ name: holding[i]?.name ?? 'a part', colours: list.map((c) => to?.spools[c.filament - 1]?.colour ?? 'One colour') }] : []))} />}
       {printer && <BeforePrint catalog={catalog} on={on} products={contact && contactNo ? [...products, contact.productId] : products} />}

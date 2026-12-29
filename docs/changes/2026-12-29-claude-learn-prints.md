@@ -16,5 +16,5 @@
 ### 2026-12-29 Learning from how prints came out
 
 - Unit tests with made-up prints, one worker: the learners (gaps, parts that came off, support), the answer by part, real minutes and grams, the old list of facts, and the facts of a figure, with contradicting and very few answers. All passed, with the older tests of learning and of prints that wait. TypeScript, and ESLint on the changed files, passed.
-- The new browser test `after-print` goes through the question, the lines on Print and the gap beside a connector, light and dark, on a computer and 390 px wide. `learned-prints`, `fit-test` and `print-where` have new cases and are left to GitHub.
+- The new browser test `after-print` goes through the question, the lines on Print and the gap beside a connector, light and dark, on a computer and 390 px wide. `learned-prints` and `print-where` have new cases and are left to GitHub.
 - No real print was answered with it yet, so no gap, factor or hint is proven by a real print. No slicing, no printing.

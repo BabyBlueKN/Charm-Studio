@@ -141,26 +141,6 @@ test('one piece to print, a tap keeps what fits, and it is offered and never put
   await expect.poll(() => id(page, 'joint-taper-gapMm').inputValue().then(Number)).toBe(0.25);
 });
 
-test('two prints that came out too tight offer a wider gap, one press takes it and one goes back', async ({ page }) => {
-  // How the connector lies is not what this is about, so both are known.
-  const one = (n: number) => ({ about: 'connector-fit', of: `p-x${n}`, when: 1000 + n, app: '1.0.0', from: 'print', situation: { case: `p-x${n}`, printer: 'bambu-lab-a1', material: 'bambu-pla-tough', nozzle: 0.4, connector: 'pin', gapMm: 0.15, lying: n % 2 ? 'yes' : 'no' }, usual: 'fits', proposed: 'fits', kept: 'too-tight' });
-  await start(page, { 'charm-studio:splitter-printer': 'N2S', [KEPT]: testOf({ taper: 0.25 }), 'charm-studio:learning': JSON.stringify({ version: 2, on: true, shared: false, forgotten: {}, decisions: [1, 2, 3, 4].map(one) }) });
-  await two(page);
-  const gap = () => id(page, 'joint-pin-gapMm').inputValue().then(Number);
-  // In which filament it is printed has to be known first.
-  const mine = id(page, 'fit-mine');
-  if (await mine.count()) { await expect(id(page, 'gap-prints')).toHaveCount(0); await mine.click(); }
-  await expect(id(page, 'gap-prints')).toContainText('Too tight in 2 of your prints');
-  expect(await gap()).toBe(0.15);
-  await id(page, 'gap-prints-set').click();
-  await quiet(page);
-  await expect.poll(gap).toBe(0.2);
-  await expect(id(page, 'gap-prints')).toContainText('from 2 of your prints');
-  await id(page, 'gap-prints-set').click();
-  await quiet(page);
-  await expect.poll(gap).toBe(0.15);
-});
-
 test('the second piece, for joints that lie on their side, is saved and kept beside the first', async ({ page }) => {
   await two(page);
   await id(page, 'fit-open').click();

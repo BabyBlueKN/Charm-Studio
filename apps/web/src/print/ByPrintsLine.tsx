@@ -14,9 +14,10 @@ export function ByPrintsLine({ printer, cost }: { /** Its full name. */ printer:
   const models = Math.max(...[say.minutes, say.grams].filter((f) => f.learned).map((f) => f.cases)), short = printer.replace(/^Bambu Lab /, '');
   return (
     <p className="print-fact" data-testid="by-prints">
-      {on ? `Counted in: ${words}, as on your ${short}.` : `On your ${short} it took ${words} than worked out.`}{' '}
+      {on ? `Counted in: ${words}.` : `Your ${short} took ${words}.`}{' '}
       <button type="button" className="link-btn" data-testid="by-prints-set" onClick={() => countIn(printer, !on)}>{on ? 'Leave it out' : 'Count that in'}</button>{' '}
       <HelpMark name="Where is that from?">{helpLines(
+        `So much more or less than worked out here, on your ${short}.`,
         `From ${models} models with as many colors whose real time or weight is known.`,
         `It is used from ${LEAST_MODELS} models on, and only while it comes nearer to them than what is worked out alone.`,
         'It changes the numbers shown here, not the file. What Bambu Studio works out after slicing stays as it is.',

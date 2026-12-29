@@ -249,6 +249,11 @@ export function noteTook({ minutes, grams }: { minutes?: number | undefined; gra
 
 /** The gap that prints ask for, for a connector of a figure on this printer in this filament; `now`: the usual gap, or that of a fit test. */
 export const gapFromPrints = (here: { printer: string; material: string; nozzle: number; connector: string; lying: boolean }, now: number, range: readonly [number, number]): LearnedGap => learnGap(decisionsInUse(), here, now, range);
+/** The one filament that fits were told of on this printer, as a code; null: none, or several. */
+export function fitMaterial({ printer, nozzle, connector }: { printer: string; nozzle: number; connector: string }): string | null {
+  const all = new Set(decisionsInUse().flatMap(({ about, from, situation: s }) => (about === FIT && from === 'print' && s.printer === printer && s.nozzle === nozzle && s.connector === connector ? [s.material] : []))), [one] = all;
+  return all.size === 1 && typeof one === 'string' ? one : null;
+}
 export const cameOffBefore = (here: Parameters<typeof cameOff>[1]): CameOff | null => cameOff(decisionsInUse(), here);
 export const movedInPrint = (here: Parameters<typeof movedBefore>[1]): MovedBefore | null => movedBefore(decisionsInUse(), here);
 export const hardSupportBefore = (here: Parameters<typeof hardSupport>[1]): HardSupport | null => hardSupport(decisionsInUse(), here);

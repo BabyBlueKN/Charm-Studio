@@ -66,7 +66,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   const e = await estimate(page), took = (n: number) => said(n, 'print-minutes', 125, { colours: 'one', estimate: e.estimate }, 100);
   // Neither the filament nor the shape is that of a real print.
   await learned(page, [said(1, 'stood-still', 'shifted', { lever: 4, heightMm: 34, support: 'studio' }, 'firm'), said(2, 'support-removal', 'hard', { support: 'studio' }, 'easy'), said(3, 'support-removal', 'easy', { support: 'own' }, 'easy'), took(4), took(5), took(6)]);
-  await page.evaluate((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); }, theme);
+  await page.evaluate((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); localStorage.setItem('charm-studio:computer-layout', 'yes'); }, theme);
   await page.reload();
   await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(POST) });
@@ -84,15 +84,16 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
   await expect(flat).toBeVisible({ timeout: 60_000 });
   if (await flat.isChecked()) await flat.uncheck();
   const moved = id(page, 'moved-before'), own = /moved|by-prints|hard-support|came-off/;
-  await expect(moved).toContainText('a part like this shifted near the top once before. Lay it lower.', { timeout: 90_000 });
+  await expect(moved).toContainText('a part like this shifted near the top once before.', { timeout: 90_000 });
   // The line that offers brims does not speak of the same parts.
   await expect(id(page, 'hold-warning')).toHaveCount(0);
-  await expect(id(page, 'by-prints')).toContainText('longer than worked out', { timeout: 90_000 });
+  await expect(id(page, 'by-prints')).toContainText('Your A1 took', { timeout: 90_000 });
   await expect(id(page, 'hard-support-before')).toBeVisible();
   await expect(id(page, 'moved-lower')).toBeVisible({ timeout: 60_000 });
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
-    if (await moved.count()) { await fits(page, `Print, ${width}`, own); await shot(page, `print-${theme}-${width}-moved`, moved); await shot(page, `print-${theme}-${width}-time`, id(page, 'by-prints')); await shot(page, `print-${theme}-${width}-support`, id(page, 'hard-support-before')); } else await shot(page, `print-${theme}-${width}-other`);
+    await fits(page, `Print, ${width}`, own);
+    await shot(page, `print-${theme}-${width}-moved`, moved); await shot(page, `print-${theme}-${width}-time`, id(page, 'by-prints')); await shot(page, `print-${theme}-${width}-support`, id(page, 'hard-support-before'));
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   const before = await id(page, 'by-prints').innerText();
@@ -107,7 +108,7 @@ for (const theme of ['light', 'dark'] as const) test(`a part like one that moved
 for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask for stands beside the connector, ${theme}`, async ({ page }) => {
   await page.goto('/');
   await learned(page, [1, 2, 3, 4].map((n) => said(n, 'connector-fit', 'too-tight', { material: 'bambu-pla-tough', nozzle: 0.4, connector: 'pin', gapMm: 0.15, lying: n % 2 ? 'yes' : 'no' }, 'fits')));
-  await page.evaluate((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); localStorage.setItem('charm-studio:fit-tests', JSON.stringify({ format: 'charm-studio-fit-tests', version: 1, tests: [{ printerId: 'N2S', nozzleMm: 0.4, productId: 'GFA10', gaps: { taper: 0.25 }, at: 1 }], removed: [] })); }, theme);
+  await page.evaluate((t) => { localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); localStorage.setItem('charm-studio:splitter-printer', 'N2S'); localStorage.setItem('charm-studio:computer-layout', 'yes'); }, theme);
   await page.reload();
   await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(POST.replace(/^v (\d+) (\d+) (\d+)/gm, (_, x: string, y: string, z: string) => `v ${4 * Number(x)} ${y} ${4 * Number(z)}`)) });
@@ -119,12 +120,18 @@ for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask fo
   await id(page, 'join-all-pin').click();
   await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false');
   await id(page, 'peg-joint').click();
-  if (await id(page, 'fit-mine').count()) await id(page, 'fit-mine').click();
   const gap = id(page, 'gap-prints');
-  await expect(gap).toContainText('Too tight in 2 of your prints');
+  await expect(gap).toContainText('Too tight in 2 of your prints in PLA Tough+');
+  const now = () => id(page, 'joint-pin-gapMm').inputValue().then(Number), press = async () => { await id(page, 'gap-prints-set').click(); await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false'); };
+  expect(await now(), 'it is only offered').toBe(0.15);
+  await press();
+  await expect.poll(now).toBe(0.2);
+  await expect(gap).toContainText('from 2 of your prints');
+  await press();
+  await expect.poll(now).toBe(0.15);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
-    if (await gap.isVisible()) await fits(page, `the gap, ${width}`, /gap-prints/);
-    await shot(page, `gap-${theme}-${width}`, (await gap.count()) ? gap : undefined);
+    await fits(page, `the gap, ${width}`, /gap-prints/);
+    await shot(page, `gap-${theme}-${width}`, gap);
   }
 });
