@@ -1,5 +1,7 @@
 # One 3D space for the 3D Editor and the 3D Splitter
 
+Since 2026-12-28 both are one tab with tiles (W-82, `ONE_3D_EDITOR.md`). Below, "3D Editor" is its tile Edit and "3D Splitter" its other tiles; what is said here still holds.
+
 Decided 2026-12-26 (owner: "make sure all the 3D workspaces share the same UI elements and same object").
 
 **Who owns what.** The 3D Splitter owns the model: the file as it was opened, its colours or picture, and the list of steps that were

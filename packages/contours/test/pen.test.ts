@@ -2,9 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { contourDefaults as d } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
-import { checkWidened, countHoles, defaultContourOptions, traceRaster, narrowGaps, opening, regionArea, totalArea, usualFair, widen, type Artwork, type Raster } from '../src/index';
+import { bounds, checkWidened, countHoles, defaultContourOptions, traceRaster, narrowGaps, opening, regionArea, totalArea, usualFair, widen, type Artwork, type Raster } from '../src/index';
 import { EdgeIndex } from '../src/fair';
-import { penned } from '../src/pen';
+import { inkAtLeast, penned, type Tried } from '../src/pen';
 import { pointInRing } from '../src/stamp';
 import type { Region, Vec2 } from '../src/types';
 import { drawn, least, toLine, toRing } from './drawnLines';
@@ -65,6 +65,20 @@ describe('thin lines drawn with one pen', () => {
     const bits = (img: Raster) => art(img).detail.length - 1;
     expect(bits(drawn(700, 3, least(...box, ...ends), 0.2))).toBe(2);
     expect(bits(drawn(700, 3, least(...box, ...ends), 0.2, { away: toLine([320, 200], [380, 200]), dark: 0.4 }))).toBe(1);
+  });
+
+  it('where the lines do not fit, an attempt that begins like an earlier one is not made again', () => {
+    // Seven lines side by side in a frame, far too near to each other, and no cross or ring that a further attempt could change.
+    const a = art(drawn(700, 3, least(...box, ...[0, 1, 2, 3, 4, 5, 6].map((i) => toLine([330 + 7 * i, 62], [330 + 7 * i, 638]))), 0.2), 47), tried: Tried[] = [];
+    expect(penned(a.detail, a.drawing!, a.fair!, d.minFeatureWidthMm, d.minGapMm, tried)).toBeNull();
+    expect(tried.length).toBeGreaterThan(1);
+    expect(new Set(tried).size).toBe(new Set(tried.map((t) => t.pen)).size);
+  });
+
+  it('where the outer edge will be is known before the lines are drawn', () => {
+    const a = art(drawn(700, 3, least(...box, toLine([71, 200], [71, 500])))), size = (rs: Region[]) => { const b = bounds(rs)!; return b.max[0] - b.min[0]; };
+    expect(Math.abs(size(inkAtLeast(a.drawing!, d.minFeatureWidthMm)) - size(wide(a)))).toBeLessThan(0.02);
+    expect(size(a.detail)).toBeLessThan(size(wide(a)) - 0.2);
   });
 
   it('a drawing with thick lines is left to the steps', () => {
