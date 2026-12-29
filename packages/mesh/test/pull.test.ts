@@ -9,7 +9,8 @@ import { checkMesh, connect, cutPull, loadEngine, MeshError, sealed, triangleAre
 import { planPulls, pullWays } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
-import { looseWithRoom, lumpOf } from '../src/object';
+import { depthOf, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
+import { TriTree } from '../src/tree';
 import { unpinched } from '../src/topology';
 import { sphere } from './shapes';
 
@@ -259,4 +260,35 @@ describe('a lump of skin on the wrong part', () => {
     expect(none.parts.map((q) => q.chosen)).toEqual(usual.parts.map((q) => q.chosen));
     expect(none.wrongMm2).toBeLessThanOrEqual(usual.wrongMm2 + 1);
   });
+});
+
+describe('the edges of what stays behind, found between the points of the cutter', () => {
+  // A block with a shelf over one half of it, 6 mm up; nothing of it is chosen.
+  const shelf = (): TriMesh => joinedBoxes([[[-10, -10, -10], [10, 10, 0]], [[8, -10, 0], [10, 10, 6]], [[0, -10, 6], [10, 10, 8]]]);
+  it('how far a place is from where the rest hangs over it, to a few hundredths and not in steps', () => {
+    const m = shelf(), reach = 1.2, fine = splitterDefaults.byHand.sharp.sharpMm, shade = shadeOf(restOver(m, new Uint8Array(m.indices.length / 3)), 1, reach, fine);
+    // The shelf begins at 0: beside it so far from it, under it as far in.
+    for (const x of [-1.1, -0.7, -0.33, -0.1, 0.1, 0.33, 0.7, 1.1]) expect(Math.abs(shade([x, 0.3, 2]) + x)).toBeLessThanOrEqual(fine);
+    expect([shade([-3, 0, 2]), shade([4, 0, 2])]).toEqual([reach, -reach]);
+    // Just under the shelf the way up to where it no longer counts is the shorter one: the shelf top is at 8, and counts from 1 mm above a place.
+    expect(shade([4, 0, 6.5])).toBeCloseTo(-0.5, 5);
+    expect(shade([4, 0, 7.5])).toBeGreaterThan(0);
+  });
+  it('how deep a place lies in the model, by its skin where that is near', () => {
+    const ball = sphere(10, 96), top = pick(ball, (c) => c[2] > 0), half = (yes: boolean): TriTree => new TriTree(ball.positions, Uint32Array.from(ball.indices.filter((_, i) => !!top[Math.floor(i / 3)] === yes)));
+    const deep = depthOf(half(true), half(false), (a, b, c) => Math.hypot(a, b, c) < 10.4, 0.6), at = (r: number): number => deep([0.6 * r, 0, 0.8 * r]);
+    // The grid of the plan says in at 10.2; the skin says out, and by how much.
+    for (const r of [9.5, 9.8, 9.95, 10.05, 10.2, 10.5]) expect(Math.abs(at(r) - (10 - r))).toBeLessThan(0.03);
+    expect([at(5), at(10.3) < 0, at(12)]).toEqual([0.6, true, -0.6]);
+  });
+  it('a head of hair round an ear comes off whole with these, and the ear stays on the head', () => {
+    const { Manifold: M } = engine, q = M.union([M.sphere(20, 96), M.cylinder(26, 9, 9, 48).translate([0, 0, -40]), M.sphere(4, 32).scale([0.6, 1, 1.4]).translate([20, 0, 0])]).refineToLength(1).getMesh();
+    const m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), ear = (c: Vec3): boolean => Math.hypot((c[0] - 20) / 0.6, c[1], c[2] / 1.4) < 4.15 && Math.hypot(c[0], c[1], c[2]) > 20.02;
+    const on = pick(m, (c) => !ear(c) && Math.hypot(c[0], c[1], c[2]) < 20.5 && (c[2] > 12 || (c[1] > -4 && c[2] > -10)));
+    const cut = cutPull(engine, m, on, { ...sizes, ...splitterDefaults.byHand, ...splitterDefaults.byHand.sharp }, undefined, true, new Set()), earOn = (p: PullCut['parts'][number]['mesh']): number => p.source.reduce((s, src, t) => s + (src >= 0 && ear(middle(m, src)) ? triangleArea(p.positions, p.indices, t) : 0), 0);
+    sound(cut);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    expect(earOn(cut.parts[0]!.mesh)).toBeLessThan(0.03 * earOn(cut.parts[1]!.mesh));
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
 });

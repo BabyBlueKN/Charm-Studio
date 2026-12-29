@@ -899,6 +899,76 @@ function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above:
   });
 }
 
+/** How high the skin of the rest lies over a place, along the third axis: -Infinity where there is none. */
+export function restOver({ positions: p, indices: x }: TriMesh, on: Uint8Array): (u: number, v: number) => number {
+  const cells = new Map<number, number[]>(), place = (i: number, j: number): number => (i + 32768) * 65536 + j + 32768;
+  for (let t = 0; t < on.length; t++) {
+    if (on[t]) continue;
+    const [a, b, c] = [0, 1, 2].map((k) => 3 * x[3 * t + k]!) as Vec3;
+    for (let i = Math.floor(Math.min(p[a]!, p[b]!, p[c]!)); i <= Math.max(p[a]!, p[b]!, p[c]!); i++) for (let j = Math.floor(Math.min(p[a + 1]!, p[b + 1]!, p[c + 1]!)); j <= Math.max(p[a + 1]!, p[b + 1]!, p[c + 1]!); j++) {
+      const at = place(i, j), list = cells.get(at);
+      if (list) list.push(t);
+      else cells.set(at, [t]);
+    }
+  }
+  return (u, v) => {
+    let top = -Infinity;
+    for (const t of cells.get(place(Math.floor(u), Math.floor(v))) ?? []) {
+      const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, bx = p[b]! - p[a]!, by = p[b + 1]! - p[a + 1]!, cx = p[c]! - p[a]!, cy = p[c + 1]! - p[a + 1]!, d = bx * cy - by * cx;
+      if (!d) continue;
+      const g = ((u - p[a]!) * cy - (v - p[a + 1]!) * cx) / d, h = (bx * (v - p[a + 1]!) - by * (u - p[a]!)) / d;
+      if (g >= 0 && h >= 0 && g + h <= 1) top = Math.max(top, p[a + 2]! + g * (p[b + 2]! - p[a + 2]!) + h * (p[c + 2]! - p[a + 2]!));
+    }
+    return top;
+  };
+}
+/** Looked for all round a place, so many ways, and at so many distances out to `reach`. */
+const SHADE_WAYS = 12, SHADE_RINGS = 3;
+/**
+ * How far a place is from where the rest hangs over it, `above` mm or more further up the third axis (as `hangsOver` asks): less than
+ * nothing under it, more beside it, mm, and no more than `reach` either way. The edge of that shade runs along the way out; it is
+ * looked for across the way, all round the place, to within `fine`.
+ */
+export function shadeOf(over: (u: number, v: number) => number, above: number, reach: number, fine: number): (v: Vec3) => number {
+  const ways = Array.from({ length: SHADE_WAYS }, (_, i) => [Math.cos((2 * Math.PI * i) / SHADE_WAYS), Math.sin((2 * Math.PI * i) / SHADE_WAYS)] as const);
+  return ([u, v, w]) => {
+    const top = over(u, v), under = top >= w + above, by = reach / SHADE_RINGS;
+    // Most places have no edge near them: a first look round, at every other way, tells.
+    let same = true;
+    for (let i = 0; same && i < SHADE_WAYS; i += 2) for (const r of [reach, reach / 2]) if (over(u + r * ways[i]![0], v + r * ways[i]![1]) >= w + above !== under) same = false;
+    if (same) return under ? -Math.min(reach, top - above - w) : reach;
+    let near = reach;
+    for (const [a, b] of ways) for (let r = by; r < near + by / 2; r += by) {
+      if (over(u + r * a, v + r * b) >= w + above === under) continue;
+      // The edge lies between this place and the one before it.
+      let [lo, hi] = [r - by, r];
+      while (hi - lo > fine) {
+        const mid = (lo + hi) / 2;
+        if (over(u + mid * a, v + mid * b) >= w + above === under) lo = mid;
+        else hi = mid;
+      }
+      near = Math.min(near, (lo + hi) / 2);
+      break;
+    }
+    // Under it, the way up to where it no longer counts is as good a way out of it as the way across.
+    return under ? -Math.min(near, top - above - w) : near;
+  };
+}
+/** A place this far outside the model has nothing of it before it, mm. */
+const SLIDE_OUT = 0.05;
+/** How deep a place lies in the model, mm: less than nothing outside it, and no more than `reach` either way. Near its skin by the skin itself (`own`, `other`), further off by the grid of the plan (`inside`). */
+export function depthOf(own: TriTree, other: TriTree, inside: (a: number, b: number, c: number) => boolean, reach: number): (v: Vec3) => number {
+  const up = [0, 0, 1];
+  return (v) => {
+    const far = Math.min(own.nearest(v[0], v[1], v[2], reach), other.nearest(v[0], v[1], v[2], reach));
+    if (far >= reach) return inside(v[0], v[1], v[2]) ? reach : -reach;
+    // In the model when the first skin straight up is one it leaves through.
+    let first = Infinity, side = 0;
+    for (const tree of [own, other]) tree.ray(v, up, (_, s, leaves) => { if (s < first) [first, side] = [s, leaves]; });
+    return side === 1 ? far : -far;
+  };
+}
+
 /** How far a place is from the seam, as a share of `reach`, mm: 1 for all that is further. */
 function seamNear(part: TriMesh, on: Uint8Array, reach: number): (v: Vec3) => number {
   const { positions: p } = part, seam = seamOf(part, on), cells = new Map<string, number[]>(), name = (v: readonly number[]): string => v.map((a) => Math.floor(a / reach)).join();
@@ -990,22 +1060,43 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
     }
   }
 
-  const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null;
+  const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null, sharp = pull?.sizes.sharpMm;
+  const sheet = pull && sharp ? (v: Vec3): number => Math.max(-cap, Math.min(cap, pull.above(v[0], v[1], v[2]))) : null;
+  // Away from the seam: the sheet, and near a skin the side that skin is of, down to `skinMm` under it.
+  const skinMm = pull?.sizes.skinMm ?? 0;
+  const awayAt = (v: Vec3, on1: number): number => {
+    const room1 = pull!.roomMm;
+    if (!skinMm) return on1 + room1;
+    const b = Math.min(skinMm, other.nearest(v[0], v[1], v[2], skinMm)), a = Math.min(skinMm, own.nearest(v[0], v[1], v[2], skinMm)), m = Math.min(a, b);
+    if (m >= skinMm) return on1 + room1;
+    const k = m / skinMm;
+    return (on1 + room1) * k + (b - a) * (1 - k);
+  };
+  // Where no skin is near: points with nothing but their own kind all round them, inside the model or outside it.
+  const calm = sheet && skinMm ? new Uint8Array(cells) : null;
+  if (calm) {
+    for (let i = Y; i < cells - Y; i++) calm[i] = Number(!torn[i] && [1, X, Y].every((s) => solid[i + s] === solid[i] && solid[i - s] === solid[i] && !torn[i + s] && !torn[i - s]));
+  }
+  let still = false;
   const plain = (v: Vec3): number => {
     const a = (v[0] - from[0]) / step, b = (v[1] - from[1]) / step, c = (v[2] - from[2]) / step, h = Math.floor(a), j = Math.floor(b), k = Math.floor(c);
     if (h < 0 || j < 0 || k < 0 || h + 1 >= X || j + 1 >= n[1] || k + 1 >= n[2]) return -1;
     const i = k * Y + j * X + h, u = a - h, w = b - j, s = c - k;
     let sum = 0, some = false, all = true, split = false;
+    still = !!calm;
     for (let q = 0; q < 8; q++) {
       const o = i + (q & 1) + (q & 2 ? X : 0) + (q & 4 ? Y : 0);
       sum += field[o]! * (q & 1 ? u : 1 - u) * (q & 2 ? w : 1 - w) * (q & 4 ? s : 1 - s);
+      still &&= calm![o] === 1 && solid[o] === solid[i];
       some ||= near[o] === 1;
       all &&= deep[o] === 1;
       split ||= torn[o] === 1;
     }
     if (!some) return -1;
+    // Pulled straight off with sharp rules, the cut is the sheet itself, not its picture on this coarse grid: that had steps as wide as the grid where the sheet leaves the skin.
+    if (sheet) sum = sheet(v);
     if (all) return sum + (pull?.roomMm ?? 0);
-    if (split) {
+    if (split && !sheet) {
       // Skin runs between the points around this one: only those on the same side of it count.
       let total = 0;
       sum = 0;
@@ -1018,16 +1109,16 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       }
       if (total) sum /= total;
     }
-    if (Math.abs(sum) > 2.5 * step && !split) return sum + (pull?.roomMm ?? 0);
+    if (Math.abs(sum) > 2.5 * step && !split && !sheet) return sum + (pull?.roomMm ?? 0);
     // Close to the skin the exact value counts, and it goes over into the film smoothly. Behind a crease a whole wedge of points is as near to
     // the one side as to the other: there the film decides.
     if (pull) {
       // The sheet is held by the seam: the skin decides only beside the seam, and there not where it hangs over what has to come out past it.
-      const off = beside!(v);
-      if (off >= 1) return sum + pull.roomMm;
+      const off = beside!(v), far1 = off >= 0.5 && sheet && !still ? awayAt(v, sum) : sum + pull.roomMm;
+      if (off >= 1) return far1;
       const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
       const close = (b - a) * (1 - t) + sum * t + (pull.roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
-      return close * (1 - w) + (sum + pull.roomMm) * w;
+      return close * (1 - w) + far1 * w;
     }
     const value = exact(v[0], v[1], v[2]) + (skin * sum) / cap, t = Math.max(0, Math.min(1, (skin - 0.3 * step) / (1.2 * step))), blend = t * t * (3 - 2 * t);
     return value * (1 - blend) + sum * blend;
@@ -1036,18 +1127,31 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
   const hung = pull ? hangsOver(part, on, Math.max(...pull.sizes.slideMm)) : null;
   // Of the rest there is as much less beside such a place as there is room between the two.
   const over = (v: Vec3, room: number): boolean => hung!(v) && (!room || [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => hung!([v[0] + a!, v[1] + b!, v[2]])));
+  const around = room - 2 * step, edge = Math.max(Math.min(pull?.sizes.seamFineMm ?? 0.6, Math.max(0.1, 0.8 * step)), most(1.2e7, around));
+  // With sharp rules both say how far a place is from where they begin to hold, so that the cutter's mesh finds that edge between its points and not only at them.
+  const shade = pull && sharp ? shadeOf(restOver(part, on), Math.max(...pull.sizes.slideMm), pull.roomMm + 1.5 * edge, sharp) : null, depth = pull && sharp ? depthOf(own, other, pull.inside, Math.max(0.3, pull.sheetMm)) : null;
   const at = pull ? (v: Vec3): number => {
     let value = plain(v);
     if (value <= 0 || value > cap / 2) return value;
-    if (over(v, pull.roomMm)) return -0.5 * step;
+    if (shade) {
+      const out = shade(v) + pull.roomMm;
+      if (out <= 0) return Math.max(-0.5 * step, out);
+      value = Math.min(value, out);
+    } else if (over(v, pull.roomMm)) return -0.5 * step;
     for (const s of pull.sizes.slideMm) {
-      if (!pull.inside(v[0], v[1], v[2] + s)) continue;
-      value = Math.min(value, plain([v[0], v[1], v[2] + s]));
+      const q: Vec3 = [v[0], v[1], v[2] + s];
+      if (depth) {
+        const in1 = depth(q);
+        if (in1 <= -SLIDE_OUT) continue;
+        value = Math.min(value, Math.max(plain(q), -in1));
+      } else {
+        if (!pull.inside(q[0], q[1], q[2])) continue;
+        value = Math.min(value, plain(q));
+      }
       if (value <= 0) break;
     }
     return value;
   } : plain;
-  const around = room - 2 * step, edge = Math.max(Math.min(pull?.sizes.seamFineMm ?? 0.6, Math.max(0.1, 0.8 * step)), most(1.2e7, around));
   // The cutting library breaks down on some boxes that are short along x: so the longest side lies there while it works.
   const low = lo.map((v) => v - around), high = hi.map((v) => v + around), long = high.map((v, k) => v - low[k]!), X1 = long.indexOf(Math.max(...long)), Y1 = (X1 + 1) % 3, Z1 = (X1 + 2) % 3, u: Vec3 = [0, 0, 0];
   const back = new Array<number>(16).fill(0);

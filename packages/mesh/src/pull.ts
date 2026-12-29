@@ -61,6 +61,10 @@ export interface PullSizes {
   bandMm: number;
   /** On something large the cutter is this fine at least, mm: a coarser one leaves teeth along the seam. Missing: as before. */
   seamFineMm?: number;
+  /** Where the rest hangs over the part, or the part would slide past it, the edge of what stays behind is found to this, mm, and away from the seam the cut is the sheet itself. Missing: both as wide as the cutter's mesh and its grid, in steps. */
+  sharpMm?: number;
+  /** Then skin of the rest that lies on the part's side of the sheet stays with the rest, with so much under it, mm: an ear that the hair goes round. */
+  skinMm?: number;
   /** What has something of the rest so little in front of it on its way out, mm, would catch on it: it stays with the rest. */
   slideMm: readonly number[];
   /** What of the finished part would still run into the rest after coming out so far, mm, stays with the rest: pieces from `catchLeastMm3`, and only while all of them, counted at each of these places, are no more than `catchShare` of the part. */
