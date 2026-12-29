@@ -4,6 +4,7 @@
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
+import { unfold } from '../ui/Section';
 import { cameOff, cutPlanOf, dotsDone, editPlanLine, handJointsNow, handPlan, holdsDot, keepPlanLine, letGo, partsOf, recutPlan, reopenPlan, stopDots, useModel, type ModelState } from './model';
 
 /** A joint whose seam can be moved. `part`: what came off there, `id`: its place in the plan. */
@@ -89,6 +90,8 @@ export async function cutSeam(): Promise<void> {
   if (!plan?.cut) return;
   set(CLOSED);
   await recutPlan(name, plan.items[index]?.id);
+  // The next seam can be chosen where this one was.
+  unfold('model-seam');
 }
 letGo.now = () => {
   if (!dragged()) return;

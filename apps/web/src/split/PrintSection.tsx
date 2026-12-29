@@ -15,6 +15,7 @@ import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
 import { ConnectorPictures, JOIN_NAMES, JoinSliders } from './Connectors';
 import { PlanGaps, TestGap } from './TestGap';
 import { DotsPanel } from './DotsPanel';
+import { useSeamDrag } from './seamDrag';
 import { WalkPanel } from './WalkPanel';
 import { openWalk, walkCut } from './walk';
 import type { Steady } from './holding';
@@ -53,7 +54,7 @@ const PLAN_TINTS = ['rgb(230,75,60)', 'rgb(60,140,230)', 'rgb(250,190,40)', 'rgb
 
 export function AutoSection({ most, setMost }: { most: number; setMost: (n: number) => void }) {
   // The line of a finished joint that is moved has its own place: `SeamPanel.tsx`.
-  const s = useModel(), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, { busy, health, splitting, plan } = s, { mostRange } = splitterDefaults.autoSplit;
+  const s = useModel(), line = s.dots?.plan?.drag ? undefined : s.dots?.plan, seam = useSeamDrag((d) => d.name !== null), { busy, health, splitting } = s, plan = seam ? null : s.plan, { mostRange } = splitterDefaults.autoSplit;
   if (health && !health.ready) return <Section kind="shape" icon={WandSparkles} title={splitting || plan || line ? 'The plan' : 'Printer and parts'} id="model-auto"><ReadyFirst /></Section>;
   const plate = async () => plateOf(await loadCatalog(), useSplitPrinter.getState().id);
   const go = async (): Promise<void> => splitByItself(most, await plate());

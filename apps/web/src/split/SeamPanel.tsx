@@ -8,11 +8,11 @@ import { useModel } from './model';
 import { allSeamJoints, cutSeam, leaveSeam, nextEdge, openSeam, seamChanged, seamJoints, useSeamDrag, type SeamJoint } from './seamDrag';
 
 export function SeamSection() {
-  const parts = useModel((s) => s.now.parts.length), cuts = useModel((s) => s.now.cuts.length), drag = useModel((s) => !!s.dots?.plan?.drag), busy = useModel((s) => !!s.splitting || !!s.plan || (!!s.dots && !s.dots.plan?.drag));
-  if (!drag && (parts < 2 || !cuts || busy)) return null;
+  const parts = useModel((s) => s.now.parts.length), cuts = useModel((s) => s.now.cuts.length), drag = useModel((s) => !!s.dots?.plan?.drag), busy = useModel((s) => !!s.splitting || !!s.plan || (!!s.dots && !s.dots.plan?.drag)), under = useSeamDrag((d) => d.name !== null);
+  if (!under && !drag && (parts < 2 || !cuts || busy)) return null;
   return (
-    <Section kind="shape" icon={Spline} title="Move a seam" id="model-seam" one="cut" defaultOpen={false} force={drag} help={helpLines('For a seam that runs a little beside the color line. Choose the part, then drag a point on its seam. It keeps to the surface and jumps to the edge beside it.', 'When you let go, only this joint is cut again. All other parts stay as they are, and one Undo brings both parts back.')}>
-      {drag ? <SeamPoints /> : <SeamList />}
+    <Section kind="shape" icon={Spline} title="Move a seam" id="model-seam" one="cut" defaultOpen={false} force={drag || under} help={helpLines('For a seam that runs a little beside the color line. Choose the part, then drag a point on its seam. It keeps to the surface and jumps to the edge beside it.', 'When you let go, only this joint is cut again. All other parts stay as they are, and one Undo brings both parts back.')}>
+      {drag ? <SeamPoints /> : under ? <p className="hint" role="status">Finding the seam…</p> : <SeamList />}
     </Section>
   );
 }
