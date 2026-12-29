@@ -12,6 +12,6 @@
 ### 2026-12-28 - One Undo for all tiles, and the list of parts (W-82, second part)
 
 - Type check and lint: clean.
-- Unit tests of `packages/document`, `state` and `ui`: 923 of 924 passed on a busy computer; the one that ran out of time passed alone.
+- Unit tests of `packages/document`, `state` and `ui`: 920 passed on the final code, and the four slow ones about a plan of parts passed in a run of their own (at two jobs at once on a busy computer one of them can run out of its 240 s).
 - Browser tests, Chrome: `one-undo` (5, new), `shared-model`, `shared-safe`, `paint-filaments` (36 together), and `editor-tab`, `workspaces`, `menu`, `sketch`, `one-editor`, `a11y` (49 together): passed. The whole suite: on GitHub.
 - A fault the tests found, now fixed: Undo went over a size that was set before the first cut.
