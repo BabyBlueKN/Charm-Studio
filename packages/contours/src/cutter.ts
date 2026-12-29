@@ -14,7 +14,7 @@
  * therefore the edge contour closed (rounded) by that travel: in tight inside corners the blade
  * top is thicker than the cutting edge. The inner cutting wall is never changed.
  */
-import { cutterContourTolerance, cutterDefaults, cutterRevision, cutterTaperToleranceMm, cutterTightLengthMm } from '@charm-studio/defaults';
+import { closedSpaceAdvice, cutterContourTolerance, cutterDefaults, cutterRevision, cutterTaperToleranceMm, cutterTightLengthMm, cutterTightSearch } from '@charm-studio/defaults';
 import { crowdedGaps } from './analysis';
 import { bounds, difference, intersection, offset, opening, regionArea, simplify, fillPockets, union } from './clip';
 import { slopingRim } from './rim';
@@ -77,19 +77,19 @@ export function cutterProfile(p: CutterParams) {
   return draftProfile(h, Math.atan2(run, rise) * 180 / Math.PI, p.lipFilletMm, p.arcTolMm ?? 0.01);
 }
 
-/** Search arcs and hairlines (mm) of `closeTight`: far below what is looked for. */
-const TIGHT_ARC = 0.01, TIGHT_HAIR = 0.02;
-
-/** Closes what is narrower than `widthMm` between two sides over more than `cutterTightLengthMm`. The same array when there is nothing. */
-function closeTight(rs: Region[], widthMm: number): Region[] {
-  const tight = opening(crowdedGaps(rs, widthMm, TIGHT_ARC), TIGHT_HAIR, TIGHT_ARC)
+/** Closes what is narrower than `widthMm` between two sides over more than `cutterTightLengthMm`, and the space behind it. The same array when there is nothing. */
+function closeTight(rs: Region[], widthMm: number): { shape: Region[]; behindMm2: number } {
+  const { arcMm, hairMm } = cutterTightSearch;
+  const tight = opening(crowdedGaps(rs, widthMm, arcMm), hairMm, arcMm)
     .filter((g) => g.outer.some((a) => g.outer.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > cutterTightLengthMm)));
   // The search leaves out hairlines along the sides: the piece goes in as much larger as they are wide.
-  return tight.length ? fillPockets(union(rs, offset(tight, TIGHT_HAIR / 4, TIGHT_ARC))) : rs;
+  if (!tight.length) return { shape: rs, behindMm2: 0 };
+  const shut = union(rs, offset(tight, hairMm / 4, arcMm)), shape = fillPockets(shut);
+  return { shape, behindMm2: area(shape) - area(shut) };
 }
 
-/** The vertical bore, in stamp coordinates. Apply the clearance before unmirroring for display. `edgeMm`: the thinnest wall there may be; 0 for cutters of older standards, which stay as they were. */
-export function cutterBore(stamp: Region[], clearanceMm: number, edgeMm: number = cutterDefaults.cuttingEdgeMm) {
+/** The vertical bore, in stamp coordinates. Apply the clearance before unmirroring for display. Cutters of older standards stay as they were: only the current one joins sides with no room for its edge. */
+export function cutterBore(stamp: Region[], { clearanceMm, cuttingEdgeMm, standard }: Pick<CutterParams, 'clearanceMm' | 'cuttingEdgeMm' | 'standard'>) {
   const outline = stamp.map((g) => ({ outer: g.outer, holes: [] }));
   // Round corners are polygons whose chords sit up to the arc tolerance inside the true arc, and
   // simplifying (which keeps the face count practical) moves the outline by up to `eps`: offset by
@@ -99,20 +99,21 @@ export function cutterBore(stamp: Region[], clearanceMm: number, edgeMm: number 
   const grown = simplify(offset(outline, clearanceMm + 2 * sag + eps, sag), eps);
   const open = fillPockets(grown);
   // Two sides of the cookie closer than the cutting edge is thick would share a wall too thin to print: the cookie stays in one piece there.
-  const inner = edgeMm > 0 ? closeTight(open, edgeMm) : open;
-  return { outline, inner, filled: open !== grown, joined: inner !== open };
+  const { shape: inner, behindMm2 } = standard === cutterRevision ? closeTight(open, cuttingEdgeMm) : { shape: open, behindMm2: 0 };
+  return { outline, inner, filled: open !== grown || behindMm2 > 0, joined: inner !== open,
+    /** Open space of the cookie that a closed neck cut off: it is not cut out. */ behindMm2 };
 }
 
 /** Plan outlines shared by the picture page and the solid. `walls`: the foot of the blade, when it slopes to one. */
 export function cutterContours(stamp: Region[], p: CutterParams) {
   const current = p.standard === cutterRevision, slim = current || p.standard === 'R23.3-P1';
-  const bore = cutterBore(stamp, p.clearanceMm, current ? p.cuttingEdgeMm : 0);
+  const bore = cutterBore(stamp, p);
   const eps = cutterContourTolerance.simplifyMm, { arcMm } = cutterContourTolerance;
   const arc = current ? cutterTaperToleranceMm : arcMm;
   // From the bore, or from the outline inside when a slot in that one was closed: then the slope between them keeps its run.
   let from = bore.inner, fromMm = 0;
   const step = (atMm: number, arcTol: number) => {
-    const grown = simplify(offset(from, atMm - fromMm, arcTol), eps), solid = fillPockets(grown), shape = current ? closeTight(solid, BLADE_GAP_MM) : solid;
+    const grown = simplify(offset(from, atMm - fromMm, arcTol), eps), solid = fillPockets(grown), shape = current ? closeTight(solid, BLADE_GAP_MM).shape : solid;
     const closed = shape !== solid;
     if (closed || from !== bore.inner) [from, fromMm] = [shape, atMm];
     return { shape, filled: shape !== grown, closed, from, fromMm };
@@ -146,7 +147,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
     throw new Error(`The lip (${lipWidth} mm from the inner wall) is too narrow for the blade and its fillet (${(p.cuttingEdgeMm + sBase).toFixed(2)} mm). Make the lip extension larger or the fillet smaller.`);
 
   const holesDropped = stamp.some((g) => g.holes.length > 0);
-  const { outline, inner, edge, walls, lip, filled, joined, edgeFilled, wallFilled, lipFilled, slots, slopes } = cutterContours(stamp, p);
+  const { outline, inner, edge, walls, lip, filled, joined, behindMm2, edgeFilled, wallFilled, lipFilled, slots, slopes } = cutterContours(stamp, p);
   const { simplifyMm: eps, arcMm } = cutterContourTolerance;
   // Closing by the outward travel: offsets up to that travel then never self-intersect.
   const R = sBase + 1e-3;
@@ -210,9 +211,12 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   const b = bounds(lip)!;
   if (holesDropped)
     issues.push({ severity: 'info', code: 'cutter-outer-only', message: 'The cutter follows the outside of the stamp only. Openings inside the stamp outline get no inner cutter.' });
-  if (joined)
+  const space = behindMm2 >= closedSpaceAdvice.sayMm2;
+  if (space)
+    issues.push({ severity: behindMm2 >= closedSpaceAdvice.warnMm2 ? 'warning' : 'info', code: 'cutter-space-closed', message: `Two sides of the cookie are closer together than the cutting edge is thick (${p.cuttingEdgeMm} mm), so no wall fits between them and they are joined there. The open space behind it is not cut out. A bigger cookie gives them more room.` });
+  else if (joined)
     issues.push({ severity: 'info', code: 'cutter-gap-joined', message: `Two sides of the outline are closer together than the cutting edge is thick (${p.cuttingEdgeMm} mm). A wall between them would be too thin to print, so they are joined there.` });
-  if (filled || slots || edgeFilled || lipFilled || wallFilled || outer !== closed)
+  if ((filled && !space) || slots || edgeFilled || lipFilled || wallFilled || outer !== closed)
     issues.push({ severity: 'info', code: 'cutter-pocket-filled', message: 'A pocket of the outline is closed off by the clearance, wall, or lip, so the cutter cannot reach it. It is filled with solid material.' });
   if (thickened > 1e-3)
     issues.push({

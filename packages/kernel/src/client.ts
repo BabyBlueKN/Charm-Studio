@@ -359,13 +359,13 @@ export class KernelClient {
   }
 
   /** Display-only cookie outlines (what the cutter cuts and the stamp presses); never exported. */
-  cookiePreview(stamp: StampNode, settings: number | CutterSettings): Promise<CookiePreviewRegions> {
-    return this.call('Cookie preview', (api) => api.cookiePreview(stamp, settings), this.hangTimeoutMs);
+  cookiePreview(stamp: StampNode, settings: CutterSettings, withCutter = false): Promise<CookiePreviewRegions> {
+    return this.call('Cookie preview', (api) => api.cookiePreview(stamp, settings, withCutter), this.hangTimeoutMs);
   }
 
   /** The shape the stamp's cookie should follow so that no part of it is too thin to cut. */
-  widenCookie(stamp: StampNode, clearanceMm: number): Promise<Region[]> {
-    return this.call('Widen the cookie', (api) => api.widenCookie(stamp, clearanceMm), this.hangTimeoutMs);
+  widenCookie(stamp: StampNode, settings: CutterSettings): Promise<Region[]> {
+    return this.call('Widen the cookie', (api) => api.widenCookie(stamp, settings), this.hangTimeoutMs);
   }
 
   /** Snap a display pick to the exact B-rep face (point and outward normal, world space). */
