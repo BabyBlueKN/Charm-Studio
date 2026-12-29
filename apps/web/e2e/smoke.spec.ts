@@ -6,6 +6,7 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { openView } from './ribbon';
+import { create } from './places';
 const openAdd = async (p: import('@playwright/test').Page) => { if (!(await p.getByTestId('add-panel').isVisible())) await p.getByTestId('add-panel-open').click(); };
 
 test('kernel, modelling, STL export, text and photorealistic rendering work without console errors', async ({ page }) => {
@@ -25,8 +26,7 @@ test('kernel, modelling, STL export, text and photorealistic rendering work with
   const stl = await readFile((await download.path())!);
   expect(stl.length).toBe(84 + 50 * stl.readUInt32LE(80));
   // Text uses the HarfBuzz WebAssembly module and a bundled font.
-  await page.getByTestId('new-menu').click();
-  await page.getByTestId('add-text').click();
+  await create(page, 'add-text');
   await expect(page.getByTestId('text-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await openView(page);

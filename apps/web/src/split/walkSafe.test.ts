@@ -45,7 +45,8 @@ async function check(): Promise<void> {
   expect(s().busy, say).toBeNull();
   if (s().phase === 'open') {
     expect(s().id, say).toBe(idOf(s().name));
-    if (!s().plan) truth.set(s().id!, told({ cuts: s().now.cuts, tallMm: s().tallMm, turns: s().turns, names: s().names }));
+    // Also with the plan that Undo brings back: the parts are those from before the cut.
+    if (!goingOver()) truth.set(s().id!, told({ cuts: s().now.cuts, tallMm: s().tallMm, turns: s().turns, names: s().names }));
     // Its own parts: called after it, and as wide as it is but for a knob that the plan made smoother.
     const { size } = models.find((m) => m.name === s().name)!, k = s().tallMm / s().info!.size[s().turns % 2 ? 1 : 2]!;
     for (const name of [...Object.values(s().names), ...(goingOver() ? s().plan!.items.map((i) => i.name) : [])].filter((n) => n.includes('knob'))) expect(name.startsWith(s().name), `${name}: ${say}`).toBe(true);

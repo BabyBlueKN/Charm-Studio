@@ -9,6 +9,7 @@
  * lies above a sheet comes straight off what lies below it. Last a square peg goes where both have solid material behind the sheet
  * (`pegsOn`).
  */
+import type { PartsCheckSizes } from './partsCheck';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 import type { UnseenSizes } from './unseen';
@@ -101,6 +102,10 @@ export interface PullSizes {
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
   ownTakeShare: number; ownSeenMm2: number;
+  /** From cleanup 25 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
+  join?: { share: number; seenShare: number };
+  /** From cleanup 25 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
+  comesOff?: PartsCheckSizes;
   /** Whether that is allowed. */
   own?: boolean;
   /** What comes loose of the rest and has so much of its skin, a share, from what was chosen goes back to the part: the tip of a lock on the wrong side of the cut. */
@@ -655,7 +660,7 @@ function restOf(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joined }:
 }
 /** Whether a piece of the rest that shows skin would be by itself. `along`: a small one may go with the part. */
 function fallsApart({ step, part: ofPart, pieces, skin }: Rest, sizes: PullSizes, along: boolean): boolean {
-  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? ofPart : 0, loose = pieces.map((q, i) => ({ ...q, i })).filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? ofPart : 0, loose = pieces.map((q, i) => ({ ...q, i })).filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? Math.max(sizes.ownTakeShare, sizes.join?.share ?? 0) : sizes.takeShare) * part);
   const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
   if (!bad.length) return false;
   // Counted in little squares, a slanting face is about half as large again as it is.

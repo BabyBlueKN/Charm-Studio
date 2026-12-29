@@ -6,17 +6,20 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
+import type { Hand, JoinAsk, JoinShown, PickReason, PlugShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
-import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS } from './model';
-import type { PickName, PickShape, PickShown } from './pickJob';
+import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
+import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
 import { loopStep, outlineSizes, planTries, type CutStep, type JoinKind, type LoopStep, type OutlineStep, type Tune } from './recipe';
 import type { CutAsked, CutLine, CutLineFailed, CutTried, PlugShown } from './toolDesk';
 import type { SeamData } from './worker';
 
 export type ToolKind = 'click' | 'draw' | 'straight';
 export type ToolStep = 'choose' | 'check' | 'done';
-export interface ToolPoint { triangle: number; at: Vec3; out: boolean }
+/** `size`: which of the areas round a click was chosen with the slider, from small to large. */
+export interface ToolPoint { triangle: number; at: Vec3; out: boolean; size?: number }
+/** What a click or a stroke does: `add` takes a part, `brush` paints on it, `out` says what stays behind. */
+export type ToolAct = 'add' | 'brush' | 'out';
 /** `by`: chosen by hand, so it stays when the line changes. */
 export interface ToolJoin { kind: JoinKind; on: 'part' | 'body'; tune: Tune; shape: PlugShape; by: boolean }
 /** What is in the way, in words. `at`: where, marked on the model. `fix`: what a button can do about it. */
@@ -39,6 +42,18 @@ interface CutTool {
   /** The model is worked with keys: Enter on it takes what is in the middle of the view. With the mouse Enter goes on. */
   keys: boolean;
   points: ToolPoint[];
+  /** What was painted on and off by hand, one after the other: it stays whatever is clicked or made larger afterwards. */
+  strokes: Hand[];
+  /** The brush: whether it is out, whether it takes away, the Alt key held, how wide, and whether it finds the edge beside the stroke. */
+  brush: boolean;
+  less: boolean;
+  alt: boolean;
+  brushMm: number;
+  settle: boolean;
+  /** Strokes that are still worked out. */
+  painting: number;
+  /** The plan of Split it for me that the new part goes into, as it waits; null: the part is cut off at once. */
+  plan: { state: PlanState; now: unknown } | null;
   picked: PickShown | null;
   hover: { thing: number; shape: PickShape } | null;
   /** What is being worked out, in words. */
@@ -65,8 +80,8 @@ interface CutTool {
   made: Done | null;
 }
 const D = splitterDefaults;
-const FRESH = { step: 'choose', points: [], picked: null, hover: null, working: null, problem: null, asking: false, line: null, way: null, cut: null, join: null, area: null, plug: null, tried: false, smaller: false, made: null } satisfies Partial<CutTool>;
-export const useCutTool = create<CutTool>(() => ({ ...FRESH, kind: null, part: null, looked: false, names: [], out: false, shift: false, keys: false }));
+const FRESH = { step: 'choose', points: [], strokes: [], brush: false, painting: 0, picked: null, hover: null, working: null, problem: null, asking: false, line: null, way: null, cut: null, join: null, area: null, plug: null, tried: false, smaller: false, made: null } satisfies Partial<CutTool>;
+export const useCutTool = create<CutTool>(() => ({ ...FRESH, kind: null, part: null, looked: false, names: [], out: false, shift: false, keys: false, less: false, alt: false, brushMm: D.planFix.brushMm, settle: true, plan: null }));
 const get = useCutTool.getState, set = useCutTool.setState, model = useModel.getState;
 
 /** Each change makes what was asked before it stale. */
@@ -74,7 +89,8 @@ let asked = 0, looks = 0;
 /** Clicks are taken one after the other. */
 let queue: Promise<void> = Promise.resolve();
 /** What was chosen before and after, for undo and redo inside a tool. `dots`: how many edits the dots had then, so that both kinds go back in their order. */
-let clicks: { past: ToolPoint[][]; future: ToolPoint[][] } = { past: [], future: [] };
+type Chosen = Pick<CutTool, 'points' | 'strokes'>;
+let clicks: { past: Chosen[]; future: Chosen[] } = { past: [], future: [] };
 let joins: { past: { join: ToolJoin; dots: number }[]; future: { join: ToolJoin; dots: number }[] } = { past: [], future: [] };
 type Kept = Pick<ReturnType<typeof model>, 'dots' | 'dotEdit' | 'plane' | 'places' | 'kept'>;
 /** The cuts made since the tool was opened, as they were before Cut was pressed: Undo goes back into them. `again`: the one taken back just now. */
@@ -82,7 +98,7 @@ interface Round { tool: CutTool; kept: Kept; clicks: typeof clicks; joins: typeo
 type Before = Omit<Round, 'made'>;
 let rounds: Round[] = [], again: { made: Done; names: [string, string][] } | null = null;
 /** The dots as they were left when one went back from the check, for the same points. */
-let left: { points: ToolPoint[]; kept: Kept } | null = null;
+let left: { points: ToolPoint[]; strokes: Hand[]; kept: Kept } | null = null;
 /** A change of the model that is the tool's own. */
 let ours = 0;
 /** While the dots are put back as they were. */
@@ -98,6 +114,8 @@ const wordsOf = (e: unknown): string => (e instanceof Error ? e.message : String
 
 export const toolOpen = (): boolean => get().kind !== null;
 export const leavesOut = (s: Pick<CutTool, 'out' | 'shift' | 'points'>): boolean => (s.out !== s.shift) && s.points.some((p) => !p.out);
+export const actNow = (s: CutTool): ToolAct => (s.brush ? 'brush' : leavesOut(s) ? 'out' : 'add');
+export const takesAway = (s: Pick<CutTool, 'less' | 'alt'>): boolean => s.less !== s.alt;
 /** The part a tool starts on: the chosen one, or the largest that is shown. */
 function partToStart(): string | null {
   const s = model(), seen = s.now.parts.filter((p) => !s.hidden.includes(p.key)), chosen = selectedPart(s);
@@ -118,15 +136,29 @@ function look(part: string): void {
   lineAhead(part);
   const mine = ++looks;
   set({ looked: false, names: [] });
+  const { plan } = get();
   askModel((a) => a.pickReady(part) as Promise<PickName[]>).then((names) => { if (mine !== looks) return; set({ looked: true, names }); if (under && !hovering) void light(); }, (e: unknown) => { if (mine === looks && toolOpen()) set({ working: null, problem: { text: wordsOf(e), fix: 'draw' } }); });
+  // Asked before any click, which then waits its turn behind it.
+  askModel((a) => a.pickInPlan(part, plan && shownObjects(plan.state))).catch(() => undefined);
 }
 
 export function openTool(kind: ToolKind, keys = false): void {
   const s = model(), part = partToStart();
   if (s.phase !== 'open' || !s.health?.ready || s.busy || !part || correcting()) return;
+  if (partIsLocked(part)) return;
   rounds = [];
   set({ keys });
   begin(kind, part);
+}
+/** Whether a plan is there that a clicked part can go into. */
+export const planTakes = (s: ReturnType<typeof model>): boolean => s.phase === 'open' && !!s.plan && !s.plan.edit && !s.busy && !s.onPlate;
+/** Click a part for the plan of Split it for me: the plan waits, and gets the part when it is made. */
+export function openInPlan(keys = false): void {
+  const s = model();
+  if (!planTakes(s) || toolOpen()) return;
+  rounds = [];
+  set({ keys, plan: { state: s.plan!, now: s.now } });
+  begin('click', s.plan!.part);
 }
 /** Step one of a tool, on a part. */
 function begin(kind: ToolKind, part: string): void {
@@ -146,7 +178,10 @@ function begin(kind: ToolKind, part: string): void {
 /** Another tool on the same part, from the first step. */
 export function changeTool(kind: ToolKind): void {
   const { part } = get();
-  if (part) begin(kind, part);
+  if (!part) return;
+  // Drawn round for the plan: that has its own way, with dots.
+  if (get().plan) { closeTool(); return drawPlanPart(); }
+  begin(kind, part);
 }
 export function closeTool(): void {
   if (!toolOpen()) return;
@@ -156,9 +191,10 @@ export function closeTool(): void {
   rounds = [];
   noTry();
   hidePreview();
-  set({ ...FRESH, kind: null, part: null, looked: false, names: [], out: false, shift: false });
-  if (model().phase !== 'open') return;
-  own(() => clearWork());
+  const { plan } = get(), m = model();
+  set({ ...FRESH, kind: null, part: null, looked: false, names: [], out: false, shift: false, alt: false, plan: null });
+  if (m.phase !== 'open') return;
+  own(() => clearWork(plan && plan.now === m.now ? { selected: plan.state.part, plan: m.plan ?? plan.state } : {}));
   askModel((a) => a.noPick()).catch(() => undefined);
 }
 
@@ -169,7 +205,7 @@ const REASONS: Record<PickReason, ToolProblem> = {
   'no-point': { text: 'Click what you want to take off.' },
   'off-model': { text: 'That click missed the model. Click on it.' },
   'cut-face': { text: 'That is the flat face of a cut. Click beside it.' },
-  body: { text: 'That is the body itself. Click something that stands out or has its own colour, or draw around it.', fix: 'draw' },
+  body: { text: 'That is the body itself. Click something that stands out or has its own colour, paint it, or draw around it.', fix: 'draw' },
   clash: { text: 'That is too near to a point you already have.' },
   loose: { text: 'It is a loose piece: there is nothing to cut.' },
   'no-line': { text: 'It is too small to cut along its edge. Draw around it instead.', fix: 'draw' },
@@ -178,7 +214,7 @@ let under: { part: string; from: Vec3; way: Vec3 } | null = null, hovering = fal
 /** The pointer rests on the model: what a click there takes lights up. */
 export function toolHover(part: string, from: Vec3, way: Vec3): void {
   const s = get();
-  if (s.kind !== 'click' || s.step !== 'choose') return;
+  if (s.kind !== 'click' || s.step !== 'choose' || s.brush) return;
   under = part === s.part ? { part, from, way } : null;
   if (!under) { if (s.hover) set({ hover: null }); return; }
   // What the pointer rests on while the model is looked over lights up right after it.
@@ -219,8 +255,10 @@ async function clicked(part: string, out: boolean, touch: () => Promise<{ triang
   if (get().kind !== 'click' || get().step !== 'choose' || model().busy) return;
   // Another part is worked on from its first click.
   if (part !== get().part) {
+    set({ problem: null });
+    if (partIsLocked(part)) return;
     clicks.past.length = clicks.future.length = 0;
-    set({ part, points: [], picked: null, hover: null });
+    set({ part, points: [], strokes: [], picked: null, hover: null });
     own(() => useModel.setState({ selected: part }));
     look(part);
   }
@@ -230,28 +268,88 @@ async function clicked(part: string, out: boolean, touch: () => Promise<{ triang
   // The view found the model under the pointer and the look of it did not: at its very edge. Said, not passed over.
   if (!hit) return void set({ working: null, problem: { ...REASONS['off-model'] } });
   const at = hit.at ?? (await middleOf(part, hit.triangle));
-  if (mine === asked) await choose([...(anew ? [] : get().points), { triangle: hit.triangle, at, out }]);
+  if (mine !== asked) return;
+  const { points, strokes } = get();
+  if (out && painted(strokes, hit.triangle)) return void set({ working: null, problem: { text: 'You painted that on yourself, so it stays. Take it away with the brush.' } });
+  await choose({ points: [...(anew ? [] : points), { triangle: hit.triangle, at, out }], strokes: anew ? [] : strokes });
 }
 const middleOf = (part: string, triangle: number): Promise<Vec3> => askModel((a) => a.pickMiddle(part, triangle) as Promise<Vec3>);
-/** These points and what they mean. `step`: one that can be taken back. */
-async function choose(points: ToolPoint[], step = true): Promise<void> {
-  const { part, points: was } = get(), mine = ++asked;
+/** Whether the last stroke over a place put it on. */
+const painted = (strokes: readonly Hand[], triangle: number): boolean => strokes.reduce((is, { more, less }) => more.includes(triangle) || (is && !less.includes(triangle)), false);
+/** The place of the last click that takes something, or that leaves something out; -1 for none. */
+const lastClick = (points: readonly ToolPoint[], out: boolean): number => points.reduce((at, p, i) => (p.out === out ? i : at), -1);
+const askNow = ({ points, strokes }: Chosen): PickAsk => ({ points: points.map(({ triangle, out, size }) => ({ triangle, out, ...(size !== undefined && { size }) })), strokes });
+/** These clicks and strokes, and what they mean. `step`: one that can be taken back. */
+async function choose(next: Chosen, step = true): Promise<void> {
+  const { part, points: was, strokes } = get(), { points } = next, mine = ++asked;
   if (!part) return;
-  set({ points, hover: null, problem: null, asking: false });
+  // Kept at once, so that a step is not lost when the next one comes before its answer.
+  const before = clicks;
+  if (step) { clicks = { past: [...clicks.past, { points: was, strokes }], future: [] }; sized = null; }
+  set({ ...next, hover: null, problem: null, asking: false });
   const adds = points.filter((p) => !p.out);
-  const picked = adds.length ? await askModel((a) => a.pickParts(part, points.map(({ triangle, out }) => ({ triangle, out }))) as Promise<PickShown>) : null;
+  const picked = adds.length || next.strokes.length ? await askModel((a) => a.pickParts(part, askNow(next)) as Promise<PickShown>) : null;
   if (mine !== asked) return;
   // A new point that gave nothing does not stay, and says why.
   const last = points.at(-1), fails = picked?.reason && points.length > was.length && last && (last.out ? picked.reason === 'clash' : picked.missed.some((m) => m.point === adds.length - 1));
   if (picked?.reason && fails) {
-    set({ points: was, working: null, problem: { ...REASONS[picked.reason] } });
+    if (step) clicks = before;
+    set({ points: was, strokes, working: null, problem: { ...REASONS[picked.reason] } });
     return;
   }
-  if (step) clicks = { past: [...clicks.past, was], future: [] };
   set({ picked, working: null, problem: picked?.reason ? { ...REASONS[picked.reason] } : null });
 }
-export const removePoint = (i: number): void => void choose(get().points.filter((_, k) => k !== i));
-export const setOut = (out: boolean): void => set({ out });
+export const removePoint = (i: number): void => { const { points, strokes } = get(); void choose({ points: points.filter((_, k) => k !== i), strokes }); };
+/** Right click: the last place that was to stay behind counts no more. False when there is none. */
+export function takeBackOut(): boolean {
+  const { kind, step, points } = get(), i = lastClick(points, true);
+  if (kind !== 'click' || step !== 'choose' || i < 0 || model().busy) return false;
+  removePoint(i);
+  return true;
+}
+export const setAct = (act: ToolAct): void => set({ brush: act === 'brush', out: act === 'out', hover: null });
+export const setBrush = (change: Partial<Pick<CutTool, 'less' | 'brushMm' | 'settle'>>): void => set(change);
+
+/** The clicks as the slider left them: as long as it is held, all its places are one step. */
+let sized: ToolPoint[] | null = null, wanted: number | null = null, resizing = false;
+/** Another of the areas round the last click, from groove to groove. While the slider goes only the newest place is worked out. */
+export async function sizeArea(size: number): Promise<void> {
+  wanted = size;
+  if (resizing) return;
+  resizing = true;
+  try {
+    while (wanted !== null) {
+      const { kind, step, points, strokes } = get(), i = lastClick(points, false), at: number = wanted;
+      wanted = null;
+      if (kind !== 'click' || step !== 'choose' || i < 0 || model().busy) return;
+      const next = points.map((p, k) => (k === i ? { ...p, size: at } : p)), goesOn = sized === points;
+      await choose({ points: next, strokes }, !goesOn);
+      if (get().points === next) sized = next;
+    }
+  } catch (e) { set({ working: null, problem: { text: wordsOf(e) } }); } finally { resizing = false; }
+}
+/** The slider was let go. */
+export const sizeDone = (): void => { const end = (): void => { if (resizing) setTimeout(end, 30); else sized = null; }; end(); };
+
+/** A stroke of the brush on the model; false: not this tool's. */
+export function toolStroke(part: string, eye: Vec3, ways: Vec3[]): boolean {
+  const s = get();
+  if (s.kind !== 'click' || !s.brush) return false;
+  if (s.step !== 'choose') return true;
+  const add = !takesAway(s), { brushMm, settle } = s;
+  set({ painting: s.painting + 1 });
+  queue = queue.then(async () => {
+    const now = get();
+    if (now.kind !== 'click' || now.step !== 'choose' || model().busy) return;
+    if (part !== now.part) return void set({ problem: { text: 'Paint on the part you are working on.' } });
+    if (!now.looked) set({ working: 'Looking the model over…', problem: null });
+    const { points, strokes } = now, hand = await askModel((a) => a.pickStroke(part, askNow(now), { eye, ways, radiusMm: brushMm / 2, add, settle }) as Promise<Hand | null>);
+    if (get().points !== points || get().strokes !== strokes) return void set({ working: null });
+    if (!hand) return void set({ working: null, problem: { text: add ? 'That stroke missed the model.' : 'Nothing would be left of it. Click another part instead.' } });
+    await choose({ points, strokes: [...strokes, hand] });
+  }).catch((e: unknown) => { set({ working: null, problem: { text: wordsOf(e), fix: 'draw' } }); }).finally(() => { set((q) => ({ painting: Math.max(0, q.painting - 1) })); });
+  return true;
+}
 
 /* ------------------------------------------------------------------ step two: the cut */
 
@@ -259,7 +357,7 @@ export const setOut = (out: boolean): void => set({ out });
 export function canGoOn(s: CutTool, m: ReturnType<typeof model>): boolean {
   if (s.working || m.busy) return false;
   // A click that gave nothing says why, and what was chosen before it still counts.
-  if (s.step === 'choose') return s.kind === 'click' ? !!s.picked?.loop && !s.picked.reason : s.kind === 'draw' ? (m.dots?.points.length ?? 0) >= 3 : !!m.places && m.places.length > m.kept.length;
+  if (s.step === 'choose') return s.kind === 'click' ? !s.painting && !!s.picked?.loop && !s.picked.reason : s.kind === 'draw' ? (m.dots?.points.length ?? 0) >= 3 : !!m.places && m.places.length > m.kept.length;
   return s.step === 'done' || (((!!s.cut && !!s.join) || !!s.area) && !s.problem);
 }
 /** The main button, and Enter. */
@@ -272,10 +370,34 @@ export function goOn(): void {
   });
   if (s.kind === 'draw') return closeDots(); // the loop closes, and that goes on to the check
   if (s.kind === 'straight') return void checkStraight();
-  void checkPicked();
+  void (s.plan ? intoPlan() : checkPicked());
+}
+/** What is chosen becomes a part of the plan that waits; the tool closes, and the plan is there again with it. */
+async function intoPlan(): Promise<void> {
+  const { part, plan, picked, points, strokes } = get(), mine = ++asked;
+  if (!part || !plan || !picked) return;
+  set({ working: 'Making it a part…', problem: null, hover: null });
+  try {
+    const object = await askModel((a) => a.pickObject(part, askNow({ points, strokes })));
+    if (mine !== asked) return;
+    own(() => useModel.setState({ plan: plan.state, problem: null }));
+    const made = await fixPlan({ kind: 'own', object });
+    if (mine !== asked) return;
+    if (!made || made.at === undefined) {
+      const { problem } = model();
+      own(() => useModel.setState({ plan: null, problem: null }));
+      return void set({ working: null, problem: { text: problem ?? 'This cannot be a part of the plan.' } });
+    }
+    const name = picked.areas.length === 1 ? picked.areas[0]!.name : null;
+    if (name) setPlanItem(made.at, { name });
+    closeTool();
+    if (plan.state.walk) walkPlan(made.items[made.at]!.id);
+  } catch (e) {
+    if (mine === asked) set({ working: null, problem: { text: wordsOf(e) } });
+  }
 }
 async function checkPicked(): Promise<void> {
-  const { part, picked, points } = get(), mine = ++asked;
+  const { part, picked, points, strokes } = get(), mine = ++asked;
   if (!part || !picked?.loop) return;
   // Several places, or one with a second edge where something else comes out of it: no one line goes round that.
   if (picked.text && (picked.areas.length > 1 || picked.areas[0]!.loops > 1)) return void ((joins = { past: [], future: [] }), hidePreview(), set({ step: 'check', way: null, line: null, working: null, problem: null, hover: null, cut: null, join: null, plug: null, area: { text: picked.text, shape: picked.shape, hold: true } }));
@@ -283,7 +405,7 @@ async function checkPicked(): Promise<void> {
   set({ step: 'check', way, working: 'Working out the cut…', problem: null, hover: null, cut: null, area: null, plug: null });
   try {
     // The line as it was corrected before, when nothing else was clicked since.
-    if (left?.points === points && left.kept.dots) { own(() => { clearWork({ selected: part }); useModel.setState({ dots: left!.kept.dots, dotEdit: left!.kept.dotEdit }); }); return void checkSeam(); }
+    if (left?.points === points && left.strokes === strokes && left.kept.dots) { own(() => { clearWork({ selected: part }); useModel.setState({ dots: left!.kept.dots, dotEdit: left!.kept.dotEdit }); }); return void checkSeam(); }
     joins = { past: [], future: [] };
     flatDots = false;
     set({ join: null });
@@ -722,7 +844,8 @@ export function undoTool(): boolean {
     else back();
   } else if (s.kind === 'click' && clicks.past.length) {
     const was = clicks.past.at(-1)!;
-    clicks = { past: clicks.past.slice(0, -1), future: [...clicks.future, s.points] };
+    clicks = { past: clicks.past.slice(0, -1), future: [...clicks.future, { points: s.points, strokes: s.strokes }] };
+    sized = null;
     void choose(was, false);
   } else if (s.kind !== 'click' && dotSteps(model()).back) stepDots(undoDots);
   else if (rounds.length) {
@@ -760,17 +883,17 @@ export function redoTool(): boolean {
     }
   } else if (s.step === 'choose' && s.kind === 'click' && clicks.future.length) {
     const next = clicks.future.at(-1)!;
-    clicks = { past: [...clicks.past, s.points], future: clicks.future.slice(0, -1) };
+    clicks = { past: [...clicks.past, { points: s.points, strokes: s.strokes }], future: clicks.future.slice(0, -1) };
     void choose(next, false);
   } else if (s.step === 'choose' && s.kind !== 'click') stepDots(redoDots);
   return true;
 }
 /** From the check to step one; what was corrected is kept for when nothing else is chosen. */
 function back(): void {
-  const { kind, part, points } = get();
+  const { kind, part, points, strokes } = get();
   asked++;
   hidePreview();
-  if (kind === 'click') { left = { points, kept: keptNow() }; own(() => clearWork({ selected: part })); }
+  if (kind === 'click') { left = { points, strokes, kept: keptNow() }; own(() => clearWork({ selected: part })); }
   set({ step: 'choose', working: null, problem: null, cut: null, area: null, plug: null });
   if (kind === 'draw') openDots();
 }
@@ -783,11 +906,11 @@ export function cancelTool(): boolean {
   if (s.asking) set({ asking: false });
   else if (s.step === 'done') closeTool();
   else if (s.step === 'check') back();
-  else if ((s.kind === 'click' ? s.points.length : (m.dots?.points.length ?? 0)) >= 3) set({ asking: true });
+  else if ((s.kind === 'click' ? s.points.length + s.strokes.length : (m.dots?.points.length ?? 0)) >= 3) set({ asking: true });
   else closeTool();
   return true;
 }
-Object.assign(overModel, { cancel: cancelTool, undo: undoTool, redo: redoTool, enter: () => { if (!toolOpen()) return false; goOn(); return true; } });
+Object.assign(overModel, { plan: () => get().plan?.state ?? null, cancel: cancelTool, undo: undoTool, redo: redoTool, enter: () => { if (!toolOpen()) return false; goOn(); return true; } });
 // For tests, on the dev server only: what the tool has now.
 if (import.meta.env.DEV && typeof window !== 'undefined') (window.__charmStudio ??= {}).cutTool = useCutTool;
 

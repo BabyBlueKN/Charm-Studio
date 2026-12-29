@@ -8,11 +8,13 @@ import type { PlanItem, PlanState } from './model';
 
 const by = (v: readonly number[], k: number): Vec3 => [v[0]! * k, v[1]! * k, v[2]! * k];
 const plane = (p: Plane, k: number): Plane => ({ normal: p.normal, point: by(p.point, k) });
+/** The places a straight cut goes through. */
+const spots = <T extends { centre: readonly number[]; areaMm2: number; reachMm: number }>(at: readonly T[], k: number): T[] => at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k }));
 
 /** One step at `k` times the size. What it made is left out: that is known once it is made again. */
 export function stepAt(step: CutStep, k: number): CutStep {
   const { made: _, ...s } = step;
-  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && s.at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k })) };
+  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && spots(s.at, k), ...(s.bend && { bend: { line: s.bend.line.map((q) => by(q, k)) } }) };
   if ('object' in s) return { ...s, ...(s.deeper && { deeper: { ...s.deeper, depthMm: s.deeper.depthMm * k } }), ...(s.stand && { stand: { ...s.stand, at: s.stand.at * k } }), ...(s.end && { end: plane(s.end, k) }) };
   if ('base' in s) return { ...s, base: { at: s.base.at * k, upTo: s.base.upTo * k } };
   if ('repair' in s) return { ...s, repair: { ...s.repair, aroundMm: s.repair.aroundMm * k } };
@@ -40,12 +42,12 @@ export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.re
  * done at, as the cuts are kept by the triangles that came of it, and the size is changed after that. `from`: the first step that is another one. `tail`: how many come after what was done to the whole model.
  */
 export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number; tail: number } {
-  const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), pegs = r.pegs && { pegs: pegsAt(r.pegs, k) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
-  if (!whole.length) return { recipe: { ...r, ...pegs, tallMm: r.tallMm * k, cuts }, from: 0, tail: cuts.length };
+  const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), others = { ...(r.pegs && { pegs: pegsAt(r.pegs, k) }), ...(r.left && { left: r.left.map((q) => ({ ...q, at: q.at.map((v) => v * k) as Vec3 })) }) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
+  if (!whole.length) return { recipe: { ...r, ...others, tallMm: r.tallMm * k, cuts }, from: 0, tail: cuts.length };
   const last = whole.at(-1)!, before = 'size' in last ? whole.slice(0, -1) : whole, factor = ('size' in last ? last.size.factor : 1) * k;
   // Back at the size it was made ready at: then there is nothing to say of the size.
   const same = Math.abs(factor - 1) < 1e-9, part = partAfter(last);
-  return { recipe: { ...r, ...pegs, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length, tail: cuts.length };
+  return { recipe: { ...r, ...others, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length, tail: cuts.length };
 }
 /** How a step is tried at another size: as it was, then with the connector that the app picks, then without one, and at last only cut. */
 export function sizeTries(step: CutStep): CutStep[] {
@@ -64,6 +66,8 @@ export function itemAt(i: PlanItem, k: number): PlanItem {
     ...i,
     ...(i.plane && { plane: plane(i.plane, k) }),
     ...(i.edge && { edge: { ...i.edge, loop: i.edge.loop.map((q) => by(q, k)), offMm: i.edge.offMm * k, flat: plane(i.edge.flat, k), ...(i.edge.foot && { foot: i.edge.foot.map((q) => by(q, k)) }), ...(i.edge.footStop && { footStop: plane(i.edge.footStop, k) }) } }),
+    // A straight cut whose seam was moved: its plane, its places and its line.
+    ...(i.bent && { bent: { plane: plane(i.bent.plane, k), ...(i.bent.at !== undefined && { at: i.bent.at && spots(i.bent.at, k) }), ...(i.bent.line && { line: i.bent.line.map((q) => by(q, k)) }) } }),
     ...(i.widest && { widest: { ...i.widest, loop: i.widest.loop.map((q) => by(q, k)), offMm: i.widest.offMm * k, marksMm2: [i.widest.marksMm2[0] * two, i.widest.marksMm2[1] * two] as [number, number] } }),
     ...(i.band && { band: { ...i.band, loop: i.band.loop.map((q) => by(q, k)) } }),
     ...(i.stand && { stand: { ...i.stand, at: i.stand.at * k } }),
@@ -75,12 +79,15 @@ export function itemAt(i: PlanItem, k: number): PlanItem {
     ...(i.shell && { shell: { leftMm2: i.shell.leftMm2 * two, biteMm2: i.shell.biteMm2 * two, unevenMm: i.shell.unevenMm * k, offMm: i.shell.offMm * k, farMm: i.shell.farMm * k } }),
     ...(i.notFlat && { notFlat: { biteMm2: i.notFlat.biteMm2 * two, unevenMm: i.notFlat.unevenMm * k } }),
     ...(more.mm2 !== undefined && { mm2: more.mm2 * two }),
+    // What a group was made of, for Ungroup.
+    ...(i.group && { group: { ...i.group, was: i.group.was.map((q) => itemAt(q, k)) } }),
     supportSavedMm3: i.supportSavedMm3 * three,
   };
 }
 export function planAt(p: PlanState, k: number): PlanState {
-  const { lit: _, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
-  return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
+  // How many parts there can be is worked out for the model at its old size, and so is what is lit up on it.
+  const { lit: _, chosenLit: _c, levels: _l, unsplit, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
+  return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(unsplit && { unsplit: { ...(unsplit.was !== undefined && { was: unsplit.was }), before: unsplit.before.map((i) => itemAt(i, k)), made: unsplit.made, now: unsplit.now } }), ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
 }
 
 interface Boxed { key: string; min: Vec3; max: Vec3 }

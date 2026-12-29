@@ -80,26 +80,30 @@ export function seamSkin(mesh: TriMesh, sizes: SeamSizes = SEAM_SIZES): SeamSkin
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
     const ux = p[b]! - p[a]!, uy = p[b + 1]! - p[a + 1]!, uz = p[b + 2]! - p[a + 2]!, vx = p[c]! - p[a]!, vy = p[c + 1]! - p[a + 1]!, vz = p[c + 2]! - p[a + 2]!;
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
-    normal.set([nx / l, ny / l, nz / l], 3 * t);
+    normal[3 * t] = nx / l; normal[3 * t + 1] = ny / l; normal[3 * t + 2] = nz / l;
     for (let k = 0; k < 3; k++) mid[3 * t + k] = (p[a + k]! + p[b + k]! + p[c + k]!) / 3;
   }
-  // The two triangles at each edge: how much of a groove they make there.
-  const sides = new Map<number, number[]>(), key = (a: number, b: number): number => Math.min(a, b) * count + Math.max(a, b);
-  for (let t = 0; t < tris; t++) for (let k = 0; k < 3; k++) {
-    const e = key(x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!), s = sides.get(e);
-    if (s) s.push(t);
-    else sides.set(e, [t]);
+  // The two triangles at each edge: how much of a groove they make there. The edges are numbered as they are first met, and found again in `slots`.
+  const bits = Math.ceil(Math.log2(Math.max(2, 6 * tris))), mask = 2 ** bits - 1, slots = new Int32Array(mask + 1).fill(-1), low = new Int32Array(3 * tris), high = new Int32Array(3 * tris), times = new Uint8Array(3 * tris), one = new Int32Array(3 * tris), two = new Int32Array(3 * tris);
+  let edges = 0;
+  for (let i = 0; i < 3 * tris; i++) {
+    const v = x[i]!, o = x[i % 3 === 2 ? i - 2 : i + 1]!, a = v < o ? v : o, b = v < o ? o : v;
+    let h = (Math.imul(a, 0x9e3779b1) ^ Math.imul(b, 0x85ebca6b)) >>> 0;
+    for (h = (h ^ (h >>> 15)) & mask; slots[h]! >= 0 && (low[slots[h]!] !== a || high[slots[h]!] !== b);) h = (h + 1) & mask;
+    let e = slots[h]!;
+    if (e < 0) { slots[h] = e = edges++; low[e] = a; high[e] = b; one[e] = i; } else if (times[e] === 1) two[e] = i;
+    if (times[e]! < 3) times[e]!++;
   }
   const next: number[][] = Array.from({ length: count }, () => []), cost: number[][] = Array.from({ length: count }, () => []), full = Math.cos((sizes.grooveDeg * Math.PI) / 180), deep = new Float32Array(count), beyond = new Int32Array(3 * tris).fill(-1), has = new Int32Array(count).fill(-1);
   for (let i = 0; i < 3 * tris; i++) has[x[i]!] = Math.floor(i / 3);
-  for (const [e, ts] of sides) {
-    const a = Math.floor(e / count), b = e % count;
+  for (let e = 0; e < edges; e++) {
+    const a = low[e]!, b = high[e]!;
     let pull = 0;
-    if (ts.length === 2) {
+    if (times[e] === 2) {
+      const i = one[e]!, j = two[e]!, s = Math.floor(i / 3), t = Math.floor(j / 3);
       // Only where the two run opposite ways along it: beside a triangle that is turned over, a walk round a corner would never end.
-      const [k0, k1] = ts.map((t) => [0, 1, 2].find((k) => key(x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!) === e)!) as [number, number];
-      if (ts[0] !== ts[1] && x[3 * ts[0]! + k0] !== x[3 * ts[1]! + k1]) [beyond[3 * ts[0]! + k0], beyond[3 * ts[1]! + k1]] = [ts[1]!, ts[0]!];
-      const [s, t] = ts as [number, number], bend = normal[3 * s]! * normal[3 * t]! + normal[3 * s + 1]! * normal[3 * t + 1]! + normal[3 * s + 2]! * normal[3 * t + 2]!;
+      if (s !== t && x[i] !== x[j]) [beyond[i], beyond[j]] = [t, s];
+      const bend = normal[3 * s]! * normal[3 * t]! + normal[3 * s + 1]! * normal[3 * t + 1]! + normal[3 * s + 2]! * normal[3 * t + 2]!;
       // In a groove the other triangle lies on the side the first one faces.
       const hollow = normal[3 * s]! * (mid[3 * t]! - mid[3 * s]!) + normal[3 * s + 1]! * (mid[3 * t + 1]! - mid[3 * s + 1]!) + normal[3 * s + 2]! * (mid[3 * t + 2]! - mid[3 * s + 2]!) > 0;
       if (hollow) pull = Math.min(1, (1 - bend) / (1 - full));
@@ -166,14 +170,25 @@ const apart = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1],
 /** Of length 1; nothing stays nothing. */
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a); return l > 1e-9 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0]; };
 
+/** What a walk over a skin writes down for its points; as new after each, without filling all of it again: on a dense model that took longer than a short walk. */
+const walks = new WeakMap<SeamSkin, { spent: Float64Array; back: Int32Array; touched: number[] }>();
+function walkOf(skin: SeamSkin): { spent: Float64Array; back: Int32Array; touched: number[] } {
+  let w = walks.get(skin);
+  if (!w) { const n = skin.positions.length / 3; walks.set(skin, (w = { spent: new Float64Array(n).fill(Infinity), back: new Int32Array(n).fill(-1), touched: [] })); }
+  for (const v of w.touched) { w.spent[v] = Infinity; w.back[v] = -1; }
+  w.touched.length = 0;
+  return w;
+}
+
 /**
  * The cheapest way over the skin from one corner to another: the corners on the way, both ends included. With `ends` the way is between
  * two places instead: from any corner of the triangle of the one to any corner of the triangle of the other, whichever is shortest; without a corner where no way goes over the skin.
  */
 function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [Placed, Placed]): number[] {
-  const { positions: p, next, cost } = skin, count = p.length / 3, spent = new Float64Array(count).fill(Infinity), back = new Int32Array(count).fill(-1);
+  const { positions: p, next, cost } = skin, { spent, back, touched } = walkOf(skin);
   const heap: [number, number][] = [[0, from]];
-  spent[from] = 0;
+  const reach = (v: number, d: number): void => { if (spent[v] === Infinity) touched.push(v); spent[v] = d; };
+  reach(from, 0);
   const push = (e: [number, number]): void => {
     heap.push(e);
     for (let i = heap.length - 1; i > 0;) {
@@ -204,7 +219,7 @@ function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [P
   if (ends) {
     const cornersOf = ({ at, triangle: t }: Placed): [number, number][] => [0, 1, 2].map((k) => { const v = skin.indices[3 * t + k]!; return [v, Math.hypot(p[3 * v]! - at[0], p[3 * v + 1]! - at[1], p[3 * v + 2]! - at[2])]; });
     [heap.length, spent[from]] = [0, Infinity];
-    for (const [v, d] of cornersOf(ends[0])) { spent[v] = d; push([d, v]); }
+    for (const [v, d] of cornersOf(ends[0])) { reach(v, d); push([d, v]); }
     for (const [v, d] of cornersOf(ends[1])) last.set(v, d);
   }
   while (heap.length) {
@@ -217,7 +232,7 @@ function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [P
     for (let i = 0; i < ns.length; i++) {
       const o = ns[i]!, l = Math.hypot(p[3 * o]! - p[3 * v]!, p[3 * o + 1]! - p[3 * v + 1]!, p[3 * o + 2]! - p[3 * v + 2]!), e = d + l * cs[i]!;
       if (e < spent[o]!) {
-        spent[o] = e;
+        reach(o, e);
         back[o] = v;
         push([e, o]);
       }
@@ -286,8 +301,11 @@ const AIM_MM = 2;
 
 /** Dots nearer to each other than this lie at one place, mm. */
 const SAME_MM = 1e-3;
+interface Leg { line: Vec3[]; free: boolean }
+/** The lines between two dots that were found before, by where the two lie: for one skin and one set of sizes. */
+export type KnownLegs = Map<string, Leg>;
 /** The line from one dot to the next: where it follows no groove, straight over the skin; along a groove, its corners in even steps. `free`: no part of it is held to a groove. */
-function legOf(skin: SeamSkin, a: Placed, b: Placed, sizes: SeamSizes): { line: Vec3[]; free: boolean } {
+function legOf(skin: SeamSkin, a: Placed, b: Placed, sizes: SeamSizes): Leg {
   const { positions: p, next, cost, has } = skin;
   /** The two dots and the corners between them; a dot that lies at a corner is that corner. `v`: which corner, or -1. */
   const nodes = wayBetween(skin, a.corner, b.corner, [a, b]).map((v) => ({ at: [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3, v, triangle: has[v]! }));
@@ -327,8 +345,13 @@ function setsOut(skin: SeamSkin, line: readonly Vec3[]): { way: Vec3; face: Vec3
 const OFF_MM = 0.25;
 
 /** The smooth line through placed dots, with its corners: straight over the skin or along grooves from dot to dot, then rounded through the dots that are no corners. */
-function lineThrough(skin: SeamSkin, placed: readonly Placed[], shut: boolean, sizes: SeamSizes): { points: Vec3[]; corners: number[] } {
-  const n = placed.length, legs = Array.from({ length: shut ? n : n - 1 }, (_, i) => legOf(skin, placed[i]!, placed[(i + 1) % n]!, sizes));
+function lineThrough(skin: SeamSkin, placed: readonly Placed[], shut: boolean, sizes: SeamSizes, known?: KnownLegs): { points: Vec3[]; corners: number[] } {
+  const n = placed.length, legs = Array.from({ length: shut ? n : n - 1 }, (_, i) => {
+    const a = placed[i]!, b = placed[(i + 1) % n]!, key = known && [...a.at, ...b.at].join();
+    let leg = key && known.get(key);
+    if (!leg) { leg = legOf(skin, a, b, sizes); if (key) known.set(key, leg); }
+    return leg;
+  });
   // At each dot: how the line comes in and goes out, flat against the skin there, and which way it goes through the dot when that is no corner.
   const least = Math.cos(((sizes.cornerDeg - 0.05) * Math.PI) / 180), corner = new Uint8Array(n), through: ({ in: Vec3; out: Vec3; to: Vec3 } | null)[] = placed.map(() => null);
   for (let i = shut ? 0 : 1; i < (shut ? n : n - 1); i++) {
@@ -373,16 +396,16 @@ function lineThrough(skin: SeamSkin, placed: readonly Placed[], shut: boolean, s
 
 /**
  * The seam through the dots, in order: along the skin from each to the next (and from the last back to the first when `closed`), then
- * smooth, but for the corners. The dots stay where they are.
+ * smooth, but for the corners. The dots stay where they are. `known`: kept from one call to the next, so that only what is new is looked for.
  */
-export function seamThrough(skin: SeamSkin, dots: readonly Vec3[], closed: boolean, sizes: SeamSizes = SEAM_SIZES): Seam {
+export function seamThrough(skin: SeamSkin, dots: readonly Vec3[], closed: boolean, sizes: SeamSizes = SEAM_SIZES, known?: KnownLegs): Seam {
   const placed = dots.map((d) => (sizes.snapMm > 0 && sizes.groove > 0 ? intoGroove(skin, onSkin(skin, d), sizes.snapMm) : onSkin(skin, d))), p = skin.positions;
   if (placed.length < 2) return { points: placed.map((d) => d.at), closed: false, corners: [], lengthMm: 0, plane: null, unevenMm: 0, flat: false };
   if (sizes.cornerDeg > 0 && sizes.rounds > 0) {
     // Dots at one place count once: between them the line goes nowhere, and would have no direction there. A loop needs three places.
     const once = placed.filter((d, i) => (i + 1 < placed.length ? apart(d.at, placed[i + 1]!.at) > SAME_MM : !closed || apart(d.at, placed[0]!.at) > SAME_MM)), shut = closed && once.length > 2;
     if (once.length < 2) return { points: [placed[0]!.at], closed: false, corners: [], lengthMm: 0, plane: null, unevenMm: 0, flat: false };
-    return seamOf(lineThrough(skin, once, shut, sizes), shut, sizes);
+    return seamOf(lineThrough(skin, once, shut, sizes, known), shut, sizes);
   }
   // As it was before 2026-12-22, to the last digit: cuts kept then are made again with it. The rough line: corners of the skin between the dots; each dot is fixed.
   const rough: Vec3[] = [], fixed: boolean[] = [], legs = closed && placed.length > 2 ? placed.length : placed.length - 1;
@@ -417,6 +440,9 @@ export function seamThrough(skin: SeamSkin, dots: readonly Vec3[], closed: boole
   }
   return seamOf({ points, corners: [] }, shut, sizes);
 }
+
+/** A closed line that was found some other way, on the skin, with what is told about a seam. */
+export const closedSeam = (points: Vec3[], sizes: SeamSizes = SEAM_SIZES): Seam => seamOf({ points, corners: [] }, true, sizes);
 
 /** A line with what is told about it: its length and, of a closed one, whether it lies flat. */
 function seamOf({ points, corners }: { points: Vec3[]; corners: number[] }, shut: boolean, sizes: SeamSizes): Seam {

@@ -25,7 +25,7 @@
 /* The open tile, the model, and its parts at the right. */
 .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / clamp(280px, 23em, 330px) minmax(0, 1fr) auto; }
 .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { order: -1; border-right: 1px solid var(--border); border-left: 0; }
-.model-side.parts-side { width: clamp(288px, 18vw, 300px); }
+.model-side.parts-side { width: var(--rw); }
 /* Two lines: the name with its colours, and under them the size with what can be done to the part. */
 /* The middle of a row is above its buttons, so a click there chooses the part. */
 .parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px 26px; }
@@ -34,7 +34,13 @@
 .parts-side .model-parts li > :nth-last-child(2) { grid-column: 5; }
 .parts-side .model-parts li > :nth-last-child(3) { grid-column: 4; }
 .parts-side .model-parts li > :nth-last-child(4) { grid-column: 3; }
-.parts-side .model-parts li > :nth-last-child(5) { grid-column: 2; }
+.parts-side .model-parts li > :nth-last-child(6) { grid-area: 1 / 5; align-self: center; }
+/* The lock, and the drop for one color, stand beside the name, so that the size keeps its room. */
+.parts-side .model-parts li > .part-lock { grid-area: 1 / 6; align-self: center; }
+.parts-side .model-parts li:has(> .part-lock) .part-dots { margin-right: 24px; }
+.parts-side .model-parts li:has(> .part-lock) .model-part span:not(.part-dots) { max-width: calc(100% - 44px); }
+.parts-side .model-parts li:has(> .part-lock:nth-child(3)) .part-dots { margin-right: 50px; }
+.parts-side .model-parts li:has(> .part-lock:nth-child(3)) .model-part span:not(.part-dots) { max-width: calc(100% - 70px); }
 .parts-side .model-parts li > :is(.model-part, .text-input) { grid-area: 1 / 1 / 3 / -1; z-index: 0; }
 .parts-side .model-parts .model-part { align-content: start; min-height: 0; padding: 4px 4px; }
 .parts-side .model-parts .icon-btn { width: 26px; height: 26px; }
@@ -95,6 +101,12 @@
 /* Nothing to look at yet, and the start card needs the room. */
 .with-tiles:has(.editor-start) .viewport > .six-views { display: none; }
 /* Beside the six views there is no room for the line about printing here: it stands above them. */
+/* Several parts of the list of Edit. */
+.chosen-parts { display: flex; align-items: center; gap: var(--sp-2); padding: 6px var(--sp-2); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.chosen-parts > span { flex: 1; color: var(--text-2); }
+.with-tiles .tree:not(.simple) .tree-row:not(.piece-row) { height: 32px; }
+.with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny { width: 26px; height: 26px; }
+.with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
 /* The word about the quick preview keeps to the room between the tools and the view cube, which the tiles made narrower. */
 @media (max-width: 1000px) {
@@ -102,3 +114,12 @@
   /* In Split the tools are in the panel, so their room is free. */
   .with-tiles .model-view:not(:has(> .tool-rail-3d)) .quick-note { max-width: min(200px, calc(100% - 158px)); margin-left: 0; }
 }
+
+/* The row of open designs is the same in every tile. */
+.with-tiles .doc-tab { height: 33px; }
+.with-tiles .doc-tabs .doc-btn { min-height: 32px; }
+/* The view of Edit, at the end of the row of open designs. */
+.edit-view { display: flex; align-items: center; align-self: center; gap: 2px; flex: none; margin-left: auto; --ctl-h: 28px; }
+.edit-view .tb-btn { min-height: 0; height: 28px; }
+.edit-view .view-switch { margin: 0 var(--sp-2) 0 0; }
+.add-file { width: 100%; justify-content: center; margin: var(--sp-2) 0; }
