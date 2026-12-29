@@ -7,4 +7,4 @@
 - **Eyes** are one pair: small, close together, in front of the upper half. Hands, cheeks and brows are not called eyes. Where the program is not sure it says "Part 5" and no longer "Area 5". No name is in the list twice.
 - A leg that would take the underside of the body along is cut flat at its joint instead.
 - On figures of several colours: arms that meet under the neck are "Arms", not "Neck"; a flower held in them is not "Gloves"; both earrings are found where the head is tilted; gold is "Yellow", not "Orange".
-- A made figure that was planned in 25 parts now has 12, with one more offered. `splitterDefaults.partNames` and `partPlan.turnUp` hold the numbers. Kept splits are not changed. NOT TESTED in print.
+- A made figure that was planned in 16 parts, with nine more offered, now has 11, with one more offered. `splitterDefaults.partNames` and `partPlan.turnUp` hold the numbers. Kept splits are not changed. NOT TESTED in print.
