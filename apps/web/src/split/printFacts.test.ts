@@ -17,7 +17,7 @@ const s = { now, names: { a: 'Base', b: 'Top', c: 'Ear', d: 'Ear' }, lay: { on: 
   joint(['a', 'b'], { kind: 'peg', widthMm: 5, lengthMm: 6, gapMm: 0.15, turnDeg: 0, at: [0, 0] }), joint(['b', 'c'], { kind: 'taper', shape: { gapMm: 0.1 }, at: [0, 0] }), joint(['b', 'd'], { kind: 'none', at: [0, 0] }), joint(['a', 'd'], null),
 ] } } as unknown as ModelState;
 const hold = (lever: number, brimMm = 0): Hold => ({ areaMm2: 50, heightMm: 20, places: 1, lever, need: 'ok', has: { brimMm, foot: false }, fine: true });
-const plate = (seconds: number, each: number[], support: boolean) => ({ seconds, grams: 10, binGrams: 0, changes: 0, swaps: 0, changeSeconds: 0, each, support });
+const plate = (seconds: number, each: number[], support: boolean) => ({ seconds, grams: 10, binGrams: 0, changes: 0, swaps: 0, changeSeconds: 0, waste: { seconds: 0, grams: 0 }, causes: [], each, support });
 const facts = (over: object = {}) => figureFacts(s, { printer: 'Test One', nozzle: 0.4, filaments: [{ name: 'PLA One' }, { name: 'PLA Two' }], holds: [hold(1), hold(2.4, 6), hold(0.5), hold(0.5)], ours: [false, true, false, false], noSupport: false, contact: null,
   parts: [{ name: 'Base', filament: 1 }, { name: 'Top', filament: 2 }, { name: 'Ear', filament: 1, support: false }, { name: 'Peg 1', filament: 1 }], result: { estimate: [plate(100, [5, 0], false), plate(200, [5, 5], true)], summary: { layerMm: 0.2 } }, ...over } as Parameters<typeof figureFacts>[1]);
 
