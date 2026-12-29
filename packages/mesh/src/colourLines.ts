@@ -58,6 +58,8 @@ export interface ColourLineSizes extends EvenSeamSizes {
   splinterMm: number;
   /** Lines beside a groove are brought into it first (grooveLines.ts). Missing in a step from before 2026-12-28: it comes out as it was. */
   grooves?: GrooveLineSizes;
+  /** A patch has one shade when at least this share of it is nearly alike. */
+  sameShade?: number;
 }
 export interface ColourLines {
   /** The same surface, divided on the lines. `source`: as the mesh that came in has it, or `madeLike` what a triangle is shown as now. */
@@ -68,6 +70,8 @@ export interface ColourLines {
   repaintedMm2: number;
   /** So many places where a line was brought into the groove beside it. */
   toGrooves: number;
+  /** No line could be laid without folding the skin: only the colours were cleaned. */
+  unlaid?: true;
   /** A point on each place that was changed, for showing them. */
   places: Vec3[];
   /** Along a picture: 1 for each triangle of the original that it shows an edge between two filament colours on. The others with several colours have light and shade only. */
@@ -75,7 +79,7 @@ export interface ColourLines {
 }
 
 const NONE = 255;
-/** A patch has one shade when at least this share of it is nearly alike. */
+/** `sameShade` of steps from before it was kept with them (2026-12-29). */
 const SAME_SHADE = 0.6;
 /** A patch this small may go when the line beside it is laid even, mm2. */
 const CRUMB_MM2 = 1;
@@ -114,15 +118,15 @@ export function colourLines(opened: Local, rgb: Uint8Array, mixed: Uint8Array | 
     const back = putBack(whole, paint, band, piece, colours);
     return { now: back.mesh, paint: back.paint, at };
   };
-  let laid = lay([]), done = finished(laid);
+  let laid = lay([]), done = finished(laid), unlaid = false;
   // Where a line folds the skin over by a hair the whole model would be refused, with all its colours: that line stays as it was.
   if (sizes.grooves) for (let round = 0, but: Vec3[] = []; done.met.length && round < MOST_TRIES; round++) { but = [...but, ...done.met]; laid = lay(but); done = finished(laid); }
   // Still one: no line is laid at all. The colours are put right all the same.
-  if (sizes.grooves && done.met.length) { laid = { now: whole, paint, at: [] }; done = finished(laid); }
+  if (sizes.grooves && done.met.length) { unlaid = true; laid = { now: whole, paint, at: [] }; done = finished(laid); }
   const { mesh: made, repaintedMm2 } = done, lines = laid.at.length;
   places.push(...laid.at);
   if (!lines && !specks && !toGrooves && repaintedMm2 < sizes.dotMm2) return null;
-  return { mesh: made, lines, specks, repaintedMm2, toGrooves, places, ...(fine && { edged: edgedOf(mesh, fine, mixed!.length) }) };
+  return { mesh: made, lines, specks, repaintedMm2, toGrooves, places, ...(unlaid && { unlaid: true as const }), ...(fine && { edged: edgedOf(mesh, fine, mixed!.length) }) };
 
   /** With its colours and without splinters. `met`: where the lines themselves make the surface pass through itself. */
   function finished({ now, paint: its, at }: ReturnType<typeof lay>): { mesh: Local; repaintedMm2: number; met: Vec3[] } {
@@ -701,7 +705,7 @@ function repaint(mesh: Local, now: Local, paint: Uint8Array, first: Uint8Array, 
     const area = its.map((t) => triangleArea(p, x, t)), all = area.reduce((q, v) => q + v, 0), at = (t: number): Uint8Array => own.subarray(3 * now.source[t]!, 3 * now.source[t]! + 3);
     // The one in the middle for red, green and blue: a rim of other colours does not count in it.
     const usual = [0, 1, 2].map((k) => { const order = its.map((t, i) => ({ v: at(t)[k]!, w: area[i]! })).sort((a, b) => a.v - b.v); let left = all / 2; return (order.find((o) => (left -= o.w) <= 0) ?? order.at(-1)!).v; });
-    if (its.reduce((q, t, i) => q + (far(at(t), usual) <= sizes.shadeMost / 2 ? area[i]! : 0), 0) < SAME_SHADE * all) continue;
+    if (its.reduce((q, t, i) => q + (far(at(t), usual) <= sizes.shadeMost / 2 ? area[i]! : 0), 0) < (sizes.sameShade ?? SAME_SHADE) * all) continue;
     let like = -1, least = sizes.shadeMost / 2;
     for (const t of its) { const m = Math.max(mesh.source[now.source[t]!]!, likeOf(mesh.source[now.source[t]!]!)), d = far(by.rgb.subarray(3 * m, 3 * m + 3), usual); if (d < least) [like, least] = [now.source[t]!, d]; }
     // No triangle has just this shade: the picture itself has it.

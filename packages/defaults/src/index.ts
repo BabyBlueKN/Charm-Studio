@@ -91,6 +91,8 @@ export const splitterDefaults = {
    * how long all will take (measured on a busy computer; a rough number).
    */
   newSize: { slackMm: 6, farShare: 0.02, usPerTriangle: 40 },
+  /** Splits kept beside the one in view, to compare. `most` of them. `plain`: when a seam runs across plain skin (`PlainSizes`): for the eye, no manufacturing dimension. */
+  splits: { most: 6, /** How far apart the parts are when the two are looked at. */ apart: 0.5, plain: { nearMm: 0.6, bendDeg: 25, stepMm: 1 } },
   /**
    * Go over the parts: corrections to a plan before it is cut. `settle`: after a stroke the edge goes to the groove or colour line beside it (`SettleSizes`). The brush and the slider for the edge, mm. A bit is named as one that seems to belong
    * to the part beside it from `leastMm2` on, up to `mostShare` of what it lies on, with `besideShare` of its border against that part. `thinMm`: a part
@@ -310,7 +312,7 @@ export const splitterDefaults = {
    */
   layWay: { overhangDeg: 59, roomMm: 1, leastShare: 0.03, visibleTimes: 20, supportShare: 0.05, perMm: 30, closer: 4, fewerShare: 1 / 3, fewerMm2: 10 },
   /** The Print page lays parts on a flat side first, and a hollow part, such as hair, with its hollow side down; upside down only on a flat side, such as a top that was cut off, where it needs no support at all and stands firmly (owner, 2026-12-28). `FlatSizes` in packages/mesh. Set against 22 parts of six figures that were laid by hand. NOT TESTED in print. */
-  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, /** Of 18 hollow hand-cut parts at most 0.27 is one flat face, of a block cut in two with a pin 0.86. */ cutShare: 0.5, cutPastMm: 1, hollowDown: 0.4, over: 0.1, noneMm3: 1, noneMm2: 1, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35, /** Seen from there it fills at most so much of its outline: five hand-cut bands and gloves 0.20 to 0.51, a bowl that was pressed flat 0.79. */ bandOpen: 0.62 },
+  flatWay: { flatShare: 0.12, flatMm2: 12, bigMm: 25, hiddenShare: 0.08, /** Of 18 hollow hand-cut parts at most 0.27 is one flat face, of a block cut in two with a pin 0.86. */ cutShare: 0.5, cutLevelMm: 1, cutRimMm: 0.1, hollowDown: 0.4, over: 0.1, doubtMm3: 1, doubtMm2: 1, finer: 3, levelMm: 0.02, levelShare: 0.9, lowMm: 32, lowTimes: 1.6, /** A hair band lies on the side that faces the back of the head (owner, 2026-12-28). */ bandShare: 0.55, bandFill: 0.35, /** Seen from there it fills at most so much of its outline: five hand-cut bands and gloves 0.20 to 0.51, a bowl that was pressed flat 0.79. */ bandOpen: 0.62 },
   /**
    * The automatic split: what a cut has to save to be worth it, all in mm3 of support. Chosen on six figures by eye, NOT TESTED on prints.
    */
@@ -653,7 +655,9 @@ export const splitterDefaults = {
      * Lines brought into the groove beside them (packages/mesh/src/grooveLines.ts; owner, 2026-12-25: "color edges ... run in the grooves"). Chosen on six figures of
      * 150 mm: wider grooves put the edge of a 1.5 mm lace beside it, a share of 0.6 left a rim half in each colour. NOT TESTED on prints.
      */
-    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 } },
+    grooves: { grooveMm: 0.5, aroundMm: 2, leastMm: 0.02, reachMm: 1.6, lowMm: 0.04, inGroove: 0.8, cheaper: 0.6, darkMm: 3, darkLight: 25, mostLost: 0.5, stripeShare: 0.12, edgeMm: 0.6 },
+    /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
+    sameShade: 0.6 },
   /**
    * Colour lines of a model that is painted by a picture (packages/mesh/src/alongPicture.ts; CX-62, 2026-12-24): triangles the picture shows
    * several filament colours on are divided down to `stepMm`, less than the width of a line from a 0.4 mm nozzle: with 0.2 a figure kept 5 % more
@@ -669,7 +673,7 @@ export const splitterDefaults = {
    * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
    * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
    */
-  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, twinMm: 6, twinTimes: 1.6, eyeMm: 5 },
+  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
   /**
    * Small parts offered in one colour (packages/mesh/src/oneColour.ts explains each; CX-84). Chosen on six figures of 90 to 150 mm: shoes with the purple
    * and green of a dress on them are offered, blush, flowers, soles, hems, earrings and hair ties are not. NOT TESTED on prints.
@@ -1508,6 +1512,25 @@ export const doughAdvice = {
 } as const;
 
 /**
+ * The dough helper (W-34). Advice only, not manufacturing values: habits of bakers and first guesses, to be corrected
+ * after the first real cookies (C4). Nothing here changes a cutter, a stamp or a handle.
+ */
+export const doughHelp = {
+  /** How thick dough is rolled. The usual one is the dough of the cookie preview. */
+  thicknesses: [{ id: 'thin', name: 'Thin', mm: 3 }, { id: 'usual', name: 'Usual', mm: cookiePreviewDefaults.doughThicknessMm }, { id: 'thick', name: 'Thick', mm: 10 }],
+  /** Dough that should stay under the pressed picture, or be there to fill a raised one: a first guess. */
+  spareMm: 2,
+  /** Lines thinner than this share of the dough may fade in the oven: a first guess. */
+  lineShare: 1 / 8,
+  /** What can be typed for a test cookie, and how much one can grow or shrink before the two sizes look like a mistake. */
+  testMm: [10, 400], growth: [0.5, 2],
+  /** A test cookie this many times larger or smaller than the cookie says little about it: a first guess. */
+  farFactor: 1.5,
+  nameMax: 40, recipesMax: 100,
+} as const;
+export type DoughId = (typeof doughHelp)['thicknesses'][number]['id'];
+
+/**
  * When the shapes of one picture are cookies of their own (advice, not a manufacturing value): at least this wide and
  * deep, and at least this share of the largest one. Smaller ones, such as a heart beside a bear, belong to a cookie.
  */
@@ -1781,7 +1804,7 @@ export const standDefaults = {
  * FROM TWO PRINTS THAT FAILED (X2D, 0.4 mm nozzle, 0.12 mm layers, tree support): a part 99 mm high on 7 mm² with a neck of 9 x 7 mm at 20 mm, and a band 23 mm high on 12 mm² in two tips.
  * The rest are CAREFUL GUESSES round them, NOT PROVEN BY A PRINT.
  */
-export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, those that look steady first, and of these those with least that hangs. */ turnTries: 8 } as const;
+export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
 
 /**
  * What puts the parts that may fall over in order (packages/bambu3mf/src/danger.ts): looked at every `stepMm` up, in squares of `cellMm`, at most `mostCells` to a side; a leg shorter than `leastMm` is only
@@ -1838,7 +1861,7 @@ export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', m
  * `apartShare`: places of a stroke, in half widths of the brush. `undo`: steps back. `hangDeg`: what hangs over more gets support
  * by itself, as in the profiles of Bambu Studio. `tints`: support comes, and none may, 0 to 1; `hangs`, `rest`: the part itself, 0 to 255. Lead choices.
  */
-export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
+export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, areaBendDeg: 20, areaTurnDeg: 45, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 

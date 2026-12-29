@@ -121,8 +121,8 @@ export const giveSpool = (hex: string, spool: Spool): void => set((s) => ({ chos
 export const setSupport = (support: boolean): void => set({ support });
 /** Each of these stays there; null: it may go anywhere again. */
 export const stay = (list: Readonly<Record<string, SheetStay | null>>): void => set((s) => ({ before: null, stays: Object.fromEntries(Object.entries({ ...s.stays, ...list }).flatMap(([k, v]) => (v ? [[k, v]] : []))) }));
-/** Holds these, or lets them go. `plate`: with all of their plate. */
-export const holdParts = (keys: readonly string[], on: boolean, plate = false): void => set((s) => { const change = (h: ReadonlySet<string>): ReadonlySet<string> => new Set(on ? [...h, ...keys] : [...h].filter((k) => !keys.includes(k))); return { held: change(s.held), ...((plate || !on) && { full: change(s.full) }) }; });
+/** Holds these, or lets them go, also for what Undo brings back. `plate`: with all of their plate. */
+export const holdParts = (keys: readonly string[], on: boolean, plate = false): void => set((s) => { const change = (h: ReadonlySet<string>): ReadonlySet<string> => new Set(on ? [...h, ...keys] : [...h].filter((k) => !keys.includes(k))); return { held: change(s.held), ...((plate || !on) && { full: change(s.full) }), ...(!on && s.before && { before: { ...s.before, held: change(s.before.held), full: change(s.before.full) } }) }; });
 /** Another way to arrange them. `held`: what stays where it is; all else that was put by hand is arranged too. */
 export const rearrange = (change: Partial<Pick<Sheet, 'arrange' | 'other' | 'sent'>>, held: ReadonlySet<string>): void => set((s) => ({ ...change, ...(change.other !== undefined && change.other !== s.other && { sent: {} }), stays: staysOf(s.stays, (id, copy) => held.has(itemKey({ id, copy }))), held, full: new Set([...s.full].filter((k) => held.has(k))), before: { arrange: s.arrange, other: s.other, sent: s.sent, stays: s.stays, held: s.held, full: s.full } }));
 export const undoArrange = (): void => set((s) => (s.before ? { ...s.before, before: null } : {}));

@@ -12,6 +12,8 @@ export interface WaysOut {
   foot: ((key: string) => void) | null;
   /** Null: ours cannot hold this one, or does already. */
   ours: (key: string) => (() => void) | null;
+  /** Lays it lower, where a lower way is known: offered when no way up stands better. */
+  lower?: (key: string) => (() => void) | null;
   /** Goes where it can be cut. */
   cut: ((key: string) => void) | null;
 }
@@ -21,11 +23,12 @@ export function StandCheck({ parts: list, at, onAt: setAt, ways, disabled }: { p
   const k = Math.max(0, list.findIndex((p) => p.key === at)), p = list[k];
   if (!p) return null;
   // As it lies now: laid otherwise it can be asked again.
-  const as = JSON.stringify(p.risk), tried = none.get(p.key) === as, ours = ways.ours(p.key), next = list[(k + 1) % list.length]!, off = disabled || turning;
+  const as = JSON.stringify(p.risk), tried = none.get(p.key) === as, ours = ways.ours(p.key), lower = ways.lower?.(p.key), next = list[(k + 1) % list.length]!, off = disabled || turning;
   const turn = (): void => { setTurning(true); void ways.turn(p.key).catch(() => false).then((ok) => { setTurning(false); if (!ok) setNone((m) => new Map([...m, [p.key, as]])); }); };
   return (
-    <Problem severity="warning" testId="stand-warning" message={shakyWords(p)}>
+    <Problem severity="warning" testId="stand-warning" message={`${shakyWords(p)}${p.before ? ` ${p.before}` : ''}`}>
       {tried ? <span data-testid="stand-none">No other way up we know stands better.</span> : <button type="button" className="btn" disabled={off} data-testid="stand-turn" onClick={turn}>{turning ? 'Looking…' : 'Turn the part'}</button>}{' '}
+      {tried && lower && <button type="button" className="btn" disabled={off} data-testid="stand-lower" onClick={lower}>Lay it lower</button>}{' '}
       {ways.foot && p.risk.footHelps && <button type="button" className="btn" disabled={off} data-testid="stand-foot" onClick={() => ways.foot!(p.key)}>Add a joined foot</button>}{' '}
       {ours && <button type="button" className="btn" disabled={off} data-testid="stand-ours" onClick={ours}>Our support</button>}{' '}
       {ways.cut && <button type="button" className={tried && !ours ? 'btn' : 'link-btn'} disabled={off} data-testid="stand-cut" onClick={() => ways.cut!(p.key)}>Cut it</button>}{' '}

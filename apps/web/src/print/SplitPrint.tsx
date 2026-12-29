@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { filamentById, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import { planFigure, type Hold, type PieceShape } from '@charm-studio/bambu3mf';
-import { holderOf } from '@charm-studio/learning';
 import { holdBy } from '@charm-studio/bambu3mf/hold';
 import { holdDefaults, printEstimateDefaults, secondNozzleDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
@@ -26,7 +25,7 @@ import { COMMON_PRINTERS } from '../ui/printerChoice';
 import { figureCostInWorker } from '../export/client';
 import { putPiece } from '../printing/purgePlaces';
 import { useNeeds } from '../inventory/NeedLine';
-import { backToUsual, cameOffBefore, holdLimitFor, movedInPrint, wordCode, type SupportKind } from '../state/learnedUse';
+import { backToUsual, holdLimitFor, wordCode, type SupportKind } from '../state/learnedUse';
 import { useLearning } from '../state/learning';
 import { BeforePrint, FilamentNotes } from './BeforePrint';
 import type { PrintsOn } from './filamentNote';
@@ -47,7 +46,7 @@ import { alikeOffers, alikeSaving, insteadOf, LESS, type AlikeOffer, type Meets 
 import { fewerFilaments, fewerWords, joinedWords, spoolNames, wasteful } from './fewer';
 import { Cards, ColourGroup, ColourRow, Fact, Group, Pick, type ColourLine } from './parts';
 import { GoesWhere, type Loaded } from './GoesWhere';
-import { HardSupportBefore, HoldSays, movedHint } from './BeforeHints';
+import { HardSupportBefore, HoldSays, movedHint, saidBefore } from './BeforeHints';
 import { ByPrintsLine } from './ByPrintsLine';
 import { usePrinterName } from './byPrints';
 import { StuckSupport, TinyWarning, type HeldPart } from './HoldCheck';
@@ -66,6 +65,7 @@ import { Nothing, PrintPage } from './PrintTab';
 import { ChangeRows, MyRows, SettingGroups, SupportRows } from './SettingGroups';
 import { useBase, type SettingsHost } from './SettingRows';
 import { isHandInk } from '../split/handPaint';
+import { printTimes } from '../split/splitsKept';
 import { useSplitPlates, wayOf } from './useSplitPlates';
 import { slicedOf, useLayers, sameOf } from './layers';
 import { looksOf } from './looks';
@@ -127,6 +127,9 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
     const [o, strategy, what, tip] = id.split(' ') as [string, StrategyKind, string?, string?], gloss = what === 'post' || what === 'shape' || what === 'follow' || what === 'alike' || what === 'turn' ? undefined : what, job = catalog && plan && splitJob(catalog, plan, { painted: o !== 'plain', ...(o !== 'plain' && turnsFrom(o)), strategy });
     return job && figureCostInWorker({ ...wayOf(job, plates.key!, plates.held), ...(gloss && { own: { ...job.way?.own, even_gloss: gloss } }), ...(what === 'follow' && { own: { ...job.way?.own, follow_layers: tip! } }), ...(what === 'post' && tip !== '-' && { post: Number(tip) }), ...(what === 'turn' && tip !== '-' && { turned: waysUp.find((w) => w.id === tip)?.parts ?? [] }), ...(what === 'alike' && tip !== '-' && { as: insteadOf(job.filaments.length, ...(tip!.split('>').map(Number) as [number, number])) }) });
   } });
+  // For comparing two splits: how long all parts of this one take, the way it is chosen.
+  const took = costs[wayId(row, way.strategy)], whole = useModel((m) => !m.hidden.length);
+  useEffect(() => { if (whole && took && !('problem' in took)) printTimes.set(now.parts, { seconds: took.seconds, about: took.about }); }, [whole, took, now]);
   // The prime tower and the purge pieces have outside walls too.
   const more = printEstimateDefaults.gloss[painted ? 'painted' : 'plain'];
   const post: PostFix = (tip) => {
@@ -226,14 +229,16 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   /** Ours was made for it, or the slicer supports it, where it may. */
   const supportOf = (key: string): SupportKind => (support === 'own' && oursFor(s, key) ? 'own' : alone ? 'none' : 'studio');
   /** A part like it moved or came loose in a print of this person. */
-  const saidOf = (key: string, h: Hold): boolean => !!movedInPrint({ ...here, lever: h.lever, heightMm: h.heightMm, support: supportOf(key) }) || !!cameOffBefore({ ...here, lever: h.lever, holder: holderOf({ brim: h.has.brimMm > 0, foot: h.has.foot }) });
+  const saidOf = (key: string, hold: Hold): boolean => !!saidBefore({ hold }, here, supportOf(key));
   const holding = plates.holds.map((hold, i): HeldPart => { const key = plates.keys[i] ?? '', p = now.parts.find((q) => q.key === key); return { key, part: String(plates.held.indexOf(key)), name: p ? partNamed(s, p) : 'A part', hold: holdBy(hold, strict, holdDefaults.lowMm), feet: true, stricter: hold.fine, stand: plates.stands[i], said: saidOf(key, hold) }; });
   // What cannot stand while it prints, whatever support the slicer would make. What a joined foot puts right is said by the check of the plate.
-  const risky = printer && !plates.problem && !plates.working ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = plates.risks[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk, stand: p.stand, said: p.said }] : []; })) : [], shaky = risky.filter((p) => !holdSaysIt(p.risk, holding.find((h) => h.key === p.key)?.hold));
-  const waysOut = { turn: turnSafely, foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = plates.cradles[plates.keys.indexOf(key)]; return said?.can && !said.asked && !said.small && !said.only ? () => changeOwn(subject, key, 'own_cradle', '1') : null; } };
+  const risky = printer && !plates.problem && !plates.working ? worstFirst(holding.flatMap((p, i): ShakyPart[] => { const risk = plates.risks[i]; return risk ? [{ key: p.key, part: p.part, name: p.name, risk, stand: p.stand, said: p.said }] : []; })) : [];
+  const waysOut = { turn: turnSafely, lower: (key: string) => (liesLower(key) ? () => setPartsWay([key], 'simple') : null), foot: (key: string): void => { helpHold(holding.filter((h) => h.key === key).map((h) => ({ ...h, hold: { ...h.hold, need: 'foot' as const } }))); }, cut: (key: string): void => { selectPart(key); back(); }, ours: (key: string) => { const said = plates.cradles[plates.keys.indexOf(key)]; return said?.can && !said.asked && !said.small && !said.only ? () => changeOwn(subject, key, 'own_cradle', '1') : null; } };
   const helpHold = (list: readonly HeldPart[]): void => { for (const p of list) { if (!p.hold.has.brimMm) { changeOwn(subject, p.key, 'brim_type', 'outer_only'); changeOwn(subject, p.key, 'brim_width', String(holdDefaults.brimMm)); } if (p.hold.need === 'foot') changeOwn(subject, p.key, 'joined_foot', '1'); } };
-  const moved = movedHint(holding, here, supportOf);
-  const lower = moved?.keys.filter((k) => { const simple = lay.hand?.[k] === 'simple' ? null : costNow(s, k, 'simple'), high = holding.find((p) => p.key === k)!.hold.heightMm; return !!simple && simple.heightMm > 0 && simple.heightMm <= LOWER * high; }) ?? [];
+  // What cannot stand while it prints says itself what became of parts like it, so no part is named by two warnings of that kind.
+  const shaky = risky.filter((p) => !holdSaysIt(p.risk, holding.find((h) => h.key === p.key)?.hold)).map((p): ShakyPart => ({ ...p, before: saidBefore(holding.find((h) => h.key === p.key)!, here, supportOf(p.key)) }));
+  const moved = movedHint(holding.filter((h) => !shaky.some((p) => p.key === h.key)), here, supportOf);
+  const liesLower = (k: string): boolean => { const simple = lay.hand?.[k] === 'simple' ? null : costNow(s, k, 'simple'), high = holding.find((p) => p.key === k)!.hold.heightMm; return !!simple && simple.heightMm > 0 && simple.heightMm <= LOWER * high; }, lower = moved?.keys.filter(liesLower) ?? [];
   const helpAsBefore = (keys: readonly string[], by: 'brim' | 'foot'): void => { for (const k of keys) { changeOwn(subject, k, 'brim_type', 'outer_only'); changeOwn(subject, k, 'brim_width', String(holdDefaults.brimMm)); if (by === 'foot') changeOwn(subject, k, 'joined_foot', '1'); } };
   /** The filaments by their numbers in the file, with what is known of each at home. */
   const loadedOf = (given: readonly number[], more: readonly MoreFilament[] = plates.more): Loaded[] => given.flatMap((g): Loaded[] => { const theirs = to ? more[g - 1 - to.spools.length - (contact ? 1 : 0)] : undefined; if (theirs) return [{ ...theirs, have: null, near: null }]; const extra = !!to && g === to.spools.length + 1 ? contact : null; if (extra) return [{ name: extra.product, colour: extra.colour, hex: extra.hex, have: true, near: null }]; const s = to?.spools[g - 1], own = lines.filter((c) => to?.to[c.at] === g && !left.includes(c.key)); return s ? [{ name: s.product, colour: s.colour, hex: s.hex, have: own[0]?.have ?? null, near: own[0]?.near ?? null, ...(own.length && { use: ({ productId, colour }) => give(own.map((c) => c.key), { productId, colour }) }) }] : []; }), loaded = loadedOf(plates.given);

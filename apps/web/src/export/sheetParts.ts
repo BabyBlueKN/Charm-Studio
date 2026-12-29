@@ -44,7 +44,7 @@ export function turnedAway(p: SheetPart, on: boolean): SheetPart | null {
   if (!on) return was ? { ...rest, ...painted, part: p.stood ? put(turnedTo(p.stood, part.indices as Uint32Array, p.flat), was.with) : put(was.positions, was.with) } : null;
   // What was made to hold it as it lies would hold nothing then.
   if (part.beside || part.foot || part.post) return null;
-  const at = Float32Array.from(part.positions), down = saferWay({ positions: at, indices: Uint32Array.from(part.indices) });
+  const at = Float32Array.from(part.positions), down = saferWay({ positions: at, indices: Uint32Array.from(part.indices), ...(part.hidden && { hidden: part.hidden }) });
   if (!down) return null;
   const lies = layDown(at, down), others = (part.with ?? []).map((w) => w.mesh.positions);
   return { ...rest, ...painted, was: was ?? { positions: part.positions, with: others }, part: put(laid(at, lies), others.map((q) => laid(Float32Array.from(q), lies))) };

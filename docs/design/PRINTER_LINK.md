@@ -21,8 +21,14 @@ From away it is the same: the page asks the owner's own computer at home through
 
 ## Built: status and AMS slots
 
-- **On the Print page** (`apps/web/src/printers/`): one button with a line for each printer, such as "Printing 43 %, 1 h 20 min left"; opened, the name of the print, layers and what is in every slot. It is not there when no printer is set up.
-- **On the phone** the same list is on the first page.
+Owner, 2026-12-29: "I think printer monitoring should stay under a separate tab". Watching the printers belongs to no design; what to load belongs to the plate and stays on Print.
+
+- **The tab Printers** (`apps/web/src/printers/PrintersTab.tsx`): for each printer its state, how far it is, the time left, layers, the name of the print, faults, temperatures, the camera and what is in every slot. Nothing on it can be pressed.
+- **The tab is there only when printers were added.** The app asks the server once when it is opened whether there are any, not the printers themselves. The browser remembers the yes, so that the tab is there also while the computer does not answer. After a no it goes, and one is back where one was. Without printers one line in Settings, "Printer and plate", says how to add them.
+- **On Print** one short line, such as "A1: printing, 62 %", leads to the tab. Of several printers it is the one that waits for somebody, then one that prints.
+- **On the phone** a line for each printer is on the first page; one tap opens the same page as the tab. It is in the menu too.
+- One place asks for the printers (`printers.ts`); the tab, the line and "Load these filaments" all show that.
+- **Temperatures:** where the printer names two nozzles, each has its own. Only a printer that says a temperature for its chamber in the newer way shows one, and A1 and P1 never do: they have no thermometer there.
 - **On the computer** (`tools/printers.ts`, `tools/mqttListen.ts`): hears the printers and answers the page. It listens only while a page asks, and stops 90 s after.
 
 **Several printers of one model:** the list asks "Which A1?" and names no slots before; what a person said is kept for each, in this browser, under the printer's number and never its name. The choice is kept too, by the same number, so it is known also while the computer at home does not answer. The names are not, so then it can only say "the A1 that you chose last". After a no from the server the choice is forgotten.
@@ -41,7 +47,7 @@ Owner, 2026-12-29: "perform filament matching when building print file and tell 
 
 ## Built: the camera picture of the A1
 
-- **On the Print page**, in the opened list of the printers (`Camera.tsx`): a new picture every two seconds, only while the list is open and the page is seen. When none comes for a while the old one goes, because it would look like now.
+- **On the tab Printers** (`Camera.tsx`): a new picture every two seconds, only while the tab is open and the page is seen. When none comes for a while the old one goes, because it would look like now.
 - **On the computer** (`tools/camera.ts`): signs in at port 6000 with the access code, reads one JPEG after another and keeps the newest in memory. It lets go 12 s after the last question. A1, A1 mini, P1P and P1S.
 - **Not the X2D:** it sends video (port 322), which needs a decoder such as ffmpeg on the computer, and "LAN Only Liveview" switched on at the printer. Decided by the lead on 2026-12-29: not now.
 - If the camera shows another certificate than the printer does, there is no picture. Whether a real A1 shows the same one on both ports was not seen; if it does not, this part has to change before it can work.

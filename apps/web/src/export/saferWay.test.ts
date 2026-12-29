@@ -1,7 +1,8 @@
 /** Another way up for a part that cannot stand while it prints, on made-up shapes like the two hairs that failed. */
 import { describe, expect, it } from 'vitest';
+import { laid, layDown } from '@charm-studio/mesh';
 import { gradeOf, shakyWords, holdSaysIt, worstFirst } from '../print/standWords';
-import { riskAs, saferWay, type Shape } from './saferWay';
+import { riskAs, roughOf, saferWay, type Shape } from './saferWay';
 import { turnedAway, type SheetPart } from './sheetParts';
 
 /** Ovals over each other, closed at both ends: how high, and how wide each way. */
@@ -31,6 +32,25 @@ describe('another way up on which it stands', () => {
     const back = turnedAway(turned, false)!;
     expect([back.was, high(back.part.positions)]).toEqual([undefined, high(tail.positions)]);
     expect(turnedAway(back, false)).toBeNull();
+  });
+  it('looks at what shows: a face that is hidden may hang', () => {
+    const down = saferWay(tail)!, some = saferWay({ ...tail, hidden: new Uint8Array(tail.indices.length / 3).fill(1) })!;
+    for (const d of [down, some]) expect(gradeOf(riskAs({ positions: laid(tail.positions, layDown(tail.positions, d)), indices: tail.indices }))).toBeLessThan(2);
+    // As it lies already, there is nothing better.
+    expect(saferWay(tail, down)).toBeNull();
+    // Where nothing shows, only the height is left.
+    const high = (d: [number, number, number]): number => layDown(tail.positions, d).size[2];
+    expect(high(some)).toBeLessThanOrEqual(high(down) + 1e-6);
+  });
+  it('counts seen skin by how far it leans out: not upright, not on the plate, not hidden, a ceiling in full', () => {
+    // One face of 100 mm2 on the plate, and one 30 mm above it that looks another way each time.
+    const face = (n: [number, number, number], z: number): Shape => { const [u, v] = layDown(new Float32Array(3), n).turn; return { positions: Float32Array.from([[0, 0], [0, 10], [20, 0]].flatMap(([a, b]) => [0, 1, 2].map((k) => a! * u![k]! + b! * v![k]! + (k === 2 ? z : 0)))), indices: Uint32Array.from([0, 1, 2]) }; };
+    const both = (a: Shape, b: Shape): Shape => ({ positions: Float32Array.from([...a.positions, ...b.positions]), indices: Uint32Array.from([...a.indices, ...Array.from(b.indices, (i) => i + 3)]) }), on = face([0, 0, -1], 0), of = (n: [number, number, number], hidden?: Uint8Array): number => { return roughOf({ ...both(on, face(n, 30)), ...(hidden && { hidden }) })([0, 0, -1]); }, half = Math.SQRT1_2;
+    expect(roughOf(on)([0, 0, -1])).toBe(0);
+    expect(of([0, 0, -1])).toBeCloseTo(100, 3);
+    expect(of([0, 0, -1], Uint8Array.of(0, 1))).toBe(0);
+    expect([of([1, 0, 0]), of([half, 0, half])]).toEqual([0, 0]);
+    expect(of([half, 0, -half])).toBeCloseTo(26, 1);
   });
   it('goes back to the size it has by then, where it has the points of its file', () => {
     const turned = turnedAway({ ...part(tail), stood: tail.positions }, true)!, twice = { ...turned, stood: tail.positions.map((v) => 2 * v) };

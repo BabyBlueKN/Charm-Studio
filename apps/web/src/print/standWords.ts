@@ -3,7 +3,7 @@ import { byDanger } from '@charm-studio/bambu3mf/danger';
 import type { Hold, Risk, Stand } from '@charm-studio/bambu3mf';
 
 /** `part`: its id on the plates that are drawn. */
-export interface ShakyPart { key: string; part: string; name: string; risk: Risk; /** Measured for the order. */ stand?: Stand | null | undefined; /** Like one that moved or came loose in a print of this person. */ said?: boolean | undefined }
+export interface ShakyPart { key: string; part: string; name: string; risk: Risk; /** Measured for the order. */ stand?: Stand | null | undefined; /** Like one that moved or came loose in a print of this person. */ said?: boolean | undefined; /** What became of that one, in words. */ before?: string | null | undefined }
 /** One that a brim and a joined foot would hold is named by "Will it hold on the plate?" (HoldCheck.tsx) already, where that has something against it. */
 export const holdSaysIt = (risk: Risk, hold: Pick<Hold, 'fine'> | undefined): boolean => !!risk.footHelps && !!hold && !hold.fine;
 /** Save asks first only where parts like it have failed in print: on a tip, or with a thin neck. Too many questions are not read (lead, 2026-12-29). */

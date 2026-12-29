@@ -17,7 +17,7 @@ export function InOrder({ shaky, weak = [], ways, disabled, children }: { shaky:
     {rest.length > 0 && <details className="print-also" data-testid="also-slim">
       <summary>Also slim: {rest.length} more</summary>
       <ul>{rest.map((p) => <li key={p.key}>
-        {'risk' in p ? shakyWords(p) : whyWords(p)}{' '}
+        {'risk' in p ? `${shakyWords(p)}${p.before ? ` ${p.before}` : ''}` : whyWords(p)}{' '}
         {'risk' in p ? <button type="button" className="link-btn" disabled={disabled} data-testid="also-open" onClick={() => { setAt(p.key); show?.(p.part); }}>What to do</button> : show && <button type="button" className="link-btn" data-testid="also-show" onClick={() => show(p.part)}>Show it</button>}
       </li>)}</ul>
       <HelpMark name="Why in this order?" testId="also-why">{helpLines(

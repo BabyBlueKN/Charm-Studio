@@ -1,52 +1,72 @@
 /**
- * Another way up for a part that cannot stand while it prints (packages/bambu3mf/src/safe.ts): on which it stands, and least of it hangs, as no support is counted on
- * (owner, 2026-12-29: another way up first, then our own support, and only then a cut).
+ * Another way up for a part that cannot stand while it prints (packages/bambu3mf/src/safe.ts), as no support is counted on (owner, 2026-12-29: another way up first,
+ * then our own support, and only then a cut). First that it stands on no tip and has no thin neck, then that little of it hangs where it shows and that it is low.
  */
 import { safetyOf, type Risk } from '@charm-studio/bambu3mf';
 import { holdDefaults, safeDefaults as S, splitterDefaults } from '@charm-studio/defaults';
-import { laid, layDown, waysAround } from '@charm-studio/mesh';
-import { gradeOf } from '../print/standWords';
+import { laid, layDown, waysAround, type WayUp } from '@charm-studio/mesh';
+import { gradeOf, markOnly } from '../print/standWords';
 
 type Vec3 = [number, number, number];
-export interface Shape { positions: Float32Array; indices: Uint32Array }
+/** `hidden`: 1 for each triangle that nobody sees when the parts are together. Missing: all of it shows. */
+export interface Shape { positions: Float32Array; indices: Uint32Array; hidden?: Uint8Array }
 export const riskAs = (m: Pick<Shape, 'positions' | 'indices'>): Risk | null => safetyOf([m], { brimMm: 0, foot: false }, holdDefaults, S);
 
-/** The middle of its weight. */
-function middleOf({ positions: p, indices: t }: Shape): Vec3 {
-  let v = 0;
-  const m: Vec3 = [0, 0, 0], o = [p[0]!, p[1]!, p[2]!] as const;
+/** `down`, leaning by `lean` to the side `at`. */
+function leaning(down: Vec3, lean: number, at: number): Vec3 {
+  const [u, v] = layDown(new Float32Array(3), down).turn, d = down.map((q, k) => q + lean * (Math.cos(at) * u[k]! + Math.sin(at) * v[k]!)), l = Math.hypot(...d);
+  return d.map((q) => q / l) as Vec3;
+}
+/** About what it would stand on that way, mm2: what looks down within `tipAtMm` of its lowest point. Quick, so that all ways can be looked at. */
+function footAt({ positions: p, indices: t }: Shape, down: Vec3): number {
+  const at = (q: number, k: number): number => p[3 * t[q]! + k]!, deep = (q: number): number => at(q, 0) * down[0] + at(q, 1) * down[1] + at(q, 2) * down[2];
+  let low = -Infinity, sum = 0;
+  for (let i = 0; i < p.length; i += 3) low = Math.max(low, p[i]! * down[0] + p[i + 1]! * down[1] + p[i + 2]! * down[2]);
   for (let q = 0; q < t.length; q += 3) {
-    const [a, b, c] = [0, 1, 2].map((i) => [0, 1, 2].map((k) => p[3 * t[q + i]! + k]! - o[k]!)) as [Vec3, Vec3, Vec3], w = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-    v += w;
-    for (let k = 0; k < 3; k++) m[k]! += (w * (a[k]! + b[k]! + c[k]!)) / 4;
+    if (low - (deep(q) + deep(q + 1) + deep(q + 2)) / 3 > S.tipAtMm) continue;
+    const u = [0, 1, 2].map((k) => at(q + 1, k) - at(q, k)) as Vec3, v = [0, 1, 2].map((k) => at(q + 2, k) - at(q, k)) as Vec3;
+    sum += Math.max(0, (u[1] * v[2] - u[2] * v[1]) * down[0] + (u[2] * v[0] - u[0] * v[2]) * down[1] + (u[0] * v[1] - u[1] * v[0]) * down[2]) / 2;
   }
-  return m.map((x, k) => (v ? x / v : 0) + o[k]!) as Vec3;
+  return sum;
 }
-/** About how easily it tips that way: its height against the narrowest width between its weight and the edge of what it stands on. Only the points are looked at, so that all ways can be. */
-function tipsAt(p: Float32Array, middle: Vec3, down: Vec3): number {
-  const side = Math.abs(down[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], u = unit([down[1] * side[2]! - down[2] * side[1]!, down[2] * side[0]! - down[0] * side[2]!, down[0] * side[1]! - down[1] * side[0]!]), v: Vec3 = [down[1] * u[2] - down[2] * u[1], down[2] * u[0] - down[0] * u[2], down[0] * u[1] - down[1] * u[0]];
-  const deep = (i: number): number => p[i]! * down[0] + p[i + 1]! * down[1] + p[i + 2]! * down[2], reach = new Float64Array(TURNS).fill(-Infinity);
-  let low = -Infinity, high = Infinity;
-  for (let i = 0; i < p.length; i += 3) { const d = deep(i); low = Math.max(low, d); high = Math.min(high, d); }
-  for (let i = 0; i < p.length; i += 3) {
-    if (low - deep(i) > S.tipAtMm) continue;
-    const x = [p[i]! - middle[0], p[i + 1]! - middle[1], p[i + 2]! - middle[2]] as const, a = x[0] * u[0] + x[1] * u[1] + x[2] * u[2], b = x[0] * v[0] + x[1] * v[1] + x[2] * v[2];
-    for (let k = 0; k < TURNS; k++) reach[k] = Math.max(reach[k]!, a * COS[k]! + b * SIN[k]!);
+/** The seen skin that leans out over nothing, for any side down, mm2: each face counts by how rough it gets (`leansOut`), a flat ceiling in full. What lies on the plate is smooth. */
+export function roughOf({ positions: p, indices: t, hidden }: Shape): (down: Vec3) => number {
+  const seen: number[] = [];
+  for (let q = 0; q < t.length; q += 3) {
+    if (hidden?.[q / 3]) continue;
+    const [a, b, c] = [3 * t[q]!, 3 * t[q + 1]!, 3 * t[q + 2]!] as Vec3, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!) as Vec3, v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!) as Vec3, n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as Vec3, long = Math.hypot(...n);
+    if (long > 0) seen.push(long / 2, n[0] / long, n[1] / long, n[2] / long, (p[a]! + p[b]! + p[c]!) / 3, (p[a + 1]! + p[b + 1]! + p[c + 1]!) / 3, (p[a + 2]! + p[b + 2]! + p[c + 2]!) / 3);
   }
-  return (low - high) / (2 * Math.max(0.05, Math.min(...reach)));
+  const of = Float64Array.from(seen), last = S.leansOut.length - 1;
+  return ([x, y, z]) => {
+    let low = -Infinity, sum = 0;
+    for (let i = 0; i < p.length; i += 3) low = Math.max(low, p[i]! * x + p[i + 1]! * y + p[i + 2]! * z);
+    for (let i = 0; i < of.length; i += 7) {
+      const out = of[i + 1]! * x + of[i + 2]! * y + of[i + 3]! * z;
+      if (out <= 0 || low - (of[i + 4]! * x + of[i + 5]! * y + of[i + 6]! * z) < S.tipAtMm / 2) continue;
+      const at = (Math.asin(Math.min(1, out)) * 2 * last) / Math.PI, k = Math.min(last - 1, Math.floor(at));
+      sum += of[i]! * (S.leansOut[k]! + (at - k) * (S.leansOut[k + 1]! - S.leansOut[k]!));
+    }
+    return sum;
+  };
 }
-const TURNS = 24, COS = Array.from({ length: TURNS }, (_, k) => Math.cos((2 * Math.PI * k) / TURNS)), SIN = Array.from({ length: TURNS }, (_, k) => Math.sin((2 * Math.PI * k) / TURNS));
-const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-
-/** Null: it stands no better on any. */
-export function saferWay({ positions, indices }: Shape): Vec3 | null {
-  const now = gradeOf(riskAs({ positions, indices }));
+/** 0: it stands, or a joined foot, which is offered with it, makes it stand. 1: on a tip or a neck that a joined foot would help. 2: neither. */
+const badly = (r: Risk | null): number => (r && markOnly({ risk: r }) ? 0 : gradeOf(r));
+/** `from`: what points down now. Null: it stands no better on any. */
+export function saferWay({ positions, indices, hidden }: Shape, from: Vec3 = [0, 0, -1]): Vec3 | null {
+  const lying = (down: Vec3): Risk | null => riskAs({ positions: laid(positions, layDown(positions, down)), indices }), now = badly(lying(from));
   if (!now) return null;
-  const middle = middleOf({ positions, indices }), all = waysAround({ positions, indices }, { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }).all.map((w) => ({ ...w, tips: tipsAt(positions, middle, [...w.down] as Vec3) })), stands = (w: { tips: number }): number => (w.tips < holdDefaults.lever.brimFrom ? 0 : w.tips < holdDefaults.lever.footFrom ? 1 : 2);
-  let best: Vec3 | null = null, least: number = now;
-  for (const w of [...all].sort((a, b) => stands(a) - stands(b) || a.supportMm3 - b.supportMm3 || a.costMm3 - b.costMm3).slice(0, S.turnTries)) {
-    const down = [...w.down] as Vec3, grade = gradeOf(riskAs({ positions: laid(positions, layDown(positions, down)), indices }));
-    if (grade < least) { best = down; least = grade; }
+  const { all, more } = waysAround({ positions, indices }, { ...splitterDefaults.wayUp, ...splitterDefaults.layWay }, hidden ?? null);
+  // Those that would stand on a tip last, then by what hangs and by height, as Way up weighs them (`layWay`), but with seen skin by how rough it gets and not by marks alone.
+  const rough = roughOf({ positions, indices, ...(hidden && { hidden }) }), { visibleTimes } = splitterDefaults.layWay;
+  const sorted = (ways: readonly WayUp[]) => ways.map((w) => ({ down: [...w.down] as Vec3, cost: w.costMm3 + visibleTimes * (rough([...w.down]) - w.skinTouchedMm2), tip: footAt({ positions, indices }, [...w.down]) < S.tipMm2 })).sort((a, b) => Number(a.tip) - Number(b.tip) || a.cost - b.cost);
+  // The ways looked at are far from each other: also a little to every side of the best ones.
+  const first = sorted(all), list = [...first, ...sorted(more(first.slice(0, S.closer.ways).flatMap(({ down }) => S.closer.leans.flatMap((lean) => Array.from({ length: 6 }, (_, i) => leaning(down, lean, (i * Math.PI) / 3))))))].sort((a, b) => Number(a.tip) - Number(b.tip) || a.cost - b.cost);
+  // A real look takes long: only at the best.
+  let best: Vec3 | null = null, least = now;
+  for (const { down } of list.slice(0, S.turnTries)) {
+    const bad = badly(lying(down));
+    if (bad < least) { best = down; least = bad; }
     if (!least) break;
   }
   return best;

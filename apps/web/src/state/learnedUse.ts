@@ -227,7 +227,7 @@ export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'> & Partia
   return [held, ...about.map((p, i) => { const its = p ? alike(p.joints ?? []) : joints; return one(FIT, 'fits', a, joint(p, its.length === 1 ? its[0] : undefined), i); })];
 }
 /** The measures of these parts beside how they came out. */
-function measuresOf({ of, situation, facts }: Parameters<typeof entriesOf>[0], out: readonly { i: number; kept: string }[]): New[] {
+function measuresOf({ of, facts }: Parameters<typeof entriesOf>[0], out: readonly { i: number; kept: string }[]): New[] {
   return out.flatMap(({ i, kept }): New[] => {
     const p = facts?.parts?.[i];
     if (!p || !good(p.airPlaces) || !good(p.lever)) return [];

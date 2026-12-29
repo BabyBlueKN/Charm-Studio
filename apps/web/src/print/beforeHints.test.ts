@@ -9,13 +9,14 @@ const kept = new Map<string, string>();
 Object.assign(globalThis, { localStorage: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
 const { forget, setLearning } = await import('../state/learning');
 const { answerPrint, askAbout, notePrintFacts } = await import('../state/learnedUse');
-const { HoldSays, movedHint } = await import('./BeforeHints');
+const { HoldSays, movedHint, saidBefore } = await import('./BeforeHints');
 
 beforeEach(() => { setLearning(true); forget(); kept.clear(); });
 const here = { printer: 'test-one', material: 'pla-one' };
 const part = (name: string, lever: number, fine: boolean, brimMm = 0): HeldPart => ({ key: name, part: '0', name, feet: true, hold: { areaMm2: 9, heightMm: 70, places: 1, lever, need: 'foot', has: { brimMm, foot: false }, fine } });
 const ways = { turn: vi.fn(), foot: null, ours: () => null, cut: null };
-const says = (parts: HeldPart[], shaky: ShakyPart[] = []): string => { const moved = movedHint(parts, here, () => 'studio'); return renderToStaticMarkup(createElement(HoldSays, { parts, shaky, ways, moved, lower: [], here, stricter: null, disabled: false, onLower: vi.fn(), onHelp: vi.fn(), onFix: vi.fn(), onRemove: vi.fn() })); };
+/** `tips`: the names of those that stand on a tip. */
+const says = (parts: HeldPart[], tips: string[] = []): string => { const shaky = parts.filter((p) => tips.includes(p.name)).map((p): ShakyPart => ({ key: p.key, part: '0', name: p.name, risk: { why: 'tip', heightMm: 70, footMm2: 3 }, stand: { count: 0, mm2: 0, leg: null, beside: 1, lever: p.hold.lever, passes: 0 }, before: saidBefore(p, here, 'studio') })), moved = movedHint(parts.filter((p) => !tips.includes(p.name)), here, () => 'studio'); return renderToStaticMarkup(createElement(HoldSays, { parts, shaky, ways, moved, lower: [], here, stricter: null, disabled: false, onLower: vi.fn(), onHelp: vi.fn(), onFix: vi.fn(), onRemove: vi.fn() })); };
 const told = (id: string, at: number, a: 'shifted' | 'came-loose', lever: number): void => {
   notePrintFacts(id, { printer: 'Test One', support: true, parts: [{ name: 'A', lever, heightMm: 70, brim: false, foot: false, material: 'PLA One', support: 'studio' }] });
   askAbout({ id, name: id, materials: ['PLA One'], at });
@@ -51,8 +52,24 @@ it('names the worst two by name, the others are folded away, and the button is f
 it('one like a part that moved comes before a taller one, and what cannot stand is named only once', () => {
   const low = { ...part('Like it', 4, false), said: true }, tall = part('Tallest', 9, false), third = part('Third', 8, false);
   expect(says([third, tall, low])).toContain('Like it, Tallest and 1 more may come off');
-  const tip = part('On a tip', 70, false), page = says([tip, tall, third], [{ key: tip.key, part: '0', name: tip.name, risk: { why: 'tip', heightMm: 70, footMm2: 3 }, stand: { count: 0, mm2: 0, leg: null, beside: 1, lever: 70, passes: 0 } }]);
+  const tip = part('On a tip', 70, false), page = says([tip, tall, third], ['On a tip']);
   expect(page).toContain('On a tip stands on a tip, 70 mm tall. It may fall over.');
   expect(page).toContain('Tallest and 1 more may come off the plate while printing.');
   expect(page).toContain('Also slim: 1 more');
+});
+it('a part on a tip is named once, with what became of one like it; the others keep their own lines', () => {
+  told('one', 1, 'shifted', 8);
+  const page = says([part('Long tail', 9, false), part('Tall post', 8, false)], ['Long tail']);
+  expect(page.match(/Long tail/g)).toHaveLength(1);
+  expect(page).toContain('Long tail stands on a tip, 70 mm tall. It may fall over. A part like it shifted near the top once before.');
+  expect(page).toContain('Tall post: a part like this shifted near the top once before.');
+  expect(page).toContain('Tall post may come off the plate while printing.');
+  // One that came off the plate is said there too, and not a second time below.
+  forget();
+  told('two', 2, 'came-loose', 8);
+  const off = says([part('Long tail', 9, true)], ['Long tail']);
+  expect(off).toContain('It may fall over. A part like it came off the plate once before.');
+  expect(off).not.toContain('came-off-before');
+  forget();
+  expect(says([part('Long tail', 9, true)], ['Long tail'])).toContain('It may fall over.</');
 });

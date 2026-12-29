@@ -248,6 +248,17 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'support-undo').click();
   await expect.poll(painted).toBe(0);
   await expect(id(page, 'support-undo')).toBeDisabled();
+  // One click for the whole underside, which is two triangles.
+  await id(page, 'support-tool').getByRole('radio', { name: 'Whole area' }).click();
+  await expect(id(page, 'support-size')).toBeDisabled();
+  { const box = (await id(page, 'support-view').boundingBox())!; await page.mouse.click(box.x + box.width / 2 - 60, box.y + box.height / 2 - 70); }
+  await expect.poll(painted, { timeout: 30_000 }).toBe(6);
+  await settle(page);
+  await shot(page, 'support-area');
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'support-undo').click();
+  await expect.poll(painted).toBe(0);
+  await id(page, 'support-tool').getByRole('radio', { name: 'Brush' }).click();
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   // Nothing in the list can take the part away meanwhile, and Escape asks before the strokes are lost.
@@ -313,6 +324,8 @@ test('support is painted at the part, single parts print their own way, and it i
 const tip = (name: string, high: number) => ({ name: `${name}.obj`, mimeType: 'application/octet-stream', buffer: Buffer.from([...CORNERS.map((i) => { const top = !!(i & 4), w = top ? 12 : 0.4; return `v ${i & 1 ? w : -w} ${top ? high : 0} ${i & 2 ? -w : w} 0.9 0.1 0.1`; }), ...FACES.map((f) => `f ${f.join(' ')}`)].join('\n')) }), TIP = tip('Red tip', 40);
 test('of four parts on tips the worst two are named, and the others are folded away', async ({ page }) => {
   test.setTimeout(300_000);
+  // On a narrow window too, this is about the page of a computer.
+  await page.addInitScript(() => localStorage.setItem('charm-studio:computer-layout', 'yes'));
   await open(page);
   const names = ['Short tip', 'Tall tip', 'Low tip', 'Middle tip'];
   await id(page, 'sheet-input').setInputFiles([34, 70, 30, 52].map((high, i) => tip(names[i]!, high)));
