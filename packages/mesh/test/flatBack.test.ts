@@ -164,6 +164,8 @@ describe('the connector of a joint, by how both parts print', () => {
     const parts = cutOff(engine.Manifold.cube([40, 40, 20], true).add(engine.Manifold.cylinder(7, 5, 5, 48).translate([0, 0, 9])), 10.2), small = volume(parts[0]!) < volume(parts[1]!) ? 0 : 1;
     const joint = pegParts(engine, parts, D.pegs, [], { down: stand }).joints[0]!;
     expect(joint).toMatchObject({ why: 'small', prints: 'flat', pegs: [] });
+    // A peg for all joints is what they get anyway, also where flat faces need it said (`PegOptions.loose`): a small part stays flat.
+    expect(pegParts(engine, parts, D.pegs, [], { down: stand, kind: 'peg' }).joints[0]).toMatchObject({ why: 'small', pegs: [] });
     expect(joint.posts ?? joint.pins ?? joint.taper).toBeUndefined();
     const chosen = pegParts(engine, parts, D.pegs, [], { layout: 9, down: stand, joints: () => ({ mode: 'on' }) }).joints[0]!;
     expect(chosen).toMatchObject({ prints: 'up', size: { flat: true } });
