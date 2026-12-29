@@ -55,7 +55,7 @@ export interface HealSizes {
  * model as it was opened whose colour it gives; missing: the colour round it. `fill`: a click that fills the area between grooves at least so
  * deep, mm (fill.ts); without `to` it takes the colour that most of it has.
  */
-export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number; /** With `fill`: grooves are looked for this much finer, for a shape too thin for the usual ones (within.ts). */ fine?: number; /** A stroke with `fill` stays inside the areas that this share of it goes along. */ stay?: number; /** With `fill`: all stripes around it too, by turns in `to` and this one; true: in what those beside it have. */ turns?: number | true }
+export interface HealMark { lines: Vec3[][]; radiusMm?: number; eye?: Vec3; to?: number; fill?: number; /** With `fill`: grooves are looked for this much finer, for a shape too thin for the usual ones (within.ts). */ fine?: number; /** With `fill`: the areas are small shapes that stand out (`shapesOf`): their edge moves up to `edgeMm` and is laid as stiff as `evenMm`, and a stroke that leaves only skin within `restMm` of it takes a whole one. */ raised?: { edgeMm: number; evenMm: number; restMm: number; /** See `ownColour`. */ ownShare: number }; /** A stroke with `fill` stays inside the areas that this share of it goes along. */ stay?: number; /** With `fill`: all stripes around it too, by turns in `to` and this one; true: in what those beside it have. */ turns?: number | true; /** `lines` are the middles of the triangles that take the colour of `to`, these and no others (onlyThese.ts). */ only?: true }
 /** The colours of a model: red, green and blue of each triangle as it was opened, those with several, its picture, and its filament colours. */
 export interface HealPaint { rgb: Uint8Array; mixed: Uint8Array | null; picture?: PaintedPicture; kind: (r: number, g: number, b: number) => number; colours: HealColour[] }
 /** `triangle`: one that has this colour all over. */
@@ -281,6 +281,8 @@ export function under(mesh: Local, near: Int32Array, { lines, radiusMm = 0, eye 
   return on;
 }
 /** The surface divided at the edge of a stroke. */
+/** How far the furthest of these triangles lies from a stroke, mm. */
+export const furthestOff = (mesh: Local, line: readonly Vec3[][], on: (t: number) => boolean): number => { let most = 0; for (let t = 0; t < mesh.source.length; t++) if (on(t)) { const m = middleOf(mesh, t); most = Math.max(most, Math.min(...line.map((l) => (l.length ? offLine(m, l) : Infinity)))); } return most; };
 export function strokeCut(mesh: Local, mark: HealMark, stepMm: number): Local {
   const r = mark.radiusMm!, p = Array.from(mesh.positions), small = Math.max(stepMm, 0.3 * r);
   let x: Uint32Array = mesh.indices, from = Int32Array.from(mesh.source, (_, t) => t);
