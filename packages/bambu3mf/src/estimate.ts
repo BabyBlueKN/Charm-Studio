@@ -362,7 +362,8 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       const iw = of('internal_solid_infill_line_width', 0.42), sw = of('sparse_infill_line_width', 0.45);
       const pattern = layers[k]!.of.text('sparse_infill_pattern'), links = rest > 0 && full ? (E.fillIntoWalls * P * chord * sw) / Math.max(1e-6, (inside - close) * full) : 0;
       // The lines of a gyroid bend all the way; all others are taken as straight from wall to wall.
-      const straight = rows(chord, links), bent = pattern === 'gyroid' && full > 0 && full < 1 ? waves(full, filled(sw, h), sw) : null, sparse = (v: number, a: number): number => (pattern === 'concentric' ? walls(v, a) : bent ? bent(v, a) : straight(v, a));
+      // What is filled whole and leaves less than two lines of room between its walls gets a line or two along them, not across.
+      const gap = full >= 1 && (2 * (inside - close)) / line < 2 * sw, straight = rows(chord, links), bent = pattern === 'gyroid' && full > 0 && full < 1 ? waves(full, filled(sw, h), sw) : null, sparse = (v: number, a: number): number => (pattern === 'concentric' || gap ? walls(v, a) : bent ? bent(v, a) : straight(v, a));
       const v = of('internal_solid_infill_speed', 250), air = Math.min(close - top, start ? 0 : bridge[k]!), firm = close - top - air, thin = firm * along, thinMm = thin / filled(iw, h);
       // A narrow strip of it is broken about as often as the outline turns.
       path = Math.max(E.leastPathMm, thinMm / Math.max(2, seen.halfTurns));
@@ -371,7 +372,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, walls) + solids + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), rows(chord, iw)) + lay(rest, sw, of('sparse_infill_speed', 270), accel, sparse);
       starts[side][k] = lost;
     }
-    between[k] = strip ? E.strip.seconds + Math.min(line, E.strip.movesMm) * E.strip.secondsPerMm : (way.inner + way.outer) * seen.roomy + way.thin * seen.thin + way.fill * Math.min(seen.pieces, seen.islands) + way.narrow * paths;
+    between[k] = strip ? E.strip.seconds : (way.inner + way.outer) * seen.roomy + way.thin * seen.thin + way.fill * Math.min(seen.pieces, seen.islands) + way.narrow * paths;
     long[k] = laid + slow[0]![k]! + slow[1]![k]! + slow[2]![k]!;
     mm3[k] = (outer + inner + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.

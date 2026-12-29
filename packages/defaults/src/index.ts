@@ -1694,6 +1694,7 @@ export const printOptDefaults = {
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
  * figures with two sizes: at most 13 minutes of 95 and 3 g of 52 off the slicer; without it up to 100 minutes and 13 g.
+ * `seconds`: from one strip to the next, read from the G-code of a pot and a stand beside a block (2026-12-29): the pot 0 minutes for the slicer's -9, the stand 54 for 52, of 12 hours.
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
@@ -1713,7 +1714,7 @@ export const printEstimateDefaults = {
   support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, mmPerS: { one: 28, two: 36 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
-  strip: { movesMm: 60, walls: 0.5, seconds: 0.55, secondsPerMm: 0.0131 },
+  strip: { walls: 0.5, seconds: 0.9 },
 } as const;
 
 /**
