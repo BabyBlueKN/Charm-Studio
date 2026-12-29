@@ -26,8 +26,8 @@ export const sureOf = (areaMm2: number, wideMm: number, heightMm: number, { grip
 /** Whether what a part stands on is too small to hold it by itself. */
 export const smallFoot = ({ areaMm2, heightMm, lever }: Pick<Hold, 'areaMm2' | 'heightMm' | 'lever'>, r: SmallBrimRules): boolean => areaMm2 > 0 && sureOf(areaMm2, heightMm / lever, heightMm, r) < 1;
 
-/** The brim a part needs as it lies, or null. `hidden`: 1 for each triangle that is not seen once the parts are together. */
-export function smallBrim(part: Pick<Mesh, 'positions' | 'indices'>, hidden: ArrayLike<number> | undefined, h: Pick<Hold, 'areaMm2' | 'heightMm' | 'lever'>, r: SmallBrimRules, hold: Pick<HoldRules, 'atMm' | 'cellMm'>): SmallBrim | null {
+/** The brim a part needs as it lies, or null. `hidden`: 1 for each triangle that is not seen once the parts are together. One in a hole makes nothing wider, so a part that may tip over gets it round the outside. */
+export function smallBrim(part: Pick<Mesh, 'positions' | 'indices'>, hidden: ArrayLike<number> | undefined, h: Pick<Hold, 'areaMm2' | 'heightMm' | 'lever' | 'need'>, r: SmallBrimRules, hold: Pick<HoldRules, 'atMm' | 'cellMm'>): SmallBrim | null {
   if (!smallFoot(h, r)) return null;
   const { lo, hi } = boundsOf([part]), at = lo[2]! + Math.min(hold.atMm, h.heightMm / 2), g = gridOf(lo, hi, r.mostMm + 2 * hold.cellMm, hold.cellMm), on = sectionAt([part], at, g), far = farFrom((i) => !!on[i], g);
   const outside = outsideOf(on, g), wide = h.heightMm / h.lever, holds = (mm: number, out: boolean): boolean => {
@@ -35,7 +35,7 @@ export function smallBrim(part: Pick<Mesh, 'positions' | 'indices'>, hidden: Arr
     for (let i = 0; i < on.length; i++) if (!on[i] && !!outside[i] === out && far[i]! <= mm) n++;
     return sureOf(h.areaMm2 + n * g.cell ** 2, wide + (out ? 2 * mm : 0), h.heightMm, r) >= 1;
   };
-  const steps = Array.from({ length: r.mostMm - r.leastMm + 1 }, (_, k) => r.leastMm + k), seen = hidden && seenEdges(part, hidden, at, (x, y) => { const i = Math.floor((x - g.x0) / g.cell), j = Math.floor((y - g.y0) / g.cell); return outside[j * g.w + i] === 1; });
+  const steps = Array.from({ length: r.mostMm - r.leastMm + 1 }, (_, k) => r.leastMm + k), seen = hidden && h.need === 'ok' && seenEdges(part, hidden, at, (x, y) => { const i = Math.floor((x - g.x0) / g.cell), j = Math.floor((y - g.y0) / g.cell); return outside[j * g.w + i] === 1; });
   if (seen && seen.out > r.seenShare && seen.in < r.seenShare) { const mm = steps.find((s) => holds(s, false)); if (mm) return { mm, side: 'inside' }; }
   return { mm: steps.find((s) => holds(s, true)) ?? r.mostMm, side: 'outside' };
 }

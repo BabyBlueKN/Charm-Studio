@@ -193,13 +193,14 @@ function standOf(p: FigurePart): Hold {
   if (!known) stands.set(p.positions, (known = holdOf([p], { brimMm: 0, foot: false }, holdDefaults)));
   return known;
 }
-const brims = new WeakMap<object, { hidden: FigurePart['hidden']; brim: SmallBrim | null; free: boolean }>();
+const brims = new WeakMap<object, { hidden: FigurePart['hidden']; deg: number; brim: SmallBrim | null; free: boolean }>();
 /** A part that stands on little gets a brim that touches it, unless a brim was chosen by hand; printed by colour one that is tall on little as well. */
 function ringedSmall(p: FigurePart, all: OwnValues | undefined, byColour: boolean): FigurePart {
   if (p.brimMm || p.own?.brim_type || p.own?.brim_width || all?.brim_type || all?.brim_width) return p;
-  const s = standOf(p);
+  // Slopes that were given support by hand keep it.
+  const s = standOf(p), deg = Math.max(smallBrimDefaults.hangDeg, Number(p.own?.support_threshold_angle ?? all?.support_threshold_angle ?? 0));
   let known = brims.get(p.positions);
-  if (!known || known.hidden !== p.hidden) { const brim = smallBrim(p, p.hidden, s, smallBrimDefaults, holdDefaults); brims.set(p.positions, (known = { hidden: p.hidden, brim, free: !!brim && nothingHangs(p, smallBrimDefaults.hangDeg) })); }
+  if (!known || known.hidden !== p.hidden || known.deg !== deg) { const brim = smallBrim(p, p.hidden, s, smallBrimDefaults, holdDefaults); brims.set(p.positions, (known = { hidden: p.hidden, deg, brim, free: !!brim && nothingHangs(p, deg) })); }
   // Support that nothing needs would take the place of the brim.
   if (known.brim) return { ...p, brimMm: known.brim.mm, small: known.brim.side, ...(known.free && !p.marks && { support: false as const }) };
   return byColour && s.need !== 'ok' ? { ...p, brimMm: byColourDefaults.brimMm } : p;
@@ -293,6 +294,8 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
     return all.length + (below ? 1 : 0) - (outside ? 1 : 0) <= holds;
   };
   const room = headRoom(presets, plan.machinePreset.name);
+  /** By colour: the brim that one with its own in its holes gets outside, from the object it is in. */
+  const widened: number[] = [];
   /** The plates of the parts of one filament, one colour after another. An object has one height of its layers and one kind of support: what was changed by hand for one part alone keeps that part an object by itself. */
   const colours = (list: readonly FigurePart[]): { plates: ColourPlate[]; clashes?: Clash[] } | { plates: null; large: number[] } => {
     const one = list.flatMap((_, i) => (usedBy[i]!.length === 1 ? [i] : [])), whole = (o: (typeof plan.objects)[number]): string => JSON.stringify([Object.entries(o.settings).filter(([k, v]) => (SETTLED.has(k) ? k === 'brim_type' && !RING.test(String(v)) : printSetting(k)?.scope !== 'part')).sort(([a], [b]) => (a < b ? -1 : 1)), o.ranges]);
@@ -300,6 +303,9 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
       const p = list[i]!, filament = usedBy[i]![0]!;
       return { object: `${filament} ${whole(plan.objects.find((o) => o.id === boxes[i]!.id)!)}`, filament, outline: hullOf(printedWith(p).flatMap((m) => { const xy: number[] = []; for (let k = 0; k < m.positions.length; k += 3) xy.push(m.positions[k]!, m.positions[k + 1]!); return hullOf(xy).flat(); })).flat(), heightMm: boxes[i]!.max[2] - boxes[i]!.min[2], brimMm: brimOf(p) };
     });
+    // An object with a brim outside has the widest of its parts there, also of one that would have it in its holes.
+    const outer = new Set(items.flatMap((t) => (t.brimMm ? [t.object] : [])));
+    items.forEach((t, k) => { const p = list[one[k]!]!; if (p.small === 'inside' && outer.has(t.object)) t.brimMm = widened[one[k]!] = p.brimMm!; });
     // What stays is told from the middle of the plate.
     const stays = one.map((i) => { const s = list[i]!.stay; return s?.at ? { ...s, at: { ...s.at, x: s.at.x + geometry.widthMm / 2 - area.x0, y: s.at.y + geometry.depthMm / 2 - area.y0 } } : s; }), r: ReturnType<typeof platesAround> = stays.some(Boolean) ? platesAround(items, stays, space, room, loaded, byColourDefaults) : withoutClash(colourPlates(items, space, room, loaded, byColourDefaults));
     return r.plates ? { plates: r.plates.map((p) => p.map((o) => o.map((m) => ({ ...m, part: one[m.part]! })))), ...(r.clashes.length && { clashes: r.clashes.map((c) => ({ ...c, parts: [one[c.parts[0]]!, one[c.parts[1]]!] as [number, number] })) }) } : { plates: null, large: r.large.map((k) => one[k]!) };
@@ -309,7 +315,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
     const stood = posted ? withPosts : footed, planned = byColour ? colours(stood) : null;
     if (planned && !planned.plates) return tooLarge(planned.large.map((i) => parts[i]!.name));
     const spins = new Map(planned?.plates?.flat(2).map((m) => [m.part, m.spin]) ?? []), turned = stood.map((p, i) => spun(p, spins.get(i) ?? 0));
-    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), loads });
+    const around = spins.size ? turned.map(boxOfAll) : posted ? boxesWith : boxes, laid = layOut({ parts: turned, boxes: around, ...(planned?.plates && { coloured: { plates: planned.plates, brimOf: (i) => widened[i] ?? brimOf(turned[i]!) } }), usedBy, geometry, numberOf, room, rules: { ...splitterDefaults.purge, ...(purgeMm3 && { volumeMm3: purgeMm3 }), ...(shape && { shape }) }, layersOf, rulesOf: (i) => ({ shells: shellsOfPart(presets, plan, boxes[i]!.id, layersOfPart(presets, plan, boxes[i]!), splitterDefaults.purge.shells) }), inTurn: !!inTurn, alone, ...(touching && { towered: touched }), ...(noPiece && { noPiece }), loads });
     if (!laid.ok) {
       const { names } = laid, one = names.length === 1;
       if (laid.why === 'head') return fail(`Bambu Studio does not say how much room the head of the ${model.name} needs between parts. Save it layer by layer instead.`);

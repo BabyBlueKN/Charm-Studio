@@ -24,8 +24,8 @@ export const whyWords = ({ name, hold: { heightMm, lever } }: Pick<HeldPart, 'na
   return `${name}: ${Math.round(heightMm)} mm tall, ${wide < 1.5 ? 'and its weight is not over what it stands on' : `on about ${Math.round(wide)} mm of width under its weight`}.`;
 };
 
-/** Those that got a brim by themselves; with a joined foot that is said instead. */
-export const smallOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => p.hold.has.small && !p.hold.has.foot);
+/** Those that got a brim by themselves; with a joined foot, or where that is not enough, the other line speaks of them. */
+export const smallOf = (parts: readonly HeldPart[]): HeldPart[] => parts.filter((p) => p.hold.has.small && !p.hold.has.foot && p.hold.fine);
 export const smallWords = (small: readonly Pick<HeldPart, 'name'>[]): string => `${listed(small.map((p) => p.name))} ${small.length > 1 ? 'stand on little: each gets a brim that touches it' : 'stands on little: it gets a brim that touches it'}.`;
 
 export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** Said where it names a part. */ stricter?: Stricter | null; parts: readonly HeldPart[]; disabled: boolean; onFix: (weak: readonly HeldPart[]) => void; /** Takes brim and foot of these parts away; `none`: they had their brim by itself, and get none from now on. */ onRemove: (keys: readonly string[], none?: boolean) => void }) {
@@ -36,6 +36,7 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
     ...(small.length > 1 ? ['For one part only: choose the part under “For one part only” and set Brim to None.'] : []),
     ...(small.some((p) => p.hold.has.small === 'inside') ? ['Where only the inside of a ring is hidden later, the brim is in there.'] : []),
     'Printed by color, all parts of one color get it when one needs it. A part with Brim set to None stays without.',
+    'Where nothing of such a part hangs, it goes without support: that would take the place of the brim.',
     'How wide it is comes from the size of the foot and the height of the part. Not yet proven by a print.',
   )}</HelpMark></p>;
   if (weak.length) return (<>{ringed}
@@ -46,6 +47,7 @@ export function HoldCheck({ parts, disabled, onFix, onRemove, stricter }: { /** 
       {early?.back && <button type="button" className="link-btn" disabled={disabled} data-testid="hold-usual" onClick={early.back}>Back to the usual warning</button>}{' '}
       <HelpMark name="Why may it come off?" testId="hold-why">{helpLines(
         ...weak.map(whyWords),
+        weak.some((p) => p.hold.has.small) && 'A brim that touches it is there by itself, as its foot is small too. Here that is not enough.',
         early && `This warning comes earlier than usual: ${early.loose} prints came loose on this printer.${early.back ? ' Others like it held since, so you can go back to the usual one.' : ''}`,
         'The nozzle tips over what is tall on little width. A brim is one thin layer round the part. A joined foot is a sheet of two layers round all places where it stands. Peel or cut both off after printing.',
         'The limits come from one real print that came off and are careful guesses. Not yet proven by a print.',

@@ -3,9 +3,9 @@
 ### 2026-12-28 - A brim that holds small parts (W-81)
 
 - A part with a small foot gets a brim that touches it, by itself, however the figure is printed. Before, this was done only when printing by color, and by the area of the foot alone. Now the area counts against sliding, and the width against the height through the middle of the weight (`smallBrim.ts`, numbers in `smallBrimDefaults`).
-- The brim is as narrow as will do, 2 to 6 mm. It lies in the holes only, when the outside shows later, the holes do not, and that is enough.
+- The brim is as narrow as will do, 2 to 6 mm. It lies in the holes only, when the outside shows later, the holes do not, that is enough, and the part is not tall on little: a brim in a hole does not stop it tipping.
 - Only such a part goes without the gap and without the drawn-in first layer. Parts of one color that are one object share them.
-- A small part of which nothing hangs goes without the slicer's support: Bambu Studio set some round a tiny foot and then left the brim out.
+- A small part of which nothing hangs goes without the slicer's support: Bambu Studio set some round a tiny foot and then left the brim out. "Support slopes flatter than" above 45 degrees counts here too.
 - The Print tab says so in one line, with "Leave it out". Brim set to None does the same for one part.
 
 ## Test results

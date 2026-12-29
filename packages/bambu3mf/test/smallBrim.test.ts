@@ -111,6 +111,35 @@ describe('in the file', () => {
     expect(brimOf(settings(made)[0])).toEqual(['inner_only', String(of(r, r.inside)!.mm), '0', '0']);
     expect(made.holds![0]!.has).toMatchObject({ small: 'inside' });
   });
+  it('goes round the outside of a tall tube, though only its hole is hidden: one in the hole does not stop it tipping', () => {
+    for (const [o, i, h] of [[15, 12, 80], [12, 10, 60], [18, 16, 90], [20, 18, 110]] as const) {
+      const r = ring(o, i, h), look = holdOf([r], { brimMm: 0, foot: false }, H);
+      expect(look.need).toBe('brim');
+      expect(of(r, r.inside)?.side ?? 'outside').toBe('outside');
+      const [made] = make([part('Tube', r, { hidden: r.inside })]).holds!;
+      // It holds by a brim outside, or it is still warned of.
+      expect(made!.has.small === 'outside' || !made!.fine).toBe(true);
+    }
+    const r = ring(15, 12, 80);
+    expect(settings(make([part('Tube', r, { hidden: r.inside })]))[0]!.get('brim_type')).toBe('outer_only');
+  });
+  it('keeps room for the widest brim when one from a hole goes outside', () => {
+    // The pin needs less than the ring, so the object has the width of the ring, all round.
+    const r = ring(6, 5, 2), low = block(7, 7, 2), wide = of(r, r.inside)!.mm, one = [part('Ring', r, { hidden: r.inside }), part('Chip', low)], [s] = settings(make(one, { byColour: true }));
+    expect(wide).toBeGreaterThan(of(low)!.mm);
+    expect([s!.get('brim_type'), s!.get('brim_width')]).toEqual(['outer_only', String(wide)]);
+    // A slab that just fits with its own brim of 2 mm, but not with that of the ring: the two go on plates of their own.
+    const plates = (long: number): number => make([part('Ring', r, { hidden: r.inside }), part('Slab', block(long, 200, 2), { own: { brim_type: 'outer_only', brim_width: '2' } })], { byColour: true }).plates.length;
+    expect([plates(240), plates(246)]).toEqual([1, 2]);
+  });
+  it('keeps the support of slopes that were given it by hand', () => {
+    // Its walls lean out by 30 degrees from upright: 60 from flat.
+    const w = 6, h = 6, out = h * Math.tan(Math.PI / 6), cup = block(w, w, h); cup.positions = cup.positions.map((v, i) => (i % 3 !== 2 && i >= 12 ? (v ? v + out : v - out) : v));
+    const support = (own: FigurePart['own']) => settings(make([part('Cup', cup, { own })]))[0]!.get('enable_support');
+    expect(support({})).toBe('0');
+    expect(support({ support_threshold_angle: '50' })).toBe('0');
+    expect(support({ support_threshold_angle: '70' })).not.toBe('0');
+  });
   it('leaves a test piece as it was made', () => {
     expect(brimOf(settings(make([part('Sample', pin, { fanAnyway: true }), part('Pin', pin)]))[1])).toEqual([undefined, undefined, undefined, undefined]);
   });
