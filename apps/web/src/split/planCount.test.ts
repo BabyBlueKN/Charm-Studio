@@ -5,8 +5,10 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
 import { toast } from '../state/app';
-import { canUnsplit, cutPlan, lockPlanItem, planShort, planWhy, setPlanCount, setPlanGaps, setPlanItem, splitPlanItem, stepPlan, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { byHand, canUnsplit, cutPlan, lockPlanItem, planShort, planWhy, setPlanCount, setPlanGaps, setPlanItem, splitPlanItem, stepPlan, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { keepTune } from './joinView';
 import { useSplitPrinter } from './plates';
+import { planToSave, readPlan } from './savedPlan';
 import type { HadPart } from './shapeLevels';
 import type { PartData } from './worker';
 
@@ -75,6 +77,25 @@ it('takes the gap of a test for a peg printed on its side, or one of a test for 
     await setPlanCount(6);
     expect(asked.at(-1)!.had.map((h) => h.keep)).toEqual([false, true]);
   } finally { useSplitPrinter.setState(before); }
+});
+it.each([['its slider', (gapMm: number) => setPlanItem(0, { tune: { gapMm } })], ['the connector panel', (gapMm: number) => keepTune(0, 'peg', { gapMm })]] as const)('keeps a gap set by hand with %s that is the same as the other tested gap', async (_, set) => {
+  setPlanGaps({ peg: 0.16, lying: { peg: 0.25 } });
+  expect(plan().items[0]!.tune).toEqual({ gapMm: 0.16 });
+  set(0.25);
+  expect(plan().items[0]!.tune).toEqual({ gapMm: 0.25 });
+  // Its name or its tick changes nothing in that.
+  setPlanItem(0, { on: true });
+  // As kept with the model and opened again.
+  const again = readPlan(JSON.parse(JSON.stringify(planToSave({ ...plan(), items: plan().items.map((i) => ({ ...i, object: 'AAAA' })) }, 0))), 0)!;
+  expect(again.gaps).toEqual({ peg: 0.16, lying: { peg: 0.25 } });
+  expect(byHand(again.items[0]!, again.gaps)).toBe(true);
+  await setPlanCount(5);
+  expect(asked.at(-1)!.had.map((h) => h.keep)).toEqual([true, false, false]);
+  expect(plan().items.find((i) => i.object === 'Part 0')!.tune).toEqual({ gapMm: 0.25 });
+  // Asked for again, the gaps of the test are for all of the plan.
+  setPlanGaps({ peg: 0.16, lying: { peg: 0.25 } });
+  expect(plan().items.find((i) => i.object === 'Part 0')!.tune).toEqual({ gapMm: 0.16 });
+  expect(plan().items.some((i) => i.ownGap)).toBe(false);
 });
 it('keeps a part whose seam was chosen by hand', async () => {
   useModel.setState({ plan: { ...plan(), items: plan().items.map((i, k) => (k === 2 ? { ...i, shellSeam: 'rim' as never } : i)) } });
