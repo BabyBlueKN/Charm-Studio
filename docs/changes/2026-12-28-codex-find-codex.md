@@ -3,9 +3,10 @@
 ### 2026-12-28 Photo redraw with ChatGPT or Claude
 
 - The helper checks for installed programs, including the newest available Windows Store Codex executable. The photo page names the recipient before sending, remembers the choice and skips the picker when only one is available.
+- Drawings by Claude have not been tried live yet: no real photo was sent to it, only stand-ins. The page says so beside the choice.
 - Claude receives one photo inline with tools disabled. The page rebuilds allowed SVG shapes, groups, transforms and local clip paths within size limits and makes a PNG for the usual preview. ChatGPT keeps its existing check and repair rounds.
 - Harmless extras in Claude's drawing are left out instead of refusing the whole drawing: unknown attributes, a title or description, the size beside a viewBox, `px`, percentages, and black or white written another way (`#111`, `rgb(0,0,0)`). Scripts, styles, links, pictures, grey, color and see-through parts are still refused. The point that a part is turned or mirrored about is kept, and a part in the current color gets the black or white set round it. What the page cannot redraw as it was meant is refused instead of left out: another paint order, another box to turn in, and parts shown in some languages only.
-- Claude's drawing is kept in the redraws folder and measured for lines that are too close together, with the same words as one by ChatGPT. The page still says to compare it with the photo.
+- Claude's drawing is kept in the redraws folder and measured for lines that are too close together, with the same words as one by ChatGPT. When the gaps are wide enough, the page says that only those were judged and points to the notes, where thin lines are named. The page still says to compare it with the photo.
 - The page says for both helpers that each drawing uses some of the person's allowance.
 - A photo is drawn anew before it is sent: at most 2576 points along its longest side and 3.75 MB, the right way up, and without the place and camera a phone writes into it.
 

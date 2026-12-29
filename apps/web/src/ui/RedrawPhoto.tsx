@@ -168,6 +168,7 @@ export function RedrawPhoto() {
         }}>{providers.map(p => <option key={p}>{p}</option>)}</select>
       </label>}
       <p>{extra ? 'Both photos go' : 'Your photo goes'} to {provider} with your own {provider} sign-in. Each drawing uses some of your {provider} allowance.</p>
+      {claude && <p className="hint" data-testid="redraw-untried">Drawings by Claude have not been tried with a real photo yet.</p>}
       <details><summary aria-label="How photo redraw works">?</summary>
         {claude ? 'Claude Code reads one photo and writes one line drawing. It is measured for lines that are too close together. Check it against your photo before you use it.'
           : <>ChatGPT uses your Codex sign-in. It takes a few minutes for each cookie. Each drawing is checked and measured, with up to {photoDefaults.rounds} rounds.</>}
@@ -232,7 +233,7 @@ function RedrawResult({ item, index, several, onAngle, onUse }: { item: Item; in
         onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && Math.abs(v) <= 90) onAngle(v); }} /></label>
       {r && <div className="redraw-report" data-testid={id('redraw-report')}>
         {r.measured ? (r.pass
-          ? <p className="hint">Measured: the lines are far enough apart to print.{r.soft.length > 0 && ' See the style notes too.'} Please compare the drawing with the photo yourself.</p>
+          ? <p className="hint">Only the gaps between the lines were judged. They are wide enough to print.{r.soft.length > 0 && ' Look at the style notes too.'} Please compare the drawing with the photo yourself.</p>
           : <><p role="alert">Not right yet. You can draw it again:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>)
           : !r.checked ? <p className="hint">The check did not run, so please compare the drawing with the photo yourself.</p>
           : r.pass ? <p className="hint">Checked against the photo: every part present, nothing extra, separate parts apart{r.rounds > 1 ? ` (after ${r.rounds} rounds)` : ''}.</p>

@@ -331,6 +331,7 @@ for (const [name, field, button, typed] of [['text', 'text-cap', 'text-apply', '
 
 test('photo helpers remember the choice, disclose the recipient and use the only helper', async ({ page }) => {
   let providers = ['ChatGPT', 'Claude'];
+  let result = { pass: false, hard: ['Two lines are too close.'], soft: [] as string[] };
   let sent: Record<string, unknown> | undefined, finished: Record<string, unknown> | undefined;
   await page.route('**/__charm_status', r => r.fulfill({ json: { redraw: true, redrawProviders: providers } }));
   await page.route('**/__charm_redraw', r => {
@@ -338,7 +339,7 @@ test('photo helpers remember the choice, disclose the recipient and use the only
     if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'fake' } }); }
     if (body.action === 'finish') {
       finished = body;
-      return r.fulfill({ json: { saved: 'redraws/one.png', report: { rounds: 1, checked: false, measured: true, pass: false, hard: ['Two lines are too close.'], soft: [] } } });
+      return r.fulfill({ json: { saved: 'redraws/one.png', report: { rounds: 1, checked: false, measured: true, ...result } } });
     }
     return r.fulfill({ json: { state: 'done', svg: 'Here it is\n<svg viewBox="0 0 100 100"><defs><clipPath id="c"><rect x="-50" y="-50" width="100" height="100"/></clipPath></defs><g clip-path="url(#c)" transform="translate(50 50)"><circle r="40" fill="none" stroke="black" stroke-width="2"/><path d="M0 0 L10 10" stroke="black"/></g></svg>' } });
   });
@@ -354,6 +355,7 @@ test('photo helpers remember the choice, disclose the recipient and use the only
   await open();
   await expect(select).toHaveValue('Claude');
   await expect(page.getByText('Your photo goes to Claude with your own Claude sign-in. Each drawing uses some of your Claude allowance.')).toBeVisible();
+  await expect(page.getByTestId('redraw-untried')).toContainText('not been tried with a real photo yet');
   await expect(page.getByTestId('redraw-reference')).toHaveCount(0);
   await page.getByTestId('redraw-photo').setInputFiles(fixture('goat.png'));
   await page.getByTestId('redraw-request').fill('the goat');
@@ -377,12 +379,17 @@ test('photo helpers remember the choice, disclose the recipient and use the only
     return [g.getImageData(0, 0, 1, 1).data[0], g.getImageData(50, 10, 1, 1).data[0]];
   })).toEqual([255, 0]);
   await expect(page.getByTestId('redraw-use')).toBeEnabled();
+  // Wide gaps do not mean that thin lines are fine too.
+  result = { pass: true, hard: [], soft: ['1 line is thinner than 0.8 mm.'] };
+  await page.getByTestId('redraw-run').click();
+  await expect(page.getByTestId('redraw-report')).toContainText('Only the gaps between the lines were judged. They are wide enough to print. Look at the style notes too.');
   providers = ['ChatGPT'];
   await page.reload();
   await page.waitForFunction(() => '__charmStudio' in window);
   await go(page, 'picture');
   await open();
   await expect(page.getByText('Your photo goes to ChatGPT', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('redraw-untried')).toHaveCount(0);
   await expect(select).toHaveCount(0);
 });
 
