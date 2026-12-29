@@ -73,22 +73,23 @@ test('with a finger', async ({ page }) => {
   expect(off((await points(page))[0]!)).toBeCloseTo(20, 0);
 });
 
-test('looking behind something ends Look inside, whichever came first', async ({ page }) => {
+test('looking behind something ends Look inside', async ({ page }) => {
   await openObj(page, await postWithArm(6));
-  await id(page, 'tool-draw').click();
   await look(page, 'front');
-  await id(page, 'tool-snap').uncheck();
   const canvas = page.locator('.parts-canvas'), inside = page.locator('.inside-panel');
-  const open = async () => { await id(page, 'look-inside').click(); };
-  await open();
+  // Before the drawing tool is open: its bar takes the place of the menu.
+  await id(page, 'rb-fold-view').click();
+  await id(page, 'look-inside').click();
+  await expect(inside).toBeVisible();
+  await id(page, 'tool-draw').click();
+  await id(page, 'tool-snap').uncheck();
   await expect(inside).toBeVisible();
   await behind(page, 'look-behind').click();
   await expect(inside).toHaveCount(0);
   await expect(page.getByText('Look inside is off while you look behind something.').first()).toBeVisible();
   await click(page, 0.5, 0.45);
   await expect(canvas).toHaveAttribute('data-behind', 'on');
-  // Now the other way round: it is not cut open while something is faded.
-  await open();
-  await expect(inside).toHaveCount(0);
-  await expect(canvas).toHaveAttribute('data-behind', 'on');
+  await click(page, 0.52, 0.5);
+  await expect.poll(() => points(page)).toHaveLength(1);
+  expect(off((await points(page))[0]!)).toBeCloseTo(20, 0);
 });
