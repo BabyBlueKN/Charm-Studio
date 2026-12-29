@@ -101,7 +101,8 @@ describe('the thin ribs in a project', () => {
     expect(fan!.grams).toBeLessThan(fan!.slicer.grams);
   });
   it('leave a hidden face over the part itself to the slicer, and keep it away only from what they reach', () => {
-    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ name: 'roofed', filament: 1, positions: Float64Array.from(roofed.positions), indices: roofed.indices, hidden: roofed.hidden, own: { own_cradle: '2' } }] });
+    // Where it may have support on what shows too: hiddenOnly.test.ts has the other case.
+    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [{ seen: true, name: 'roofed', filament: 1, positions: Float64Array.from(roofed.positions), indices: roofed.indices, hidden: roofed.hidden, own: { own_cradle: '2' } }] });
     if (!r.ok) throw new Error(r.issues[0]!.message);
     const files = unzipSync(r.bytes), text = (end: RegExp): string => Object.keys(files).filter((n) => end.test(n)).map((n) => strFromU8(files[n]!)).join('');
     expect(text(/model_settings\.config$/)).not.toContain('key="enable_support" value="0"');
