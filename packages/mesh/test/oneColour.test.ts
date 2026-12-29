@@ -37,6 +37,14 @@ describe('small parts offered in one colour', () => {
     // Seen from the side of the patch.
     expect(f.way[0] * TOE[0] + f.way[1] * TOE[1] + f.way[2] * TOE[2]).toBeGreaterThan(0.5);
   });
+  it('leaves no crumb of another colour in the patch, and takes no dot along that lies beside it', () => {
+    const DOT: Vec3 = [-0.6, -1, 0.9], SPECK: Vec3 = [-1, -0.3, -0.2], { found, near } = offered((c) => (from(c, TOE) < 0.45 ? GOLD : from(c, DOT) < 0.6 ? BLACK : from(c, SPECK) < 0.6 ? PURPLE : patch(TOE, 3, PURPLE, 1.5)(c))), f = found[0]!, dots = f.triangles.filter((t) => from(near(t)!, DOT) < 0.4);
+    expect(found).toHaveLength(1);
+    expect(f.triangles.some((t) => from(near(t)!, TOE) < 0.35)).toBe(true);
+    // A speck of the same purple goes as well.
+    expect(f.triangles.some((t) => from(near(t)!, SPECK) < 0.35)).toBe(true);
+    expect(dots).toEqual([]);
+  });
   it('takes a second patch along whose edge was made cleaner before, and not a sole', () => {
     const { found, near } = offered((c) => (c[2] < -4 ? RED : from(c, TOP) < 3 ? patch(TOP, 1.8, PURPLE, 0.8)(c) : patch([0, -1, 0.4], 2.4, PURPLE, 1.6)(c))), f = found[0]!;
     expect(found).toHaveLength(1);

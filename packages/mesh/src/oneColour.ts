@@ -55,6 +55,8 @@ const MIDDLE = 9;
 const STRONG = 25;
 /** More than this share of a part in the face, and it is one of the face. */
 const FACE = 0.05;
+/** A crumb is of the hue of a patch when it differs from the part in the same direction: the cosine between the two. */
+const ALIKE = 0.9;
 /** A patch that is larger than the part is none. */
 const PATCH = 0.8;
 
@@ -99,12 +101,33 @@ export function findOneColour(mesh: Local, paint: HealPaint, { deep }: Pick<Groo
       let like = part[0]!, off = Infinity;
       for (const t of part) { const d = Math.hypot(lab[3 * t]! - usual[0], lab[3 * t + 1]! - usual[1], lab[3 * t + 2]! - usual[2]); if (d < off) { off = d; like = t; } }
       const list = patches.flatMap((q) => q.list);
+      list.push(...crumbsOf(part, patches.map((q) => q.list), usual));
       found.push({ triangles: [...part, ...list], patches: list, like: model(like), rgb: mean(large.list, own), to: Array.from(own.subarray(3 * like, 3 * like + 3)) as unknown as Vec3, ...seen, mm2: all, partMm2: mm2 + all });
     }
   }
   // Two shades of one part find it twice: the larger find stands for both.
   const taken = new Uint8Array(n);
   return found.sort((a, b) => b.mm2 - a.mm2 || b.partMm2 - a.partMm2).filter((f) => { if (f.triangles.some((t) => taken[t])) return false; for (const t of f.triangles) taken[t] = 1; return true; });
+
+  /** Crumbs that would be left over: with nothing but the part and its patches round them, and beside a patch or of the hue of one. */
+  function crumbsOf(part: readonly number[], patches: readonly (readonly number[])[], usual: Vec3): number[] {
+    const spilled = new Set(patches.flat()), own = new Set([...part, ...spilled]), hues = patches.map((q) => mean(q, lab)), seen = new Set<number>(), out: number[] = [];
+    for (const b of own) for (let k = 0; k < 3; k++) {
+      const start = near[3 * b + k]!;
+      if (start < 0 || own.has(start) || seen.has(start)) continue;
+      const list = [start];
+      let mm2 = 0, beside = false;
+      seen.add(start);
+      for (const t of list) {
+        if ((mm2 += area[t]!) >= sizes.leastMm2) break;
+        for (let j = 0; j < 3; j++) { const o = near[3 * t + j]!; if (o < 0) continue; if (spilled.has(o)) beside = true; else if (!own.has(o) && !seen.has(o)) { seen.add(o); list.push(o); } }
+      }
+      if (mm2 >= sizes.leastMm2) continue;
+      const [l, a, c] = mean(list, lab), alike = (h: Vec3): boolean => { const u = [h[1] - usual[1], h[2] - usual[2]] as const, v = [a - usual[1], c - usual[2]] as const, far = Math.hypot(...u) * Math.hypot(...v); return far > 0 && u[0] * v[0] + u[1] * v[1] >= ALIKE * far && turned([l, a, c], usual) >= sizes.hue / 2; };
+      if (beside || hues.some(alike)) out.push(...list);
+    }
+    return out;
+  }
 
   function patchesOf(part: readonly number[], id: number, partMm2: number, usual: Vec3, of: Int32Array): { list: number[]; mm2: number; soft: number }[] {
     const seen = new Set<number>(), out: { list: number[]; mm2: number; soft: number }[] = [];
