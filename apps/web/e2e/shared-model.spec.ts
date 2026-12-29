@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { side } from './side';
 import { openToy, toy } from './toy';
-import { toEdit, toSplit } from './places';
+import { tile, toEdit, toSplit } from './places';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 interface Hook {
@@ -24,7 +24,7 @@ const parts = (page: Page) => page.evaluate(() => {
   return cs.docStore.project.rootIds.map((i) => { const b = results.get(i)?.bounds; return { name: cs.docStore.project.nodes[i]!.name, size: b ? b.max.map((v, k) => +(v - b.min[k]!).toFixed(1)) : null }; });
 });
 const size = async (page: Page) => (await parts(page)).map((p) => p.size);
-const note = (page: Page) => id(page, 'model-size-note').innerText();
+const note = async (page: Page) => (await id(page, 'model-size-note').innerText()).replace(/\s+/g, ' ');
 const toEditor = async (page: Page, count = 1) => {
   await toEdit(page);
   await expect.poll(async () => (await parts(page)).filter((p) => p.size).length, { timeout: 60_000 }).toBe(count);
@@ -133,6 +133,7 @@ test('the parts of a split are in the 3D Editor, and a change there asks before 
   // One piece again, so no list of parts; the one with the split is still in Your 3D models.
   await expect(id(page, 'model-parts')).toHaveCount(0, { timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  await tile(page, 'prepare');
   await expect(id(page, 'model-size-note')).toBeVisible();
   await shot(page, 'changed-shape');
   await id(page, 'model-tab').click({ button: 'right' });

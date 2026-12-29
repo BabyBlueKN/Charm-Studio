@@ -164,9 +164,9 @@ test('a page covers the tools, with the open designs and the steps above it; ano
   const bar = await box(page.locator('.toolbar')), docs = await box(page.getByTestId('doc-tabs')), steps = await box(page.getByTestId('flowbar')), body = await box(page.getByTestId('studio'));
   for (const [over, under] of [[bar, docs], [docs, steps], [steps, body]] as const) expect(Math.abs(under.y - over.y - over.height)).toBeLessThanOrEqual(1);
   expect(body.x).toBe(0);
-  await goTo(page, 'splitter');
+  await tab(page, 'cookie').click();
   await expect(page.getByTestId('studio')).toHaveCount(0);
-  await expect(page.getByTestId('split-start')).toBeVisible();
+  await expect(page.getByTestId('welcome')).toBeVisible();
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {

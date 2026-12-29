@@ -65,7 +65,7 @@ export function AppTabs() {
         press(TABS[to]!.id);
       }}>
       {TABS.map((t) => (
-        <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { if (t.id === space) return; keepFocus = true; press(t.id); }}>
+        <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; if (!isBeside(place) || t.id !== space) press(t.id); }}>
           {t.label}
         </button>
       ))}

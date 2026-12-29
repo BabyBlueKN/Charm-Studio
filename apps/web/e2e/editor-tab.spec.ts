@@ -2,6 +2,7 @@
 import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
+import { toEdit } from './places';
 import { openTools, openView, ribbonTool } from './ribbon';
 
 const id = (page: Page, t: string) => page.getByTestId(t);
@@ -96,11 +97,12 @@ test('a 3D file opens from the tools, the start card, the list and Create, and b
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await expect(id(page, 'tile-prepare')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.doc-tab')).toHaveCount(2);
-  await page.getByTestId('doc-name').first().click();
   // A file it cannot use: it says so, and the app stays.
   await drag(page, 'drop', 'notes.txt', 'hello');
   await expect(page.getByText(/This file cannot be opened here/)).toBeVisible();
-  expect(await roots(page)).toEqual(['mesh']);
+  await expect(id(page, 'model-height')).toBeVisible();
+  await toEdit(page);
+  await expect.poll(() => roots(page), { timeout: 60_000 }).toEqual(['mesh']);
 });
 
 test('the slim column by mouse and keyboard: names, groups beside it, and the wider tools with names', async ({ page }) => {

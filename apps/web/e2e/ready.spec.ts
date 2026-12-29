@@ -58,7 +58,7 @@ for (const theme of ['light', 'dark'] as const) {
     await open(page, 'bad ball.obj', badBall(160));
     const all = page.getByTestId('ready-all'), report = page.getByTestId('ready-report'), busy = page.getByTestId('model-busy');
     await expect(all).toBeEnabled({ timeout: 60_000 });
-    await expect(page.getByTestId('model-faults')).toContainText('“Do it all for me” below repairs it');
+    await expect(page.getByTestId('model-faults')).toContainText('“Do it all for me” in Prepare repairs it');
     await side(page, 'ready', 'model-ready');
     await expect(page.getByTestId('ready-smooth')).toContainText('1 hole');
     await expect(page.getByTestId('ready-loose')).toContainText('1 bit');
