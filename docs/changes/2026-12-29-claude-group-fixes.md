@@ -5,6 +5,7 @@
 - **Undo after cutting a plan shows the plan again**, with its groups, names, connectors and gaps, on the model as it was made smooth for it. One more Undo goes back through the changes to the plan, and then before the smoothing. What is changed in the plan before Redo is there again after the next Undo.
 - **A part whose cut was taken back**, as it broke the model into too many pieces, is now in the list of what is still to be cut, so "Continue" tries it again. Before, it was named once and then forgotten.
 - **Group says when it switches a separate rim off**, by name: the rim goes round a part of the group, so it stays on. Ungroup brings it back.
+- Undo after the cut of a plan, then Cancel on the plan that is shown again: Redo still has the cut.
 
 ## Test results
 

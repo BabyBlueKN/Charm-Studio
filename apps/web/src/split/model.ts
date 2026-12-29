@@ -5107,7 +5107,8 @@ export const dropPlan = (): void => {
   if (plan.cut) { const cut = putBack(); if (cut?.hand) return; if (cut) { const { draft: _, ...rest } = cut; cutsOf.set(get().now.parts, rest); return; } }
   showing++;
   set({ plan: null, problem: null, finding: null });
-  if (plan.after && get().now === plan.after) unsmooth();
+  // With a cut that Redo can make again, the smoothing stays: that cut was made on it.
+  if (plan.after && get().now === plan.after && !get().future.length) unsmooth();
 };
 /** Takes back the smoothing made for a plan, leaving nothing to redo: there was nothing before it either. After a choice made since, that is the last step, and both stay. */
 function unsmooth(): void {
