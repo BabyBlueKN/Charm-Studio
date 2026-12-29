@@ -448,9 +448,14 @@ export const splitterDefaults = {
    * where each number is explained), further where the dots lie far apart. `dotMm`: how far one dot goes that is moved on a closed line.
    * `differFull`: colours so far apart (Lab) make a border in full; softer ones, as of a blush on a cheek, draw the line less.
    * `sameMm`: dots nearer to each other than that are one. `dots`: how the finished line is given its own dots, closer than those put
-   * on a planned cut, since an outline has more bends than a joint. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
+   * on a planned cut, since an outline has more bends than a joint. `takenMm`: a second edge that is taken gets a dot every so far. Chosen on one figure of 830,000 triangles, NOT TESTED in print.
    */
-  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 } },
+  snap: { nearMm: 3, farMm: 6, farShare: 0.2, stepMm: 1.5, hollowMm: 0.9, hollowFull: 0.2, leastEdge: 0.2, awayWeight: 0.6, turnWeight: 1, rounds: 6, differFull: 30, dotMm: 1.5, sameMm: 0.5, dots: { first: 8, most: 60, nearMm: 0.2, apartMm: 1.5 }, takenMm: 6 },
+  /**
+   * A stretch of a drawn line that climbs over something that is grown together with the part (packages/mesh/src/goesBehind.ts, where each
+   * number is explained). Chosen on made-up shapes and the skirts, hands and braid of five figures, NOT TESTED in print.
+   */
+  goesBehind: { riseMm: 1.5, riseShare: 0.1, stepShare: { one: 0.5, both: 0.3 }, joinedShare: 0.25, stepMm: 0.4, crumbShare: 0.02, reachShare: 0.4 },
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
