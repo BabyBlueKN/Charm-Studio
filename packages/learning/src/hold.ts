@@ -7,6 +7,7 @@
  *
  * Until 2026-12-27 the first layer against the height was kept (`grip`, `gripLeast`, `gripMost`). Those stay as they are and are used for nothing here: one does not follow from the other.
  */
+import { holdDefaults } from '@charm-studio/defaults';
 import type { Decision, Value } from './record';
 
 export const HELD = 'held-on-plate';
@@ -35,10 +36,12 @@ const known = (a: Value | undefined, b: Value | undefined): boolean => a === und
 /** The height against the width it stands on, when that was noted. */
 export const leverOf = (s: Decision['situation']): number | null => (typeof s.lever === 'number' && Number.isFinite(s.lever) && s.lever >= 0 ? s.lever : null);
 
+/** One with a joined foot, or a low one with a brim, holds by that, whatever its height against its width: it says nothing about the limit. */
+const byLimit = ({ situation: s }: Decision): boolean => s.foot !== 'yes' && !(s.brim === 'yes' && typeof s.heightMm === 'number' && s.heightMm <= holdDefaults.lowMm);
 /** `situation`: `printer`, `material`, `brim` ('yes' or 'no'), as far as they are known. `usual`: the limit of the app, which is also the loosest. `since`: the person went back to it then, so what came before counts no more. */
 export function holdLimit(decisions: readonly Decision[], situation: Readonly<Record<string, Value>>, usual: number, since = 0): HoldLimit {
   // One print has one say, whichever way it came in.
-  const prints = [...new Map(decisions.filter((d) => d.about === HELD && d.from === 'print' && d.when > since && ['printer', 'material', 'brim'].every((k) => known(d.situation[k], situation[k]))).sort((a, b) => a.when - b.when).map((d) => [d.situation.case ?? d.of, d])).values()];
+  const prints = [...new Map(decisions.filter((d) => d.about === HELD && d.from === 'print' && d.when > since && byLimit(d) && ['printer', 'material', 'brim'].every((k) => known(d.situation[k], situation[k]))).sort((a, b) => a.when - b.when).map((d) => [d.situation.case ?? d.of, d])).values()];
   const levers = (kept: string): number[] => prints.flatMap((d) => (d.kept === kept ? leverOf(d.situation) ?? [] : [])), loose = levers('came-loose'), odd = loose.filter((l) => l < holdLearning.odd * usual).length;
   // Where the usual rule had warned it was right, and nothing has to change. A part is only as unsafe as the several best that came loose.
   const missed = loose.filter((l) => l >= holdLearning.odd * usual && l < usual).sort((a, b) => a - b), limit = missed[holdLearning.several - 1] ?? usual;
