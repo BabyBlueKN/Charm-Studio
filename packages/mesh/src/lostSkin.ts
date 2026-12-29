@@ -16,3 +16,13 @@ export function lostSkin(mesh: Sourced, parts: readonly { mesh: Sourced }[], see
   for (const [s, left] of had) if (left > 0) mm2 += Math.min(left, shows.get(s) ?? 0);
   return mm2;
 }
+
+/**
+ * How much skin may be lost on a model of this size, when `mm2` may be lost on one whose longest side is `usualMm`: skin grows with the square
+ * of the size, so on a model twice as tall four times as much is as little of it.
+ */
+export function lostSkinMost(positions: ArrayLike<number>, mm2: number, usualMm: number): number {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i++) { const k = i % 3, v = positions[i]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
+  return mm2 * (Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!) / usualMm) ** 2;
+}

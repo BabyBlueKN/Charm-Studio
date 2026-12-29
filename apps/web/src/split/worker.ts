@@ -32,7 +32,7 @@ import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, typ
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
-import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, lostSkin, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
+import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, lostSkin, lostSkinMost, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece } from '@charm-studio/mesh';
 import { KeptDesk, type Spared } from './keptDesk';
@@ -882,7 +882,7 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
   const failed = tries.map(() => new Set<number>()), loose = tries.map(() => false), shows: Uint8Array[] = [];
   // How much skin may be lost was found on figures 150 mm tall: on one twice as tall, four times as much is as little of it.
   let lost = 0;
-  const mostLost = (): number => (lost ||= splitterDefaults.byHand.mostLostMm2 * (longestSide(whole.positions) / splitterDefaults.height.usualMm) ** 2);
+  const mostLost = (): number => (lost ||= lostSkinMost(whole.positions, splitterDefaults.byHand.mostLostMm2, splitterDefaults.height.usualMm));
   // Each without anything going along first, whether it may wait or not: made again, when nothing waits any more, a cut comes out the same.
   // Last, when it is that or a cut that lets nothing come off: what comes loose and is large becomes a part of its own.
   // 2.5: held, with what nobody sees counting less, so that a lock behind an ear does not hold all of the hair. 3: with all of that skin. 4: held by a band that goes round it, with that band; 5: with both.
@@ -916,11 +916,6 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
   return null;
 }
 /** The longest side of the box round all points, mm. */
-function longestSide(p: Float32Array): number {
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < p.length; i++) { const k = i % 3; if (p[i]! < lo[k]!) lo[k] = p[i]!; if (p[i]! > hi[k]!) hi[k] = p[i]!; }
-  return Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
-}
 /**
  * What was chosen and lies on another part after all, where that is enough to be seen. The parts say of each triangle which one of the
  * file it was, as the mesh that was cut does; one that the line itself divides belongs to both sides and is not counted.

@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { loadEngine, type Engine } from '../src/engine';
-import { lostSkin, type TriMesh } from '../src/index';
+import { lostSkin, lostSkinMost, type TriMesh } from '../src/index';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -26,4 +26,11 @@ it('counts what is missing of a triangle that an earlier line divided, also wher
   expect(lostSkin(m, [without], hidden)).toBeCloseTo(50, 4);
   expect(lostSkin(m, [without])).toBeCloseTo(50, 4);
   expect(lostSkin(m, [{ mesh: m }], hidden)).toBe(0);
+});
+
+it('allows more lost skin on a larger model, by the square of its size', () => {
+  const m = cube(), twice = Float32Array.from(m.positions, (v) => 2 * v);
+  expect(lostSkinMost(m.positions, 40, 10)).toBeCloseTo(40, 6);
+  expect(lostSkinMost(twice, 40, 10)).toBeCloseTo(160, 6);
+  expect(lostSkinMost(Float32Array.from(m.positions, (v, i) => (i % 3 === 2 ? 3 * v : v)), 40, 10)).toBeCloseTo(360, 6);
 });
