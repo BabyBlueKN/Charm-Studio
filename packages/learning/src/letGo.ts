@@ -27,8 +27,15 @@ export function letGoAnswers(decisions: readonly Decision[], on: { printer: stri
   }
   return [...of.values()].filter((a): a is LetGoAnswer => a.easy !== undefined && a.smooth !== undefined && a.weak !== undefined && a.moved !== undefined).sort((a, b) => a.sample - b.sample);
 }
+/** The ways that are our thin ribs; what else is tried says nothing about them. */
+export const RIB_WAYS: readonly string[] = ['gap', 'points'];
+/** The way that came off best on each shape, once at least two were rated there: easy and smooth together, and nothing moved. */
+export function bestWays(answers: readonly LetGoAnswer[]): LetGoAnswer[] {
+  return [...new Set(answers.map((a) => a.shape))].flatMap((s) => { const l = answers.filter((a) => a.shape === s), good = l.filter((a) => !a.moved).sort((a, b) => b.easy + b.smooth - (a.easy + a.smooth)); return l.length > 1 && good[0] ? good.filter((a) => a.easy + a.smooth === good[0]!.easy + good[0]!.smooth) : []; });
+}
 /** Whether the thin ribs came off better than the slicer's support: easier, not rougher, good, and nothing it held moved. Null while that was not tried on the same shape. */
-export function ribsBetter(answers: readonly LetGoAnswer[], usual = 'tree'): boolean | null {
+export function ribsBetter(all: readonly LetGoAnswer[], usual = 'tree'): boolean | null {
+  const answers = all.filter((a) => a.way === usual || RIB_WAYS.includes(a.way));
   const mean = (l: readonly number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
   const both = [...new Set(answers.map((a) => a.shape))].map((s) => ({ new: answers.filter((a) => a.shape === s && a.way !== usual), old: answers.filter((a) => a.shape === s && a.way === usual) })).filter((s) => s.new.length && s.old.length);
   // A sample that came loose says no, also one that was tried only this way.

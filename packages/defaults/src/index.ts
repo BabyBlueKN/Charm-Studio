@@ -1903,6 +1903,19 @@ export const fanDefaults = {
 } as const;
 
 /**
+ * The test of supports that let go (packages/mesh/src/letGoPiece.ts). STARTING VALUES, NOTHING HERE HAS BEEN PRINTED: the test is there to find out.
+ * - `highMm`: 0.2 and 32 layers of 0.12 mm, so that what is `gapMm` lower ends exactly one layer below. `layerMm` is that of fine parts such as hair.
+ * - `slow`: more plastic in slower lines over a gap, after two films in which 1.5 at 10 mm/s was the smoothest; Bambu Studio's own X2D profiles have the 1.5 too.
+ * - Teeth 0.6 mm thick: in matte PLA sticks of 0.25 to 0.3 mm snapped while they printed. Ribs 5 mm apart: bridges of 5 to 10 mm need no tuning by the guides.
+ */
+export const letGoDefaults = {
+  layerMm: 0.12, highMm: 4.04, digit: { wideMm: 3, tallMm: 4.6, lineMm: 0.9, deepMm: 0.36, apartMm: 1 },
+  strands: { count: 3, radiusMm: 1.75, overlapMm: 0.57, longMm: 20.5, legMm: 2.4, thickMm: 2.6 }, flat: { spanMm: 20, wideMm: 9, legMm: 1.8, thickMm: 1.2, everyMm: 5, tieMm: 1.6, lidAwayMm: 0.4 },
+  wall: { thickMm: 0.42, gapMm: 0.16, footMm: 2.2, footHighMm: 0.2, awayMm: 2.6, waves: 2, stepsPerWave: 48, teeth: 4, toothLongMm: 0.8, toothThickMm: 0.6, toothIntoMm: 0.35 },
+  slow: { bridge_flow: '1.5', bridge_speed: '10' }, lid: { wall_loops: '1', sparse_infill_density: '10%', top_shell_layers: '3', bottom_shell_layers: '1', ironing_type: 'top' },
+} as const;
+
+/**
  * One thin rib against tipping (packages/bambu3mf/src/leanRib.ts), after a video in which it left no marks. STARTING VALUES, NOTHING HERE HAS BEEN PRINTED.
  * - `leanMm`: a part leans where its weight lies so far from the middle of what it stands on. `upTo`: the rib reaches so much of its height.
  * - `apartMm`: in the video and the comments on it about 25 to 30 mm between the touches were enough; the first is at the top.
