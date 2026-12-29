@@ -3021,8 +3021,9 @@ function showSplit(to: Aside, from: Waiting): void {
 const keptToo = (live: Waiting & { look: SplitLook }): KeptSplit[] => { const { splits } = get(); return splits.some(isNow) || splits.length >= splitterDefaults.splits.most ? splits : [...splits, { id: newId(), name: freeSplitName(splits.map((k) => k.name)), recipe: stepsAlone(), live }]; };
 /** Said when there was no room to keep it: then only Undo leads back. */
 const undoOnly = (): string => (get().splits.length >= splitterDefaults.splits.most && !get().splits.some(isNow) ? ` The split from before is not kept, as there are ${splitterDefaults.splits.most} already.` : '');
-/** Takes a kept split in the place of the one in view: one step to undo. */
+/** Takes a kept split in the place of the one in view: one step to undo. Its parts are made again first when they are not there, as after a new height. */
 export async function takeSplit(id: string): Promise<boolean> {
+  if (!liveOf(get().splits.find((q) => q.id === id)) && !(await wakeSplit(id))) return false;
   const k = get().splits.find((q) => q.id === id), to = liveOf(k), me = session;
   if (!k || !to || correcting() || !splitsFree(get())) return false;
   set({ busy: 'Changing the split…', problem: null });
