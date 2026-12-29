@@ -258,13 +258,18 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
 export function relax([X, Y]: Vec3, sheet: Float32Array, least: Float32Array, most: Float32Array, bulges: ArrayLike<number>, swell: number): void {
   const many = X * Y, free = new Int32Array(many), by = Float64Array.from({ length: many }, (_, c) => (bulges[c] ? swell : 0));
   let frees = many;
-  for (let c = 0; c < many; c++) free[c] = c;
+  // At an edge the other side counts twice.
+  const edge = new Uint8Array(many);
+  for (let c = 0; c < many; c++) { free[c] = c; edge[c] = Number(c % X === 0 || c % X === X - 1 || c < X || c >= many - X); }
   for (let round = 0, change = 1; round < 3000 && change > 1e-3; round++) {
     change = 0;
     // Where there is no room between the two it took that height in the first round, and stays: only the others are gone over again.
     if (round === 1) { frees = 0; for (let c = 0; c < many; c++) if (least[c]! < most[c]!) free[frees++] = c; }
     for (let i = 0; i < frees; i++) {
-      const c = free[i]!, h = c % X, l = h ? c - 1 : c + 1, r = h < X - 1 ? c + 1 : c - 1, d = c >= X ? c - X : c + X, u = c < many - X ? c + X : c - X, was = sheet[c]!, lo = least[c]!, hi = most[c]!;
+      const c = free[i]!;
+      let l = c - 1, r = c + 1, d = c - X, u = c + X;
+      if (edge[c]) { const h = c % X; if (!h) l = c + 1; if (h === X - 1) r = c - 1; if (c < X) d = c + X; if (c >= many - X) u = c - X; }
+      const was = sheet[c]!, lo = least[c]!, hi = most[c]!;
       let to = was + 1.9 * ((sheet[l]! + sheet[r]! + sheet[d]! + sheet[u]!) / 4 + by[c]! - was);
       if (to < lo) to = lo;
       if (to > hi) to = hi;
@@ -367,7 +372,7 @@ export function farFrom([X, Y, Z]: Vec3, far: Float32Array, most = Infinity): vo
   const ways: [number, number, number, number][] = [];
   for (let c = -1; c <= 0; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (c < 0 || b < 0 || (b === 0 && a < 0)) ways.push([a, b, c, Math.hypot(a, b, c)]);
   // Which of them lie in the grid is the same all along a row, but for its two ends: worked out for each row and not for each point.
-  const by = new Float64Array(ways.length), more = new Float64Array(ways.length), side = new Int32Array(ways.length);
+  const by = X * (Y + 2) < 2 ** 31 ? new Int32Array(ways.length) : new Float64Array(ways.length), more = new Float64Array(ways.length), side = new Int32Array(ways.length);
   // From where to where a row has anything nearer than `most`: beside that there is nothing to tell.
   const first = new Int32Array(Y * Z).fill(X), last = new Int32Array(Y * Z).fill(-1);
   for (let r = 0, i = 0; r < Y * Z; r++) for (let h = 0; h < X; h++, i++) if (far[i]! < most) { if (first[r] === X) first[r] = h; last[r] = h; }
