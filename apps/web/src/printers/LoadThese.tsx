@@ -1,7 +1,7 @@
 /** "Load these filaments" on the Print page (W-85): what of a print is in the printer, what goes in and where, what comes out, and what is not at home. Said by the printer, or by the person where it is not heard. */
 import { useMemo } from 'react';
 import { Check } from 'lucide-react';
-import { findSpool, type Spool } from '@charm-studio/catalog';
+import { findSpool } from '@charm-studio/catalog';
 import type { LoadList } from '@charm-studio/bambu3mf/load';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { useNeedsHere } from '../inventory/NeedLine';
@@ -27,12 +27,12 @@ export function useThere(printer: string): { rolls: Roll[] | null; from: 'printe
 }
 
 const Dot = ({ hex }: { hex: string | null | undefined }) => <i style={{ background: hex ?? 'transparent' }} aria-hidden />;
-export function LoadThese({ printer, lists, rolls, filaments, plates, words, disabled, onUse }: { printer: string; lists: readonly LoadList[]; rolls: readonly Roll[]; filaments: readonly Loaded[]; /** How many there are. */ plates: number; /** Plates in words. */ words: (plates: readonly number[]) => string; disabled?: boolean | undefined; onUse?: ((filament: number) => ((spool: Spool) => void) | null) | undefined }) {
+export function LoadThese({ printer, lists, rolls, filaments, plates, words, disabled }: { printer: string; lists: readonly LoadList[]; rolls: readonly Roll[]; filaments: readonly Loaded[]; /** How many there are. */ plates: number; /** Plates in words. */ words: (plates: readonly number[]) => string; disabled?: boolean | undefined }) {
   const plan = useMemo(() => planLoads(lists, filaments, rolls), [lists, filaments, rolls]), needs = useNeedsHere(), cat = usePrinting((s) => s.catalog);
   const buy = new Set(plan.steps.flatMap((s) => s.rows.filter((r) => !r.there && filaments[r.filament - 1]?.have === false).map((r) => r.filament))).size;
   const takes = (f: Loaded): number => (needs?.uses ?? []).reduce((n, u) => (u.of.name === f.name && u.of.colourName === f.colour ? n + u.grams : n), 0);
   const row = (now: Placed, k: number) => {
-    const f = filaments[now.filament - 1], short = f && now.there ? runsOut(now.roll, takes(f)) : null, near = now.near, spool = near && spoolIn(cat, near.roll), use = spool && onUse?.(now.filament);
+    const f = filaments[now.filament - 1], short = f && now.there ? runsOut(now.roll, takes(f)) : null, near = now.near, spool = near && spoolIn(cat, near.roll), use = spool && f?.use;
     return (
       <tr key={`${now.filament} ${k}`} data-filament={now.filament} data-there={now.there}>
         <th scope="row">{now.at ?? 'No slot left'}</th>

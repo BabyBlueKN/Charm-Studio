@@ -9,7 +9,7 @@ import { shortSpool } from './words';
 import { LoadThese, SayLoaded, useThere } from '../printers/LoadThese';
 
 /** One filament of the file, in the order of its numbers. */
-export interface Loaded { name: string; colour: string; hex: string; /** Null: there is no list of what is at home. */ have: boolean | null; near: { spool: Spool; words: string } | null }
+export interface Loaded { name: string; colour: string; hex: string; /** Null: there is no list of what is at home. */ have: boolean | null; near: { spool: Spool; words: string } | null; /** Prints with another one instead, where that can be changed here. */ use?: (spool: Spool) => void }
 /** Plates in words: "Plate 2", "Plates 1 and 3", "Plates 1 to 4". */
 export const platesInWords = (plates: readonly number[], names?: readonly string[]): string => {
   if (names?.some((name, k) => name !== `Plate ${k + 1}`)) return plates.map((k) => names[k]).join(' and ');
@@ -17,7 +17,7 @@ export const platesInWords = (plates: readonly number[], names?: readonly string
   return n.length < 2 ? `Plate ${n[0]}` : run ? `Plates ${n[0]} to ${n.at(-1)}` : `Plates ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`;
 };
 
-export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, onUse, contactOnly, inside, parted, children }: {
+export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outside, disabled, onUseNear, contactOnly, inside, parted, children }: {
   printer: string;
   plates: readonly PlateLoad[];
   /** What the plates are called, where that is not "Plate 1" and so on. */
@@ -30,8 +30,6 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   disabled?: boolean;
   /** Takes the nearest one at home for each that is not there. */
   onUseNear?: () => void;
-  /** Prints a filament of the file, by its number, with another one instead. Null for one that cannot be changed here. */
-  onUse?: (filament: number) => ((spool: Spool) => void) | null;
   /** The roll outside prints only the contact of the support. */
   contactOnly?: boolean;
   /** In the group of its printer: the lists alone. */
@@ -47,7 +45,7 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   const missing = filaments.filter((f, i) => f.have === false && f.near && plates.some((p) => p.filaments.includes(i + 1)));
   const all = (
     <>
-      {rolls ? <LoadThese printer={printer} lists={lists} rolls={rolls} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} onUse={onUse} /> : lists.map(({ plates: on, rows }) => (
+      {rolls ? <LoadThese printer={printer} lists={lists} rolls={rolls} filaments={filaments} plates={plates.length} words={(on) => platesInWords(on, names)} disabled={disabled} /> : lists.map(({ plates: on, rows }) => (
         <table key={on.join()} className="goes-where" data-testid="goes-where-list">
           <caption className={inside && lists.length < 2 ? 'sr-only' : undefined}>{printer}{plates.length > 1 && `, ${lists.length > 1 ? platesInWords(on, names).toLowerCase() : 'all plates'}`}</caption>
           <tbody>
