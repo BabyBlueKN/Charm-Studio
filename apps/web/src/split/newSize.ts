@@ -12,7 +12,7 @@ const plane = (p: Plane, k: number): Plane => ({ normal: p.normal, point: by(p.p
 /** One step at `k` times the size. What it made is left out: that is known once it is made again. */
 export function stepAt(step: CutStep, k: number): CutStep {
   const { made: _, ...s } = step;
-  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && s.at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k })) };
+  if ('plane' in s) return { ...s, plane: plane(s.plane, k), at: s.at && s.at.map((q) => ({ ...q, centre: by(q.centre, k), areaMm2: q.areaMm2 * k * k, reachMm: q.reachMm * k })), ...(s.bend && { bend: { line: s.bend.line.map((q) => by(q, k)) } }) };
   if ('object' in s) return { ...s, ...(s.deeper && { deeper: { ...s.deeper, depthMm: s.deeper.depthMm * k } }), ...(s.stand && { stand: { ...s.stand, at: s.stand.at * k } }), ...(s.end && { end: plane(s.end, k) }) };
   if ('base' in s) return { ...s, base: { at: s.base.at * k, upTo: s.base.upTo * k } };
   if ('repair' in s) return { ...s, repair: { ...s.repair, aroundMm: s.repair.aroundMm * k } };

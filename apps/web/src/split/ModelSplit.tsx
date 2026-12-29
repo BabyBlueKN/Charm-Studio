@@ -39,6 +39,7 @@ import { walkSpot, walkStroke } from './walk';
 import { seamLines } from './shellSeam';
 import { BeforePrintSection, CheckSummary } from './CheckPartsSection';
 import { DotsPanel } from './DotsPanel';
+import { SeamSection } from './SeamPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
 import { outOfTheWay, useOnlyPart } from './onlyPart';
@@ -103,7 +104,7 @@ export function ModelSplit() {
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
               <Step of="ready"><ReadySection /><SizeSection /></Step>
-              <Step of="cut">{splitting && !tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="cut">{splitting && !tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="paint"><PaintWait /></Step>
               <Step of="join"><JoinWait /><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
@@ -157,7 +158,7 @@ function View() {
         onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
-        onDotDrag: (i, id, from, way, done) => dragDot(i, id, from, way, done),
+        onDotDrag: (i, id, from, way, done, free) => dragDot(i, id, from, way, done, free),
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onLoop: (id, eye, ways) => loopAround(id, eye, ways),
         onLoopStart: loopStarted,

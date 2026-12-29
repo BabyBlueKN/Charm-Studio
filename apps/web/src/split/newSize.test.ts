@@ -18,7 +18,7 @@ type Job = (...a: unknown[]) => unknown;
 const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
-const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
+const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, cutWith, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
 const { heldBack, pegsAt, planAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
 const { TUNE_MOST, jointKey, readOverride, readRecipe } = await import('./recipe');
 const s = useModel.getState;
@@ -95,6 +95,33 @@ it('smaller and larger: exact, with the corrections, the names and the gaps in m
   expect(made.open.size).toBe(0);
 }, 900_000);
 
+it('a straight cut whose seam was moved at one side is the same when opened again, and at another size', async () => {
+  await straight();
+  // The seam as it was cut, raised by up to 3 mm at one side.
+  const old = s().now.cuts.find((c) => 'plane' in c)! as { plane: { normal: [number, number, number]; point: [number, number, number] } }, [low] = [...s().now.parts].sort((a, b) => a.min[2] - b.min[2]), z = low!.max[2], p = low!.shape.positions;
+  const rim = Array.from({ length: p.length / 3 }, (_, i) => [p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!] as [number, number, number]).filter((q) => Math.abs(q[2] - z) < 0.005), wide = Math.max(...rim.map((q) => Math.hypot(q[0], q[1])));
+  const line = Array.from({ length: 180 }, (_, i): [number, number, number] => { const a = (i * Math.PI) / 90; return [wide * Math.cos(a), wide * Math.sin(a), z + 3 * Math.max(0, Math.cos(a)) ** 3]; });
+  undoModel();
+  await cutWith({ part: keys()[0]!, plane: old.plane, at: null, bend: { line } }, 0, null);
+  expect(s()).toMatchObject({ problem: null, busy: null });
+  expect(keys()).toHaveLength(2);
+  const cut = volumes(), top = Math.max(...s().now.parts.filter((q) => q.min[2] < 1).map((q) => q.max[2]));
+  expect(top).toBeGreaterThan(z + 2);
+  await kept();
+  const tall = tallNow({ tallMm: s().tallMm, cuts: s().now.cuts });
+  await resizeSplit(tall * 1.5);
+  expect(s()).toMatchObject({ problem: null, busy: null });
+  volumes().forEach((v, i) => expect(v / 1.5 ** 3 / cut[i]!).toBeCloseTo(1, 2));
+  await kept();
+  const large = volumes();
+  closeModel();
+  await openKeptModel('id');
+  await vi.waitFor(() => expect(s().busy).toBeNull());
+  expect(s().problem).toBeNull();
+  expect(s().rest).toEqual([]);
+  volumes().forEach((v, i) => expect(v).toBeCloseTo(large[i]!, 2));
+}, 120_000);
+
 it('stopped or failed: the split is as it was, and only that is stored', async () => {
   await split();
   await kept();
@@ -126,6 +153,8 @@ it('stopped or failed: the split is as it was, and only that is stored', async (
 
 it('what is for the printer keeps its mm, places and lines go with the figure', () => {
   const at: [number, number, number] = [2, 4, 6], step = { part: '0', object: 'x', fill: true, connector: { kind: 'peg', gapMm: 0.15 }, plug: { share: 0.7, deepMm: 2 }, end: { normal: [0, 0, 1], point: at }, made: [1] } as unknown as ObjectStep;
+  // A straight cut whose seam was moved at one side: the line goes along with the plane.
+  expect(stepAt({ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 8] }, at: null, bend: { line: [[4, 0, 8], [0, 4, 10], [-4, 0, 8]] } }, 0.5)).toEqual({ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 4] }, at: null, bend: { line: [[2, 0, 4], [0, 2, 5], [-2, 0, 4]] } });
   expect(stepAt(step, 0.5)).toEqual({ part: '0', object: 'x', fill: true, connector: { kind: 'peg', gapMm: 0.15 }, plug: { share: 0.7, deepMm: 2 }, end: { normal: [0, 0, 1], point: [1, 2, 3] } });
   expect(sizeTries(step).map((q) => (q as ObjectStep).connector?.kind)).toEqual(['peg', 'auto', 'none']);
   // Made ready first: that stays at the size it was done at, and the size is a step after it; back at the old size there is none.
