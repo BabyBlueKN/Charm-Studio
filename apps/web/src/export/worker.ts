@@ -79,7 +79,8 @@ function sheetParts({ items, filamentOf, bare, hows }: Pick<SheetJob, 'items' | 
 const known = new Map<string, Kept>();
 async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other, fine, sent, ...job }: SheetJob, want: 'cost' | 'look' | 'file'): Promise<Runs & { parts: LookPart[] }> {
   const items = given.map(({ stay, ...i }): SheetItem => (stay && hasFile(stay.file ?? 0, { ...(other && { other }), ...(fine && { fine }) }) ? { ...i, stay } : i));
-  const parts = sheetParts({ items, filamentOf, ...(bare && { bare }), ...(hows && { hows }) }), profiles = await profilesFor(job.catalog), { catalog: _, ...same } = job, key = JSON.stringify([items, filamentOf, bare, hows, other, fine, sent, same]);
+  // The parts after the wait: a height that is changed meanwhile must not be kept under what comes after it.
+  const profiles = await profilesFor(job.catalog), parts = sheetParts({ items, filamentOf, ...(bare && { bare }), ...(hows && { hows }) }), { catalog: _, ...same } = job, key = JSON.stringify([items, filamentOf, bare, hows, other, fine, sent, same]);
   const before = known.get(key) ?? (new Map() as Kept), ask: RunsAsk = { arrange, ...(other && { other }), ...(fine && { fine }), ...(sent && { sent }), kept: Object.fromEntries(items.flatMap((i, k) => (parts[k]!.stay ? [[k, i.stay!.file ?? 0]] : []))) };
   known.delete(key);
   known.set(key, before);

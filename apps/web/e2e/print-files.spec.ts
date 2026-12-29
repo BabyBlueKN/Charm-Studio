@@ -179,11 +179,20 @@ test('each way to arrange says what it takes before it is taken, one Undo goes b
   await ready(page);
   await expect(way('hand')).toHaveAttribute('aria-checked', 'true');
   await expect(way('hand')).toContainText('2 plates');
+  await id(page, 'sheet-hold').check();
+  await ready(page);
   // Two printers: both have something to do, each in a file of its own.
   await id(page, 'share-on').check();
   await expect(id(page, 'share-side')).toHaveCount(2, { timeout: 90_000 });
   await ready(page);
   await shot(page, 'arrange-two');
+  // A held part keeps its printer, and the list says why.
+  await expect(id(page, 'sheet-printer')).toBeDisabled();
+  await expect(id(page, 'sheet-printer-why')).toContainText('Hold it here');
+  await id(page, 'sheet-hold').uncheck();
+  await expect(id(page, 'sheet-printer')).toBeEnabled();
+  await expect(id(page, 'sheet-printer-why')).toHaveCount(0);
+  await ready(page);
   await known();
   const printer = id(page, 'sheet-printer'), was = await printer.inputValue();
   await printer.selectOption(was === '0' ? '1' : '0');
