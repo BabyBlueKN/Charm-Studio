@@ -1,5 +1,5 @@
 /**
- * Holes for metal hardware (W-84, docs/design/MECHANICAL.md): what one is, its numbers, and its shape as a profile that is turned about the
+ * Holes for metal hardware (W-86, docs/design/MECHANICAL.md): what one is, its numbers, and its shape as a profile that is turned about the
  * line the screw goes along. The kernel cuts it out of exact parts, the cutting library out of opened models, and the view draws it, all from
  * the same profile. A hole keeps the numbers it was made with; the names (M3, close) are what they were chosen by.
  */

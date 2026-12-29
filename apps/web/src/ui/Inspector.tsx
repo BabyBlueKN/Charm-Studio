@@ -26,6 +26,8 @@ import { openPage } from '../state/pages';
 import { useFace } from '../state/face';
 import { useModelText } from '../state/modelText';
 import { ModelTextPanel, TextsOnPart } from './ModelTextPanel';
+import { HolePanel, HolesOnPart } from '../mechanical/HolePanel';
+import { useHoles } from '../mechanical/holes';
 import { ArtworkSelection, PieceHead } from './ArtworkSelection';
 import { ChangeDrawing } from '../sketch/ChangeDrawing';
 import { DesignPieces } from './DesignPieces';
@@ -61,10 +63,12 @@ export function Inspector() {
   const pieces = useWorkspace((s) => s.pieceSel.ids.join());
   const face = useFace((s) => s.face);
   const writing = useModelText((s) => s.draft?.id);
-  const key = `${part} ${simple} ${pieces} ${!!face} ${writing}`;
+  const boring = useHoles((s) => (s.draft ? s.nodeId : null));
+  const key = `${part} ${simple} ${pieces} ${!!face} ${writing} ${boring}`;
   useEffect(() => { document.querySelector('.props')?.scrollTo(0, 0); }, [key]);
   if (writing) return <ModelTextPanel />;
-  return <>{simple ? <SimpleInspector /> : <FullInspector />}<TextsOnPart /><FitTest /></>;
+  if (boring) return <HolePanel />;
+  return <>{simple ? <SimpleInspector /> : <FullInspector />}<TextsOnPart /><HolesOnPart /><FitTest /></>;
 }
 
 /** All tools: every property of the selection. */

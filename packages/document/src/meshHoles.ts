@@ -1,5 +1,5 @@
 /**
- * Holes for hardware in an opened model (W-84, docs/design/MECHANICAL.md). As with a text on a model the triangles have the holes in them, so
+ * Holes for hardware in an opened model (W-86, docs/design/MECHANICAL.md). As with a text on a model the triangles have the holes in them, so
  * everything that reads a mesh needs to know nothing about them, and beside them the part keeps the holes themselves and the little that is
  * needed to have the model back without any.
  *
@@ -30,7 +30,14 @@ export const asTexted = (n: MeshNode): MeshNode => { const { texts: _, holes, ..
 export const withoutHoles = (n: MeshNode): Plain | null => plainMesh(asTexted(n));
 
 /** The holes of an opened model that can still be changed. */
-export const holesOf = (n: SceneNode | undefined): MeshHole[] => (n?.kind === 'mesh' && n.holes && meshSum(n) === n.holes.plain.sum ? n.holes.list : []);
+export function holesOf(n: SceneNode | undefined): MeshHole[] {
+  if (n?.kind !== 'mesh' || !n.holes) return [];
+  // Adding up a large model takes a while, and the view asks often. A part in a design never changes in place.
+  let list = living.get(n);
+  if (!list) living.set(n, list = meshSum(n) === n.holes.plain.sum ? n.holes.list : []);
+  return list;
+}
+const living = new WeakMap<MeshNode, MeshHole[]>();
 
 /** Model and holes in one. `cut`: what `cutHoles` of packages/mesh gave. */
 export function bakeHoles(plain: Plain, cut: CutTexts, list: readonly MeshHole[], body: Ink): Holed {

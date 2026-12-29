@@ -1,5 +1,5 @@
 /**
- * How much is left round a hole for hardware (W-84): beside it, and under its end. Measured with straight lines from the hole's own axis
+ * How much is left round a hole for hardware (W-86): beside it, and under its end. Measured with straight lines from the hole's own axis
  * outward, on the part as it is shown, with the hole in it or before. Quick: only the triangles near the hole are looked at.
  */
 import type { TriMesh, Vec3 } from './types';
@@ -16,8 +16,9 @@ export interface WallAsk {
   depthMm: number | null;
   /** Radius at its end. */
   endMm: number;
-  /** No need to look further than this beside it, or under it, mm. */
+  /** Wanted beside it, and under its end, mm. No need to look further. */
   wantMm: number;
+  floorMm: number;
   /** The hole is in the mesh already. */
   cut: boolean;
 }
@@ -33,7 +34,7 @@ const SAME_FACE = 0.5;
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
-  const { positions: p, indices: x } = mesh, wide = Math.max(...ask.rings.map((r) => r.r)) + ask.wantMm + 0.2, low = -Math.max(...ask.rings.map((r) => r.to), (ask.depthMm ?? 0) + ask.wantMm + 0.2);
+  const { positions: p, indices: x } = mesh, wide = Math.max(...ask.rings.map((r) => r.r)) + ask.wantMm + 0.2, low = -Math.max(...ask.rings.map((r) => r.to), (ask.depthMm ?? 0) + ask.floorMm + 0.2);
   // Triangles near the hole, in its own frame.
   const near: number[] = [], q = new Float64Array(9);
   for (let i = 0; i < x.length; i += 3) {
@@ -63,9 +64,19 @@ export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
     }
     return hits.sort((a, b) => a.far - b.far);
   };
+  /** How deep the plastic goes right beside a hole that goes through everything: below that there is no wall to look at. */
+  const leaves = ({ r, from, to }: WallAsk['rings'][number]): number => {
+    let end = to;
+    for (let i = 0; i < 16; i++) {
+      const a = ((i + 0.31) * 2 * Math.PI) / 16, first = along([(r + 0.03) * Math.cos(a), (r + 0.03) * Math.sin(a), -from - 0.01], [0, 0, -1])[0];
+      if (first?.leaves && first.faces < -SAME_FACE) end = Math.min(end, from + 0.01 + first.far);
+    }
+    return end;
+  };
   let beside = Infinity, under = Infinity;
-  for (const ring of ask.rings) for (let l = 0; l < LEVELS; l++) {
-    const z = -(ring.from + ((l + 0.5) / LEVELS) * (ring.to - ring.from));
+  for (const ring of ask.rings) for (let l = 0, ends = ask.depthMm === null ? leaves(ring) : ring.to; l < LEVELS; l++) {
+    if (ends <= ring.from) break;
+    const z = -(ring.from + ((l + 0.5) / LEVELS) * (ends - ring.from));
     for (let i = 0; i < TURNS; i++) {
       const a = ((i + 0.31) * 2 * Math.PI) / TURNS, hits = along([0, 0, z], [Math.cos(a), Math.sin(a), 0]);
       let k = 0;
@@ -90,7 +101,7 @@ export function wallsRound(mesh: TriMesh, ask: WallAsk): HoleWalls {
     const out = hits.slice(k).find((h) => h.leaves);
     if (out) under = Math.min(under, out.far - ask.depthMm);
   }
-  const told = (v: number): number | null => (v < ask.wantMm - 1e-3 ? v : null);
+  const told = (v: number, want: number): number | null => (v < want - 1e-3 ? v : null);
   // Open to the side, its end is open there too: that is said once.
-  return { besideMm: told(beside), underMm: beside <= 0 && under <= 0 ? null : told(under) };
+  return { besideMm: told(beside, ask.wantMm), underMm: beside <= 0 && under <= 0 ? null : told(under, ask.floorMm) };
 }

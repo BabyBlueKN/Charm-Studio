@@ -1,5 +1,5 @@
 /**
- * Holes for hardware in an opened model (W-84, docs/design/MECHANICAL.md). Each is a solid turned about the line the screw goes along, with a
+ * Holes for hardware in an opened model (W-86, docs/design/MECHANICAL.md). Each is a solid turned about the line the screw goes along, with a
  * nut's own shape beside it, taken out by the cutting library. Every triangle that no hole touches stays the one it was, with its number, so
  * colours and painting stay where they are and the model without its holes can be put back.
  */

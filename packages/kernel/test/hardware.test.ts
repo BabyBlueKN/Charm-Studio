@@ -1,4 +1,4 @@
-/** Holes for hardware in exact parts (W-84): every size, on flat, slanted and round faces, measured on the solid that comes out. */
+/** Holes for hardware in exact parts (W-86): every size, on flat, slanted and round faces, measured on the solid that comes out. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Shape3D } from 'replicad';
 import { HARDWARE_SIZES, mechanicalDefaults as D } from '@charm-studio/defaults';

@@ -1,0 +1,8 @@
+/* Holes for hardware (W-86): the view while a place is chosen, and the panel. */
+.viewport.placing-hole .viewport-canvas { cursor: crosshair; }
+.viewport.over-hole .viewport-canvas { cursor: move; }
+.hole-place { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; align-items: end; }
+.hole-own { align-self: flex-start; }
+.hole-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.hole-list { display: flex; flex-direction: column; gap: 6px; }
+.hole-list .btn { justify-content: flex-start; min-height: 32px; }

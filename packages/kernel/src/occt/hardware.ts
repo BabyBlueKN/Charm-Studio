@@ -1,5 +1,5 @@
 /**
- * Holes for hardware in exact parts (W-84, docs/design/MECHANICAL.md): the profile of `holeProfile` turned about the line the screw goes along,
+ * Holes for hardware in exact parts (W-86, docs/design/MECHANICAL.md): the profile of `holeProfile` turned about the line the screw goes along,
  * with a nut's pocket beside it, cut out exactly. Round walls stay true cylinders and cones, in a STEP file too.
  */
 import { basicFaceExtrusion, makeFace, makeLine, makePolygon, revolution, Vector, assembleWire, type Edge, type Shape3D } from 'replicad';

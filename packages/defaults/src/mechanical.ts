@@ -1,5 +1,5 @@
 /**
- * Mechanical parts (W-84, docs/design/MECHANICAL.md): sizes of common metal hardware and the holes for it. Millimetres.
+ * Mechanical parts (W-86, docs/design/MECHANICAL.md): sizes of common metal hardware and the holes for it. Millimetres.
  *
  * Every table names where its numbers are from. What stands under `print` is this project's own start value for a 0.4 mm nozzle:
  * nothing of it is proven until a test piece has been printed. A design keeps the numbers a hole was made with, so a value that is

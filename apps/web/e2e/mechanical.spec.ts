@@ -1,0 +1,133 @@
+/** Holes for hardware (docs/design/MECHANICAL.md): placed with a click, another size, too little plastic, moved, undone, in an opened model, saved. */
+import AxeBuilder from './axe';
+import { expect, test, type Page } from '@playwright/test';
+import { toEdit } from './places';
+import { openTools, ribbonTool } from './ribbon';
+
+const errors: string[] = [];
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await expect(page.getByTestId('kernel-status')).toHaveText(/^(Kernel ready|Ready)/, { timeout: 60_000 });
+  await toEdit(page);
+});
+test.afterEach(() => expect(errors, 'console errors').toEqual([]));
+
+interface Hole { type: string; size: string; point: number[]; holeMm: number; depthMm: number | null; insertMm: number }
+const id = (page: Page, name: string) => page.getByTestId(name);
+const holes = (page: Page) => page.evaluate(() => { const n = Object.values(window.__charmStudio!.docStore!.project.nodes)[0] as unknown as { features?: { kind: string }[]; holes?: { list: unknown[] } }; return (n.holes?.list ?? n.features?.filter((f) => f.kind === 'hardware') ?? []) as unknown; }) as Promise<Hole[]>;
+const volume = (page: Page) => page.evaluate(() => { const s = (window.__charmStudio!.useApp as unknown as { getState: () => { project: unknown; resultsProject: unknown; results: Map<string, { volume: number | null }> } }).getState(); return s.resultsProject === s.project ? Math.round([...s.results.values()][0]?.volume ?? 0) : -1; });
+const seen = (page: Page, at: [number, number, number]) => page.evaluate((at) => { const vp = window.__charmStudio!.viewport as unknown as { screenPoint(p: number[]): [number, number]; renderer: { domElement: HTMLElement } }, r = vp.renderer.domElement.getBoundingClientRect(), [x, y] = vp.screenPoint(at); return [r.left + x, r.top + y] as [number, number]; }, at);
+const look = async (page: Page) => { await page.evaluate(() => (window.__charmStudio!.viewport as unknown as { fit(b: unknown, d: number[]): void }).fit({ min: [-20, -20, 0], max: [20, 20, 20] }, [0.4, -1, 1])); await page.waitForTimeout(600); };
+const sound = async (page: Page, state: string) => { const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze(); expect.soft(violations.flatMap((v) => v.nodes.map((n) => [v.id, n.target, n.failureSummary])), state).toEqual([]); };
+/** A block of 40 x 40 x 20 mm. */
+async function block(page: Page) {
+  await page.evaluate(() => (window.__charmStudio as unknown as { actions: { addPrimitive(k: string): unknown } }).actions.addPrimitive('box'));
+  await page.evaluate(() => { const a = window.__charmStudio as unknown as { docStore: { project: { nodes: object }; transact(l: string, f: (d: { nodes: Record<string, { params: Record<string, number>; transform: { position: number[] } }> }) => void): void } }; a.docStore.transact('Size', (d) => { const n = Object.values(d.nodes)[0]!; Object.assign(n.params, { width: 40, depth: 40, height: 20 }); n.transform.position = [0, 0, 0]; }); });
+  await expect.poll(() => volume(page)).toBe(32_000);
+  await look(page);
+}
+
+test('an insert goes in with one click, gets another size, says when the wall is thin, moves and goes again', async ({ page }) => {
+  test.setTimeout(120_000);
+  await block(page);
+  await ribbonTool(page, 'mechanical', 'rb-hole-insert');
+  await expect(id(page, 'hole-hint')).toBeVisible();
+  const top = await seen(page, [0, 0, 20]);
+  await page.mouse.move(top[0] - 30, top[1]); await page.mouse.move(...top, { steps: 4 });
+  await page.screenshot({ path: test.info().outputPath('1-pointer.png') });
+  await page.mouse.click(...top);
+  await expect.poll(() => holes(page)).toMatchObject([{ type: 'insert', size: 'M3', holeMm: 4, depthMm: 6.7 }]);
+  await expect(id(page, 'hole-panel')).toBeVisible();
+  await expect.poll(() => volume(page)).toBe(31_915); // 85 mm3 less: a cylinder of 4 x 6.7 mm with its small slope
+  await expect(id(page, 'hole-walls')).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath('2-placed.png') });
+  await sound(page, 'panel');
+
+  // Larger, then beside the edge: too little plastic, and a size that fits is offered.
+  await id(page, 'hole-size-M5').click();
+  await expect.poll(async () => (await holes(page))[0]!.holeMm).toBe(6.4);
+  await id(page, 'hole-right').fill('15'); await id(page, 'hole-right').press('Enter');
+  await expect(id(page, 'hole-walls')).toContainText('1.8 mm of plastic is left beside the hole. An M5 insert needs 2.6 mm');
+  await page.screenshot({ path: test.info().outputPath('3-thin.png') });
+  await id(page, 'hole-smaller').click();
+  await expect(id(page, 'hole-walls')).toHaveCount(0);
+  expect((await holes(page))[0]!.size).toBe('M4');
+
+  // One step back each, and the hole that is open follows.
+  await page.keyboard.press('Control+z');
+  await expect(id(page, 'hole-size-M5')).toHaveAttribute('aria-pressed', 'true');
+  await expect(id(page, 'hole-walls')).toBeVisible();
+
+  // Dragged over the top; done; opened again by a click on it.
+  const from = await seen(page, [15, 0, 20]), to = await seen(page, [-8, 6, 20]);
+  await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.mouse.up();
+  await expect.poll(async () => { const [x, y, z] = (await holes(page))[0]!.point; return Math.hypot(x! + 8, y! - 6) < 1 && Math.abs(z! - 20) < 1e-6; }).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'hole-panel')).toHaveCount(0);
+  await expect.poll(() => volume(page)).toBeLessThan(32_000);
+  await page.mouse.click(...await seen(page, (await holes(page))[0]!.point.map((v, d) => v - (d === 2 ? 1 : 0)) as [number, number, number]));
+  await expect(id(page, 'hole-panel')).toBeVisible();
+  await id(page, 'hole-delete').click();
+  await expect.poll(() => volume(page)).toBe(32_000);
+  expect(await holes(page)).toEqual([]);
+});
+
+test('every other kind can be placed, and a nut slides in from the side', async ({ page }) => {
+  test.setTimeout(120_000);
+  await block(page);
+  let n = 0;
+  for (const [type, at] of [['through', [-14, -8, 20]], ['countersunk', [0, -8, 20]], ['counterbored', [14, -8, 20]], ['tapped', [-14, 10, 20]], ['nut', [6, 10, 20]]] as const) {
+    await ribbonTool(page, 'mechanical', `rb-hole-${type}`);
+    await page.mouse.click(...await seen(page, at as unknown as [number, number, number]));
+    await expect.poll(async () => (await holes(page)).length).toBe(++n);
+    await expect(id(page, 'hole-error')).toHaveCount(0);
+  }
+  const before = await volume(page);
+  await id(page, 'hole-nut-from-side').click();
+  await expect.poll(() => volume(page)).toBeGreaterThan(0);
+  await expect.poll(() => volume(page)).not.toBe(before);
+  await id(page, 'hole-own').click();
+  await id(page, 'hole-at').fill('5'); await id(page, 'hole-at').press('Enter');
+  await expect(id(page, 'hole-usual')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('4-kinds.png') });
+  await sound(page, 'nut panel');
+  await id(page, 'hole-done').click();
+  await page.getByRole('button', { name: /^Extra shaping/ }).click();
+  await expect(id(page, 'feature-history')).toContainText('Flat head M3');
+  await id(page, 'feature-history').getByTestId('feat-hardware-open').first().click();
+  await expect(id(page, 'hole-panel')).toContainText('Screw hole');
+});
+
+test('an opened 3D model takes holes too, keeps them when saved, and is whole again without them', async ({ page }) => {
+  test.setTimeout(120_000);
+  // A block of 40 x 40 x 20 as a file of triangles.
+  const c = [-20, 20].flatMap((x) => [-20, 20].flatMap((y) => [0, 20].map((z) => [x, y, z]))), faces = [[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]];
+  const stl = `solid block\n${faces.map((f) => `facet normal 0 0 0\nouter loop\n${f.map((v) => `vertex ${c[v]!.join(' ')}`).join('\n')}\nendloop\nendfacet`).join('\n')}\nendsolid block\n`;
+  await id(page, 'open-input').setInputFiles({ name: 'block.stl', mimeType: 'model/stl', buffer: Buffer.from(stl) });
+  await page.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (Object.values(window.__charmStudio!.docStore!.project.nodes)[0] as { kind?: string } | undefined)?.kind)).toBe('mesh');
+  const plain = await page.evaluate(() => (Object.values(window.__charmStudio!.docStore!.project.nodes)[0] as unknown as { positions: string }).positions);
+  await page.evaluate(() => (window.__charmStudio!.viewport as unknown as { fitShown(): void }).fitShown());
+  await look(page);
+  await openTools(page, 'mechanical', 'rb-hole-counterbored');
+  await id(page, 'rb-hole-counterbored').click();
+  const box = await page.evaluate(() => { const s = (window.__charmStudio!.useApp as unknown as { getState: () => { results: Map<string, { bounds: { min: number[]; max: number[] } }> } }).getState(); return [...s.results.values()][0]!.bounds; });
+  await page.mouse.click(...await seen(page, [(box.min[0]! + box.max[0]!) / 2, (box.min[1]! + box.max[1]!) / 2, box.max[2]!]));
+  await expect.poll(() => holes(page), { timeout: 30_000 }).toMatchObject([{ type: 'counterbored', size: 'M3' }]);
+  await id(page, 'hole-size-M4').click();
+  await expect.poll(async () => (await holes(page))[0]!.size, { timeout: 20_000 }).toBe('M4');
+  await expect(id(page, 'hole-panel')).toHaveAttribute('aria-busy', 'false');
+  await page.screenshot({ path: test.info().outputPath('5-model.png') });
+  await expect(id(page, 'hole-walls')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'holes-on-part')).toBeVisible();
+  await id(page, 'holes-on-part').getByRole('button', { name: 'Change Round head M4' }).click();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => page.evaluate(() => (Object.values(window.__charmStudio!.docStore!.project.nodes)[0] as unknown as { positions: string }).positions)).toBe(plain);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await holes(page)).length).toBe(1);
+});

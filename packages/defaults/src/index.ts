@@ -16,7 +16,7 @@ export * from './inventory.ts';
 /** Making a 3D model from pictures (W-74). */
 export * from './generate.ts';
 
-/** Metal hardware and the holes for it (W-84). */
+/** Metal hardware and the holes for it (W-86). */
 export * from './mechanical.ts';
 
 /**

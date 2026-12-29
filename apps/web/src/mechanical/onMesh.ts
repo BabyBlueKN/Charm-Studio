@@ -1,5 +1,6 @@
 /** Holes for hardware in an opened model: from the holes of a part to its triangles, in one place for the worker and the tests (docs/design/MECHANICAL.md). */
 import { bakeHoles, holeFrame, holeProfile, mouthMm, nutShape, sinkDeep, wallWanted, type HardwareHole, type Holed, type Ink, type MeshHole, type Plain } from '@charm-studio/document';
+import { mechanicalDefaults as D } from '@charm-studio/defaults';
 import { cutHoles, type Engine, type HoleTool, type WallAsk } from '@charm-studio/mesh';
 
 export const holeTool = (h: HardwareHole): HoleTool => ({ point: h.point, ...holeFrame(h), mouthMm: mouthMm(h), profile: (up, reach) => holeProfile(h, up, reach), nut: (up, slot) => nutShape(h, up, slot) });
@@ -24,5 +25,24 @@ export function wallAsk(h: HardwareHole, cut: boolean): WallAsk {
   if (h.type === 'nut' && h.nutFrom === 'face') rings.push({ r: mouthMm(h), from: 0, to: h.topDeepMm });
   const from = Math.max(head, h.leadMm, h.type === 'nut' ? h.topDeepMm + h.atMm : 0);
   rings.push({ r, from, to: h.depthMm === null ? from + Math.max(2, 2 * h.holeMm) : Math.max(deep, from) });
-  return { point: h.point, x, y, n, rings, depthMm: h.depthMm, endMm: r, wantMm: wallWanted(h), cut };
+  return { point: h.point, x, y, n, rings, depthMm: h.depthMm, endMm: r, wantMm: wallWanted(h), floorMm: D.print.floorMm, cut };
+}
+
+/** The hole where its own line goes into the model nearest to its point: a place that was typed lies on the skin then. The same hole when the line meets nothing. */
+export function ontoSurface<H extends HardwareHole>({ positions: p, indices: x }: Pick<Plain, 'positions' | 'indices'>, h: H): H {
+  const [ox, oy, oz] = h.point, [wx, wy, wz] = h.normal;
+  let best: number | null = null;
+  for (let i = 0; i < x.length; i += 3) {
+    const a = 3 * x[i]!, b = 3 * x[i + 1]!, c = 3 * x[i + 2]!, ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!, ux = p[b]! - ax, uy = p[b + 1]! - ay, uz = p[b + 2]! - az, vx = p[c]! - ax, vy = p[c + 1]! - ay, vz = p[c + 2]! - az;
+    const hx = wy * vz - wz * vy, hy = wz * vx - wx * vz, hz = wx * vy - wy * vx, det = ux * hx + uy * hy + uz * hz;
+    // Only faces that look the way the hole opens.
+    if (det < 1e-14) continue;
+    const sx = ox - ax, sy = oy - ay, sz = oz - az, s = (sx * hx + sy * hy + sz * hz) / det;
+    if (s < -1e-9 || s > 1 + 1e-9) continue;
+    const gx = sy * uz - sz * uy, gy = sz * ux - sx * uz, gz = sx * uy - sy * ux, t = (wx * gx + wy * gy + wz * gz) / det;
+    if (t < -1e-9 || s + t > 1 + 1e-9) continue;
+    const far = (vx * gx + vy * gy + vz * gz) / det;
+    if (best === null || Math.abs(far) < Math.abs(best)) best = far;
+  }
+  return best === null || Math.abs(best) < 1e-5 ? h : { ...h, point: [ox + best * wx, oy + best * wy, oz + best * wz] };
 }

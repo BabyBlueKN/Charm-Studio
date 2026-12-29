@@ -230,7 +230,7 @@ export const migrations: Record<number, Migration> = {
   29: (raw) => ({ ...raw, schemaVersion: 30 }),
   // The materials of an opened file, to notice when one is changed (`fromFile.types`, `filePrint.types`, W-65). Older projects never said, so nothing is made up for them.
   30: (raw) => ({ ...raw, schemaVersion: 31 }),
-  // Holes for hardware: a feature of an exact part, or `holes` on a mesh (W-84). Older projects have none.
+  // Holes for hardware: a feature of an exact part, or `holes` on a mesh (W-86). Older projects have none.
   31: (raw) => ({ ...raw, schemaVersion: 32 }),
 };
 

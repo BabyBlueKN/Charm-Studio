@@ -95,7 +95,7 @@ describe('holes for hardware in an opened model', () => {
   });
   it('measures the wall beside a hole and under it, before and after it is cut', () => {
     const m = box();
-    for (const [x, deep, beside, under] of [[0, 6.7, null, null], [17, 6.7, 1, null], [18.5, 6.7, -0.5, null], [0, 19, null, 1], [0, 21, null, -1]] as const) {
+    for (const [x, deep, beside, under] of [[0, 6.7, null, null], [17, 6.7, 1, null], [18.5, 6.7, -0.5, null], [0, 19.5, null, 0.5], [0, 21, null, -1]] as const) {
       const h = hole({ type: 'insert' }, { point: [x, 0, 20], depthMm: deep }), first = wallsRound(m, wallAsk(h, false));
       if (beside === null) expect(first.besideMm).toBeNull(); else expect(first.besideMm).toBeCloseTo(beside, 1);
       if (under === null) expect(first.underMm).toBeNull(); else expect(first.underMm).toBeCloseTo(under, 1);
@@ -103,6 +103,16 @@ describe('holes for hardware in an opened model', () => {
       expect([after.besideMm === null, after.underMm === null], `${x} ${deep}`).toEqual([beside === null, under === null]);
       if (beside !== null && beside > 0) expect(after.besideMm).toBeCloseTo(beside, 1);
       if (beside !== null && beside < 0) expect(after.besideMm).toBeLessThanOrEqual(0);
+    }
+    // No kind says that something is wrong in the middle of a thick block, cut or not, wherever the block lies.
+    for (const type of HOLE_TYPES) for (const size of HARDWARE_SIZES) for (const nutFrom of type === 'nut' ? ['face', 'side'] as const : ['face'] as const) for (const at of [0, 0.7]) {
+      const h = hole({ type, size, nutFrom }, { point: [at, at / 3, 20] });
+      expect([wallsRound(m, wallAsk(h, false)), wallsRound(meshOf(cut(m, [h])), wallAsk(h, true))], `${type} ${size} ${nutFrom} ${at}`).toEqual(Array(2).fill({ besideMm: null, underMm: null }));
+    }
+    // A thin plate, and one with a slanted underside: the hole goes on below it, and nothing is wrong with that.
+    for (const slab of [box(40, 40, 6), shape((e) => e.Manifold.cube([40, 40, 12]).translate([-20, -20, -6]).trimByPlane([0.3, 0, 1], -1))]) for (const type of ['through', 'countersunk'] as const) {
+      const top = Math.max(...slab.positions.filter((_, i) => i % 3 === 2)), h = hole({ type }, { point: [0, 0, top] });
+      expect([wallsRound(slab, wallAsk(h, false)), wallsRound(meshOf(cut(slab, [h])), wallAsk(h, true))], type).toEqual(Array(2).fill({ besideMm: null, underMm: null }));
     }
     // A round part falls away beside the mouth: that is no thin wall.
     const ball = shape((e) => e.Manifold.sphere(20, 100)), h = hole({ type: 'insert' });
