@@ -69,6 +69,17 @@ describe('what each filament gives', () => {
     expect(two / whole).toBeGreaterThan(0.93);
     expect(two / whole).toBeLessThan(1.07);
   });
+  it('counts the way to each thin wall that stands by itself, as in support made of ribs', () => {
+    // Sliced with 90 such walls on a layer: 21 s for it, 9 s with 16 of them.
+    const walls = (gap: number): number => {
+      const positions: number[] = [], indices: number[] = [];
+      for (let i = 0; i < 40; i++) { const b = box(i * gap, 0, 0, i * gap + 1.2, 0.6, 10), n = positions.length / 3; positions.push(...Array.from(b.positions)); indices.push(...Array.from(b.indices, (k) => k + n)); }
+      const settings = { enable_prime_tower: '0', filament_diameter: ['1.75'], layer_height: '0.2' };
+      return estimatePlates({ objects: [{ mesh: { positions, indices }, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1, flow: 21, coolSeconds: 0, primeMm3: 0 } as unknown as EstimateFilament], settings })[0]!.seconds;
+    };
+    // 50 layers; walls that reach into each other are one.
+    expect(walls(3) - walls(1)).toBeGreaterThan(50 * 39 * 0.12);
+  });
   it('prints slower with the second nozzle of an X2D, as its own speeds say', () => {
     const at = (nozzle: number): number => {
       const b = box(0, 0, 0, 40, 40, 20), mesh = { positions: b.positions, indices: b.indices };

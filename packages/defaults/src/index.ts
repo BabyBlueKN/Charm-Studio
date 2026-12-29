@@ -1599,7 +1599,7 @@ export const printOptDefaults = {
  * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to 20
  * sliced files of made-up shapes with tools/bambu/numbers-check.ts (2026-12-29: time 9 % off at most, weight 4 %, changes 2); on 42 sliced plates of figures
  * that were not fitted, nine of ten were within 20 % of the time and 13 % of the weight. Every figure made with it is shown as an estimate. NOT TESTED in print.
- * `layerSeconds`, `partSeconds`, `moveSecondsPerMm`: for a layer, a part on it and the moves by its outline; of the moves `movesInLeast` counts for the least time
+ * `layerSeconds`, `partSeconds`, `pieceSeconds`, `moveSecondsPerMm`: for a layer, a part on it, each further piece of that part that stands by itself (thin ribs of support, 90 on a layer) and the moves by their length; of the moves `movesInLeast` counts for the least time
  * of a layer. `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet.
  * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
  * `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
@@ -1622,7 +1622,7 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, curveMm: 40, airShare: 0.6, layerSeconds: { one: 1.26, two: 0.44 }, partSeconds: 0.55, moveSecondsPerMm: 0.0131, movesInLeast: 0.9, overlap: { layers: 24, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, curveMm: 40, airShare: 0.6, layerSeconds: { one: 1.26, two: 0.44 }, partSeconds: 0.55, pieceSeconds: 0.12, moveSecondsPerMm: 0.0131, movesInLeast: 0.9, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
   support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, flow: 2.45 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },

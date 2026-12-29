@@ -102,30 +102,42 @@ function seams({ positions: p, indices: t, paint }: Pick<Mesh, 'positions' | 'in
 /**
  * Shells of a mesh that reach into each other are one solid to the slicer: what of the outline lies inside another shell is not printed, and what two of them
  * share is printed once. Looked at along lines across some of the layers; `edge` and `area` are the shares that are left, just 1 where nothing overlaps.
+ * `pieces`: how many there are that do not touch, since the nozzle goes from each to the next.
  */
 class Joined {
   private readonly every: number;
-  private readonly rows = new Map<number, { x: number; turn: number; long: number }[]>();
+  private readonly rows = new Map<number, { x: number; turn: number; long: number; of: number }[]>();
+  /** The corners of the outlines of a layer, by their places, and which hang together. */
+  private readonly corners = new Map<number, { at: Map<number, number>; up: number[] }>();
+  private static top(up: number[], i: number): number { while (up[i] !== i) i = up[i] = up[up[i]!]!; return i; }
   constructor(private readonly layers: number) { this.every = Math.max(1, Math.floor(layers / E.overlap.layers)); }
   /** A piece of the outline of layer k, with the solid on its left. */
   add(k: number, x0: number, y0: number, x1: number, y1: number, long: number): void {
     if (k % this.every) return;
+    let c = this.corners.get(k / this.every);
+    if (!c) this.corners.set(k / this.every, (c = { at: new Map(), up: [] }));
+    const { at, up } = c;
+    const corner = (x: number, y: number): number => { const key = Math.round(x * 100) * 4194304 + Math.round(y * 100), had = at.get(key); if (had !== undefined) return Joined.top(up, had); at.set(key, up.length); up.push(up.length); return up.length - 1; };
+    const of = corner(x0, y0);
+    up[of] = corner(x1, y1);
     const gap = E.overlap.rowMm, lo = Math.ceil(Math.min(y0, y1) / gap - 0.5), hi = Math.ceil(Math.max(y0, y1) / gap - 0.5), rise = Math.abs(y1 - y0);
     for (let r = lo; r < hi; r++) {
       const key = (k / this.every) * 65536 + r + 32768, row = this.rows.get(key) ?? [];
-      row.push({ x: x0 + (((r + 0.5) * gap - y0) / (y1 - y0)) * (x1 - x0), turn: y1 > y0 ? -1 : 1, long: Math.min(10, long / rise) });
+      row.push({ x: x0 + (((r + 0.5) * gap - y0) / (y1 - y0)) * (x1 - x0), turn: y1 > y0 ? -1 : 1, long: Math.min(10, long / rise), of });
       this.rows.set(key, row);
     }
   }
   /** For every layer, from the nearest one that was looked at. */
-  shares(): { edge: number; area: number }[] {
+  shares(): { edge: number; area: number; pieces: number }[] {
     const sums = Array.from({ length: Math.ceil(this.layers / this.every) }, () => ({ edge: 0, seen: 0, area: 0, once: 0 }));
     for (const [key, row] of this.rows) {
-      const sum = sums[Math.floor(key / 65536)]!;
+      const at = Math.floor(key / 65536), sum = sums[at]!, { up } = this.corners.get(at)!;
       // Where two shells only touch, the next one begins before the last one ends.
       row.sort((a, b) => a.x - b.x || b.turn - a.turn);
       let deep = 0;
-      row.forEach(({ x, turn, long }, i) => {
+      row.forEach(({ x, turn, long, of }, i) => {
+        // Within a solid stretch all outlines belong together.
+        if (deep > 0) up[Joined.top(up, of)] = Joined.top(up, row[i - 1]!.of);
         const was = deep, wide = (row[i + 1]?.x ?? x) - x;
         deep += turn;
         sum.edge += long;
@@ -133,7 +145,8 @@ class Joined {
         if (deep > 0) { sum.area += deep * wide; sum.once += wide; }
       });
     }
-    return Array.from({ length: this.layers }, (_, k) => { const s = sums[Math.min(sums.length - 1, Math.round(k / this.every))]!; return { edge: s.edge ? s.seen / s.edge : 1, area: s.area ? s.once / s.area : 1 }; });
+    const pieces = sums.map((_, i) => this.corners.get(i)?.up.reduce((n, v, k) => n + (v === k ? 1 : 0), 0) ?? 1);
+    return Array.from({ length: this.layers }, (_, k) => { const i = Math.min(sums.length - 1, Math.round(k / this.every)), s = sums[i]!; return { edge: s.edge ? s.seen / s.edge : 1, area: s.area ? s.once / s.area : 1, pieces: pieces[i]! }; });
   }
 }
 
@@ -225,7 +238,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       seconds[side][k] = wall + lay(inner, wi, of('inner_wall_speed', 300), accel, E.curveMm) + lay(close - top, iw, of('internal_solid_infill_speed', 250), accel, chord) + lay(top, iw, of('top_surface_speed', 200), of('top_surface_acceleration', 2000), chord) + lay(rest, sw, of('sparse_infill_speed', 270), accel, chord);
       starts[side][k] = lost;
     }
-    between[k] = E.partSeconds + moves * E.moveSecondsPerMm;
+    between[k] = E.partSeconds + (strip ? 0 : E.pieceSeconds * (left[k]!.pieces - 1)) + moves * E.moveSecondsPerMm;
     mm3[k] = (outer + inner + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;

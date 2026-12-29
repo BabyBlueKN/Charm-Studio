@@ -12,6 +12,6 @@
 
 - Unit tests: the way up with the fewest changes, the count by layers, what is worth a hint, and the chosen side through undo, saving and opening.
 - `tools/bambu/numbers.test.ts`: 20 files against what Bambu Studio's command line said, each within 10 % of time and weight. New unit tests for flushing on the A1, the second nozzle and shells that overlap.
-- 42 sliced plates of figures that were not fitted: half within 8 % of the time and 6 % of the weight, nine of ten within 20 % and 13 %. The furthest off have much support under curved faces.
+- 42 sliced plates of figures that were not fitted: half within 8 % of the time and 6 % of the weight, nine of ten within 19 % and 13 %. Three parts on our own ribs: 9 % and 1 % at most. The furthest off have much support under curved faces.
 - Not proven: no real print was timed or weighed.
 - Browser: `print-less.spec.ts` (hint, accessibility check, button, undo).
