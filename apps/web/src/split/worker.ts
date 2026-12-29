@@ -30,7 +30,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
-import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
+import { edgeLeg, edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, lostSkin, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut } from '@charm-studio/mesh';
@@ -40,7 +40,7 @@ import { KeptDesk, type Spared } from './keptDesk';
 import { evenDesk } from './evenDesk';
 import { sculptDesk } from './sculptDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
-import { type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
+import { findOneColour, type OneColourSizes, partPictures, type SmallPicture, type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
@@ -351,20 +351,27 @@ async function paintOn(mesh: Mesh): Promise<Uint8Array | null> {
   paintedOn = { mesh, paint };
   return paint;
 }
-/** The ways over the skin of a part from one dot to the next, by where the two lie: with one more dot only one of them is new. */
-const legsKnown = new WeakMap<SeamSkin, Map<string, Vec3[]>>();
-function legsOf(skin: SeamSkin, dots: readonly Vec3[]): (i: number) => readonly Vec3[] {
-  const legs = legsKnown.get(skin) ?? new Map<string, Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
+/** The ways over the skin of a part from one dot to the next, along an edge where one leads there, by where the two lie: with one more dot only one of them is new. */
+const legsKnown = new WeakMap<SeamSkin, Map<string, readonly Vec3[]>>();
+function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[]): (i: number) => readonly Vec3[] {
+  const legs = legsKnown.get(skin) ?? new Map<string, readonly Vec3[]>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
   legsKnown.set(skin, legs);
   return (i) => {
     const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
     let leg = legs.get(key);
     if (!leg) {
       if (legs.size >= 500) legs.clear();
-      legs.set(key, (leg = seamThrough(skin, ends, false, sizes).points));
+      legs.set(key, (leg = edgeLeg(skin, marks, seamThrough(skin, ends, false, sizes).points, splitterDefaults.snap)));
     }
     return leg;
   };
+}
+/** What `seamThrough` drew between two dots of a part before: while one dot of a closed loop is moved only the two beside it are new. */
+const threadsKnown = new WeakMap<SeamSkin, KnownLegs>();
+function threadsOf(skin: SeamSkin): KnownLegs {
+  let known = threadsKnown.get(skin);
+  if (!known || known.size >= 500) threadsKnown.set(skin, (known = new Map()));
+  return known;
 }
 /** `at`: where the dots lie on a line that was snapped to edges, x, y, z one after the other. */
 export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number; at?: Float32Array }
@@ -553,7 +560,9 @@ function fitMark(mesh: Mesh, paint: HealPaint, m: HealMark, sizes: TouchSizes, s
   return (r.ok ? inPattern(mesh, paint, m, r, least, plates, sizes.fill, thin) : r.why === 'large' && onShape(mesh, paint, m, least, plates, sizes.fill, thin, mostMm2)) || m;
 }
 /** A place whose colour looks wrong, as the page has it. */
-export interface StrayPlace { id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark }
+export interface StrayPlace { id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: HealFound['shape']; mark: HealMark; /** A whole part that would be one colour: how it looks now and how then. */ part?: { before: SmallPicture; after: SmallPicture } }
+/** So large are these two, dots. */
+const SMALL = [216, 168] as const;
 /** Those found last: their triangles with the ones beside them, and what each of them showed. */
 let named: { places: Vec3[]; source: number[] }[] = [];
 /** Protected places of the model that is open. */
@@ -718,6 +727,9 @@ export interface PartWay { now: WayUp; best: WayUp; stands: Lay; turned: Lay }
 const waysOf = new WeakMap<TriMesh, PartWay>(), flatOf = new WeakMap<TriMesh, PartWay>();
 /** As the model in view asks for it: on a flat side first (`flatWayUp`), or as before 2026-12-28. */
 let flatFirst = false;
+/** Sides that were chosen by hand to lie down, by the key of the part (`LayChoice.down`), and those ways, worked out once. */
+let downs: Readonly<Record<string, Vec3>> = {};
+const downOf = new WeakMap<TriMesh, Map<string, PartWay>>();
 /** How a part of a split is laid: the way that needs least support, unless another clearly leaves fewer marks where it shows (CX-42). */
 const LAY = { ...splitterDefaults.wayUp, ...splitterDefaults.layWay, stays: splitterDefaults.wayUp };
 /** For laying it on a flat side: with what a hollow part must stand firmly on to be turned over. */
@@ -1564,11 +1576,11 @@ const api = {
    * Places whose colour looks wrong (packages/mesh/src/faults.ts and strays.ts), worst first, each with the mark that puts it right: just the triangles
    * that are shown, in the colour that is shown.
    */
-  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes, faults: FaultSizes): Promise<StrayPlace[]> {
+  async touchStrays(key: string, sizes: TouchSizes, by: StraySizes, faults: FaultSizes, one: OneColourSizes): Promise<StrayPlace[]> {
     const mesh = part(key), paint = await paintToTouch(sizes), tree = touchTree(mesh);
     named = [];
     if (!paint) return [];
-    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), hex = (rgb: Vec3): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, found = findFaults(mesh, paint, faults, splitterDefaults.fill.depthsMm[splitterDefaults.fill.usual]!), taken = new Set(found.flatMap((f) => f.triangles)), out: StrayPlace[] = [];
+    const near = neighboursOf(mesh.indices, mesh.positions.length / 3), hex = (rgb: Vec3): string => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`, grooves = groovesOf(mesh, faults), parts = findOneColour(mesh, paint, grooves, one), whole = new Set(parts.flatMap((f) => f.triangles)), found = findFaults(mesh, paint, faults, splitterDefaults.fill.depthsMm[splitterDefaults.fill.usual]!, grooves).filter((f) => !f.triangles.some((t) => whole.has(t))), taken = new Set([...whole, ...found.flatMap((f) => f.triangles)]), out: StrayPlace[] = [];
     const add = (f: Omit<Fault, 'kind' | 'weight' | 'areaMm2'>): void => {
       const on = new Uint8Array(mesh.source.length), round = new Set(f.triangles);
       for (const t of f.triangles) on[t] = 1;
@@ -1578,6 +1590,12 @@ const api = {
       named.push({ places: all.map((t) => middleAt(mesh, t)), source: all.map((t) => mesh.source[t]!) });
       out.push({ id: named.length - 1, at: f.at, way: f.way, hex: hex(f.rgb), to: hex(f.to), mm2: f.mm2, shape: choiceShape(mesh, near, on), mark: faultMark(mesh, f) });
     };
+    // A part that would be one colour stands for all patches on it.
+    for (const f of parts) {
+      add(f);
+      const shows = (t: number): Uint8Array => { const s = Math.max(mesh.source[t]!, likeOf(mesh.source[t]!), 0); return paint.rgb.subarray(3 * s, 3 * s + 3); }, on = new Set(f.triangles), [before, after] = partPictures(mesh, f.triangles, f.way, [shows, (t) => (on.has(t) ? f.to : shows(t))], ...SMALL) as [SmallPicture, SmallPicture];
+      out.at(-1)!.part = { before, after };
+    }
     found.forEach(add);
     for (const s of strayPatches(mesh, paint, by)) if (!s.triangles.some((t) => taken.has(t))) add({ ...s, way: seenFrom(tree, s.at, s.way), ...asFixed(mesh, paint, near, s.triangles) });
     return out;
@@ -1825,17 +1843,17 @@ const api = {
   },
   /** The smooth seam through the dots of a part, along its grooves when `groove`; a closed one with the plane to cut it flat along. */
   seam(key: string, dots: Vec3[], closed: boolean, groove: boolean): SeamData {
-    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, seam = seamThrough(seamSkinOf(key, groove), dots, closed, sizes);
+    const sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }, skin = seamSkinOf(key, groove), seam = seamThrough(skin, dots, closed, sizes, threadsOf(skin));
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
   /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */
   async snapped(key: string, dots: Vec3[]): Promise<SeamData> {
-    const { skin, marks } = await edgesOf(key), s = snapLine(skin, marks, dots, false, splitterDefaults.snap, legsOf(skin, dots));
+    const { skin, marks } = await edgesOf(key), s = snapLine(skin, marks, dots, false, splitterDefaults.snap, legsOf(skin, marks, dots));
     return { line: Float32Array.from(s.points.flat()), closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: s.points.reduce((a, q, i) => (i ? a + Math.hypot(...q.map((v, k) => v - s.points[i - 1]![k]!)) : 0), 0), at: Float32Array.from(s.at.flatMap((i) => s.points[i]!)) };
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
   async tidyLoop(key: string, drawn: Vec3[]): Promise<TidyLoop> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, dots));
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots));
     return { dots: placeDots(skin, s.points, D.snap.dots, { ...SEAM_SIZES, ...D.seam }).dots, onEdge: s.onEdge };
   },
   /** Where a click meets the part, moved onto an edge right beside it. */
@@ -2636,10 +2654,19 @@ const api = {
     dropCutter(); // its memory is needed
     return suggestCut(engine, mesh, plate, { ...splitterDefaults.wayUp, ...splitterDefaults.autoSplit }, await (triangleColours ??= coloursByTriangle()));
   },
-  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first; missing: as asked before. */
-  ways(keys: string[], finished: boolean, flat = flatFirst): PartWay[] {
+  /** The way each part is laid (`LAY`), beside the way it stands. `finished`: with its holes and rooms. `flat`: on a flat side first, and `sides`: parts with a side down that was chosen by hand; missing: as asked before. */
+  ways(keys: string[], finished: boolean, flat = flatFirst, sides = downs): PartWay[] {
     flatFirst = flat;
-    return keys.map((key) => wayUpOf(shapeOf(key, finished), flat));
+    downs = sides;
+    return keys.map((key) => {
+      const down = downs[key], mesh = shapeOf(key, finished), way = wayUpOf(mesh, flat);
+      if (!down) return way;
+      const known = downOf.get(mesh) ?? new Map<string, PartWay>(), name = `${flat} ${down.join()}`, had = known.get(name);
+      if (had) return had;
+      const made: PartWay = { ...way, best: wayOf(mesh, down, LAY, 1, Uint8Array.from(mesh.source, (s) => Number(s === -1))), turned: layDown(mesh.positions, down) };
+      downOf.set(mesh, known.set(name, made));
+      return made;
+    });
   },
   /** A dome tilted, with its own support, or why that is not worth it (CX-58). Takes seconds, beside this worker. `usual`: what points down else. Null when it was stopped. */
   async tilt(key: string, finished: boolean, usual: Vec3): Promise<Tilted | null> {
