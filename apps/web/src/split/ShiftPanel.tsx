@@ -40,8 +40,10 @@ export function ShiftPanel() {
           <button type="button" aria-pressed={!t.was} className={t.was ? 'btn' : 'btn on'} disabled={off} data-testid="shift-after" onClick={() => showShiftBefore(false)}>After</button>
         </div>
         <button type="button" className="btn btn-primary btn-main" disabled={off || !isMoved(t)} data-testid="shift-keep" onClick={() => void keepShift()}><Check aria-hidden /> Keep it</button>
-        <button type="button" className="btn" disabled={off} data-testid="shift-again" onClick={chooseAgain}>Choose again</button>
-        <button type="button" className="btn" disabled={busy} data-testid="shift-close" onClick={closeShift}>Cancel</button>
+        <div className="ready-both">
+          <button type="button" className="btn" disabled={off} data-testid="shift-again" onClick={chooseAgain}>Choose again</button>
+          <button type="button" className="btn" disabled={busy} data-testid="shift-close" onClick={closeShift}>Cancel</button>
+        </div>
       </>
     );
   }
