@@ -74,7 +74,8 @@ function sheetParts({ items, filamentOf, bare }: Pick<SheetJob, 'items' | 'filam
 /** What was worked out for the list as it is: a few of its states, since one goes back and forth. */
 const known = new Map<string, Kept>();
 async function sheetRuns({ items, filamentOf, bare, arrange, other, fine, sent, ...job }: SheetJob, want: 'cost' | 'look' | 'file'): Promise<Runs & { parts: LookPart[] }> {
-  const parts = sheetParts({ items, filamentOf, ...(bare && { bare }) }), profiles = await profilesFor(job.catalog), { catalog: _, ...same } = job, key = JSON.stringify([items, filamentOf, bare, other, fine, sent, same]);
+  // The parts after the wait: a height that is changed meanwhile must not be kept under what comes after it.
+  const profiles = await profilesFor(job.catalog), parts = sheetParts({ items, filamentOf, ...(bare && { bare }) }), { catalog: _, ...same } = job, key = JSON.stringify([items, filamentOf, bare, other, fine, sent, same]);
   const before = known.get(key) ?? (new Map() as Kept), ask: RunsAsk = { arrange, ...(other && { other }), ...(fine && { fine }), ...(sent && { sent }) };
   known.delete(key);
   known.set(key, before);
