@@ -164,28 +164,21 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   return named;
 }
 
-/** A place nobody can see is not named. The point that is seen, near its middle first, and from where: as straight as may be. */
+/** A place nobody can see is not named. From where the most of it is seen, as straight as may be, and the point nearest to its middle that is seen from there. */
 function inView(mesh: Local, solid: TriTree, list: readonly number[], centre: Vec3): Pick<Fault, 'at' | 'way'> | null {
   const { positions: p, indices: x } = mesh, off = (t: number): number => { const q = middleAt(mesh, t); return Math.hypot(q[0] - centre[0], q[1] - centre[1], q[2] - centre[2]); }, sorted = [...list].sort((a, b) => off(a) - off(b)), step = Math.max(1, Math.floor(sorted.length / TRIES));
   const facing = (t: number): Vec3 => {
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), n: Vec3 = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!], l = Math.hypot(...n) || 1;
     return [n[0] / l, n[1] / l, n[2] / l];
   };
-  let best: { at: Vec3; way: Vec3; seen: number } | null = null, free = 0, tried = 0;
-  for (let i = 0; i < sorted.length; i += step) {
-    const t = sorted[i]!, at = middleAt(mesh, t), n = facing(t);
-    let seen = 0, way: Vec3 | null = null;
-    for (const d of WAYS) {
-      const up = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-      if (up < 0.3 || solid.blocks([0, 1, 2].map((k) => at[k]! + 0.02 * n[k]!), [0, 1, 2].map((k) => at[k]! + FAR * d[k]!))) continue;
-      if (up > seen) { seen = up; way = d; }
-    }
-    tried++;
-    if (!way) continue;
-    free++;
-    if (!best || seen > best.seen + 0.15) best = { at, way, seen };
-  }
-  return best && free >= OPEN * tried ? { at: best.at, way: best.way } : null;
+  // How straight each point is seen from each way, 0 where something is before it.
+  const points = sorted.filter((_, i) => i % step === 0).map((t) => {
+    const at = middleAt(mesh, t), n = facing(t), from = at.map((q, k) => q + 0.02 * n[k]!);
+    return { at, seen: WAYS.map((d) => { const up = d[0] * n[0] + d[1] * n[1] + d[2] * n[2]; return up < 0.3 || solid.blocks(from, at.map((q, k) => q + FAR * d[k]!)) ? 0 : up; }) };
+  });
+  if (points.filter((q) => q.seen.some(Boolean)).length < Math.max(1, OPEN * points.length)) return null;
+  const all = WAYS.map((_, w) => points.reduce((sum, q) => sum + q.seen[w]!, 0)), way = all.indexOf(Math.max(...all));
+  return { at: points.find((q) => q.seen[way])!.at, way: WAYS[way]! };
 }
 /** The same for a list of triangles, from its own middle. */
 export function seenFromOutside(mesh: Local, solid: TriTree, list: readonly number[], area: ArrayLike<number>): Pick<Fault, 'at' | 'way'> | null {

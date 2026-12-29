@@ -5,7 +5,7 @@
 - "Find wrong colours" also finds a small part, such as a shoe, that has faded patches of the colors of other parts on it. It is offered in the one color it mostly has, with a picture of now and then side by side. One press makes it so, Undo takes it back, and nothing changes before.
 - Only patches that fade out on smooth skin and have another hue count. A sharp dot, a sole, a hem, an earring, a highlight, a shadow and the blush of a face are not offered away. A heel that is half one color and half another stays as well: which one is right is for the user to say.
 
-- The black of a lash that lies on the hair beside an eye is now on the list as well.
+- The black of a lash that lies on the hair beside an eye is now on the list as well. Each place is now shown from where most of it is seen.
 
 ## Test results
 
