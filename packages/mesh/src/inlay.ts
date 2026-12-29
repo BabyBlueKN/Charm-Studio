@@ -82,6 +82,7 @@ export interface PlugSizes {
   skinMm?: number;
 }
 export interface InlayCut extends ObjectCut {
+  leftMm2?: number;
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
   /** The way out of the body: the plug prints with this up. */
@@ -476,7 +477,11 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
               return start[i]! - from[i]! > OUT_MM ? [[OUT_MM, foot], [0, foot], [-gap, Math.min(above, foot + (gap * (from[i]! - neckAt)) / square[i]!)], [-gap, above], [0, start[i]!], [OUT_MM, start[i]!]] : [];
             }, into) : null,
           ], floor, { depthMm: low - floor, plugMm });
-          if (cut) return cut;
+          if (cut) return { ...cut, fallbacks: [
+            ...(plug!.skinMm && !skinMm ? ['The plug only fit without the extra skin thickness.'] : []),
+            ...(share !== plug!.shares[0] ? ['A wider plug was needed.'] : []),
+            ...(plugMm !== plug!.deepsMm[0] ? ['A shallower plug was needed.'] : []),
+          ] };
         }
       }
       for (const depthMm of sizes.depthsMm) {
@@ -498,7 +503,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           const middle = inner && !inner.isEmpty() ? block(under, floor + 0.01, inner) : null;
           return [beside, lower, middle];
         }, floor, { depthMm });
-        if (cut) return cut;
+        if (cut) return plug ? { ...cut, fallbacks: ['The plug did not fit. A tapered back was used.'] } : cut;
       }
       throw last;
     } finally {

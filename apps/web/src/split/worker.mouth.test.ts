@@ -12,6 +12,11 @@ import { inMouth, modelOf, mouthHead, pickOn, type Whole } from '../../../../pac
 import { cleanAsk, type ObjectStep } from './recipe';
 import type { ModelWorkerApi, ObjectCutData } from './worker';
 
+import { cutCheck } from '@charm-studio/mesh';
+vi.mock('@charm-studio/mesh', async (load) => {
+  const real = await load<typeof import('@charm-studio/mesh')>();
+  return { ...real, cutCheck: vi.fn(real.cutCheck) };
+});
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
@@ -48,8 +53,11 @@ async function split(name: string, cleanup: number): Promise<{ data: ObjectCutDa
   await api.open(`${name}.obj`, bytes.slice(0));
   api.settle(1, 0);
   await api.check();
+  vi.mocked(cutCheck).mockClear();
   const data = await api.cutOut('0', object, null, undefined, cleanAsk(step), false), h = createHash('sha256');
-  for (const p of data.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max, p.chosen, p.clean])).update(Buffer.from(p.picture.positions.slice().buffer));
+  expect(cutCheck).toHaveBeenCalledTimes(1);
+  // The historical signature predates the angled seat's leftMm2 output. Check that field separately below.
+  for (const p of data.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max, p.chosen, name === 'mouth' && cleanup === 11 && p.clean ? { ...p.clean, leftMm2: undefined } : p.clean])).update(Buffer.from(p.picture.positions.slice().buffer));
   const { connectors, why } = data.parts.find((p) => p.chosen)!.clean!;
   return { data, told: `${data.parts.length} parts, ${connectors.map((c) => `${c.placed ?? ''}${c.kind}`).join() || why}, ${h.digest('hex').slice(0, 16)}` };
 }
@@ -78,6 +86,8 @@ it('gives one kept with cleanup 11 what holds it, exactly as it was then: the mo
   // The slicer's angle changes the support that is told, and nothing else of it.
   const then = await countedAsThen(() => split('mouth', 11));
   expect(then.told).toBe('2 parts, seat, 9856900d7b596ea0');
+  expect(off.clean!.leftMm2).toBeGreaterThanOrEqual(0);
+  expect(mouth.data.cutCheck?.fallbacks.join()).toContain('angled back');
   expect(shapeOf(mouth.data)).toEqual(shapeOf(then.data));
   expect(off.clean!.supportMm3).toBeLessThan(then.data.parts.find((p) => p.chosen)!.clean!.supportMm3!);
   // It stands on its flat back, and comes out forward and down. The check before printing finds nothing in its way.

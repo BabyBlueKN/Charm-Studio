@@ -162,6 +162,7 @@ export interface CurveCutPart {
 }
 
 export interface CurveCut {
+  fallbacks?: string[];
   /** The piece that came off, then the rest. */
   parts: [CurveCutPart, CurveCutPart];
   /** The flat floor: its normal points into the piece, so the piece stands with the other way down. */
@@ -759,6 +760,7 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
       if (other && (!best || volume(other.piece) < volume(best.piece))) best = other;
     }
     // The steeper wall first: it reaches less far, so it opens less of the floor.
+    const relaxed = !best && groove;
     if (!best && groove) best = attemptAs(first, false, RIM_FLOOR_OFF) ?? attemptAs(first, true, RIM_FLOOR_OFF);
     if (!best) throw why.first ?? new MeshError('cut-failed', 'This loop could not be cut.');
 
@@ -827,6 +829,6 @@ export function cutAlongLoop(engine: Engine, mesh: TriMesh, loop: readonly Vec3[
     const rest = concat([recess, ...others]);
     const part = (m: Local, side: 1 | -1): CurveCutPart => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : model.source[s]!)) }, volumeMm3: volume(m), side });
     const { tool, way } = best;
-    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, floor: floorRing(tool), lidMm2: left(best.taken, tool, points).lidMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
+    return { parts: [part(piece, 1), part(rest, -1)], plane: { normal: way, point: tool.floorAt }, down: way.map((q) => -q) as Vec3, floorMm2: footMm3 > 0 ? left(best.taken, tool).floorMm2 : tool.floorMm2, floor: floorRing(tool), lidMm2: left(best.taken, tool, points).lidMm2, depthMm: tool.depthMm, wallMm2: tool.wallMm2, seamOffMm: best.seamOffMm, seamFarShare: best.seamFarShare, even: best.even, fallbacks: [...(best.even ? [] : ['The even wall would catch. A plain wall was used.']), ...(relaxed ? ['The groove needed more room at the floor.'] : [])], floorGapMm: room ? Math.max(sizes.endGapMm, sizes.gapMm, 0) : 0, gates, footMm3 };
   });
 }

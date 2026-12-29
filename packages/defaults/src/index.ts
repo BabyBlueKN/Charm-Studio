@@ -69,6 +69,7 @@ export const workspaceDefaults = {
 /** From where a standing figure is looked at (packages/mesh/src/unseen.ts): how far up and from how many sides, on squares so wide, mm. */
 const SIGHT = { from: [[0.05, 14], [0.35, 10], [0.8, 6]] as readonly (readonly [number, number])[], gridMm: 0.5, behindMm: 0.4 };
 export const splitterDefaults = {
+  cutCheck: { seamMm: 0.5, patchMm2: 4, widthMm: 0.3, stepMm: 0.1, looseMm3: 1 },
   /** A height read from a file is believed between these; otherwise its longest side starts at the usual one and the user is told. */
   height: { shortestMm: 10, tallestMm: 1000, usualMm: 150, /** A file in metres with a longer side than this has no size of its own: AI model sites write 1 to 2 units for anything. */ metresMostMm: 500 },
   heightRangeMm: [5, 2000] as const,

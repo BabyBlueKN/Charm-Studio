@@ -395,7 +395,7 @@ function dividingPlane({ indices: x, positions: p }: Local, on: Uint8Array): Pla
   return { normal, point };
 }
 
-function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: ObjectStage, attempt: number) => void) | undefined, smoothSeam: boolean, even: EvenSeamSizes | null): ObjectPart[] {
+function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: ObjectStage, attempt: number) => void) | undefined, smoothSeam: boolean, even: EvenSeamSizes | null, report: { even: boolean; fallbacks: string[] }): ObjectPart[] {
   const plane = dividingPlane(mesh, on);
   if (plane) {
     try {
@@ -417,12 +417,20 @@ function separate(engine: Engine, mesh: Local, on: Uint8Array, stage: ((stage: O
     const { positions, indices, source: from } = line.mesh, { shown } = mesh;
     try {
       const parts = closedParts(mesh, cutObject(engine, { positions, indices, source: from.map((t) => mesh.source[t]!), ...(shown && { shown: from.map((t) => shown[t]!) }) } as Local, line.on, stage).parts);
-      if (parts) return parts;
+      if (parts) {
+        report.even = line.lines.length > 0 && line.lines.every((l) => l.offMm > 0);
+        if (!report.even) report.fallbacks.push('A short color edge kept its steps.');
+        return parts;
+      }
     } catch (e) {
       if (!(e instanceof MeshError)) throw e;
     }
   }
-  return cutObject(engine, mesh, on, stage, null, smoothSeam).parts;
+  const cut = cutObject(engine, mesh, on, stage, null, smoothSeam);
+  report.even = !!cut.smoothed;
+  if (even) report.fallbacks.push(report.even ? 'The color edge needed a different smoothing method.' : 'The smooth color edge could not be used.');
+  report.fallbacks.push(...(cut.fallbacks ?? []));
+  return cut.parts;
 }
 
 /** Several meshes as one, with what they are shown as (`shown`) where any of them has that. */
@@ -445,14 +453,16 @@ function together(meshes: Local[]): Local {
  * Without `skipped`, or when no colour can be cut, the first reason is thrown.
  * `smoothSeam` (opt-in) cuts along a smooth line through each painted edge instead of along the triangles. `even`: along one even line
  * instead (`evenSeam`), where that can be cut. */
-export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void, skipped?: { index: number; why: string }[], smoothSeam = false, even: EvenSeamSizes | null = null): ObjectPart[] {
+export function cutColours(engine: Engine, mesh: Local, masks: string[], stage?: (stage: ObjectStage, attempt: number) => void, skipped?: { index: number; why: string }[], smoothSeam = false, even: EvenSeamSizes | null = null, reports?: { even: boolean; fallbacks: string[] }[]): ObjectPart[] {
   const parts: ObjectPart[] = [], failed: { index: number; why: string }[] = [];
   let rest = mesh;
   for (const [index, text] of masks.entries()) {
     let cut: ObjectPart[];
     try {
       // What is chosen goes by what the part shows; the cut and its checks by where each piece lies.
-      cut = separate(engine, rest, unpackChoice(painted(rest), text), stage, smoothSeam, even);
+      const report = { even: false, fallbacks: [] as string[] };
+      cut = separate(engine, rest, unpackChoice(painted(rest), text), stage, smoothSeam, even, report);
+      reports?.push(report);
     } catch (e) {
       if (!(e instanceof MeshError) || !skipped) throw e;
       failed.push({ index, why: e.message });

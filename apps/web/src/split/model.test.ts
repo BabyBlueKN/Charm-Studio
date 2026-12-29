@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutFindings, inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -30,6 +30,24 @@ function worker(fails: number[]) {
   } as never);
   return asked;
 }
+
+it('keeps a clean cut quiet and shows the worst three cut findings at their parts', () => {
+  const at = { part: 0, look: [0, 0, 1] as [number, number, number], centre: [1, 2, 3] as [number, number, number], face: { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2) } };
+  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, patches: [], missingMm2: 0, missing: null, slivers: [] };
+  const parts = cutCheck.keys.map((key, i): ModelPart => ({ ...data(key), number: i, cutCheck, way: [0, 0, 0], shape: data(key).picture }));
+  const state = { names: { a: 'Face', b: 'Hair' }, now: { parts, cuts: [] } };
+  expect(cutFindings(state)).toEqual([]);
+  cutCheck.max!.mm = 3;
+  cutCheck.patches.push({ ...at, from: 1, to: 0, widthMm: 1, mm2: 12 });
+  cutCheck.missingMm2 = 5;
+  cutCheck.missing = at;
+  cutCheck.fallbacks.push('The edge kept its steps.');
+  const faults = cutFindings(state, 2);
+  expect(faults.map((f) => f.place.id)).toEqual([2, 3, 4]);
+  expect(faults[0]?.message).toContain('3 mm');
+  expect(faults[1]).toMatchObject({ message: 'A bit of Hair stayed on Face, 12 mm².', part: 'a', place: { centre: at.centre } });
+  expect(faults[2]?.message).toContain('5 mm²');
+});
 
 it('says how far a step moved the surface, from a hundredth of a mm on', () => {
   expect(movedWords(0.96)).toBe(', and the surface moved by up to 0.96 mm there');
