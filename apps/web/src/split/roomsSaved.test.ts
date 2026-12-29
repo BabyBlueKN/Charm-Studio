@@ -154,3 +154,46 @@ it('a part with room is saved in its clean colours, in the same shape', async ()
   // Without the click the stripe is still there, with it the part has one colour.
   expect([raw.paint?.some(Boolean), clean.paint]).toEqual([true, undefined]);
 }, 180_000);
+
+it('visiting the plates between a cut and Undo preserves the saved parts and their magnet pockets', async () => {
+  const { aim, cutModel, selectPart, setAllJoints, WAYS, layForPrint, undoModel } = await import('./model');
+  const { chooseMagnet } = await import('./magnetActions');
+  const g = (await loadEngine()).Manifold.cylinder(60, 20, 16, 48, true).getMesh();
+  const block = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer;
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Block' }, fileName: 'block.stl', data: block, recipe: { version: 1, checked: 1, tallMm: 60, turns: 0, cuts: [], names: {} } } as never);
+  await openKeptModel('block');
+  const state = useModel.getState;
+  const cut = async (index: number, way: 'side' | 'flat') => {
+    await quiet();
+    selectPart(state().now.parts.at(index)!.key);
+    aim(WAYS[way]);
+    await quiet();
+    await cutModel();
+    expect(state().problem).toBeNull();
+  };
+  const saved = async () => {
+    run.saved.length = 0;
+    await saveParts();
+    expect(state().problem).toBeNull();
+    return Object.entries(unzipSync(run.saved[0]!)).filter(([name]) => !name.startsWith('Pegs')).map(([name, bytes]) => volume(readModel(name, bytes) as TriMesh));
+  };
+  await cut(0, 'flat');
+  await cut(0, 'side');
+  setAllJoints('peg');
+  chooseMagnet('0.1.1|0.1.2', { diameterMm: 5, thickMm: 2 });
+  const before = await saved();
+  expect(state().joined?.discs.length).toBeGreaterThan(0);
+  await cut(-1, 'flat');
+  await quiet();
+  const leave = layForPrint();
+  expect(state().lay.on).toBe(true);
+  leave?.();
+  undoModel();
+  const after = await saved();
+  expect(state().joined?.discs.length).toBeGreaterThan(0);
+  expect(after).toEqual(before);
+  const again = layForPrint();
+  setLay(true);
+  again?.();
+  expect(state().lay.on).toBe(true);
+}, 60_000);

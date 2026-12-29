@@ -28,6 +28,14 @@ export async function side(page: Page, step: 'ready' | 'cut' | 'join' | 'save', 
   }
 }
 
+/** The colours of the model are looked at: by the button of the card, or already since the page with the plates was open, which looks at them itself. */
+export async function checkColours(page: Page) {
+  const start = page.getByTestId('inks-start'), done = page.getByTestId('inks-verdict');
+  await expect(start.or(done).first()).toBeVisible({ timeout: 30_000 });
+  if (await start.isVisible()) await start.click();
+  await expect(done).toBeVisible({ timeout: 30_000 });
+}
+
 /**
  * Waits until a plan is cut. Its list goes away as soon as cutting begins, so that is no sign of the end: the button to stop is there for as long as
  * parts are cut, and what is done to the parts after that shows as busy. Each stage has its own time.

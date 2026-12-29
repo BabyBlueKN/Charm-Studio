@@ -3532,9 +3532,14 @@ function place(): Promise<void> {
 /* ------------------------------------------------------------------ the best way up */
 
 /** On the Print page the parts lie the best way up unless someone chose otherwise. The saved split stays as it is. */
-export function layForPrint(): void {
+export function layForPrint(): (() => void) | undefined {
   const { lay, now } = get();
-  if (!lay.on && lay.auto === undefined && layOpen(lay) && now.cuts.length) set({ lay: { ...lay, on: true, flat: FLAT_NOW, auto: true } });
+  if (lay.on || lay.auto !== undefined || !layOpen(lay) || !now.cuts.length) return;
+  const preview: LayChoice = { ...lay, on: true, flat: FLAT_NOW, auto: true };
+  set({ lay: preview });
+  // Orientation determines which part gives room behind a seam. Leaving the plates must
+  // restore the previous layout unless someone chose a layout or support in the meantime.
+  return () => { if (get().lay === preview) set({ lay }); };
 }
 /** Back to how the parts stand in the model, or the best way up again. */
 export function layFlat(on: boolean): void {
