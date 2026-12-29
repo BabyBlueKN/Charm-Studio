@@ -181,6 +181,8 @@ export interface LayOutInput {
   coloured?: { plates: readonly ColourPlate[]; brimOf: (i: number) => number };
   /** Whether the filaments of these parts can all be loaded at once. Parts of several colours that cannot go to another plate. */
   loads?: (list: readonly number[]) => boolean;
+  /** Printed together: the parts of several colors that have this filament get plates apart from the others. */
+  away?: number;
 }
 export type LaidOut =
   | { ok: false; why: 'head' | 'piece' | 'plate' | 'plates'; names: string[] }
@@ -239,7 +241,7 @@ export function layOut(inp: LayOutInput): LaidOut {
   return best;
 }
 /** `shaped`: the parts whose piece has the shape of the rules, the others get a block. `made`: the pieces that were worked out already. */
-function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
+function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layersOf, rulesOf, inTurn, alone, towered, noPiece, coloured, loads, away }: LayOutInput, shaped: ReadonlySet<number>, made: Map<string, PurgePiece | null>): LaidOut {
   const no = (why: Extract<LaidOut, { ok: false }>['why'], names: string[] = []): LaidOut => ({ ok: false, why, names });
   if (inTurn && !(room.aroundMm > 0 && room.underRodMm > 0 && room.underLidMm > 0)) return no('head');
   /** Each in the coordinates of its part, whose lowest corner is moved to 0, 0, 0. */
@@ -260,7 +262,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
     const one = usedBy[i]!.length === 1, key = alone && (!one || towered?.[i]) ? `part ${i}` : one ? String(usedBy[i]![0]) : 'several';
     groups.set(key, [...(groups.get(key) ?? []), i]);
   });
-  const many = groups.get('several'), apart = many && loads && !inTurn ? byLoad(many, usedBy, loads) : [];
+  const many = groups.get('several'), sides = many && !inTurn ? [false, true].map((on) => many.filter((i) => usedBy[i]!.includes(away ?? 0) === on)).filter((l) => l.length > 0) : [], apart = sides.flatMap((l) => (loads ? byLoad(l, usedBy, loads) : [l]));
   if (apart.length > 1) { groups.delete('several'); apart.forEach((list, k) => groups.set(`several ${k}`, list)); }
   const meshes = new Map<string, PartMesh>(), plateOf = new Map<string, number>(), plates: number[][] = [], extra = new Map<string, PartInput[]>(), turns = new Set<number>(), order: string[] = [], stand: PieceArea[] = [], blocks: PieceBlock[] = [], posts: PostBlock[] = [], feet: PostBlock[] = [], inPiece = ({ mm3 }: PurgePiece): number => mm3.full + mm3.carry * rules.carryShare;
   const painted = (p: OrderPart) => (p.paint ? { paint: Uint8Array.from(p.paint, (f) => (f ? numberOf(f) : 0)) } : {});
@@ -370,7 +372,7 @@ function layOnce({ parts, boxes, usedBy, geometry, numberOf, room, rules, layers
   }
   if (plates.length > printingDefaults.maxPlates) return no('plates');
   const purgeMm3 = [...pieces.values()].reduce((n, q) => n + inPiece(q), 0);
-  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts, feet, ...(apart.length > 1 && { parted: true as const }), ...(together.length && { joined: together }) };
+  return { ok: true, plateOf, meshes, extra, plates, turns, order, info: { plates: turns.size, pieces: purged, purgeMm3, ...(blocks.some((b) => b.shape !== 'block') && { shaped: blocks.filter((b) => b.shape !== 'block').length }) }, pieces: stand, blocks, posts, feet, ...(apart.length > sides.length && { parted: true as const }), ...(together.length && { joined: together }) };
 }
 /** Several volumes as one, with the filament of each triangle. */
 function joinedMesh(list: readonly PartInput[], to: (v: number, axis: number) => number): { positions: Float32Array; indices: Uint32Array; paint: Uint8Array } {

@@ -1,5 +1,7 @@
 /** A part as it goes into the file, as something to draw: every triangle in the colour of its filament. */
-import type { BambuExportResult, CradleSaid, TinyColour, ExportIssue, FilamentNeed, Hold, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock, Risk } from '@charm-studio/bambu3mf';
+import type { BambuExportResult, CradleSaid, TinyColour, ExportIssue, FilamentNeed, Hold, OrderPart, PartPlace, PieceBlock, PlateEstimate, PostBlock, Risk, Waste } from '@charm-studio/bambu3mf';
+import { lessChangingDefaults } from '@charm-studio/defaults';
+import { wasteOf } from '@charm-studio/bambu3mf/waste';
 import type { PlateLoad } from '@charm-studio/bambu3mf/load';
 import type { PartShape } from '@charm-studio/render';
 
@@ -13,12 +15,13 @@ export interface MoreFilament { name: string; colour: string; hex: string }
 export interface FigureShare { cost: PrintCost; plates: PlateLoad[]; given: number[]; more?: MoreFilament[]; outside: boolean; /** Which parts, by their place among those held. */ only: number[]; /** How they lie, when that was asked. */ look?: FigureLook }
 
 /** What it takes to print something in one way. `about`: worked out here, not by the slicer. `problem`: it cannot be printed like that, and why. */
-export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[]; } | { problem: string };
+export type PrintCost = { seconds: number; grams: number; binGrams: number; changes: number; plates: number; about: boolean; /** The same weight by filament. */ uses: readonly FilamentNeed[]; /** What the changes of color cost of that, as estimated here. `part`: its place among the held parts, -1 for one of another figure. */ waste?: Waste; /** With layers that follow the shape: how many parts keep even ones all the same. */ even?: number } | { problem: string };
 export function figuresOf(r: BambuExportResult): PrintCost {
   const list = r.ok ? r.estimate : undefined;
   if (!list) return { problem: (!r.ok && r.issues.find((i) => i.severity === 'error')?.message) || 'This could not be worked out.' };
   const sum = (of: (e: PlateEstimate) => number): number => list.reduce((n, e) => n + of(e), 0);
-  return { seconds: sum((e) => e.seconds), grams: sum((e) => e.grams), binGrams: sum((e) => e.binGrams), changes: sum((e) => e.changes), plates: list.length, about: true, uses: (r.ok && r.needs) || [] };
+  const waste = wasteOf(list, lessChangingDefaults.band);
+  return { ...(waste && { waste }), seconds: sum((e) => e.seconds), grams: sum((e) => e.grams), binGrams: sum((e) => e.binGrams), changes: sum((e) => e.changes), plates: list.length, about: true, uses: (r.ok && r.needs) || [] };
 }
 /** Several files together. One that cannot be printed stands for all. */
 export function allCosts(list: readonly PrintCost[]): PrintCost {
