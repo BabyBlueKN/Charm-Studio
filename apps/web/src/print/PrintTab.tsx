@@ -82,8 +82,8 @@ export type Sliced = (Pick<LayersSource, 'subject' | 'of' | 'make'> & { none?: u
 const NO_PLATE: PrintPlate = { key: 'none', plate: 0, name: 'Plate', filaments: 0, parts: [] }, USUAL_MM = 256;
 /** The plates, and beside them the settings. `stage`: what is said over the plate, such as that it is being worked out. `on`: the printer and its nozzle. `purge`: for the purge pieces on the plates. */
 /** Plates that are arranged by hand. Parts by their ids on the plates, plates from 0. */
-export interface ByHand { /** The part that is chosen in the list. */ pick: string | null; movable: (part: string) => boolean; disabled: boolean; move: (part: string, by: readonly [number, number]) => void; /** A part of the list was dropped on a plate; one more than there are is a new one. */ drop: (id: string, plate: number) => void; held: (plate: number) => boolean; hold: (plate: number, on: boolean) => void; /** The parts are in several files, so they get their places by themselves. */ apart: boolean }
-export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ /** Where one goes back to; without, the workspace one came from. */ back?: { label: string; go: () => void }; hand?: ByHand; subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
+export interface ByHand { /** The part that is chosen in the list. */ pick: string | null; movable: (part: string) => boolean; disabled: boolean; move: (part: string, by: readonly [number, number]) => void; /** A part of the list was dropped on a plate; one more than there are is a new one. */ drop: (id: string, plate: number) => void; held: (plate: number) => boolean; hold: (plate: number, on: boolean) => void; }
+export function PrintPage({ back, hand, over: work, name, on, shown, stage, saving, sliced, purge, needs, subject, children }: { /** What it takes of each filament, once that is known. */ needs: Needs | null; /** The design or model, whose saved files wait. */ /** Where one goes back to; without, the workspace one came from. */ back?: { label: string; go: () => void }; hand?: ByHand; /** Work on one part, in place of the plate. */ over?: ReactNode; subject: string; name: string; on: string | null; shown: PlatesShown | null; stage: string | null; saving: Saving; sliced: Sliced; purge?: PurgeHost; children: ReactNode }) {
   const { there, run, kept, problem, open } = useLayers(), [by, setBy] = useState<ColourBy>('kind'), [look, setLook] = useState<{ plate: ShownPlate; place: Place } | null>(null);
   const [key, setKey] = useState<string | null>(null), plates = shown?.plates ?? [], plate = plates.find((p) => p.key === key) ?? plates[0], space = useWorkspaceId(), from = APP_TABS.find((t) => t.id === space)!;
   /** The part that was asked for: on its plate, near and marked. */
@@ -138,12 +138,12 @@ export function PrintPage({ back, hand, name, on, shown, stage, saving, sliced, 
           )}
         </header>
         <div className="print-stage">
-          {layers && shown && plate ? (
+          {work ?? (layers && shown && plate ? (
             <LayersStage plate={layers} name={plate.key} widthMm={(plate.size ?? shown).widthMm} depthMm={(plate.size ?? shown).depthMm} by={by} old={!fresh} look={look}>{sliced.none === undefined && <LayersLegend plate={layers} by={by} onBy={setBy} names={sliced.names} />}</LayersStage>
-          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} {...(hand && { hand })} onLost={() => setNoView(true)} />}
-          <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over}>{over}</p>
+          ) : <PlateStage shown={{ ...(shown ?? { widthMm: USUAL_MM, depthMm: USUAL_MM, plates: [] }), ...plate?.size }} plate={plate ?? NO_PLATE} purge={purge} seen={seen} {...(hand && { hand })} onLost={() => setNoView(true)} />)}
+          <p className="print-note" role="status" data-testid="print-stage-note" data-middle={!plate} hidden={!over || !!work}>{over}</p>
           {run && <Progress />}
-          {hand && !hand.apart && plate && !layers && plates.length > 1 && <label className="check sheet-keep"><input type="checkbox" checked={hand.held(plates.indexOf(plate))} disabled={hand.disabled} data-testid="sheet-hold-plate" onChange={(e) => hand.hold(plates.indexOf(plate), e.target.checked)} /> Hold this plate</label>}
+          {hand && !work && plate && !layers && plates.length > 1 && <label className="check sheet-keep"><input type="checkbox" checked={hand.held(plates.indexOf(plate))} disabled={hand.disabled} data-testid="sheet-hold-plate" onChange={(e) => hand.hold(plates.indexOf(plate), e.target.checked)} /> Hold this plate</label>}
         </div>
       </div>
       <aside className="print-side" aria-label="How to print it">
