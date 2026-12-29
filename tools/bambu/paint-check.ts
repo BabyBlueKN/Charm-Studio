@@ -81,7 +81,7 @@ for (const [name, c] of Object.entries(cases)) {
   if (!existsSync(sliced)) { rows.push({ name, failed: true }); continue; }
   const z = unzipSync(new Uint8Array(readFileSync(sliced))), info = strFromU8(z['Metadata/slice_info.config']!), runs = runsOf(strFromU8(z['Metadata/plate_1.gcode']!)), one = (k: string): number => Number(new RegExp(`${k}="([-0-9.]+)"`).exec(info)?.[1] ?? NaN);
   // The wings say where the part lies: its highest layers are 70 by 24 mm.
-  const top = Math.max(...runs.map((q) => q.z)), high = runs.filter((q) => q.z > top - 1), mid = (k: 'x' | 'y'): number => { let a = Infinity, b = -Infinity; for (const q of high) { a = Math.min(a, q[k]); b = Math.max(b, q[k]); } return (a + b) / 2; }, mx = mid('x'), my = mid('y');
+  const top = runs.reduce((m, q) => Math.max(m, q.z), 0), high = runs.filter((q) => q.z > top - 1), mid = (k: 'x' | 'y'): number => { let a = Infinity, b = -Infinity; for (const q of high) { a = Math.min(a, q[k]); b = Math.max(b, q[k]); } return (a + b) / 2; }, mx = mid('x'), my = mid('y');
   /** Under a wing, in the 4 mm below it: what the slicer made, and what is ours. */
   const under = (on: (x: number, y: number) => boolean): { slicer: number; ours: number } => { const sum = { slicer: 0, ours: 0 }; for (const q of runs) { const x = q.x - mx, y = q.y - my + 12, face = c.of === slope ? 4 + (22 * (Math.abs(x) - 5)) / 30 : 20; if (Math.abs(x) > 7 && q.z < face - 0.15 && q.z > face - 4 && on(x, y)) sum[q.support ? 'slicer' : 'ours'] += q.mm; } return { slicer: Math.round(sum.slicer), ours: Math.round(sum.ours) }; };
   const inSpot = (x: number, y: number, r: number): boolean => Math.hypot(x - SPOT.x, y - SPOT.y) < r, cost = r.estimate ?? null;

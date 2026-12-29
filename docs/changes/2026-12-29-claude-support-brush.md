@@ -12,5 +12,7 @@
 ### Painted support on split figures, 2026-12-29
 
 - `packages/bambu3mf/test/paintCut.test.ts` (10), `apps/web/src/export/partMarks.test.ts` (5), `apps/web/src/printing/splitMarks.test.ts` (4). Browser: `apps/web/e2e/split-paint.spec.ts` (1).
-- The slicing check of small painted shapes (`tools/bambu/paint-check.ts`) has not run yet.
+- Sliced with `tools/bambu/paint-check.ts` (Bambu Studio, A1 profile), meters of line in the 4 mm below the left and the right wing of a small made-up shape: nothing painted 7.7 and 7.9; left wing red 0 and 7.8; support off with a green spot on the right wing 0 and 3.1, all at the spot; our own ribs with the left wing red 0 and 1.8.
+- The estimate beside the brush says too much for the grams: red on one wing saves 5.2 g by the estimate and 2.1 g in the sliced file. The time is close: 9 minutes against 11.
+- Nothing of this was printed.
 - Not tested in print.
