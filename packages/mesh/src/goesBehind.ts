@@ -12,6 +12,8 @@ import type { TriMesh, Vec3 } from './types';
 export interface OverSizes {
   /** So far over the bend of the skin something stands out, mm, and as a share of the stretch between the dots. */
   riseMm: number; riseShare: number;
+  /** It stands out in a steep step, by this share of all it stands out: so much on one side, or so much on both. The folds of a skirt rise slowly. */
+  stepShare: { one: number; both: number };
   /** How close it is looked for, mm. */
   stepMm: number;
   /** Pieces of skin smaller than this share of a side go with what is round them. */
@@ -50,7 +52,7 @@ const INSIDE_MM = 1;
  * What stands out over the bend of the skin between two dots, looked for `stepMm` by `stepMm`; null where nothing does. Not told by the line
  * over the skin: that goes round the end of a short arm, over the elbow of another, or not at all.
  */
-export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3, { riseMm, riseShare, stepMm }: OverSizes): Over | null {
+export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3, { riseMm, riseShare, stepShare, stepMm }: OverSizes): Over | null {
   const l = long(sub(b, a)), count = Math.max(5, Math.ceil(l / stepMm) + 1), bend = bendAcross(a, b, from, to, count), high: number[] = [], on: number[] = [], skin: Vec3[] = [];
   bend.forEach((q, i) => {
     const t = i / (count - 1), n = from.map((v, k) => (1 - t) * (v / (long(from) || 1)) + t * (to[k]! / (long(to) || 1))) as Vec3, m = long(n);
@@ -63,9 +65,19 @@ export function climbsOver(tree: TriTree, a: Vec3, b: Vec3, from: Vec3, to: Vec3
   });
   const top = high.reduce((x, h, i) => (h > high[x]! ? i : x), 0), rise = high[top]!;
   if (rise < Math.max(riseMm, riseShare * l)) return null;
-  let first = top, last = top;
-  // From the first place that is no longer skin of the part itself to the last: an arm with a hollow in it is one arm.
-  high.forEach((h, i) => { if (h > riseMm / 2) { first = Math.min(first, i); last = Math.max(last, i); } });
+  // Its two sides: the first steep step up and the last one down, so that an arm with a hollow in it is one arm.
+  const step = (i: number): number => high[i]! - high[i - 1]!, steep = (i: number): boolean => Math.abs(step(i)) >= Math.max(riseMm / 2, 0.25 * rise);
+  let first = -1, last = -1;
+  for (let i = 1; i < count; i++) {
+    if (i <= top && first < 0 && steep(i) && step(i) > 0) first = i;
+    if (i > top && steep(i) && step(i) < 0) last = i - 1;
+  }
+  // Where it has no step on a side, a dot in the corner beside it, it begins where the skin of the part ends.
+  if (first < 0) first = Math.max(0, high.findIndex((h) => h > riseMm / 2));
+  if (last < 0) last = Math.max(top, high.reduce((x, h, i) => (h > riseMm / 2 ? i : x), 0));
+  let up = 0, down = 0;
+  for (let i = Math.max(1, first); i <= Math.min(count - 1, last + 1); i++) if (i <= top) up = Math.max(up, step(i)); else down = Math.max(down, -step(i));
+  if (Math.max(up, down) < stepShare.one * rise && Math.min(up, down) < stepShare.both * rise) return null;
   skin[0] = a;
   skin[count - 1] = b;
   return { shown: bend.map((q, i) => (i >= first && i <= last ? q : skin[i]!)), skin, from: first, to: last, top, riseMm: rise, triangle: on[top]! };

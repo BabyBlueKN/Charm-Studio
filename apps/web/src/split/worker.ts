@@ -350,7 +350,7 @@ function pastFront(skin: SeamSkin, line: readonly Vec3[], at: readonly number[],
   at.forEach((from, leg) => {
     const last = leg === at.length - 1, to = last ? (closed ? line.length : from) : at[leg + 1]!, a = line[from]!, b = last ? line[at[0]!]! : line[to]!, own = line.slice(from, to), on = behind.includes(leg);
     const o = !last || closed ? climbsOver(skin.tree, a, b, face(a), face(b), splitterDefaults.goesBehind) : null, put = o && on ? o[as].slice(0, -1) : own;
-    if (o) over.push({ leg, on, from: out.length + (on ? o.from : 0), to: out.length + (on ? o.to : own.length) });
+    if (o) over.push({ leg, on, from: out.length + (on ? o.from : 0), to: out.length + (on ? o.to : own.length), deepMm: 2 + Math.max(o.riseMm, Math.hypot(...o.shown[o.from]!.map((v, k) => v - o.shown[o.to]![k]!))) });
     if (o && on) { tops.push(o.skin[o.top]!); covered.push(...o.skin.slice(o.from, o.to + 1)); }
     moved.push({ from, to, at: out.length, count: put.length });
     out.push(...put);
@@ -392,7 +392,7 @@ function threadsOf(skin: SeamSkin): KnownLegs {
   return known;
 }
 /** `at`: where the dots lie on a line that was snapped to edges, x, y, z one after the other. */
-export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number; at?: Float32Array; /** Second edges that are as good as the one the line took. */ others?: OtherEdge[]; /** Stretches of the line, by its points, where it is not sure (`others`) or where a cut would come out ragged. */ unsure?: { from: number; to: number; ragged: boolean }[]; /** Legs of it, by the dot they begin at, where something stands in the way; `on`: the line goes behind that. `from`, `to`: the covered stretch, by its points. */ over?: { leg: number; on: boolean; from: number; to: number }[] }
+export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number; at?: Float32Array; /** Second edges that are as good as the one the line took. */ others?: OtherEdge[]; /** Stretches of the line, by its points, where it is not sure (`others`) or where a cut would come out ragged. */ unsure?: { from: number; to: number; ragged: boolean }[]; /** Legs of it, by the dot they begin at, where something stands in the way; `on`: the line goes behind that. `from`, `to`: the covered stretch, by its points. */ over?: { leg: number; on: boolean; from: number; to: number; /** What stands there reaches so far out or across, about, mm. */ deepMm: number }[] }
 /** A second edge beside a line, and the dots that put the line on it: they take the place of the dots from `from` up to and without `to`. */
 export interface OtherEdge { line: Float32Array; dots: Vec3[]; from: number; to: number }
 /** A drawn loop made tidy: its new dots, and the share of it that lies on an edge of the model. */

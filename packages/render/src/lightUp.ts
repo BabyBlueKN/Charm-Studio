@@ -23,9 +23,11 @@ export const BEFORE = (share: number) => (shader: Shader): void => {
 };
 
 /** A line on the skin, `px` wide, half a percent nearer than it is. `pairs`: each piece by its two ends. */
-export function skinLine(pairs: ArrayLike<number>, colour: string, px: number): LineSegments2 {
+export function skinLine(pairs: ArrayLike<number>, colour: string, px: number, /** Seen through what stands up to so far before it, mm. */ deepMm = 0): LineSegments2 {
   const look = new LineMaterial({ color: colour, linewidth: px, transparent: true, depthWrite: false });
-  look.onBeforeCompile = (shader) => { shader.uniforms['pull'] = PULL; shader.vertexShader = 'uniform float pull;\n' + shader.vertexShader.replace('gl_Position = clip;', 'clip.z += 0.005 * pull * projectionMatrix[ 3 ][ 2 ];\ngl_Position = clip;'); };
+  look.onBeforeCompile = (shader) => { shader.uniforms['pull'] = PULL; shader.vertexShader = 'uniform float pull;\n' + shader.vertexShader.replace('gl_Position = clip;', `clip.z += (0.005 * pull + ${deepMm.toFixed(2)} / clip.w) * projectionMatrix[ 3 ][ 2 ];\ngl_Position = clip;`); };
+  // Each depth is a drawing program of its own.
+  look.customProgramCacheKey = () => `line ${deepMm.toFixed(2)}`;
   const l = new LineSegments2(new LineSegmentsGeometry().setPositions(Float32Array.from(pairs)), look);
   l.frustumCulled = false;
   return l;

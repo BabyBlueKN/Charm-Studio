@@ -37,6 +37,13 @@ describe('a line that goes behind something grown together with the part', () =>
     expect(o.shown[o.to]![0]).toBeLessThan(ARM + 1);
     for (const [a, b] of [[60, 80], [60, 120], [90, 180], [20, 60]] as const) expect(over(a, b), `${a} to ${b}`).toBeNull();
   });
+  it('takes the folds of a skirt for skin of the part itself', () => {
+    // Folds 3 mm deep, twelve round the post: between two dots in the hollows a fold stands out, but rises slowly.
+    const M = engine.Manifold, g = M.extrude([Array.from({ length: 360 }, (_, i): [number, number] => { const a = (i * Math.PI) / 180, r = R - 1.5 * Math.cos(12 * a); return [r * Math.cos(a), r * Math.sin(a)]; })], 100).refineToLength(1.5).getMesh();
+    const tree = new TriTree(Float32Array.from(g.vertProperties), Uint32Array.from(g.triVerts)), hollow = (deg: number, z: number): Vec3 => on(deg, z).map((v, k) => (k < 2 ? (v * (R - 1.5)) / R : v)) as Vec3;
+    for (const [a, b] of [[0, 30], [0, 60], [-30, 30]] as const) expect(climbsOver(tree, hollow(a, 50), hollow(b, 50), out(on(a, 0)), out(on(b, 0)), S), `${a} to ${b}`).toBeNull();
+    expect(climbsOver(tree, hollow(0, 50), hollow(30, 50), out(on(0, 0)), out(on(30, 0)), { ...S, stepShare: { one: 0, both: 0 } })).not.toBeNull();
+  });
   it('cuts the post behind the arm, and the arm stays whole on the side with more of it', () => {
     for (const z of [40, 75]) {
       const { mesh, front } = postWithArm(20), near = neighboursOf(mesh.indices, mesh.positions.length / 3), tree = new TriTree(mesh.positions, mesh.indices), skin = seamSkin(mesh, SEAM_SIZES), points = dots(z), [a, b] = [points.at(-1)!, points[0]!];

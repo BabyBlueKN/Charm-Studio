@@ -4,7 +4,7 @@ import { ArrowLeftRight, Check, CircleDot, Layers2, Redo2, Scissors, Trash2, Und
 import { useKeyLabels } from '../state/keyBindings';
 import { useLengths } from '../state/units';
 import { HelpMark } from '../ui/HelpMark';
-import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, goBehind, keepPlanLine, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
+import { chooseDot, closeDots, cutAlongSeam, deleteDot, dotSteps, goBehind, keepPlanLine, legsBehind, redoDots, snapToEdges, stopDots, takeOther, undoDot, undoDots, useModel } from './model';
 import { toggleBehind, useLookBehind } from './lookBehind';
 
 /** What the amber stretches of the line mean, and the second edge beside it, for the keyboard too. */
@@ -21,15 +21,15 @@ export function SeamDoubts() {
 
 /** Where something that is grown together with the part stands in the way of the line: whether the line goes behind it. */
 export function InTheWay() {
-  const over = useModel((s) => s.dots?.seam?.over), n = useModel((s) => s.dots?.points.length ?? 0), busy = useModel((s) => !!s.busy);
+  const over = useModel((s) => s.dots?.seam?.over), points = useModel((s) => s.dots?.points) ?? [], behind = legsBehind(points), n = points.length, busy = useModel((s) => !!s.busy);
   return (
     <div role="status" className="seam-doubts" data-testid="in-the-way">
-      {over?.map(({ leg, on }) => (
+      {over?.map(({ leg }) => { const on = behind.includes(leg); return (
         <div key={leg}>
           <p className="hint">{on ? 'The dashed line goes behind it. What is in front stays whole.' : `Something stands in the way between dots ${leg + 1} and ${((leg + 1) % n) + 1}.`}</p>
           <label className="check"><input type="checkbox" checked={on} disabled={busy} data-testid={`goes-behind-${leg}`} onChange={(e) => goBehind(leg, e.target.checked)} /> Goes behind</label>
         </div>
-      ))}
+      ); })}
     </div>
   );
 }
