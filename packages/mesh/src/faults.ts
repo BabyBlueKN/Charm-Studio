@@ -71,6 +71,10 @@ const RIM_MM = 0.5, TINT = 0.15, ASIDE = 40;
 const RING_MM = 1.5;
 /** So many points of a place are looked at from outside, and at least this share of them has to be seen. */
 const TRIES = 24, OPEN = 0.3, FAR = 1000;
+/** So near an eye, mm, black on the hair is of its lashes. */
+const LASH_MM = 8;
+/** More than this share of its edge lies beside the hair, or another wide area that is no face: then black is no lash and no pupil. */
+const ON_HAIR = 0.5;
 /** Ways to look from, evenly round a ball. */
 const WAYS: readonly Vec3[] = Array.from({ length: 60 }, (_, i) => { const z = 1 - (2 * i + 1) / 60, r = Math.sqrt(1 - z * z), a = i * Math.PI * (3 - Math.sqrt(5)); return [r * Math.cos(a), r * Math.sin(a), z]; });
 
@@ -92,22 +96,23 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   const all = new Float64Array(256);
   for (let t = 0; t < n; t++) all[kind[t]!]! += area[t]!;
   const main = new Map([...by].map(([a, { of }]) => [a, [...of].reduce((m, q) => (q[1] > m[1] ? q : m))[0]]));
-  const eye = roundEyes(mesh, kind, lab, near, sizes.eyeMm).near, out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n);
+  const { near: eye, rim } = roundEyes(mesh, kind, lab, near, sizes.eyeMm), skin = rimColour(kind, rim), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n);
   // Skin that is no narrow blend beside something: the colour round a place is read from it.
-  const large = new Uint8Array(n);
+  const large = new Uint8Array(n), wide = new Uint8Array(n);
   for (let t = 0; t < n; t++) if (!seen[t]) {
     const list = [t];
     let mm2 = 0;
     seen[t] = 1;
     for (const u of list) { mm2 += area[u]!; for (let k = 0; k < 3; k++) { const o = near[3 * u + k]!; if (o >= 0 && !seen[o] && kind[o] === kind[t]) { seen[o] = 1; list.push(o); } } }
-    if (mm2 >= LARGE_MM2) for (const u of list) large[u] = 1;
+    if (mm2 >= LARGE_MM2) for (const u of list) { large[u] = 1; if (mm2 >= sizes.elsewhereMm2) wide[u] = 1; }
   }
   seen.fill(0);
+  const atEyes = rim.map((t) => middleAt(mesh, t)), byEye = (list: readonly number[]): boolean => list.some((t) => { const c = middleAt(mesh, t); return atEyes.some((e) => Math.hypot(e[0] - c[0], e[1] - c[1], e[2] - c[2]) <= LASH_MM); });
   /** One place: joined skin of one colour, within one area when `over`. */
   const place = (start: number, over: boolean): void => {
     const is = kind[start]!, list = [start], border = new Map<number, number>(), beyond = { groove: 0, same: 0 };
     let mm2 = 0, edge = 0, deepest = 0, blocked = false;
-    const edges: [number, number][] = [];
+    const edges: [number, number][] = [], hair: [number, number][] = [];
     seen[start] = 1;
     for (const t of list) {
       mm2 += area[t]!;
@@ -123,6 +128,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
         const l = long(t, k);
         edge += l;
         edges.push([low(t, k), l]);
+        if (wide[o] && kind[o] !== skin) hair.push([low(t, k), l]);
         if (kind[o] !== 255) border.set(kind[o]!, (border.get(kind[o]!) ?? 0) + (large[o] ? l : HALO * l));
       }
     }
@@ -131,8 +137,10 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
     if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge)) return;
     // It lies beside the colour its area has, or a blend of the two, not beside a third one.
     if (over && [...border].reduce((sum, [c, l]) => sum + (c === to || blend(c, is, to) ? l : 0), 0) < BESIDE * [...border.values()].reduce((a, b) => a + b, 0)) return;
-    const d = differs(is, to), mean = deepest / mm2, spilled = all[is]! - mm2 >= sizes.elsewhereMm2, hollow = spilled && mean >= sizes.shapedMm, follows = edges.reduce((sum, [e, l]) => sum + ((hollow ? Math.min(Math.abs(e), Math.abs(e - mean)) : Math.abs(e)) >= sizes.shapedMm ? l : 0), 0) / edge;
-    if (d < sizes.differs || other(is, to) < (over && d < sizes.strong - 10 ? sizes.hueOver : sizes.hue) || follows > (spilled && !over && d >= sizes.strong && lab[3 * is]! < DARK ? sizes.shapedStrong : sizes.shaped)) return;
+    const d = differs(is, to), mean = deepest / mm2, spilled = all[is]! - mm2 >= sizes.elsewhereMm2, hollow = spilled && mean >= sizes.shapedMm, sum = (of: typeof edges): number => of.reduce((s, [, l]) => s + l, 0);
+    // The black of a lash on the hair beside it: black is nowhere but at the eyes, and the side toward the face lies in the hairline.
+    const lash = !over && skin >= 0 && d >= sizes.strong && lab[3 * is]! < DARK && all[is]! < sizes.elsewhereMm2 && sum(hair) > ON_HAIR * edge && byEye(list), judged = lash ? hair : edges, follows = judged.reduce((s, [e, l]) => s + ((hollow ? Math.min(Math.abs(e), Math.abs(e - mean)) : Math.abs(e)) >= sizes.shapedMm ? l : 0), 0) / sum(judged);
+    if (d < sizes.differs || (!lash && other(is, to) < (over && d < sizes.strong - 10 ? sizes.hueOver : sizes.hue)) || follows > (lash || (spilled && !over && d >= sizes.strong && lab[3 * is]! < DARK) ? sizes.shapedStrong : sizes.shaped)) return;
     const c = [0, 0, 0], rgb: Vec3 = [0, 0, 0];
     for (const t of list) { const m = middle(t), s = model(source[t]!); for (let k = 0; k < 3; k++) { c[k]! += (area[t]! * m[k]!) / mm2; rgb[k]! += (area[t]! * paint.rgb[3 * s + k]!) / mm2; } }
     out.push({ kind: over ? 'over' : 'patch', at: middle(start), way: [0, 0, 1], centre: c as Vec3, rgb, to: paint.colours[to]!.rgb, mm2, weight: Math.sqrt(Math.min(mm2, 40)) * d * (1 - follows), triangles: list, areaMm2: whole.mm2, like: paint.colours[to]!.triangle, is, to0: to, high: c[2]!, dim: mm2 / edge });
@@ -208,16 +216,22 @@ function roundEyes({ positions: p, indices: x }: TriMesh, kind: Uint8Array, lab:
   return { near, rim: rim.filter((t) => !near[t]) };
 }
 
+/** The colour of the skin round the eyes, -1 without any. */
+function rimColour(kind: Uint8Array, rim: readonly number[]): number {
+  const by = new Map<number, number>();
+  for (const t of rim) if (kind[t] !== 255) by.set(kind[t]!, (by.get(kind[t]!) ?? 0) + 1);
+  return [...by].reduce((m, q) => (q[1] > m[1] ? q : m), [-1, 0])[0]!;
+}
+
 /**
  * The face of a figure, a 1 for each triangle: the eyes, the skin of one colour round them as far as it goes, and what lies in that, such as the lips. All 0
  * without eyes. The rest of that skin, such as the neck, goes with it.
  */
 export function faceOf(mesh: Local, paint: HealPaint, eyeMm: number, inMm2: number): Uint8Array {
   const { positions: p, indices: x, source } = mesh, n = source.length, beside = neighboursOf(x, p.length / 3), kind = Uint8Array.from(source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); });
-  const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), by = new Map<number, number>();
-  for (const t of rim) if (kind[t] !== 255) by.set(kind[t]!, (by.get(kind[t]!) ?? 0) + 1);
-  if (!by.size) return near;
-  const skin = [...by].reduce((m, q) => (q[1] > m[1] ? q : m))[0], face = near.slice(), list = rim.filter((t) => kind[t] === skin);
+  const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), skin = rimColour(kind, rim);
+  if (skin < 0) return near;
+  const face = near.slice(), list = rim.filter((t) => kind[t] === skin);
   for (const t of list) face[t] = 1;
   for (const t of list) for (let k = 0; k < 3; k++) { const o = beside[3 * t + k]!; if (o >= 0 && !face[o] && kind[o] === skin) { face[o] = 1; list.push(o); } }
   // What lies in it, and is no larger than a mouth.
