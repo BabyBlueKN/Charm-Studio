@@ -264,7 +264,7 @@ test('a part of a split that was left on its tip is turned by one press, which o
   const leave = id(page, 'lay-turn').filter({ hasText: 'Leave it' });
   await expect(leave.first()).toBeVisible();
   while (await leave.count()) await leave.first().click();
-  await toPrint(page);
+  await printing(page);
   await expect(id(page, 'stand-warning')).toContainText('stands on a tip, 20 mm tall. It may fall over.', { timeout: 90_000 });
   await laid(page);
   await id(page, 'stand-turn').click();
