@@ -26,17 +26,19 @@ test('a cap comes off flat with no peg, and gets one, two or three holes for loo
   // The cap is the upper part of the ball in the middle of the view.
   await page.mouse.click(box.x + box.width / 2, box.y + 0.36 * box.height);
   await expect(page.getByTestId('choice')).toHaveCount(1);
-  await page.getByTestId('clean-connector-peg').click();
   await page.getByTestId('split-off').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2, { timeout: 120_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
-  await expect(page.getByText(/nothing sticks out, so it can lie on its cut face/)).toBeVisible();
+  await expect(page.getByText(/its cut face is flat/)).toBeVisible();
 
   await side(page, 'join', 'model-pegs');
   const joint = page.getByTestId('peg-joint');
-  await expect(joint).toContainText('One loose square peg', { timeout: 30_000 });
+  // Nothing was asked for: no joint is worked out until it is.
+  await expect(joint).toHaveCount(0);
+  await page.getByTestId('joints-holes').click();
+  await expect(joint).toContainText('flat, held by glue', { timeout: 30_000 });
   await joint.click();
-  for (const [n, words] of [[2, '2 loose square pegs'], [3, '3 loose square pegs'], [1, 'One loose square peg'], [0, 'None'], [3, '3 loose square pegs']] as const) {
+  for (const [n, words] of [[1, 'One loose square peg'], [2, '2 loose square pegs'], [3, '3 loose square pegs'], [1, 'One loose square peg'], [0, 'None'], [3, '3 loose square pegs']] as const) {
     await page.getByTestId(`peg-holes-${n}`).click();
     await expect(page.getByTestId(`peg-holes-${n}`)).toHaveAttribute('aria-pressed', 'true');
     await expect(joint).toContainText(words, { timeout: 30_000 });

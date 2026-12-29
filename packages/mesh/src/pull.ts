@@ -47,7 +47,7 @@ export interface PullSizes {
   /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
   pegBevelMm?: number;
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
-  flat?: { rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
+  flat?: { rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
   wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
@@ -267,7 +267,7 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
  * The hidden face of each place where the two are joined as one flat face with a taper round it, in place of a film that follows the seam: from
  * the seam it goes into the part as steeply as `rise` until it meets the plane, square to the way out or leaning with the seam, along which most
  * of it is flat. Never the other way: a face behind the seam would leave the rest thin along its own skin. Where the part would become too thin
- * the face stays lower.
+ * the face stays lower, and where that is so for much of it there is no flat face.
  */
 function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32Array, sizes: NonNullable<PullSizes['flat']>): number {
   const X = n[0], many = X * n[1], of = new Int32Array(many).fill(-1), inside = Uint8Array.from({ length: many }, (_, c) => { const k = Math.round(sheet[c]!); return k >= 0 && k < n[2] ? solid[k * many + c]! : 0; });
@@ -303,6 +303,7 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     under(top, null);
     let last = 0;
     for (const c of cells) last = Math.max(last, (top[c] = Math.max(sheet[c]!, Math.min(top[c]!, most[c]!, n[2] - 1))));
+    const cone = top.slice(), held = new Uint8Array(many);
     // How far every point about it is from the air, and from the seam: seen from the seam the part keeps an edge of some angle, whichever way its skin runs there, until the wall is thick enough.
     const pad = Math.ceil(wall) + 2, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, Math.min(n[2] - 1, Math.ceil(last) + pad)];
     for (const c of cells) for (const [k, v] of [c % X, Math.floor(c / X), Math.floor(sheet[c]!)].entries()) { lo[k] = Math.max(0, Math.min(lo[k]!, v - pad)); if (k < 2) hi[k] = Math.min(n[k]! - 1, Math.max(hi[k]!, v + pad)); }
@@ -315,7 +316,7 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     for (const c of cells) {
       let was = Math.round(sheet[c]!), k = was + 1;
       // What is thin already may become thicker, not thinner.
-      for (; k <= top[c]!; was = k++) { const i = at(c, k); if (air[i]! < Math.min(wall, sizes.wedge * off[i]!) - 0.7 && air[i]! <= air[at(c, was)]!) break; }
+      for (; k <= top[c]!; was = k++) { const i = at(c, k); if (air[i]! < Math.min(wall, sizes.wedge * off[i]!) - 0.7 && air[i]! <= air[at(c, was)]!) { held[c] = Number(sizes.wedge * off[i]! >= wall); break; } }
       if (k <= top[c]!) top[c] = Math.max(sheet[c]!, was);
     }
     // The plane the seam lies in, as well as that goes.
@@ -325,12 +326,14 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     for (const c of rim) { const a = (c % X) - mid[0]!, b = Math.floor(c / X) - mid[1]!, z = sheet[c]! - mid[2]!; xx += a * a; xy += a * b; yy += b * b; xz += a * z; yz += b * z; high = Math.max(high, z); }
     const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!), leans = Math.min(1, Math.tan((sizes.mostLeanDeg * Math.PI) / 180) / (steep || 1));
     const plane = (c: number, lean: number, by: number): number => mid[2]! + by + lean * leans * (slope[0]! * ((c % X) - mid[0]!) + slope[1]! * (Math.floor(c / X) - mid[1]!));
+    /** How much of it would end at the wall instead of the plane: a long lock beside a head would become a shell. */
+    const thins = (lean: number, by: number): number => cells.reduce((sum, c) => sum + Number(held[c]! && Math.min(cone[c]!, plane(c, lean, by)) > top[c]! + 0.5), 0) / cells.length;
     let best = { score: 0, flat: 0, lean: 0, by: 0 };
     for (const lean of [0, 0.5, 1]) for (let by = 0; by <= high + sizes.beyondMm / step; by++) {
       if (rim.some((c) => plane(c, lean, by) < sheet[c]! - 0.5)) continue;
       const flat = cells.reduce((sum, c) => sum + Number(top[c]! > plane(c, lean, by) - 0.05), 0) / cells.length, score = flat - 0.02 * lean - 0.002 * by;
       // As good as each other: the one that leans less, and lies nearer to the seam.
-      if (score > best.score) best = { score, flat, lean, by };
+      if (score > best.score && thins(lean, by) <= sizes.mostThin) best = { score, flat, lean, by };
     }
     if (best.flat < sizes.leastFlat) continue;
     const start = sheet.slice();
@@ -518,7 +521,7 @@ export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen:
   for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, counts)) {
     const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, told: { flat?: number } = {}, sheet = sheetOf(rough, sizes, false, told);
     // With a flat face there is no peg on it: then it is worth how much of the joint lies flat, as both parts print lying on that.
-    const worth = sizes.flat ? sizes.flat.worth * (told.flat ?? 0) : sizes.pegWorth * Math.min(1, (pegsOn(rough, sheet, sizes)[0]?.widthMm ?? 0) / sizes.goodPegMm);
+    const worth = sizes.flat && told.flat ? sizes.flat.worth * told.flat : sizes.pegWorth * Math.min(1, (pegsOn(rough, sheet, sizes)[0]?.widthMm ?? 0) / sizes.goodPegMm);
     list.push({ score: cost / areaMm2 - worth, make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
   }
   // First what leaves the rest in one piece: flat, and else swollen. Then the same ways as they are, for the cut itself to tell.
@@ -590,7 +593,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
   return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
 function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = sizes.flat ? [] : pegsOn(grid, sheet, sizes);
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);

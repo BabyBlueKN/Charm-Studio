@@ -12,12 +12,12 @@ import { openFitTest } from './fitTest';
 import { chooseMagnet, gluedNow, hasSeat, useMagnets } from './magnetActions';
 import { GluedNow, MagnetJoint, MagnetsForAll } from './MagnetPanel';
 import { magnetLine, type JointMagnets } from './magnets';
-import { chooseJoints, choiceFor, jointKey, kindOf, liesFlat, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
-import { isMagnet, type JoinKind } from './recipe';
+import { chooseJoints, choiceFor, jointKey, kindOf, partNamed, pickPegJoint, saveTestPiece, setAllJoints, setPegJoint, setPegs, steadyNow, tiltNow, useModel, type Joined, type ModelState } from './model';
+import { flatBetween, isMagnet, type JoinKind } from './recipe';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs;
-const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', plain: 'flat, to print lying on it' } as const;
+const NONE_HERE = { 'no-room': 'there is too little room, or no flat face', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', plain: 'flat, held by glue; click to add holes for loose pegs' } as const;
 /** Shapes a peg had in splits from before; they are kept, and not offered any more. */
 const SHAPES: Record<PegShape, string> = { square: 'square peg', round: 'round peg', hex: 'six-sided peg', d: 'D-shaped peg' };
 
@@ -50,9 +50,14 @@ export function JointsSection() {
     <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square, a round pin comes in twos where there is room, so that the parts cannot turn. A taper is the shape of the cut itself, a little smaller toward its end. None: two flat faces, held by glue alone.')}>
       <span className="field-label">For all joints</span>
       <ConnectorPictures value={kindOfAll(s, joints)} disabled={!!busy} label="Connector for all joints" testId="join-all" onChoose={setAllJoints} />
-      {!pegs.on ? <p className="hint">Flat faces, glued as they are.</p> : (
+      {!pegs.on ? (
         <>
-          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || 'No place has room for a connector.')} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span></HelpMark></p>
+          <p className="hint">Flat faces, glued as they are.</p>
+          {now.parts.some((p) => p.flats) && <button type="button" className="btn" disabled={!!busy} data-testid="joints-holes" onClick={() => setPegs({ on: true })}><Puzzle aria-hidden /> Add holes for loose pegs</button>}
+        </>
+      ) : (
+        <>
+          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.some((j) => j.why === 'plain') ? 'Flat faces, no pegs yet. Click a joint below to choose 1, 2 or 3 holes.' : 'No place has room for a connector.'))} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span></HelpMark></p>
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">
@@ -120,7 +125,7 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onChoose={choose} />
-      {!isMagnet(chosen) && !own && !j.built && j.between.some((k) => s.now.parts.some((p) => p.key === k && liesFlat(p))) && <PegHoles now={kind === 'peg' ? hand?.count ?? (j.pegs || 1) : 0} disabled={blocked} onChoose={(n) => setPegJoint(key, n ? { mode: 'on', count: n } : { mode: 'off', count: undefined })} />}
+      {!isMagnet(chosen) && !own && !j.built && flatBetween(s.now.parts, j.between) && <PegHoles now={kind === 'peg' ? hand?.count ?? (j.pegs || 1) : 0} disabled={blocked} onChoose={(n) => setPegJoint(key, n ? { mode: 'on', count: n } : { mode: 'off', count: undefined })} />}
       {isMagnet(chosen) ? <MagnetJoint jointKey={key} choice={chosen} found={ready ? magnet : undefined} joint={{ pegs: j.pegs || (j.built?.count ?? 0), why: j.why }} glued={ready && magnet?.hold ? gluedNow(s, s.joined?.joints ?? [], s.joined?.magnets ?? []).find((g) => jointKey(...g.between) === key) : undefined} /> : (
         <>
           {own ? <p className="hint">Its own taper was made with the cut, and it needs no other connector.</p>

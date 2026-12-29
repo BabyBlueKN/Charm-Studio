@@ -78,6 +78,16 @@ describe('a part that comes straight off', () => {
     expect(inTheWay(cut)).toBeLessThan(0.5);
     expect(astray(m, hair, cut)).toBeLessThan(0.05);
   });
+  it('stays on the seam where a flat face would leave a long lock as a shell, and a peg is built as before where nothing became flat', () => {
+    // Hair on a head of 40 mm, with a wide lock far down one side.
+    const m = connect(sphere(20, 48)), hair = pick(m, ([x, y, z]) => z > 9 || (x > 0 && Math.abs(y) < 14 && z > -10));
+    const volume = (c: PullCut): number => solidOf(c.parts.find((p) => p.chosen)!.mesh).volume(), film = cutPull(engine, m, hair, sizes), cut = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat }), careless = cutPull(engine, m, hair, { ...sizes, flat: { ...splitterDefaults.pullFlat, wallMm: 1.2, mostThin: 1 } });
+    expect(careless.flat).toBe(true);
+    expect(volume(careless)).toBeLessThan(0.75 * volume(film));
+    expect(volume(cut)).toBeGreaterThan(0.9 * volume(film));
+    sound(cut);
+    if (!cut.flat) expect(cut.pegs.length).toBe(film.pegs.length);
+  }, 240_000);
   it('no peg stands on a flat face: a joint gets a loose one, with a hole in both parts', () => {
     const m = connect(sphere(15, 48)), hair = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), { parts } = cutPull(engine, m, hair, { ...sizes, flat: splitterDefaults.pullFlat });
     const meshes = parts.map((p) => p.mesh as Parameters<typeof pegParts>[1][number]), joint = (options: PegOptions): PegJoint & { less: number[] } => {

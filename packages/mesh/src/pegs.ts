@@ -116,7 +116,7 @@ export interface PegOptions { /** The way down of a part as it is printed; missi
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
- * 'plain': a flat face to lie on, where nothing was asked for (`PegOptions.loose`).
+ * 'plain': a flat face, where nothing was asked for (`PegOptions.loose`).
  */
 export type NoPeg = 'no-room' | 'around' | 'held' | 'lock' | 'seated' | 'off' | 'plain';
 /** `smaller`: the width or depth asked for by hand that did not fit, so the pegs are smaller. */

@@ -8,6 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { CLEANUP } from './recipe';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
@@ -114,7 +115,7 @@ describe('Click a part', () => {
     expect(Object.keys(made)).toHaveLength(2);
     await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
     const kept = run.kept as object, sizes = splitterDefaults.loopPlug as { endGapMm: number; wallMm: number; mostPoints: number };
-    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: 23, outline: { on: 'body', shape: { heightMm: 5 } } }] });
+    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: CLEANUP, outline: { on: 'body', shape: { heightMm: 5 } } }] });
     const was = { ...sizes };
     try {
       Object.assign(sizes, { endGapMm: 1, wallMm: 2, mostPoints: 100 });

@@ -143,6 +143,17 @@ export const PEG_LAYOUT = 8;
 export const recipeVersion = (pegs: PegChoice | undefined, pose?: Pose | null): Recipe['version'] => (pose ? 3 : pegs && (pegs.shape || pegs.joints || pegs.all || (pegs.on && (pegs.layout ?? 1) >= 2)) ? 2 : 1);
 /** The same for both ways round. */
 export const jointKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+/** The part whose cut made the joint between these two: what their names have in common. */
+export function partedAt(a: string, b: string): string {
+  const p = a.split('.'), q = b.split('.');
+  let k = 0;
+  while (k < p.length && k < q.length && p[k] === q[k]) k++;
+  return p.slice(0, k).join('.');
+}
+/** A cut that left a flat face with nothing on it: the part that was cut, and the way the piece came off. */
+export interface FlatCut { cut: string; way: Vec3 | null }
+/** Whether these two meet in such a face: it was made by the cut that parted them. */
+export const flatBetween = (parts: readonly { key: string; flats?: readonly FlatCut[] }[], between: readonly [string, string]): boolean => { const at = partedAt(...between); return parts.some((p) => between.includes(p.key) && p.flats?.some((f) => f.cut === at)); };
 /** What was chosen by hand for a joint, if it can be understood. */
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
