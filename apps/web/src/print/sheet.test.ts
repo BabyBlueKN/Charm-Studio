@@ -116,6 +116,11 @@ describe('the list of parts from several files', () => {
     expect(now().stays[a]).toEqual({ plate: 0, file: 1 });
     holdParts([a], false);
     expect([[...now().held], [...now().full]]).toEqual([[b], []]);
+    // Let go after another way to arrange: Undo does not hold it again.
+    rearrange({ arrange: 'height' }, new Set([b]));
+    holdParts([b], false);
+    undoArrange();
+    expect([[...now().held], now().arrange]).toEqual([[], 'plates']);
   });
   it('keeps how single parts print, and what was painted on them, when the plates are arranged again', async () => {
     await addFiles([file('one.stl')]);

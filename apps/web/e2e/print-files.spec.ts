@@ -244,6 +244,17 @@ test('support is painted at the part, single parts print their own way, and it i
   await id(page, 'support-undo').click();
   await expect.poll(painted).toBe(0);
   await expect(id(page, 'support-undo')).toBeDisabled();
+  // One click for the whole underside, which is two triangles.
+  await id(page, 'support-tool').getByRole('radio', { name: 'Whole area' }).click();
+  await expect(id(page, 'support-size')).toBeDisabled();
+  { const box = (await id(page, 'support-view').boundingBox())!; await page.mouse.click(box.x + box.width / 2 - 60, box.y + box.height / 2 - 70); }
+  await expect.poll(painted, { timeout: 30_000 }).toBe(6);
+  await settle(page);
+  await shot(page, 'support-area');
+  expect([...await axe(page), ...await reach(page)].map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
+  await id(page, 'support-undo').click();
+  await expect.poll(painted).toBe(0);
+  await id(page, 'support-tool').getByRole('radio', { name: 'Brush' }).click();
   await stroke();
   await expect.poll(painted, { timeout: 30_000 }).toBeGreaterThan(0);
   // Nothing in the list can take the part away meanwhile, and Escape asks before the strokes are lost.
@@ -326,7 +337,7 @@ test('two ways are compared side by side, and a part goes to a plate of the seco
   await expect(id(page, 'compare')).toHaveCount(0);
   await expect(plates(page)).toHaveCount(3, { timeout: 60_000 });
   await ready(page);
-  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('summary').click(); await id(page, 'sheet-picture').click(); })()]);
+  const [picture] = await Promise.all([page.waitForEvent('download'), (async () => { await id(page, 'sheet-at-printer').locator('> summary').click(); await id(page, 'sheet-picture').click(); })()]);
   expect(picture.suggestedFilename()).toBe('Several files, plates.png');
   await shot(page, 'at-printer');
 

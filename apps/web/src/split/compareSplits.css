@@ -1,0 +1,22 @@
+/* Two splits side by side. The two views take what room there is, so that nothing has to be scrolled. */
+.splits-row { margin: 0 var(--sp-2) 6px; }
+.modal.compare-splits { display: flex; flex-direction: column; gap: 8px; width: min(1320px, calc(100vw - 24px)); max-width: none; height: calc(100vh - 24px); max-height: none; overflow: auto; }
+.compare-splits .modal-head, .compare-splits .modal-actions { margin: 0; flex: none; }
+.compare-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--sp-3); flex: none; }
+.compare-tools .segmented button { min-width: 56px; }
+.compare-apart { display: inline-flex; align-items: center; gap: 6px; }
+.compare-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; flex: 1 1 auto; min-height: 220px; }
+.compare-two > section { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+.compare-two h3 { display: flex; align-items: center; gap: 4px; min-height: 36px; margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.compare-two h3 select, .compare-two h3 .text-input { min-width: 0; min-height: 32px; }
+.compare-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--canvas); }
+.compare-stage canvas { position: absolute; inset: 0; display: block; }
+.compare-wake { display: grid; place-content: center; justify-items: center; gap: 8px; padding: var(--sp-3); text-align: center; }
+.compare-wake p { margin: 0; }
+.compare-facts { flex: none; width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--fs-sm); }
+.compare-facts th, .compare-facts td { height: 26px; padding: 0 8px; border-top: 1px solid var(--border); text-align: left; font-weight: 400; }
+.compare-facts th { color: var(--text-2); }
+.compare-facts td.better { font-weight: 600; }
+.compare-facts td svg { width: 14px; height: 14px; margin-left: 4px; vertical-align: -2px; }
+.compare-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.compare-gap { flex: 1 1 0; }

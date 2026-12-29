@@ -40,12 +40,12 @@ export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.re
  * done at, as the cuts are kept by the triangles that came of it, and the size is changed after that. `from`: the first step that is another one. `tail`: how many come after what was done to the whole model.
  */
 export function recipeAt(r: Recipe, k: number): { recipe: Recipe; from: number; tail: number } {
-  const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), pegs = r.pegs && { pegs: pegsAt(r.pegs, k) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
-  if (!whole.length) return { recipe: { ...r, ...pegs, tallMm: r.tallMm * k, cuts }, from: 0, tail: cuts.length };
+  const cut = r.cuts.findIndex((c) => !uncutSteps([c]) && !('lighten' in c)), n = cut < 0 ? r.cuts.length : cut, whole = r.cuts.slice(0, n), others = { ...(r.pegs && { pegs: pegsAt(r.pegs, k) }), ...(r.left && { left: r.left.map((q) => ({ ...q, at: q.at.map((v) => v * k) as Vec3 })) }) }, cuts = r.cuts.slice(n).map((c) => stepAt(c, k));
+  if (!whole.length) return { recipe: { ...r, ...others, tallMm: r.tallMm * k, cuts }, from: 0, tail: cuts.length };
   const last = whole.at(-1)!, before = 'size' in last ? whole.slice(0, -1) : whole, factor = ('size' in last ? last.size.factor : 1) * k;
   // Back at the size it was made ready at: then there is nothing to say of the size.
   const same = Math.abs(factor - 1) < 1e-9, part = partAfter(last);
-  return { recipe: { ...r, ...pegs, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length, tail: cuts.length };
+  return { recipe: { ...r, ...others, cuts: [...before, ...(same ? [] : [{ part, size: { factor } } satisfies CutStep]), ...cuts] }, from: before.length, tail: cuts.length };
 }
 /** How a step is tried at another size: as it was, then with the connector that the app picks, then without one, and at last only cut. */
 export function sizeTries(step: CutStep): CutStep[] {

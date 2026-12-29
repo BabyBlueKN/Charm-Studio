@@ -16,7 +16,7 @@ it('lays no line at all when each of them would make the surface pass through it
   for (let t = 0; t < n; t++) { const [x, y, z] = middle(t); rgb.set(z > 0.8 * Math.sin(12 * Math.atan2(y, x)) || t === 3 ? [220, 110, 40] : [30, 60, 160], 3 * t); }
   const made = colourLines(ball, rgb, null, splitterDefaults.filaments.most, splitterDefaults.colourLines)!;
   expect(found.calls).toBeGreaterThan(3);
-  expect(made.lines).toBe(0);
+  expect(made).toMatchObject({ lines: 0, unlaid: true });
   expect(made.specks).toBeGreaterThan(0);
   expect(made.mesh.positions).toEqual(ball.positions);
   const s = made.mesh.source[3]!;
