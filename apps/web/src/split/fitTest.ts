@@ -37,9 +37,9 @@ export function useFitNow(): FitNow {
   }, [catalog, printerId, chosen, plan, left, said]);
 }
 /** The kept test for a connector of this design, or one that is for something else. */
-export function useFitFor(kind: FitKind): { fit: Fit | null; other: Fit | null } {
+export function useFitFor(kind: FitKind, lying: boolean): { fit: Fit | null; other: Fit | null } {
   const now = useFitNow(), all = useFits((s) => s.all);
-  return useMemo(() => fitFor(all, now, kind), [all, now, kind]);
+  return useMemo(() => fitFor(all, now, kind, lying), [all, now, kind, lying]);
 }
 /** The newest test of this design's printer, nozzle and filament with anything in it, for all connectors of a plan. */
 export function useFitForAll(): { fit: Fit | null; other: Fit | null } {
@@ -60,14 +60,14 @@ export function testProducts(catalog: BambuCatalog, owned: readonly { productId:
 }
 
 /** The piece as a project for this printer and filament, printed like the figure: its profile, plate and own settings, and no support. */
-export async function saveFitPiece(catalog: BambuCatalog, on: FitOn): Promise<void> {
+export async function saveFitPiece(catalog: BambuCatalog, on: FitOn, lying = false): Promise<void> {
   const product = filamentById(catalog, on.productId), mine = useOwned.getState().list.find((o) => o.productId === on.productId)?.colour;
   if (!product) return;
   const { strategy, bedType } = splitWayFor(catalog, on.printerId, { ...useSplitWay.getState(), nozzleMm: on.nozzleMm }), own = ownOf(splitSubject(useModel.getState().id)).all;
-  const parts = await askModel((a) => a.fitPiece()), names = ['Holes', ...FIT_KIND_LIST.map((k) => FIT_NAMES[k])];
+  const parts = await askModel((a) => a.fitPiece(lying)), names = lying ? ['Side holes', 'Filament holes', 'Square peg', 'Half-round pin'] : ['Holes', ...FIT_KIND_LIST.map((k) => FIT_NAMES[k])];
   const f = await figureInWorker({ title: 'Fit test', catalog, printerId: on.printerId, filaments: [slotFor(product, product.colours.find((c) => c.name === mine) ?? product.colours[0] ?? null)], strategy, nozzleMm: on.nozzleMm, ...(bedType && { bedType }), own,
     parts: parts.map((p, i) => ({ ...p, name: names[i]!, filament: 1, support: false as const })) });
   if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The test piece could not be made.');
-  const file = `Fit test ${productName(catalog, on.productId)} ${on.nozzleMm} mm.3mf`.replace(/[\\/:*?"<>|]/g, '-');
+  const file = `Fit test ${lying ? 'lying ' : ''}${productName(catalog, on.productId)} ${on.nozzleMm} mm.3mf`.replace(/[\\/:*?"<>|]/g, '-');
   await saveMade({ files: [{ file, bytes: f.bytes, type: 'application/octet-stream' }], told: () => toast(`Saved ${file}. Open it in Bambu Studio and slice it there.`, 'success') });
 }
