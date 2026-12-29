@@ -1097,6 +1097,8 @@ export const cutterRevision = 'R23.5';
 export const cutterTaperToleranceMm = 0.002;
 export const cutterContourTolerance = { sagMm: 0.002, simplifyMm: 0.001, arcMm: 0.005 } as const;
 export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm: 0.5 } as const;
+/** A wall thinner than the cutting edge, or a slot narrower than `minBladeGapMm` between two walls, is closed when it is longer than this (mm). Shorter ones are the pointed ends of inside corners. */
+export const cutterTightLengthMm = 1.5;
 
 export const charmProcessTargets = {
   common: { infillPercent: 100, supports: false, wallGenerator: 'Arachne', xyCompensationMm: 0 },

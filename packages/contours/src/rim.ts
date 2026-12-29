@@ -63,10 +63,12 @@ export function raiseFlat(points: P3[], tri: number[], { twin, flip }: NonNullab
  * concavity several root vertices may terminate at one outside vertex.
  * Only interior diagonals can flip. Prefer local, short connections between
  * contours over fans spanning the rim along its length.
- * `steady` is the second try, for an outline whose refinement does not end: see shorten().
+ * `retry`: how often the refinement of this outline did not end so far. From the first time on see shorten(). From the second on the
+ * rim may also lie three times as far beside the slope each time: along the bent middle of a long slot, where two slopes meet and
+ * no edge follows, tracing it more closely takes tens of thousands of points.
  */
 export function slopingRim(outside: Ring, roots: Ring[], low: number, high: number,
-  bore: BoundaryIndex, wide: number, narrow: number, tolerance = 0.006, filledPocket = false, steady = false): PolyFace[] {
+  bore: Pick<BoundaryIndex, 'nearestOther'>, wide: number, narrow: number, tolerance = 0.006, filledPocket = false, retry = 0): PolyFace[] {
   const points: P3[] = outside.map(([x, y]) => [x, y, low]);
   const holes: number[] = [];
   for (const ring of roots) {
@@ -116,7 +118,7 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
       if (turn(C, D, B) <= 1e-10 || turn(D, C, A) <= 1e-10) continue;
       // Trading an edge that follows the slope for a shorter one that does not calls for another split, which disturbs the next edge:
       // along a wide round rim that crept on by one step a pass, round the whole cookie, until the passes ran out.
-      if (steady && !initial && !farthest(A, B) && farthest(C, D)) continue;
+      if (retry && !initial && !farthest(A, B) && farthest(C, D)) continue;
       flip(i, j);
       for (const t of [i, j]) pending.push(t, next(t), opposite(t));
     }
@@ -159,7 +161,7 @@ export function slopingRim(outside: Ring, roots: Ring[], low: number, high: numb
     }
     const endless = pass === 29 || points.length + split.length > n + 50000;
     // Only then: an outline that settles by itself keeps the faces it always had.
-    if (endless && !steady) return slopingRim(outside, roots, low, high, bore, wide, narrow, tolerance, filledPocket, true);
+    if (endless && retry < 3) return slopingRim(outside, roots, low, high, bore, wide, narrow, retry ? 3 * tolerance : tolerance, filledPocket, retry + 1);
     if (endless) throw new Error('The rim slope is too complex. Round sharp inside corners or widen narrow gaps in the picture.');
     for (const { i: there, point } of split.sort((x,y) => y.error - x.error)) {
       const m = points.push(point) - 1, back = twin[there]!, first = tri.length;
