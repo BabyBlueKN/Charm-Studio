@@ -71,6 +71,25 @@ describe('places whose colour looks wrong', () => {
     // Made once more, as from a kept design: the very same.
     expect(paintOnly(mesh, JSON.parse(JSON.stringify(faultMark(mesh, found[0]!))) as never)).toEqual(r);
   });
+  it('does not name what runs over a groove when it is thinner than a printed line', () => {
+    const { mesh, paint } = look((c) => (c[2] < 4 || (c[2] < 6 && Math.abs(Math.atan2(c[1], c[0]) - 1) < 0.2) ? YELLOW : BROWN), grooved(4)), named = (lineMm: number): number => findFaults(mesh, paint, { ...D.faults, lineMm }, DEEP).length;
+    expect([named(D.faults.lineMm), named(3)]).toEqual([1, 0]);
+  });
+  it('takes a wide soft edge along as well, and leaves no ring of it', () => {
+    const fade = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (from(c, A) - 2) / 1.8)); return c[2] < -5 ? YELLOW : ([0, 1, 2].map((k) => YELLOW[k]! + w * (BROWN[k]! - YELLOW[k]!)) as unknown as Rgb); }, { mesh, rgb, paint } = look(fade, connect(sphere(R, 140)));
+    const ring = (fix: object): number => {
+      const [f, ...more] = findFaults(mesh, paint, { ...D.faults, fix: { ...D.faults.fix, ...fix } }, DEEP), named = new Set(f!.triangles);
+      expect(more).toEqual([]);
+      return Math.max(...[...mesh.source.keys()].filter((t) => !named.has(t) && from(middle(mesh, t), A) < 6).map((t) => Math.hypot(...BROWN.map((v, k) => rgb[3 * t + k]! - v))));
+    };
+    expect(ring({ rimMm: 0.5, tint: 0.15, aside: 40 })).toBeGreaterThan(30);
+    expect(ring({})).toBeLessThan(15);
+  });
+  it.each([['orange', [230, 140, 50]], ['beige', [205, 170, 130]]] as [string, Rgb][])('takes nothing of a third colour beside the place, such as an %s ribbon', (_, ribbon) => {
+    const on = (c: Vec3): boolean => c[2] > 2 && c[2] < 6.5, { mesh, found } = look((c) => (on(c) ? ribbon : round(spot(1, 0.42), 2.6, YELLOW)(c)), connect(sphere(R, 140)));
+    expect(found.map((f) => f.kind)).toEqual(['patch']);
+    expect(found[0]!.triangles.filter((t) => on(middle(mesh, t)))).toEqual([]);
+  });
   it.each([
     ['a shade of the same colour', round(A, 2.5, SHADE)],
     ['two alike at one height, as brows and buttons', (c: Vec3) => round(A, 2.5, YELLOW)(c) ?? round(spot(2.2, 0.6), 2.5, YELLOW)(c)],
