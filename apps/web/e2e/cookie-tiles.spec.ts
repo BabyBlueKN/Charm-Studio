@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { timeless } from './timeless';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(300_000);
@@ -48,6 +49,7 @@ test('the switch brings one tab, the tiles of a cookie, one row of designs and o
   await expect(id(page, 'flow-cutter')).toHaveAttribute('aria-current', 'step');
   await shot(page, 'cutter-light');
   await joined(page, true, { theme: 'dark' });
+  await shot(page, 'cutter-dark');
   await id(page, 'flow-check').click();
   await expect(id(page, 'flow-check-list')).toBeInViewport({ ratio: 1 });
   await shot(page, 'check-dark');
@@ -83,6 +85,7 @@ test('the switch brings one tab, the tiles of a cookie, one row of designs and o
   await id(page, 'doc-name').first().click({ button: 'right' });
   await id(page, 'doc-menu-editor').click();
   await expect(id(page, 'flow-more')).toContainText('All tools');
+  await idle(page);
   await shot(page, 'all-tools-light');
   await id(page, 'flow-cutter').click();
   await expect(id(page, 'flow-more')).toHaveCount(0);
@@ -100,7 +103,16 @@ test('the switch brings one tab, the tiles of a cookie, one row of designs and o
 type Hook = { __charmStudio: { actions: Record<'exportStl' | 'exportStep', (some: boolean) => Promise<void>> } };
 const file = (at: string) => fileURLToPath(new URL(`../../../fixtures/${at}`, import.meta.url));
 
-/** Every file a design can be saved as, from a browser of its own with a clock that stands still: files carry the time they were made. */
+/** The one place of a STEP file that says when it was written. Two savings of the same design differ there and nowhere else. */
+const STEP_TIME = /^(FILE_NAME\('[^']*',')\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d'/m;
+function withoutTime(kind: string, bytes: Buffer): Buffer {
+  if (kind === '3mf') return timeless(bytes);
+  if (kind !== 'step') return bytes;
+  const text = bytes.toString('latin1');
+  expect(text).toMatch(STEP_TIME);
+  return Buffer.from(text.replace(STEP_TIME, "$1'"), 'latin1');
+}
+/** Every file a design can be saved as, from a browser of its own. The clock of the page stands still; that of its workers cannot. */
 async function filesOf(browser: Browser, on: boolean, design: { name: string; mimeType: string; buffer: Buffer }): Promise<Record<string, string>> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true }), page = await context.newPage();
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
@@ -117,7 +129,7 @@ async function filesOf(browser: Browser, on: boolean, design: { name: string; mi
     await run();
     const bytes = readFileSync(await (await wait).path());
     expect(bytes.length, name).toBeGreaterThan(1000);
-    out[name] = createHash('sha256').update(bytes).digest('hex');
+    out[name] = createHash('sha256').update(withoutTime(name, bytes)).digest('hex');
   };
   await keep('project', () => id(page, 'save').click());
   await keep('stl', () => page.evaluate(() => (window as unknown as Hook).__charmStudio.actions.exportStl(false)));
@@ -130,7 +142,7 @@ async function filesOf(browser: Browser, on: boolean, design: { name: string; mi
   return out;
 }
 
-test('the same design gives the same files, byte for byte, with the switch on and off', async ({ browser, page }) => {
+test('the same design gives the same files with the switch on and off, byte for byte but for the time of saving', async ({ browser, page }) => {
   test.setTimeout(900_000);
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
   const saved = async (name: string) => {

@@ -34,9 +34,9 @@
 .flow-tiles .spin { animation: flow-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .flow-tiles .spin { animation: none; } }
 .flow-tiles > .flow-check { top: 4px; left: calc(100% + 4px); width: min(460px, calc(100vw - 100px)); padding: var(--sp-3); }
-.which-kind { width: min(360px, 100%); margin: 0 auto var(--sp-3); }
-.which-kind button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; }
-.welcome-card > .which-kind { margin-bottom: 0; }
+.segmented.which-kind { width: min(360px, 100%); margin: 0 auto var(--sp-3); }
+.segmented.which-kind button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; }
+.welcome-card > .segmented.which-kind { margin-bottom: 0; }
 
 /* The open tile, the model, and its parts at the right. */
 .with-tiles > .model-split:not(.tool-open) { grid-template: minmax(0, 1fr) / clamp(280px, 23em, 330px) minmax(0, 1fr) auto; }

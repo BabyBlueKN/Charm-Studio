@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHECK_WORDS, checkSummary } from '../state/wording';
-import { AlertTriangle, Check, ChevronRight, CircleAlert, ClipboardCheck, Cookie, Image, Layers, Loader, Minus, Printer, Scissors, SquareDashed, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, ChevronRight, CircleAlert, ClipboardCheck, Cookie, Heart, Image, Layers, Loader, Minus, Printer, Scissors, type LucideIcon } from 'lucide-react';
 import { handleRevision } from '@charm-studio/document';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
@@ -35,7 +35,7 @@ const STATE_WORDS: Record<FlowState, string> = { todo: 'to do', done: 'done', wa
 const PLAIN_LABELS: Record<FlowStepId, string> = { start: 'Choose a cookie', artwork: 'Picture', cutter: 'Cutter', check: 'Check', export: 'Save for printing' };
 
 /** As tiles (W-82): the short name and the picture of each step. Save for printing stays the button at the top right. */
-const TILES: Partial<Record<FlowStepId, { name: string; icon: LucideIcon }>> = { start: { name: 'Cookie', icon: Cookie }, artwork: { name: 'Picture', icon: Image }, cutter: { name: 'Cutter', icon: SquareDashed }, check: { name: 'Check', icon: ClipboardCheck } };
+const TILES: Partial<Record<FlowStepId, { name: string; icon: LucideIcon }>> = { start: { name: 'Cookie', icon: Cookie }, artwork: { name: 'Picture', icon: Image }, cutter: { name: 'Cutter', icon: Heart }, check: { name: 'Check', icon: ClipboardCheck } };
 
 /** What the check found, in plain words. */
 export const problemWords = (errors: number, warnings: number): string => checkSummary({ building: false, errors, warnings });

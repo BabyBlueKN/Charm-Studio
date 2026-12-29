@@ -130,6 +130,6 @@ Settings, Look, "Cookies and 3D in one tab". Off until the owner has looked at p
 | Start page of a cookie, start page of a 3D design | One start page with "A cookie cutter" and "A 3D model" at its top | 1 |
 | Show all tools, Split it in 3D Imagine (right click on the design) | Show all tools, Cut it into pieces, in the same menu. The cookie keeps its tiles, with one more for what is open; a press on another tile leads back | 2, as before |
 
-**Not touched:** the manufacturing standard, sizes, geometry, the saved project format, the phone page. `cookie-tiles.spec.ts` saves three designs (a shape, a picture, and a project of an older version) as project, STL, STEP and 3MF with the switch off and on and compares every byte.
+**Not touched:** the manufacturing standard, sizes, geometry, the saved project format, the phone page. `cookie-tiles.spec.ts` saves three designs (a shape, a picture, and a project of an older version) as project, STL, STEP and 3MF with the switch off and on and compares every byte but the time of saving.
 
 **Later steps:** one top bar for both kinds; a 3D file dropped on the start page of a cookie opens as a 3D model; the last texts that name the tab. Then the switch can become the default, and the old tab goes.

@@ -13,4 +13,4 @@
 ### 2026-12-29 - Cookie cutters in the joined workspace, first step (W-82)
 
 - Type check, lint and change notes: clean. `joined.test.ts` 5 passed (new); `workspace`, `layouts`, `settingsFile` and `uiMode` tests passed.
-- Browser test `cookie-tiles.spec.ts` (2, new): the way through both kinds of design, and three designs saved as project, STL, STEP and 3MF with the switch off and on, compared byte for byte.
+- Browser test `cookie-tiles.spec.ts` (2, new): the way through both kinds of design, and three designs saved as project, STL, STEP and 3MF with the switch off and on, compared byte for byte. Only the time of saving, which STEP and 3MF files carry, is left out: it also differs between two savings with the switch off.
