@@ -6,7 +6,7 @@ import { giveRoom, pairsNow, whoGives, type RoomPart } from './rooms';
 import { ballObj } from './testBall';
 import type { ModelWorkerApi } from './worker';
 import type { FilamentCoat } from './handPaint';
-import type { ObjectStep } from './recipe';
+import type { ObjectStep, PegChoice } from './recipe';
 
 const made = vi.hoisted(() => ({ api: null as unknown, free: [] as unknown[], open: new Map<object, unknown>(), said: [] as string[] }));
 vi.mock('../state/app', () => ({ toast: (t: string) => { made.said.push(t); } }));
@@ -18,7 +18,8 @@ const first: Record<string, () => void> = {};
 const jobs = (api: Record<string, Job>): Record<string, Job> => Object.fromEntries(Object.keys(api).map((name) => [name, async (...a: unknown[]) => { const then = first[name]; delete first[name]; then?.(); return api[name]!(...a); }]));
 for (let n = 0; n < 3; n++) { vi.resetModules(); await import('./worker'); made.free.push(jobs(made.api as Record<string, Job>)); }
 const { changePaint, deletePart, openingNow, openWith, sourceNow, stepsNow, closeModel, cutPlan, cutPlanOf, fixPlan, modelLibrary, openKeptModel, openModelFile, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeSplit, setPlanItem, stopStep, undoModel, useModel } = await import('./model');
-const { recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
+const { heldBack, pegsAt, recipeAt, sizeTries, stepAt, tallNow } = await import('./newSize');
+const { TUNE_MOST, jointKey, readOverride, readRecipe } = await import('./recipe');
 const s = useModel.getState;
 
 let file: { data: ArrayBuffer; recipe: unknown };
@@ -133,6 +134,15 @@ it('what is for the printer keeps its mm, places and lines go with the figure', 
   expect(recipeAt(half.recipe, 2).recipe.cuts).toHaveLength(2);
 });
 
+it('keeps connectors set by hand within what can be stored, and names their joints', () => {
+  const pegs: PegChoice = { on: true, gapMm: 0.15, joints: { '0.1|0.2': { mode: 'pin', count: 2, betweenMm: 70, at: [-150, 10] }, '0.1|0.3': { mode: 'on', widthMm: 6 } } };
+  const two = pegsAt(pegs, 2).joints!;
+  expect(two['0.1|0.2']).toEqual({ mode: 'pin', count: 2, betweenMm: TUNE_MOST.betweenMm, at: [-TUNE_MOST.atMm, 20] });
+  for (const c of Object.values(two)) expect(readOverride(c)).toEqual(c);
+  expect(heldBack(pegs, 2)).toEqual(['0.1|0.2']);
+  expect(heldBack(pegs, 1.2)).toEqual([]);
+});
+
 async function straight(data = ballObj(1, 12)): Promise<void> {
   await openWith('ball.obj', 'Test', data, () => ({
     version: 1, turns: 0, tallMm: 60, names: {}, clean: { on: true, one: [] },
@@ -219,9 +229,11 @@ it('rebuilds the joint on the new faces and gives it the same measured room in m
       return { mesh, plain: mesh, key, down: [0, 0, -1] };
     }));
     const pairs = pairsNow(keys(), s().now.seats!), { gives } = whoGives(parts, pairs);
-    expect(gives).toHaveLength(1);
+    // The other one only has its first layer set back, for the plate: that is not what is measured here.
+    const room = gives.filter((g) => g.to.length);
+    expect(room).toHaveLength(1);
     const whole = (await desk().paintSkin('0', 1))!;
-    const { from, to } = gives[0]!, r = giveRoom(engine, parts[from]!, to, (i) => parts[i]!.plain, () => whole);
+    const { from, to } = room[0]!, r = giveRoom(engine, parts[from]!, to, (i) => parts[i]!.plain, () => whole);
     expect(r.rooms.made).toBe(1);
     const { goes, stays, seat } = pairs[0]!, at = (i: number) => i === from ? r.mesh : parts[i]!.mesh;
     const sizes = splitterDefaults.jointRoom, gap = measureJoint(at(goes), at(stays), sizes, { way: seat.way! })!;
@@ -229,4 +241,55 @@ it('rebuilds the joint on the new faces and gives it the same measured room in m
     expect(gap.touchInsideMm).toBeGreaterThan(sizes.rimMm);
     expect(gap.insideMm).toBeCloseTo(sizes.flatMm, 2);
   }
+}, 60_000);
+
+it('a figure made much larger opens again with two pins that were set far apart', async () => {
+  await straight();
+  const [a, b] = keys() as [string, string], joint = jointKey(a, b);
+  useModel.setState((n) => ({ pegs: { ...n.pegs, on: true, joints: { [joint]: { mode: 'pin', count: 2, betweenMm: 70 } } }, names: { [a]: 'Left', [b]: 'Right' } }));
+  made.said.length = 0;
+  await resizeSplit(120);
+  expect(s().problem).toBeNull();
+  expect(s().pegs.joints![joint]).toMatchObject({ betweenMm: TUNE_MOST.betweenMm });
+  expect(made.said.at(-1)).toMatch(/connectors of (Left and Right|Right and Left) are as far out/);
+  await kept();
+  expect(readRecipe(structuredClone(file.recipe))).not.toBeNull();
+  closeModel();
+  await openKeptModel('id');
+  expect(s().problem).toBeNull();
+  expect(keys()).toHaveLength(2);
+  expect(s().tallMm).toBe(120);
+}, 60_000);
+
+it('after two sizes the second Undo says that the first is no longer kept, and only the third takes back a cut', async () => {
+  await straight();
+  await resizeSplit(90);
+  await resizeSplit(45);
+  expect(s().problem).toBeNull();
+  undoModel();
+  expect(s().tallMm).toBe(90);
+  made.said.length = 0;
+  undoModel();
+  expect(made.said).toHaveLength(1);
+  expect(made.said[0]).toMatch(/60 mm is no longer kept/);
+  expect(s().tallMm).toBe(90);
+  expect(keys()).toHaveLength(2);
+  // What was undone before is still there to be done again.
+  expect(s().future).toHaveLength(1);
+  undoModel();
+  expect(keys()).toHaveLength(1);
+}, 60_000);
+
+it('says that protected places were let go, and leaves hollow parts as they were chosen', async () => {
+  await straight();
+  useModel.setState({ spared: { cuts: 0, faces: [1] } as never });
+  made.said.length = 0;
+  await resizeSplit(90);
+  expect(s().problem).toBeNull();
+  expect(made.said.at(-1)).toMatch(/protected places were let go/);
+  const hollow = { [keys()[0]!]: { on: true } } as never;
+  useModel.setState({ hollow });
+  undoModel();
+  expect(s().tallMm).toBe(60);
+  expect(s().hollow).toBe(hollow);
 }, 60_000);
