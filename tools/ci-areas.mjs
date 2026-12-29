@@ -24,7 +24,7 @@ export const AREAS = {
     specs: ['app', 'inspector', 'advanced', 'export', 'cookie', 'detail', 'open-step', 'hardening', 'smoke', 'perf', 'edit-work.perf'] },
   editor: { files: [/ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|chosenParts|oneUndo|stepsAhead|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
     specs: ['one-undo', 'one-bar', 'one-editor', 'editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'shared-safe', 'menu'] },
-  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
+  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'free', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room)/i], specs: ['join-sliders', 'magnets', 'fit-test'] },
@@ -40,7 +40,7 @@ export const AREAS = {
   phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'phone-print', 'shared-folder'] },
   designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
   settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
-  assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'inventory-assistant'] },
+  assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'simple-start', 'inventory-assistant'] },
   generate: { files: [/src\/generate\//, /generateServer|image-to-3d|defaults\/src\/generate/], specs: ['generate'] },
   stickers: { files: [/src\/stickers\//, /^tools\/sticker/], specs: ['stickers', 'sticker-border'] },
 };

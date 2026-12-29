@@ -14,6 +14,7 @@ import { regionPath, viewBox } from './picturePaths';
 /** Resting this long on a part shows its cookie, so it does not flash up on the way past. */
 const REST_MS = 180;
 const GAP = 18;
+const standardCutter = defaultCutterSettings();
 
 /** True when the cookie shows at the pointer, not on the plate. */
 export const useCookieOnHover = (): boolean => {
@@ -37,7 +38,7 @@ export function CookieHover({ host }: { host: RefObject<HTMLDivElement | null> }
   const of = n?.kind === 'cutter' && n.stampId ? project.nodes[n.stampId] : n;
   const stamp = on && !away && of?.kind === 'stamp' ? of : null;
   const cutter = stamp && project.nodes[setPartsOf(project, stamp.id).cutterIds[0] ?? ''];
-  const clearanceMm = cutter?.kind === 'cutter' ? cutter.settings.clearanceMm : defaultCutterSettings().clearanceMm;
+  const settings = cutter?.kind === 'cutter' ? cutter.settings : standardCutter;
 
   const place = () => {
     const c = card.current, h = host.current;
@@ -75,10 +76,10 @@ export function CookieHover({ host }: { host: RefObject<HTMLDivElement | null> }
     let live = true;
     const timer = setTimeout(() => {
       // A stamp with a problem has no cookie; its own message says why.
-      regionsFor(stamp, clearanceMm).then((regions) => { if (live) setFound(regions.outline.length ? { stamp, regions } : null); }, () => { if (live) setFound(null); });
+      regionsFor(stamp, settings).then((regions) => { if (live) setFound(regions.outline.length ? { stamp, regions } : null); }, () => { if (live) setFound(null); });
     }, REST_MS);
     return () => { live = false; clearTimeout(timer); };
-  }, [stamp, clearanceMm]);
+  }, [stamp, settings]);
   const shown = stamp && found?.stamp === stamp ? found : null;
   useLayoutEffect(place);
 
