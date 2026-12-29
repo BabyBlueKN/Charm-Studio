@@ -94,7 +94,7 @@ async function saved(page: Page): Promise<number[]> {
   }).sort((a, b) => a - b);
 }
 
-test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge; Undo, a test plate, and there again when opened again', async ({ page }) => {
+test('a round eye becomes a ball that is fixed', async ({ page }) => {
   await cutEye(page, 5, 5);
   const line = id(page, 'peg-joint'), words = id(page, 'own-seat');
   // As it was cut, until something else is chosen.
@@ -115,7 +115,11 @@ test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge;
   // The ball is far more than the plug was, and what the head lost is a little more than that: its room.
   expect(fixed[0]!).toBeGreaterThan(1.5 * flat[0]!);
   expect(fixed[1]!).toBeLessThan(flat[1]!);
+});
 
+test('a round eye becomes a ball that can be turned, tighter by its number, with a test plate, and is there again when opened again', async ({ page }) => {
+  await cutEye(page, 5, 5);
+  const line = id(page, 'peg-joint'), words = id(page, 'own-seat');
   await id(page, 'eye-turn').click();
   await ready(page);
   await expect(line).toContainText(/Ball, can be turned, 1\d\.\d mm/);
@@ -141,8 +145,14 @@ test('a round eye becomes a ball, fixed or to be turned, or gets a rounded edge;
   await expect(id(page, 'eye-turn')).toHaveAttribute('aria-checked', 'true');
   await expect(id(page, 'eye-tight-3')).toHaveAttribute('aria-pressed', 'true');
   expect(await saved(page)).toEqual(turn);
+});
 
-  // Flat again is as it was, and the edge alone can be rounded.
+test('a ball made flat again is as it was, the edge alone can be rounded, and Undo takes that back', async ({ page }) => {
+  await cutEye(page, 5, 5);
+  const line = id(page, 'peg-joint'), flat = await saved(page);
+  await id(page, 'eye-turn').click();
+  await ready(page);
+  await expect(line).toContainText(/Ball, can be turned, 1\d\.\d mm/);
   await id(page, 'eye-flat').click();
   await ready(page);
   await expect(line).toContainText('Its own taper, made with the cut');

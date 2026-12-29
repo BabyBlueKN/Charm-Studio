@@ -132,7 +132,7 @@ describe('the test plate', () => {
     expect(bodies).toHaveLength(1 + arms.length + pieces.length);
     for (const b of bodies) expect(b.boundingBox().min[2]).toBeCloseTo(0, 5);
   });
-  it('each piece fits its socket and the hole of its arm, and its dots tell which one it is', () => {
+  it('each piece fits its socket and the hole of its arm, and its number tells which one it is', () => {
     const { mesh, sockets, pieces, arms } = ballKeyTestPiece(engine, test, sizes), bodies = solidOf(mesh).decompose(), all = solidOf(mesh);
     const at = ([x, y, z]: Vec3): Manifold => bodies.find((b) => { const { min, max } = b.boundingBox(); return x > min[0] && x < max[0] && y > min[1] && y < max[1] && z <= max[2]; })!, block = bodies.reduce((a, b) => (b.volume() > a.volume() ? b : a));
     for (const p of pieces) {
@@ -141,9 +141,16 @@ describe('the test plate', () => {
       expect(squeezed).toBeLessThan(4 * Math.PI * r * r * key.tightsMm[p.tight]!);
       const arm = arms.find((a) => a.ballMm === p.ballMm && a.tight === p.tight)!;
       expect(one.translate(arm.at).intersect(all).volume()).toBeLessThan(1e-3);
-      // Seen from above just under its flat side, the dots are the holes in it. The slit is open at its end.
-      const { max } = one.boundingBox();
-      expect(one.slice(max[2] - 0.1).toPolygons()).toHaveLength(1 + p.tight + 1);
+      // The same number as on its arm, and in front of its socket.
+      expect(p.mark).toBe(arm.mark);
+      expect(sockets.filter((s) => s.marks.includes(p.mark)).map((s) => s.ballMm)).toEqual([p.ballMm]);
+      // Pressed into its flat side, with plastic left all round it, one line wide or more.
+      const { max } = one.boundingBox(), floor = one.slice(max[2] - test.digit.deepMm + 0.05), inward = floor.toPolygons().filter((q) => q.reduce((s, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]!; return s + x * v - u * y; }, 0) < 0).map((q) => [...q].reverse());
+      expect(inward).toHaveLength([6, 9].includes(p.mark) ? 2 : 1);
+      const number = new engine.CrossSection(inward);
+      expect(number.area()).toBeGreaterThan(1.5);
+      expect(number.offset(0.45, 'Miter').subtract(floor.add(number)).area()).toBeLessThan(0.02);
     }
+    expect(new Set(arms.map((a) => a.mark))).toEqual(new Set(arms.map((_, i) => i + 1)));
   });
 });

@@ -106,6 +106,15 @@ describe('a ball eye in a locked head', () => {
     const cut = cutInlay(engine, top, on, inlay, splitterDefaults.inlayPlug).parts;
     return { body, halves: split(body, -5), head: cut[1]!.mesh as Mesh, eye: cut[0]!.mesh as Mesh };
   }
+  it('takes no peg beside its ball, whatever is known of the seats of the cut', async () => {
+    const f = figure();
+    for (const seats of [[], [[1, 2]]] as [number, number][][]) {
+      const made = await api.make([f.body, f.head, f.eye], splitterDefaults.pegs, [null, null, null], [2], { joints: [[1, 2, eye]], layout: 11, seats }), joint = made.joints.filter((j) => j.parts.includes(2));
+      expect(made.eyes).toMatchObject([{ made: true }]);
+      expect(joint).toMatchObject([{ parts: [1, 2], pegs: [], why: 'seated' }]);
+      expect(joint[0]!.posts ?? joint[0]!.pins ?? joint[0]!.taper).toBeUndefined();
+    }
+  }, 120_000);
   it('both stay the very same when the body below is cut', async () => {
     const f = figure(), pegs = splitterDefaults.pegs, first = await api.make([f.body, f.head, f.eye], pegs, [null, null, null], [2], { joints: [[1, 2, eye]], layout: 8 });
     expect(first.eyes).toMatchObject([{ made: true, eye: 2, parts: [1, 2] }]);
