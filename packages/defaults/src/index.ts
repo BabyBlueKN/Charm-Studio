@@ -2204,6 +2204,8 @@ export const ballKeyDefaults = {
       endMm: 0.4,
     },
   },
+  /** How wide a seam may open where a part is to tip further: at 1 mm an arm 15 mm thick on a body as thick does not tip at all, at 2 mm by 15 to 30 degrees. */
+  tipOpenMm: 2,
   /** PLA on PLA slides at 0.12 to 0.38 of the force between them (inclined plane, printed parts); what is said to people is worked out with the low end. */
   friction: 0.12,
   /** The test plate: a socket for each of three balls, and for each the loosest and the tightest piece on an arm of its own. The third piece is between them. */

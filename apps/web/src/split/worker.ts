@@ -6,7 +6,7 @@ import { coloursOf, bitmapOf, decode } from '../state/modelColours';
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { contactTestDefaults, eyeDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { ballKeyDefaults, contactTestDefaults, eyeDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
@@ -26,7 +26,8 @@ import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quick
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan } from './planShape';
 import { areaFacts, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
 import { piecesOf } from './pieces';
-import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
+import type { BallMade } from './ballWork';
+import { ballKeyTestPiece, checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold } from '@charm-studio/mesh';
 import { edgeMarks, facing, hitOn, labOf, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type SeamSkin } from '@charm-studio/mesh';
@@ -143,7 +144,7 @@ export interface Ink { hex: string; share: number; parts: Record<string, number>
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
 /** `magnets`, `discs` and `pulls`: as `Finished` in pegs.worker.ts has them. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; eyes: EyeJoint[] }
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; eyes: EyeJoint[]; balls: BallMade[] }
 /** The face of a cut for the sliders of a connector: which ways are right and up on it, and how far it reaches. */
 export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[number, number], [number, number]] }
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
@@ -225,8 +226,8 @@ let rooming: { end(): void } | null = null;
 const ROOM_LANES = (({ hardwareConcurrency: n = 1, deviceMemory: gb = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }) => (gb < 8 || n < 6 ? 1 : 2))(globalThis.navigator ?? {});
 /** The part as it was cut, when it was finished since. */
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
-/** The joints of cuts, but for those that a ball eye took the place of: its socket has the room it needs. */
-const pairsHere = (keys: readonly string[], seats: readonly Seat[]): Pair[] => { const at = [...(pegged?.parts.keys() ?? [])], balls = (pegged?.eyes ?? []).filter((e) => e.made && e.ballMm).map((e) => e.parts.map((i) => at[i]!)); return pairsNow(keys, seats).filter((p) => !balls.some((two) => two.includes(keys[p.goes]!) && two.includes(keys[p.stays]!))); };
+/** The joints of cuts, but for those that a ball eye or a ball joint took the place of: its socket has the room it needs. */
+const pairsHere = (keys: readonly string[], seats: readonly Seat[]): Pair[] => { const at = [...(pegged?.parts.keys() ?? [])], balls = [...(pegged?.eyes ?? []), ...(pegged?.balls ?? [])].filter((e) => e.made && e.ballMm).map((e) => e.parts.map((i) => at[i]!)); return pairsNow(keys, seats).filter((p) => !balls.some((two) => two.includes(keys[p.goes]!) && two.includes(keys[p.stays]!))); };
 /** An eye that became a ball. */
 const isBall = (key: string): boolean => { const at = [...(pegged?.parts.keys() ?? [])]; return (pegged?.eyes ?? []).some((e) => e.made && !!e.ballMm && at[e.eye] === key); };
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
@@ -2028,9 +2029,9 @@ const api = {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
         .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
-      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, eyes: r.eyes, holed: r.holed };
+      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, eyes: r.eyes, balls: r.balls, holed: r.holed };
       const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length), ...r.eyes.filter((e) => e.made)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
-      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls, eyes: r.eyes }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
+      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls, eyes: r.eyes, balls: r.balls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
       worker.terminate();
       if (pegging === mine) pegging = null;
@@ -2053,6 +2054,11 @@ const api = {
   async eyeTest(ballMm: number, eye: 'fixed' | 'turn'): Promise<{ name: string; bytes: Uint8Array }> {
     const bytes = writeBinaryStl([eyeTestPiece(await ready(), ballMm, eye, eyeDefaults).mesh]);
     return Comlink.transfer({ name: `Eye test plate ${ballMm.toFixed(1)} mm ${eye === 'fixed' ? 'fixed' : 'can be turned'}.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
+  },
+  /** A block with a socket for each of three balls, and two small arms with a ball for each. */
+  async ballTest(): Promise<{ name: string; bytes: Uint8Array }> {
+    const bytes = writeBinaryStl([ballKeyTestPiece(await ready(), ballKeyDefaults.test, ballKeyDefaults.sizes).mesh]);
+    return Comlink.transfer({ name: 'Ball joint test plate.stl', bytes }, [bytes.buffer as ArrayBuffer]);
   },
   /** The fit test piece (W-70b): the block with the holes, then what goes into them, in the order of `FIT_KINDS`. */
   async fitPiece(lying = false): Promise<{ positions: Float32Array; indices: Uint32Array }[]> {

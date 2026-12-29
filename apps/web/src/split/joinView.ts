@@ -94,6 +94,8 @@ function drawMade(of: string, joint: Joined['joints'][number], joined: Joined, c
   const shapes = [
     ...(plain ? facesOf(cut) : (cut?.faces ?? []).map((f, i) => { const k = i ? cut!.into! : cut!.on; return shapeOf(k === seat ? 'plug' : 'hole', [k], f); })),
     ...here(joined.pegs).map((p) => shapeOf('plug', p.between, p.shape)), ...here(joined.inner).map((p) => shapeOf('plug', [p.on], p.shape)), ...here(joined.holes).map((h) => shapeOf('hole', [h.into], h.shape)),
+    // How far the part that turns on a ball reaches.
+    ...(joint.ball?.ring ? [shapeOf('plug', [joined.now.parts[joint.ball.moves!]!.key], joint.ball.ring)] : []),
     ...here(joined.discs).filter((d) => !d.mark).map((d) => shapeOf('plug', [d.part], d.shape)),
     ...magnets.flatMap((m) => m.pairs.flatMap((p, i) => p.pockets.map((q, k) => shapeOf('hole', [m.parts[i]![k]!], drum(q.at, q.way, q.diameterMm / 2, q.depthMm))))),
   ].filter((f) => f.indices.length);

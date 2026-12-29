@@ -415,6 +415,14 @@ it('keeps the magnets of a joint, and refuses what it does not know of them', ()
   expect(readRecipe(structuredClone(before))).toEqual(before);
 });
 
+// So is a ball joint.
+it('keeps a ball joint with its size and how tight it is, and refuses one that cannot be made', () => {
+  const joints = { 'a|b': { mode: 'ball' }, 'a|c': { mode: 'ball', ballMm: 6.5, tight: 0, tips: true } } as const, pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints }, r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs };
+  expect(recipeVersion(pegs)).toBe(2);
+  expect(readRecipe(structuredClone(r) as unknown)).toEqual(r);
+  for (const bad of [{ ballMm: 4 }, { ballMm: 13 }, { ballMm: '6' }, { ballMm: NaN }, { tight: 3 }, { tight: -1 }, { tight: 0.5 }, { tips: 2 }]) expect(readRecipe({ ...r, pegs: { ...pegs, joints: { 'a|b': { mode: 'ball', ...bad } } } }), JSON.stringify(bad)).toBeNull();
+});
+
 // An eye other than as it was cut is a mode that builds before refuse, as magnets are.
 it('keeps what an eye is, and refuses what it does not know of it', () => {
   const joints = { 'a|b': { mode: 'eye', eye: 'turn', tight: 2 }, 'a|c': { mode: 'eye', eye: 'fixed' }, 'a|d': { mode: 'eye', eye: 'flat' } } as const, pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints }, r = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {}, pegs };

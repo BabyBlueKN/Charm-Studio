@@ -6,7 +6,7 @@ import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { partedBy, type BuiltIn, type PartThen } from './assembly';
-import { isEye, isMagnet, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
+import { isBall, isEye, isMagnet, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
 
 /** A joint that magnets were chosen for, by the names of its parts; also when none fit (`hold` null, with `why` and `text`). */
 export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'peg'> {
@@ -146,6 +146,7 @@ export function forAll(joints: readonly PegsHere[], chosen: Readonly<Record<stri
     if (isMagnet(o)) ask.push(j);
     // An eye chosen as a ball stays one.
     else if (isEye(o)) seated++;
+    else if (isBall(o)) held++;
     else if (o?.mode === 'off') none++;
     else if (j.pegs || j.built) ask.push(j);
     else if (j.why === 'seated') { if (seats) ask.push(j); else seated++; }
