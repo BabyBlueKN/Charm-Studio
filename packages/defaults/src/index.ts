@@ -677,12 +677,12 @@ export const splitterDefaults = {
    */
   alongPicture: { stepMm: 0.3, evenMm: 0.8, mostMm: 0.25, thin: { lineMm: 0.42, dotMm2: 0.5, same: 30, unlike: 40 }},
   /** Patches that look out of place (packages/mesh/src/strays.ts explains each; CX-66). Chosen on six figures: only offered, never ticked beforehand. */
-  strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4 },
+  strays: { areaMm2: 300, leastMm2: 1.5, mostMm2: 100, elsewhereMm2: 1500, mainShare: 0.25, hue: 0.14, bendDeg: 5.8, compact: [0.3, 1.2] as const, twinMm: 8, twinTimes: 1.4, pattern: 3, patternTimes: 2.5 },
   /**
    * Places that look wrong, worst first (packages/mesh/src/faults.ts explains each; CX-81). Chosen on six figures of 90 to 150 mm: only named and shown,
    * each is put right by a click. `radiusMm`, `stay`: what runs over a groove is brushed over with this, inside its own area.
    */
-  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
+  faults: { grooveMm: 1, aroundMm: 2, neck: 0.72, middle: 0.55, through: 25, leastMm2: 0.8, mostMm2: 150, most: 12, differs: 14, hue: 0.13, hueOver: 0.16, shapedMm: 0.03, elsewhereMm2: 1500, shaped: 0.6, strong: 60, shapedStrong: 0.8, overShare: 0.42, wideMm: 0.25, lineMm: 0.42, twinMm: 6, twinTimes: 1.6, pattern: 3, patternTimes: 2.5, eyeMm: 5, fix: { rimMm: 1.5, tint: 0.06, aside: 60, ringMm: 1.5 } },
   /**
    * Small parts offered in one colour (packages/mesh/src/oneColour.ts explains each; CX-84). Chosen on six figures of 90 to 150 mm: shoes with the purple
    * and green of a dress on them are offered, blush, flowers, soles, hems, earrings and hair ties are not. NOT TESTED on prints.

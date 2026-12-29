@@ -43,6 +43,7 @@ describe('patches that look out of place', () => {
   it.each([
     ['a colour that is nowhere else, as an eye has', round(A, 2.5, BLUE)],
     ['painted shade of the same hue', round(A, 2.5, DARK)],
+    ['a pattern of several alike', (c: Vec3): Rgb | null => { for (let i = 0; i < 5; i++) { const q = round(spot(1.1 * i, i % 2 ? 0.2 : 0.75), 2 + 0.15 * (i % 3), YELLOW)(c); if (q) return q; } return null; }],
     ['two alike at one height, as buttons and brows are', (c: Vec3) => round(A, 2.5, YELLOW)(c) ?? round(spot(2.2, 0.6), 2.5, YELLOW)(c)],
     ['a line', (c: Vec3): Rgb | null => (Math.abs(c[2] - A[2]) < 0.5 && from(c, A) < 7 ? YELLOW : null)],
     ['a large area, or what is left of it', round(A, 7, YELLOW)],

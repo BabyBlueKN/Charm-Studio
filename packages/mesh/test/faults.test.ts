@@ -49,6 +49,11 @@ describe('places whose colour looks wrong', () => {
     expect(off(r.mesh)).toBeLessThan(40);
     expect([...rgb.subarray(3 * f.like, 3 * f.like + 3)]).toEqual(f.to);
   });
+  it('names no pattern: several alike are meant, three smudges are not many', () => {
+    const drops = (count: number) => (c: Vec3): Rgb | null => { for (let i = 0; i < count; i++) { const q = round(spot(1.1 * i, i % 2 ? 0.2 : 0.75), 2 + 0.15 * (i % 3), YELLOW)(c); if (q) return q; } return null; };
+    expect(look(drops(5)).found).toEqual([]);
+    expect(look((c) => round(A, 1.2, YELLOW)(c) ?? round(spot(3, 0.1), 2.2, YELLOW)(c) ?? round(spot(5, 1.1), 3, YELLOW)(c)).found).toHaveLength(3);
+  });
   it('names the worse one first', () => {
     const { found } = look((c) => round(A, 1.3, YELLOW)(c) ?? round(spot(3, 0.3), 3, YELLOW)(c));
     expect(found).toHaveLength(2);

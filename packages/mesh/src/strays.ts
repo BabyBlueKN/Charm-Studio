@@ -7,7 +7,8 @@
  *  - its colour covers much of the model elsewhere: it was spilled from there. The colours of eyes and cheeks are nowhere else;
  *  - it lies flat: a ball or an open mouth has more skin than a flat patch with the same edge;
  *  - the skin runs on as it is, over its edge and in it: a jewel, a mouth or a set-in panel begins at a crease or is shaped itself;
- *  - it is compact, not a line, and has no twin at the same height, as brows and buttons do.
+ *  - it is compact, not a line, and has no twin at the same height, as brows and buttons do;
+ *  - there are not several like it: eight red drops on blue sleeves are a pattern.
  * The limits were chosen on six figures and have not been tried on others, and on one of the six the back of a jewel is named. So it can be mistaken,
  * and nothing is ticked beforehand.
  */
@@ -34,6 +35,9 @@ export interface StraySizes {
   /** Twins: within so many mm of the same height, and at most so many times as large. */
   twinMm: number;
   twinTimes: number;
+  /** A pattern: so many others of its colour on the same colour, at most `patternTimes` as large. */
+  pattern: number;
+  patternTimes: number;
 }
 /** `at`: a point on it, for a click. `way`: where it faces. `rgb`: its colour. */
 export interface Stray { at: Vec3; way: Vec3; rgb: Vec3; mm2: number; triangles: number[] }
@@ -111,6 +115,8 @@ export function strayPatches(mesh: Local, paint: HealPaint, sizes: StraySizes): 
   }
   const like = (a: number, b: number): boolean => Math.max(a, b) <= sizes.twinTimes * Math.min(a, b);
   const twins = (a: typeof found[number], b: typeof found[number]): boolean => a !== b && a.host === b.host && a.kind === b.kind && like(a.mm2, b.mm2) && like(a.edge, b.edge) && like(a.compact, b.compact) && Math.abs(a.at[2] - b.at[2]) <= sizes.twinMm;
-  return found.filter((f) => f.spilled && f.bend <= sizes.bendDeg && f.compact >= sizes.compact[0] && f.compact <= sizes.compact[1] && !found.some((o) => twins(f, o)))
+  const times = (a: number, b: number): number => Math.max(a, b) / Math.min(a, b), lies = new Map(hosts.map((h) => [h.id, h.kind]));
+  const pattern = (f: typeof found[number]): boolean => found.filter((o) => o !== f && o.kind === f.kind && lies.get(o.host) === lies.get(f.host) && times(o.mm2, f.mm2) <= sizes.patternTimes && times(o.compact, f.compact) <= sizes.patternTimes).length >= sizes.pattern;
+  return found.filter((f) => f.spilled && !pattern(f) && f.bend <= sizes.bendDeg && f.compact >= sizes.compact[0] && f.compact <= sizes.compact[1] && !found.some((o) => twins(f, o)))
     .sort((a, b) => b.mm2 - a.mm2).map(({ at, way, rgb, mm2, triangles }) => ({ at, way, rgb, mm2, triangles }));
 }
