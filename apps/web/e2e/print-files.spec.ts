@@ -191,7 +191,8 @@ test('each way to arrange says what it takes before it is taken, one Undo goes b
   // A held part keeps its printer, and the list says why.
   await expect(id(page, 'sheet-printer')).toBeDisabled();
   await expect(id(page, 'sheet-printer-why')).toContainText('Hold it here');
-  await id(page, 'sheet-hold').uncheck();
+  // With two printers the box is there only while the part is held, so it goes with the click.
+  await id(page, 'sheet-hold').click();
   await expect(id(page, 'sheet-printer')).toBeEnabled();
   await expect(id(page, 'sheet-printer-why')).toHaveCount(0);
   await ready(page);
