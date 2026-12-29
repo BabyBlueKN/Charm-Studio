@@ -186,6 +186,72 @@ test('every page stands beside the tiles of a cookie, not behind them', async ({
   }
 });
 
+test('what Check found covers no tool, and the first press beside it counts', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await joined(page, true);
+  await heart(page);
+  await id(page, 'flow-artwork').click();
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    const before = await id(page, 'flow-check').boundingBox();
+    await id(page, 'flow-check').click();
+    const note = id(page, 'flow-check-list');
+    await expect(note).toBeInViewport({ ratio: 1 });
+    expect(await id(page, 'flow-check').boundingBox(), 'the tile stays where it was').toEqual(before);
+    const under = await note.evaluate((n) => {
+      const r = n.getBoundingClientRect(), out = [...document.querySelectorAll<HTMLElement>('button, input, select, [role="slider"]')].filter((b) => !n.contains(b) && b.checkVisibility()).map((b) => ({ b, q: b.getBoundingClientRect() }));
+      return out.filter(({ q }) => q.width > 0 && q.left < r.right - 1 && q.right > r.left + 1 && q.top < r.bottom - 1 && q.bottom > r.top + 1).map(({ b }) => b.getAttribute('aria-label') ?? b.textContent);
+    });
+    expect(under, `${width} wide`).toEqual([]);
+    // The tools move up again when it closes: the press still reaches the one it was meant for.
+    await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Turn', exact: true }).click();
+    await expect(note).toHaveCount(0);
+    await expect(page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Turn', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('toolbar', { name: 'Tools' }).getByRole('button', { name: 'Move', exact: true }).click();
+  }
+  // Escape closes it too, and the tile has the keyboard again.
+  await id(page, 'flow-check').click();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'flow-check-list')).toHaveCount(0);
+  await expect(id(page, 'flow-check')).toBeFocused();
+});
+
+test('the layout of a phone has no tiles, and is the same with the switch on and off', async ({ browser }) => {
+  const seen: Record<'start' | 'make' | 'save', string[]>[] = [];
+  for (const on of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await context.newPage();
+    /** Every button and text with its place, once nothing moves any more. */
+    const looks = async () => {
+      const read = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, a, input, select, h1, h2, h3, p')].filter((e) => e.checkVisibility()).map((e) => {
+        const r = e.getBoundingClientRect();
+        return [e.tagName, e.getAttribute('aria-label') ?? e.innerText, ...[r.x, r.y, r.width, r.height].map(Math.round)].join(' | ');
+      }));
+      let last = await read();
+      await expect.poll(async () => { const now = await read(), same = now.join() === last.join(); last = now; return same; }, { intervals: [700] }).toBe(true);
+      return last;
+    };
+    await page.goto('/');
+    await joined(page, on);
+    await page.reload();
+    expect(await page.evaluate(async () => { const at = '/src/state/uiMode.ts'; return ((await import(at)) as { isJoined(): boolean }).isJoined(); })).toBe(on);
+    await expect(id(page, 'phone-shapes')).toBeVisible({ timeout: 90_000 });
+    const start = await looks();
+    await id(page, 'phone-shapes').getByRole('button', { name: 'Bunny', exact: true }).tap();
+    await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+    await idle(page);
+    const make = await looks();
+    await id(page, 'phone-next').tap();
+    await expect(id(page, 'phone-save')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+    const save = await looks();
+    for (const none of ['flowbar', 'tiles', 'tab-editor']) await expect(id(page, none)).toHaveCount(0);
+    seen.push({ start, make, save });
+    await context.close();
+  }
+  expect(seen[0]!.start.length).toBeGreaterThan(10);
+  expect(seen[1]).toEqual(seen[0]);
+});
+
 test('a file let go on the first page of a cookie opens as what it is', async ({ page }) => {
   await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
   await page.goto('/');

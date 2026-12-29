@@ -35,7 +35,13 @@
 .tile.is-error > .flow-mark { background: var(--error); color: var(--on-mark); }
 .flow-tiles .spin { animation: flow-spin 1s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .flow-tiles .spin { animation: none; } }
-.flow-tiles > .flow-check { top: 4px; left: calc(100% + 4px); width: min(460px, calc(100vw - 100px)); padding: var(--sp-3); }
+/* What Check found: a strip beside the tiles and over the tools, which move down for it. It covers none of them. */
+.app.app.with-tiles:has(> .flow-note) {
+  grid-template-rows: var(--bar-h) var(--docs-h) auto minmax(0, 1fr) var(--status-h);
+  grid-template-areas: 'top top top top top' 'docs docs docs docs docs' 'tiles flow flow flow flow' 'tiles rail left center parts' 'status status status status status';
+}
+.flow-check.flow-note { position: static; grid-area: flow; z-index: 11; width: auto; max-height: 40vh; padding: var(--sp-2) var(--sp-3); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+.flow-note .hint + .hint, .flow-note ul + .hint { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
 .segmented.which-kind { width: min(360px, 100%); margin: 0 auto var(--sp-3); }
 .segmented.which-kind button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; }
 .welcome-card > .segmented.which-kind { margin-bottom: 0; }
