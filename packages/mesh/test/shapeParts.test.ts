@@ -1,7 +1,7 @@
 /** Parts by shape (`shapeParts.ts`) and what is painted on a face (`faceParts.ts`), on shapes made here. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
-import { connect, faceParts, grooveDepths, loadEngine, neighboursOf, shapeSplit, strayBits, triangleArea, twoTones, type Engine, type TriMesh, type Vec3 } from '../src/index';
+import { connect, faceParts, goesOn, grooveDepths, loadEngine, neighboursOf, shapeSplit, strayBits, triangleArea, twoTones, type Engine, type GoesOnSizes, type TriMesh, type Vec3 } from '../src/index';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -46,6 +46,13 @@ describe('shapeSplit', () => {
     const sides = [0, 1].map((k) => cuts.slice(0, 2).some((c) => { let x = 0; of.forEach((v, t) => { if (v === c.piece) x += s.at(t)[0]; }); return k ? x > 0 : x < 0; }));
     expect(sides).toEqual([true, true]);
   });
+  it('keeps a band round the body that is thinner in front and behind one piece', () => {
+    const band = Array.from({ length: 48 }, (_, i) => (i * Math.PI) / 24).map((a) => ball(6.5 + 1.5 * Math.abs(Math.cos(a)), [21 * Math.cos(a), 21 * Math.sin(a), 90])).reduce((a, b) => a.add(b)), s = skin(body().add(band));
+    /** How much of the band is in its largest piece. */
+    const most = (oneShare: number): number => { const { of } = shapeSplit(s.mesh, s.near, s.groove, one(s), [1], { ...S, oneShare }, mirror), by = new Map<number, number>(); let all = 0; of.forEach((v, t) => { const [x, y] = s.at(t); if (Math.hypot(x, y) > 18) { by.set(v, (by.get(v) ?? 0) + s.area(t)); all += s.area(t); } }); return Math.max(...by.values()) / all; };
+    expect(most(0)).toBeLessThan(0.7);
+    expect(most(S.oneShare)).toBeGreaterThan(0.95);
+  });
   it('keeps pleats and strands together', () => {
     const pleats = Array.from({ length: 12 }, (_, i) => engine.Manifold.cylinder(150, 5, 5, 32).translate([16 * Math.cos((i * Math.PI) / 6), 16 * Math.sin((i * Math.PI) / 6), 0]));
     const s = skin(pleats.reduce((a, b) => a.add(b), body())), r = shapeSplit(s.mesh, s.near, s.groove, one(s), [1], S);
@@ -73,6 +80,31 @@ describe('strayBits', () => {
     expect([...was]).toEqual([...of]);
     strayBits(s.mesh, s.near, of, { ...sizes, whole: [] });
     of.forEach((v, t) => { if (at(t)) expect(v).toBe(0); else if (s.at(t)[2] > 102) expect(v).toBe(1); });
+  });
+});
+
+describe('goesOn', () => {
+  const G = D.shapeParts.goesOn, run = (s: ReturnType<typeof skin>, of: Int32Array, paint: Uint8Array, still: number[] = [], sizes: GoesOnSizes = G): Int32Array => { const now = of.slice(); goesOn(s.mesh, s.near, s.groove, now, paint, new Set(still), sizes, S.seamFold, 1); return now; };
+  const wrong = (s: ReturnType<typeof skin>, of: Int32Array, right: (t: number) => number): number => { let a = 0; of.forEach((v, t) => { if (v !== right(t)) a += s.area(t); }); return a; };
+  it('gives the back stripes of a sleeve, in the colour of the bodice too, back to the sleeve', () => {
+    const s = skin(body().add(ball(12, [24, 0, 100]))), sleeve = (t: number): boolean => { const [x, y, z] = s.at(t); return Math.hypot(x, y) > 16.05 && Math.hypot(x - 24, y, z - 100) < 12.1; };
+    // Stripes of 0 and 1 over the ball, and what lies behind y = 4 was read as the body.
+    const paint = Uint8Array.from(one(s), (_, t) => (sleeve(t) && Math.floor(s.at(t)[1] / 3) % 2 ? 1 : 0)), of = Int32Array.from(one(s), (_, t) => (sleeve(t) && s.at(t)[1] < 4 ? 1 : 0)), right = (t: number): number => (sleeve(t) ? 1 : 0);
+    expect(wrong(s, of, right)).toBeGreaterThan(200);
+    expect(wrong(s, run(s, of, paint), right)).toBeLessThan(25);
+    // What must stay as it is stays.
+    expect([...run(s, of, paint, [1])]).toEqual([...of]);
+    // In a colour that the sleeve does not have it is something else.
+    expect([...run(s, of, Uint8Array.from(paint, (c, t) => (sleeve(t) && !of[t] ? 2 : c)))]).toEqual([...of]);
+  });
+  it('gives the lining of a collar to the collar, not to the flower of its colour', () => {
+    const tube = engine.Manifold.cylinder(14, 26, 26, 96).subtract(engine.Manifold.cylinder(12, 22, 22, 96).translate([0, 0, 2])).translate([0, 0, 95]), s = skin(body().add(tube).add(ball(8, [0, -26, 109])));
+    const flower = (t: number): boolean => { const [x, y, z] = s.at(t); return Math.hypot(x, y + 26, z - 109) < 8.05; }, lining = (t: number): boolean => { const [x, y, z] = s.at(t), r = Math.hypot(x, y); return !flower(t) && r > 21.5 && r < 22.05 && z > 103 && z < 108.95 && y < -5; };
+    const of = Int32Array.from(one(s), (_, t) => (flower(t) || lining(t) ? 1 : 0)), paint = Uint8Array.from(of), now = run(s, of, paint, [], { ...G, thing: 0.1 });
+    expect(wrong(s, of, (t) => (flower(t) ? 1 : 0))).toBeGreaterThan(200);
+    expect(wrong(s, now, (t) => (flower(t) ? 1 : 0))).toBeLessThan(40);
+    // Of something large, of which this body has less skin than a figure, it is not told.
+    expect([...run(s, of, paint)]).toEqual([...of]);
   });
 });
 

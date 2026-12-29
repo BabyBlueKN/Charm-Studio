@@ -87,11 +87,17 @@ it('sees that it does not reach a face that hangs over the part itself', () => {
 
 describe('the thin ribs in a project', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, petg = cat.filaments.find((f) => f.name === 'Bambu PETG HF')!;
-  const look = (own: Record<string, string> | undefined, more = {}, filament = basic) => {
-    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(filament, filament.colours[0]!)], layoutOnly: true, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(table.positions), indices: table.indices, hidden: table.hidden, ...(own && { own }), ...more }] });
+  const look = (own: Record<string, string> | undefined, more = {}, filament = basic, settings = {}) => {
+    const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: [slotFor(filament, filament.colours[0]!)], layoutOnly: true, ...settings, parts: [{ name: 'table', filament: 1, positions: Float64Array.from(table.positions), indices: table.indices, hidden: table.hidden, ...(own && { own }), ...more }] });
     if (!r.ok) throw new Error(r.issues[0]!.message);
     return r.cradles![0]!;
   };
+  it('ignores a saved layer too thick for the new nozzle when spacing ribs', () => {
+    const fan = (own = {}) => look({ own_cradle: '2' }, {}, basic, { nozzleMm: 0.2, own }).fan!;
+    const usual = fan();
+    expect(usual.grams).toBeGreaterThan(0);
+    expect(fan({ layer_height: '0.28' }).grams).toBe(usual.grams);
+  });
   it('come only when they are asked for, and say what they cost beside the support of the slicer', () => {
     expect(look(undefined)).toMatchObject({ can: true, asked: false });
     expect(look(undefined).fan).toBeUndefined();

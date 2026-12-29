@@ -1,0 +1,95 @@
+/**
+ * The clip of a tool, beside its button: when the button is pointed at or reached with the keys, and by itself the first time the tool is
+ * chosen. It knows the buttons by their names (catalogue.ts), so the places that have them need nothing for it. It only shows: nothing in it
+ * can be pressed, the next press or key takes it away, and it never lies on the button or the model.
+ */
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { workspaceDefaults } from '@charm-studio/defaults';
+import { useWorkspace } from '../state/workspace';
+import { useShownTheme } from '../ui/theme';
+import { clipOf, toolAt, TOOLS, type ToolName } from './catalogue';
+import { placeClip, type Box } from './place';
+import { isSeen, setSeen } from './seen';
+import { ToolClip } from './ToolClip';
+
+const { waitMs, widthsPx } = workspaceDefaults.clips;
+/** The place of the model on the screen, told by the view that shows it. */
+export const modelPlace: { of: (() => Box | null) | null } = { of: null };
+
+interface Shown { name: ToolName; button: HTMLElement; /** It came because the tool was chosen: it stays until it has been played. */ chosen: boolean }
+
+export function ClipPop() {
+  const on = useWorkspace((s) => s.clips), theme = useShownTheme(), [shown, setShown] = useState<Shown | null>(null), [at, setAt] = useState<ReturnType<typeof placeClip>>(null), pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    document.documentElement.classList.toggle('with-clips', on);
+    if (!on) return;
+    let wait: ReturnType<typeof setTimeout> | undefined, over: HTMLElement | null = null;
+    const leave = (): void => { clearTimeout(wait); over = null; setShown((s) => (s?.chosen ? s : null)); };
+    const point = (target: EventTarget | null): void => {
+      const tool = toolAt(target);
+      if (tool?.button === over) return;
+      leave();
+      if (!tool) return;
+      over = tool.button;
+      wait = setTimeout(() => { if (tool.button.isConnected) setShown({ ...tool, chosen: false }); }, waitMs);
+    };
+    // A finger does not point: it presses.
+    const pointed = (e: PointerEvent): void => { if (e.pointerType !== 'touch') point(e.target); };
+    const focused = (e: FocusEvent): void => { if (e.target instanceof Element && e.target.matches(':focus-visible')) point(e.target); else leave(); };
+    const pressed = (): void => { clearTimeout(wait); setShown(null); };
+    const chosen = (e: MouseEvent): void => {
+      const tool = toolAt(e.target);
+      if (!tool || isSeen(tool.name)) return;
+      setSeen(tool.name);
+      // The window of such a tool shows it, in its card.
+      if ('own' in TOOLS[tool.name]) return;
+      setShown({ ...tool, chosen: true });
+    };
+    const key = (e: KeyboardEvent): void => { if (e.key !== 'Tab' && e.key !== 'Shift') pressed(); };
+    document.addEventListener('pointerover', pointed);
+    document.documentElement.addEventListener('pointerleave', leave);
+    document.addEventListener('focusin', focused);
+    document.addEventListener('pointerdown', pressed, true);
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('click', chosen);
+    return () => {
+      leave();
+      setShown(null);
+      document.removeEventListener('pointerover', pointed);
+      document.documentElement.removeEventListener('pointerleave', leave);
+      document.removeEventListener('focusin', focused);
+      document.removeEventListener('pointerdown', pressed, true);
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('click', chosen);
+    };
+  }, [on]);
+  const there = !!shown && on && !!clipOf(shown.name, theme);
+  useLayoutEffect(() => {
+    if (!there || !shown) return setAt(null);
+    const place = (): void => {
+      const box = pop.current;
+      if (!box) return;
+      // The room for each width: the text under the picture is higher when it is narrow.
+      const own = box.style.width, sizes = widthsPx.map((w) => { box.style.width = `${w}px`; return { width: w, height: box.offsetHeight }; }), b = shown.button.getBoundingClientRect(), tools = (shown.button.closest('[role="group"], [role="tablist"]') ?? shown.button).getBoundingClientRect(), view = document.querySelector('.model-view')?.getBoundingClientRect();
+      // The tools beside the model, when the button is one of the panel or a tile.
+      const others = [...document.querySelectorAll('.model-view > .tool-rail-3d')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+      box.style.width = own;
+      const next = b.width ? placeClip(b, tools, modelPlace.of?.() ?? null, sizes, { width: innerWidth, height: innerHeight }, view, others) : null;
+      setAt((was) => (was && next && was.left === next.left && was.top === next.top && was.size === next.size ? was : next));
+    };
+    place();
+    // A tool that was chosen changes the panel beside it a moment later.
+    const again = setInterval(place, 250);
+    addEventListener('resize', place);
+    return () => { clearInterval(again); removeEventListener('resize', place); };
+  }, [there, shown]);
+  if (!there || !shown) return null;
+  const { name, about } = TOOLS[shown.name];
+  // What it says is what the button says already to a screen reader.
+  return (
+    <div ref={pop} className="clip-pop" aria-hidden="true" data-testid="clip-pop" style={at ? { left: at.left, top: at.top, width: widthsPx[at.size] } : { visibility: 'hidden' }}>
+      <ToolClip of={shown.name} onEnd={() => { setSeen(shown.name); if (shown.chosen) setShown(null); }} />
+      <p><strong>{name}</strong> {about}</p>
+    </div>
+  );
+}

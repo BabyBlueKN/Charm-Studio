@@ -340,6 +340,8 @@
 .plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .plan-group .btn { min-height: 32px; white-space: nowrap; }
 .plan-group .hint { margin: 0; }
+.plan-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plan-offer > [role='status'] { flex: 1 1 160px; min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .plan-splits { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .plan-splits .btn { min-width: 0; padding-inline: 6px; justify-content: flex-start; font-size: var(--fs-sm); }
 .plan-stays { list-style: none; margin: 0; padding: 0; }
@@ -348,7 +350,7 @@
 .plan-list .plan-pick[aria-pressed='true'] { border-color: var(--accent); }
 .plan-list li.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .plan-list .plan-body .swatch { background: rgb(70, 84, 120); }
-.which-parts .segmented { flex: 1; min-width: 0; }
+.which-parts .segmented { flex: 1; min-width: 0; margin: 0; }
 .which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
 .plan-colours ul { list-style: none; margin: 0; padding: 0; }
 .plan-colours li { margin: 0 0 8px; }
@@ -471,6 +473,10 @@
 .size-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .size-ask .hint { flex: 1 0 100%; margin: 0; }
 
+/* Look behind: the button, and beside it what to do. */
+.look-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.look-behind .hint { flex: 1 1 160px; margin: 0; }
+.look-behind .hint:empty { display: none; }
 /* On a phone in the computer layout: the model above, the tools in one row under it, what is chosen below. */
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
@@ -486,3 +492,11 @@
   /* Saving is in the step Print too. */
   .app.tab-splitter .toolbar :is([data-testid='help'], .tb-main) { display: none; }
 }
+/* Move a seam: the parts to choose from, and the points of the one that was chosen. */
+.seam-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.seam-list li:has(small) { flex-basis: 100%; }
+.seam-list .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.seam-list .btn.on { border-color: var(--sec); font-weight: 600; }
+.seam-list small { display: block; color: var(--text-2); }
+.seam-points > .hint:empty { min-height: 1.4em; }
+.seam-points > .hint:focus { outline: none; }

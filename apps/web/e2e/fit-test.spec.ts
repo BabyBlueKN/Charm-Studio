@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { planCut, side } from './side';
 import { openToy } from './toy';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
 test.setTimeout(400_000);
@@ -61,7 +61,7 @@ function outlines(b: Uint8Array, z: number): [number, number, number, number][] 
 const heights = (b: Uint8Array): [number, number] => { const v = new DataView(b.buffer, b.byteOffset, b.byteLength), z = Array.from({ length: 3 * v.getUint32(80, true) }, (_, i) => v.getFloat32(84 + 50 * Math.floor(i / 3) + 12 + 12 * (i % 3) + 8, true)); return z.reduce(([a, c], n) => [Math.min(a, n), Math.max(c, n)], [Infinity, -Infinity]); };
 /** Half of what the hole is wider than what goes in, `deep` mm behind the cut face, on the saved parts. */
 async function room(page: Page, deep: number): Promise<number[]> {
-  const [file] = await Promise.all([page.waitForEvent('download'), id(page, 'save-parts').click()]);
+  const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
   const parts = Object.values(unzipSync(readFileSync(await file.path()))).map((b) => ({ b, z: heights(b) })).sort((p, q) => (q.z[1] - q.z[0]) - (p.z[1] - p.z[0])), [plug, hole] = [parts[0]!, parts[1]!];
   expect(parts).toHaveLength(2);
   expect(hole.z[1] - hole.z[0]).toBeCloseTo(25, 3);

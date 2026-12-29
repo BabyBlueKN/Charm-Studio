@@ -2,6 +2,7 @@
 import { brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3, settleStroke } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { maskOf, near } from './planShape';
+import { goesAlong, type SeamMoved } from './seamMove';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** `part`: the place in the plan of the part that is corrected; a part left out of the plan has a blank object. */
@@ -15,7 +16,7 @@ export type PlanFix =
   /** -1: with the body. */
   | { kind: 'join'; part: number; to: number }
   /** Its edge goes along this line now. */
-  | { kind: 'line'; part: number; line: Vec3[] }
+  | { kind: 'line'; part: number; line: Vec3[]; /** Only beside the stretches that moved; the rest of the edge stays to the last triangle. */ moved?: SeamMoved | undefined }
   /** What lies inside the line, or this area, becomes a part, put into the list at `at`. */
   | { kind: 'own'; line: Vec3[] } | { kind: 'own'; object: string }
   | { kind: 'bit'; from: number; to: number; triangle: number; loose: boolean };
@@ -27,6 +28,7 @@ export interface PlanFixed {
   click?: { triangle: number; size: number; of: number };
 }
 const same = (a: Uint8Array, b: Uint8Array): boolean => { if (a !== b) for (let t = 0; t < a.length; t++) if (!a[t] !== !b[t]) return false; return true; };
+const middleOf = ({ positions: p, indices: x }: Mesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
 const trees = new WeakMap<Mesh, TriTree>();
 export function treeFor(mesh: Mesh): TriTree {
   let t = trees.get(mesh);
@@ -103,6 +105,7 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
     case 'line': {
       const was = masks[fix.part], on = was && insideLine(mesh, beside, treeFor(mesh), fix.line, was, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line does not go round the part. Move the dots so that it does.');
+      if (fix.moved) for (let t = 0; t < n; t++) if (!on[t] !== !was[t] && !goesAlong(middleOf(mesh, t), fix.moved)) on[t] = was[t]!;
       const more = giveTo(beside, masks, free(Uint8Array.from(on, (v, t) => (v && !was[t] ? 1 : 0))), fix.part), less = takeFrom(mesh, beside, more, Uint8Array.from(was, (v, t) => (v && !on[t] ? 1 : 0)), fix.part);
       left(unlocked(less), fix.part);
       return { objects: kept(less) };

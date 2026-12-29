@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, packChoice, paletteOf, triangleA
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { DOLL_PARTS, makeDoll, type Doll, type DollLook, type DollPart } from '../../../../packages/mesh/test/doll';
 import { planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
-import { partsOf, rootsAt, shapeFigure, skinHome, type ShapePlanSizes } from './shapePlan';
+import { partsOf, rootsAt, shapeFigure, skinHome, sleevesLast, type ShapePlanSizes } from './shapePlan';
 
 type Rgb = [number, number, number];
 interface Made { doll: Doll; plan: ShapePlan; names: string[] }
@@ -50,6 +50,17 @@ it('a strip of skin at the end of a sleeve goes to the arm, so that the seam run
   expect(wrong(run((x) => (x < 20 || (x > 30 && x < 33) ? 7 : 4)), 20)).toBe(0);
   // Most of it is skin: then it is no strip.
   expect(wrong(run((x) => (x < 40 ? 7 : 4)), 20)).toBe(0);
+});
+it('cuts the sleeves after the arms, behind long hair after that too, and what the hands hold still before them', () => {
+  const run = (...names: string[]): string[] => sleevesLast(names.map((_, i) => i), names).map((i) => names[i]!);
+  expect(run('Left eye', 'Left sleeve', 'Right sleeve', 'Bodice', 'Red, front', 'Arms', 'Hair')).toEqual(['Left eye', 'Red, front', 'Arms', 'Hair', 'Left sleeve', 'Right sleeve', 'Bodice']);
+  expect(run('Left sleeve', 'Left arm', 'Bodice', 'Right arm', 'Right sleeve')).toEqual(['Left arm', 'Bodice', 'Right arm', 'Left sleeve', 'Right sleeve']);
+  // Two arms that are parts of their own: the sleeves do not wait for the hair.
+  expect(run('Left sleeve', 'Left arm', 'Right arm', 'Right sleeve', 'Hair')).toEqual(['Left arm', 'Right arm', 'Left sleeve', 'Right sleeve', 'Hair']);
+  // A band round both shoulders is as the sleeves; with arms of their own it stays where it was.
+  expect(run('Collar', 'Bodice', 'Arms', 'Hair')).toEqual(['Arms', 'Hair', 'Collar', 'Bodice']);
+  expect(run('Collar', 'Left arm', 'Right arm', 'Bodice')).toEqual(['Collar', 'Left arm', 'Right arm', 'Bodice']);
+  expect(run('Left sleeve', 'Bodice')).toEqual(['Left sleeve', 'Bodice']);
 });
 describe.each(['round', 'tall'] as const)('the %s doll', (look) => {
   it('has a short list with real names, each once', () => {
