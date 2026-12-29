@@ -380,6 +380,9 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
   const around = (m: Map<number, number[]>, p: Vec2, far: number): Map<number, [number, number]> => {
     const out = new Map<number, [number, number]>(), k = Math.ceil(far / CELL), x = Math.floor(p[0] / CELL), y = Math.floor(p[1] / CELL);
     for (let i = x - k; i <= x + k; i++) for (let j = y - k; j <= y + k; j++) {
+      // Nothing in a cell that is farther off than that as a whole.
+      const u = Math.max(0, i * CELL - p[0], p[0] - (i + 1) * CELL), v = Math.max(0, j * CELL - p[1], p[1] - (j + 1) * CELL);
+      if (u * u + v * v > far * far) continue;
       const c = m.get(i * 65536 + j);
       if (c) for (let q = 0; q < c.length; q += 2) { const s = dist2(rails[c[q]!]!.now[c[q + 1]!]!, p); if (s < far * far && s < (out.get(c[q]!)?.[1] ?? Infinity)) out.set(c[q]!, [c[q + 1]!, s]); }
     }
@@ -530,6 +533,8 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
   // Drawn from where everything is now. Points put in only for the way there go again where they lie on a straight line.
   const moved: number[] = [];
   rails.forEach((r, i) => { if (r.stroke) at[i]!.forEach((k, m) => { const x = dist(r.now[k]!, before[i]![m]!); if (x > 1e-3) moved.push(x); }); });
+  // Too little room: nobody asks for the drawing.
+  if (miss > MISS) return { regions: null, moved, miss };
   const lines = rails.flatMap((r, i) => {
     if (!r.stroke) return [];
     const drawnPoints = new Set(at[i]), n = r.now.length, keep = r.now.map((q, k) => {

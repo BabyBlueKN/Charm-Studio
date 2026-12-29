@@ -3,7 +3,7 @@
 ### 2026-12-29 Pictures with thin lines are ready sooner
 
 - A picture is traced at two sizes before its size is right. The second one now begins almost at once, beside the first: where the finished outer edge will be can be told within a few hundredths of a second. When that was not good enough, the second begins again as soon as the lines have grown, as it did before.
-- Thin lines: an attempt to make room that begins exactly like an earlier one is not made again (the jumpsuit at 50 mm made each of two attempts three times), and lines that are far apart are no longer measured to the last digit in every round.
+- Thin lines: an attempt to make room that begins exactly like an earlier one is not made again (the jumpsuit at 50 mm made each of two attempts three times), lines that are far apart are no longer measured to the last digit in every round, and an attempt that failed is no longer drawn and checked in full.
 - The lines are the same as before, to the last digit, for the same size of trace.
 
 ## Test results
