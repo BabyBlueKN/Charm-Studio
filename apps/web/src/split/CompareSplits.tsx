@@ -41,7 +41,8 @@ export function CompareSplits() {
 
 const SIDES: { name: string; way: CubeVec }[] = [{ name: 'Front', way: [0, -1, 0] }, { name: 'Back', way: [0, 1, 0] }, { name: 'Left', way: [-1, 0, 0] }, { name: 'Right', way: [1, 0, 0] }, { name: 'Below', way: [0, 0, -1] }];
 const nothing = (): void => {};
-function Stage({ look, apart, byPart, label, given }: { look: SplitLook; apart: number; byPart: boolean; label: string; given: (v: PartsView | null) => void }) {
+/** `start`: once its parts are there and as far apart as they shall be, the place to look from. Before that there is nothing to look at. */
+function Stage({ look, apart, byPart, label, given, start }: { look: SplitLook; apart: number; byPart: boolean; label: string; given: (v: PartsView | null) => void; start: (v: PartsView) => void }) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), picture = useModel((s) => s.info?.picture ?? null), [lost, setLost] = useState(false);
   useLayoutEffect(() => {
     let v: PartsView;
@@ -55,6 +56,7 @@ function Stage({ look, apart, byPart, label, given }: { look: SplitLook; apart: 
   useEffect(() => { view.current?.setParts([...look.parts.map(({ key, shape, way, tint }) => ({ id: key, shape, way: [...way] as CubeVec, tint, visible: true })), ...look.pegs.map((p) => ({ ...p, way: [...p.way] as CubeVec, visible: true, loose: true }))]); }, [look]);
   useEffect(() => view.current?.setApart(apart), [apart, look]);
   useEffect(() => view.current?.setSingleColours(byPart), [byPart, look]);
+  useEffect(() => { if (view.current) start(view.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="compare-stage" ref={host} role="img" aria-label={label}>{lost && <p className="hint">This browser cannot show the parts in 3D.</p>}</div>;
 }
 /** Whatever turns, moves or comes nearer in one view does so in the other. */
@@ -131,7 +133,7 @@ function Compare() {
         <div className="compare-two">
           <section aria-label="Split now">
             <h3>Split now</h3>
-            <Stage look={now} apart={apart} byPart={byPart} label={`Split now, ${s.now.parts.length} parts`} given={(v) => { views.current[0] = v; v?.fit(true); }} />
+            <Stage look={now} apart={apart} byPart={byPart} label={`Split now, ${s.now.parts.length} parts`} given={(v) => { views.current[0] = v; }} start={(v) => v.fit(true)} />
           </section>
           <section aria-label={kept.name}>
             <h3>
@@ -140,7 +142,7 @@ function Compare() {
               {!renaming && <button type="button" className="icon-btn" aria-label={`Change the name of ${kept.name}`} title="Change the name" disabled={off} onClick={() => setRenaming(true)}><Pencil size={16} /></button>}
               {sure ? <button type="button" className="btn" data-testid="split-drop-sure" disabled={off} onClick={() => dropSplit(kept.id)}>Delete it</button> : <button type="button" className="icon-btn" aria-label={`Delete ${kept.name}`} title="Delete this kept split" data-testid="split-drop" disabled={off} onClick={() => setSure(true)}><Trash2 size={16} /></button>}
             </h3>
-            {live ? <Stage key={live.by} look={live.look} apart={apart} byPart={byPart} label={`${kept.name}, ${live.look.parts.length} parts`} given={(v) => { views.current[1] = v; }} />
+            {live ? <Stage key={live.by} look={live.look} apart={apart} byPart={byPart} label={`${kept.name}, ${live.look.parts.length} parts`} given={(v) => { views.current[1] = v; }} start={(v) => { const at = views.current[0]?.cameraView(); if (at) v.setCameraView(at); else v.fit(true); }} />
               : <div className="compare-stage compare-wake"><p>Its cuts are saved. Make its parts again to see them.</p><button type="button" className="btn btn-primary" disabled={off} data-testid="split-wake" onClick={() => void wakeSplit(kept.id)}>Make it again</button><p className="hint">{s.busy ?? `Up to ${aboutTime(Math.max(60, (resizeTakes(s) * kept.recipe.cuts.length) / Math.max(1, s.now.cuts.length)))}, often much less`}</p></div>}
           </section>
         </div>

@@ -2,6 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
 import { openToy } from './toy';
+import { toEdit } from './places';
 
 type Eye = { way: number[]; mm: number };
 const inSplitter = (page: Page): Promise<Eye> => page.evaluate(() => (window as unknown as { __charmStudio: { splitter: { lookingFrom(): Eye } } }).__charmStudio.splitter.lookingFrom());
@@ -52,7 +53,7 @@ test('the same cube and the same six sides, at the same place, in the 3D Splitte
   await page.getByTestId('cube-flat').click();
   await expect.poll(async () => (await inSplitter(page)).mm).toBeLessThan(flat.mm);
 
-  await page.getByTestId('tab-editor').click();
+  await toEdit(page);
   await page.evaluate(() => { const cs = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio; return cs.docStore.project.rootIds.length; });
   await page.waitForTimeout(500);
   await shot(page, 'editor-first');

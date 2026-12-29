@@ -2,7 +2,8 @@ import { useOwned } from '../printing/ownedFilaments';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { docStore, toast } from '../state/app';
 import { openedFrom } from '../state/sharedModel';
-import { openExactShapes, openProjectFile, openShapes } from '../state/actions';
+import { openExactShapes, openShapes } from '../state/actions';
+import { openFiles } from './openFiles';
 import { COMPANION_FILE, SHAPE_FILE } from '../state/fileKinds';
 import { isStepFile } from '@charm-studio/io';
 import { openStep, type StepFile } from '@charm-studio/kernel/browser';
@@ -15,6 +16,7 @@ import { geometryFor, usePrinting } from '../printing/printing';
 import { fitsHow } from '../split/plates';
 import { useLengths, type Lengths } from '../state/units';
 import { NumberField } from './NumberField';
+import { EDITOR_NAME } from '../state/uiMode';
 
 /** The plate a new design starts with. */
 const usePlate = () => { const catalog = usePrinting((s) => s.catalog); return useMemo(() => geometryFor(createProject(), catalog), [catalog]); };
@@ -111,18 +113,16 @@ export function OpenShapes() {
     const drop = (e: DragEvent) => {
       setOver(false);
       const files = Array.from(e.dataTransfer?.files ?? []);
-      const design = files.find((f) => /\.(wcad|json)$/i.test(f.name));
-      if (!design && !files.some(f => SHAPE_FILE.test(f.name))) return;
+      if (!files.some(f => SHAPE_FILE.test(f.name) || /\.(wcad|json)$/i.test(f.name))) return;
       e.preventDefault();
       e.stopPropagation();
-      if (design) void openProjectFile(design);
-      else start(files);
+      openFiles(files);
     };
     /** A file nothing took: the browser would leave the app to show it. */
     const stray = (e: DragEvent) => {
       if (e.defaultPrevented || !e.dataTransfer?.files.length) return;
       e.preventDefault();
-      toast('This file cannot be opened here. The 3D Editor opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.', 'warning');
+      toast(`This file cannot be opened here. ${EDITOR_NAME} opens STL, OBJ, GLB, 3MF and STEP files, and your saved designs.`, 'warning');
     };
     window.addEventListener('open-shapes', pick);
     window.addEventListener('dragover', dragOver, true);

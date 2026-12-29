@@ -2,6 +2,7 @@
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { openSketch } from './ribbon';
+import { toEdit } from './places';
 
 const errors: string[] = [];
 async function start(page: Page) {
@@ -213,7 +214,7 @@ test.describe('in the Cookie Cutter, for the first time', () => {
     await expect(lines(page)).toHaveCount(4);
 
     // Its design has a tab of its own here; the other workspace starts empty.
-    await id(page, 'tab-editor').click();
+    await toEdit(page);
     await expect(id(page, 'sketch-dialog')).toHaveCount(0);
     await id(page, 'tab-sketch').click();
     await expect(id(page, 'sketch-sketch')).toContainText('Draw a shape');
@@ -307,7 +308,7 @@ test.describe('in the Cookie Cutter, for the first time', () => {
       await click(page, ...HOUSE);
       await look('open line');
       await id(page, 'sketch-close').click();
-      await id(page, 'tab-editor').click();
+      await toEdit(page);
       await id(page, 'tab-sketch').click();
       await id(page, 'sketch-sketch').click();
       await id(page, 'sk-tool-rect').click();

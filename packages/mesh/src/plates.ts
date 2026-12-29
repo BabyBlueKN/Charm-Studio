@@ -130,11 +130,38 @@ export function platesOf({ skin: { first, to, long, points }, deep }: Grooves, l
   return { of, deep };
 }
 
+/** See `shapesOf`. */
+const HALF = 0.5;
+/**
+ * The same for small shapes that stand out of what they lie on, such as crossed ribbons 1 to 2 mm wide (CX-83): how far it is to a groove says little
+ * there, as the groove is as wide as they are, but each of them is an island above the grooves round it. So the skin is filled from its highest places down
+ * to the grooves, and where two of them meet is the bottom of a groove, to the point. One that stands out by less than `leastMm` is a part of the other,
+ * and so is one that the way to the other goes down less than `HALF` of its height from: the uneven back of one ribbon.
+ */
+export function shapesOf({ skin: { first, to, points }, deep }: Grooves, leastMm: number): Plates {
+  const order = Uint32Array.from({ length: points }, (_, i) => i).sort((a, b) => deep[a]! - deep[b]! || a - b), of = new Int32Array(points).fill(-1), up: number[] = [], high: number[] = [];
+  const root = (a: number): number => { while (up[a] !== a) a = up[a] = up[up[a]!]!; return a; };
+  for (const v of order) {
+    // The one its deepest way up leads to; the others end here, or are the same when they hardly stand out.
+    let best = -1, low = Infinity;
+    const near = new Set<number>();
+    for (let i = first[v]!; i < first[v + 1]!; i++) { const o = to[i]!; if (of[o]! < 0) continue; const a = root(of[o]!); near.add(a); if (deep[o]! < low || (deep[o] === low && a < best)) { low = deep[o]!; best = a; } }
+    if (best < 0) { of[v] = up.length; up.push(up.length); high.push(deep[v]!); continue; }
+    for (const a of near) if (a !== best) {
+      const b = root(best), [keep, goes] = high[a]! < high[b]! || (high[a] === high[b] && a < b) ? [a, b] : [b, a];
+      if (deep[v]! - high[goes]! < leastMm || deep[v]! < HALF * high[goes]!) { up[goes] = keep; best = keep; }
+    }
+    of[v] = root(best);
+  }
+  for (let v = 0; v < points; v++) of[v] = root(of[v]!);
+  return { of, deep };
+}
+
 /**
  * The triangles of the area that a triangle is in, with its edge in the bottom of the groove: the cheapest line near where the areas met.
  * `mesh` can be the surface of `plates` with triangles divided since: its first points are those of that one, in their order.
  */
-export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, { edgeMm, lowMm, islandShare }: Pick<PlateSizes, 'edgeMm' | 'lowMm' | 'islandShare'>): { on: Uint8Array; near: Int32Array } {
+export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, { edgeMm, lowMm, islandShare }: Pick<PlateSizes, 'edgeMm' | 'lowMm' | 'islandShare'>): { on: Uint8Array; near: Int32Array; /** How deep each point lies in a groove. */ low: Float32Array } {
   const { positions: p, indices: x } = mesh, n = x.length / 3, points = p.length / 3, near = beside(mesh), area = new Int32Array(points).fill(-1), low = new Float32Array(points);
   area.set(of);
   low.set(deep);
@@ -177,7 +204,19 @@ export function plateAt(mesh: TriMesh, { of, deep }: Plates, triangle: number, {
   });
   const inside = cut.run();
   list.forEach((t, i) => { on[t] = inside[i]!; });
-  return { on: whole(on, near, triangle, mesh, islandShare), near };
+  return { on: whole(on, near, triangle, mesh, islandShare), near, low };
+}
+/** The share of the edge of an area that lies in a groove at least so deep. */
+export function heldShare({ positions: p, indices: x }: TriMesh, { on, near, low }: ReturnType<typeof plateAt>, leastMm: number): number {
+  let all = 0, held = 0;
+  for (let t = 0; t < on.length; t++) if (on[t]) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o >= 0 && on[o]) continue;
+    const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, long = Math.hypot(p[3 * a]! - p[3 * b]!, p[3 * a + 1]! - p[3 * b + 1]!, p[3 * a + 2]! - p[3 * b + 2]!);
+    all += long;
+    if ((low[a]! + low[b]!) / 2 >= leastMm) held += long;
+  }
+  return all ? held / all : 0;
 }
 /** The last surface asked for: what lights up under the pointer is mostly on the same one, and so is the click after it. */
 let last: { of: Uint32Array; near: Int32Array } | null = null;
