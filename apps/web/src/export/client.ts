@@ -49,8 +49,9 @@ export const sheetDropInWorker = (ids: readonly string[]): void => void exportWo
 export const sheetLookInWorker = (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => exportWorker().sheetLook(job);
 export const sheetCostInWorker = async (job: Parameters<ExportWorkerApi['sheetLook']>[0]) => (await exportWorker().sheetLook(job, true)).cost;
 export const sheetPaintInWorker = (id: string) => exportWorker().sheetPaint(id);
-export const sheetStrokeInWorker = (...ask: Parameters<ExportWorkerApi['sheetStroke']>) => exportWorker().sheetStroke(...ask);
-export const sheetPaintDoInWorker = (what: Parameters<ExportWorkerApi['sheetPaintDo']>[0]) => exportWorker().sheetPaintDo(what);
+/** On the part that is painted now, whichever page began it. */
+export const paintStrokeInWorker = (...ask: Parameters<ExportWorkerApi['paintStroke']>) => exportWorker().paintStroke(...ask);
+export const paintStepInWorker = (what: Parameters<ExportWorkerApi['paintStep']>[0]) => exportWorker().paintStep(what);
 export const sheetPaintCostInWorker = (job: Parameters<ExportWorkerApi['sheetPaintCost']>[0]) => exportWorker().sheetPaintCost(job);
 export const sheetPaintEndInWorker = (keep: boolean) => exportWorker().sheetPaintEnd(keep);
 export const sheetFileInWorker = (job: Parameters<ExportWorkerApi['sheetFile']>[0]) => exportWorker().sheetFile(job);

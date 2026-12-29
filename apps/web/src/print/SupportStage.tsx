@@ -1,37 +1,52 @@
-/** Painting where support may come, right at the part as it lies on the plate (W-83 d): seen from below, with what that part takes. The model itself is not changed. */
+/**
+ * Painting where support may come, right at the part as it lies on the plate (W-83 d): seen from below, with what that part takes. The model itself is not changed.
+ * One brush for every page. The page begins the painting in the export worker (`Painting`), says what the part takes, and keeps the marks in the end; this knows none of it.
+ */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Eraser, Undo2 } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { supportPaintDefaults as D } from '@charm-studio/defaults';
 import { PartsView } from '@charm-studio/render';
-import { sheetPaintCostInWorker, sheetPaintDoInWorker, sheetPaintEndInWorker, sheetPaintInWorker, sheetStrokeInWorker } from '../export/client';
-import type { SheetPartSaid } from '../export/sheetParts';
-import type { PrintCost } from '../export/shownPart';
+import { paintStepInWorker, paintStrokeInWorker } from '../export/client';
+import type { PaintCosts, PaintOpened } from '../export/painting';
 import type { PaintedShape, SupportBrush } from '../export/supportPaint';
-import type { SheetJob } from '../export/worker';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { useShownTheme } from '../ui/theme';
 import { costGrams, costTime } from './costs';
-import { lessWords } from './partHow';
+import { lessWords } from './paintWords';
 import { Segments } from './parts';
 
 const nothing = (): void => {}, ID = 'part', BELOW: Vec3 = [0.35, -1, -0.8], ABOVE: Vec3 = [0.35, -1, 0.8];
 const BRUSHES: readonly { id: SupportBrush; name: string }[] = [{ id: 'none', name: 'No support here' }, { id: 'here', name: 'Support here' }, { id: 'off', name: 'Rub out' }];
 const css = (c: readonly number[], most = 1): string => `rgb(${c.map((v) => Math.round((v / most) * 255)).join(' ')})`;
 
-/** `off`: the part gets no support by itself. `onDone`: with the part as it is now, or null when nothing is kept. */
-export function SupportStage({ part, job, off, onDone }: { part: SheetPartSaid; job: SheetJob | null; off: boolean; onDone: (p: SheetPartSaid | null) => void }) {
+export interface SupportStageProps {
+  /** What the part is called. */
+  name: string;
+  /** It is known which of its faces are hidden. */
+  hides: boolean;
+  /** It gets no support by itself, only where it is painted green. */
+  off: boolean;
+  /** Begins the painting, once. Null: the part is not there any more. */
+  begin: () => Promise<PaintOpened | null>;
+  /** What the part takes. Asked again after each stroke and when this is another function, so keep it the same while nothing changes. Null: not known yet. */
+  costs: (() => Promise<PaintCosts | null>) | null;
+  /** It is over. `keep`: what was painted is to be kept. Take this away then. */
+  onEnd: (keep: boolean) => void;
+}
+/** For another part, give it another `key`. */
+export function SupportStage({ name, hides, off, begin, costs, onEnd }: SupportStageProps) {
   const host = useRef<HTMLDivElement>(null), view = useRef<PartsView | null>(null), theme = useShownTheme(), [lost, setLost] = useState(false), [open, setOpen] = useState(false);
-  const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<{ now: PrintCost; plain: PrintCost } | null>(null), [closing, setClosing] = useState(false);
+  const [how, setHow] = useState<SupportBrush>('none'), [wide, setWide] = useState<number>(D.brushMm), [below, setBelow] = useState(true), [shape, setShape] = useState<PaintedShape | null>(null), [steps, setSteps] = useState(0), [cost, setCost] = useState<PaintCosts | null>(null), [closing, setClosing] = useState(false);
   /** One thing after another, so that a stroke never comes before the one it goes over. */
-  const work = useRef<Promise<unknown>>(Promise.resolve()), brush = useRef({ how, wide }), { id } = part;
+  const work = useRef<Promise<unknown>>(Promise.resolve()), brush = useRef({ how, wide });
   brush.current = { how, wide };
   const next = (does: () => Promise<PaintedShape | null>, step: number): void => { work.current = work.current.then(does).then((s) => { if (!view.current) return; if (s) { setShape(s); setSteps((n) => Math.max(0, Math.min(D.undo, n + step))); } view.current.endBrush(); }, nothing); };
   useLayoutEffect(() => {
     let v: PartsView;
     try {
-      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: nothing, onBrush: (_, eye, ways) => next(() => sheetStrokeInWorker(eye, ways, brush.current.wide / 2, brush.current.how), 1) });
+      v = new PartsView(host.current!, { onPart: nothing, onPlace: nothing, onLine: nothing, onSpot: nothing, onBrush: (_, eye, ways) => next(() => paintStrokeInWorker(eye, ways, brush.current.wide / 2, brush.current.how), 1) });
     } catch {
       setLost(true); // no graphics in this browser
       return;
@@ -42,32 +57,32 @@ export function SupportStage({ part, job, off, onDone }: { part: SheetPartSaid; 
   useEffect(() => view.current?.setTheme(theme), [theme]);
   useEffect(() => {
     let gone = false;
-    void sheetPaintInWorker(id).then((r) => {
+    void begin().then((r) => {
       const v = view.current;
       if (gone || !v) return;
-      if (!r) return onDone(null);
+      if (!r) return onEnd(false);
       v.setParts([{ id: ID, shape: r.shape, way: [0, 0, 0], visible: true, tint: css(D.rest, 255) }]);
       v.fit(BELOW);
       setShape(r.painted);
       setOpen(true);
     }, nothing);
     return () => { gone = true; };
-  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (open) view.current?.setBrush(wide, css(how === 'here' ? D.tints.here : how === 'none' ? D.tints.none : [0.5, 0.5, 0.5])); }, [open, wide, how]);
   useEffect(() => { if (open) view.current?.setChoice(ID, shape); }, [open, shape]);
   useEffect(() => {
-    if (!open || !job) return;
+    if (!open || !costs) return;
     let gone = false;
-    const soon = setTimeout(() => { sheetPaintCostInWorker(job).then((c) => { if (!gone) setCost(c); }, nothing); }, 250);
+    const soon = setTimeout(() => { costs().then((c) => { if (!gone) setCost(c); }, nothing); }, 250);
     return () => { gone = true; clearTimeout(soon); };
-  }, [open, job, shape]);
-  const end = (keep: boolean): void => { setClosing(true); work.current = work.current.then(() => sheetPaintEndInWorker(keep)).then(onDone, () => onDone(null)); };
+  }, [open, costs, shape]);
+  const end = (keep: boolean): void => { setClosing(true); void work.current.then(() => onEnd(keep)); };
   const look = (down: boolean): void => { setBelow(down); view.current?.lookFrom(down ? BELOW : ABOVE, true); }, now = cost && !('problem' in cost.now) ? cost.now : null, busy = !open || closing;
   return (
     <div className="support-stage" data-testid="support-stage" onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) end(false); }}>
-      <div className="print-view" ref={host} role="img" aria-label={`${part.name} from ${below ? 'below' : 'above'}, with its painted support`} data-testid="support-view" data-painted={shape?.indices.length ?? 0}>{lost && <p className="print-note">This browser shows no 3D here, so support cannot be painted.</p>}</div>
-      <div className="support-card" role="group" aria-label={`Support of ${part.name}`}>
-        <div className="support-head"><strong title={part.name}>{part.name}</strong><HelpMark name="How do I paint support?" testId="support-help">{helpLines(
+      <div className="print-view" ref={host} role="img" aria-label={`${name} from ${below ? 'below' : 'above'}, with its painted support`} data-testid="support-view" data-painted={shape?.indices.length ?? 0}>{lost && <p className="print-note">This browser shows no 3D here, so support cannot be painted.</p>}</div>
+      <div className="support-card" role="group" aria-label={`Support of ${name}`}>
+        <div className="support-head"><strong title={name}>{name}</strong><HelpMark name="How do I paint support?" testId="support-help">{helpLines(
           off ? 'This part gets support only where you paint it green.' : 'Yellow places hang over: they get support by themselves. Paint them red to keep it away, or paint other places green to add some.',
           'Drag on the part to paint. Drag beside it to turn the view, or use the right button.',
           'What you paint stays with the part when the plates are arranged again. If you turn the part, look at it once more.',
@@ -76,9 +91,9 @@ export function SupportStage({ part, job, off, onDone }: { part: SheetPartSaid; 
         <Segments label="What the brush does" value={how} options={BRUSHES} disabled={busy} testId="support-brush" onChoose={setHow} />
         <NumberField label="Brush size" value={wide} min={D.rangeMm[0]} max={D.rangeMm[1]} step={D.stepMm} slider={D.rangeMm} testId="support-size" onSlide={setWide} onCommit={(v) => setWide(v)} />
         <div className="support-tools">
-          <button type="button" className="btn" disabled={busy || !steps} data-testid="support-undo" onClick={() => next(() => sheetPaintDoInWorker('undo'), -1)}><Undo2 aria-hidden /> Undo</button>
-          <button type="button" className="btn" disabled={busy || !shape?.indices.length} data-testid="support-clear" onClick={() => next(() => sheetPaintDoInWorker('clear'), 1)}><Eraser aria-hidden /> Clear all</button>
-          {part.hides && <button type="button" className="btn" disabled={busy} data-testid="support-hidden" onClick={() => next(() => sheetPaintDoInWorker('hidden'), 1)}>Only on hidden faces</button>}
+          <button type="button" className="btn" disabled={busy || !steps} data-testid="support-undo" onClick={() => next(() => paintStepInWorker('undo'), -1)}><Undo2 aria-hidden /> Undo</button>
+          <button type="button" className="btn" disabled={busy || !shape?.indices.length} data-testid="support-clear" onClick={() => next(() => paintStepInWorker('clear'), 1)}><Eraser aria-hidden /> Clear all</button>
+          {hides && <button type="button" className="btn" disabled={busy} data-testid="support-hidden" onClick={() => next(() => paintStepInWorker('hidden'), 1)}>Only on hidden faces</button>}
         </div>
         <p className="support-cost" role="status" data-testid="support-cost">{now ? <>This part alone: {costTime(now)}, {costGrams(now)}.{!!shape?.indices.length && <strong> {lessWords(now, cost!.plain)}</strong>}</> : 'Working out what it takes…'}</p>
         <div className="support-end"><button type="button" className="btn" disabled={closing} data-testid="support-cancel" onClick={() => end(false)}>Cancel</button><button type="button" className="btn btn-primary" disabled={busy} data-testid="support-done" onClick={() => end(true)}>Done</button></div>

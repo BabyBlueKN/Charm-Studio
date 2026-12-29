@@ -4,7 +4,8 @@ import { sheetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { connect, flatWayUp, laid, layDown } from '@charm-studio/mesh';
 import { isHelper, type Shape } from '../state/read3mf';
 import type { SlicerSettings } from '@charm-studio/io';
-import { asksSupport, onlyPainted, type Marks } from './supportPaint';
+import { withPainted } from './painting';
+import type { Marks } from './supportPaint';
 
 type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
 /** `part`: its filaments are the places in `hexes`, from 1. */
@@ -17,11 +18,10 @@ const seams = new WeakMap<Uint8Array, Map<number, string>>();
 function seamOn(hidden: Uint8Array): Map<number, string> { let known = seams.get(hidden); if (!known) seams.set(hidden, (known = new Map(Array.from(hidden).flatMap((h, t) => (h ? [[t, '4'] as const] : []))))); return known; }
 /** A part with what was chosen and painted for it. `bare`: support is off for all. */
 export function howOf(part: Part, how: PartHow | undefined, marks: Marks | undefined, bare: boolean): Part {
-  const off = bare || how?.support === 'none', asks = !!marks?.size && asksSupport(marks), list = new Map<string, ReadonlyMap<number, string>>(part.marks);
-  if (marks?.size && (!off || asks)) list.set('paint_supports', off ? onlyPainted(marks, part.indices.length / 3) : marks);
+  const painted = withPainted(part, marks, bare || how?.support === 'none'), list = new Map<string, ReadonlyMap<number, string>>(painted.marks);
   if (how?.seam && part.hidden) list.set('paint_seam', seamOn(part.hidden));
   const own = { ...part.own, ...(how?.walls && { wall_loops: String(how.walls) }), ...(how?.smooth && { ironing_type: 'top' }) };
-  return { ...part, ...(off && !asks && { support: false as const }), ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
+  return { ...painted, ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
 }
 
 const hexOf = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0').toUpperCase()}`;

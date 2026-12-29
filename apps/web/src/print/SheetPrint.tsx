@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { filamentById, printerById, type BambuCatalog } from '@charm-studio/catalog';
 import type { StrategyKind } from '@charm-studio/document';
-import { sheetFileInWorker } from '../export/client';
+import { sheetFileInWorker, sheetPaintCostInWorker, sheetPaintEndInWorker, sheetPaintInWorker } from '../export/client';
 import type { ArrangeBy, SheetStay } from '../export/sheetRuns';
 import { useOwned } from '../printing/ownedFilaments';
 import { nearness, spoolFor } from '../printing/spools';
@@ -81,6 +81,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   // One that was turned, made larger or taken away is not painted as it was.
   const work = paint === null ? undefined : parts.get(paint), begun = useRef(work);
   useEffect(() => { if (paint !== null && begun.current && work !== begun.current) setPaint(null); begun.current = work; }, [paint, work]);
+  const costs = useMemo(() => { const { job } = p; return job && (() => sheetPaintCostInWorker(job)); }, [p.job]); // eslint-disable-line react-hooks/exhaustive-deps
   const common = COMMON_PRINTERS.flatMap((id) => catalog?.printers.find((q) => q.id === id) ?? []), printers = [...common, ...(catalog?.printers.filter((q) => !COMMON_PRINTERS.includes(q.id)) ?? [])].map(({ id, name }) => ({ id, name })), name = catalog && printer ? printerById(catalog, printer)?.name : undefined;
   const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), small = p.job?.arrange === 'small';
   /** What the plates are for: the printers that have something to do, and the nozzle where it is not the chosen one. */
@@ -117,7 +118,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     <div className="sheet-page" data-testid="sheet-page" data-over={over} {...drop}>
       <PrintPage subject={SUBJECT} needs={needs} name="Several files" on={on} shown={shown} back={{ label: back, go: () => openSheet(false) }}
         stage={sheet.reading ? `Reading ${sheet.reading}…` : p.job && !ready && !p.problem ? 'Laying out the plates…' : null}
-        over={work && <SupportStage key={work.id} part={work} job={p.job} off={!sheet.support || sheet.hows[work.id]?.support === 'none'} onDone={(q) => { setPaint(null); if (q) painted(q); }} />}
+        over={work && <SupportStage key={work.id} name={work.name} hides={!!work.hides} off={!sheet.support || sheet.hows[work.id]?.support === 'none'} begin={() => sheetPaintInWorker(work.id)} costs={costs} onEnd={(keep) => void sheetPaintEndInWorker(keep).catch(() => null).then((q) => { setPaint(null); if (q) painted(q); })} />}
         hand={{ pick, movable: (id) => { const item = seenItems[Number(id)]; return !!item && !!now[itemKey(item)]; }, disabled: !ready || saving, move, drop: (id, plate) => toPlate(id, plate), held: (plate) => { const keys = plateKeys(plate); return keys.length > 0 && keys.every((k) => held.has(k)); }, hold: (plate, on) => hold(plateKeys(plate), on, true) }}
         sliced={{ subject: SUBJECT, of: p.of, make, printer: on, names }}
         saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: saved?.of === p.of ? `Saved. ${saved.text}` : null }}>

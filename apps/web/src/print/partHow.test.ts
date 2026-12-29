@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrintCost } from '../export/shownPart';
-import { howWords, keepHows, lastHow, lessWords } from './partHow';
+import { lessWords } from './paintWords';
+import { howWords, keepHows, lastHow } from './partHow';
 import { partLines } from './platesPicture';
 
 const store = new Map<string, string>();

@@ -12,5 +12,5 @@
 
 ### Painted support and choices for one part, 2026-12-29
 
-- `packages/io/test/brushPaint.test.ts` (4), `apps/web/src/export/supportPaint.test.ts` (5), `apps/web/src/export/sheetRuns.test.ts`, `apps/web/src/export/sheetParts.test.ts`, `apps/web/src/print/sheet.test.ts`, `apps/web/src/print/partHow.test.ts` (5), `packages/bambu3mf/test/estimate.test.ts`, `packages/bambu3mf/test/ownSettings.test.ts`. Browser: `apps/web/e2e/print-files.spec.ts` (7).
+- `packages/io/test/brushPaint.test.ts` (4), `apps/web/src/export/supportPaint.test.ts` (5), `apps/web/src/export/painting.test.ts` (4), `apps/web/src/export/sheetRuns.test.ts`, `apps/web/src/export/sheetParts.test.ts`, `apps/web/src/print/sheet.test.ts`, `apps/web/src/print/partHow.test.ts` (5), `packages/bambu3mf/test/estimate.test.ts`, `packages/bambu3mf/test/ownSettings.test.ts`. Browser: `apps/web/e2e/print-files.spec.ts` (7).
 - Not tested in print.

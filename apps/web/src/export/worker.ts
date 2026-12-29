@@ -8,18 +8,19 @@ import type { Project } from '@charm-studio/document';
 import type { PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
 import { MODEL_LIMITS } from '@charm-studio/io';
-import { hiddenColourDefaults, holdDefaults, sheetDefaults, supportPaintDefaults } from '@charm-studio/defaults';
+import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
 import { spunPoints, buildFigureProject, buildHandlesProject, buildOrderedProject, geometryPackage, shapesFile, plateHandlesOf, buildBambuProject, buildFineStampProject, type BambuExportResult, type FigureInput, type FigureResult, type Hold, type Ordered, type PartMesh, type PrintOrder, withHiddenColours } from '@charm-studio/bambu3mf';
 import { fileMeshes } from './fileMeshes';
 import { paintMeshes } from './paintMeshes';
 import { withFigures, type SetAsk, type WaitingFigure } from './figureSet';
 import { howOf, partsOfShapes, sizeOf, turnedTo, type PartHow, type SheetPart, type SheetPartSaid } from './sheetParts';
-import { asksSupport, hangs, SupportPaint, type Marks, type PaintedShape, type SupportBrush } from './supportPaint';
+import { Painting, type PaintCosts, type PaintOpened, type PaintStep } from './painting';
+import { asksSupport, type Marks, type PaintedShape } from './supportPaint';
 import { costOf, hasFile, layRuns, type FileOf, type Kept, type RunPlan, type Runs, type RunsAsk, type SheetStay } from './sheetRuns';
 import { readShapes } from '../state/readShapes';
 import { defaultRecipe, sizeSource } from '../split/recipe';
-import { figuresOf, shownPart, type FigureLook, type ShownPart, type FigureShare, type MoreFilament, type PrintCost } from './shownPart';
+import { figuresOf, shownPart, type FigureLook, type FigureShare, type MoreFilament, type PrintCost } from './shownPart';
 
 let presets: Promise<PresetData> | null = null;
 const loadPresets = () => (presets ??= import('@charm-studio/catalog/presets').then((m) => m.bambuPresets));
@@ -64,7 +65,7 @@ export interface SheetAdded { parts: SheetPartSaid[]; heightMm: number; guess: b
 const saidOf = (id: string, p: SheetPart): SheetPartSaid => ({ id, name: p.name, hexes: [...p.hexes], painted: !!p.part.paint, ...(p.plate && { plate: p.plate }), ...(p.many && { many: true as const }), sizeMm: sizeOf(p.part.positions), flat: p.stood ? p.flat : null, ...(p.part.hidden && { hides: true as const }), ...(p.support && { support: { here: asksSupport(p.support.marks), turned: !!p.support.turned, times: ++painted } }) });
 let painted = 0;
 /** The part whose support is being painted. */
-let painting: { id: string; on: SupportPaint } | null = null;
+let painting: { id: string; on: Painting } | null = null;
 function sheetParts({ items, filamentOf, bare, hows }: Pick<SheetJob, 'items' | 'filamentOf' | 'bare' | 'hows'>, marksOf = (id: string): Marks | undefined => sheet.get(id)?.support?.marks): LookPart[] {
   return items.map(({ id, copy, stay }) => {
     const p = sheet.get(id);
@@ -242,28 +243,21 @@ const api = {
     return saidOf(id, next);
   },
   /** Begins to paint support on a part, as it lies. `shape`: the part, with what hangs in another colour. Null: it is not there any more. */
-  sheetPaint(id: string): { shape: ShownPart['shape']; painted: PaintedShape } | null {
+  sheetPaint(id: string): PaintOpened | null {
     const p = sheet.get(id);
     if (!p) return null;
-    painting = { id, on: new SupportPaint(p.part, p.support?.marks ?? new Map()) };
-    const { shape } = shownPart({ ...p.part, filament: 1 }, ['#888888']), over = hangs(p.part, supportPaintDefaults.hangDeg), colours = new Uint8Array(9 * over.length);
-    for (let i = 0; i < colours.length; i++) colours[i] = supportPaintDefaults[over[Math.floor(i / 9)] ? 'hangs' : 'rest'][i % 3]!;
-    return { shape: { ...shape, colours }, painted: painting.on.shape() };
+    painting = { id, on: new Painting({ positions: p.part.positions, indices: p.part.indices, ...(p.part.hidden && { hidden: p.part.hidden }), ...(p.support && { marks: p.support.marks }) }) };
+    return painting.on.opened();
   },
-  sheetStroke(eye: [number, number, number], ways: [number, number, number][], radiusMm: number, how: SupportBrush): PaintedShape | null { return painting?.on.stroke(eye, ways, radiusMm, how) ? painting.on.shape() : null; },
-  /** `hidden`: no support on faces that show. */
-  sheetPaintDo(what: 'undo' | 'clear' | 'hidden'): PaintedShape | null {
-    if (!painting) return null;
-    const { on, id } = painting, hidden = sheet.get(id)?.part.hidden;
-    if (what === 'undo') on.undo(); else if (what === 'clear') on.clear(); else if (hidden) on.onlyHidden(hidden);
-    return on.shape();
-  },
+  /** On the part that is painted now, whichever page began it. */
+  paintStroke(...stroke: Parameters<Painting['stroke']>): PaintedShape | null { return painting?.on.stroke(...stroke) ?? null; },
+  paintStep(what: PaintStep): PaintedShape | null { return painting?.on.step(what) ?? null; },
   /** About what the part takes by itself, as it is painted now, and without any painting. */
-  async sheetPaintCost(job: SheetJob): Promise<{ now: PrintCost; plain: PrintCost } | null> {
+  async sheetPaintCost(job: SheetJob): Promise<PaintCosts | null> {
     if (!painting) return null;
-    const { id, on } = painting, marks = new Map(on.marks), { items: _, filamentOf, bare, hows, arrange: _a, other: _o, fine: _f, sent: _s, ...rest } = job, profiles = await profilesFor(job.catalog);
+    const { id, on } = painting, { items: _, filamentOf, bare, hows, arrange: _a, other: _o, fine: _f, sent: _s, ...rest } = job, profiles = await profilesFor(job.catalog);
     const of = (m: Marks | undefined): PrintCost => figuresOf(buildFigureProject({ ...rest, ...profiles, parts: sheetParts({ items: [{ id, copy: 1 }], filamentOf, ...(bare && { bare }), ...(hows && { hows }) }, () => m), layoutOnly: true, estimate: true }));
-    return { now: of(marks), plain: of(undefined) };
+    return on.costs(of);
   },
   /** `keep`: the painting is kept with the part. */
   sheetPaintEnd(keep: boolean): SheetPartSaid | null {
