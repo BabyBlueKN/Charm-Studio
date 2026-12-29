@@ -66,7 +66,8 @@ export function partsOfShapes(shapes: readonly Shape[], unit: number, asIs: bool
         for (let k = 0; k < 3; k++) colours[3 * t + k] = rgb[3 * mesh.source[t]! + k]!;
       }
       const { hexes, paint, many } = coloursIn(colours, areas), stood = stoodOn(Float32Array.from(q)), corner = Uint32Array.from(v), from = first.from, plate = from && plates.get(`${from.object} ${from.copy}`);
-      out.push({ name: first.name, part: { name: first.name, filament: 1, positions: turnedTo(stood, corner, !asIs), indices: corner, ...(paint && { paint }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(many && { many: true as const }) });
+      const name = first.name.replace(/\.(stl|obj|glb|3mf)$/i, '');
+      out.push({ name, part: { name, filament: 1, positions: turnedTo(stood, corner, !asIs), indices: corner, ...(paint && { paint }) }, hexes, flat: !asIs, stood, ...(plate && { plate }), ...(many && { many: true as const }) });
     }
   }
   return out;

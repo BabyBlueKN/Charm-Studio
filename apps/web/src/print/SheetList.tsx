@@ -33,9 +33,9 @@ export function useFileDrop(): [boolean, Pick<React.DOMAttributes<HTMLElement>, 
 
 const mm = (v: number): string => (v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10));
 /** A number that counts when one leaves the field or presses Enter. */
-function NumberField({ label, value, most, unit, testId, onSet }: { label: string; value: number; most: number; unit?: string; testId: string; onSet: (v: number) => void }) {
+function NumberField({ label, quiet, value, most, unit, testId, onSet }: { label: string; /** Only for those who hear the page. */ quiet?: boolean; value: number; most: number; unit?: string; testId: string; onSet: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null), done = (): void => { const v = Number(text); if (text !== null && v > 0 && v <= most && v !== value) onSet(v); setText(null); };
-  return <label className="sheet-number"><span>{label}</span><input type="number" min={0} max={most} step="any" value={text ?? mm(value)} data-testid={testId} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />{unit && <span>{unit}</span>}</label>;
+  return <label className="sheet-number">{!quiet && <span>{label}</span>}<input type="number" {...(quiet && { 'aria-label': label })} min={0} max={most} step="any" value={text ?? mm(value)} data-testid={testId} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') done(); }} />{unit && <span>{unit}</span>}</label>;
 }
 
 export interface PlaceOf { /** Its plate, from 0; null: on several, or not known yet. */ plate: number | null; held: boolean }
@@ -52,7 +52,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
           <input type="checkbox" checked={!done} aria-label={`Print ${p.name}`} data-testid="sheet-print" onChange={(e) => choose(p.id, { done: !e.target.checked })} />
           <span className="print-dots" aria-hidden>{p.hexes.slice(0, 4).map((h) => <i key={h} style={{ background: h }} />)}</span>
           <button type="button" className="sheet-name" aria-expanded={here} data-testid="sheet-name" onClick={() => onOpen(here ? null : p.id)}>{p.name}</button>
-          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.plate !== null && `plate ${at.plate + 1}`, at.held && 'held'].filter(Boolean).join(' ')}</span>
+          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.plate !== null && `plate ${at.plate + 1}`, at.held && 'held'].filter(Boolean).join(', ')}</span>
         </div>
         {here && !done && (
           <div className="sheet-more">
@@ -79,8 +79,8 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
       {problems.map((t) => <p key={t} className="sheet-problem" role="alert" data-testid="sheet-problem">{t}</p>)}
       {files.map((f) => (
         <section key={f.id} className="sheet-file" aria-label={f.name} data-testid="sheet-file">
-          <div className="sheet-head"><strong title={f.name}>{f.name}</strong><button type="button" className="link-btn" aria-label={`Remove ${f.name}`} onClick={() => loseFile(f.id)}>Remove</button></div>
-          {f.heightMm > 0 && <div className="sheet-size"><NumberField label="Height" value={f.heightMm} most={1000} unit="mm" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />{f.guess && <span className="sheet-guess" data-testid="sheet-guess">A guess: the file does not say.</span>}</div>}
+          <div className="sheet-head"><strong title={f.name}>{f.name}</strong>{f.heightMm > 0 && <NumberField label={`Height of ${f.name}`} quiet value={f.heightMm} most={1000} unit="mm high" testId="sheet-height" onSet={(v) => void setHeight(f.id, v)} />}<button type="button" className="link-btn" aria-label={`Remove ${f.name}`} onClick={() => loseFile(f.id)}>Remove</button></div>
+          {f.guess && <p className="sheet-guess" data-testid="sheet-guess">The file does not say its size. Check the height.</p>}
           <ul>{f.parts.map((p) => row(f, p))}</ul>
         </section>
       ))}

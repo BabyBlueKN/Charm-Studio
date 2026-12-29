@@ -247,10 +247,9 @@
 .sheet-problem { padding: 6px var(--sp-2); border-radius: var(--radius-sm); background: var(--error-bg); color: var(--error-text); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .sheet-file { margin-top: var(--sp-2); }
 .sheet-file > ul { margin: 0; padding: 0; list-style: none; }
-.sheet-head, .sheet-line, .sheet-size { display: flex; align-items: center; gap: var(--sp-2); }
+.sheet-head, .sheet-line { display: flex; align-items: center; gap: var(--sp-2); }
 .sheet-head > strong { flex: 1; min-width: 0; overflow: hidden; font-size: var(--fs-sm); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-size { flex-wrap: wrap; padding: 2px 0; font-size: var(--fs-sm); }
-.sheet-guess { color: var(--warn-text); }
+.sheet-guess { margin: 0; font-size: var(--fs-xs); color: var(--warn-text); }
 .sheet-file li { border-bottom: 1px solid var(--border); }
 .sheet-file li.on { background: var(--accent-2); }
 .sheet-line { min-height: 34px; }
@@ -261,7 +260,7 @@
 .sheet-at { flex: none; color: var(--text-2); font-size: var(--fs-xs); }
 .sheet-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-4); padding: 0 var(--sp-2) var(--sp-2) 22px; }
 .sheet-more .print-hint { flex-basis: 100%; padding-top: 0; }
-.sheet-number { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
-.sheet-number > input { width: 5.5em; min-height: 32px; }
+.sheet-number { display: inline-flex; flex: none; white-space: nowrap; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.sheet-number > input { width: 4.6em; min-height: 32px; }
 .sheet-number > select { min-height: 32px; }
-.sheet-keep { position: absolute; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }
+.print-stage > .sheet-keep { position: absolute; width: max-content; left: var(--sp-3); bottom: var(--sp-3); padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--overlay); }

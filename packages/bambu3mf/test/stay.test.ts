@@ -37,7 +37,8 @@ describe('parts that stay where they were put', () => {
   });
   it('keeps plates apart that were made by hand, and uses another where there is no room', () => {
     const parts = [block('a', [20, 20, 20], 1, { plate: 0, x: 0 }), block('b', [20, 20, 20], 2, { plate: 3, x: 0 }), block('c', [230, 230, 20], 3)], r = make(parts);
-    expect(boxes(parts, r).map((b) => b.plate)).toEqual([0, 1, 2]);
+    // The one that was the fourth is as far back as there are plates.
+    expect(boxes(parts, r).map((b) => b.plate)).toEqual([0, 2, 1]);
   });
   it('says which two were put too close, and moves neither', () => {
     const parts = [block('a', [20, 20, 20], 1, { x: 0 }), block('b', [20, 20, 20], 2, { x: 30 }), block('c', [20, 20, 20], 3)], r = make(parts), b = boxes(parts, r);
@@ -63,6 +64,14 @@ describe('parts that stay where they were put', () => {
     // A plate of its own.
     const alone = [block('a', [20, 20, 20], 1, { plate: 0, x: 0 }), block('b', [20, 20, 20], 1, { plate: 5 })];
     expect(boxes(alone, make(alone)).map((b) => b.plate)).toEqual([0, 1]);
+  });
+  it('puts nothing onto a finished plate but what was sent there', () => {
+    const on = (last?: { plate: number }): FigurePart[] => { const [a, b] = [block('a', [20, 20, 20], 1, { plate: 0, x: 0 }), block('b', [20, 20, 20], 2, last)]; return [{ ...a!, stay: { ...a!.stay!, full: true } }, b!]; };
+    expect(boxes(on(), make(on())).map((b) => b.plate)).toEqual([0, 1]);
+    expect(boxes(on({ plate: 0 }), make(on({ plate: 0 }))).map((b) => b.plate)).toEqual([0, 0]);
+    // The second plate stays the second one.
+    const second = on().map((p) => (p.stay ? { ...p, stay: { ...p.stay, plate: 1 } } : p));
+    expect(boxes(second, make(second)).map((b) => b.plate)).toEqual([1, 0]);
   });
   it('lays all as before when nothing stays', () => {
     const parts = [block('a', [40, 20, 20], 1), block('b', [30, 30, 20], 2)];

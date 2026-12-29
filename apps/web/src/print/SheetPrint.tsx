@@ -29,9 +29,11 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const [open, setOpen] = useState<string | null>(null), [colour, setColour] = useState<string | null>(null), [saving, setSaving] = useState(false), [saved, setSaved] = useState<{ of: readonly unknown[]; text: string } | null>(null), [over, drop] = useFileDrop();
   /** The parts that stay when the rest is arranged again. The others that were only not moved are in `sheet.stays` too. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  /** Those whose whole plate is held: nothing else comes onto it by itself. */
+  const [full, setFull] = useState<ReadonlySet<string>>(new Set());
   useOwnedData();
   const parts = useMemo(() => new Map(sheet.files.flatMap((f) => f.parts).map((q) => [q.id, q])), [sheet.files]), nameAt = (i: number): string => { const item = seenItems[i], name = item && parts.get(item.id)?.name; return name ? (item.copy > 1 ? `${name} ${item.copy}` : name) : 'A part'; };
-  const now = useMemo(() => (seen ? placesNow(seen, seenItems) : {}), [seen, seenItems]), placed = Object.keys(sheet.stays).length > 0;
+  const now = useMemo(() => Object.fromEntries(Object.entries(seen ? placesNow(seen, seenItems) : {}).map(([k, s]) => [k, full.has(k) ? { ...s, full: true as const } : s])), [seen, seenItems, full]), placed = Object.keys(sheet.stays).length > 0;
   const keysOf = (id: string): string[] => items.filter((i) => i.id === id).map(itemKey);
   const placeOf = (id: string): PlaceOf => {
     const on = seen?.look.ok ? new Set(seen.look.parts.flatMap((q, i) => (seenItems[i]?.id === id ? [q.plate] : []))) : new Set<number>(), keys = keysOf(id);
@@ -42,10 +44,12 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   const put = (change: Parameters<typeof stay>[0]): void => stay({ ...now, ...change });
   const move = (part: string, by: readonly [number, number]): void => { const item = seenItems[Number(part)], key = item && itemKey(item), at = key ? now[key] : undefined; if (key && at?.at) put({ [key]: { ...at, at: { ...at.at, x: at.at.x + by[0], y: at.at.y + by[1] } } }); };
   const toPlate = (id: string, plate: number): void => put(Object.fromEntries(keysOf(id).filter((k) => now[k] && now[k].plate !== plate).map((k) => [k, { plate }])));
-  const hold = (keys: readonly string[], on: boolean): void => {
-    setHeld((h) => new Set(on ? [...h, ...keys] : [...h].filter((k) => !keys.includes(k))));
+  const hold = (keys: readonly string[], on: boolean, plate = false): void => {
+    const change = (h: ReadonlySet<string>): ReadonlySet<string> => new Set(on ? [...h, ...keys] : [...h].filter((k) => !keys.includes(k)));
+    setHeld(change);
+    if (plate || !on) setFull(change);
     // What is held stays; so does the rest, until it is arranged again.
-    if (on) put({});
+    if (on) put(plate ? Object.fromEntries(keys.flatMap((k) => (now[k] ? [[k, { ...now[k], full: true as const }]] : []))) : {});
   };
   const arrange = (): void => stay(Object.fromEntries([...Object.keys(sheet.stays), ...Object.keys(now)].map((k) => [k, held.has(k) ? now[k] ?? sheet.stays[k] ?? null : null])));
   const plateKeys = (plate: number): string[] => Object.entries(now).filter(([, s]) => s.plate === plate).map(([k]) => k);
@@ -79,7 +83,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     <div className="sheet-page" data-testid="sheet-page" data-over={over} {...drop}>
       <PrintPage subject={SUBJECT} needs={needs} name="Several files" on={name ?? null} shown={shown} back={{ label: back, go: () => openSheet(false) }}
         stage={sheet.reading ? `Reading ${sheet.reading}…` : p.job && !ready && !p.problem ? 'Laying out the plates…' : null}
-        hand={{ pick, movable: (id) => { const item = seenItems[Number(id)]; return !!item && !!now[itemKey(item)]; }, disabled: !ready || saving, move, drop: (id, plate) => toPlate(id, plate), held: (plate) => { const keys = plateKeys(plate); return keys.length > 0 && keys.every((k) => held.has(k)); }, hold: (plate, on) => hold(plateKeys(plate), on) }}
+        hand={{ pick, movable: (id) => { const item = seenItems[Number(id)]; return !!item && !!now[itemKey(item)]; }, disabled: !ready || saving, move, drop: (id, plate) => toPlate(id, plate), held: (plate) => { const keys = plateKeys(plate); return keys.length > 0 && keys.every((k) => held.has(k)); }, hold: (plate, on) => hold(plateKeys(plate), on, true) }}
         sliced={{ subject: SUBJECT, of: p.of, make, printer: name ?? null, names }}
         saving={{ wait: saving ? null : wait, busy: saving, save: (made) => void save(made), said: saved?.of === p.of ? `Saved. ${saved.text}` : null }}>
         {(p.problem || clashes.length > 0) && <div className="print-problems" data-testid="print-problems">{p.problem && <Problem severity="error" message={p.problem} />}{clashes.map((c) => <Problem key={`${c.why} ${c.parts.join()}`} severity={c.why === 'room' ? 'warning' : 'error'} message={clashWords(c, nameAt)} />)}{wrong.length > 0 && <button type="button" className="btn" data-testid="sheet-fix" onClick={arrange}>Arrange again</button>}</div>}

@@ -228,6 +228,17 @@ What one wants of a plate, and what the page does by itself with "One colour eac
 
 A painted figure keeps its other three orders as they were. Not tested in print.
 
+## Many files, many plates (W-83 a, owner, 2026-12-28)
+
+"Print several files" on the Print page (`print/SheetPrint.tsx`, `print/sheet.ts`): 3MF, STL, OBJ and GLB files, several at once by button or drop, and the parts of an open split by "Print together with other files". The list says from which file each part comes.
+
+- **What is a part.** Volumes of a 3MF object that touch are one part, those that stand by themselves are parts of their own. Helpers of the slicer (blockers, enforcers) and what the file marks as not printed are left out. Up to eight colours are kept as they are; a part with more prints in its main one, and says so.
+- **What is not taken over from a slicer project:** its print settings and where its parts were on a plate. The number of its plate is shown, and parts keep the way up they had. Cookie cutters and stamps are printed from their own page, as their tested settings would be lost here.
+- **Order.** The rules of "Plates by colour" for all files together. Copies, and one click to leave out what is printed already.
+- **By hand.** A part is dragged on its plate, its name is dragged to another plate, or the plate is chosen in the list. From then on all others stay where they are. "Hold" keeps a part or a whole plate in its place while "Arrange again" lays out the rest; nothing else comes onto a held plate by itself. A part put over the edge is set back onto the plate; one that has no room on the plate asked for gets another, and the page says so. Two parts too close to each other, or both too tall for the head to pass, are named, and nothing is saved until one is moved or all is arranged again. A part in several colours gets its place by itself and cannot be held.
+- **Limits** (`sheetDefaults`): 300 parts, 6 million triangles, 50 copies of a part. A file that cannot be read is named and the others are used.
+- Proposal, not tested in print: that a plate arranged by hand prints without a collision rests on the room that `packages/bambu3mf/src/stay.ts` keeps for the head, as for plates laid out by itself.
+
 ## A purge piece of use (slice 9, 2026-12-24)
 
 Owner: "can we design something useful for the sacrificial prime tower when selecting print by object sequence?" Under "Purge piece" one now chooses what it is: **Plain block**, **Small pot** or **Card stand**, each with a small picture and what it takes more than the block. The block is the first choice until the owner has chosen (`splitterDefaults.purge.firstShape`, one word). A plain block gives the same file as before, byte for byte. **Nothing was printed**, so nothing is proven to be usable.
