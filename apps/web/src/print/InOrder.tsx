@@ -16,14 +16,14 @@ export function InOrder({ shaky, weak = [], ways, disabled, children }: { shaky:
     {children?.(named)}
     {rest.length > 0 && <details className="print-also" data-testid="also-slim">
       <summary>Also slim: {rest.length} more</summary>
+      <p>The worst comes first. <HelpMark name="Why in this order?" testId="also-why">{helpLines(
+        'First come parts like one you said moved or came loose. Then the tallest for the little it stands on, and the one with the thinnest piece that starts in the air and grows by itself.',
+        'The order is a guess until more prints are answered: say after a print how it came out, under Inventory.',
+      )}</HelpMark></p>
       <ul>{rest.map((p) => <li key={p.key}>
         {'risk' in p ? `${shakyWords(p)}${p.before ? ` ${p.before}` : ''}` : whyWords(p)}{' '}
         {'risk' in p ? <button type="button" className="link-btn" disabled={disabled} data-testid="also-open" onClick={() => { setAt(p.key); show?.(p.part); }}>What to do</button> : show && <button type="button" className="link-btn" data-testid="also-show" onClick={() => show(p.part)}>Show it</button>}
       </li>)}</ul>
-      <HelpMark name="Why in this order?" testId="also-why">{helpLines(
-        'First come parts like one you said moved or came loose. Then the tallest for the little it stands on, and the one with the thinnest piece that starts in the air and grows by itself.',
-        'The order is a guess until more prints are answered: say after a print how it came out, under Inventory.',
-      )}</HelpMark>
     </details>}
   </>;
 }

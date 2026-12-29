@@ -57,7 +57,8 @@
 .print-shades > .print-colour-list { margin: 4px 0 0; padding-left: var(--sp-3); border-left: 2px solid var(--border); }
 .print-also { font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
 .print-also summary { min-height: 32px; display: list-item; align-content: center; cursor: pointer; }
-.print-also ul { display: grid; gap: var(--sp-1); margin: 0; padding-left: var(--sp-4); }
+.print-also p { margin: 0; }
+.print-also ul { display: grid; gap: var(--sp-1); margin: 0 0 var(--sp-2); padding-left: var(--sp-4); }
 .print-fewer { display: grid; gap: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius); background: var(--warn-bg); color: var(--warn-text); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
 .print-fewer .print-dots { align-items: center; gap: 5px; margin: 0; }
 .print-fewer i { width: 18px; height: 18px; border: 1px solid var(--border-strong); border-radius: 50%; }
