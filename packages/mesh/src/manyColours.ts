@@ -198,18 +198,20 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
   };
   /** Joined pieces of one label. */
   const piecesOf = (label: Int32Array): { of: Int32Array; list: { label: number; ts: number[]; area: number }[] } => {
-    const of = new Int32Array(n).fill(-1), list: { label: number; ts: number[]; area: number }[] = [];
-    for (let s = 0; s < n; s++) {
-      if (of[s]! >= 0 || label[s]! < 0) continue;
-      const ts = [s], id = list.length;
+    const of = new Int32Array(n).fill(-1), list: { label: number; ts: number[]; area: number }[] = [], all = new Int32Array(n);
+    for (let s = 0, end = 0; s < n; s++) {
+      const its = label[s]!;
+      if (of[s]! >= 0 || its < 0) continue;
+      const id = list.length, from = end;
       let sum = 0;
       of[s] = id;
-      for (let i = 0; i < ts.length; i++) {
-        const t = ts[i]!;
+      all[end++] = s;
+      for (let i = from; i < end; i++) {
+        const t = all[i]!;
         sum += area[t]!;
-        for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o]! < 0 && label[o] === label[s]) { of[o] = id; ts.push(o); } }
+        for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o]! < 0 && label[o] === its) { of[o] = id; all[end++] = o; } }
       }
-      list.push({ label: label[s]!, ts, area: sum });
+      list.push({ label: its, ts: Array.from(all.subarray(from, end)), area: sum });
     }
     return { of, list };
   };
@@ -244,6 +246,15 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       around[a]! += l;
       deep[a]! += l * groove[3 * t + k]!;
     }
+    /** The colour most of a piece has. Hundreds of spots can lie on one piece, so it is kept. */
+    const mains = new Map<number, number | undefined>(), mainOf = (i: number): number | undefined => {
+      if (!mains.has(i)) {
+        const by = new Map<number, number>();
+        for (const t of list[i]!.ts) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!);
+        mains.set(i, [...by].sort((a, b) => b[1] - a[1])[0]?.[0]);
+      }
+      return mains.get(i);
+    };
     const seen = new Set<number>(), next = label.slice(), decide: ((twin: boolean) => boolean)[] = [], things: { colour: number; mm2: number }[] = [];
     list.forEach((_, i) => {
       if (!small[i] || seen.has(i)) return;
@@ -269,9 +280,7 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       const main = [...by].sort((a, b) => b[1] - a[1])[0]![0], cuff = patterned ? undefined : [...beside].find(([q, l]) => list[q]!.label >= PATTERN && l > sizes.cuffShare * outer && list[q]!.ts.reduce((a, t) => a + (paint[t] === main ? area[t]! : 0), 0) > 0.1 * list[q]!.area);
       // A flower like the others, whose groove is shallow on one side, is a flower too.
       // One that lies on one thing, and has nothing but nearly its colour, is a stain in a fold of it, not a thing.
-      const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], under = new Map<number, number>();
-      if (lab && l0 > 0.6 * outer) for (const t of list[on]!.ts) under.set(paint[t]!, (under.get(paint[t]!) ?? 0) + area[t]!);
-      const its0 = [...under].sort((a, b) => b[1] - a[1])[0]?.[0], stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (likeUnder(c, its0) ? 0 : v), 0) < sizes.stainOther * sum;
+      const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], its0 = lab && l0 > 0.6 * outer ? mainOf(on) : undefined, stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (likeUnder(c, its0) ? 0 : v), 0) < sizes.stainOther * sum;
       const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= sizes.twinGroove * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
       if (own && !cuff) things.push({ colour: main, mm2: sum });
       decide.push((twin) => {
