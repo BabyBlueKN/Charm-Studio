@@ -86,12 +86,15 @@ async function walk(seed: number): Promise<void> {
       if (p && left !== undefined && shapesOf(p) !== left) throw new Error(`Way ${seed}: ${way.join(', ')}.\n${o.name} changed while it was not on view.`);
     }
   };
-  const step = (what: string): void => { const { work, side } = seen(); way.push(`${what} (${work.name})`); work.states.splice(++work.at, work.states.length, { inEdit: side === 'edit' }); };
+  const step = (what: string): void => { const { work, side } = seen(); way.push(`${what} (${work.name})`); work.states.splice(++work.at, work.states.length, { inEdit: side === 'edit' || (what !== 'cut' && !!work.states[work.at - 1]!.inEdit) }); };
   const undo = async (on = false): Promise<void> => {
-    const { work } = seen();
+    const { work, side } = seen();
     way.push(on ? 'Redo' : 'Undo');
+    // In Edit, where no cut is made again, the button says that they wait in the tile Split.
+    const waits = side === 'edit' && work === toyWork && w.shared.cutsWait(on ? 'redo' : 'undo'), was = w.app.docStore.project;
     if (on) w.undo.redoOne(); else w.undo.undoOne();
     await rest();
+    if (waits && was === w.app.docStore.project) return look();
     work.at = Math.max(0, Math.min(work.states.length - 1, work.at + (on ? 1 : -1)));
     look();
   };
@@ -175,7 +178,7 @@ async function clear(): Promise<void> {
   }
   names.clear();
 }
-const [from = 1, to = 40] = (process.env['MANY'] ?? '').split('-').filter(Boolean).map(Number);
+const [from = 1, to = 200] = (process.env['MANY'] ?? '').split('-').filter(Boolean).map(Number);
 it(`ways ${from} to ${to}: what is on view is what belongs there, also after Undo and Redo`, async () => {
   const wrong: string[] = [], began = Date.now();
   for (let seed = from; seed <= to; seed++) {

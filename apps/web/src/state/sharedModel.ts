@@ -184,12 +184,12 @@ export function keptApart(): boolean {
 }
 /** A new step on either side ends what could be done again there, also what waits with a state of before. What belongs to other designs stays. */
 export function nothingAhead(project: string): void { for (const l of links) if (l.project === project) for (const b of [l, ...l.earlier]) delete b.later; }
-/** The design is as it was when more was done to its model, which is not on screen in the tile Edit: it comes back in the others. */
-export function cutsWait(): boolean {
+/** The design is as it was when its model had other steps, which are not made again in the tile Edit: for Undo and Redo they come back in the others. */
+export function cutsWait(way: 'undo' | 'redo'): boolean {
   const p = docStore.project, link = links.find((l) => l.project === p.id);
   if (!link || link.opening !== openingNow()) return false;
   const { base, change } = atThatTime(link, p);
-  return base !== link && change === 'none' && !!base.later;
+  return base !== link && change === 'none' && (way === 'redo' ? !!base.later : !!base.steps?.cuts.length || !!base.sizes?.length);
 }
 /** Both are the same from here on. What they had before stays known, for Undo. */
 function same(at: Omit<Link, 'earlier' | 'left'>, was: Link | null): void {
