@@ -10,4 +10,5 @@ Hair and other parts that come straight off now have a clean joint behind the se
 * The room: 0.2 mm on the taper, 0.1 mm on the flat face, 0.15 mm at the seam. `packages/mesh/test/jointRoom.test.ts`.
 * A tongue of the joint 0.9 mm wide stays on the seam; without that rule it stood up 1.4 mm as a thin blade. `packages/mesh/test/pull.test.ts`.
 * Nothing stands on the flat face; none, 1, 2 or 3 loose pegs, each with a hole in both parts, more than 8 mm apart on a ball of 30 mm. `packages/mesh/test/pull.test.ts`.
+* A flat face that leans 35 degrees from the way its part comes off gets its pegs along that way, whichever part comes first. `packages/mesh/test/pull.test.ts`.
 * Real figures: see the pull request. Nothing printed.

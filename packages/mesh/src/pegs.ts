@@ -112,7 +112,7 @@ export const madeIsSkin = (layout: number | undefined): boolean => (layout ?? PE
  * joint beside them needs no peg for that, as if they were pegged; they lock nothing. `kind`: what joints not chosen by hand get, where they
  * need something: missing is a peg.
  */
-export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). */ loose?: (a: number, b: number) => boolean }
+export interface PegOptions { /** The way down of a part as it is printed; missing: not known, and the larger part gets a peg. */ down?: (part: number) => Vec3; kind?: 'peg' | 'pin' | 'taper'; shape?: PegShape; joints?: (a: number, b: number) => PegOverride | undefined; layout?: number; held?: readonly (readonly [number, number])[]; /** Joints with a flat face to print on: nothing is built on it. They get loose pegs, and only when a connector was asked for, here or for all (`kind`). Where it is known, the way one of the two comes off, either way round: the pegs go along it where they cannot stand square to the face. */ loose?: (a: number, b: number) => boolean | Vec3 }
 /**
  * Why two parts get no peg: no room inside the walls, one lies around the other, other pegs hold them already, they could not be put
  * together any more, or one sits in a tapered seat (an eye or a mouth, which needs no peg: owner, 2026-12-21).
@@ -403,7 +403,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
       if (over?.mode === 'off') return { ...joint, why: 'off' };
       // Where the parts lie apart in a flat floor, the way is that of the floor (see `FLOORED`).
-      const main = layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top;
+      const upright = layout >= 3 && top.floor && floored(contact) ? { ...top, way: top.floor } : top, lies = options.loose?.(a, b) ?? false, stands = Math.hypot(...upright.way) >= 0.5 && !against(faces, upright.way);
+      // A flat face may lean from the way its part comes off: the walls round it then stand in the way of pegs square to it.
+      const comes = !stands && typeof lies === 'object' ? [lies, back(lies)].find((w) => !against(faces, w)) : undefined, main = comes ? { ...upright, way: comes } : upright;
       if (!forced && (seated.includes(a) || seated.includes(b) || walled(contact))) {
         if (layout >= 4 && walled(contact)) join(a, b);
         return { ...joint, why: 'seated' };
@@ -412,8 +414,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!forced && !again && tied[a] === tied[b] && (sits.has(a) || sits.has(b))) return { ...joint, why: 'held' };
       // In a ring, not every joint needs pegs: only one where the parts meet in a large face.
       if (!forced && !again && tied[a] === tied[b] && !(area >= (sizes.heldMm2 ?? Infinity))) return { ...joint, why: 'held' };
-      if (Math.hypot(...main.way) < 0.5 || against(faces, main.way)) return { ...joint, why: 'around' };
-      if (!over && !options.kind && options.loose?.(a, b)) return { ...joint, why: 'plain' };
+      if (!over && !options.kind && lies) return { ...joint, why: 'plain' };
+      if (!stands && !comes) return { ...joint, why: 'around' };
       const kind = layout < 5 ? 'peg' : over?.mode === 'pin' || over?.mode === 'taper' ? over.mode : over ? 'peg' : options.kind ?? 'peg';
       const mine = parts.map((_, i) => i).filter((i) => group[i] === group[a] || group[i] === group[b]);
       // One made again is looked at once all are back in (`makeWay`): with a joint out, what it held together would count as locked.
@@ -463,7 +465,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const big = sizes.big;
       for (const f of faces.slice(0, want.count ? 1 : 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), sizes, fits, drop, !!big && f.flat >= big.flat, want, touchMm, layout >= 5 ? sizes.plain : undefined));
       // From layout 5 on a peg is part of one of the two, but beside a magnet, where the parts come apart again.
-      const merge = layout >= 5 && !options.loose?.(a, b) && !(over?.count && over.count > 1) && !!sizes.post && want.shape === 'square' && !(options.held ?? []).some((h) => h.includes(a) && h.includes(b)), on = merge ? over?.on ?? carrier(a, b, main.way) : null;
+      const merge = layout >= 5 && !lies && !(over?.count && over.count > 1) && !!sizes.post && want.shape === 'square' && !(options.held ?? []).some((h) => h.includes(a) && h.includes(b)), on = merge ? over?.on ?? carrier(a, b, main.way) : null;
       let tight = false, snug = false;
       /** The parts of the joint near its face, once. */
       let cropped: Map<number, Manifold> | null = null;

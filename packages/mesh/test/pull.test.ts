@@ -97,6 +97,24 @@ describe('a part that comes straight off', () => {
     // Pegs for all joints: this one too, and loose as well.
     expect([joint({ ...flat, kind: 'peg' })].map((j) => [j.pegs.length, j.posts])).toEqual([[1, undefined]]);
   });
+  it('a flat face that leans from the way its part comes off: the pegs go along that way', () => {
+    // A plug with a flat end, in a hole that goes in 35 degrees aslant: square to the end its walls are in the way.
+    const { Manifold: M } = engine, lean = Math.tan((35 * Math.PI) / 180), way: Vec3 = [Math.sin((35 * Math.PI) / 180), 0, Math.cos((35 * Math.PI) / 180)];
+    const plate = (z: number, half: number) => M.cube([2 * half, 2 * half, 0.01], true).translate([z * lean, 0, z]), plug = M.hull([plate(0, 12), plate(8, 13)]);
+    const under = M.cube([70, 50, 28], true).translate([0, 0, -6]).subtract(plug), over = plug.add(M.cube([50, 40, 14], true).translate([5, 0, 14.99]));
+    const inPlug = (q: number[]): boolean => q[2]! > -0.1 && q[2]! < 7.9 && Math.abs(q[1]!) < 13.1 && Math.abs(q[0]! - q[2]! * lean) < 13.1;
+    const meshes = [over, under].map((solid) => {
+      const g = solid.getMesh(), positions = Float32Array.from({ length: (g.vertProperties.length / g.numProp) * 3 }, (_, i) => g.vertProperties[Math.floor(i / 3) * g.numProp + (i % 3)]!), indices = Uint32Array.from(g.triVerts);
+      return { positions, indices, source: Int32Array.from({ length: indices.length / 3 }, (_, t) => (inPlug([0, 1, 2].map((a) => [0, 1, 2].reduce((q, e) => q + positions[3 * indices[3 * t + e]! + a]! / 3, 0))) ? -1 : t)) };
+    }) as Parameters<typeof pegParts>[1];
+    const joint = (loose: Vec3 | true, order = meshes): PegJoint => pegParts(engine, order, splitterDefaults.pegs, [], { loose: () => loose, joints: () => ({ mode: 'on', count: 2 }) }).joints[0]!;
+    expect(joint(true).why).toBe('around');
+    // Whichever way round it is told, and whichever part comes first.
+    for (const made of [joint(way), joint(way.map((v) => -v) as Vec3), joint(way, [...meshes].reverse())]) {
+      expect([made.why, made.pegs.length]).toEqual([null, 2]);
+      for (const p of made.pegs) expect(Math.abs(p.way.reduce((q, v, k) => q + v * way[k]!, 0))).toBeGreaterThan(0.999);
+    }
+  });
   it('a narrow tongue of the joint stays on the seam: raised, it would stand up as a thin blade', () => {
     // A round joint, the seam of which goes up and down, with a tongue 0.9 mm wide beside it.
     const n: Vec3 = [70, 41, 60], step = 0.3, many = n[0] * n[1], on = (h: number, j: number): boolean => Math.hypot(h - 20, j - 20) < 16 || (h >= 20 && h < 64 && Math.abs(j - 20) <= 1), solid = new Uint8Array(many * n[2]), rim = new Float32Array(many).fill(NaN);
