@@ -182,6 +182,20 @@ export class DocumentStore {
     return true;
   }
 
+  /** The steps that Undo and Redo have, the next one last, to tell them apart and in which order they were made. */
+  steps(): Pick<ParkedDocument, 'undo' | 'redo'> {
+    return { undo: this.undoStack, redo: this.redoStack };
+  }
+
+  /** The same document as it was when it was parked, with its steps of then: for a redo of something outside of it. */
+  restore(p: ParkedDocument): void {
+    this.state = p.project;
+    this.undoStack = [...p.undo];
+    this.redoStack = [...p.redo];
+    this.coalesceOpen = undefined;
+    this.emit('redo');
+  }
+
   /** The open document with its undo steps, to set aside while another one is open. Give it to `resume` to go on with it. */
   park(): ParkedDocument {
     return { project: this.state, undo: [...this.undoStack], redo: [...this.redoStack] };

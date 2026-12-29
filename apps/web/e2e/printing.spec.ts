@@ -1,6 +1,7 @@
 /** Phase 5: printer setups, filaments (catalog and custom), plates and automatic arrangement. */
 import { expect, test, type Page } from '@playwright/test';
 import { openCard } from './open';
+import { exportAs } from './places';
 const unfoldPrint = async (p: import('@playwright/test').Page) => { const b = p.getByTestId('print-unfold'); if (await b.isVisible()) await b.click(); };
 
 const errors: string[] = [];
@@ -92,7 +93,7 @@ test('printer setups: A1 0.2 by default, X2D 0.2 + 0.4 refused with alternatives
   await expect(page.getByTestId('saved-printer')).toHaveText(/X2D fine detail/);
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   await expect(page.getByTestId('saved-printer')).toHaveText(/X2D fine detail/);
 });
 
@@ -138,7 +139,7 @@ test('filaments from the catalog and custom; plates, arrangement, printer change
   await unfoldPrint(page);
   await page.getByTestId('plate-chip-1').click();
   await page.getByTestId('print-problems').waitFor({ state: 'detached' });
-  await page.getByTestId('open-printing').click();
+  await exportAs(page, 'open-printing');
   await page.getByTestId('printing-tab-plates').click();
   await page.getByRole('button', { name: 'Remove plate 2' }).click();
   await expect(page.getByText('Plate 2 still holds 2 parts')).toBeVisible();
