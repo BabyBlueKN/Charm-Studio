@@ -312,7 +312,7 @@ export const splitterDefaults = {
    * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end. A row
    * that is not in the plan and lies for `sameShare` on parts that are is not offered. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
    * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
-   * is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
+   * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
    */
   partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
   /**

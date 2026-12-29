@@ -2289,7 +2289,7 @@ const api = {
     // connect using pegs"); the plane is kept for when that cut cannot be made. The plan shows what comes off along the rim.
     const shells: Uint8Array[] = [];
     if (paint && !many) for (const k of naturalParts(mesh, candidates, paint, D.partPlan)) {
-      const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) && (c.own || areaOf(c.triangles) >= D.partNames.shellShare * total) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
+      const c = candidates[k]!, cut = c.kind === 'colour' && !small(c) && !(c.round && !c.own && areaOf(c.triangles) < D.partNames.shellShare * total) ? shellPlane(mesh, c.triangles, flat, gone, whole, skin) : null;
       if (!cut) continue;
       if (cut.biteMm2 > D.flatCut.shellMostBite * areaOf(c.triangles)) {
         stands.set(c.triangles, { notFlat: { biteMm2: cut.biteMm2, unevenMm: cut.unevenMm } });
