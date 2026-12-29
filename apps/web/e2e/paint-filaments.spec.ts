@@ -6,6 +6,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bare as plain } from './bare';
 import { openBalls } from './balls';
 import { side } from './side';
+import { toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
 test.setTimeout(240_000);
@@ -30,12 +31,12 @@ async function start(page: Page, owned: unknown[] = [], theme = 'light'): Promis
   }, [owned, theme] as const);
   await page.goto('/');
   await openBalls(page);
-  await expect(id(page, 'tool-paint')).toBeEnabled({ timeout: 60_000 });
+  await expect(id(page, 'tile-paint')).toBeEnabled({ timeout: 60_000 });
   for (const x of await page.locator('.toasts button').all()) await x.click();
 }
 const rows = (page: Page) => id(page, 'paint-row');
 async function open(page: Page): Promise<void> {
-  await id(page, 'tool-paint').click();
+  await id(page, 'tile-paint').click();
   await expect(rows(page)).toHaveCount(3, { timeout: 90_000 });
 }
 /** Without the words beside a tool that was just used either. */
@@ -147,7 +148,7 @@ test('my filaments: what is missing is said and listed to buy, and choosing is u
   await expect(id(page, 'project-save')).toBeDisabled();
   await expect(id(page, 'project-said')).toContainText('Choose a filament first for Colour');
   await shot(page, 'not-saved');
-  await id(page, 'tool-paint').click();
+  await id(page, 'tile-paint').click();
   // Every change is a step back.
   await id(page, 'undo').click();
   await expect(id(page, 'paint-match')).toBeChecked();
@@ -218,7 +219,7 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
-  await id(page, 'tool-paint').click();
+  await id(page, 'tile-paint').click();
   // Nothing has to be chosen for it: the stroke is printed on parts too.
   await expect(id(page, 'paint-parts-painted')).toHaveAttribute('aria-checked', 'true');
   await expect.poll(() => dots(page, GREEN), { timeout: 60_000 }).toBeGreaterThan(300);
@@ -246,12 +247,12 @@ test('by hand on the whole model: area, brush, stripe and part, undo and redo, t
   expect(saved.colours.sort()).toEqual(colours);
   await page.waitForTimeout(1500);
   await page.reload();
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await expect(id(page, 'kept-model').or(id(page, 'model-split')).first()).toBeVisible({ timeout: 60_000 });
   if (await id(page, 'kept-model').count()) await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
-  await expect(id(page, 'tool-paint')).toBeEnabled({ timeout: 90_000 });
-  await id(page, 'tool-paint').click();
+  await expect(id(page, 'tile-paint')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'tile-paint').click();
   await expect.poll(async () => (await rows(page).locator('.ink-pair i:last-child').evaluateAll((all) => [...new Set(all.map((e) => `#${getComputedStyle(e).backgroundColor.match(/\d+/g)!.slice(0, 3).map((v) => Number(v).toString(16).padStart(2, '0')).join('')}`))].sort())).join(), { timeout: 60_000 }).toBe(colours.join());
   await id(page, 'paint-again').click();
   await expect(rows(page)).toHaveCount(3, { timeout: 30_000 });
@@ -297,7 +298,7 @@ test('how a part is held is asked beside the button that saves, and the answer g
   }
   // Where that button is not in sight, it is said at the top.
   await ask();
-  await id(page, 'side-cut').click();
+  await id(page, 'tile-split').click();
   await expect(id(page, 'model-problem')).toBeVisible();
 });
 
@@ -316,8 +317,8 @@ test('the 3D Editor has the same filaments, before and after a split, and going 
     const p = (window as unknown as { __charmStudio: Hook }).__charmStudio.docStore.project;
     return p.rootIds.map((i) => [...new Set((p.nodes[i]!.paint?.colours.map((c) => c.filamentId) ?? [p.nodes[i]!.filamentId]).map((f) => p.printing.filaments.find((x) => x.id === f)!.hex.toLowerCase()))].sort());
   });
-  const toEditor = async (parts: number): Promise<void> => { await id(page, 'tab-editor').click(); await expect.poll(async () => (await there()).length, { timeout: 60_000 }).toBe(parts); await expect(id(page, 'shared-busy')).toHaveCount(0, { timeout: 60_000 }); };
-  const back = async (): Promise<void> => { await id(page, 'tab-splitter').click(); await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 }); await expect(id(page, 'shared-busy')).toHaveCount(0); await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 }); };
+  const toEditor = async (parts: number): Promise<void> => { await toEdit(page); await expect.poll(async () => (await there()).length, { timeout: 60_000 }).toBe(parts); await expect(id(page, 'shared-busy')).toHaveCount(0, { timeout: 60_000 }); };
+  const back = async (): Promise<void> => { await toSplit(page); await expect(id(page, 'model-split')).toBeVisible({ timeout: 60_000 }); await expect(id(page, 'shared-busy')).toHaveCount(0); await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 }); };
   await toEditor(1);
   expect(await there()).toEqual([want]);
   await page.waitForTimeout(1500);

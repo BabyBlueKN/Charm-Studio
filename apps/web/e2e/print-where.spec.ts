@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
 import { side } from './side';
 import { axe, reach, settle } from './reach';
+import { toSplit } from './places';
 
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
@@ -77,7 +78,7 @@ test('a part that is tall on little is named, and one button gives it a brim and
   test.setTimeout(400_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
@@ -92,6 +93,9 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await expect(warning).toContainText('may come off the plate', { timeout: 90_000 });
   await expect(warning).toHaveCount(1);
   await expect(page.getByText('may come off the plate')).toHaveCount(1);
+  // Its foot of 6 by 6 mm is small too: that brim comes by itself, and one line speaks of the part.
+  await expect(id(page, 'small-brim')).toHaveCount(0);
+  await expect(id(page, 'hold-fix')).toHaveText('Add a joined foot');
   await id(page, 'hold-why').click();
   await expect(id(page, 'help-text')).toContainText('60 mm tall, on about 6 mm of width');
   await page.keyboard.press('Escape');
@@ -123,10 +127,38 @@ test('a part that is tall on little is named, and one button gives it a brim and
   expect(cfg).toContain('key="brim_object_gap" value="0"');
 });
 
+test('a small part says that it gets a brim, and can go without', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'knob.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post(8, 6)) });
+  await side(page, 'ready', 'model-size');
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await id(page, 'model-height').fill('6');
+  await id(page, 'model-height').press('Enter');
+  await expect(id(page, 'model-busy')).toHaveCount(0);
+  await id(page, 'tab-print').click();
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  const line = id(page, 'small-brim');
+  await expect(line).toContainText('it gets a brim that touches it', { timeout: 90_000 });
+  await expect(id(page, 'hold-warning')).toHaveCount(0);
+  await shot(line, 'small-brim');
+  await id(page, 'small-brim-off').click();
+  await expect(line).toHaveCount(0, { timeout: 90_000 });
+  await laid(page);
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]);
+  const cfg = strFromU8(unzipSync(readFileSync((await d.path())!))['Metadata/model_settings.config']!);
+  expect(cfg).toContain('key="brim_type" value="no_brim"');
+  expect(cfg).not.toContain('brim_object_gap');
+});
+
 test('without 3D the warning does not offer to show the part, and its other button works', async ({ page }) => {
   test.setTimeout(400_000);
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
@@ -160,7 +192,7 @@ async function gate(page: Page) {
     if (!has(i - 1, k)) quad(b[0]!, f[0], f[3], b[3]!);
     if (!has(i + 1, k)) quad(f[1], b[1]!, b[2]!, f[2]);
   }
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'gate.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(lines.join('\n')) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
@@ -304,11 +336,11 @@ test('prints that came loose bring the warning earlier on that printer, and it g
       localStorage.setItem('charm-studio:learning', JSON.stringify({ version: 2, on: true, shared: false, forgotten: {}, decisions: [...Array.from({ length: l! }, (_, i) => one(i, 'came-loose')), ...Array.from({ length: h! }, (_, i) => one(50 + i, 'held'))] }));
     }, [loose, held]);
     await page.reload();
-    await id(page, 'tab-splitter').click();
-    await id(page, 'model-input').setInputFiles({ name: 'block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post(10, 23)) });
+    await toSplit(page);
+    await id(page, 'model-input').setInputFiles({ name: 'block.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post(20, 46)) });
     await side(page, 'ready', 'model-size');
     await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
-    await id(page, 'model-height').fill('23');
+    await id(page, 'model-height').fill('46');
     await id(page, 'model-height').press('Enter');
     await expect(id(page, 'model-busy')).toHaveCount(0);
     await id(page, 'tab-print').click();
@@ -317,7 +349,7 @@ test('prints that came loose bring the warning earlier on that printer, and it g
     await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   };
   await page.goto('/');
-  // 23 mm tall on 10 mm: the usual rule leaves it alone, and one print that came loose changes nothing.
+  // 46 mm tall on 20 mm: the usual rule leaves it alone, and one print that came loose changes nothing.
   const warning = id(page, 'hold-warning');
   await known(1, 0);
   await expect(warning).toHaveCount(0);
@@ -348,7 +380,7 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   test.setTimeout(400_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await id(page, 'model-input').setInputFiles({ name: 'post.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(post()) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });

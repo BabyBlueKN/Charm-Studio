@@ -4,11 +4,25 @@ import { sheetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { connect, flatWayUp, laid, layDown } from '@charm-studio/mesh';
 import { isHelper, type Shape } from '../state/read3mf';
 import type { SlicerSettings } from '@charm-studio/io';
+import { withPainted } from './painting';
+import type { Marks } from './supportPaint';
 
 type Part = FigureInput['parts'][number] & { hidden?: Uint8Array };
 /** `part`: its filaments are the places in `hexes`, from 1. */
-export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean }
-export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null }
+export interface SheetPart { name: string; part: Part; hexes: readonly string[]; /** Its plate in the file, from 1. */ plate?: number; /** It had more colours than are kept: it prints in the main one. */ many?: true; /** The points as they stood in the file, for laying it the other way. */ stood?: Float32Array; flat: boolean; /** Where support was painted (supportPaint.ts). `turned`: the part lies another way since. */ support?: { marks: Marks; turned?: true } }
+export interface SheetPartSaid { id: string; name: string; hexes: string[]; /** Prints in several colours. */ painted: boolean; plate?: number; many?: true; /** Wide, deep, high, as it lies. */ sizeMm: [number, number, number]; /** Whether it lies the best way up; null: that is not known here. */ flat: boolean | null; /** It is known which of its faces are hidden. */ hides?: true; /** Support was painted on it; `times` counts how often that changed. */ support?: { here: boolean; turned: boolean; times: number } }
+/** How one part prints, where that is not as for all. */
+export interface PartHow { /** No support from the slicer, but where it was painted. */ support?: 'none'; walls?: number; /** Every flat top is ironed. */ smooth?: true; /** Its layers start on a hidden face. */ seam?: true }
+const seams = new WeakMap<Uint8Array, Map<number, string>>();
+/** Layers start where this is painted, wherever they pass it. */
+function seamOn(hidden: Uint8Array): Map<number, string> { let known = seams.get(hidden); if (!known) seams.set(hidden, (known = new Map(Array.from(hidden).flatMap((h, t) => (h ? [[t, '4'] as const] : []))))); return known; }
+/** A part with what was chosen and painted for it. `bare`: support is off for all. */
+export function howOf(part: Part, how: PartHow | undefined, marks: Marks | undefined, bare: boolean): Part {
+  const painted = withPainted(part, marks, bare || how?.support === 'none'), list = new Map<string, ReadonlyMap<number, string>>(painted.marks);
+  if (how?.seam && part.hidden) list.set('paint_seam', seamOn(part.hidden));
+  const own = { ...part.own, ...(how?.walls && { wall_loops: String(how.walls) }), ...(how?.smooth && { ironing_type: 'top' }) };
+  return { ...painted, ...(list.size && { marks: list }), ...(Object.keys(own).length && { own }) };
+}
 
 const hexOf = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0').toUpperCase()}`;
 const boxOf = (p: ArrayLike<number>): { lo: number[]; hi: number[] } => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, p[i]!); hi[i % 3] = Math.max(hi[i % 3]!, p[i]!); } return { lo, hi }; };

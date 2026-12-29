@@ -12,7 +12,7 @@ const LIST = {
   layer_height: {}, fine_layer_height: {}, initial_layer_print_height: {}, initial_layer_speed: {},
   wall_loops: { part: true }, top_shell_layers: { part: true }, bottom_shell_layers: { part: true },
   sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
-  brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: {},
+  brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: { part: true },
   support_on_build_plate_only: {}, support_threshold_angle: {}, support_top_z_distance: {}, support_interface_top_layers: {}, support_interface_spacing: {},
   enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, thin_post: { part: true }, joined_foot: { part: true }, own_cradle: { part: true }, follow_layers: {}, reduce_crossing_wall: {},
 } as const satisfies Record<string, { part?: true }>;
