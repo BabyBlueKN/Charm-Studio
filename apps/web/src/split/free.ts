@@ -10,7 +10,7 @@ import type { LitShape, PartShape } from '@charm-studio/render';
 import './cutTool';
 import './touch';
 import type { Touching } from './freeJob';
-import { askModel, beforeGoing, clearWork, correcting, endTouch, freeModel, overModel, stopStep, tryAside, uncut, useModel } from './model';
+import { askModel, beforeGoing, clearWork, correcting, endTouch, freeModel, overModel, stopStep, tryAside, uncut, tallShown, useModel } from './model';
 import { showBefore } from './ready';
 import { freeSizes, type FreeStep } from './recipe';
 
@@ -151,7 +151,7 @@ export async function freeNow(): Promise<void> {
   const { items, gapMm, working, finding } = get(), key = keyNow(), picked = items.filter((i) => i.on), mine = turn;
   // Never on a guess that nobody has seen and confirmed.
   if (!key || !picked.length || working || finding || picked.some((i) => !i.sure)) return;
-  const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm, useModel.getState().tallMm) }, n = picked.length;
+  const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm, tallShown(useModel.getState())) }, n = picked.length;
   const says = (i: number): string => `Freeing ${picked[i]!.name}${n > 1 ? `, ${i + 1} of ${n}` : ''}…`;
   set({ working: true, problem: null, joining: null, hover: null, items: items.map((i) => ({ ...i, why: null })) });
   const r = await tryAside(says(0), async (a, say) => a.freeTry(key, step, (await import('comlink')).proxy((i: number) => say(says(i)))));

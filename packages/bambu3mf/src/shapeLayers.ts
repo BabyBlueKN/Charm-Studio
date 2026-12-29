@@ -26,6 +26,16 @@ export function topsOfProfile(profile: string, firstMm: number, heightMm: number
   }
 }
 
+/** One list for several parts that are one object: at every height as thin as the thinnest of those that reach it. */
+export function finestOf(profiles: readonly string[]): string {
+  const lists = profiles.map((p) => p.split(';').map(Number)), tops = lists.map((l) => l.at(-2)!), high = Math.max(...tops), at = [...new Set(lists.flatMap((l) => l.filter((_, i) => i % 2 === 0)))].sort((a, b) => a - b), first = lists[0]![1]!;
+  const out = [0, first, first, first];
+  // Where a part ends, it still counts for the entry at its top.
+  for (const z of at) if (z > first && z < high) out.push(z, Number(Math.min(...lists.flatMap((l, k) => (tops[k]! >= z ? [thickAt(l, z)] : []))).toFixed(4)));
+  out.push(high, Math.min(...lists.flatMap((l, k) => (tops[k] === high ? [l.at(-1)!] : []))));
+  return out.join(';');
+}
+
 /** `all`: the part first, then what is printed with it as one. `hidden`: 1 for each triangle of the part that does not show. `nozzleMm`, and the ends its printer allows. */
 export function shapeLayers(all: readonly [Mesh, ...Pick<Mesh, 'positions' | 'indices'>[]], hidden: ArrayLike<number> | undefined, firstMm: number, nozzleMm: number, ends: { min: number; max: number }, r: ShapeLayerRules): ShapeLayers {
   const { lo, hi } = boundsOf(all), z0 = lo[2]!, high = hi[2]! - z0, n = Math.max(1, Math.ceil(high / r.slabMm)), thin = Math.max(ends.min, r.thin * nozzleMm), thick = Math.min(ends.max, r.thick * nozzleMm), faces: [number, number][][] = Array.from({ length: n }, () => []), { positions: p, indices: t } = all[0];
