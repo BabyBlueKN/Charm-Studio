@@ -1,0 +1,5 @@
+# 5. The next tools for editing 3D models
+Read the research about Blender, editing and splitting in `docs/research` and `docs/design`, and `docs/design/ONE_3D_EDITOR.md`. List what is recommended and what exists. Then build the three most useful missing tools for someone who gets a figure from an AI and wants to print it, a pull request each. Likely, if missing: move, turn or scale a brushed area with a soft edge (lift an arm away from a dress, open a gap between touching parts); a brush that pulls, pushes, flattens or sharpens; mirror the good side onto the bad one; make a thin place thicker; a flat bottom at a chosen height.
+- The engine in its own file in `packages/mesh/src` with tests: closed, colors stay, untouched places untouched, a million triangles without blocking the page.
+- A small panel in its own file with live preview, Undo, a size slider, also by touch.
+- Blender and its add-ons are GPL: published methods only, no code. `claude/handmade-repair-698c73` cleans up AI models and `claude/one-editor-7e616a` joins the Editor and Splitter: do not build again what is there.
