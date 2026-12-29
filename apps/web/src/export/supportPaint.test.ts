@@ -54,4 +54,39 @@ describe('support painted on a part', () => {
     expect(area(only, 1)).toBeCloseTo(area(p, 1), 6);
     expect(area(only, 2)).toBeCloseTo(1600 - area(p, 1), 6);
   });
+  it('takes a whole face with one click, up to its edges, in one step', () => {
+    // Each triangle with points of its own, as an STL has them.
+    const loose = { positions: table.indices.flatMap((i) => table.positions.slice(3 * i, 3 * i + 3)), indices: table.indices.map((_, i) => i) };
+    for (const mesh of [table, loose]) {
+      const p = new SupportPaint(mesh, new Map());
+      expect(p.area([12, 0, -50], UP, 'here')).toBe(true);
+      expect([...p.marks].sort(([s], [t]) => s - t)).toEqual([[0, '4'], [1, '4']]);
+      expect(p.area([12, 0, -50], UP, 'none')).toBe(true);
+      expect([...p.marks.values()]).toEqual(['8', '8']);
+      expect(p.area([12, 0, -50], UP, 'off')).toBe(true);
+      expect(p.marks.size).toBe(0);
+      p.undo();
+      expect(p.marks.size).toBe(2);
+      expect(p.area([90, 0, -50], UP, 'here')).toBe(false);
+      expect(p.steps).toBe(2);
+    }
+    // Only one of its two triangles is hidden: the area ends there.
+    const p = new SupportPaint(table, new Map()), hidden = Uint8Array.from({ length: 24 }, (_, t) => (t === 0 ? 1 : 0));
+    p.area([12, -14, -50], UP, 'here', hidden);
+    p.area([-12, 14, -50], UP, 'none', hidden);
+    expect(new Set(p.marks.values())).toEqual(new Set(['4', '8']));
+  });
+  it('goes on over a round face, but not all the way round', () => {
+    // A lying cylinder of 72 sides, 5 degrees each.
+    const n = 72, round = { positions: Array.from({ length: n }, (_, i) => [0, 1].flatMap((k) => [40 * k, 10 * Math.cos((2 * Math.PI * i) / n), 10 * Math.sin((2 * Math.PI * i) / n)])).flat(), indices: Array.from({ length: n }, (_, i) => { const a = 2 * i, b = 2 * ((i + 1) % n); return [a, b, a + 1, b, b + 1, a + 1]; }).flat() };
+    const p = new SupportPaint(round, new Map());
+    // From below, wherever the sides look to.
+    const flip = new SupportPaint({ ...round, indices: round.indices.map((_, i) => round.indices[i - (i % 3) + [0, 2, 1][i % 3]!]!) }, new Map());
+    for (const q of [p, flip]) {
+      expect(q.area([20, 0.4, -50], UP, 'here')).toBe(true);
+      // 45 degrees to each side, of 360.
+      expect(q.marks.size / (2 * n)).toBeGreaterThan(0.2);
+      expect(q.marks.size / (2 * n)).toBeLessThan(0.3);
+    }
+  });
 });

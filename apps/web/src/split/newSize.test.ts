@@ -322,3 +322,9 @@ it('says that protected places were let go, and leaves hollow parts as they were
   expect(s().tallMm).toBe(60);
   expect(s().hollow).toBe(hollow);
 }, 60_000);
+
+it('takes places that were left as they are along to the new size', () => {
+  const left = [{ at: [10, -4, 60] as [number, number, number], hex: '#ffcc00' }], r = { version: 1 as const, tallMm: 100, turns: 0, names: {}, left, cuts: [{ part: '0', smooth: { spots: [], triangles: [1], keepColours: true } }] };
+  expect(recipeAt(r, 0.5).recipe.left).toEqual([{ at: [5, -2, 30], hex: '#ffcc00' }]);
+  expect(recipeAt({ ...r, cuts: [] }, 2).recipe.left).toEqual([{ at: [20, -8, 120], hex: '#ffcc00' }]);
+});
