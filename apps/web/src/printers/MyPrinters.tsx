@@ -14,9 +14,12 @@ export function MyPrinters() {
   if (!list.length) return null;
   const place = (): void => {
     const at = mark.current!.getBoundingClientRect(), wide = box.current!.getBoundingClientRect().width, room = document.documentElement.clientWidth;
-    box.current!.style.left = `${Math.max(8, Math.min(at.right - wide, room - wide - 8))}px`;
-    box.current!.style.top = `${at.bottom + 6}px`;
-    box.current!.style.maxHeight = `calc(100vh - ${Math.round(at.bottom + 14)}px)`;
+    // Below it, or above where there is more room: on the page without a print it stands low.
+    const below = document.documentElement.clientHeight - at.bottom, up = at.top > below;
+    Object.assign(box.current!.style, {
+      left: `${Math.max(8, Math.min(at.right - wide, room - wide - 8))}px`, maxHeight: `${Math.round((up ? at.top : below) - 14)}px`,
+      top: up ? 'auto' : `${at.bottom + 6}px`, bottom: up ? `${below + at.height + 6}px` : 'auto',
+    });
   };
   return (
     <div className="my-printers" data-testid="my-printers">
@@ -26,7 +29,7 @@ export function MyPrinters() {
         </span>
         <ChevronDown aria-hidden />
       </button>
-      <div ref={box} id={id} popover="auto" role="dialog" aria-label="My printers" className="printers-box" data-testid="printers-box" onToggle={(e) => { setOpen(e.newState === 'open'); if (e.newState === 'open') place(); }}>
+      <div ref={box} id={id} popover="auto" role="dialog" aria-label="My printers" tabIndex={0} className="printers-box" data-testid="printers-box" onToggle={(e) => { setOpen(e.newState === 'open'); if (e.newState === 'open') place(); }}>
         {list.map((p) => <One key={p.id} printer={p} lost={lost} open={open} />)}
       </div>
     </div>
