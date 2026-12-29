@@ -73,6 +73,8 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
 export interface PullCut extends ObjectCut {
   /** The way the part comes off, and the pegs it goes on: they stand on the rest. */
   way: Vec3;
+  /** Which of the ways that were looked at it is, counted from the first (`onlyWay`, `notWays` of `PullSizes`). */
+  at: number;
   pegs: PullPeg[];
   /** Skin that lies on the wrong side of the way, mm2. */
   wrongMm2: number;
@@ -103,8 +105,10 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
   const pairs: { plan: PullPlan; sizes: PullSizes; body: number; pair: ReturnType<typeof pulled> }[] = [];
   let last: MeshError | undefined, apart = false;
   const tried = failed ?? new Set<number>(), lumps: { mm2: number; again: () => PullCut | null }[] = [], unfit = (): MeshError => new MeshError('cut-failed', 'Cut so, too much of the skin would be missing.');
+  // Asked for one way only, or for any but some: the others count as not there.
+  const wanted = (j: number): boolean => (sizes.onlyWay === undefined || j === sizes.onlyWay) && !sizes.notWays?.includes(j);
   for (const takes of along ? (failed ? [true] : [false, true]) : [false]) for (const [i, plan] of plans.entries()) {
-    if (tried.has(i)) continue;
+    if (tried.has(i) || !wanted(i)) continue;
     onStage('shaping', i + 1);
     const pull = plan(takes);
     if (!pull) {
@@ -129,13 +133,13 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         const r = cut(false), way = pull.frame[2], lump = last || sizes.lumpMm2 === undefined ? 0 : lumpOf(model, mine, seenNow(), (t) => (mesh.source ? mesh.source[model.source[t]!]! : model.source[t]!), r.parts);
         if (!last && lump > (sizes.lumpMm2 ?? Infinity)) {
           // If this would be the very next fallback, finish the checked cut now. Earlier ties still go first.
-          if ((!takes && along) || i + 1 < plans.length || lumps.some((q) => q.mm2 <= lump)) return lump;
+          if ((!takes && along) || plans.some((_, j) => j > i && wanted(j)) || lumps.some((q) => q.mm2 <= lump)) return lump;
           finishing = true;
         }
         // How wide the joint is shows on the parts: one that is too small for the sizes of a wide one is cut again with its own.
         if (sizes !== plain && !isWide(r.parts, pegBoxes({ way, pegs: pull.pegs }, sizes.pegGapMm, sizes.endGapMm), wide!.leastAcrossMm)) return 'narrow';
         const rest = cut(true).parts.filter((p) => !p.chosen);
-        const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, wrongMm2: pull.wrongMm2, pegs: pull.pegs, ...(pull.flat && { flat: true as const }) };
+        const both: PullCut = { ...r, parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, ...(pull.flat && { flat: true as const }) };
         return !fits || fits(both) ? both : null;
       });
       const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last || finishing, plain) as PullCut | number | null) : cut; }, cut = sized(false);
@@ -177,7 +181,7 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
     if (e.code === 'falls-apart') apart = true;
   }
   // Once more is off, nothing may hang on what is chosen any more: that is worth knowing before any other reason.
-  throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : last!;
+  throw apart ? new MeshError('falls-apart', 'Cut so, the rest would fall apart.') : (last ?? new MeshError('cut-failed', 'There is no other way to pull it straight off.'));
 }
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;

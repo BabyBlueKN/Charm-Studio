@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import { loadEngine, type Engine } from '../src/engine';
-import { lostSkin, lostSkinMost, type TriMesh } from '../src/index';
+import { lostSkin, lostSkinMost, wrongSkin, type TriMesh } from '../src/index';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -33,4 +33,15 @@ it('allows more lost skin on a larger model, by the square of its size', () => {
   expect(lostSkinMost(m.positions, 40, 10)).toBeCloseTo(40, 6);
   expect(lostSkinMost(twice, 40, 10)).toBeCloseTo(160, 6);
   expect(lostSkinMost(Float32Array.from(m.positions, (v, i) => (i % 3 === 2 ? 3 * v : v)), 40, 10)).toBeCloseTo(360, 6);
+});
+
+it('counts skin on the wrong side: what was chosen and lies on the rest, what was not and lies on the part, and what is on neither', () => {
+  const m = cube(), on = Uint8Array.from(m.source, (_, t) => Number(t < 6)), part = (chosen: boolean, keep: (t: number) => boolean) => ({ chosen, ...only(m, keep) });
+  // Each side of the cube is 100 mm2, two triangles of 50.
+  expect(wrongSkin(m, on, [part(true, (t) => t < 6), part(false, (t) => t >= 6)])).toBe(0);
+  expect(wrongSkin(m, on, [part(true, (t) => t < 5), part(false, (t) => t >= 5)])).toBeCloseTo(50, 6);
+  expect(wrongSkin(m, on, [part(true, (t) => t < 7), part(false, (t) => t >= 7)])).toBeCloseTo(50, 6);
+  expect(wrongSkin(m, on, [part(true, (t) => t < 5), part(false, (t) => t >= 7)])).toBeCloseTo(100, 6);
+  // Skin that is there twice makes up for none that is missing.
+  expect(wrongSkin(m, on, [part(true, (t) => t < 6), part(true, (t) => t < 2), part(false, (t) => t >= 6)])).toBe(0);
 });

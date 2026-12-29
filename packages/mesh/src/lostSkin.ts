@@ -18,6 +18,22 @@ export function lostSkin(mesh: Sourced, parts: readonly { mesh: Sourced }[], see
 }
 
 /**
+ * How much skin of `mesh` a cut put on the wrong side, mm2: of what was chosen (`on`), what is not on a chosen part, and of the rest, what is
+ * not on a part of the rest. So skin that lies on the other part counts, and skin that is on none. Told by the triangles of the file, as above.
+ */
+export function wrongSkin(mesh: Sourced, on: Uint8Array, parts: readonly { chosen: boolean; mesh: Sourced }[]): number {
+  const mine = new Map<number, number>(), other = new Map<number, number>();
+  mesh.source.forEach((s, t) => { if (s < 0) return; const had = on[t] ? mine : other; had.set(s, (had.get(s) ?? 0) + triangleArea(mesh.positions, mesh.indices, t)); });
+  for (const { chosen, mesh: { positions, indices, source } } of parts) {
+    const had = chosen ? mine : other;
+    source.forEach((s, t) => { const was = s < 0 ? undefined : had.get(s); if (was !== undefined) had.set(s, was - triangleArea(positions, indices, t)); });
+  }
+  let mm2 = 0;
+  for (const had of [mine, other]) for (const left of had.values()) if (left > 0) mm2 += left;
+  return mm2;
+}
+
+/**
  * How much skin may be lost on a model of this size, when `mm2` may be lost on one whose longest side is `usualMm`: skin grows with the square
  * of the size, so on a model twice as tall four times as much is as little of it.
  */

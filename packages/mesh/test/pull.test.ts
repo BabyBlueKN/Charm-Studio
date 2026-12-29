@@ -6,7 +6,7 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
+import { columnsOf, frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
 import { depthOf, hangsOver, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
@@ -458,4 +458,38 @@ describe('the edges of what stays behind, found between the points of the cutter
     expect(earOn(cut.parts[0]!.mesh)).toBeLessThan(0.03 * earOn(cut.parts[1]!.mesh));
     expect(inTheWay(cut)).toBeLessThan(0.1);
   }, 240_000);
+});
+
+describe('a whole part taken off by hand, weighed against other ways', () => {
+  it('has squares of a size in mm under it, however long it is, and no more of them than there is room for', () => {
+    // A cap on a rod 140 mm long: counted over its length, the squares are as wide as the teeth they leave.
+    const { Manifold: M } = engine, q = M.cube([140, 12, 12], true).refineToLength(2).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), on = pick(m, ([, , z]) => z > 2);
+    const frame = frameOf([0, 0, 1]), { fineCells, rootMm } = sizes, { squareMm } = splitterDefaults.byHand, step = (finest?: number): number => columnsOf(m, on, frame, fineCells, rootMm, false, finest).grid.step;
+    expect(step()).toBeGreaterThan(1.5 * squareMm);
+    expect(step(squareMm)).toBeCloseTo(squareMm, 6);
+    // A short part has finer squares than that already, and keeps them.
+    const s = M.cube([30, 12, 12], true).refineToLength(2).getMesh(), small = connect({ positions: Float32Array.from(s.vertProperties), indices: s.triVerts }), of = pick(small, ([, , z]) => z > 2);
+    expect(columnsOf(small, of, frame, fineCells, rootMm, false, squareMm).grid.step).toBe(columnsOf(small, of, frame, fineCells, rootMm).grid.step);
+    // What would take more squares than there is room for gets wider ones, but none wider than without the size.
+    const b = M.cube([400, 300, 300], true).refineToLength(40).getMesh(), big = connect({ positions: Float32Array.from(b.vertProperties), indices: b.triVerts }), top = pick(big, ([, , z]) => z > 100), wide = columnsOf(big, top, frame, fineCells, rootMm, false, squareMm).grid;
+    expect(wide.step).toBeGreaterThan(squareMm);
+    expect(wide.step).toBeLessThan(columnsOf(big, top, frame, fineCells, rootMm).grid.step);
+    expect(wide.n[0] * wide.n[1] * wide.n[2]).toBeLessThan(5e7);
+  });
+
+  it('is cut along the one way that is asked for, or along any but those that are known, and says which way it took', () => {
+    const m = connect(sphere(15, 48)), cap = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), flat = { ...sizes, flat: splitterDefaults.pullFlat }, first = cutPull(engine, m, cap, flat);
+    expect(first.at).toBe(0);
+    // The same way once more: the same cut.
+    const again = cutPull(engine, m, cap, { ...flat, onlyWay: first.at });
+    expect(again.at).toBe(first.at);
+    expect(again.way).toEqual(first.way);
+    expect(solidOf(again.parts[0]!.mesh).volume()).toBeCloseTo(solidOf(first.parts[0]!.mesh).volume(), 6);
+    // Without it: another way, or none at all, never the same.
+    let other: PullCut | null = null;
+    try { other = cutPull(engine, m, cap, { ...flat, notWays: [first.at] }); } catch (e) { expect((e as MeshError).code).toBe('cut-failed'); }
+    if (other) { expect(other.at).not.toBe(first.at); expect(other.way).not.toEqual(first.way); sound(other); }
+    // No way is left: nothing is cut.
+    expect(() => cutPull(engine, m, cap, { ...flat, onlyWay: 0, notWays: [0] })).toThrow(MeshError);
+  }, 600_000);
 });
