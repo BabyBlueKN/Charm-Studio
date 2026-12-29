@@ -32,5 +32,9 @@ describe('app tabs', () => {
     expect(useUiMode.getState()).toEqual({ tab: 'inventory', mode: 'simple', from: 'editor' });
     setAppTab('print');
     expect(workspaceOf('print')).toBe('editor');
+    // Nor do the Printers.
+    setAppTab('printers');
+    expect(useUiMode.getState()).toEqual({ tab: 'printers', mode: 'simple', from: 'editor' });
+    expect(parseAppTab('printers')).toBe('printers');
   });
 });

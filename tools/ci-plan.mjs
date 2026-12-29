@@ -118,10 +118,20 @@ export function linksOf(files, read) {
   return out;
 }
 
+/** Who uses a file, kept for each set of links. */
+const USERS = new WeakMap();
+function usersIn(links) {
+  if (!USERS.has(links)) {
+    const users = new Map();
+    for (const [f, to] of links) for (const t of to) if (users.has(t)) users.get(t).push(f); else users.set(t, [f]);
+    USERS.set(links, users);
+  }
+  return USERS.get(links);
+}
+
 /** How far each file is from the changed ones: 0 changed itself, 1 uses one of them, and so on. */
 export function reachOf(changed, links) {
-  const users = new Map();
-  for (const [f, to] of links) for (const t of to) users.set(t, [...(users.get(t) ?? []), f]);
+  const users = usersIn(links);
   // The whole file with the numbers is all of them.
   const far = new Map(changed.flatMap((f) => (f === NUMBERS ? [f, ...links.get(f) ?? []].filter((g) => g.startsWith(NUMBERS)) : [f])).map((f) => [f, 0]));
   for (const f of far.keys()) for (const u of users.get(f) ?? []) if (!far.has(u)) far.set(u, far.get(f) + 1);

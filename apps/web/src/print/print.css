@@ -234,6 +234,9 @@
 /* The parts that go on the plates: as many beside each other as there is room for. */
 .print-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0 var(--space-3, 0.75rem); margin: 0; padding: 0; list-style: none; }
 .print-parts .check span { overflow-wrap: anywhere; }
+/* A link of its own under the settings: on a line of its own, or two of them read as one. */
+.print-fit { display: block; min-height: 32px; font-size: var(--fs-sm); text-align: left; }
+@media (pointer: coarse) { .print-fit { min-height: 44px; } }
 
 /* Several files on shared plates (W-83 a). */
 .print-start { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); padding: var(--sp-5); }
@@ -293,8 +296,14 @@
 .support-stage { position: absolute; inset: 0; background: var(--bg); }
 .support-card { position: absolute; left: var(--sp-3); bottom: var(--sp-3); display: grid; gap: var(--sp-2); width: min(380px, calc(100% - 2 * var(--sp-3))); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); }
 .support-card { --sec: var(--accent); --sec-line: var(--border); }
-.support-card .field.has-slider { display: grid; grid-template-columns: auto minmax(0, 1fr) 84px; align-items: center; gap: var(--sp-3); }
-.support-card .field.has-slider > .field-slider { grid-column: 2; grid-row: 1; }
+/* The brush with its size beside it, or a click for a whole area. The name of the size is only heard. */
+.support-with { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--sp-3); }
+.support-with > .segmented { margin: 0; }
+.support-with > .segmented button { flex: 1 0 auto; }
+.support-with .field.has-slider { display: grid; grid-template-columns: minmax(0, 1fr) 84px; align-items: center; gap: var(--sp-3); margin: 0; }
+.support-with .field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.support-with .field.has-slider > .field-slider { grid-column: 1; grid-row: 1; }
+.support-with .field.has-slider > .field-input { grid-column: 2; grid-row: 1; }
 .support-head, .support-tools, .support-end { display: flex; align-items: center; gap: var(--sp-2); }
 .support-head > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .support-head > .link-btn { flex: none; min-height: 32px; margin-left: auto; font-size: var(--fs-sm); }
@@ -308,11 +317,11 @@
 @media (max-height: 760px) {
   .support-stage > .print-view { bottom: 176px; }
   .support-card { right: var(--sp-3); grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); column-gap: var(--sp-4); width: auto; }
-  .support-card > :is(.support-head, .segmented, .field) { grid-column: 1; }
+  .support-card > :is(.support-head, .segmented, .support-with) { grid-column: 1; }
   .support-card > :is(.support-tools, .support-cost, .support-end) { grid-column: 2; }
   .support-card > :is(.support-head, .support-tools) { grid-row: 1; }
   .support-card > :is(.segmented, .support-cost) { grid-row: 2; }
-  .support-card > :is(.field, .support-end) { grid-row: 3; }
+  .support-card > :is(.support-with, .support-end) { grid-row: 3; }
 }
 
 /* Two ways beside each other. */
@@ -330,3 +339,6 @@
 .compare-plates > li { min-width: 0; overflow-wrap: anywhere; }
 .compare-plates .plate-picture { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 .compare-plates strong { display: block; }
+/* Links to other pages keep apart from each other, and from what is ticked before them. */
+.print-fit { margin-inline-end: var(--sp-3); }
+.check + .print-fit { display: flex; width: fit-content; }

@@ -24,12 +24,14 @@ export const sameTab = (a: string, b: string): boolean => a === b || (inEditor(a
 export const PRINT_TAB = { id: 'print', label: 'Print', hint: 'Colours, print quality and the file for Bambu Studio' } as const;
 /** What someone has at home (W-71). */
 export const INVENTORY_TAB = { id: 'inventory', label: 'Inventory', hint: 'What you have at home' } as const;
-type Beside = 'print' | 'inventory';
-/** What fills the window: a workspace, a place inside one, the print page for one, or the inventory. */
+/** How the printers at home are (W-85). It is shown only where printers were added. */
+export const PRINTERS_TAB = { id: 'printers', label: 'Printers', hint: 'How your printers are' } as const;
+type Beside = 'print' | 'inventory' | 'printers';
+/** What fills the window: a workspace, a place inside one, the print page for one, the inventory, or the printers. */
 export type AppTab = WorkspaceId | 'handles' | 'sketch' | Beside;
-export const isBeside = (tab: AppTab): tab is Beside => tab === 'print' || tab === 'inventory';
+export const isBeside = (tab: AppTab): tab is Beside => tab === 'print' || tab === 'inventory' || tab === 'printers';
 const WORKSPACE_OF: Record<Exclude<AppTab, Beside>, WorkspaceId> = { cookie: 'cookie', handles: 'cookie', editor: 'editor', sketch: 'editor', splitter: 'splitter' };
-/** The print page is about the workspace one came from, and the inventory leads back there. */
+/** The print page is about the workspace one came from, and the inventory and the printers lead back there. */
 export const workspaceOf = (tab: AppTab): WorkspaceId => (isBeside(tab) ? useUiMode.getState().from : WORKSPACE_OF[tab]);
 export type UiMode = 'simple' | 'full';
 /** Kept apart from the workspace preferences, so a saved layout never changes the tab. */
