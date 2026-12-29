@@ -151,7 +151,14 @@ test('a split that was kept beside a changed design: Undo in Split takes back th
   await id(page, 'undo').click();
   await parts(page, 0);
   await expect(id(page, 'tile-split')).toHaveAttribute('aria-selected', 'true');
+  // Only the height set before the cut is left; the shapes added in Edit are not taken back from here.
+  await calm(page);
+  await expect(id(page, 'undo')).toHaveAccessibleName(/^Put the size back/);
+  await id(page, 'undo').click();
+  await calm(page);
   await expect(id(page, 'undo')).toBeDisabled();
+  await id(page, 'redo').click();
+  await calm(page);
   await id(page, 'redo').click();
   await parts(page, 2);
   await expect(id(page, 'redo')).toBeDisabled();
