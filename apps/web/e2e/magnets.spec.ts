@@ -9,7 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { unzipSync } from 'fflate';
 import Module, { type Manifold, type ManifoldToplevel } from 'manifold-3d';
-import { toSplit } from './places';
+import { exportAs, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -75,7 +75,7 @@ const joint = (page: Page, n: number) => page.getByTestId('peg-joint').nth(n);
 /** The pegs and pockets are made for what is chosen now. */
 const made = (page: Page) => expect(page.getByTestId('peg-joints')).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 });
 const save = async (page: Page): Promise<Record<string, Uint8Array>> => {
-  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('save-parts').click()]);
+  const [file] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), exportAs(page)]);
   return unzipSync(readFileSync(await file.path()));
 };
 const parts = (files: Record<string, Uint8Array>): string[] => Object.keys(files).filter((n) => !n.startsWith('Pegs')), volume = (files: Record<string, Uint8Array>): number => parts(files).reduce((s, n) => s + stlVolume(files[n]!), 0);
