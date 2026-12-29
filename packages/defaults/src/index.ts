@@ -228,6 +228,12 @@ export const splitterDefaults = {
    * high, a peg of 6.00 whose top is 16.00 above the plate. NOT TESTED in print.
    */
   fitTest: {
+    lying: {
+      wallMm: 1.6, depthMm: 8, segments: 96,
+      filamentMm: 1.75, boresMm: [1.9, 2, 2.1, 2.2] as const,
+      /** A hole closer to horizontal than vertical has a roof. */
+      maxVertical: Math.SQRT1_2,
+    },
     longMm: 60, highMm: 6, pegHighMm: 11, numbersMm: 7, rowMm: { peg: 11, pin: 10, taper: 12 },
     peg: { widthMm: 6, lengthMm: 6 }, pin: { widthMm: 5, lengthMm: 4 }, taper: { sizeMm: [6, 8.5] as const, roundMm: 1 },
     foot: { wideMm: 14, highMm: 10, waistMm: 1.5, markMm: 1.2 },
