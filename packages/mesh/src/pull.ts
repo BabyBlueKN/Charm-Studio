@@ -48,7 +48,7 @@ export interface PullSizes {
   /** The tip of a peg leans in over so much, mm; missing: square to its end, as before cleanup 19. */
   pegBevelMm?: number;
   /** Behind the seam a taper so steep (rise over run) and then one flat face, that leans no more than `mostLeanDeg` and lies up to `beyondMm` past the seam; for a joint of this size at least, and only where so much of it, a share, becomes flat. */
-  flat?: { rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
+  flat?: { /** From cleanup 26 on: the face leans whichever way leaves most of it flat, the edge of the taper is evened out, and neither an empty line of the grid nor a hollow of the rest under the joint holds it back. */ smooth?: boolean; rise: number; mostLeanDeg: number; beyondMm: number; leastMm2: number; leastFlat: number; /** No flat face where more than this share of it would end at `wallMm`. */ mostThin: number; /** Where the two are joined over less than this across, mm, the face stays on the seam. */ narrowMm: number; /** So thick stays what is left beside the face, square to its skin and not only along the way out, mm; nearer to the seam `wedge` times as thick as that is far. */ wallMm: number; wedge: number; /** Skin on the wrong side, as a share of that of the part, that a joint all of it flat makes up for when a way is chosen. */ worth: number };
   /** What a joint at least so wide, mm, has instead: a smaller one stays just as it was before cleanup 19. */
   wide?: { leastAcrossMm: number; gapMm: number; pegBevelMm: number };
   endGapMm: number;
@@ -274,8 +274,8 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
  * of it is flat. Never the other way: a face behind the seam would leave the rest thin along its own skin. Where the part would become too thin
  * the face stays lower, and where that is so for much of it there is no flat face.
  */
-function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32Array, sizes: NonNullable<PullSizes['flat']>): number {
-  const X = n[0], many = X * n[1], of = new Int32Array(many).fill(-1), inside = Uint8Array.from({ length: many }, (_, c) => { const k = Math.round(sheet[c]!); return k >= 0 && k < n[2] ? solid[k * many + c]! : 0; });
+function flatten({ n, step, solid: asRead, rim: seam }: Columns, sheet: Float32Array, most: Float32Array, sizes: NonNullable<PullSizes['flat']>): number {
+  const solid = sizes.smooth ? withoutLone(n, asRead, seam) : asRead, X = n[0], many = X * n[1], of = new Int32Array(many).fill(-1), inside = Uint8Array.from({ length: many }, (_, c) => { const k = Math.round(sheet[c]!); return k >= 0 && k < n[2] ? solid[k * many + c]! : 0; });
   // A narrow tongue of the joint stays as it is: raised, it would stand up as a thin blade.
   const half = sizes.narrowMm / 2 / step, all = inside.reduce((sum, yes) => sum + yes, 0), deep = Float32Array.from(inside, (yes) => (yes ? 1e6 : 0));
   farFrom([X, n[1], 1], deep);
@@ -305,7 +305,9 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     };
     const rim = cells.filter((c) => beside(c).some((o) => o < 0 || of[o] !== s)), top = new Float32Array(many).fill(Infinity);
     for (const c of rim) top[c] = sheet[c]!;
-    under(top, null);
+    const line = sizes.smooth ? evenSeam(rim, X, sheet, Math.max(EVEN.cells, EVEN.mm / step)) : null, even = line && coneOver(line, cells, X, sizes.rise);
+    if (even) cells.forEach((c, i) => { if (top[c] === Infinity) top[c] = even[i]!; });
+    else under(top, null);
     let last = 0;
     for (const c of cells) last = Math.max(last, (top[c] = Math.max(sheet[c]!, Math.min(top[c]!, most[c]!, n[2] - 1))));
     const cone = top.slice(), held = new Uint8Array(many);
@@ -314,41 +316,131 @@ function flatten({ n, step, solid }: Columns, sheet: Float32Array, most: Float32
     for (const c of cells) for (const [k, v] of [c % X, Math.floor(c / X), Math.floor(sheet[c]!)].entries()) { lo[k] = Math.max(0, Math.min(lo[k]!, v - pad)); if (k < 2) hi[k] = Math.min(n[k]! - 1, Math.max(hi[k]!, v + pad)); }
     const m: Vec3 = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1], air = new Float32Array(m[0] * m[1] * m[2]).fill(1e6), off = air.slice();
     const at = (c: number, k: number): number => ((k - lo[2]) * m[1] + Math.floor(c / X) - lo[1]) * m[0] + (c % X) - lo[0];
-    for (let k = 0, i = 0; k < m[2]; k++) for (let j = 0; j < m[1]; j++) for (let h = 0; h < m[0]; h++, i++) if (!solid[((k + lo[2]) * n[1] + j + lo[1]) * X + h + lo[0]]) air[i] = 0;
-    for (const c of rim) off[at(c, Math.round(sheet[c]!))] = 0;
+    for (let k = 0, i = 0; k < m[2]; k++) for (let j = 0; j < m[1]; j++) for (let h = 0; h < m[0]; h++, i++) {
+      const c = (j + lo[1]) * X + h + lo[0];
+      // Air under the joint, such as the socket of an eye, is behind the wall of the rest, which only becomes thicker.
+      if (!solid[(k + lo[2]) * many + c] && !(sizes.smooth && inside[c] && k + lo[2] < sheet[c]!)) air[i] = 0;
+    }
+    rim.forEach((c, i) => { off[at(c, Math.min(hi[2], Math.max(lo[2], Math.round(line ? line[i]![2] : sheet[c]!))))] = 0; });
     farFrom(m, air);
     farFrom(m, off);
     for (const c of cells) {
       let was = Math.round(sheet[c]!), k = was + 1;
       // What is thin already may become thicker, not thinner.
-      for (; k <= top[c]!; was = k++) { const i = at(c, k); if (air[i]! < Math.min(wall, sizes.wedge * off[i]!) - 0.7 && air[i]! <= air[at(c, was)]!) { held[c] = Number(sizes.wedge * off[i]! >= wall); break; } }
-      if (k <= top[c]!) top[c] = Math.max(sheet[c]!, was);
+      const spare = (i: number): number => air[i]! - (sizes.smooth && sizes.wedge * off[i]! >= wall ? wall + 0.5 : Math.min(wall, sizes.wedge * off[i]!) - 0.7);
+      for (; k <= top[c]!; was = k++) { const i = at(c, k); if (spare(i) < 0 && air[i]! <= air[at(c, was)]!) { held[c] = Number(sizes.wedge * off[i]! >= wall); break; } }
+      if (k <= top[c]!) {
+        // From cleanup 26 on between the two heights, where it is just thick enough: whole steps would go on inward as ridges.
+        const room = sizes.smooth ? Math.max(0, spare(at(c, was))) : 0;
+        top[c] = Math.max(sheet[c]!, was + (room && room / (room - spare(at(c, k)))));
+      }
     }
     // The plane the seam lies in, as well as that goes.
     const mid = [0, 0, 0];
     for (const c of rim) { mid[0]! += (c % X) / rim.length; mid[1]! += Math.floor(c / X) / rim.length; mid[2]! += sheet[c]! / rim.length; }
     let xx = 0, xy = 0, yy = 0, xz = 0, yz = 0, high = 0;
     for (const c of rim) { const a = (c % X) - mid[0]!, b = Math.floor(c / X) - mid[1]!, z = sheet[c]! - mid[2]!; xx += a * a; xy += a * b; yy += b * b; xz += a * z; yz += b * z; high = Math.max(high, z); }
-    const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!), leans = Math.min(1, Math.tan((sizes.mostLeanDeg * Math.PI) / 180) / (steep || 1));
+    const D = xx * yy - xy * xy || 1, slope = [(xz * yy - yz * xy) / D, (yz * xx - xz * xy) / D], steep = Math.hypot(slope[0]!, slope[1]!);
+    let leans = Math.min(1, Math.tan((sizes.mostLeanDeg * Math.PI) / 180) / (steep || 1));
     const plane = (c: number, lean: number, by: number): number => mid[2]! + by + lean * leans * (slope[0]! * ((c % X) - mid[0]!) + slope[1]! * (Math.floor(c / X) - mid[1]!));
     /** How much of it would end at the wall instead of the plane: a long lock beside a head would become a shell. */
     const thins = (lean: number, by: number): number => cells.reduce((sum, c) => sum + Number(held[c]! && Math.min(cone[c]!, plane(c, lean, by)) > top[c]! + 0.5), 0) / cells.length;
     let best = { score: 0, flat: 0, lean: 0, by: 0 };
-    for (const lean of [0, 0.5, 1]) for (let by = 0; by <= high + sizes.beyondMm / step; by++) {
+    if (!sizes.smooth) for (const lean of [0, 0.5, 1]) for (let by = 0; by <= high + sizes.beyondMm / step; by++) {
       if (rim.some((c) => plane(c, lean, by) < sheet[c]! - 0.5)) continue;
       // What stands above the plane already stays there, so it is no part of the flat face.
       const flat = cells.reduce((sum, c) => { const at = plane(c, lean, by); return sum + Number(top[c]! > at - 0.05 && sheet[c]! < at + 0.5); }, 0) / cells.length, score = flat - 0.02 * lean - 0.002 * by;
       // As good as each other: the one that leans less, and lies nearer to the seam.
       if (score > best.score && thins(lean, by) <= sizes.mostThin) best = { score, flat, lean, by };
     }
+    if (sizes.smooth) {
+      // The plane through the seam as well as it goes is not the best: one high place, such as an ear, lifts it all. So it is tilted both ways in
+      // smaller and smaller steps, each time as low as the seam lets it lie, which is the shortest taper.
+      const limit = Math.tan((sizes.mostLeanDeg * Math.PI) / 180);
+      let dx = 0, dy = 0;
+      const tryTilt = (a: number, b: number): void => {
+        const norm = Math.hypot(a, b);
+        if (norm > limit) { a *= limit / norm; b *= limit / norm; }
+        const base = (c: number): number => mid[2]! + a * ((c % X) - mid[0]!) + b * (Math.floor(c / X) - mid[1]!);
+        const by = rim.reduce((m, c) => Math.max(m, sheet[c]! - base(c) - 0.5), 0);
+        if (by > high + sizes.beyondMm / step) return;
+        let flat = 0, thin = 0, off = 0;
+        for (const c of cells) {
+          const z = base(c) + by;
+          if (top[c]! >= z && sheet[c]! <= z) flat++;
+          // The highest place that stands out, and the deepest dent.
+          off = Math.max(off, sheet[c]! - z, deep[c]! >= wall ? Math.min(z, cone[c]!) - top[c]! : 0);
+          if (held[c] && Math.min(cone[c]!, z) > top[c]! + 0.5) thin++;
+        }
+        const score = flat / cells.length - 0.05 * off / wall - 0.002 * by - 0.02 * Math.hypot(a, b);
+        if (score > best.score && thin <= sizes.mostThin * cells.length) {
+          dx = a; dy = b;
+          best = { score, flat: flat / cells.length, lean: 1, by };
+        }
+      };
+      tryTilt(0, 0);
+      tryTilt(slope[0]!, slope[1]!);
+      for (const delta of [0.25, 0.125, 0.0625, 0.03125]) {
+        const x = dx, y = dy;
+        for (const a of [-delta, 0, delta]) for (const b of [-delta, 0, delta]) if (a || b) tryTilt(x + a, y + b);
+      }
+      [slope[0], slope[1], leans] = [dx, dy, 1];
+    }
     if (best.flat < sizes.leastFlat) continue;
     const start = sheet.slice();
-    for (const c of cells) sheet[c] = Math.max(start[c]!, Math.min(top[c]!, plane(c, best.lean, best.by)));
-    // Round a place where a wall held it back it comes down no steeper than at the seam.
-    under(sheet, start);
+    if (even) {
+      // The taper is first led on past the plane and evened out there, so that the edge between the two runs smoothly and not in the steps of the
+      // grid. The seam itself has those steps as well: it counts as the even line through them here, and is put back at the end.
+      const edge = new Set(rim), past = EVEN.past * sizes.rise;
+      cells.forEach((c, i) => { const goes = plane(c, best.lean, best.by) + past; sheet[c] = edge.has(c) ? Math.min(even[i]!, goes) : Math.max(start[c]!, Math.min(top[c]!, goes)); });
+      // Round a place where a wall held it back it comes down no steeper than at the seam.
+      under(sheet, start);
+      const free = cells.filter((c) => !edge.has(c) && top[c]! > start[c]!), next = new Float32Array(free.length);
+      for (let round = 0; round < EVEN.rounds; round++) {
+        free.forEach((c, i) => { next[i] = Math.max(start[c]!, Math.min(top[c]!, (4 * sheet[c]! + sheet[c - 1]! + sheet[c + 1]! + sheet[c - X]! + sheet[c + X]!) / 8)); });
+        free.forEach((c, i) => { sheet[c] = next[i]!; });
+      }
+      for (const c of cells) sheet[c] = edge.has(c) ? start[c]! : Math.max(start[c]!, Math.min(sheet[c]!, plane(c, best.lean, best.by)));
+    } else {
+      for (const c of cells) sheet[c] = Math.max(start[c]!, Math.min(top[c]!, plane(c, best.lean, best.by)));
+      // Round a place where a wall held it back it comes down no steeper than at the seam.
+      under(sheet, start);
+    }
     lies += best.flat * cells.length;
   }
   return lies / (all || 1);
+}
+
+/** What makes a taper even. The seam is averaged so far along itself to both sides: `mm`, and `cells` of the grid at least. `past`: how far the taper is led on past the plane meanwhile, in steps along the grid; `rounds`: how often it is gone over. */
+const EVEN = { mm: 1.2, cells: 3, past: 4, rounds: 4 };
+/** An even line through the places of the seam (`rim`), one for each: the places themselves go up and down in the steps of the grid and with every tooth of the skin, and each of those would run on inward as a ridge. */
+function evenSeam(rim: readonly number[], X: number, sheet: Float32Array, reach: number): Vec3[] {
+  const on = new Set(rim);
+  return rim.map((r): Vec3 => {
+    const x = r % X, y = Math.floor(r / X), met = [r], known = new Set(met), sum = [0, 0, 0, 0];
+    // Along the seam only, so that the two sides of something narrow do not draw each other in.
+    for (const c of met) {
+      const h = c % X, j = Math.floor(c / X), w = (1 - ((h - x) ** 2 + (j - y) ** 2) / (reach + 1) ** 2) ** 2;
+      [h, j, sheet[c]!, 1].forEach((v, k) => { sum[k]! += w * v; });
+      for (const o of [c - X - 1, c - X, c - X + 1, c - 1, c + 1, c + X - 1, c + X, c + X + 1]) if (on.has(o) && !known.has(o) && Math.hypot((o % X) - x, Math.floor(o / X) - y) <= reach) { known.add(o); met.push(o); }
+    }
+    return [sum[0]! / sum[3]!, sum[1]! / sum[3]!, sum[2]! / sum[3]!];
+  });
+}
+
+/** How high a taper as steep as `rise` stands over each of the `cells`, from the `line` on. */
+function coneOver(line: readonly Vec3[], cells: readonly number[], X: number, rise: number): Float32Array {
+  return Float32Array.from(cells, (c) => { const x = c % X, y = Math.floor(c / X); return line.reduce((least, q) => Math.min(least, q[2] + rise * Math.hypot(q[0] - x, q[1] - y)), Infinity); });
+}
+
+/** The model on the grid without the lines up that are empty where all eight beside them are full, away from the seam: a line that met an edge just so was read as air all the way, and stood as a hole in the joint with a dent round it. */
+function withoutLone([X, Y, Z]: Vec3, solid: Uint8Array, seam: Float32Array): Uint8Array {
+  const all = solid.slice(), round = [-X - 1, -X, 1 - X, -1, 1, X - 1, X, X + 1];
+  for (let j = 1; j < Y - 1; j++) for (let c = j * X + 1; c < j * X + X - 1; c++) {
+    if (!Number.isNaN(seam[c]!) || round.some((o) => !Number.isNaN(seam[c + o]!))) continue;
+    for (let i = c; i < X * Y * Z; i += X * Y) if (!solid[i] && round.every((o) => solid[i + o])) all[i] = 1;
+  }
+  return all;
 }
 
 /**
