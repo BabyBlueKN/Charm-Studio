@@ -8,5 +8,6 @@
 
 ### Hollow parts on a flat top, 2026-12-28
 
-- `packages/mesh/test/flatWay.test.ts`: a bowl with its top cut flat is turned over; the same with a brim outside, one with a round top, and a tall one with a small flat top keep the hollow side down. The first two fail with the rule from before.
+- `packages/mesh/test/flatWay.test.ts`: a bowl with its top cut flat is turned over; the same with a brim outside, one with a round top, and a tall one with a small flat top keep the hollow side down; one that is open above stays on its foot. The first two fail with the rule from before.
+- 30 hand-cut parts laid with the old and the new rule: all lie as before. None of the five hair parts has a flat top that would do without support.
 - Not tested in print.

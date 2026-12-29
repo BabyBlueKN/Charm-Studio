@@ -58,6 +58,12 @@ describe('how parts lie for printing without help', () => {
     expect(wayOf(mesh, UP, SIZES, 1, hidden).supportMm3).toBeGreaterThan(1000);
     expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);
   });
+  it('leaves one that is open above, such as a dress, standing on its flat foot', () => {
+    // The same shape the other way up is how it stands in the figure: a little support is no reason to tip it over.
+    const wide: [number, number][] = [...ball(20, 14).filter(([, z]) => z > 8.5), [18.3, 8], [27, 8], [27, 7], [18.8, 7], ...ball(20, 14).filter(([, z]) => z < 6.5)], { mesh, hidden } = lathe(wide, ball(19.4, 13.4)), dress = turned(mesh, UP), w = flatWayUp(dress, SIZES, F, hidden);
+    expect(dot(hollowSide(dress, hidden, F)!, UP)).toBeGreaterThan(0.9);
+    expect([dot(w.down, [0, 0, -1]) > 0.999, w.supportMm3 > 1000]).toEqual([true, true]);
+  });
   it('keeps the hollow side down when the top is round', () => {
     const { mesh, hidden } = lathe(ball(20, 20), ball(17, 17)), w = flatWayUp(mesh, SIZES, F, hidden);
     expect(dot(w.down, hollowSide(mesh, hidden, F)!)).toBeGreaterThanOrEqual(F.hollowDown);

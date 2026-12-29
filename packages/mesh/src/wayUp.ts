@@ -203,7 +203,7 @@ export interface FlatSizes {
   /** A part whose longest side is at least so long keeps its hollow side down when so much of its surface is hidden: hair, not a small sleeve. */
   bigMm: number;
   hiddenShare: number;
-  /** The least cosine between the hollow side and the plate. */
+  /** The least cosine between the hollow side and the plate; and between its foot and the plate for a part that lies much as it stands in the figure. */
   hollowDown: number;
   /** The most that a hollow part may be turned over, as the cosine between what was its top and the plate, unless it needs no support that way. */
   over: number;
@@ -235,14 +235,16 @@ export function hollowSide(mesh: TriMesh, hidden: Uint8Array | null, { bigMm, hi
 }
 /**
  * How a part lies for printing without help: on a flat side when it has one, the best of those; any other part the way that costs least. A hollow
- * part, such as hair, lies with its hollow side down. It lies another way, also upside down on a top that was cut flat, only on a flat side on which
- * it needs no support at all and stands firmly (owner, 2026-12-28). Of ways that are alike the one that costs least by `sizes`.
+ * part, such as hair, lies with its hollow side down. Turned over, such as upside down on a top that was cut flat, it lies only on a flat side on
+ * which it needs no support at all and stands firmly (owner, 2026-12-28); one that stands as in the figure, such as a dress on its hem, is not turned over. Of ways that are alike the one that costs least by `sizes`.
  */
 export function flatWayUp(mesh: TriMesh, sizes: WaySizes, flat: FlatSizes, hidden: Uint8Array | null = null): WayUp {
   const ready = readyFor(mesh, 1, hidden), found = around(ready, [{ ...sizes, closer: Math.max(2, sizes.closer ?? 1) }], 1)[0]!, least = (list: readonly Seen[]): Seen => list.reduce((a, b) => (cost(b, sizes) < cost(a, sizes) ? b : a));
   const side = hollowSide(mesh, hidden, flat), fits = ({ down }: Seen): boolean => !side || (down.reduce((s, v, k) => s + v * side[k]!, 0) >= flat.hollowDown && down[2] <= flat.over);
+  /** Not turned over: its hollow side is down, or it stands much as in the figure. */
+  const usual = (w: Seen): boolean => fits(w) || w.down[2] <= -flat.hollowDown;
   const bare = (w: Seen): boolean => w.supportMm3 <= flat.noneMm3 && w.touchedMm2 <= flat.noneMm2 && w.shutInMm3 <= flat.noneMm3, firm = ({ down }: Seen): boolean => !!flat.stand && standing({ ...mesh, positions: laid(mesh.positions, layDown(mesh.positions, down)) }, flat.stand).verdict === 'stands';
-  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2 && (fits(w) || bare(w))).sort((a, b) => cost(a, sizes) - cost(b, sizes)), lies = even.find((w) => fits(w) || firm(w));
+  const even = found.seen.filter((w) => w.contactMm2 >= flat.flatMm2 && w.contactMm2 >= flat.flatShare * w.shadeMm2 && (usual(w) || bare(w))).sort((a, b) => cost(a, sizes) - cost(b, sizes)), lies = even.find((w) => usual(w) || firm(w));
   if (lies) return plain(lies, sizes);
   /** The best of these, with a closer look a little to every side of it. */
   const near = (of: (w: Seen) => boolean): Seen | null => {
