@@ -310,13 +310,18 @@ describe('a smooth seam', () => {
 
   it('takes no longer on 400,000 triangles in three colours', () => {
     const m = connect(sphere(R, 316)), masks = [patch(m, 0.7), patch(m, 0.5, unit([-1, 0.5, 0.4]))].map((on) => packChoice(m, on));
-    const timed = (smooth: boolean): [number, ObjectPart[]] => { const start = performance.now(), parts = cutColours(engine, m, masks, undefined, undefined, smooth); return [performance.now() - start, parts]; };
-    // The best of three each, taken in turn: other work on the computer makes a run longer, never shorter.
+    // Alternate the two paths and compare their best CPU times. Waiting for a busy core costs no thread time.
+    const timed = (smooth: boolean): [number, ObjectPart[]] => {
+      const start = process.threadCpuUsage();
+      const parts = cutColours(engine, m, masks, undefined, undefined, smooth);
+      const { user, system } = process.threadCpuUsage(start);
+      return [user + system, parts];
+    };
     let before = Infinity, after = Infinity, parts: ObjectPart[] = [];
     for (let round = 0; round < 3; round++) {
       before = Math.min(before, timed(false)[0]);
-      const [ms, made] = timed(true);
-      after = Math.min(after, ms);
+      const [cpu, made] = timed(true);
+      after = Math.min(after, cpu);
       parts = made;
     }
     expect(m.indices.length / 3).toBeGreaterThan(390000);

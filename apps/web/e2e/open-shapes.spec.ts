@@ -32,8 +32,8 @@ for (const theme of ['light','dark']) test('open shapes in '+theme, async ({page
   const open = page.getByTestId('open-shapes');
   const pick = (name: string, buffer: Buffer) => input.setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
   await input.waitFor({state:'attached'});
-  await page.getByTestId('open').click();
-  await page.getByTestId('designs-open-input').setInputFiles({ name:'mm.stl', mimeType:'model/stl', buffer:Buffer.from(stl(30)) });
+  // Into Edit; from My designs one model opens at Prepare (one-editor.spec.ts).
+  await pick('mm.stl',Buffer.from(stl(30)));
   await expect(page.getByTestId('shape-height')).toHaveValue('30');
   await open.click();
   await expect.poll(() => bounds(page)).toEqual([['mesh',-15,-15,0,15,15,30]]);
