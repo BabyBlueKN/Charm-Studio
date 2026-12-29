@@ -920,8 +920,8 @@ function pulled(engine: Engine, own: Own, keep: Own, part: TriMesh, on: Uint8Arr
   };
 }
 
-/** Whether skin of the rest lies over a place, `above` mm or more further up the third axis, however far: a lock of hair in front of a face. */
-function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above: number): (v: Vec3) => boolean {
+/** Whether skin of the rest lies over a place, `above` mm or more further up the third axis, however far: a lock of hair in front of a face. `goes`: skin of the rest at a place that goes along with the part, and so is in nobody's way. */
+export function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above: number, goes?: (u: number, v: number, w: number) => boolean): (v: Vec3) => boolean {
   const cells = new Map<number, number[]>(), place = (i: number, j: number): number => (i + 32768) * 65536 + j + 32768;
   for (let t = 0; t < on.length; t++) {
     if (on[t]) continue;
@@ -935,8 +935,8 @@ function hangsOver({ positions: p, indices: x }: TriMesh, on: Uint8Array, above:
   return ([u, v, w]) => (cells.get(place(Math.floor(u), Math.floor(v))) ?? []).some((t) => {
     const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!, bx = p[b]! - p[a]!, by = p[b + 1]! - p[a + 1]!, cx = p[c]! - p[a]!, cy = p[c + 1]! - p[a + 1]!, d = bx * cy - by * cx;
     if (!d) return false;
-    const g = ((u - p[a]!) * cy - (v - p[a + 1]!) * cx) / d, h = (bx * (v - p[a + 1]!) - by * (u - p[a]!)) / d;
-    return g >= 0 && h >= 0 && g + h <= 1 && p[a + 2]! + g * (p[b + 2]! - p[a + 2]!) + h * (p[c + 2]! - p[a + 2]!) >= w + above;
+    const g = ((u - p[a]!) * cy - (v - p[a + 1]!) * cx) / d, h = (bx * (v - p[a + 1]!) - by * (u - p[a]!)) / d, top = p[a + 2]! + g * (p[b + 2]! - p[a + 2]!) + h * (p[c + 2]! - p[a + 2]!);
+    return g >= 0 && h >= 0 && g + h <= 1 && top >= w + above && !goes?.(u, v, top);
   });
 }
 
@@ -997,6 +997,8 @@ export function shadeOf(over: (u: number, v: number) => number, above: number, r
 }
 /** A place this far outside the model has nothing of it before it, mm. */
 const SLIDE_OUT = 0.05;
+/** Whether skin of the rest goes along with the part is asked this far behind it, mm; away from a jump it does when it lies more than this many steps of the plan above the sheet, which is exact to about one. */
+const GOES_IN = 0.05, GOES_OVER = 0.75;
 /** How deep a place lies in the model, mm: less than nothing outside it, and no more than `reach` either way. Near its skin by the skin itself (`own`, `other`), further off by the grid of the plan (`inside`). */
 export function depthOf(own: TriTree, other: TriTree, inside: (a: number, b: number, c: number) => boolean, reach: number): (v: Vec3) => number {
   const up = [0, 0, 1];
@@ -1140,10 +1142,13 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       split ||= torn[o] === 1;
     }
     if (!some) return -1;
+    // Near a jump of the sheet the cut is the jump as the skins have it, not its picture on this grid: that had steps as wide as the grid along the edge of what goes along.
+    const edged = pull?.jump ? pull.jump(v[0], v[1], v[2], step) : NaN, jumps = edged === edged, sure = jumps && pull!.jump!.sure;
+    if (jumps) sum = Math.max(-cap, Math.min(cap, edged));
     // Pulled straight off with sharp rules, the cut is the sheet itself, not its picture on this coarse grid: that had steps as wide as the grid where the sheet leaves the skin.
     if (sheet) sum = sheet(v);
     if (all) return sum + (pull?.roomMm ?? 0);
-    if (split && !sheet) {
+    if (split && !sheet && !jumps) {
       // Skin runs between the points around this one: only those on the same side of it count.
       let total = 0;
       sum = 0;
@@ -1163,7 +1168,10 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       // The sheet is held by the seam: the skin decides only beside the seam, and there not where it hangs over what has to come out past it.
       const off = beside!(v), far1 = off >= 0.5 && sheet && !still ? awayAt(v, sum) : sum + pull.roomMm;
       if (off >= 1) return far1;
-      const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach)), far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
+      const reach = Math.max(0.1 + step, pull.roomMm ? pull.sizes.gapInMm : 0), a = Math.min(reach, own.nearest(v[0], v[1], v[2], reach)), b = Math.min(reach, other.nearest(v[0], v[1], v[2], reach));
+      // At the edge of a jump the skins have already told: there is no sheet for them to mend.
+      if (sure) return sum + (pull.roomMm * Math.min(a, b)) / reach;
+      const far = (b - a) * sum < 0 ? Math.min(1, Math.max(0, Math.abs(sum) / pull.sheetMm - 0.6, Math.max(a, b) / step - 0.6) * 2.5) : 0, t = Math.max(far, Math.min(1, Math.max(0, Math.min(a, b) - 0.1) / (0.5 * step)));
       const close = (b - a) * (1 - t) + sum * t + (pull.roomMm * Math.min(a, b)) / reach, w = Math.max(0, 2 * off - 1);
       return close * (1 - w) + far1 * w;
     }
@@ -1171,7 +1179,9 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
     return value * (1 - blend) + sum * blend;
   };
   /** Pulled straight off, nothing is of the part that has something of the rest right in front of it on its way out: a neckline that goes on down behind the edge of a dress ends at that edge. */
-  const hung = pull ? hangsOver(part, on, Math.max(...pull.sizes.slideMm)) : null;
+  // With the edge of a jump found on the skins, the skin of the rest that the sheet takes along is known as well: a lock under it is not held by it.
+  const jumped = pull?.jump, goes = jumped ? (a: number, b: number, c: number): boolean => { const edged = jumped(a, b, c + GOES_IN, step); return edged === edged ? edged > 0 : pull!.above(a, b, c + GOES_IN) > GOES_OVER * pull!.sheetMm; } : undefined;
+  const hung = pull ? hangsOver(part, on, Math.max(...pull.sizes.slideMm), goes) : null;
   // Of the rest there is as much less beside such a place as there is room between the two.
   const over = (v: Vec3, room: number): boolean => hung!(v) && (!room || [[room, 0], [-room, 0], [0, room], [0, -room]].every(([a, b]) => hung!([v[0] + a!, v[1] + b!, v[2]])));
   const around = room - 2 * step, edge = Math.max(Math.min(pull?.sizes.seamFineMm ?? 0.6, Math.max(0.1, 0.8 * step)), most(1.2e7, around));

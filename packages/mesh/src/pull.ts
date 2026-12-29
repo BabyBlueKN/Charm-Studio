@@ -71,6 +71,8 @@ export interface PullSizes {
   skinMm?: number;
   /** Where the rest hangs over the part, or the part would slide past it, the edge of what stays behind is found to this, mm. Missing: as wide as the cutter's mesh and the plan's grid. */
   sharpMm?: number;
+  /** Where the sheet jumps from one height to another away from a level seam, such as where skin of the rest has to go along because a lock of the part hangs before it, the edge of that jump is found on the skins themselves to this, mm. Missing: on the grid of the plan, in steps as wide as that grid. */
+  jumpMm?: number;
   /** What has something of the rest so little in front of it on its way out, mm, would catch on it: it stays with the rest. */
   slideMm: readonly number[];
   /** What of the finished part would still run into the rest after coming out so far, mm, stays with the rest: pieces from `catchLeastMm3`, and only while all of them, counted at each of these places, are no more than `catchShare` of the part. */
@@ -188,8 +190,22 @@ export function pullWays(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: 
 
 /** A grid with the way out along its third axis: `n` points each way, `step` apart. `solid`: inside the model. `skin`: what lies between a point and the next one up: seen from below in the lower two bits, from above in the upper two: 1 skin of the part, 2 of the rest. `rim`: how high the seam goes over a place, in steps; NaN where it does not, or at more than one height. */
 export interface Columns { n: Vec3; step: number; solid: Uint8Array; skin: Uint8Array; rim: Float32Array }
-/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. `told.flat`: what share of the joint became flat. */
-export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes, swells = false, told: { flat?: number } = {}): Float32Array {
+/** After which of the skins a line meets the sheet lies, counted from below, so that least skin is on the wrong side: skin of the part is written as its height, of the rest as less than nothing. `ties`: how many heights are as good. */
+function bestOf(events: readonly number[]): { at: number; ties: number } {
+  let bad = 0;
+  for (const e of events) if (e < 0) bad++;
+  let least = bad, at = 0, ties = 1;
+  events.forEach((e, i) => {
+    bad += e > 0 ? 1 : -1;
+    if (bad < least) [least, at, ties] = [bad, i + 1, 1];
+    else if (bad === least) ties++;
+  });
+  return { at, ties };
+}
+/** What `sheetOf` tells besides the sheet. `flat`: what share of the joint became flat. `low`, `high`: between which heights the sheet may lie over each place. */
+export interface SheetTold { flat?: number; low?: Float32Array; high?: Float32Array }
+/** The height of the sheet over every place of the grid, counted in steps from its first point. `swells`: into the part, so that the rest keeps more behind it. `edged`: the edges of its jumps are found on the skins afterwards (`jumpOf`), so the grid need not make room beside one. */
+export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes, swells = false, told: SheetTold = {}, edged = false): Float32Array {
   const X = n[0], many = X * n[1], FAR = 1e6, low = new Float32Array(many).fill(-FAR), high = new Float32Array(many).fill(FAR), seen = new Uint8Array(many), under = new Uint8Array(many), events: number[] = [];
   for (let c = 0; c < many; c++) {
     events.length = 0;
@@ -202,14 +218,7 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
     }
     if (!events.length) continue;
     // Above the height all is to be of the part. Skin of the part is written as its height, of the rest as less than nothing.
-    let bad = 0;
-    for (const e of events) if (e < 0) bad++;
-    let least = bad, at = 0, ties = 1;
-    events.forEach((e, i) => {
-      bad += e > 0 ? 1 : -1;
-      if (bad < least) [least, at, ties] = [bad, i + 1, 1];
-      else if (bad === least) ties++;
-    });
+    const { at, ties } = bestOf(events);
     // Two heights as good as each other: the places around decide.
     if (ties > 1) continue;
     seen[c] = 1;
@@ -218,7 +227,7 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
     if (at === events.length && events.some((e) => e > 0)) under[c] = 1;
   }
   // Beside a place where the part lies under something of the rest it gives way as well, by one step: the grid knows an edge no better than that, and would leave a strip that catches.
-  for (let c = 0; c < many; c++) {
+  for (let c = 0; c < many && !edged; c++) {
     if (under[c] || !seen[c] || high[c]! > FAR / 2) continue;
     const h = c % X;
     let up = -FAR;
@@ -264,7 +273,164 @@ export function sheetOf({ n, step, solid, skin, rim }: Columns, sizes: PullSizes
     }
   }
   if (sizes.flat && !swells) told.flat = flatten({ n, step, solid, skin, rim }, sheet, most, sizes.flat);
+  told.low = low;
+  told.high = high;
   return sheet;
+}
+
+/** A jump of the sheet between two places of the grid that lie side by side counts from so many steps. */
+const JUMP = 1;
+/** Its edge is looked for all round a place, so many ways, and at so many distances. */
+const JUMP_WAYS = 12, JUMP_RINGS = 4;
+/**
+ * How far a place lies above the sheet near a jump of it, mm; NaN where no jump is near, or where its edge cannot be told. `sure`: the last
+ * answer was the distance to the edge of the jump itself.
+ */
+export interface PullJump { (a: number, b: number, c: number, reach: number): number; sure: boolean }
+/**
+ * Where the sheet jumps: skin of the rest that has to go along, because something of the part hangs before it on the way out, or a seam on
+ * skin that stands along the way. On the grid such a jump lies between two places, and the edge of what goes along follows the squares of
+ * the grid. Here it is found on the skins: the same reading of a line as `sheetOf` makes, at any place and not only at those of the grid,
+ * tells on which side of the jump that place lies, and the edge is looked for between two places that differ, to `jumpMm`. Beside the edge
+ * the rest keeps its skin with a wedge under it that grows as `rise`. A jump where the grid and the skins do not agree is left as the grid has it.
+ */
+function jumpOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], { n: [X, Y, Z], step }: Columns, from: Vec3, sheet: Float32Array, low: Float32Array, high: Float32Array, sizes: PullSizes): PullJump {
+  const fine = sizes.jumpMm!, many = X * Y, FAR = 1e6, middle = new Float32Array(many).fill(NaN);
+  for (let j = 0; j < Y - 1; j++) for (let i = 0; i < X - 1; i++) {
+    const o = j * X + i;
+    let gap = JUMP - 1e-6;
+    for (const [c, d] of [[o, o + 1], [o + X, o + X + 1], [o, o + X], [o + 1, o + X + 1]] as const) for (const [l, h] of [[c, d], [d, c]] as const) {
+      const g = low[h]! - high[l]!;
+      if (g > gap) [gap, middle[o]] = [g, high[l]! + g / 2];
+    }
+  }
+  // The triangles over every place, in the turned model: made when the first jump is asked for.
+  const size = 2 * step, place = (i: number, j: number): number => (i + 32768) * 65536 + j + 32768, q = new Float32Array(p.length);
+  let cells: Map<number, number[]> | null = null;
+  const index = (): Map<number, number[]> => {
+    for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) q[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
+    const made = new Map<number, number[]>();
+    for (let t = 0; t < on.length; t++) {
+      const a = 3 * x[3 * t]!, b = 3 * x[3 * t + 1]!, c = 3 * x[3 * t + 2]!;
+      for (let i = Math.floor(Math.min(q[a]!, q[b]!, q[c]!) / size); i <= Math.floor(Math.max(q[a]!, q[b]!, q[c]!) / size); i++) for (let j = Math.floor(Math.min(q[a + 1]!, q[b + 1]!, q[c + 1]!) / size); j <= Math.floor(Math.max(q[a + 1]!, q[b + 1]!, q[c + 1]!) / size); j++) {
+        const at = place(i, j), list = made.get(at);
+        if (list) list.push(t);
+        else made.set(at, [t]);
+      }
+    }
+    return (cells = made);
+  };
+  // On which side of a jump a place lies: 1 where the sheet has to stay under `mid`, -1 where over it, 0 where the line does not tell. `floor`: then the skin it lies on, in steps.
+  const met: number[] = [], events: number[] = [], exact: number[] = [];
+  let floor = NaN;
+  const side = (a: number, b: number, mid: number): number => {
+    met.length = 0;
+    for (const t of (cells ?? index()).get(place(Math.floor(a / size), Math.floor(b / size))) ?? []) {
+      const A = 3 * x[3 * t]!, B = 3 * x[3 * t + 1]!, C = 3 * x[3 * t + 2]!, bx = q[B]! - q[A]!, by = q[B + 1]! - q[A + 1]!, cx = q[C]! - q[A]!, cy = q[C + 1]! - q[A + 1]!, d = bx * cy - by * cx;
+      if (!d) continue;
+      const g = ((a - q[A]!) * cy - (b - q[A + 1]!) * cx) / d, h = (bx * (b - q[A + 1]!) - by * (a - q[A]!)) / d;
+      if (g < 0 || h < 0 || g + h > 1) continue;
+      met.push(Math.round(1000 * ((q[A + 2]! + g * (q[B + 2]! - q[A + 2]!) + h * (q[C + 2]! - q[A + 2]!) - from[2]) / step)) * 2 + (on[t] ? 1 : 0));
+    }
+    met.sort((e, f) => e - f);
+    // As `columnsOf` and `sheetOf` read a line: of every step of height the first skin and the last.
+    events.length = exact.length = 0;
+    const stepOf = (e: number): number => Math.min(Z - 2, Math.floor(Math.floor(e / 2) / 1000));
+    for (let i = 0, last: number; i < met.length; i = last + 1) {
+      const k = stepOf(met[i]!);
+      for (last = i; last + 1 < met.length && stepOf(met[last + 1]!) === k; ) last++;
+      if (k < 0) continue;
+      const first1 = met[i]! & 1, last1 = met[last]! & 1;
+      if (first1 === last1) { events.push(first1 ? k + 0.5 : -k - 0.5); exact.push(Math.floor(met[last]! / 2) / 1000); }
+      else { events.push(first1 ? k + 0.25 : -k - 0.25, last1 ? k + 0.75 : -k - 0.75); exact.push(Math.floor(met[i]! / 2) / 1000, Math.floor(met[last]! / 2) / 1000); }
+    }
+    if (!events.length) return 0;
+    const { at, ties } = bestOf(events);
+    if (ties > 1) return 0;
+    if ((at < events.length ? Math.abs(events[at]!) : FAR) <= mid) return 1;
+    if ((at ? Math.abs(events[at - 1]!) : -FAR) < mid) return 0;
+    floor = exact[at - 1]!;
+    return -1;
+  };
+  // A jump counts only where the grid and the skins agree at its four places.
+  const agrees = new Uint8Array(many);
+  const holds = (o: number): boolean => {
+    if (!agrees[o]) {
+      agrees[o] = 1;
+      for (const c of [o, o + 1, o + X, o + X + 1]) {
+        const s = side(from[0] + (c % X) * step, from[1] + Math.floor(c / X) * step, middle[o]!);
+        if (s && s !== (sheet[c]! < middle[o]! ? 1 : -1)) agrees[o] = 2;
+      }
+    }
+    return agrees[o] === 1;
+  };
+  // The jump nearest to each square, out to so many squares.
+  const nearest = new Map<number, number>();
+  const jumpAt = (i: number, j: number, out: number): number => {
+    const key = (j * X + i) * 8 + out, was = nearest.get(key);
+    if (was !== undefined) return was;
+    let best = Infinity, mid = NaN;
+    for (let dj = -out; dj <= out; dj++) for (let di = -out; di <= out; di++) {
+      const h = i + di, k = j + dj, far = di * di + dj * dj;
+      if (h < 0 || k < 0 || h >= X - 1 || k >= Y - 1 || far >= best || middle[k * X + h]! !== middle[k * X + h]! || !holds(k * X + h)) continue;
+      [best, mid] = [far, middle[k * X + h]!];
+    }
+    nearest.set(key, mid);
+    return mid;
+  };
+  // How far a place is from the edge of the jump, across the way: more than nothing on the lower side. With the skin the sheet lies on there.
+  const ways = Array.from({ length: JUMP_WAYS }, (_, i) => [Math.cos((2 * Math.PI * i) / JUMP_WAYS), Math.sin((2 * Math.PI * i) / JUMP_WAYS)] as const), known = new Map<number, [number, number]>();
+  const edge = (a: number, b: number, mid: number, reach: number): [number, number] => {
+    const key = (Math.round(a * 1e4) + 4194304) * 16777216 + Math.round(b * 1e4) + 4194304, was = known.get(key);
+    if (was) return was;
+    const own = side(a, b, mid), rest = own === -1 ? floor : NaN, by = reach / JUMP_RINGS;
+    let near = reach;
+    if (own) for (const [ca, sa] of ways) for (let r = by; r < near + by / 2; r += by) {
+      const s = side(a + r * ca, b + r * sa, mid);
+      if (!s || s === own) continue;
+      let [lo, hi] = [r - by, r];
+      while (hi - lo > fine) {
+        const m = (lo + hi) / 2;
+        if (side(a + m * ca, b + m * sa, mid) === s) hi = m;
+        else lo = m;
+      }
+      near = Math.min(near, (lo + hi) / 2);
+      break;
+    }
+    if (known.size > 4e6) known.clear();
+    const found: [number, number] = [own && near < reach ? own * near : NaN, rest];
+    known.set(key, found);
+    return found;
+  };
+  const jump = ((a: number, b: number, c: number, reach: number): number => {
+    jump.sure = false;
+    const s0 = (a - from[0]) / step, t0 = (b - from[1]) / step, i = Math.floor(s0), j = Math.floor(t0);
+    if (i < 0 || j < 0 || i >= X - 1 || j >= Y - 1) return NaN;
+    const mid = jumpAt(i, j, Math.min(3, Math.max(1, Math.ceil(reach / step))));
+    if (mid !== mid) return NaN;
+    // The sheet on either side of the jump, each from the places of the square that lie on that side.
+    const o = j * X + i, s = s0 - i, t = t0 - j, weights = [(1 - s) * (1 - t), s * (1 - t), (1 - s) * t, s * t];
+    let under = 0, lower = 0, over = 0, upper = 0;
+    [o, o + 1, o + X, o + X + 1].forEach((c, k) => {
+      const weight = weights[k]! + 1e-4;
+      if (sheet[c]! < mid) { under += weight; lower += weight * sheet[c]!; } else { over += weight; upper += weight * sheet[c]!; }
+    });
+    const slope = (below: boolean): number => {
+      const is = (c: number): boolean => sheet[c]! < mid === below, pair = (c: number, d: number): number => (is(c) && is(d) ? sheet[d]! - sheet[c]! : NaN), mean = (e: number, f: number): number => (e === e ? (f === f ? (e + f) / 2 : e) : f === f ? f : 0);
+      return Math.hypot(1, mean(pair(o, o + 1), pair(o + X, o + X + 1)), mean(pair(o, o + X), pair(o + 1, o + X + 1)));
+    };
+    const low1 = under ? from[2] + (step * lower) / under : -Infinity, high1 = over ? from[2] + (step * upper) / over : Infinity;
+    if (c - high1 > 2 * reach || low1 - c > 2 * reach) return NaN;
+    const [off, rest] = edge(a, b, mid, reach);
+    if (off !== off) return NaN;
+    // Beside the edge the rest keeps its skin, with a wedge under it.
+    const kept = off < 0 && rest === rest ? from[2] + step * rest + Math.min(sizes.rise * -off, step / 2) : -Infinity, top = Math.max(over ? high1 : -Infinity, kept);
+    const up = top > -Infinity ? (c - top) / (over && top === high1 ? slope(false) : 1) : -Infinity, down = under ? (c - low1) / slope(true) : Infinity, value = Math.max(up, Math.min(down, off));
+    jump.sure = value === off;
+    return value;
+  }) as PullJump;
+  jump.sure = false;
+  return jump;
 }
 
 /**
@@ -517,6 +683,8 @@ export interface PullPlan {
   sheetMm: number;
   /** How far a place lies above the sheet, square to it, mm. */
   above(a: number, b: number, c: number): number;
+  /** The same near a jump of the sheet, with its edge as the skins have it (`jumpMm`). */
+  jump?: PullJump;
   /** Whether a place lies in the model, to half a step of the grid. */
   inside(a: number, b: number, c: number): boolean;
 }
@@ -524,7 +692,7 @@ export interface PullPlan {
 export function planPulls(mesh: TriMesh, on: Uint8Array, sizes: PullSizes, seen: Uint8Array | null = null, counts: Uint8Array | null = seen): ((along: boolean) => PullPlan | null)[] {
   const list: { score: number; make: (swells: boolean) => PullPlan }[] = [];
   for (const { way, wrongMm2, cost, areaMm2 } of pullWays(mesh, on, sizes, counts)) {
-    const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, told: { flat?: number } = {}, sheet = sheetOf(rough, sizes, false, told);
+    const frame = frameOf(way), rough = columnsOf(mesh, on, frame, sizes.cells, sizes.rootMm).grid, told: SheetTold = {}, sheet = sheetOf(rough, sizes, false, told);
     // With a flat face there is no peg on it: then it is worth how much of the joint lies flat, as both parts print lying on that.
     const worth = sizes.flat && told.flat ? sizes.flat.worth * told.flat : sizes.pegWorth * Math.min(1, (pegsOn(rough, sheet, sizes)[0]?.widthMm ?? 0) / sizes.goodPegMm);
     list.push({ score: cost / areaMm2 - worth, make: (swells) => planAlong(mesh, on, frame, wrongMm2, sizes, swells) });
@@ -597,8 +765,9 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
   // Counted in little squares, a slanting face is about half as large again as it is.
   return bad.some((q) => !(sizes.backShare !== undefined && q.mineMm2 > sizes.backShare * q.skinMm2) && q.skinMm2 > sizes.looseSkin * (2 / 3) * q.faces * step ** 2);
 }
-function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: { flat?: number } = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
+/** The plan for one way out. */
+export function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told, !!sizes.jumpMm), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);
@@ -606,6 +775,6 @@ function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wro
   };
   const inside = (a: number, b: number, c: number): boolean => { const i = Math.round((a - from[0]) / step), j = Math.round((b - from[1]) / step), k = Math.round((c - from[2]) / step); return i >= 0 && j >= 0 && k >= 0 && i < X && j < Y && k < Z && grid.solid[(k * Y + j) * X + i] === 1; };
   const mm = (q: PullPeg): PullPeg => ({ ...q, at: [from[0] + q.at[0] * step, from[1] + q.at[1] * step], from: from[2] + q.from * step, to: from[2] + q.to * step });
-  return { frame, wrongMm2, flat: !!told.flat, above, inside, sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
+  return { frame, wrongMm2, flat: !!told.flat, above, inside, ...(sizes.jumpMm && { jump: jumpOf(mesh, on, frame, grid, from, sheet, told.low!, told.high!, sizes) }), sheetMm: step, box: [from, [from[0] + X * step, from[1] + Y * step, from[2] + Z * step]], pegs: pegs.map(mm) };
 }
 

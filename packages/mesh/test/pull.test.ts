@@ -6,10 +6,10 @@ import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { planPulls, pullWays, sheetOf } from '../src/pull';
+import { frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
-import { depthOf, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
+import { depthOf, hangsOver, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
 import { TriTree } from '../src/tree';
 import { unpinched } from '../src/topology';
 import { sphere } from './shapes';
@@ -296,6 +296,60 @@ describe('a part that comes straight off', () => {
   it('nothing or everything chosen is refused', () => {
     const m = sphere(20, 20);
     for (const v of [0, 1]) expect(() => cutPull(engine, m, new Uint8Array(m.indices.length / 3).fill(v), sizes)).toThrow(MeshError);
+  });
+});
+
+describe('where skin of the rest has to go along, because something of the part hangs before it on the way out', () => {
+  // A slab whose upper half is chosen, and under it, with air between, a bar that is chosen as well and lies askew to the grid: pulled straight up, the bar takes the underside of the slab over it along.
+  const scene = (): { m: TriMesh; on: Uint8Array } => {
+    const { Manifold: M } = engine, q = M.union([M.cube([40, 30, 8], true).translate([0, 0, 10]), M.cube([16, 8, 3], true).rotate([0, 0, 30]).translate([0, 0, 1.5])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts });
+    return { m, on: pick(m, (c) => c[2] > 10 || c[2] < 3.5) };
+  };
+  // Places on the underside of the slab along one long edge of the bar, `off` mm outside that edge, as the plan sees them: across, across, up.
+  const frame = frameOf([0, 0, 1]), along: Vec3 = [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6), 0], out: Vec3 = [-along[1], along[0], 0];
+  const places = (off: number): Vec3[] => Array.from({ length: 41 }, (_, i) => { const s = -5 + i / 4, at: Vec3 = [s * along[0] + (4 + off) * out[0], s * along[1] + (4 + off) * out[1], 6.05]; return frame.map((a) => a[0] * at[0] + a[1] * at[1] + a[2] * at[2]) as Vec3; });
+  const coarse = { ...sizes, fineCells: 60 };
+
+  it('the edge of what goes along lies on the edge of the bar, to a twentieth of a mm, and not on the squares of the grid', () => {
+    const { m, on } = scene(), plan = planAlong(m, on, frame, 0, { ...coarse, jumpMm: splitterDefaults.byHand.jumpMm }, false), jump = plan.jump!;
+    expect(plan.sheetMm).toBeGreaterThan(0.6);
+    // Just inside the edge the slab's underside is of the part, and the edge itself has said so; just outside it stays with the rest.
+    for (const [a, b, c] of places(-0.05)) expect([jump(a, b, c, 1.2) > 0, jump.sure]).toEqual([true, true]);
+    for (const [a, b, c] of places(0.05)) expect(jump(a, b, c, 1.2)).toBeLessThan(0);
+    // The distance is that to the edge: a cutter finds the edge between its own points.
+    for (const [a, b, c] of places(-0.4)) expect(jump(a, b, c, 1.2)).toBeCloseTo(0.4, 1);
+    // Beside the edge the rest keeps its skin, with a little under it.
+    for (const [a, b, c] of places(0.3)) expect(jump(a, b, c + 0.1, 1.2)).toBeLessThan(0);
+    // Far from any jump there is nothing to say.
+    expect(jump(12, 17, 6.05, 1.2)).toBeNaN();
+  });
+
+  it('skin of the rest that goes along with the part is in nobody\'s way: what lies under it is not held by it', () => {
+    const { m, on } = scene(), under: Vec3 = [0, 0, 1.5];
+    // The bar lies 3 mm under the slab's underside, which is of the rest.
+    expect(hangsOver(m, on, 1.5)(under)).toBe(true);
+    expect(hangsOver(m, on, 1.5, (_a, _b, c) => c < 7)(under)).toBe(false);
+    // Skin of the rest that stays is still in the way.
+    expect(hangsOver(m, on, 1.5, () => false)(under)).toBe(true);
+  });
+
+  it('where the part has to stay because much of the rest hangs before it, the edge of what stays lies on the edge of that rest as well, and no strip beside it stays too', () => {
+    // A chosen bar that reaches out from under two plates of the rest, which lie askew to the grid, with a chosen post on its free end as tall as all of it: pulled straight up, the bar comes off as far as it shows, and stays where it lies under the plates.
+    const { Manifold: M } = engine, plate = (z: number): Manifold => M.cube([40, 30, 2], true).rotate([0, 0, 30]).translate([0, 0, z]);
+    const q = M.union([plate(8), plate(12), M.cube([30, 8, 3], true).translate([20, 0, 1.5]), M.cube([4, 8, 16], true).translate([33, 0, 8])]).refineToLength(1).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), on = pick(m, (c) => c[2] < 3.5 || c[0] > 30.5);
+    // Places just over the bar along the edge of the plates, `off` mm outside it.
+    const beside = (off: number): Vec3[] => Array.from({ length: 25 }, (_, i) => { const s = -15 + i / 4, at: Vec3 = [(20 + off) * along[0] + s * out[0], (20 + off) * along[1] + s * out[1], 3.05]; return frame.map((a) => a[0] * at[0] + a[1] * at[1] + a[2] * at[2]) as Vec3; });
+    const jump = planAlong(m, on, frame, 0, { ...coarse, jumpMm: splitterDefaults.byHand.jumpMm }, false).jump!;
+    for (const [a, b, c] of beside(0.05)) expect(jump(a, b, c, 1.2)).toBeGreaterThan(0);
+    for (const [a, b, c] of beside(-0.05)) expect(jump(a, b, c, 1.2)).toBeLessThan(0);
+    for (const [a, b, c] of beside(0.4)) expect(jump(a, b, c, 1.2)).toBeCloseTo(0.4, 1);
+  });
+
+  it('without that size the plan has no such edge, and the sheet alone is wrong by more than a tenth of a mm along the bar', () => {
+    const { m, on } = scene(), plan = planAlong(m, on, frame, 0, coarse, false);
+    expect(plan.jump).toBeUndefined();
+    const wrong = [...places(-0.15).filter(([a, b, c]) => plan.above(a, b, c) <= 0), ...places(0.15).filter(([a, b, c]) => plan.above(a, b, c) > 0)];
+    expect(wrong.length).toBeGreaterThan(8);
   });
 });
 
