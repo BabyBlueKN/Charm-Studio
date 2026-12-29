@@ -4102,11 +4102,11 @@ export async function makeProject(job: PrintJob): Promise<(Made & { text: string
       if (me === session) set({ askHold: { of: s.now, keys: stuck.map((p) => p.key!), text } });
       throw new Error(text);
     }
-    const { catalog, printerId, filaments } = job, f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts: r.parts, ...orderOf(job) });
+    const { catalog, printerId, filaments } = job, f = await figureInWorker({ title: s.name, catalog, printerId, filaments, parts: r.parts, measured: true, ...orderOf(job) });
     if (me !== session) return null;
     if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The project could not be made.');
     set({ busy: null });
-    const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
+    const facts = figureFacts(get(), { printer: printerById(catalog, printerId)?.name ?? printerId, nozzle: job.way?.nozzleMm ?? splitterDefaults.project.nozzleMm, parts: r.parts, filaments, holds: f.holds ?? [], stands: f.stands ?? [], ours: r.parts.map((p, i) => { const c = f.cradles?.[i]; return !!c?.made || (!!c?.fan && !c.fan.not) || r.list.some((l) => l.name === p.name && !!l.held); }), noSupport: !!job.noSupport, contact: f.touch && job.contact ? filaments[job.contact - 1]!.name : null, result: f });
     const name = safeFileName(job.only ? `${s.name} ${job.only.tag}` : s.name, '.3mf'), slots = splitterDefaults.project.amsSlots, many = f.plates.flatMap((l, k) => (l.length > slots ? [k + 1] : [])), mixed = f.plates.filter((l) => l.length > 1).length;
     const note = r.pegs ? saveNote(get().joined?.magnets, r.list.map((l) => l.key)) : '', told = (): void => void toast(`Saved ${name}. Open it in Bambu Studio and slice it there.${note}`, 'success');
     return { files: [{ file: name, bytes: f.bytes, type: 'application/octet-stream', pieces: f.pieces, ...(f.needs && { job: { subject: `model ${s.id}`, printer: { id: job.only?.beside ? `${printerId} ${job.only.tag}` : printerId, name: `${printerById(catalog, printerId)?.name ?? printerId}${job.only?.beside ? `, ${job.only.tag}` : ''}` }, name: s.name, about: true, uses: f.needs, facts } }) }], told, text: [
