@@ -85,13 +85,13 @@ const COST = / g support(, .*)?, \d+ mm high$/;
 const known = (page: Page) => expect(id(page, 'print-ways-note')).toHaveText(COST, { timeout: 200_000 });
 /** The explanations, behind the question mark. */
 const help = async (page: Page): Promise<string> => { await id(page, 'print-ways-help').click(); const text = await id(page, 'help-text').innerText(); await page.keyboard.press('Escape'); await expect(id(page, 'help-text')).toHaveCount(0); return text; };
-const toPrint = async (page: Page) => { await toPrint(page); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
+const printing = async (page: Page) => { await toPrint(page); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
 
 test('nothing changes before a choice; then all parts, one by hand, undo, keep and reopen', async ({ page }) => {
   test.setTimeout(600_000);
   await page.goto('/');
   await split(page);
-  await toPrint(page);
+  await printing(page);
   const before = await file(page, 'print-save');
   await known(page);
   await expect(chosen(page)).toHaveCount(0);
@@ -182,7 +182,7 @@ test('our own support that only touches keeps its own outline beside its part, a
   const objects = (bytes: Buffer) => strFromU8(unzipSync(new Uint8Array(bytes))['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ parts: o.split('<part ').slice(1).map((p) => /key="name" value="([^"]+)"/.exec(p)![1]!), support: /key="enable_support" value="([^"]+)"/.exec(o.split('<part ')[0]!)?.[1] }));
   await page.goto('/');
   await split(page);
-  await toPrint(page);
+  await printing(page);
   // Nothing of ours is there to hold by anything.
   await expect(id(page, 'print-touch')).toHaveCount(0);
   await known(page);
@@ -216,7 +216,7 @@ for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a sm
   await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
   await page.goto('/');
   await split(page);
-  await toPrint(page);
+  await printing(page);
   await known(page);
   // The first can be reached though none is chosen, and the arrows go on from there.
   await way(page, 'looks').focus();
