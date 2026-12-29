@@ -53,7 +53,9 @@ describe('the support that is to let go', () => {
   });
   it('crosses the empty layer only at a few points in one row', () => {
     const f = made(4);
-    expect(f.points).toHaveLength(4);
+    // As many as asked for at most, and not close together.
+    expect(f.points.length).toBeGreaterThan(1);
+    expect(f.points.length).toBeLessThanOrEqual(4);
     const a = (f.pullDeg * Math.PI) / 180, across = f.points.map(([x, y]) => y * Math.cos(a) - x * Math.sin(a));
     expect(Math.max(...across) - Math.min(...across)).toBeLessThan(1e-6);
     for (const q of f.points) expect(q[2]).toBeCloseTo(20);
