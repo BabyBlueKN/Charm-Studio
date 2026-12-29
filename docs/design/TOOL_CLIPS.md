@@ -12,6 +12,6 @@ Owner, 2026-12-28: "it auto pop up a short video clip describing what each tool 
 | Only some | `CLIPS=click,draw npm run clips` |
 | Only light or only dark | `THEMES=dark npm run clips` |
 | Look them over as a row of pictures | `SHEETS=<folder> npm run clips` |
-| A clip for another tool | A line in `src/clips/catalogue.ts` with the name of its button, and a scene in `clips/scenes.ts` |
+| A clip for another tool | A line in `src/clips/catalogue.ts` with the names of its buttons, and a scene in `clips/scenes.ts` |
 
 **Rules.** Only the figure made here, never a model of the owner. All clips together stay under 5 MB; a unit test holds that, and that every tool in the list has its four files. A button is found by its test name, so the screens need nothing for it.

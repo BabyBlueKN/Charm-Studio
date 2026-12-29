@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { toSplit } from '../e2e/places';
 import { setTheme } from '../e2e/theme';
 import { bear, type Fault } from './figure';
 import { Film, SIZE } from './film';
@@ -19,7 +20,7 @@ import { SCENES } from './scenes';
 
 const files = join(dirname(fileURLToPath(import.meta.url)), '../src/clips/files'), only = process.env.CLIPS?.split(','), themes = (process.env.THEMES?.split(',') ?? ['light', 'dark']) as ('light' | 'dark')[];
 // Small, so that the figure is large in the picture.
-test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 980, height: 500 }, deviceScaleFactor: 2 });
+test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1140, height: 500 }, deviceScaleFactor: 2 });
 
 /** What lies over the model in the app and not in a clip. */
 const BARE = '.model-foot, .view-cube-corner, .chat-area, .tool-rail-3d, .model-note, .quick-note, .toasts, .clip-pop { visibility: hidden !important; } *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
@@ -28,7 +29,7 @@ async function open(page: Page, theme: 'light' | 'dark', fault: Fault | undefine
   await page.clock.install();
   await page.goto('/');
   await setTheme(page, theme);
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'Bear.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(await bear({ fault })) });
   await expect(page.getByTestId('model-height')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('model-busy')).toHaveCount(0);
@@ -44,9 +45,10 @@ for (const [name, scene] of Object.entries(SCENES)) for (const theme of themes) 
   test(`${name}, ${theme}`, async ({ page }) => {
     await open(page, theme, scene.fault);
     await scene.before?.(page);
-    // The middle of the view, in the shape of a clip.
-    const view = (await page.getByTestId('parts-view').boundingBox())!, high = (scene.near ?? 1) * Math.min(view.height, (view.width * SIZE[1]) / SIZE[0]), wide = (high * SIZE[0]) / SIZE[1], [mx, my] = scene.middle ?? [0.5, 0.5];
-    const film = await Film.start(page, { x: view.x + mx * view.width - wide / 2, y: view.y + my * view.height - high / 2, width: wide, height: high });
+    // The middle of the view, as high as it is, in the shape of a clip: the figure is as large in it whatever stands beside the view.
+    const view = (await page.getByTestId('parts-view').boundingBox())!, whole = (view.height * SIZE[0]) / SIZE[1], near = scene.near ?? 1, [mx, my] = scene.middle ?? [0.5, 0.5];
+    expect(view.width, 'the view is wide enough for a clip').toBeGreaterThanOrEqual(whole);
+    const film = await Film.start(page, { x: view.x + view.width / 2 + (mx - near / 2 - 0.5) * whole, y: view.y + (my - near / 2) * view.height, width: near * whole, height: near * view.height });
     await scene.film(film, page);
     const { clip, still, seconds } = await film.develop();
     mkdirSync(files, { recursive: true });

@@ -8,23 +8,24 @@ test.setTimeout(180_000);
 const id = (page: Page, name: string) => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 const plays = (page: Page, name: string) => expect.poll(() => id(page, `clip-${name}`).evaluate((v: HTMLVideoElement) => v.readyState >= 2 && v.currentTime > 0 && v.muted && v.videoWidth === 480 && !v.error)).toBe(true);
-/** It lies close to the tools, on none of them, not on the model and not on the panel. */
-async function clear(page: Page) {
-  const over = await page.evaluate(async () => {
+/** It lies in the view of the model, close to the tools: on none of them, not on the model and not on the panel. */
+async function clear(page: Page, button: string) {
+  const over = await page.evaluate(async (button) => {
     const at = '/src/clips/ClipPop.tsx', { modelPlace } = (await import(at)) as { modelPlace: { of: () => DOMRect } };
-    const view = document.querySelector('.model-view')!.getBoundingClientRect(), pop = document.querySelector('[data-testid="clip-pop"]')!.getBoundingClientRect(), hits = (b: { left: number; top: number; right: number; bottom: number }) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
-    return { tools: hits(document.querySelector('.tool-rail-3d')!.getBoundingClientRect()), model: hits(modelPlace.of()), beside: pop.left - document.querySelector('.tool-rail-3d')!.getBoundingClientRect().right < 20, out: pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom };
-  });
-  expect(over).toEqual({ tools: false, model: false, beside: true, out: false });
+    const box = (e: Element) => e.getBoundingClientRect(), one = document.querySelector(`[data-testid="${button}"]`)!, view = box(document.querySelector('.model-view')!), pop = box(document.querySelector('[data-testid="clip-pop"]')!), tools = box(one.closest('[role="group"], [role="tablist"]') ?? one);
+    const hits = (b: DOMRect) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
+    return { tools: hits(tools), model: hits(modelPlace.of()), near: pop.left - Math.max(tools.right, view.left) < 20, out: pop.left < view.left || pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom };
+  }, button);
+  expect(over).toEqual({ tools: false, model: false, near: true, out: false });
 }
 
 test('pointed at, a tool shows its clip beside it; chosen for the first time too; and it can be switched off', async ({ page }) => {
   await openToy(page);
-  for (const name of ['split', 'click', 'paint']) {
-    await id(page, `tool-${name}`).hover();
+  for (const [name, button] of [['split', 'tool-split'], ['click', 'tool-click'], ['sculpt', 'sculpt-start'], ['paint', 'tile-paint']] as const) {
+    await id(page, button).hover();
     await expect(id(page, 'clip-pop')).toBeVisible();
     await plays(page, name);
-    await clear(page);
+    await clear(page, button);
     await shot(page, `pop-${name}`);
   }
   expect((await new AxeBuilder({ page }).include('[data-testid="split-rail"]').analyze()).violations).toEqual([]);
@@ -36,12 +37,18 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await page.keyboard.press('Escape');
   await expect(id(page, 'clip-pop')).toHaveCount(0);
   // Chosen for the first time it comes by itself, on top of nothing one needs, and any press takes it away.
-  await id(page, 'tool-paint').click();
+  await id(page, 'tile-paint').click();
   await expect(id(page, 'clip-pop')).toBeVisible();
-  await clear(page);
+  await clear(page, 'tile-paint');
   await shot(page, 'chosen-paint');
   await id(page, 'paint-done').click();
   await expect(id(page, 'clip-pop')).toHaveCount(0);
+  // In the tile Split the tools are in the panel.
+  await id(page, 'tile-split').click();
+  await id(page, 'tool-straight').hover();
+  await expect(id(page, 'clip-pop')).toBeVisible();
+  await clear(page, 'tool-straight');
+  await shot(page, 'pop-straight');
   // The window of a tool shows it in its card.
   await id(page, 'tool-click').click();
   await expect(id(page, 'tool-card').getByTestId('clip-click')).toBeVisible();

@@ -15,9 +15,9 @@ const within = (v: number, size: number, from: number, to: number): number => Ma
 export function placeClip(button: Box, tools: Box, model: Box | null, sizes: readonly Room[], room: Room, view?: Box): { left: number; top: number; size: number } | null {
   const all: Box = { left: 0, top: 0, right: room.width, bottom: room.height };
   for (const area of view ? [view, all] : [all]) for (const [size, { width: w, height: h }] of sizes.entries()) {
-    const beside = within(button.top, h, area.top, area.bottom), along = within((button.left + button.right - w) / 2, w, area.left, area.right), low = area.bottom - h - EDGE, right = area.right - w - EDGE, high = area.top + EDGE;
+    const beside = within(button.top, h, area.top, area.bottom), along = within((button.left + button.right - w) / 2, w, area.left, area.right), low = area.bottom - h - EDGE, right = area.right - w - EDGE, high = area.top + EDGE, next = Math.max(tools.right + GAP, area.left + EDGE);
     // Right and left of it, higher or lower there, over and under it.
-    const at: [number, number][] = [[tools.right + GAP, beside], [tools.left - GAP - w, beside], [tools.right + GAP, high], [tools.right + GAP, low], [along, tools.top - GAP - h], [along, tools.bottom + GAP]];
+    const at: [number, number][] = [[next, beside], [tools.left - GAP - w, beside], [next, high], [next, low], [along, tools.top - GAP - h], [along, tools.bottom + GAP]];
     // Then the corners of the window: the lower ones first, as a panel has its first buttons at the top.
     if (area === all) at.push([right, low], [area.left + EDGE, low], [right, high], [area.left + EDGE, high]);
     for (const [left, top] of at) {

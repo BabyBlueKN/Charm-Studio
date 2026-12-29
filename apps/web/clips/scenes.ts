@@ -24,7 +24,7 @@ async function toTheEnd(film: Film): Promise<void> {
 /** Opens a tool that has no window of its own. */
 const start = (button: string) => async (page: Page): Promise<void> => { await page.getByTestId(button).dispatchEvent('click'); await look(page, 'front'); };
 
-/** Of the view beside the panel, for the whole figure, and for a close look. */
+/** Of the view, for the whole figure, and for a close look. */
 const NEAR = 0.86, CLOSE = 0.42;
 /** Where a place on the front of the figure (mm to the right and up, as in figure.ts) is in that view, as shares of it. */
 const inView = (x: number, z: number): [number, number] => [0.5 + 0.002867 * x, 0.5057 - 0.004587 * (z - 6)];
@@ -113,7 +113,7 @@ export const SCENES: Record<string, Scene> = {
   },
   paint: {
     near: NEAR,
-    before: start('tool-paint'),
+    before: start('tile-paint'),
     film: async (film, page) => {
       await film.until(film.seen('paint-go'));
       await film.hold(500);

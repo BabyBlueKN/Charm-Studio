@@ -60,6 +60,9 @@ describe('where a clip goes', () => {
   it('is a smaller one there before it goes over the panel', () => {
     expect(placeClip(at(17, 449, 84, 71), at(12, 90, 94, 700), at(310, 265, 450, 455), sizes, { width: 1440, height: 900 }, at(0, 78, 1100, 794))).toEqual({ left: 116, top: 449, size: 2 });
   });
+  it('is in the view of the model for a button in the panel beside it', () => {
+    expect(placeClip(at(93, 292, 129, 28), at(93, 292, 129, 28), at(690, 265, 440, 455), sizes, { width: 1440, height: 900 }, at(398, 76, 1042, 796))).toMatchObject({ left: 406, size: 1 });
+  });
   it('is in the lower corner, not on the first buttons of the panel, when the model fills the view', () => {
     expect(placeClip(at(17, 449, 84, 71), at(12, 90, 94, 474), at(110, 80, 980, 780), sizes, { width: 1440, height: 900 }, at(0, 78, 1100, 794))).toMatchObject({ left: 1144, size: 0 });
   });
