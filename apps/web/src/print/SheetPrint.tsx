@@ -30,7 +30,8 @@ import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './s
 import { SupportStage } from './SupportStage';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
 import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setHow, setSupport, stay, turnAway, undoArrange, useSheet } from './sheet';
-import { clashWords, drawnOf, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
+import { clashWords } from './clashWords';
+import { drawnOf, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
 import { shortSpool } from './words';
 
 /** What waits in the Inventory after saving belongs to this. */
@@ -82,7 +83,7 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
   useEffect(() => { if (paint !== null && begun.current && work !== begun.current) setPaint(null); begun.current = work; }, [paint, work]);
   const costs = useMemo(() => { const { job } = p; return job && (() => sheetPaintCostInWorker(job)); }, [p.job]); // eslint-disable-line react-hooks/exhaustive-deps
   const common = COMMON_PRINTERS.flatMap((id) => catalog?.printers.find((q) => q.id === id) ?? []), printers = [...common, ...(catalog?.printers.filter((q) => !COMMON_PRINTERS.includes(q.id)) ?? [])].map(({ id, name }) => ({ id, name })), name = catalog && printer ? printerById(catalog, printer)?.name : undefined;
-  const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), small = p.job?.arrange === 'small';
+  const clashes = ready ? seen!.runs.flatMap((r) => r.clashes) : [], wrong = clashes.filter((c) => c.why !== 'room' && c.why !== 'left'), cost = ready && !('problem' in seen!.cost) ? seen!.cost : null, needs = useNeeds(cost ?? undefined, SUBJECT, [...new Set(ready ? seen!.runs.map((r) => r.printerId) : printer ? [printer] : [])]), byHand = Object.keys(sheet.stays).some((k) => !held.has(k)), small = p.job?.arrange === 'small';
   /** What the plates are for: the printers that have something to do, and the nozzle where it is not the chosen one. */
   const of = ready ? seen!.runs : [], printersOf = [...new Set(of.map((r) => r.printerId))], on = printersOf.length ? `${printersOf.map((id) => printerById(catalog!, id)?.name ?? id).join(' and ')}${of.length === 1 && of[0]!.nozzleMm && of[0]!.nozzleMm !== p.job?.nozzleMm ? `, ${of[0]!.nozzleMm} mm nozzle` : ''}` : name ?? null;
   const wait = failed ? 'The list of printers did not load. Reload the page to try again.' : !catalog ? 'Getting the printers…' : !printer ? 'Choose your printer first.' : sheet.reading ? 'Reading the files…' : !items.length ? 'Tick a part to print.' : p.problem ? 'Something needs fixing first, see above.' : !p.job ? 'Choose a filament for each colour.' : !ready ? 'Laying out the plates…' : work ? 'Finish painting the support first.' : wrong.length ? 'Two parts are in each other’s way, see above.' : null;

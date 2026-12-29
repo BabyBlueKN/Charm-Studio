@@ -1,4 +1,5 @@
-/** What was chosen on the Print page for parts that are no longer there: their settings, whether they were printed already, and where their purge pieces stand. */
+/** What was chosen on the Print page for parts that are no longer there: their settings, whether they were printed already, where their purge pieces stand, and the plates they were put on. */
+import { forgetPlaces } from './handPlaces';
 import { ownOf, setOwn, splitSubject } from './ownPrint';
 import { leaveOut, leftOutOf } from './printedAlready';
 import { piecesOf, putPiece } from './purgePlaces';
@@ -9,4 +10,5 @@ export function forgetParts(id: string | null, gone: (key: string) => boolean): 
   if (Object.keys(own.parts).some(gone)) setOwn(subject, { ...own, parts: Object.fromEntries(Object.entries(own.parts).filter(([k]) => !gone(k))) });
   if (left.done.some(gone)) leaveOut(subject, { done: left.done.filter((k) => !gone(k)) }, splitSubject(null));
   for (const k of Object.keys(piecesOf(subject)).filter(gone)) putPiece(subject, k, null);
+  forgetPlaces(subject, gone);
 }
