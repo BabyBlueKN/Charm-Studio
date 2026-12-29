@@ -13,7 +13,7 @@ const joined = (page: Page, on: boolean, more: object = {}) => page.evaluate(asy
   const at = '/src/state/workspace.ts';
   ((await import(at)) as { setPrefs(p: object): void }).setPrefs({ joined: on, ...(more as object) });
 }, [on, more] as const);
-const ready = async (page: Page) => { await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 90_000 }); };
+const ready = (page: Page) => expect(id(page, 'kernel-status')).toHaveClass(/kernel-ready/, { timeout: 90_000 });
 const idle = (page: Page) => page.evaluate(() => (window as unknown as { __charmStudio: { kernel: { whenIdle(): Promise<boolean> } } }).__charmStudio.kernel.whenIdle());
 const heart = async (page: Page) => {
   await page.getByTestId('welcome-shape').click();
