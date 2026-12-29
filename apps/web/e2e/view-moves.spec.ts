@@ -1,6 +1,7 @@
 /** Zooming and moving the view stay as quick from close by as from far off, beside the middle of the model too. On a made-up ball. */
 import { expect, test, type Page } from '@playwright/test';
 import { pictureBall } from './pictureBall';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1200, height: 760 } });
 test.setTimeout(150_000);
@@ -14,7 +15,7 @@ const look = (page: Page, x: number, y: number): Promise<Standing> => page.evalu
 
 test('the wheel comes close to a place beside the middle, and a drag then moves it with the pointer', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(() => [70, 120, 200]) });
   await expect(page.getByTestId('tool-draw')).toBeEnabled({ timeout: 90_000 });
   await page.getByTestId('view-front').click();
@@ -49,7 +50,7 @@ test('the wheel comes close to a place beside the middle, and a drag then moves 
 
 test('without depth each step of the wheel is as even', async ({ page }) => {
   await page.goto('/');
-  await page.getByTestId('tab-splitter').click();
+  await toSplit(page);
   await page.getByTestId('model-input').setInputFiles({ name: 'ball.glb', mimeType: 'application/octet-stream', buffer: pictureBall(() => [70, 120, 200]) });
   await expect(page.getByTestId('tool-draw')).toBeEnabled({ timeout: 90_000 });
   await page.locator('.cube-flat').click();

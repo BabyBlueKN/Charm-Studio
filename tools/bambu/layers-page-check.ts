@@ -210,7 +210,8 @@ try {
     console.log(`  saved after looking: ${readFileSync(await d.path()).length} bytes`);
   } else {
     const page = await open(), idle = () => expect(page.getByTestId('model-busy')).toHaveCount(0, { timeout: 400_000 });
-    await page.getByTestId('tab-splitter').click();
+    await page.getByTestId('tab-editor').click();
+    await page.getByTestId('tile-split').click();
     await page.getByTestId('model-input').setInputFiles({ name: 'figure.glb', mimeType: 'model/gltf-binary', buffer: readFileSync(resolve(model)) });
     await expect(page.getByTestId('model-height')).toBeVisible({ timeout: 200_000 });
     await idle();
@@ -257,7 +258,7 @@ try {
     if (!process.argv.includes('--keep')) await memory(page);
     // What the 3D Splitter itself says about standing, to compare with "May be knocked over". Without names.
     if (process.argv.includes('--look')) {
-      await page.getByTestId('tab-splitter').click();
+      await page.getByTestId('tab-editor').click();
       const rows = page.getByTestId('lay-part');
       for (let k = 0; k < await rows.count(); k++) console.log(`  part ${k + 1} in the splitter: ${(await rows.nth(k).locator('[data-testid=stands], [data-testid=stands-wait]').allInnerTexts()).join(' ') || 'nothing said'}`);
     }

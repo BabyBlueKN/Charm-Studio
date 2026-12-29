@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
 import { axe, reach, settle, textSize, type Fault, type Look } from './reach';
+import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 }, actionTimeout: 60_000 });
 const ALL = process.env.SMALL_WINDOWS === 'all';
@@ -207,7 +208,7 @@ test('3D Editor', async ({ page }) => {
 });
 
 test('3D Splitter', async ({ page }) => {
-  await id(page, 'tab-splitter').click();
+  await toSplit(page);
   await look(page, 'Splitter, start');
   // A box, its lower half blue and its upper half orange.
   const obj = `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20} ${i & 4 ? '1 0.5 0' : '0 0.5 1'}`).join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
