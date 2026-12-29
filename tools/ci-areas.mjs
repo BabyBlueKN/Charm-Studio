@@ -24,7 +24,7 @@ export const AREAS = {
     specs: ['app', 'inspector', 'advanced', 'export', 'cookie', 'detail', 'open-step', 'hardening', 'smoke', 'perf', 'edit-work.perf'] },
   editor: { files: [/ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
     specs: ['editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'shared-safe', 'menu'] },
-  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
+  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'free', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room)/i], specs: ['join-sliders', 'magnets', 'fit-test'] },
