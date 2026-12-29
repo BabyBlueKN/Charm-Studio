@@ -15,7 +15,7 @@ vi.mock('../split/model', () => ({
 vi.stubGlobal('Worker', class { onerror = null; terminate(): void { run.ended++; } });
 const { layAll, saidNow, stopLaying, useLayAll } = await import('./layAll');
 
-const lying = (down: Vec3, stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 50, heightMm: 10, seenMm2: 0, hiddenMm2: 0, costMm3: 0 });
+const lying = (down: Vec3, stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 50, heightMm: 10, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0 });
 const stays = (): Position => { const now = lying([0, 0, -1]); return { now, best: now, turned: false, looked: 1 }; }, turns = (down: Vec3): Position => ({ now: lying([0, 0, -1], 'falls'), best: lying(down), turned: true, looked: 3 });
 const SIZES: Record<number, string> = { 10: 'a', 30: 'b', 20: 'c', 40: 'hand' };
 beforeEach(() => {

@@ -18,7 +18,7 @@ function shape(m: Manifold, hides: (n: Vec3, at: Vec3) => boolean = () => false)
   }
   return { positions: p, indices: x, hidden };
 }
-const lying = (l: Partial<Lying>): Lying => ({ down: DOWN, stands: 'stands', why: null, air: [], ceilingMm2: 0, footMm2: 100, heightMm: 20, seenMm2: 0, hiddenMm2: 0, costMm3: 100, ...l });
+const lying = (l: Partial<Lying>): Lying => ({ down: DOWN, stands: 'stands', why: null, air: [], ceilingMm2: 0, footMm2: 100, heightMm: 20, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 100, ...l });
 
 describe('whether it prints that way', () => {
   const as = (heightMm: number, footMm2: number, air = 0, ceiling = 0, why?: 'tip' | 'neck' | 'top', footHelps = false) => standsAs(why ? { why, heightMm, footMm2, ...(footHelps && { footHelps: true as const }) } : null, { heightMm, footMm2 }, air, ceiling);
@@ -55,6 +55,12 @@ it('puts printing before what it costs, and a joined foot costs something', () =
   expect(better(lying({ stands: 'foot', why: 'tip', costMm3: 10 }), lying({ stands: 'held', costMm3: 10 }))).toBe(true);
   expect(better(lying({ costMm3: 90 }), lying({ costMm3: 100 }))).toBe(true);
   for (const l of [smooth, rough]) expect(better(l, l)).toBe(false);
+});
+
+it('takes the cheaper of two ways that both need support of ours, but no tip, no thin neck and nothing tall', () => {
+  const held = lying({ stands: 'held', costMm3: 900 }), falls = (l: Partial<Lying>) => lying({ stands: 'falls', why: 'top', costMm3: 100, ...l });
+  expect(better(falls({}), held)).toBe(true);
+  for (const l of [{ low: false }, { why: 'tip' }, { why: 'neck' }] as const) expect(better(falls(l), held), JSON.stringify(l)).toBe(false);
 });
 
 describe('the way that is found', () => {

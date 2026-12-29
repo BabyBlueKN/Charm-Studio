@@ -50,7 +50,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, disabled }: {
           'Then: little hangs at all, and the part is low.',
           'The support of Bambu Studio is not counted and not switched on.',
           'Parts that you laid by hand stay as they are.',
-          `Good: nothing speaks against it. Needs a foot: a brim and a thin sheet round it hold it. Needs support: something of it hangs for more than ${positionDefaults.airMm} mm. May fall over: on no side does it stand.`,
+          `Good: nothing speaks against it. Needs a foot: a brim and a thin sheet round it hold it. Rough below: it prints, but what you see hangs over nothing in places. Needs support: something of it hangs for more than ${positionDefaults.airMm} mm. May fall over: on no side does it stand.`,
           'All of this is worked out, not proven by a print.',
         )}</HelpMark>
       </div>

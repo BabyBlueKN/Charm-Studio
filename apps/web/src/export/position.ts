@@ -13,8 +13,8 @@ import { footAt, leaning, riskAs, roughOf, type Shape, type Vec3 } from './safer
  * `falls`: it stands on a tip, on a thin neck, or is top-heavy, and a foot would not save it.
  */
 export type Stands = 'stands' | 'foot' | 'held' | 'falls';
-/** How well it prints: by itself or with a foot, on a tip with a foot, with something under it, not. */
-const rank = (l: Pick<Lying, 'stands' | 'why'>): number => (l.stands === 'falls' ? 3 : l.stands === 'held' ? 2 : l.why === 'tip' ? 1 : 0);
+/** How well it prints: by itself or with a foot, on a tip with a foot, with something under it, not. One that is only top-heavy and lies low and wide does with support of ours as well as one of which pieces begin in the air. */
+const rank = (l: Pick<Lying, 'stands' | 'why' | 'low'>): number => (l.stands === 'falls' ? (l.low && l.why === 'top' ? 2 : 3) : l.stands === 'held' ? 2 : l.why === 'tip' ? 1 : 0);
 export interface Lying {
   down: Vec3;
   stands: Stands;
@@ -26,6 +26,8 @@ export interface Lying {
   ceilingMm2: number;
   footMm2: number;
   heightMm: number;
+  /** No higher than it is wide. */
+  low: boolean;
   /** Skin that hangs over nothing: seen in the finished figure, and hidden. */
   seenMm2: number;
   hiddenMm2: number;
@@ -65,14 +67,14 @@ export function better(a: Lying, b: Lying): boolean {
 /** Looks at one part from any side. */
 function looks(shape: Shape) {
   const { positions, indices, hidden } = shape, mesh = { positions, indices }, { layWay, wayUp } = splitterDefaults, { all, more } = waysAround(mesh, { ...wayUp, ...layWay }, hidden ?? null), rough = roughOf(shape), airOf = airStarts(mesh, P.airMm), ceilingOf = hangsOver(mesh, P.hangDeg);
-  /** Without the long look: `stands` is as well as it can stand at best, by its foot, its height and its ceiling. */
+  /** Without the long look: `stands` and `low` are as good as they can be, by its foot, its height and its ceiling. */
   const quick = (way: WayUp): Lying => {
     const down = [...way.down] as Vec3, ceilingMm2 = ceilingOf(down), lies = { heightMm: way.heightMm, footMm2: Math.max(way.contactMm2, footAt(shape, down)) };
-    return { down, stands: standsAs(null, lies, 0, ceilingMm2), why: slim(lies)?.why ?? null, air: [], ceilingMm2, ...lies, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
+    return { down, stands: standsAs(null, lies, 0, ceilingMm2), why: slim(lies)?.why ?? null, air: [], ceilingMm2, ...lies, low: true, seenMm2: way.skinTouchedMm2, hiddenMm2: way.touchedMm2 - way.skinTouchedMm2, costMm3: way.costMm3 + layWay.visibleTimes * (rough(down) - way.skinTouchedMm2) };
   };
   /** Null: it is not better than `than`, which is known half way for many. */
   const look = (q: Lying, than: Lying | null): Lying | null => {
-    const risk = riskAs({ positions: laid(positions, layDown(positions, q.down)), indices }), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, l = { ...q, ...lies, why: (risk ?? slim(lies))?.why ?? null };
+    const lay = layDown(positions, q.down), [wide, deep, high] = lay.size, risk = riskAs({ positions: laid(positions, lay), indices }), lies = { heightMm: q.heightMm, footMm2: risk?.footMm2 ?? q.footMm2 }, l = { ...q, ...lies, low: high <= Math.sqrt(wide * deep), why: (risk ?? slim(lies))?.why ?? null };
     if (than && !better({ ...l, stands: standsAs(risk, lies, 0, q.ceilingMm2) }, than)) return null;
     const air = airOf(q.down).map(({ atMm, aloneMm, point }) => ({ atMm, aloneMm, point })), said = { ...l, air, stands: standsAs(risk, lies, air.length, q.ceilingMm2) };
     return than && !better(said, than) ? null : said;
@@ -107,6 +109,6 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
       if (sure && rank(sure) <= rank(l)) break;
     }
   }
-  const turned = best !== was && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
+  const turned = best !== was && !(was.stands === 'held' && best.stands === 'falls') && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
   return { now: was, best: turned ? best : was, turned, looked };
 }
