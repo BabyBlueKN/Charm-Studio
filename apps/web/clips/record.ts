@@ -21,7 +21,7 @@ const files = join(dirname(fileURLToPath(import.meta.url)), '../src/clips/files'
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 980, height: 500 }, deviceScaleFactor: 2 });
 
 /** What lies over the model in the app and not in a clip. */
-const BARE = '.model-foot, .view-cube, .tool-rail-3d, .model-note, .quick-note, .toasts, .clip-pop { visibility: hidden !important; } *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
+const BARE = '.model-foot, .view-cube-corner, .chat-area, .tool-rail-3d, .model-note, .quick-note, .toasts, .clip-pop { visibility: hidden !important; } *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
 
 async function open(page: Page, theme: 'light' | 'dark', fault: Fault | undefined): Promise<void> {
   await page.clock.install();
@@ -44,7 +44,7 @@ for (const [name, scene] of Object.entries(SCENES)) for (const theme of ['light'
     await open(page, theme, scene.fault);
     await scene.before?.(page);
     // The middle of the view, in the shape of a clip.
-    const view = (await page.getByTestId('parts-view').boundingBox())!, high = Math.min(view.height, (view.width * SIZE[1]) / SIZE[0]), wide = (high * SIZE[0]) / SIZE[1];
+    const view = (await page.getByTestId('parts-view').boundingBox())!, high = (scene.near ?? 1) * Math.min(view.height, (view.width * SIZE[1]) / SIZE[0]), wide = (high * SIZE[0]) / SIZE[1];
     const film = await Film.start(page, { x: view.x + (view.width - wide) / 2, y: view.y + (view.height - high) / 2, width: wide, height: high });
     await scene.film(film, page);
     const { clip, still, seconds } = await film.develop();

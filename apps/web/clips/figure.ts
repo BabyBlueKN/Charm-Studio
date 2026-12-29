@@ -15,16 +15,18 @@ export async function bear({ edge = 2, fault }: { edge?: number; fault?: Fault |
   type Solid = ReturnType<typeof M.sphere>;
   const of = (colour: Colour, solid: Solid): Solid => { const own = solid.asOriginal(); kinds.set(own.originalID(), colour); return own; };
   const ball = (at: P, r: number): Solid => M.sphere(r, 64).translate(at), bar = (a: P, b: P, r: number, end = r): Solid => M.hull([ball(a, r), ball(b, end)]), both = (make: (s: 1 | -1) => Solid[]): Solid[] => [...make(1), ...make(-1)];
-  const body = ball([0, 0, 0], 30), shirt = ball([0, 0, 0], 31).intersect(M.cube([80, 80, 34], true).translate([0, 0, 3]));
+  // The shirt is a band of the body itself, so that its lines are clean.
+  const [neck, below] = ball([0, 0, 0], 31).splitByPlane([0, 0, 1], 20) as [Solid, Solid], [shirt, hips] = below.splitByPlane([0, 0, 1], -14) as [Solid, Solid];
   const solids = [
-    of('fur', body), of('shirt', shirt), of('fur', ball([0, -2, 40], 24)),
+    of('fur', neck), of('shirt', shirt), of('fur', hips), of('fur', ball([0, -2, 40], 24)),
     ...both((s) => [
       of('fur', ball([s * 18, 0, 60], 8)), of('fur', fault === 'stuck' && s === 1 ? bar([26, 0, 10], [37, -4, -19], 8, 9) : bar([s * 24, 0, 7], [s * 55, -3, 18], 8, 9)), of('fur', bar([s * 14, -3, -18], [s * 20, -8, -44], 11, 10)),
       of('shoes', bar([s * 20, -8, -50], [s * 22, -18, -51], 11, 10)), of('dark', ball([s * 9, -22.5, 45], 3.6)),
     ]),
     of('pale', ball([0, -20, 35], 9)), of('dark', ball([0, -28, 38], 3.4)), of('fur', ball([0, 32, -8], 9)), ...(fault === 'lump' ? [of('fur', ball([4, -19, 54], 5))] : []),
   ];
-  const mesh = M.union(solids).refineToLength(edge).getMesh(), { vertProperties: v, triVerts: t, numProp: n, runIndex, runOriginalID } = mesh, out: string[] = [], faces: string[] = [];
+  // Without the slivers where two balls meet, which would be seen as teeth.
+  const mesh = M.union(solids).simplify(0.2).refineToLength(edge).getMesh(), { vertProperties: v, triVerts: t, numProp: n, runIndex, runOriginalID } = mesh, out: string[] = [], faces: string[] = [];
   for (let run = 0; run < runOriginalID.length; run++) {
     const colour = COLOURS[kinds.get(runOriginalID[run]!)!];
     for (let i = runIndex[run]!; i < runIndex[run + 1]!; i += 3) {

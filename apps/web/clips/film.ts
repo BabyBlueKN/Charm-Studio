@@ -2,7 +2,7 @@
  * Films the real app picture by picture. The page's clock is ours: it goes on by one picture at a time, so a clip is smooth however slow the
  * computer is, and what is worked out in between takes no time in it. The pointer is drawn in afterwards, as a screenshot has none.
  */
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { mp4, type Coded, type Colours } from './mp4';
 
 /** Size of a clip and pictures in a second. */
@@ -72,9 +72,12 @@ export class Film {
   async leave(): Promise<void> { await this.to([1.05, 0.95], 400); this.at = null; }
 
   /** A button of the panel is pressed, which is beside the picture: it is shown in its corner for that long, as it looks in the app. */
-  async pressButton(testId: string): Promise<void> {
-    const own = this.page.getByTestId(testId);
+  async pressButton(which: string | Locator): Promise<void> {
+    const own = typeof which === 'string' ? this.page.getByTestId(which) : which, show = (how: string | null) => own.evaluate((e, how) => { if (how) (e as HTMLElement).style.setProperty('visibility', how, 'important'); else (e as HTMLElement).style.removeProperty('visibility'); }, how);
+    // One over the model is out of the picture otherwise.
+    await show('visible');
     this.button = { picture: (await own.screenshot({ type: 'png' })).toString('base64'), down: false };
+    await show(null);
     await this.to(BUTTON, 500);
     this.button.down = true;
     await this.press(() => own.dispatchEvent('click'));
@@ -96,7 +99,7 @@ export class Film {
     this.at = null;
   }
   /** What takes its time is not filmed: the clock goes on only so that the app does. */
-  async until(done: () => Promise<boolean>, most = 120_000): Promise<void> {
+  async until(done: () => Promise<boolean>, most = 90_000): Promise<void> {
     for (const start = Date.now(); !(await done());) {
       if (Date.now() - start > most) throw new Error(`Waited ${most / 1000} s for: ${done}`);
       await this.page.waitForTimeout(30);
@@ -128,10 +131,12 @@ async function develop({ shots, poster, size: [w, h], corner, most }: { shots: S
   const base = async (b: Blob | Uint8Array<ArrayBuffer>): Promise<string> => { const all = new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b); let s = ''; for (const x of all) s += String.fromCharCode(x); return btoa(s); };
   const HAND = new Path2D('M0 0v14l3.6-3.2 2.4 5.6 2.6-1.1-2.4-5.5h4.9z');
   const frames: { data: string; key: boolean; ms: number }[] = [], waiting: Promise<void>[] = [];
-  let setup = '', colours: Colours = { primaries: 1, transfer: 1, matrix: 1, full: false }, still = '', wrong: DOMException | null = null;
+  let setup = '', colours: Colours = { primaries: 1, transfer: 1, matrix: 1, full: false }, still = '', wrong: DOMException | null = null, last = -1;
   const coder = new VideoEncoder({
     error: (e) => { wrong = e; },
     output: (chunk, about) => {
+      if (chunk.timestamp < last) wrong = new DOMException('The pictures came out of order');
+      last = chunk.timestamp;
       const own = about?.decoderConfig, data = new Uint8Array(chunk.byteLength), i = frames.length;
       chunk.copyTo(data);
       if (own?.description) waiting.push(base(new Uint8Array(own.description as ArrayBuffer)).then((s) => { setup = s; }));
@@ -140,7 +145,9 @@ async function develop({ shots, poster, size: [w, h], corner, most }: { shots: S
       waiting.push(base(data).then((s) => { frames[i]!.data = s; }));
     },
   });
-  coder.configure({ codec: 'avc1.64001e', width: w, height: h, framerate: 15, bitrateMode: 'quantizer', hardwareAcceleration: 'prefer-software', latencyMode: 'quality', avc: { format: 'avc' } });
+  // An even look for the fewest bytes where the computer can do that, else so many bytes in a second.
+  const plain = { codec: 'avc1.64001e', width: w, height: h, framerate: 15, latencyMode: 'realtime', avc: { format: 'avc' } } as const, even = { ...plain, bitrateMode: 'quantizer' } as const, isEven = !!(await VideoEncoder.isConfigSupported(even)).supported;
+  coder.configure(isEven ? even : { ...plain, bitrateMode: 'variable', bitrate: 500_000 });
   let time = 0;
   for (const [i, s] of shots.entries()) {
     const picture = await load(s.picture, 'jpeg');
@@ -166,7 +173,8 @@ async function develop({ shots, poster, size: [w, h], corner, most }: { shots: S
     }
     if (i === poster) still = await base(await c.convertToBlob({ type: 'image/webp', quality: 0.82 }));
     const frame = new VideoFrame(c, { timestamp: 1000 * time, duration: 1000 * s.ms });
-    coder.encode(frame, { keyFrame: i === 0, avc: { quantizer: 27 } } as VideoEncoderEncodeOptions);
+    coder.encode(frame, { keyFrame: i === 0, ...(isEven && { avc: { quantizer: 27 } }) } as VideoEncoderEncodeOptions);
+    if (wrong) throw wrong;
     frame.close();
     time += s.ms;
   }
