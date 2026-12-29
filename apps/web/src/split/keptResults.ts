@@ -75,6 +75,7 @@ const STEPS: Record<string, { from(a: Args): string[]; again?(a: Args, r: Record
   smooth: { from: ([k]) => [k as string] },
   free: { from: ([k]) => [k as string], whole: (r) => !!r.part },
   sculpt: { from: ([k]) => [k as string] },
+  evenOut: { from: ([k]) => [k as string] },
   // The part it goes on from only saves time.
   touch: { from: ([k]) => [k as string], again: touchAs, whole: (r) => !!r.part },
   seamCut: { from: ([k]) => [k as string] },

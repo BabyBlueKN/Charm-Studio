@@ -18,7 +18,7 @@ export { taperFace, taperShow, type Pin, type PinSizes, type Taper, type TaperFa
 export { acrossOf, axisOf, placeFrom, type Tilt } from './jointFace';
 export { joinFace, joinMade, joinShow, joinStart, slantHangs, reachOf, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type Reach } from './joinShow';
 export { builtMeshes, holeMeshes, joinsOf, pegMesh, pegParts, PEG_LAYOUT, pegsToPrint, pegTestPiece, PEG_SHAPES, type NoPeg, type Peg, type PegJoint, type PegOptions, type PegOverride, type PegShape, type PegSizes, type Post, type Smaller } from './pegs';
-export { FIT_KINDS, fitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
+export { FIT_KINDS, fitPiece, lyingFitPiece, gapMark, type FitKind, type FitPiece, type FitPieceSizes } from './fitPiece';
 export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { withBands, type BandSizes } from './bandsRound';
@@ -83,6 +83,7 @@ export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING,
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
 export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
+export { type GrooveLineSizes } from './grooveLines';
 export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPicture';
 export { mend, type Mended, type MendSizes } from './mend';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
@@ -97,10 +98,13 @@ export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, l
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
 export { strayPatches, type Stray, type StraySizes } from './strays';
-export { fill, fillFind, finer, mainColour, type FillSizes } from './fill';
-export { strokeInside, brushWithin, fitted, onShape, staying, type PlatesFor, type ThinSizes } from './within';
+export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
+export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';
+export { asFixed, faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
+export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
+export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
-export { plateAt, groovesOf, platesOf, type Grooves, type PlateSizes, type Plates } from './plates';
+export { plateAt, groovesOf, platesOf, shapesOf, heldShare, type Grooves, type PlateSizes, type Plates } from './plates';
 export { alongOrder, bareCoats, carryCoats, coatsOn, coatWhole, packCoats, sameColourArea, type Coat, type CoatPaint } from './coats';
 export { COLOUR, FOLD, foldLengths, foldsOf, FREE, netOf, panelOf, staysOf, type Folds, type FoldSizes, type Net } from './folds';
 export { BRUSHES, otherSide, Sculptor, type BrushKind, type BrushSizes, type BrushStroke, type Dab } from './brush';
