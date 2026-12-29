@@ -184,7 +184,7 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   await laid(page);
   const row = id(page, 'own-support-row').first();
   await expect(row).toHaveAttribute('data-on', 'false', { timeout: 90_000 });
-  await expect(id(page, 'own-support')).toContainText('Not yet proven by a print.');
+  await expect(id(page, 'own-support')).toContainText('In prints so far it was hard to take off and left rough skin.');
   await row.getByRole('checkbox').check();
   await expect(row).toHaveAttribute('data-made', 'true', { timeout: 90_000 });
   await laid(page);

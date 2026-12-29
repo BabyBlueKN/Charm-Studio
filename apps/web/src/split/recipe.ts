@@ -172,15 +172,17 @@ export interface HollowChoice { on: boolean; wallMm: number; solidMm: number }
  * `tilt`: domes, by part: printed tilted with their own support (true), or the usual way (false) (CX-58). A shell gets it when it is cut off by
  * a plan, so a split from before has none, and lies as it did. 'brace': standing on its edge with a brace instead; 'best': whichever of the two turns
  * out better, kept as that as soon as both are worked out, so that a split from before opens as it was. `props`: parts that would fall over are turned, or get a brim or props of their own
- * (CX-51); missing in a split from before, which lies as it did, and true as soon as parts are laid anew.
+ * (CX-51); missing in a split from before, which lies as it did. 'steady', as soon as parts are laid anew: turned or with a brim, but nothing of ours is put under a part, as real prints
+ * showed that it sticks and leaves the skin rough (owner, 2026-12-28). true: with that too. Only a person chooses it, and splits from before that day have it.
  */
 export type DomeWay = boolean | 'brace' | 'best';
+export type Props = boolean | 'steady';
 /** `goal`: what all parts are laid for (W-65), and `hand`: what a part was laid for by hand instead, or 'own' for how it is laid by the rest of this. Both are missing until someone chooses; the parts lie as before then. */
-export interface LayChoice { on: boolean; stay: string[]; tilt?: Record<string, DomeWay>; props?: boolean; goal?: Goal; hand?: Record<string, ByHandWay> }
+export interface LayChoice { on: boolean; stay: string[]; tilt?: Record<string, DomeWay>; props?: Props; goal?: Goal; hand?: Record<string, ByHandWay> }
 export type ByHandWay = Goal | 'own';
 const isGoal = (v: unknown): v is Goal => (GOALS as readonly unknown[]).includes(v);
-/** Parts laid for printing, held where they need it unless that was switched off. */
-export const laidAnew = (l: LayChoice): LayChoice => ({ ...l, on: true, props: l.props ?? true });
+/** Parts laid for printing, kept from falling over unless that was switched off. */
+export const laidAnew = (l: LayChoice): LayChoice => ({ ...l, on: true, props: l.props ?? 'steady' });
 /** A part cut along a loop drawn on it dot by dot (Draw dots) that is not flat: the dots, in the part's own place, and whether the line followed grooves. */
 export interface SeamStep {
   part: string;
@@ -560,7 +562,7 @@ export function readRecipe(raw: unknown): Recipe | null {
   if (!uncutSteps(r.cuts.slice(0, Math.max(0, r.cuts.map((c) => 'ready' in c || 'free' in c).lastIndexOf(true))).filter((c) => !('lighten' in c)))) return null;
   if (r.pegs !== undefined && !(typeof r.pegs?.on === 'boolean' && r.pegs.gapMm >= 0 && (r.pegs.shape === undefined || PEG_SHAPES.includes(r.pegs.shape)) && (r.pegs.all === undefined || r.pegs.all === 'pin' || r.pegs.all === 'taper') && (r.pegs.layout === undefined || (Number.isInteger(r.pegs.layout) && r.pegs.layout >= 1 && r.pegs.layout <= PEG_LAYOUT)) && (r.pegs.joints === undefined || (!!r.pegs.joints && typeof r.pegs.joints === 'object' && Object.values(r.pegs.joints).every((o) => readOverride(o)))) && soundMagnets(r.pegs))) return null;
   if (r.hollow !== undefined && !(r.hollow && typeof r.hollow === 'object' && Object.values(r.hollow).every((h) => typeof h?.on === 'boolean' && h.wallMm > 0 && h.solidMm >= 0))) return null;
-  if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string') && (r.lay.tilt === undefined || (!!r.lay.tilt && typeof r.lay.tilt === 'object' && !Array.isArray(r.lay.tilt) && Object.values(r.lay.tilt).every((v) => typeof v === 'boolean' || v === 'brace' || v === 'best'))) && (r.lay.props === undefined || typeof r.lay.props === 'boolean') && (r.lay.goal === undefined || isGoal(r.lay.goal)) && (r.lay.hand === undefined || (!!r.lay.hand && typeof r.lay.hand === 'object' && !Array.isArray(r.lay.hand) && Object.values(r.lay.hand).every((v) => v === 'own' || isGoal(v)))))) return null;
+  if (r.lay !== undefined && !(typeof r.lay?.on === 'boolean' && Array.isArray(r.lay.stay) && r.lay.stay.every((k) => typeof k === 'string') && (r.lay.tilt === undefined || (!!r.lay.tilt && typeof r.lay.tilt === 'object' && !Array.isArray(r.lay.tilt) && Object.values(r.lay.tilt).every((v) => typeof v === 'boolean' || v === 'brace' || v === 'best'))) && (r.lay.props === undefined || typeof r.lay.props === 'boolean' || r.lay.props === 'steady') && (r.lay.goal === undefined || isGoal(r.lay.goal)) && (r.lay.hand === undefined || (!!r.lay.hand && typeof r.lay.hand === 'object' && !Array.isArray(r.lay.hand) && Object.values(r.lay.hand).every((v) => v === 'own' || isGoal(v)))))) return null;
   if (r.checked !== undefined && r.checked !== 1) return null;
   // Only colours: what cannot be read is left out, and the parts show as they were cut.
   const tidy = readTidy(r.clean);

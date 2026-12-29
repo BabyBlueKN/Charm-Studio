@@ -120,7 +120,11 @@ describe('a small piece that can lie flat', () => {
     expect(said(cross)).toMatchObject({ can: true, asked: true, small: true });
     // Tall on little, but hidden only on top: ours has nothing to hold it by, so it is not offered.
     expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [1] }), filament: 1 }, {}).can).toBe(false);
-    expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [12, 0, 0], to: [15, 3, 30], hide: [0] }), filament: 1 }, {}).can).toBe(true);
+    expect(said({ ...boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [15, 0, 0], to: [18, 3, 30], hide: [0] }), filament: 1 }, {}).can).toBe(true);
+    // Up to 15 mm wide it is not offered, as it could not be taken off cleanly; where it was chosen it stays.
+    const narrow = boxes({ from: [0, 0, 0], to: [3, 3, 30], hide: [0] }, { from: [12, 0, 0], to: [15, 3, 30], hide: [0] });
+    expect(said(narrow, {})).toMatchObject({ can: false, asked: false, small: true });
+    expect(said(narrow)).toMatchObject({ can: true, asked: true, small: true });
     expect(said(boxes({ from: [0, 0, 0], to: [6, 16, 24], hide: [0] }, { from: [6, 0, 18], to: [26, 16, 24], hide: [0] })).small).toBeUndefined();
   });
   it('is not one that is wide, or round all over', () => {

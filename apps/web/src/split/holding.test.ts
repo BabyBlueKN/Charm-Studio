@@ -121,6 +121,8 @@ describe('the words', () => {
   });
 });
 it('holds parts that are laid anew, unless that was switched off', () => {
-  expect(laidAnew({ on: false, stay: [] })).toEqual({ on: true, stay: [], props: true });
+  expect(laidAnew({ on: false, stay: [] })).toEqual({ on: true, stay: [], props: 'steady' });
+  // What an older design has stays.
+  expect(laidAnew({ on: true, stay: [], props: true })).toEqual({ on: true, stay: [], props: true });
   expect(laidAnew({ on: false, stay: ['0.1'], props: false })).toEqual({ on: true, stay: ['0.1'], props: false });
 });

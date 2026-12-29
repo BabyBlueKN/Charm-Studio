@@ -731,7 +731,7 @@ export const splitterDefaults = {
    * each one costs a change of filament. `amsSlots`: colours one AMS holds. NOT TESTED on prints.
    * `reduce_crossing_wall`: half as many moves over outside walls within an island for at most 1 % more time, on two sliced figures (tools/bambu/even-check.ts).
    */
-  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', reduce_crossing_wall: '1' } as Record<string, string> },
+  project: { nozzleMm: 0.4, strategy: 'balanced', leastPatchMm2: 2, amsSlots: 4, settings: { enable_support: '1', support_type: 'tree(auto)', support_threshold_angle: '30', support_interface_spacing: '0.5', reduce_crossing_wall: '1' } as Record<string, string> },
   /**
    * The purge piece of a part that changes filament and is printed alone on its turn (CX-52). The
    * prime towers of Bambu Studio measured in G-code took 10 mm³ of each filament after a change in three colours, 39 mm³ in two. `foot`: a wider start, so that it stands.
@@ -1723,10 +1723,11 @@ export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, step
  *   not sag), keep `borderMm` from where two colours meet, and there are at most `most`.
  * - `rimMm`: what reaches this far past the edge of a cradle counts as held: some three lines, each laid half on the one before.
  * - `flat`: none for a piece up to `wideMm` wide with a flat side, of `share` of its outline or more, that it can lie on. One real print, 2026-12-26: support under pieces 9 mm wide was very hard to take off. Without a flat side that is said beside the choice.
+ * - `smallMm`: a part no wider than this between its longest and its shortest side is not offered support of ours at all: on two printed arms that size the necks tore the skin (owner, 2026-12-28).
  * - `leftMm2`: more overhang than this without a cradle, hidden or (flatter than `showDeg`) showing, and the slicer supports the rest, kept away from what the cradle holds.
  */
 export const cradleDefaults = {
-  flat: { wideMm: 10, share: 0.3, offMm: 0.1 },
+  flat: { wideMm: 10, share: 0.3, offMm: 0.1 }, smallMm: 15,
   cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
   neck: { mm: 1, flatNz: 0.6, everyMm: 1.8, most: 16, intoMm: 0.25, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,

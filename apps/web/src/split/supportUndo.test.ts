@@ -68,6 +68,8 @@ it('"None" gives way to ours once these are back by Undo, so that the page and t
   const lay = { on: true, stay: [] };
   expect(noSupportNow(true, { ...lay, props: false })).toBe(true);
   expect(noSupportNow(true, { ...lay, props: true })).toBe(false);
+  // A brim or another side is no support of ours.
+  expect(noSupportNow(true, { ...lay, props: 'steady' })).toBe(true);
   expect(noSupportNow(true, { ...lay, props: false, tilt: { '0.1': 'brace' } })).toBe(false);
   expect(noSupportNow(true, { ...lay, props: false, goal: 'looks', tilt: { '0.1': 'brace' } })).toBe(true);
   expect(noSupportNow(false, { ...lay, props: false })).toBe(false);

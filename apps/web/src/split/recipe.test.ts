@@ -118,6 +118,8 @@ it('reads back a part made whole', () => {
   for (const bad of [null, {}, { spots: [], keepColours: true }, { spots: [{ triangle: 4, radiusMm: 5 }] }, { spots: [{ triangle: -1, radiusMm: 5 }], keepColours: true }, { spots: [{ triangle: 1, radiusMm: 0 }], keepColours: true }]) expect(smoothed(bad)).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: ['0.1'] } })?.lay).toEqual({ on: true, stay: ['0.1'] });
   expect(readRecipe({ ...r, lay: { on: true, stay: [], tilt: { '0.1': true, '0.2': false } } })?.lay).toEqual({ on: true, stay: [], tilt: { '0.1': true, '0.2': false } });
+  for (const props of [true, 'steady'] as const) expect(readRecipe({ ...r, lay: { on: true, stay: [], props } })?.lay).toEqual({ on: true, stay: [], props });
+  expect(readRecipe({ ...r, lay: { on: true, stay: [], props: 'held' as never } })).toBeNull();
   expect(readRecipe({ ...r, lay: { on: true, stay: [], props: false } })?.lay).toEqual({ on: true, stay: [], props: false });
   for (const lay of [null, {}, { on: true }, { on: true, stay: [], props: 1 }, { on: 1, stay: [] }, { on: true, stay: [3] }, { on: true, stay: [], tilt: ['0.1'] }, { on: true, stay: [], tilt: { '0.1': 1 } }, { on: true, stay: [], tilt: null }]) expect(readRecipe({ ...r, lay })).toBeNull();
   const deep = (deeper: unknown): unknown => readRecipe({ ...r, cuts: [{ part: '0', object: 'BQo=', deeper }] });

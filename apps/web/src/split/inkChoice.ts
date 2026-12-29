@@ -72,10 +72,10 @@ export function joinSupport(keys: readonly string[]): void {
   const s = useModel.getState();
   setInks({ joinOk: { of: s.now, held: Object.fromEntries([...joinOkNow(useInks.getState(), s), ...keys].map((k) => [k, supportNow(s, k)])) } });
 }
-/** Bambu Studio holds the parts, or nothing does: ours goes. */
+/** Bambu Studio holds the parts, or nothing does: ours goes. A brim, or another side to stand on, is no support and stays. */
 export function withoutOurs(noSupport: boolean): void {
   const { lay } = useModel.getState(), tilts = lay.goal ? [] : Object.keys(lay.tilt ?? {}).filter((k) => lay.tilt![k]);
-  chooseHold({ props: false, tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
+  chooseHold({ ...(lay.props && { props: 'steady' as const }), tilt: Object.fromEntries(tilts.map((k) => [k, false])) });
   setInks({ noSupport });
 }
 /** Whether the question how a part is held stands beside the button that saves: then it is not said a second time elsewhere. */

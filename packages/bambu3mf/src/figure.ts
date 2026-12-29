@@ -97,8 +97,9 @@ function cradled(p: FigurePart): { part: FigurePart; said: CradleSaid } {
   if (!hidden || p.support === false || p.beside) return { part: p, said: none };
   const asked = p.own?.own_cradle === '1', weak = holdOf([p], { brimMm: 0, foot: false }, holdDefaults).need !== 'ok', can = asked || hangingHidden(p, hidden, R, weak) >= R.worthMm2;
   if (can && liesFlat(p, R.flat)) return { part: p, said: { ...none, flat: true } };
-  const small = can && sizesOf(p.positions)[1]! <= R.flat.wideMm && { small: true as const };
-  if (!asked) return { part: p, said: { ...none, can, ...small } };
+  const small = can && sizesOf(p.positions)[1]! <= R.smallMm && { small: true as const };
+  // Where it was chosen it stays; a small part is not offered it.
+  if (!asked) return { part: p, said: { ...none, can: can && !small, ...small } };
   // The same corners without their colours are another case: the colours say where nothing may touch.
   const key = p.paint ?? p.positions;
   let known = cradles.get(key);

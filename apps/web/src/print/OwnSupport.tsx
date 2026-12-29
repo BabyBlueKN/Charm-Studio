@@ -1,12 +1,13 @@
 /** Support of our own (W-65): under the faces that are hidden later, for the parts that lean or hang. One row for each part, to turn it on or off, and how it comes off. */
 import type { CradleSaid } from '@charm-studio/bambu3mf';
 import { HelpMark, helpLines } from '../ui/HelpMark';
+import { HARD_TO_CLEAN } from '../split/holdWords';
 import { Group } from './parts';
 
 export interface AidedPart { key: string; name: string; said: CradleSaid; /** As it is chosen now; `said` follows once the plates are worked out again. */ on: boolean }
 /** How it comes off, and what else to know, in one line each. */
 export function comesOff({ asked, made, small }: CradleSaid): string {
-  if (!asked) return small ? 'So small that support is very hard to take off. Better give it a flat back.' : 'Leans or hangs. Ours could hold it.';
+  if (!asked) return 'Leans or hangs. Ours could hold it.';
   if (!made) return 'No room for ours without touching what shows.';
   const { necks, touches, sure, slicerToo } = made, tips = `${touches} ${touches === 1 ? 'tip' : 'tips'}`;
   return [
@@ -39,7 +40,7 @@ export function OwnSupport({ parts, disabled, onSet, onTest }: { parts: readonly
         ))}
       </ul>
       {flat.length > 0 && <p className="print-hint" data-testid="lies-flat">{flatWords(flat)}</p>}
-      <p className="print-hint">Not yet proven by a print. <button type="button" className="link-btn" disabled={disabled} data-testid="own-support-test" onClick={onTest}>Save a test piece</button></p>
+      <p className="print-hint">{HARD_TO_CLEAN} <button type="button" className="link-btn" disabled={disabled} data-testid="own-support-test" onClick={onTest}>Save a test piece</button></p>
     </Group>
   );
 }

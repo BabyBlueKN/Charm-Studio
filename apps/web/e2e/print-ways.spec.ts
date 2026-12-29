@@ -110,14 +110,24 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await laid(page);
   await known(page);
   await expect(id(page, 'print-ways-falls')).toHaveCount(0);
+  // Nothing of ours is under a part until it is asked for, and then it says how that went in print.
+  await expect(id(page, 'print-support')).toHaveValue('studio');
+  await expect(id(page, 'print-own')).toHaveCount(0);
+  await id(page, 'print-support').selectOption('own');
+  await laid(page);
+  await expect(id(page, 'print-own')).toContainText('In prints so far it was hard to take off and left rough skin.');
   const looks = await file(page, 'print-save');
   expect(timeless(looks.bytes).equals(timeless(before.bytes))).toBe(false);
-  // One step back is as it was, to the byte.
+  // Two steps back is as it was, to the byte.
+  await page.getByRole('button', { name: /^Undo/ }).first().click();
+  await expect(id(page, 'print-support')).toHaveValue('studio');
   await page.getByRole('button', { name: /^Undo/ }).first().click();
   await expect(chosen(page)).toHaveCount(0);
   await laid(page);
   same(await file(page, 'print-save'), before);
   await page.getByRole('button', { name: /^Redo/ }).first().click();
+  await page.getByRole('button', { name: /^Redo/ }).first().click();
+  await expect(id(page, 'print-support')).toHaveValue('own');
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
 
   // One part by hand is left alone by the choice for all.
@@ -176,6 +186,9 @@ test('our own support that only touches is an object by itself, and only when it
   await expect(id(page, 'print-touch')).toHaveCount(0);
   await known(page);
   await way(page, 'looks').click();
+  await laid(page);
+  await expect(id(page, 'print-touch')).toHaveCount(0);
+  await id(page, 'print-support').selectOption('own');
   await laid(page);
   await expect(id(page, 'print-touch')).toHaveValue('necks');
   const necks = await file(page, 'print-save');

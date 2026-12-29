@@ -1,14 +1,20 @@
-/** What holds a part while it prints, in plain words for the print section and the assembly sheet. Estimates: nothing here has been printed. */
+/** What holds a part while it prints, in plain words for the print section and the assembly sheet. Estimates, but for `HARD_TO_CLEAN`. */
+import { cradleDefaults } from '@charm-studio/defaults';
 import type { Shows, Steady, Tilted } from './holding';
 import type { DomeWay } from './recipe';
 import { cm2, HARDLY_MM2 } from './layWords';
 
+/** What real prints showed (owner, 2026-12-28), wherever support of ours can be chosen. */
+export const HARD_TO_CLEAN = 'In prints so far it was hard to take off and left rough skin.';
+/** So narrow that support of ours is not offered: its longest and its shortest side do not count. */
+export const tooSmallForOurs = ({ min, max }: { min: readonly number[]; max: readonly number[] }): boolean => max.map((v, k) => v - min[k]!).sort((a, b) => b - a)[1]! <= cradleDefaults.smallMm;
 /** Filament as it is said on screen. */
 export const gramsOf = (g: number): string => (g < 0.95 ? 'less than 1 g' : `about ${Math.round(g)} g`);
 /** Clearly less: by a tenth, and by more than is worth a word. */
 const fewer = (a: number, b: number): boolean => a < 0.9 * b && b - a > HARDLY_MM2 / 2;
-const best = (mine: Shows, other: Shows): string => {
-  const wins = [...(fewer(mine.levelMm2, other.levelMm2) ? ['layer lines'] : []), ...(fewer(mine.marksMm2, other.marksMm2) ? ['support marks'] : [])];
+/** What one way does better. `ours`: nothing is said of fewer marks, as ours left rough skin where it touched. */
+const best = (mine: Shows, other: Shows, ours: boolean): string => {
+  const wins = [...(fewer(mine.levelMm2, other.levelMm2) ? ['layer lines'] : []), ...(!ours && fewer(mine.marksMm2, other.marksMm2) ? ['support marks'] : [])];
   return wins.length ? `Fewer ${wins.join(' and ')}: ` : '';
 };
 const named = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
@@ -20,19 +26,18 @@ interface Known { tilt?: Tilted; brace?: Tilted }
 export const braceBetter = ({ tilt, brace }: Known): boolean => !!brace?.worth && (!tilt?.worth || brace.shows.levelMm2 + brace.shows.marksMm2 < tilt.shows.levelMm2 + tilt.shows.marksMm2);
 /** The way a part gets when it is to have our own support: the better one, or 'best' while standing with a brace has not been tried yet. */
 export const ownWay = (known: Known): DomeWay => (known.brace ? (braceBetter(known) ? 'brace' : !!known.tilt?.worth) : known.tilt?.dome ? 'best' : false);
-/** The ways to print a dome, the better one first and never more than two, but always the one that is chosen. None when only the usual way is left. */
+/** The ways to print a dome: the usual one first, as support of ours was hard to clean, then the better of ours, and the other one once ours is chosen. None when only the usual way is left. */
 export function domeKinds(known: Known, chosen: DomeKind): DomeKind[] {
   const made = (['brace', 'tilt'] as const).filter((k) => known[k]?.worth);
   if (!made.length) return [];
   if (made.length === 2 && !braceBetter(known)) made.reverse();
-  const two = ([...made, 'usual'] as DomeKind[]).slice(0, 2);
-  return two.includes(chosen) ? two : [two[0]!, chosen];
+  return ['usual', ...(chosen === 'usual' ? made.slice(0, 1) : made)];
 }
 /** Each is named by what it does better on this part than the other one, as measured: not every shell gets fewer layer lines tilted. */
 export function domeOptions(known: Known, chosen: DomeKind, deg: number): WayOption[] {
   const kinds = domeKinds(known, chosen), shows = (k: DomeKind): Shows => (k === 'usual' ? (known.brace?.worth ? known.brace : known.tilt!).usual : known[k]!.shows);
-  return kinds.map((kind, i) => {
-    const mine = shows(kind), better = best(mine, shows(kinds[1 - i]!)), { levelMm2, marksMm2 } = mine;
+  return kinds.map((kind) => {
+    const mine = shows(kind), better = best(mine, shows(kind === 'usual' ? kinds[1]! : 'usual'), kind !== 'usual'), { levelMm2, marksMm2 } = mine;
     const hint = `About ${cm2(levelMm2)} that shows lies nearly level, where layer lines are widest. ${kind === 'brace' ? 'Its brace' : 'Support'} ${marksMm2 < HARDLY_MM2 / 5 ? 'hardly touches what shows' : `leaves marks on about ${cm2(marksMm2)} that shows`}.`;
     if (kind === 'brace') return { kind, name: `Standing up, with a brace${better && `: ${better[0]!.toLowerCase()}${better.slice(1, -2)}`}`, hint: `${hint} It carries itself, and a thin brace of ${gramsOf(known.brace!.grams ?? 0)} on its hidden side keeps it steady.` };
     if (kind === 'tilt') return { kind, name: named(`${better}tilted ${deg}°, with its own support`), hint: `${hint} The support takes ${gramsOf(known.tilt!.grams ?? 0)} of filament.` };
@@ -46,7 +51,7 @@ export function standsWords(h: Pick<Steady, 'what' | 'now' | 'props' | 'seen' | 
   if (h.what === 'own') return `Leans on a support of its own (${gramsOf(h.grams)} of filament), so that wide layer lines are not where people look. ${h.under ? 'It also holds the underside the figure stands on, as too little of the part is hidden.' : 'It holds faces that are hidden when the parts are together.'} Break it off by hand after printing.`;
   const { verdict, why, atMm } = h.now, from = (atMm ?? 0) < 1 ? 'from its first layers on' : `from ${len(atMm!, 0)} up`, could = why === 'bend' ? `is so thin that the nozzle could push it aside ${from}` : `could ${verdict === 'falls' ? 'fall over' : 'wobble'} ${from}`, risk = `${could[0]!.toUpperCase()}${could.slice(1)}`;
   if (h.what === 'none') return `${risk}. No other side, brim or prop that was tried holds it, so leave the supports of your printing program on.`;
-  if (!held) return `${risk}.`;
+  if (!held) return h.what === 'prop' ? `${risk}. Leave the supports of your printing program on.` : `${risk}.`;
   if (h.what === 'turn') return `Turned on another side, where it stands by itself. As it lay, it ${could}.`;
   const brim = `a brim of ${len(h.brimMm, 0)}, one thin layer round its foot`;
   if (h.what === 'brim') return `Gets ${brim}: without it, it ${could}. Peel it off after printing.`;
@@ -68,7 +73,7 @@ export function braceNotes(t: Pick<Tilted, 'roughEdge' | 'looseSpots' | 'slicerT
     ...(t.roughEdge ? ['The lowest edge, beside where it stands, may come out a little rougher.'] : []),
     ...(t.looseSpots ? ['A pin on its hidden side is not held from below and may sag: check that it fits before you glue.'] : []),
     ...(t.wobbly ? ['It may wobble near the top: print it slowly.'] : []),
-    'No print has tested this yet.',
+    HARD_TO_CLEAN,
   ];
 }
 /** What to do with its own support, where it touches, and that nobody has tried it. */
@@ -77,6 +82,6 @@ export function tiltNotes(t: Pick<Tilted, 'shows' | 'hiddenMm2' | 'slicerToo' | 
     `After printing, break its support off downward. It is joined by small necks to faces that are hidden when the parts are together${t.shows.marksMm2 >= 1 ? `, and comes near ${cm2(Math.max(t.shows.marksMm2, 10))} that shows, at the lowest edge` : ''}.`,
     t.slicerToo ? 'Leave the supports of your printing program on for this part too: some places are not held.' : 'The project for Bambu Studio has supports turned off for this part only. With STL files, turn them off for it yourself.',
     ...(t.wobbly ? ['It may wobble near the top: print it slowly.'] : []),
-    'No print has tested this yet.',
+    HARD_TO_CLEAN,
   ];
 }
