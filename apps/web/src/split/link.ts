@@ -15,7 +15,7 @@ import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
-  aim, flatCut, joinKnown, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, handOf, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, taperAllJoints, cutPlan, dropPlan, planWhy,
+  aim, flatCut, joinKnown, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, handOf, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, taperAllJoints, cutPlan, dropPlan, planWhy, nameFromCut,
   splitOff, startBase, startChoosing, startMend, startSpots, undoModel, whileGoingOver, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
@@ -225,7 +225,7 @@ async function step(a: Step): Promise<Answer> {
       if (get().choice?.groups) stop('The user is looking at a split by colour. Ask the user to press “Make parts” or “Cancel” in the app; after that an object can be chosen.');
       await splitOff(within(a.deeperMm ?? 0, D.deeper.rangeMm, 'deeperMm'));
       changed();
-      if (a.name) renamePart(`${part}.1`, a.name);
+      if (a.name) nameFromCut(`${part}.1`, a.name);
       say(`Split off ${a.name ? `“${named(`${part}.1`)}”` : 'an object'}.`);
       break;
     }
