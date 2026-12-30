@@ -304,7 +304,8 @@ test.describe('with a finger, 390 px wide', () => {
     await next(page).tap();
     await page.getByTestId('phone-save').tap();
     await expect(page.getByTestId('phone-ready')).toBeVisible({ timeout: 90_000 });
-    expect((await words(page)).filter((w) => w.includes('Mia'))).toHaveLength(1);
+    // A piece for each letter, and each letter once.
+    expect((await words(page)).filter((w) => w.includes('Mia')).sort()).toEqual([1, 2, 3].map((k) => `"Mia" ${k}`));
     // Once, and one step back.
     await button(page, 'Back').tap();
     await button(page, 'Back').tap();
