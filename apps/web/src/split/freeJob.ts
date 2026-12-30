@@ -85,7 +85,7 @@ export class TouchFinder {
       if (!kinds.has(k)) kinds.set(k, opens(k));
       if (!kinds.get(k)) { joined[u] = 1; rest.mm += mm; rest.held ||= ARM.test(things[k]!.name ?? '') || HOLDS.test(things[k]!.name ?? ''); } else if (this.valley(t, u)) touchMm += mm;
     }
-    const known = rest.mm >= D.leastJoinMm, sure = known && (lies ? lies.size > 0 : rest.held || ARM.test(name ?? '') || /hair/i.test(name ?? '')), { shape } = picks.pick([{ triangle, out: false }]);
+    const known = rest.mm >= D.leastJoinMm, sure = known && (lies ? lies.size > 0 : rest.held || ARM.test(name ?? '') || /hair/i.test(name ?? '')), { shape } = picks.pick({ points: [{ triangle, out: false }], strokes: [] });
     return shape && { name: lies?.size ? 'Arms' : name ?? 'This part', triangle, object: packChoice(mesh, on), joined: known ? packChoice(mesh, joined) : null, sure, guess: sure ? null : known ? this.jointOf(on, joined) : this.guess(on), touchMm, shape };
   }
   /**

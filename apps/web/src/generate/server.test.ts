@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** The app's own server against a stand-in for the graphics computer and one for Codex: nothing leaves this computer. */
 import { createServer, type Server } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
@@ -68,6 +68,49 @@ it('takes the pictures to a model and has the computer removed, without telling 
   expect(existsSync(settings)).toBe(false);
   expect(await ask('status')).toMatchObject({ computer: null });
   expect(await ask('remove')).toMatchObject({ gone: true, computer: null });
+});
+
+it('gives the request of a run a number, which does not count any more once that run was stopped', async () => {
+  const asked = () => readdirSync(settings.replace(/\.json$/, '-asked')).map((f) => f.slice(0, -5));
+  const { approval } = await ask('request', { limitUsd: 0.5 });
+  expect(approval).toMatch(/^[a-z0-9]{12}$/);
+  expect(await ask('request', { limitUsd: 0.5 })).toMatchObject({ approval });
+  const { approval: less } = await ask('request', { limitUsd: 0.2 });
+  expect([less === approval, asked()]).toEqual([false, [less]]);
+  // The stop of another run leaves it.
+  await ask('remove', { run: 'gen_b' });
+  expect(asked()).toEqual([less]);
+  expect(await ask('remove')).toMatchObject({ gone: true, computer: null });
+  expect(asked()).toEqual([]);
+  // Nor when the next run takes over from it, or it is deleted.
+  await ask('request', { limitUsd: 0.5 });
+  await ask('give', { from: ['gen_a'], to: 'gen_b' });
+  expect(asked()).toEqual([]);
+  await ask('request', { limitUsd: 0.5 });
+  await ask('withdraw');
+  expect(asked()).toEqual([]);
+  await rent();
+  expect(await ask('request', { limitUsd: 0.5 })).toMatchObject({ approval: null });
+});
+
+it('a computer that is only being started when its run is stopped is not wanted, until that goes on', async () => {
+  const wanted = () => JSON.parse(readFileSync(settings, 'utf8')) as { unwanted?: boolean };
+  await rent({}, { url: undefined });
+  expect(await ask('remove')).toMatchObject({ gone: false, computer: { connected: false } });
+  expect(wanted().unwanted).toBe(true);
+  expect(await ask('status')).toMatchObject({ computer: { connected: false } });
+  expect(wanted().unwanted).toBe(false);
+});
+
+it('removes a computer that is there also while another program is at the records, but does not say then that there is none', async () => {
+  const lock = settings.replace(/\.json$/, '-lock'), c = await rent();
+  mkdirSync(lock);
+  try {
+    expect(await ask('remove', { run: 'gen_b' })).toMatchObject({ code: 502 });
+    expect(await ask('request', { run: 'gen_b', limitUsd: 0.5 })).toMatchObject({ code: 502 });
+    expect(await ask('remove')).toMatchObject({ gone: true });
+    expect(c.how.gone).toBe(true);
+  } finally { rmdirSync(lock); }
 });
 
 it('says that the computer is gone only after RunPod said so', async () => {

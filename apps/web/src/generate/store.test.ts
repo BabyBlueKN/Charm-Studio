@@ -16,8 +16,9 @@ vi.mock('../state/pages', () => ({ openedPage: () => page.open, openPage: (p: st
 vi.mock('@charm-studio/persistence', () => ({ RunLibrary: class {
   list = async () => [...kept].map(([id, run]) => ({ id, run }));
   put = async (id: string, run: unknown) => void kept.set(id, structuredClone(run));
-  read = async () => new Uint8Array([1]);
-  write = async () => undefined; drop = async () => undefined; remove = async () => undefined;
+  models = new Set<string>();
+  read = async (run: string, what: string) => (what === 'model' && !this.models.has(run) ? null : new Uint8Array([1]));
+  write = async (run: string, what: string) => { if (what === 'model') this.models.add(run); }; drop = async () => undefined; remove = async () => undefined;
 } }));
 
 const ask: Ask = { name: 'Bear', service: 'own-computer', pictures: [{ side: 'front', type: 'image/png' }], fileName: null, measure: 'height', sizeMm: 100, upTo: 1, wishes: [], changePictures: false, describe: true, split: false, limitUsd: 0.5 };
@@ -30,6 +31,7 @@ const answers: Record<string, (d: Record<string, unknown>) => unknown> = {
   status: ({ run }) => { const c = box && { ...facts(), state: box.silent ? 'away' : 'loading' }, its = !run || box?.run === run; return { computer: its ? c : null, other: its ? null : c }; },
   give: ({ from, to }) => { if (box?.run && (from as string[]).includes(box.run)) box.run = String(to); return {}; },
   limit: ({ limitUsd }) => { box!.until = Number(limitUsd); return {}; },
+  request: ({ run }) => ({ approval: box ? null : `for ${String(run)}` }), withdraw: () => ({}),
   figure: () => ({}), forget: () => { box = null; return {}; },
   drawn: () => ({ state: 'done', figure: { about: 'A bear.', parts: [], hidden: [], trouble } }),
   remove: ({ run }) => { if (run && box?.run !== run) return { gone: true, computer: null }; const c = box && facts(); box = null; return { gone: true, computer: c }; },
@@ -57,9 +59,55 @@ async function stopped() {
   return { store, id: run.id };
 }
 
-it('shows one that is connected after the stop, tells it the limit, and puts it on the receipt when it is removed', async () => {
+it('removes one that is connected after the stop at once, and puts it on the receipt', async () => {
   const { store } = await stopped();
   page.open = null;
+  await pass(60);
+  start();
+  await pass(15);
+  expect(box).toBeNull();
+  expect(store.useComputer.getState()).toMatchObject({ on: null, removing: false, ending: null });
+  expect(store.useRuns.getState().runs[0]!.costs).toMatchObject([{ what: 'ChatGPT' }, { what: 'RunPod', about: 'was not used' }]);
+  expect(toast.mock.calls.map((c) => c[0] as string)).toEqual([expect.stringMatching(/^The graphics computer is removed\. It was on for .* and cost about/)]);
+});
+
+it('goes on trying to remove one that came after the stop when RunPod refuses at first', async () => {
+  const { store } = await stopped(), yes = answers['remove']!;
+  start();
+  let tries = 0;
+  helper.ask = async (a, d) => { asked.push(a); return a === 'remove' && box && ++tries < 3 ? { gone: false, computer: facts() } : a === 'remove' ? yes(d) : answers[a]!(d); };
+  await pass(60);
+  expect(tries).toBeGreaterThanOrEqual(3);
+  expect(box).toBeNull();
+  expect(store.useRuns.getState().runs[0]!.costs.filter((c) => c.what === 'RunPod')).toHaveLength(1);
+});
+
+it('a run that another window has finished is not written over by the older copy of this one', async () => {
+  const at = Date.now(), old: Run = { ...newRun('gen-1', ask, serviceOf('own-computer')!, at - 90_000), state: 'stopped', endedAt: at - 60_000 };
+  kept.set(old.id, old);
+  const store = await load();
+  await store.loadRuns();
+  // The other window goes on with it, to the end.
+  const done: Run = { ...old, state: 'done', modelId: 'm1', steps: old.steps.map((s) => ({ ...s, state: 'done' as const })), costs: [{ what: 'RunPod', seconds: 900, usd: 0.15 }] };
+  kept.set(old.id, structuredClone(done));
+  void store.goOn('gen-1', { limitUsd: 2 });
+  await pass(30);
+  expect(kept.get('gen-1')).toEqual(done);
+  expect(store.useRuns.getState().runs).toEqual([done]);
+  expect(asked).not.toContain('request');
+  expect(toast.mock.calls.at(-1)![0]).toMatch(/was changed in another window/);
+  // Deleted there, it does not come back from here.
+  kept.clear();
+  await store.goOn('gen-1');
+  expect(kept.size).toBe(0);
+  expect(store.useRuns.getState().runs).toEqual([]);
+});
+
+it('shows one that is connected while the page of its run was closed, tells it the limit, and puts it on the receipt when it is removed', async () => {
+  const at = Date.now();
+  kept.set('gen-1', { ...newRun('gen-1', { ...ask, describe: false }, serviceOf('own-computer')!, at), state: 'running', needs: 'computer', costs: [{ what: 'ChatGPT', seconds: 1, usd: null }] } satisfies Run);
+  const store = await load();
+  await store.loadRuns();
   await pass(60);
   expect(store.useComputer.getState()).toMatchObject({ on: null, unknown: false });
   start();
@@ -77,7 +125,7 @@ it('shows one that is connected after the stop, tells it the limit, and puts it 
   expect(store.useComputer.getState()).toMatchObject({ on: null, removing: false });
   expect(store.useRuns.getState().runs[0]!.costs).toMatchObject([{ what: 'ChatGPT' }, { what: 'RunPod', about: 'was not used' }]);
   // Looking must not count as use, or it would never remove itself.
-  expect(asked.lastIndexOf('status')).toBeLessThan(asked.indexOf('remove'));
+  expect(asked).not.toContain('status');
 });
 
 it('names one that was asked for by a run that was stopped, when the next run stops at its pictures, and removes it', async () => {
@@ -101,11 +149,15 @@ it('names one that was asked for by a run that was stopped, when the next run st
 });
 
 it('removes one that comes late when the limit of its run is reached', async () => {
-  await stopped();
+  // Its page was closed while it waited: the person has not stopped it.
+  kept.set('gen-1', { ...newRun('gen-1', ask, serviceOf('own-computer')!, Date.now()), state: 'running', needs: 'computer' } satisfies Run);
+  await (await load()).loadRuns();
   start();
-  await pass(3600);
+  await pass(1800);
+  expect(box).not.toBeNull();
+  await pass(1800);
   expect(box).toBeNull();
-  expect(asked.filter((a) => a === 'remove')).toHaveLength(2); // at the stop, and now
+  expect(asked.filter((a) => a === 'remove')).toHaveLength(1);
 });
 
 it('only shows one that was rented for no run or for one of another device: no run uses it, tells it a limit or removes it', async () => {
@@ -211,7 +263,7 @@ async function fromFile(store: Awaited<ReturnType<typeof load>>): Promise<() => 
   const { bringAndOpen } = await import('./bring');
   let done!: () => void;
   vi.mocked(bringAndOpen).mockImplementation(() => new Promise((go) => { done = () => go({ modelId: 'm', seen: {}, result: { tallMm: 1, size: [1, 1, 1], triangles: 1, closed: true, done: [], left: null } }); }));
-  void store.makeModel({ ...ask, name: 'File', service: 'own-file', pictures: [], fileName: 'a.glb', describe: false, limitUsd: 0 }, {});
+  void store.makeModel({ ...ask, name: 'File', service: 'own-file', pictures: [], fileName: 'a.glb', describe: false, limitUsd: 0 }, { model: new Uint8Array([1]) });
   await pass(1);
   return () => done();
 }

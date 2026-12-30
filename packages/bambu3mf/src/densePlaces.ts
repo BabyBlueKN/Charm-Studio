@@ -9,7 +9,7 @@ export interface DenseRules { /** A cell, mm, and the most of them along the lon
 export interface DensePlace { lo: [number, number, number]; hi: [number, number, number]; mm3: number }
 type Mesh = { positions: ArrayLike<number>; indices: ArrayLike<number> };
 
-interface Cells { n: [number, number, number]; c: number; at: [number, number, number]; full: Uint8Array; /** 1 where a level top is in the cell, over a part that is thick enough. */ top: Uint8Array }
+interface Cells { n: [number, number, number]; c: number; /** From the lowest point to the highest, mm. */ high: number; at: [number, number, number]; full: Uint8Array; /** 1 where a level top is in the cell, over a part that is thick enough. */ top: Uint8Array }
 function cellsOf({ positions: p, indices: x }: Mesh, r: DenseRules): Cells {
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i++) { lo[i % 3] = Math.min(lo[i % 3]!, p[i]!); hi[i % 3] = Math.max(hi[i % 3]!, p[i]!); }
@@ -41,7 +41,7 @@ function cellsOf({ positions: p, indices: x }: Mesh, r: DenseRules): Cells {
       if (level && z - from >= r.leastMm && k1 >= k0) top[k + nx * ny * k1] = 1;
     }
   });
-  return { n, c, at: lo as Cells['at'], full, top };
+  return { n, c, high: hi[2]! - lo[2]!, at: lo as Cells['at'], full, top };
 }
 
 interface Box { lo: [number, number, number]; hi: [number, number, number] }
@@ -110,7 +110,8 @@ function roomIn({ n: [nx, ny, nz], c, full }: Cells, { lo, hi }: Box, taken: Uin
 export function densePlaces(mesh: Mesh, r: DenseRules, range?: readonly [number, number] | null, auto = true): { auto: DensePlace[]; range: DensePlace | null } {
   const g = cellsOf(mesh, r), taken = new Uint8Array(g.full.length), all: Box = { lo: [0, 0, 0], hi: [...g.n] };
   const real = (b: Box): DensePlace => ({ lo: b.lo.map((v, a) => g.at[a]! + g.c * Math.max(0, v)) as DensePlace['lo'], hi: b.hi.map((v, a) => g.at[a]! + g.c * Math.min(g.n[a]!, v)) as DensePlace['hi'], mm3: roomIn(g, b, taken) });
-  const own = range ? real({ lo: [0, 0, range[0] / g.c], hi: [g.n[0], g.n[1], range[1] / g.c] }) : null;
+  // One that begins at the top or over it is no place in the part.
+  const own = range && range[0] < g.high - 1e-3 ? real({ lo: [0, 0, range[0] / g.c], hi: [g.n[0], g.n[1], range[1] / g.c] }) : null;
   if (!auto) return { auto: [], range: own };
   const thin = [0, 1, 2].flatMap((a) => thinAlong(g, a, r)).sort((a, b) => b.long - a.long).map((t) => t.box), tops = underTops(g, r).sort((a, b) => b.cells - a.cells).map((t) => t.box), kept: Box[] = [];
   const both = (a: Box, b: Box): Box => ({ lo: a.lo.map((v, k) => Math.max(v, b.lo[k]!)) as Box['lo'], hi: a.hi.map((v, k) => Math.min(v, b.hi[k]!)) as Box['hi'] });

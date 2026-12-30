@@ -79,7 +79,7 @@ export const ROOM_CLEANUP = 19;
 export const roomsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= ROOM_CLEANUP;
 /**
  * Cleanup 23 (2026-12-28): the first layer of a part that is printed on a hidden flat face of a joint is set back, as it comes out wider than
- * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are taken by work that is not in here yet.
+ * drawn (`firstLayer.ts`). Made by the app too. 20 to 22 are not used here.
  */
 export const PLATE_CLEANUP = 23;
 export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= PLATE_CLEANUP;
@@ -149,6 +149,9 @@ export const pullsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLE
 export const lastTriesIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 17;
 /** Cleanup 18: new colour plans follow the arm groove under a sleeve, and the specks that the cut of an eye leaves are no parts. */
 export const cuffsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 18;
+/** Cleanup 25 (2026-12-28): a large piece that would come loose stays on the part it hung on, where little of it shows (`PullSizes.join`). One kept with 24 or before is made again without it. */
+export const JOIN_CLEANUP = 25;
+export const joinsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= JOIN_CLEANUP;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**

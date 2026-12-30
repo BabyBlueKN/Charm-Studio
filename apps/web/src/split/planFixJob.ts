@@ -1,7 +1,8 @@
 /** Corrections to the plan of Split it for me, as the model's worker makes them. Plain functions, so that they can be tested and timed without it. */
-import { brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, settle, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CutAway, brushed, clearWay, edgesOfArea, fromEdge, giveTo, insideLine, inRegion, lookAt, ownersOf, packChoice, patchAt, planBits, rayHit, regionsAt, seen, takeFrom, TriTree, type PlanBitSizes, type RegionTree, type SettleSizes, type TriMesh, type Vec3, settleStroke } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { maskOf, near } from './planShape';
+import { goesAlong, type SeamMoved } from './seamMove';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** `part`: the place in the plan of the part that is corrected; a part left out of the plan has a blank object. */
@@ -9,15 +10,15 @@ type Mesh = TriMesh & { source: Int32Array };
 export type PlanFix =
   /** `size`: which of the areas round the triangle, from small to large; missing: the one that stands out. */
   | { kind: 'click'; part: number; add: boolean; at: { from: Vec3; way: Vec3 } | { triangle: number }; size?: number; on?: string }
-  | { kind: 'brush'; part: number; add: boolean; eye: Vec3; ways: Vec3[]; radiusMm: number; on?: string; /** The edge goes to the groove or colour line beside the stroke. */ settle?: SettleSizes }
+  | { kind: 'brush'; part: number; add: boolean; eye: Vec3; ways: Vec3[]; cut?: CutAway | undefined; radiusMm: number; on?: string; /** The edge goes to the groove or colour line beside the stroke. */ settle?: SettleSizes }
   /** The edge all round, out by so many mm, or in. */
   | { kind: 'edge'; part: number; mm: number }
   /** -1: with the body. */
   | { kind: 'join'; part: number; to: number }
   /** Its edge goes along this line now. */
-  | { kind: 'line'; part: number; line: Vec3[] }
-  /** What lies inside the line becomes a part, put into the list at `at`. */
-  | { kind: 'own'; line: Vec3[] }
+  | { kind: 'line'; part: number; line: Vec3[]; /** Only beside the stretches that moved; the rest of the edge stays to the last triangle. */ moved?: SeamMoved | undefined }
+  /** What lies inside the line, or this area, becomes a part, put into the list at `at`. */
+  | { kind: 'own'; line: Vec3[] } | { kind: 'own'; object: string }
   | { kind: 'bit'; from: number; to: number; triangle: number; loose: boolean };
 export interface PlanFixed {
   objects: string[];
@@ -27,6 +28,7 @@ export interface PlanFixed {
   click?: { triangle: number; size: number; of: number };
 }
 const same = (a: Uint8Array, b: Uint8Array): boolean => { if (a !== b) for (let t = 0; t < a.length; t++) if (!a[t] !== !b[t]) return false; return true; };
+const middleOf = ({ positions: p, indices: x }: Mesh, t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
 const trees = new WeakMap<Mesh, TriTree>();
 export function treeFor(mesh: Mesh): TriTree {
   let t = trees.get(mesh);
@@ -68,14 +70,6 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
     left(now, part);
     return kept(now);
   };
-  /** A stroke that would mostly go back again, as it was not beside a line, stays as it was painted but for its edge. */
-  const settled = (painted: (Uint8Array | null)[], area: Uint8Array, part: number, sizes: SettleSizes, radiusMm: number): (Uint8Array | null)[] => {
-    const to = ownersOf(painted, n), stays = (now: readonly (Uint8Array | null)[]): number => { const is = ownersOf(now, n); let all = 0, kept = 0; for (let t = 0; t < n; t++) if (to[t] !== owner[t]) { all++; if (is[t] === to[t]) kept++; } return all ? kept / all : 1; };
-    const first = settle(mesh, regions(), painted, area, part, sizes, locked);
-    if (stays(first) >= sizes.keepShare) return first;
-    const less = settle(mesh, regions(), painted, area, part, { ...sizes, slipMm: Math.min(sizes.slipMm, radiusMm / 3) }, locked);
-    return stays(less) >= sizes.keepShare ? less : painted;
-  };
   switch (fix.kind) {
     case 'click': {
       const t = 'triangle' in fix.at ? fix.at.triangle : only ? seen(treeFor(mesh), fix.at.from, fix.at.way, only) : rayHit(mesh, fix.at.from, fix.at.way);
@@ -87,10 +81,10 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
       return areas.length ? { objects: moved(areas[size]!, fix.part, fix.add), click: { triangle: t, size, of: areas.length } } : { objects: list };
     }
     case 'brush': {
-      const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm, only);
+      const area = brushed(mesh, beside, treeFor(mesh), fix.eye, fix.ways, fix.radiusMm, only, fix.cut);
       if (!area.includes(1) && only) throw new Error(INSIDE);
       if (!area.includes(1)) return { objects: list };
-      const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settled(painted, area, fix.part, fix.settle, fix.radiusMm) : painted;
+      const painted = unlocked(fix.add ? giveTo(beside, masks, free(area), fix.part) : takeFrom(mesh, beside, masks, area, fix.part)), now = fix.settle ? settleStroke(mesh, regions(), masks, painted, area, fix.part, fix.settle, fix.radiusMm, locked) : painted;
       left(unlocked(now), fix.part);
       return { objects: kept(now) };
     }
@@ -111,12 +105,13 @@ export function planFix(mesh: Mesh, objects: readonly string[], fix: PlanFix, pa
     case 'line': {
       const was = masks[fix.part], on = was && insideLine(mesh, beside, treeFor(mesh), fix.line, was, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line does not go round the part. Move the dots so that it does.');
+      if (fix.moved) for (let t = 0; t < n; t++) if (!on[t] !== !was[t] && !goesAlong(middleOf(mesh, t), fix.moved)) on[t] = was[t]!;
       const more = giveTo(beside, masks, free(Uint8Array.from(on, (v, t) => (v && !was[t] ? 1 : 0))), fix.part), less = takeFrom(mesh, beside, more, Uint8Array.from(was, (v, t) => (v && !on[t] ? 1 : 0)), fix.part);
       left(unlocked(less), fix.part);
       return { objects: kept(less) };
     }
     case 'own': {
-      const on = insideLine(mesh, beside, treeFor(mesh), fix.line, null, splitterDefaults.planFix.line);
+      const on = 'object' in fix ? maskOf(mesh, fix.object) : insideLine(mesh, beside, treeFor(mesh), fix.line, null, splitterDefaults.planFix.line);
       if (!on) throw new Error('This line goes round nothing that can be a part. Move the dots further apart.');
       // Before the first part it takes from, so that what it lies on keeps the skin under it.
       const first = owner.reduce((a, o, t) => (on[t] && o >= 0 && o < a ? o : a), objects.length), now = [...masks.slice(0, first), new Uint8Array(n), ...masks.slice(first)];
