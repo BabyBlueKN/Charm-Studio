@@ -11,7 +11,7 @@
 import type { FilamentSlot, FileValues, Project, SceneNode } from '@charm-studio/document';
 import { printSetting } from './printSettings';
 import type { PlanObject, PrintPlan, Settings } from './strategy';
-import { mixes, touchingOf, weldsAt } from './touching';
+import { mixes, touchTypeOf, touchingOf, weldsAt } from './touching';
 
 const material = (s: Pick<FilamentSlot, 'type' | 'name'> | undefined): string => (s ? `${s.type}${/support/i.test(s.name) ? ' for support' : ''}` : '-');
 /** What is remembered of a filament when its file is opened: its material, and the nozzle that was chosen for it. */
@@ -50,7 +50,7 @@ export interface FileRules {
 export function fileRules(project: Project, plan: PrintPlan, plateOf: ReadonlyMap<string, number>): FileRules {
   const file = project.printing.fromFile!, from = plan.fromFile!, slots = project.printing.filaments, planned = new Map(plan.objects.map((o) => [o.id, o])), inside = new Map(from.partOf);
   // The plan counts the filaments as the file does, from 1; the design names them.
-  const typeOf = (n: string): string => slots[Number(n) - 1]?.type ?? '', number = (id: string): string => String(Math.max(0, slots.findIndex((s) => s.id === id)) + 1);
+  const typeOf = (n: string): string => { const s = slots[Number(n) - 1]; return s ? touchTypeOf(s) : ''; }, number = (id: string): string => String(Math.max(0, slots.findIndex((s) => s.id === id)) + 1);
   const setup = plan.machinePreset.name === file.machine && !!file.types && slots.length === Object.keys(file.types).length && slots.every((s) => file.types![s.id] === openedFilament(s));
 
   /** The same value, for all that matters. */
@@ -87,7 +87,7 @@ export function fileRules(project: Project, plan: PrintPlan, plateOf: ReadonlyMa
   const rinse = project.printing.plates.map((pl, k): FileRules['rinse'][number] => {
     const on = objects.filter((o) => o.k === k), ids = new Set(on.flatMap((o) => o.inks));
     // Which nozzle prints a filament is only known where the file says so; else they may share one.
-    const { mapMode, maps } = from.plates[k] ?? {}, used = slots.flatMap((s, i) => (ids.has(String(i + 1)) ? [{ type: s.type, nozzle: mapMode === 'Manual' ? maps?.[i] ?? 1 : 1 }] : []));
+    const { mapMode, maps } = from.plates[k] ?? {}, used = slots.flatMap((s, i) => (ids.has(String(i + 1)) ? [{ type: touchTypeOf(s), nozzle: mapMode === 'Manual' ? maps?.[i] ?? 1 : 1 }] : []));
     const types = [...new Set(used.map((u) => u.nozzle))].map((z) => used.filter((u) => u.nozzle === z).map((u) => u.type)).filter(mixes).flat();
     // Nothing that was printed here has gone to another plate either.
     const all = Object.values(project.nodes).every((n) => n.filePrint?.plate?.id !== pl.id || !plateOf.has(n.id) || plateOf.get(n.id) === k);

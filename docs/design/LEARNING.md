@@ -105,6 +105,8 @@ A factor belongs to one version of the estimate, so `estimate` is part of the si
 
 A part with a joined foot, or a low one with a brim, no longer counts for the limit of the plate warning: it holds by that, not by its shape.
 
+**The samples of the check before saving** (`rules.ts`, 2026-12-29): one answer of three (good, rough, failed) for each of ten samples, by printer and filament. The limit for a part on a tip only gets stricter by them. What each sample tests: PRINT_WORKSPACE.md, "The test of the limits".
+
 The first real answers are two parts of one plate of the owner's on an X2D with tree support of the slicer (2026-12-28): one 99 mm tall on a thin tip shifted near the top, and one 23 mm tall on two tips came loose at the smaller one. Four others that stood on as little (20, 31, 40 and 65 mm tall) came out. Measured in the printed file, the plate warning names all six of them, before any answer. With the answers the hint names the two that moved and not the four. Height and foot alone do not tell why the one of 23 mm failed and the one of 31 mm did not. That plate was not saved by the app, so it is not asked about; the facts can be brought in as a file in Settings, What I learned.
 
 **Which part is the most in danger** (`packages/bambu3mf/src/danger.ts`, shown by `print/InOrder.tsx`). Who is in danger is decided in one place: `riskOf` (safe.ts) and `holdOf` (hold.ts). The names are only put in order: parts like one that moved or came loose in a print of this person, then the tallest for its foot, then the one with the slimmest leg, then the rest. Two are named, the others are folded under "Also slim". A leg is a piece that starts in the air and grows by itself until it joins the rest, measured by its height against its width.

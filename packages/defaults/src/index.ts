@@ -2083,8 +2083,10 @@ export const standDefaults = {
  * Whether a part can stand while it is printed, never counting on the slicer's support (packages/bambu3mf/src/safe.ts, where each number is explained; owner, 2026-12-29).
  * FROM TWO PRINTS THAT FAILED (X2D, 0.4 mm nozzle, 0.12 mm layers, tree support): a part 99 mm high on 7 mm² with a neck of 9 x 7 mm at 20 mm, and a band 23 mm high on 12 mm² in two tips.
  * The rest are CAREFUL GUESSES round them, NOT PROVEN BY A PRINT.
+ * `failedMm2`: of 30 parts printed over two days three fell, all on a tip whose first layer was 0.2, 0.4 and 1.4 mm2. The smallest that came out had 1.8, 1.9 and 2.1 mm2 and stood on the slicer's
+ * support as well, so the limit lies in a narrow gap between them. Only below it saving asks first; whatever else may fall over is said, but does not hold up a file.
  */
-export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
+export const safeDefaults = { lowMm: 8, tipAtMm: 0.6, tipMm2: 15, footedMm2: 5, failedMm2: 1.6, neck: { /** Below this it is no neck but how it stands, which its foot is judged by. */ fromMm: 2, share: 0.5, wider: 2, slim: 4, stepMm: 1, cellMm: 0.5, mostCells: 160 }, /** So many other ways up are tried for a part that cannot stand, the best by looks and height first, and those on a tip last. */ turnTries: 8, /** It is looked closer around so many of the best, leaning by so much. */ closer: { ways: 6, leans: [0.25, 0.12] as readonly number[] }, /** How rough skin gets that leans out by 0, 10, 20 ... 90 degrees from upright: 0 as smooth as upright, 1 as a flat ceiling. Measured by others on an A1 in PLA with 0.2 mm layers (arXiv 2603.09353), read from their chart. Skin that looks up is not counted: with it a tall part was stood on end for a tenth less roughness. */ leansOut: [0, 0, 0.04, 0.07, 0.19, 0.33, 0.67, 0.81, 0.93, 1] as readonly number[] } as const;
 
 /**
  * "Position for me" (apps/web/src/export/position.ts). CAREFUL GUESSES, NOT PROVEN BY A PRINT, but for `safeDefaults`, which it judges by:
@@ -2109,6 +2111,13 @@ export const positionDefaults = { airMm: 1, hangDeg: 70, hangMm2: 60, lowTimes: 
  * a rounded end. Chosen for speed, NOT TO FIT the prints that failed: measured finer, the two slimmest legs of that plate change places. NOT PROVEN BY A PRINT.
  */
 export const dangerDefaults = { stepMm: 0.5, cellMm: 0.5, mostCells: 160, leastMm: 1, /** So many parts are named; the others are folded away. */ named: 2 } as const;
+
+/**
+ * The one check before a file is saved (apps/web/src/print/checkRules.ts). `looseMm2`: a foot up to this size came off a real plate because its brim had a gap to it (2026-12-27): 52 of the 59 feet
+ * there had 1 to 10.4 mm2, and on a plate that came out the smallest had 19. `slimLeg`: a piece that starts on support alone and is so many times as high as it is wide may be knocked over; as
+ * `positionDefaults.slimTimes`, A CAREFUL GUESS, NOT PROVEN BY A PRINT.
+ */
+export const checkDefaults = { looseMm2: 12, slimLeg: 5 } as const;
 
 /**
  * Whether a part holds on the plate while it is printed (W-65, packages/bambu3mf/src/hold.ts): its height against the narrow width of what it stands on, through the middle of its weight.
@@ -2162,6 +2171,8 @@ export const sheetDefaults = { colours: 8, touchMm: 0.05, noColour: '#CCCCCC', m
  * by itself, as in the profiles of Bambu Studio. `tints`: support comes, and none may, 0 to 1; `hangs`, `rest`: the part itself, 0 to 255. Lead choices.
  */
 export const supportPaintDefaults = { leastMm: 0.6, brushMm: 8, rangeMm: [2, 40], stepMm: 1, apartShare: 0.4, undo: 30, hangDeg: 30, onPlateMm: 0.05, areaBendDeg: 20, areaTurnDeg: 45, tints: { here: [0.05, 0.6, 0.3], none: [0.88, 0.14, 0.14] }, hangs: [245, 170, 50], rest: [205, 209, 216] } as const;
+/** The same on a part of a split figure: `seen` is the colour of what hangs and still shows when the parts are together, and `leastMm2` the green there that is worth a warning. `keepChars`: the most that this browser keeps of what was painted, of all models. */
+export const splitPaintDefaults = { seen: [235, 125, 60], leastMm2: 2, keepChars: 1_500_000 } as const;
 /** Parts of a figure over two printers (packages/bambu3mf/src/share.ts, where each is explained). Loading a colour counts as five minutes. Lead choices. */
 export const shareDefaults = { loadSeconds: 300, sumShare: 0.1, exact: 12 } as const;
 
@@ -2191,6 +2202,30 @@ export const layerEndDefaults = { justAboveMm: 0.001 } as const;
 /** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
 export const placeColourDefaults = { underMm: 0.02 } as const;
 /**
+ * Fine layers from a height up (`fine_from`, brief of 2026-12-29): a figure gets them from its neck up, as with thin layers a face may lean out further before it needs support. `thin`: of the nozzle, so
+ * 0.08 mm with one of 0.4. `reach`: how far a line may lie beside the one below, of the nozzle: half its width. So at 0.2 mm all that is flatter than 44° hangs, at 0.12 mm 30°, at 0.08 mm 21°. Where it
+ * starts by itself: `belowMm` under the lowest place in the upper part of the figure (`upper`) of which `leastMm2` in 1 mm of height no longer hang then. WORKED OUT, NOT PROVEN BY A PRINT.
+ */
+export const fineFromDefaults = { thin: 0.2, reach: 0.525, belowMm: 2, upper: 0.45, leastMm2: 3, stepMm: 0.5, leastMm: 1 } as const;
+
+/**
+ * A figure tilted back or forward, so that less of it hangs, above all its chin (`tiltFoot.ts`, `tilted.ts`). Offered, never done by itself.
+ * - `stepDeg`, `mostDeg`: what is tried. `gainMm2` and `gainShare`: less must hang by so much, and by this share of what hangs now, at its face or on the whole figure.
+ * - `face`: its front above `from` of its height, so far to each side of the middle, as a share of the height. What hangs there counts `counts` times more on top. All together may hang more by no more than `rise` of
+ *   what the face gains: tilted back, the hair behind hangs instead. Found on six real figures, where this picks the way that a look at every face by hand had picked, on all where a tilt is of use.
+ * - `sole`: the face it stands on when it is upright: flat to `flatMm`, at least `leastMm2`; parts of it up to `deepMm` higher that look the same way belong to it, such as a hollow under a dress.
+ * - `foot`: the body below that face, in the filament of the figure. So wide round the middle of the weight that the height reached is `lever` times its narrow width at most (from 2.5 a part asks for a brim,
+ *   at 3.0 one came off the plate). Out from under the face it is a sheet of `sheetMm`, which gets thicker inwards by `rise` for each mm up to `mostMm` and stays `clearMm` below what is seen. It never reaches
+ *   further out than `reachMm`, and `ringMm` on every side, so that all of it hangs together past the edge that is on the plate.
+ * WORKED OUT, NOT PROVEN BY A PRINT.
+ */
+export const tiltDefaults = {
+  stepDeg: 5, mostDeg: 30, gainMm2: 8, gainShare: 0.35, face: { from: 0.55, upper: 0.45, side: 0.12, counts: 2, rise: 0.5 },
+  sole: { flatMm: 0.3, leastMm2: 60, leastDeg: 2, mostDeg: 40, deepMm: 9, leastDown: 0.5, alike: 0.995 },
+  foot: { lever: 2.4, cellMm: 0.6, sheetMm: 0.6, rise: 0.4, mostMm: 3, clearMm: 0.6, leastMm: 0.4, ringMm: 4, reachMm: 15, spare: 1.03, again: 1.1, tries: 5 },
+} as const;
+
+/**
  * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
  * have. Lead choices: how much stronger a part gets has not been measured.
  */
@@ -2202,6 +2237,20 @@ export const fillPlaceDefaults = {
 } as const;
 
 /**
+ * Weak places of a part with more care (`care_places`, packages/bambu3mf/src/carePlaces.ts). NOT PROVEN BY A PRINT, but for the one number below:
+ * - `thin`: the same places as for a denser filling. Two walls more make 5 mm nearly solid.
+ * - `slim.times`: of one day's prints every part that came out without help was at most 4.5 times as high as what it stood on is wide, the three that failed 6.7 to 36 times.
+ * - `slower`: of the speeds of walls and filling, down to `leastMmS`; the slicer slows small layers further by itself, so that they cool.
+ */
+export const careDefaults = {
+  thin: { ...fillPlaceDefaults.find, topMm2: Infinity },
+  walls: { more: 2, most: 6, full: 75 },
+  slim: { times: 4.5, leastMm: 1, stepMm: 1, cellMm: 0.4, mostCells: 160 },
+  slower: 0.6,
+  leastMmS: 30,
+} as const;
+
+/**
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
  * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
  * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.
@@ -2209,6 +2258,11 @@ export const fillPlaceDefaults = {
  */
 export const touchFilamentDefaults = {
   pairs: [['PLA', 'PETG']],
+  /**
+   * Made to come off, the first choice first: what may lie against which material. 'PLA-S' is support material for PLA (Bambu Support for PLA), PLA itself by its type. Offered only where each filament has a
+   * nozzle of its own (brief 70, point 7): a rest of it in a nozzle that prints the part makes the part weak. NOT TESTED in print.
+   */
+  letsGo: { 'PLA-S': ['PLA'], PVA: ['PLA'] },
   settings: {
     support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3',
     support_interface_pattern: 'rectilinear_interlaced', independent_support_layer_height: '0',
@@ -2238,10 +2292,11 @@ export const hiddenColourDefaults = { keepMm: 1.2, bandMm: 0.2, leastMm: 1, step
  * - `flat`: none for a piece up to `wideMm` wide with a flat side, of `share` of its outline or more, that it can lie on. One real print, 2026-12-26: support under pieces 9 mm wide was very hard to take off. Without a flat side that is said beside the choice.
  * - `smallMm`: a part no wider than this between its longest and its shortest side is not offered support of ours at all: on two printed arms that size the necks tore the skin (owner, 2026-12-28).
  * - `leftMm2`: more overhang than this without a cradle, hidden or (flatter than `showDeg`) showing, and the slicer supports the rest, kept away from what the cradle holds.
+ *   What was painted green counts already from `greenShare` of it on, so that a small green spot gets its support.
  */
 export const cradleDefaults = {
   flat: { wideMm: 10, share: 0.3, offMm: 0.1 }, smallMm: 15,
-  cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, showDeg: 30, rimMm: 1.2,
+  redMm: 1, cellMm: 0.25, gapMm: 0.2, clearMm: 0.35, besideMm: 0.5, edgeMm: 0.3, hangDeg: 45, steepNz: 0.35, leastMm: 0.7, leastMm2: 0.4, worthMm2: 6, leftMm2: 8, greenShare: 0.25, showDeg: 30, rimMm: 1.2,
   neck: { mm: 0.8, flatNz: 0.6, everyMm: 5, most: 6, intoMm: 0, belowMm: 0.4, least: 3 },
   liftMm: 2, footMm: 1.2,
   /** Beside what shows lower down by less than this it does not reach up; it is at least so high above the plate, and its body at least so tall. */
@@ -2261,10 +2316,11 @@ export const cradleDefaults = {
  * - From 35 degrees off flat on, each layer rests on enough of the one below (the slicer's own limit for figures is 30).
  * - WEAK ON PURPOSE (owner, 2026-12-28: "harder than the parts themselves"): every wall is ONE line, no filling; what keeps it up is that two walls cross. Only the foot gets wider with the height.
  * - `tallMm`: how high a crossed line is taken to stand. No source; a print has to say.
+ * - `redMm`: nothing stands below what was painted against support, nor nearer to it than this seen from above: half a line, and the steps in which places are asked for. Lead choice.
  * - A point is 1.1 mm long, the shortest single line that Bambu Studio keeps, and one line wide, and ENDS AT THE FACE. The necks that were hard to take off were 1 mm, rooted 0.25 mm deep, up to 16 of them.
  */
 export const fanDefaults = {
-  gapMm: 0.2, besideMm: 0.4, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, leastLongMm: 1.1, postMm: 1.25, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
+  gapMm: 0.2, besideMm: 0.4, redMm: 1, cellMm: 0.25, hangDeg: 35, fromMm: 0.8, leastMm2: 1.5, ribMm: 0.42, stemMm: 0.42, everyMm: 3, leastLongMm: 1.1, postMm: 1.25, windowMm: 4.5, topMm: 0.8, barMm: 1.2, reachMm: 15, halfMm: 1.5, widerPerMm: 0.1, crossShare: 0.75,
   foot: { overMm: 0.63, share: 0.04, highMm: 0.2 }, tab: { nearMm: 12, longMm: 5, highMm: 6, thickMm: 0.42, offMm: 2, farMm: 30, asideMm: 12, barMm: 0.84, barHighMm: 0.8 }, point: { longMm: 1.1, apartMm: 8, slope: 0.3 }, eachMm3: 30, leastHeld: 0.85, points: 3, tallMm: 45,
   /** From sliced shapes (tools/bambu/fan-check.ts, A1): thin walls go slowly, the slicer's tree support faster. On seven shapes with 50 to 730 mm² that hang it took
    * at least `mm3` and so much for each mm²: counted with that least, so that the ribs are not used where they take more. `printed`: a single line comes out with about 1.17 of the plastic that is drawn. The tree support took 79 to 521 mm² of the plate. */

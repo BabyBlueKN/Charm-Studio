@@ -30,6 +30,8 @@ import { figureInWorker } from '../export/client';
 import type { SetAsk } from '../export/figureSet';
 import { saveMade, type Made } from '../printing/madeFiles';
 import type { PiecePlaces } from '../printing/purgePlaces';
+import type { SplitMarks } from '../printing/splitMarks';
+import { fitOf, type MarksFit } from '../export/partMarks';
 import { forgetParts } from '../printing/forgetParts';
 import { PEGS } from '../printing/handPlaces';
 import { splitSubject } from '../printing/ownPrint';
@@ -4658,7 +4660,7 @@ function looseNow(s: ModelState, job: PrintJob, key: string): TriMesh | null | u
 /** Who asked for the rooms last: the worker makes them for one at a time, and ends the others itself. */
 let roomsFor: object | null = null;
 /** Room behind the seams, for all parts as they lie now: which part gives it goes by its neighbours too, also when only one is saved. Null when it was stopped, or the model was closed. */
-async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Promise<Rooms | null> {
+async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob, apart: ReadonlySet<string> = new Set()): Promise<Rooms | null> {
   const me = session, { now, busy } = get(), keys = now.parts.map((p) => p.key), mine = {}, seats = now.seats?.some((q) => q.room);
   if (!seats) return noRooms();
   // How the others lie decides too. One that cannot be held is told of when it is saved itself.
@@ -4666,7 +4668,7 @@ async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Pr
   if (me !== session || get().now !== now) return null;
   const s = get(), list = keys.map((key): ToRoom => {
     const { held, lay } = laidNowAs(s, key), support = (tiltNow(s, key) ?? steadyNow(s, key))?.support;
-    return { key, turned: s.lay.on, ...downOf(s, key), ...(held && lay && { held, lay }), ...(support && { support }), ...(held && job && looseNow(s, job, key) && { loose: true }) };
+    return { key, turned: s.lay.on, ...downOf(s, key), ...(held && lay && { held, lay }), ...(support && { support }), ...(held && job && (apart.has(key) || looseNow(s, job, key)) && { loose: true }) };
   });
   roomsFor = mine;
   // Beside everything else it says nothing, and is stopped by whoever does not wait for it any more, unless somebody else has asked since.
@@ -4682,7 +4684,7 @@ async function roomsNow(pegs: boolean, gone?: () => boolean, job?: PrintJob): Pr
   }
 }
 /** What there is to save, once the pegs, rooms and turns are worked out. Null when the model was closed meanwhile, or it was stopped. */
-async function readyToSave(only?: string, gone?: () => boolean, job?: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms } | null> {
+async function readyToSave(only?: string, gone?: () => boolean, job?: PrintJob): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms; fits: Record<string, MarksFit> } | null> {
   const s = get(), me = session;
   if (s.quick) throw new Error(PREVIEW_ONLY);
   const list = s.now.parts.filter((p) => !only || p.key === only).map((p) => ({ key: p.key, name: calledAs(s, p) }));
@@ -4703,9 +4705,13 @@ async function readyToSave(only?: string, gone?: () => boolean, job?: PrintJob):
   while (gone && !gone() && me === session && get().busy) await new Promise((r) => setTimeout(r, 200));
   if (gone && (gone() || me !== session || get().now !== s.now)) return null;
   if (s.lay.on && !(await holdsReady(list.map((l) => l.key), gone))) return null;
-  const rooms = await roomsNow(pegs, gone, job);
+  // What was painted on parts that have support of ours already: that goes where it stands below red, and is an object by itself then.
+  const now = get(), held = job ? list.flatMap(({ key }) => { const { held, lay } = laidNowAs(now, key), support = (tiltNow(now, key) ?? steadyNow(now, key))?.support; return held && lay && support ? [{ key, lay, support, paint: job.paints?.[key] }] : []; }) : [];
+  const asked = held.flatMap(({ paint, ...h }) => (paint ? [{ ...h, paint }] : [])), said = asked.length ? await ask((a) => a.heldPaints(asked, pegs)) : [], fits = Object.fromEntries(asked.map(({ key }, i) => [key, said[i]!.fit])), apart = new Set(asked.flatMap(({ key }, i) => (said[i]!.below ? [key] : [])));
+  if ((gone && gone()) || me !== session) return null;
+  const rooms = await roomsNow(pegs, gone, job, apart);
   if (!rooms) return null;
-  return { list: list.map((l): ToSave => ({ ...l, ...laidNowAs(get(), l.key) })), pegs, rooms };
+  return { list: list.map((l): ToSave => { const h = held.find((q) => q.key === l.key); return { ...l, ...laidNowAs(get(), l.key), ...(h && { added: h.support, ...(h.paint && fits[l.key] !== 'other' && { onBare: h.paint.marks }), ...(apart.has(l.key) && { loose: h.support }) }) }; }), pegs, rooms, fits };
 }
 
 export function saveParts(only?: string): Promise<void> { return whileMade(() => savePartsNow(only)); }
@@ -4801,12 +4807,12 @@ export async function saveSheet(): Promise<void> {
 /** What to cut of filament for the joints of these parts, for the file that is printed. */
 const toCut = (keys: readonly string[]): string | null => { const s = get(); return cutList(s.joined?.joints ?? [], keys, (k) => { const p = s.now.parts.find((q) => q.key === k); return p ? partNamed(s, p) : 'the rest'; }); };
 /** What a project is made from beside the parts: see `saveProject`. */
-export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; /** The colours of `to`, as `inksOfModel` named them. */ colours: string[]; painted: boolean; purgeMm3?: number | undefined; /** What the purge pieces are; without, plain blocks. */ shape?: PieceShape; /** A whole figure: this stands beside it in place of the prime tower. */ keep?: UsefulShape; /** One after another without purge pieces. */ noPiece?: boolean; /** Where the purge piece of a part was put, by its key. */ pieceAt?: PiecePlaces; /** By colour: where parts stay, by their keys (`staysIn`). */ stays?: Readonly<Record<string, Stay>>; alone?: boolean; /** Of `filaments`: painted parts that have this one get plates of their own (W-70d). */ away?: number; /** Parts of one filament each share plates, printed one colour after another. */ byColour?: boolean; /** Parts that are printed already, and whether the loose pegs are left out too. */ leave?: { keys: readonly string[]; pegs: boolean }; /** Printed together with parts of other figures, which wait in the export worker. */ set?: SetAsk; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** Our own support is an object by itself that only touches its part. */ touch?: boolean; /** These parts may have theirs joined to them, where it cannot only touch. */ joinOk?: readonly string[]; /** Likewise, but only where it holds a face that shows. */ touchSeen?: boolean; /** Of `filaments`, the one for the layers of Bambu Studio's support that a part lies on. */ contact?: number; /** A second nozzle that a roll outside feeds prints no part. */ mainNozzle?: boolean; /** Only these parts, by their keys, for one of two printers; `pegs`: with the loose pegs; `tag`: at the end of the name of the file; `beside`: it waits to be printed beside another file for the same printer. */ only?: { keys: readonly string[]; pegs: boolean; tag: string; beside?: true }; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
+export interface PrintJob { catalog: BambuCatalog; printerId: string; filaments: Omit<FilamentSlot, 'id'>[]; most: number; to: number[]; /** The colours of `to`, as `inksOfModel` named them. */ colours: string[]; painted: boolean; purgeMm3?: number | undefined; /** What the purge pieces are; without, plain blocks. */ shape?: PieceShape; /** A whole figure: this stands beside it in place of the prime tower. */ keep?: UsefulShape; /** One after another without purge pieces. */ noPiece?: boolean; /** Where the purge piece of a part was put, by its key. */ pieceAt?: PiecePlaces; /** The support that was painted on parts, by their keys. */ paints?: SplitMarks; /** By colour: where parts stay, by their keys (`staysIn`). */ stays?: Readonly<Record<string, Stay>>; alone?: boolean; /** Of `filaments`: painted parts that have this one get plates of their own (W-70d). */ away?: number; /** Parts of one filament each share plates, printed one colour after another. */ byColour?: boolean; /** Parts that are printed already, and whether the loose pegs are left out too. */ leave?: { keys: readonly string[]; pegs: boolean }; /** Printed together with parts of other figures, which wait in the export worker. */ set?: SetAsk; /** Bambu Studio makes no support either. */ noSupport?: boolean; /** Our own support is an object by itself that only touches its part. */ touch?: boolean; /** These parts may have theirs joined to them, where it cannot only touch. */ joinOk?: readonly string[]; /** Likewise, but only where it holds a face that shows. */ touchSeen?: boolean; /** Of `filaments`, the one for the layers of Bambu Studio's support that a part lies on. */ contact?: number; /** A second nozzle that a roll outside feeds prints no part. */ mainNozzle?: boolean; /** Only these parts, by their keys, for one of two printers; `pegs`: with the loose pegs; `tag`: at the end of the name of the file; `beside`: it waits to be printed beside another file for the same printer. */ only?: { keys: readonly string[]; pegs: boolean; tag: string; beside?: true }; /** The profile, the nozzle and what was changed on the Print page; `parts`: for one part, by its key. */ way?: FigureWay & { parts?: Readonly<Record<string, OwnValues>> } }
 /**
  * The parts as they go into the project, lying as they are printed. Null when the model was closed meanwhile. `gone`: asked beside everything
  * else, by a page that may be left before it is done; then null too.
  */
-export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms; parts: (PaintedPart & { key?: string; own?: OwnValues; pieceAt?: readonly [number, number]; stay?: Stay })[]; /** There are loose pegs, which come after the parts. */ loose: boolean } | null> {
+export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise<{ list: ToSave[]; pegs: boolean; rooms: Rooms; parts: (PaintedPart & { key?: string; own?: OwnValues; pieceAt?: readonly [number, number]; stay?: Stay })[]; /** There are loose pegs, which come after the parts. */ loose: boolean; /** Of the parts whose support was painted: whether they are still as they were then. */ fits: Readonly<Record<string, MarksFit>> } | null> {
   const r = await readyToSave(undefined, gone, job);
   if (!r) return null;
   // Where it holds a face that shows it only touches, unless that was turned off; everywhere when asked.
@@ -4814,7 +4820,8 @@ export async function partsToPrint(job: PrintJob, gone?: () => boolean): Promise
   const parts = await ask((a) => a.painted(r.list, r.pegs, job.most, job.to, job.colours, job.painted, handOf(), colourAskNow()));
   // Taken out only now: the parts are painted, and the pegs made, for all of them together.
   const wanted = (i: number): boolean => (i < r.list.length ? !job.leave?.keys.includes(r.list[i]!.key) : !job.leave?.pegs) && (!job.only || (i < r.list.length ? job.only.keys.includes(r.list[i]!.key) : job.only.pegs));
-  return { ...r, loose: parts.length > r.list.length, parts: parts.flatMap((p, i) => { if (!wanted(i)) return []; const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? ''], stay = job.stays?.[r.list[i]?.key ?? PEGS]; return [{ ...p, ...(stay && { stay }), ...(p.stuck && { key: r.list[i]!.key }), ...(pieceAt && { pieceAt }), ...(job.noSupport && { noSlicer: true as const }), ...(own && { own }) }]; }) };
+  const fits: Record<string, MarksFit> = Object.fromEntries(r.list.flatMap((l, i) => { const was = job.paints?.[l.key]; return was ? [[l.key, r.fits[l.key] ?? fitOf(was.of, parts[i]!)]] : []; }));
+  return { ...r, loose: parts.length > r.list.length, fits, parts: parts.flatMap((p, i) => { if (!wanted(i)) return []; const own = job.way?.parts?.[r.list[i]?.key ?? ''], pieceAt = job.pieceAt?.[r.list[i]?.key ?? ''], stay = job.stays?.[r.list[i]?.key ?? PEGS], key = r.list[i]?.key ?? '', painted = !p.bare && fits[key] && fits[key] !== 'other' ? job.paints![key]!.marks : null; return [{ ...p, ...(painted && { painted }), ...(stay && { stay }), ...(p.stuck && { key: r.list[i]!.key }), ...(pieceAt && { pieceAt }), ...(job.noSupport && { noSlicer: true as const }), ...(own && { own }) }]; }) };
 }
 /** What a file says about the thing that stands in place of the prime tower. */
 const USEFUL_NAMES: Readonly<Record<UsefulShape, string>> = { cup: 'pencil cup', castle: 'castle', planter: 'plant pot' };

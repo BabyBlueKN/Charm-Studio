@@ -6,7 +6,7 @@ import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelCol
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { contactTestDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { contactTestDefaults, cradleDefaults, eyeDefaults, letGoDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile, type SolidPlace } from '@charm-studio/io';
 import { placesLaid, placesNow, placesOn } from './solid';
@@ -39,13 +39,13 @@ import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
-import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold, type LineBy } from '@charm-studio/mesh';
+import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, clearBelow, looseHold, type LineBy } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, edgesAhead, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, snapOpen, putDots, lineBetween, withoutSlips, type WayBetween, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat, type Pair } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, looseIn, pegKinds, withSpares, type PegPlace, CLEANUP, cutFlatBack, flatsIn, leansIn, growth, widest, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
-import { FIT_KINDS, fitPiece, lyingFitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece, letGoPiece, type LetGoSample } from '@charm-studio/mesh';
+import { FIT_KINDS, fitPiece, lyingFitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece, letGoPiece, rulePiece, type LetGoSample, type RulePiece } from '@charm-studio/mesh';
 import { KeptDesk, type Spared } from './keptDesk';
 import { evenDesk } from './evenDesk';
 import { sculptDesk } from './sculptDesk';
@@ -56,6 +56,9 @@ import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, strip
 import { handInks, type FilamentCoat, type HandNow, type HandPaint } from './handPaint';
 import { areaAt, coloursWorn, coatsAsSaved, coatsOnto, coatsOfPart, coatsOnFinished, coatsOnRoomy, filamentsOn, inkOn, placesOf, putOn, sharesOf, type Coated, type Filaments } from './paintWork';
 import type { TouchSizes } from './recipe';
+import { fitOf, redOn, type MarksFit, type OnBare, type PartMarks } from '../export/partMarks';
+import { marksOnto } from '../export/marksOnto';
+import type { Marks } from '../export/supportPaint';
 import { followedLine } from './seamMove';
 import { cutCheck, type ColourReport, type CutCheck, type CutRequest, checkParts, withoutFlakes, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from '@charm-studio/mesh';
 import { colourCandidates, figureParts, findLimbs, frontAndBack, leftOver, pullOrders, seenFrom as inSight, heldOrder, leftLoose, type ColourPart, naturalParts, neighboursOf, planCuts, printablePlane, shellPlane, skinFor, type PartCandidate, type PartIdea, withinRoom, ownersOf } from '@charm-studio/mesh';
@@ -85,9 +88,9 @@ export interface Opened {
   unitMm: number;
 }
 /** A part as it is printed: its filament, and those of its triangles where they differ (0 for its own). Both count from 1. */
-export interface PaintedPart { name: string; /** Its support should only touch it, but the two could not be told apart: they are one here. */ stuck?: true; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** Nor for any: nobody asked for it. */ noSlicer?: true; /** The brim it stands with, mm. */ brimMm?: number; /** 1 for each triangle of a hidden face: one that a cut made. */ hidden: Uint8Array; /** Its support as an object by itself, which only touches it. */ beside?: TriMesh; /** Solid plastic round its threads and inserts, as it lies. */ solid?: SolidPlace[] }
+export interface PaintedPart { name: string; /** Its support should only touch it, but the two could not be told apart: they are one here. */ stuck?: true; filament: number; paint?: Uint8Array; positions: Float32Array; indices: Uint32Array; /** `false`: the slicer makes no support for it, as it has its own. */ support?: false; /** Nor for any: nobody asked for it. */ noSlicer?: true; /** The brim it stands with, mm. */ brimMm?: number; /** 1 for each triangle of a hidden face: one that a cut made. */ hidden: Uint8Array; /** Its support as an object by itself, which only touches it. */ beside?: TriMesh; /** Solid plastic round its threads and inserts, as it lies. */ solid?: SolidPlace[]; /** With support of ours: the part to paint support on, what is painted there, and the same on this one. */ bare?: NonNullable<OnBare['bare']>; painted?: Marks; onBare?: Marks; lost?: 'some' | 'all' }
 /** A part to be saved. `lay`: how it lies; missing: as it stands. `held`: with its own support, made for this way of lying. `loose`: that support, turned as the part was, to be an object by itself. */
-export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loose?: TriMesh; support?: false; brimMm?: number }
+export interface ToSave { key: string; name: string; lay?: Lay; held?: Held; loose?: TriMesh; support?: false; brimMm?: number; /** With support of ours: what was made, and the support that was painted on the part without it (`bareOf`). */ added?: TriMesh; onBare?: Marks }
 /** What was made with a part to hold it: tilted with its support, or with props, for the way it is turned or as it stands. */
 export type Held = 'tilt' | 'brace' | 'turned' | 'stays' | Goal;
 export interface PartData { cutCheck?: CutReport; key: string; volumeMm3: number; min: Vec3; max: Vec3; picture: PartPicture }
@@ -301,6 +304,16 @@ function layHeld({ positions: p }: Mesh, lay: Lay): globalThis.Pick<Lay, 'turn' 
   return { turn: lay.turn, move: [lay.move[0] + (min[0]! + max[0]!) / 2, lay.move[1] + (min[1]! + max[1]!) / 2, lay.move[2] + min[2]!] };
 }
 /** A part and its support as two objects; null: they have to stay one. */
+/** A part as it lies, without support of ours and without room behind its seams, whatever is made of it: what support is painted on. With that support as it was made. */
+function bareOf(key: string, finished: boolean, support: TriMesh, lay: Lay): { mesh: Mesh; support: TriMesh } {
+  const own = shapeOf(key, finished), { mesh, positions } = closed({ ...own, positions: laid(own.positions, lay) }, { mesh: own });
+  return { mesh: { ...mesh, positions }, support: connect({ positions: laid(support.positions, lay), indices: support.indices }) };
+}
+/** That support without what stands below red. The same one when nothing does; null when nothing is left. */
+function clearedOf(e: Engine, { mesh, support }: ReturnType<typeof bareOf>, marks: Marks): TriMesh | null {
+  const red = redOn(mesh, marks);
+  return red.length ? clearBelow(e, support, mesh, red, { besideMm: cradleDefaults.redMm, firstLayerMm: standDefaults.sizes.firstLayerMm }) : support;
+}
 function looseOf(e: Engine, { mesh, positions, was }: Saved, loose: TriMesh, lay?: Lay): (Saved & { beside: TriMesh }) | null {
   const turned = connect({ positions: lay ? laid(loose.positions, lay) : loose.positions.slice(), indices: loose.indices });
   // Numbered, so that each triangle still knows which one it was: what was painted by hand goes along.
@@ -2655,6 +2668,11 @@ const api = {
     const all = letGoPiece(await ready(), letGoDefaults);
     return Comlink.transfer(all, all.flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer, s.hidden.buffer as ArrayBuffer]));
   },
+  /** The samples of the test of the limits of the check before saving. */
+  async rulePiece(): Promise<RulePiece> {
+    const all = rulePiece(await ready());
+    return Comlink.transfer(all, [...all.samples, all.rack].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer]));
+  },
   /** The test piece for how our own support holds (W-65): blocks with a letter, each held in another way. */
   async contactPiece(): Promise<{ letter: string; part: TriMesh; support: TriMesh | null }[]> {
     const blocks = contactPiece(await ready(), { ...propDefaults.sizes, ...propDefaults.filaments.PLA }, { ...contactTestDefaults, wallMm: shellWayDefaults.wallMm, crestMm: shellWayDefaults.crestMm }).map(({ letter, part, support }) => ({ letter, part: { positions: part.positions.slice(), indices: part.indices.slice() }, support: support && { positions: support.positions.slice(), indices: support.indices.slice() } }));
@@ -3337,6 +3355,11 @@ const api = {
   },
   /** Stops working out what holds the parts, and gives the memory back. */
   noHolding(): void { for (const h of [...holders]) h.end(); },
+  /** Of parts with support of ours that somebody painted on: whether the painting still fits, and whether some of that support stands below red. */
+  async heldPaints(list: { key: string; lay: Lay; support: TriMesh; paint: PartMarks }[], finished: boolean): Promise<{ fit: MarksFit; below: boolean }[]> {
+    const e = await ready();
+    return list.map(({ key, lay, support, paint }) => { const bare = bareOf(key, finished, support, lay), fit = fitOf(paint.of, bare.mesh); return { fit, below: fit !== 'other' && clearedOf(e, bare, paint.marks) !== bare.support }; });
+  },
   /**
    * The parts with a filament each, and for `painted` also one for every triangle. `to`: the filament of each of the `colours` that `inks` gives for
    * `most`, counted from 1. Faces made by a cut get the part's own, and so does what is left of a colour that `inks` does not name any more.
@@ -3344,13 +3367,18 @@ const api = {
   async painted(list: ToSave[], finished: boolean, most: number, to: number[], colours: readonly string[], painted: boolean, hand: HandNow = {}, clean: ColourAsk | null = null): Promise<PaintedPart[]> {
     if (finished && !list.every(({ key }) => pegged?.parts.has(key))) throw new Error('The parts are not finished yet. Try again.');
     const by = await printsIn(most, to, colours, hand), shown = await partPaint.over(clean);
-    const withLoose = list.some((l) => l.loose) ? await ready() : null, solid = file?.solid && placed ? placesNow(file.solid, file, placed) : [];
+    const withLoose = list.some((l) => l.loose || l.onBare) ? await ready() : null, solid = file?.solid && placed ? placesNow(file.solid, file, placed) : [];
     let largest = { area: -1, filament: 1 };
     const out = list.map((one): PaintedPart => {
-      const { name, support, brimMm } = one, loose = withLoose && one.loose ? looseOf(withLoose, toSave({ ...one, held: undefined }, finished, shown), one.loose, one.lay) : null, made = loose ?? toSave(one, finished, shown), { mesh, positions } = made, hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), { filament, mm2, paint } = by(one.key, shapeOf(one.key, finished), mesh, painted, made.was);
+      const { name, brimMm, onBare } = one, bare = one.added && one.lay ? bareOf(one.key, finished, one.added, one.lay) : null;
+      // Below red nothing of ours is left. What held the part there is gone, so the slicer may support it again.
+      const cleared = withLoose && one.loose && bare && onBare ? clearedOf(withLoose, bare, onBare) : undefined, gone = cleared !== undefined && cleared !== bare?.support, plain = (): Saved => toSave({ ...one, held: undefined }, finished, shown);
+      const loose = withLoose && one.loose && cleared !== null ? (gone ? looseOf(withLoose, plain(), cleared!) : looseOf(withLoose, plain(), one.loose, one.lay)) : null, made = loose ?? (gone ? plain() : toSave(one, finished, shown)), support = gone ? undefined : one.support, lost: PaintedPart['lost'] = gone ? (loose ? 'some' : 'all') : undefined, { mesh, positions } = made, hidden = Uint8Array.from(mesh.source, (s) => (s === -1 ? 1 : 0)), { filament, mm2, paint } = by(one.key, shapeOf(one.key, finished), mesh, painted, made.was);
       if (mm2 > largest.area) largest = { area: mm2, filament };
       paint?.forEach((f, t) => { if (f === filament) paint[t] = 0; });
-      return { name, filament, ...(withLoose && one.loose && !loose && { stuck: true as const }), ...(paint?.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: loose.beside }), ...(solid.length && { solid: placesLaid(solid, one.lay && (one.held && !loose ? layHeld(mesh, one.lay) : one.lay)) }), hidden, positions: positions.slice(), indices: mesh.indices.slice() };
+      return { name, filament, ...(withLoose && one.loose && !loose && !gone && { stuck: true as const }), ...(paint?.some(Boolean) && { paint }), ...(support === false && { support }), ...(brimMm && { brimMm }), ...(loose && { beside: loose.beside }), ...(solid.length && { solid: placesLaid(solid, one.lay && (one.held && !loose && !gone ? layHeld(mesh, one.lay) : one.lay)) }), hidden, positions: positions.slice(), indices: mesh.indices.slice(),
+        ...(bare && { bare: { positions: bare.mesh.positions.slice(), indices: bare.mesh.indices.slice(), hidden: Uint8Array.from(bare.mesh.source, (s) => (s === -1 ? 1 : 0)), beside: { positions: bare.support.positions.slice(), indices: bare.support.indices.slice() } } }),
+        ...(bare && onBare && { onBare, painted: marksOnto(loose || gone ? bare.mesh : { ...bare.mesh, positions: laid(shapeOf(one.key, finished).positions, layHeld(heldOf.get(shapeOf(one.key, finished))![one.held!]!, one.lay!)) }, onBare, { positions, indices: mesh.indices }) }), ...(lost && { lost }) };
     });
     const pegs = finished && list.length > 1 ? printedOf(pegged!.joints.flatMap((j) => j.pegs)) : [];
     if (pegs.length) {
