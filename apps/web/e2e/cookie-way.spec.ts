@@ -119,6 +119,8 @@ test.describe('on the computer', () => {
         await size.fill(what === 'words' ? '14' : '80');
         await size.press('Enter');
       });
+      // After a library shape the cutter is chosen: the kind of stamp is a matter of the stamp.
+      await page.locator('.tree-row').filter({ hasText: / stamp/ }).first().locator('.tree-label').click();
       await change(() => page.getByTestId('stamp-mode-emboss').click());
       await change(() => page.getByTestId('set-with-handle').click(), 3);
       for (let i = steps.length - 2; i >= 0; i--) {
