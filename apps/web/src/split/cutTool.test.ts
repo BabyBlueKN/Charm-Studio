@@ -752,9 +752,10 @@ describe('choose by name on every part there is', () => {
     // The list of the other part, without a click on it: it is the one that is worked on from then on.
     namesOfPart(other!);
     expect([tool().part, model().selected, tool().points]).toEqual([other, other, []]);
-    const there = await all(), upper = here.includes('Head') ? first : other!;
-    expect([...here, ...there]).toContain('Head');
-    expect([...here, ...there].some((n) => / leg$/.test(n))).toBe(true);
+    const there = await all(), upper = model().now.parts.reduce((a, b) => (b.min[2]! > a.min[2]! ? b : a)).key;
+    // In one colour there are no eyes to tell a head from the top of long hair, and the open end of a skirt is no leg: a place, and no wrong name.
+    expect([here, there].map((l) => l.length > 0)).toEqual([true, true]);
+    expect([...here, ...there].filter((n) => !/^Part, (top|bottom|left|right|front|back)( \d+)?$/.test(n))).toEqual([]);
     closeTool();
     // Cut once more, straight through the lower part, and taken back: the names are those of before.
     const lower = model().now.parts.find((p) => p.key !== upper)!;
