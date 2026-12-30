@@ -11,6 +11,7 @@ import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
 import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, nameFromCut, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
+import { useSide } from '../split/side';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
@@ -502,7 +503,10 @@ function bringsBack({ tallMm, turns, pose }: Recipe): boolean {
 /** The model with the steps of then, on the file of then, whichever file is open now. Null when that file is gone. */
 async function asThen(base: Both): Promise<number | null> {
   stepTime.of = base.made ?? null;
-  try { return await openedAsThen(base); } finally { stepTime.of = null; }
+  // Another model starts at Prepare; going a step back or forward stays in the tile that is open.
+  const { wish, step } = useSide.getState();
+  if (!wish) useSide.setState({ wish: step });
+  try { return await openedAsThen(base); } finally { stepTime.of = null; if (!wish) useSide.setState((x) => (x.wish === step ? { wish: null } : x)); }
 }
 async function openedAsThen(base: Both): Promise<number | null> {
   const opened = await openedLine(base);
