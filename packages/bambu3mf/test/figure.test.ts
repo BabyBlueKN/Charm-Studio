@@ -104,7 +104,7 @@ describe('a figure as a Bambu Studio project', () => {
   it('says what does not fit, instead of making it smaller', () => {
     const r = make([block('Giant', 300, 1)]);
     expect(r.ok).toBe(false);
-    expect(r.issues[0]!.message).toBe('Giant does not fit on the plate of the Bambu Lab A1. Cut it smaller first.');
+    expect(r.issues[0]!.message).toBe('Giant does not fit. It is 300 mm tall. The Bambu Lab A1 can print up to 256 mm tall. Cut it smaller first.');
   });
   it('refuses a part whose colour has no filament, and an unknown printer', () => {
     expect(make([block('A', 10, 9)]).issues[0]!.message).toContain('without a filament');

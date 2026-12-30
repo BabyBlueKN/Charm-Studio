@@ -374,7 +374,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     return { name: o.name, plate: k + 1, at: [o.position[0] - gx, o.position[1] - gy, o.position[2]] as const, pieces: [{ name: o.name, positions: o.mesh.positions }, ...(o.extra ?? []).filter(isPrinted).map((e) => ({ name: `${o.name}, ${e.name}`, positions: e.mesh.positions }))] };
   }), geometry), WHERE = { air: 'would start in the air on', under: 'would lie under', cut: 'would lie partly under', edge: 'reaches over the edge of' } as const;
   // An opened file stays as its maker laid it, sunk into the plate on purpose or not: it is said, never moved or refused.
-  for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
+  for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: s.why === 'tall' ? `"${s.name}" reaches ${Number(s.heightMm!.toFixed(6))} mm above plate ${s.plate}. This printer can print up to ${geometry.heightMm} mm tall.` : `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
   if (off.length && !file) return { ok: false, issues };
   // Support never lies against the same material without a gap. An opened file keeps what its maker chose, but only for parts that are exactly as they were opened.
   // Only a whole design has an opened file in its plan.
