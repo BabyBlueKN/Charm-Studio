@@ -11,7 +11,7 @@ const block = (name: string, [w, d, h]: [number, number, number], filament: numb
   name, filament, positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h],
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7],
 });
-const make = (parts: readonly FigurePart[]) => { const r = buildFigureProject({ title: 'Parts', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [...parts], byColour: true, contactOnly: true, layoutOnly: true }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join()); return r; };
+const make = (parts: readonly FigurePart[]) => { const r = buildFigureProject({ title: 'Parts', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [...parts], byColour: true, mainNozzle: true, layoutOnly: true }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join()); return r; };
 type Made = ReturnType<typeof make>;
 /** The box of each part from above, from the middle of its plate, and how it is turned. */
 const boxes = (parts: readonly FigurePart[], r: Made) => parts.map((p, i) => {

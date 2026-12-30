@@ -8,6 +8,7 @@ import type { Issue } from '@charm-studio/contours';
 import { commands, type NodeId, type SceneNode, type TextSpec } from '@charm-studio/document';
 import { fonts } from '../text/fonts';
 import { docStore, staysHere } from './app';
+import { useWorkspace } from './workspace';
 
 /** The words behind a part, or null when it is not made of words. */
 export const wordsOf = (n: SceneNode | undefined): TextSpec | null => (n?.kind === 'text' ? n.text : n?.kind === 'stamp' ? n.artwork.text ?? null : null);
@@ -21,6 +22,24 @@ const tell = (id: NodeId, patch: { busy?: boolean; error?: string; notes?: { of:
   error: patch.error === undefined ? s.error : { ...s.error, [id]: patch.error },
   notes: patch.notes === undefined ? s.notes : { ...s.notes, [id]: patch.notes },
 }));
+
+/** Words that were typed, or a picture that was added, are still being drawn: they are not in the design yet. */
+const underWay = (busy: Record<NodeId, boolean>, adding: number): boolean => adding > 0 || Object.values(busy).some(Boolean);
+export const wordsUnderWay = (): boolean => underWay(useTextEdit.getState().busy, useWorkspace.getState().artBusy);
+export function useWordsUnderWay(): boolean {
+  const adding = useWorkspace((s) => s.artBusy);
+  return useTextEdit((s) => underWay(s.busy, adding));
+}
+/** Once they are in the design. A file is never made before that: it would hold the words from before. */
+export const wordsSettled = (): Promise<void> => new Promise((done) => {
+  if (!wordsUnderWay()) return done();
+  const look = (): void => {
+    if (wordsUnderWay()) return;
+    stop.forEach((f) => f());
+    done();
+  };
+  const stop = [useTextEdit.subscribe(look), useWorkspace.subscribe(look)];
+});
 
 export const clearTextError = (id: NodeId): void => tell(id, { error: '' });
 

@@ -113,6 +113,23 @@ export function plannedFor(jobs: readonly Waiting[], cat: BambuCatalog | null, b
   }
   return out;
 }
+export function plannedByRow(rows: readonly Row[], refs: ReadonlyMap<string, Known>, all: ReadonlyMap<string, number>): Map<string, number> {
+  const groups = new Map<string, Row[]>(), out = new Map<string, number>();
+  for (const r of rows) {
+    const at = refs.get(r.key);
+    if (!at) continue;
+    const key = keyOfSpool(at);
+    if (!all.has(key)) continue;
+    const group = groups.get(key) ?? [];
+    group.push(r);
+    groups.set(key, group);
+  }
+  for (const [key, group] of groups) {
+    const taken = takeFrom(group.map((r) => r.item), all.get(key)!);
+    group.forEach((r, i) => out.set(r.key, taken[i]!));
+  }
+  return out;
+}
 export interface Planned { sure: ReadonlyMap<string, number>; most: ReadonlyMap<string, number> }
 export const plannedOf = (jobs: readonly Waiting[], cat: BambuCatalog | null, but: Saving | null): Planned => ({ sure: plannedFor(jobs, cat, but), most: plannedFor(jobs, cat, but, true) });
 export const levelFor = (of: UsedSpool, grams: number, most: number, cat: BambuCatalog | null, planned: Planned): Level | null => {

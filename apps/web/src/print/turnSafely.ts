@@ -7,6 +7,6 @@ export async function turnSafely(key: string): Promise<boolean> {
   const s = useModel.getState(), down = await saferInWorker(await askModel((a) => a.plainPart(key)), [...(downOf(s, key).down ?? [0, 0, -1])]), now = useModel.getState();
   // Something else was done meanwhile.
   if (!down || now.now !== s.now || now.lay !== s.lay) return false;
-  setPartsDown({ [key]: down });
+  setPartsDown({ [key]: down }, true);
   return true;
 }
