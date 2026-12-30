@@ -36,9 +36,9 @@ const seen = (page: Page, at: [number, number, number]) => page.evaluate((at) =>
   const vp = window.__charmStudio!.viewport as unknown as { screenPoint(p: number[]): [number, number]; renderer: { domElement: HTMLElement } }, r = vp.renderer.domElement.getBoundingClientRect(), [x, y] = vp.screenPoint(at);
   return [r.left + x, r.top + y] as [number, number];
 }, at);
-/** A box of 40 mm, seen from the front. */
-async function box(page: Page) {
-  await page.evaluate(() => (window.__charmStudio as unknown as { actions: { addPrimitive(k: string): unknown } }).actions.addPrimitive('box'));
+/** A box of 40 mm, or a cylinder of that size, seen from the front. */
+async function box(page: Page, kind = 'box') {
+  await page.evaluate((kind) => (window.__charmStudio as unknown as { actions: { addPrimitive(k: string): unknown } }).actions.addPrimitive(kind), kind);
   const { id: n } = await part(page);
   await page.evaluate((n) => { const a = window.__charmStudio as unknown as { docStore: { transact(l: string, f: (d: { nodes: Record<string, { params: Record<string, number>; transform: { position: number[] } }> }) => void): void } }; a.docStore.transact('Size', (d) => { Object.assign(d.nodes[n]!.params, { width: 40, depth: 40, height: 40 }); d.nodes[n]!.transform.position = [0, 0, 0]; }); }, n);
   await expect.poll(() => size(page)).toEqual([40, 40, 40]);
@@ -108,12 +108,7 @@ test('raised text is typed on a part, moved, changed to sunken, and taken off ag
 test('the word stands on the part as soon as its place is clicked, flat and round, and one Undo takes it away', async ({ page }) => {
   test.setTimeout(150_000);
   for (const round of [false, true]) {
-    await box(page);
-    if (round) {
-      const { id: n } = await part(page);
-      await page.evaluate((n) => { const a = window.__charmStudio as unknown as { actions: { addPrimitive(k: string): unknown }; docStore: { transact(l: string, f: (d: { rootIds: string[]; nodes: Record<string, { params: Record<string, number>; transform: { position: number[] } }> }) => void): void } }; a.docStore.transact('Away', (d) => { d.rootIds = []; delete d.nodes[n]; }); a.actions.addPrimitive('cylinder'); a.docStore.transact('Size', (d) => { const c = d.nodes[d.rootIds[0]!]!; Object.assign(c.params, { width: 40, depth: 40, height: 40 }); c.transform.position = [0, 0, 0]; }); }, n);
-      await expect.poll(() => size(page)).toEqual([40, 40, 40]);
-    }
+    await box(page, round ? 'cylinder' : 'box');
     await page.evaluate(() => (window.__charmStudio!.docStore as unknown as { endCoalesce(): void }).endCoalesce());
     const before = await part(page);
     await id(page, 'rb-text-on').click();
