@@ -193,3 +193,13 @@ describe('painting with filaments', () => {
   });
 });
 function all0(hex: string) { return all.find((s) => s.hex.toLowerCase() === hex && s.type === 'PLA' && s.finish === 'Standard')!; }
+
+it('checks the colour cutoff before the finish penalty and never buys owned stock', () => {
+  const filaments = ['Bambu PLA Basic', 'Bambu PLA Silk'].map((name, i) => {
+    const f = cat.filaments.find((p) => p.name === name)!;
+    return { ...f, colours: [{ ...f.colours[0]!, hex: [i ? '#888888' : '#8A8A8A'] }] };
+  });
+  const plan = planInks(['#707070', '#101010'], plainSpools(filaments), { ...cat, filaments }, null);
+  expect(plan[0]).toMatchObject({ has: true, own: { spool: { finish: 'Silk' } } });
+  expect(toBuy(plan)).toEqual([]);
+});

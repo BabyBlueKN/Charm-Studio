@@ -19,12 +19,14 @@ export interface PictureRead { rows: PictureRow[]; bought: string; shop: string;
 interface Piece { words: Word[]; text: string; box: Box; high: number; mid: number; /** Its height on the page as if taken straight. */ y: number; slope: number }
 interface Row { y: number; high: number; pieces: Piece[] }
 
+/** A number with a unit of weight, whether it can be read or not. */
+const WEIGHT_SAID = /\d\s?(?:kgs?|g|grams?|lbs?|pounds?|oz|ounces?)\b/iu;
 /** What a roll weighs, and what is in doubt about it. A space between the digits can part thousands, or the weight from the number before it. */
 export function weightIn(text: string): { grams: number; unsure: string | null } | null {
-  const [least, most] = inventoryDefaults.rollGramsRange, all = [...text.matchAll(/(?<![\d.,'])(\d{1,3}(?:[.,']\d{3})+|\d+(?:[.,]\d+)?)\s?(kg|g)\b/giu)];
+  const [least, most] = inventoryDefaults.rollGramsRange, all = [...text.matchAll(/(?<![\d.,'])(\d{1,3}(?:[.,']\d{3})+|\d+(?:[.,]\d+)?|[.,]\d+)\s?(kg|g)\b/giu)];
   if (!all.length) return null;
-  const read = all.map((m) => ({ grams: gramsOf(m[0]) ?? 0, parted: /^\d{3}\s?g/i.test(m[0]) && /\d[ \u00a0\u202f]$/.test(text.slice(0, m.index)) })), can = read.filter((r) => r.grams >= least && r.grams <= most && (r.grams >= inventoryDefaults.rollGramsLikely || all.length === 1)), first = can[0];
-  if (!first) return { grams: inventoryDefaults.rollGrams, unsure: `Its weight could not be read. ${inventoryDefaults.rollGrams} g is assumed.` };
+  const read = all.map((m) => ({ grams: gramsOf(m[0].replace(/^[.,]/, '0$&')) ?? 0, parted: /^\d{3}\s?g/i.test(m[0]) && /\d[ \u00a0\u202f]$/.test(text.slice(0, m.index)) })), can = read.filter((r) => r.grams >= least && r.grams <= most && (r.grams >= inventoryDefaults.rollGramsLikely || all.length === 1)), first = can[0];
+  if (!first) return null;
   const clear = !first.parted && first.grams >= inventoryDefaults.rollGramsLikely && can.every((r) => r.grams === first.grams);
   return { grams: first.grams, unsure: clear ? null : `Does a full roll weigh ${first.grams} g? It is taken so.` };
 }
@@ -353,7 +355,9 @@ export function readRows(lines: readonly Line[], cat: BambuCatalog): PictureRead
     const weak = told?.n && Math.min(...told.p.words.filter((w) => /[\dIl|]/.test(w.text)).map((w) => w.sure)) < 60;
     if (weak) unsure.push('The number of rolls is not clear.');
     const weight = weightIn(text);
+    // No weight on the picture: the usual full roll, as in most shops. A weight that is there and cannot be read stays 0, and a roll of 0 g cannot be added.
     if (weight) { item.grams = weight.grams; if (weight.unsure) unsure.push(weight.unsure); }
+    else if (WEIGHT_SAID.test(text)) { item.grams = 0; unsure.push('Its weight could not be read. Open the row and enter the grams of a full roll.'); }
     const priced = f.pieces.flatMap((p) => moneyIn(p.text).map((m) => ({ ...m, unit: priceUnder(p, heads.unit) || FOR_ONE.test(p.text), line: priceUnder(p, heads.line) || FOR_ALL.test(p.text) }))), unit = priced.find((m) => m.unit) ?? priced.find((m) => item.rolls > 1 && priced.some((o) => Math.abs(o.n - m.n * item.rolls) < 0.02));
     const at = f.start ?? f.pieces[0]!, high = at.high, h = heads.rolls, middleOf = (p: Piece): number => (p.box[0] + p.box[2]) / 2;
     // How the row falls is best seen from its own two ends.
