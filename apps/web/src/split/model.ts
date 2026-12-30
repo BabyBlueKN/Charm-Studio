@@ -3108,7 +3108,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     health = r.health;
     said = `${n === 1 ? `${step.free.things[0]!.name}: free now` : `${n} parts are free now`}, with a gap of ${step.free.sizes.gapMm} mm. Undo takes it back.`;
   } else if ('touch' in step) {
-    const r = await ask((a) => a.touch(step.part, step.touch.marks, step.touch.sizes, goesOn ? old.key : undefined, ...(step.touch.protect ? [step.touch.protect] : [])));
+    const r = await ask((a) => a.touch(step.part, step.touch.marks, step.touch.sizes, goesOn ? old.key : undefined, step.touch.protect, remaking !== me));
     if (me !== session) return null;
     if (!r.part) throw new NotTouched(r.why!);
     stored = step;

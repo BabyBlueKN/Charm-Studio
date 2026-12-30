@@ -43,7 +43,8 @@ export { findScars, loopArea, rebuildArea, smoothArea, smoothSpots, spotAround, 
 export { carryColours, cleanColours, cleaningColours, type CleanColourSizes, type CleanedPart, type LeftPlace, type PatchFacts, type WantedPlace } from './cleanColours';
 export { rejoin, type RejoinSizes } from './rejoin';
 export { coloursThatMeet, type Meeting, type Tinted } from './nearColours';
-export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour } from './palette';
+export { coloursOfPart, paletteOf, withoutSpecks, type Palette, type PaletteColour, type SmallPatch } from './palette';
+export { detailOn, detailWidth, metAtCorners, type DetailSizes } from './smallDetails';
 export { coarser } from './coarser';
 export { airStarts, type AirStart, bandBack, bestWayUp, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
 export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
@@ -115,6 +116,7 @@ export { bitsOf, brushed, edgesOfArea, fromEdge, giveTo, insideLine, clearWay, l
 export type { LineBy } from './planFix';
 export { TriTree } from './tree';
 export { nearestTo, under, heal, healFind, healPaint, type HealColour, type HealFailed, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Healed } from './heal';
+export { smallSpots, type SmallSpot, type SpotSizes } from './smallSpots';
 export { strayPatches, type Stray, type StraySizes } from './strays';
 export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
 export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';

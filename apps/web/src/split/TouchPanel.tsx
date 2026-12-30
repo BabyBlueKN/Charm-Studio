@@ -10,7 +10,7 @@ import { KeptLine } from './KeptLine';
 import { useModel } from './model';
 import { modelBefore, showBefore, useReady } from './ready';
 import { Either } from './ToolFrame';
-import { findStrays, healStray, leaveStray, leaveTouch, openTouch, setTouch, showStray, useTouch } from './touch';
+import { findStrays, healStray, leaveStray, leaveTouch, openTouch, setTouch, showStray, useTouch, type StrayPatch } from './touch';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -26,23 +26,35 @@ function Picture({ of }: { of: SmallPicture }) {
   useEffect(() => { at.current?.getContext('2d')?.putImageData(new ImageData(of.data, of.width, of.height), 0, 0); }, [of]);
   return <canvas ref={at} width={of.width} height={of.height} aria-hidden />;
 }
+/** What a kind of place is called, and what its buttons do. */
+const SAYS = {
+  part: { show: (n: number) => `Show part ${n}, which would be one colour: before and after`, after: 'One colour', go: 'Make it one colour', name: (n: number) => `Make part ${n} one colour`, leave: (n: number) => `Leave place ${n} as it is` },
+  small: { show: (n: number) => `Show small spot ${n}: before and after`, after: 'Without it', go: 'Clean it away', name: (n: number) => `Clean small spot ${n} away`, leave: (n: number) => `Keep small spot ${n}` },
+};
+/** One place: what it is, what puts it right, and leaving it. `i`: its place in the whole list, `n`: the number it is called by. */
+function Place({ s, i, n, onDone }: { s: StrayPatch; i: number; n: number; onDone: () => void }) {
+  const { waiting, shown } = useTouch(), on = shown?.at === s.at, says = SAYS[s.is ?? 'part'];
+  return (
+    <li className={s.part && 'stray-part'}>
+      {s.part ? <button type="button" className={on ? 'btn stray-show on' : 'btn stray-show'} aria-pressed={on} aria-label={says.show(n)} data-testid="stray-show" onClick={() => showStray(i)}><figure><Picture of={s.part.before} /><figcaption>Now</figcaption></figure><MoveRight aria-hidden /><figure><Picture of={s.part.after} /><figcaption>{says.after}</figcaption></figure></button> : <button type="button" className={on ? 'btn stray-show on' : 'btn stray-show'} aria-pressed={on} aria-label={`Show place ${n}`} data-testid="stray-show" onClick={() => showStray(i)}><i style={{ background: s.hex }} aria-hidden /><MoveRight aria-hidden /><i style={{ background: s.to }} aria-hidden /> Place {n}</button>}
+      <button type="button" className="btn" disabled={waiting > 0} aria-label={s.part ? says.name(n) : `Fix place ${n}`} data-testid="stray-fix" onClick={() => { onDone(); healStray(i); }}><Bandage aria-hidden /> {s.part ? says.go : 'Fix'}</button>
+      <button type="button" className="btn" disabled={waiting > 0} title="Leave it as it is" aria-label={says.leave(n)} data-testid="stray-leave" onClick={() => { onDone(); leaveStray(i); }}>{s.is ? 'Keep' : 'Leave'}</button>
+    </li>
+  );
+}
 /** Places whose colour looks wrong: named worst first, looked at one by one, and each put right only when it is asked for. */
 function Strays() {
-  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, shown, since } = useTouch(), n = strays?.length ?? 0;
+  const says = useRef<HTMLParagraphElement>(null), looked = useRef(false), { strays, finding, waiting, since } = useTouch(), done = (): void => { looked.current = true; };
   const help = <HelpMark name="What are wrong places?">Small patches and streaks that have the colour of something else, such as yellow on brown hair or a dress that runs onto the arm. The worst come first. Click one to see it on the model. The two dots show its colour now and the colour Fix gives it. This is a guess: a painted detail can be named too, and a wrong place can be missed. So nothing changes until you press Fix, and Undo takes it back. Fix changes just the skin that is lit up. A small part with patches of other colours on it, such as a shoe, is shown twice: as it is, and all in the colour it mostly has. Leave keeps a place as it is and takes it off the list, also when the model is opened again. If you leave a small part, the single patches on it are left too.</HelpMark>;
   // The button goes when the list comes, and a line when it is fixed: the keyboard goes on from what was found.
   useEffect(() => { if (strays && looked.current && (!document.activeElement || document.activeElement === document.body)) says.current?.focus(); if (strays && !waiting) looked.current = false; }, [strays, waiting]);
   if (!strays) return <div className="simple-line"><button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-find" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> {finding ? 'Looking…' : 'Find wrong colours'}</button>{help}</div>;
+  const all = strays.map((s, i) => ({ s, i })), wrong = all.filter(({ s }) => !s.is), small = all.filter(({ s }) => s.is === 'small'), n = wrong.length, list = (of: typeof all) => <ul>{of.map(({ s, i }, k) => <Place key={s.at.join()} s={s} i={i} n={k + 1} onDone={done} />)}</ul>;
   return (
     <div className="strays" role="group" aria-label="Places whose colour looks wrong" data-testid="strays">
       <p className="hint" role="status" tabIndex={-1} ref={says} data-testid="stray-says">{n ? `${n} ${n === 1 ? 'place looks' : 'places look'} wrong` : 'No colour looks wrong.'} {help}</p>
-      {n > 0 && <ul>{strays.map((s, i) => { const on = shown?.at === s.at; return (
-        <li key={s.at.join()} className={s.part && 'stray-part'}>
-          {s.part ? <button type="button" className={on ? 'btn stray-show on' : 'btn stray-show'} aria-pressed={on} aria-label={`Show part ${i + 1}, which would be one colour: before and after`} data-testid="stray-show" onClick={() => showStray(i)}><figure><Picture of={s.part.before} /><figcaption>Now</figcaption></figure><MoveRight aria-hidden /><figure><Picture of={s.part.after} /><figcaption>One colour</figcaption></figure></button> : <button type="button" className={on ? 'btn stray-show on' : 'btn stray-show'} aria-pressed={on} aria-label={`Show place ${i + 1}`} data-testid="stray-show" onClick={() => showStray(i)}><i style={{ background: s.hex }} aria-hidden /><MoveRight aria-hidden /><i style={{ background: s.to }} aria-hidden /> Place {i + 1}</button>}
-          <button type="button" className="btn" disabled={waiting > 0} aria-label={s.part ? `Make part ${i + 1} one colour` : `Fix place ${i + 1}`} data-testid="stray-fix" onClick={() => { looked.current = true; healStray(i); }}><Bandage aria-hidden /> {s.part ? 'Make it one colour' : 'Fix'}</button>
-          <button type="button" className="btn" disabled={waiting > 0} title="Leave it as it is" aria-label={`Leave place ${i + 1} as it is`} data-testid="stray-leave" onClick={() => { looked.current = true; leaveStray(i); }}>Leave</button>
-        </li>
-      ); })}</ul>}
+      {n > 0 && list(wrong)}
+      {small.length > 0 && <div role="group" aria-label="Small spots that were kept" data-testid="stray-small"><h4>{small.length === 1 ? '1 small spot' : `${small.length} small spots`} <HelpMark name="What are small spots?">Spots of less than half a square mm, or thinner than a printed line, the largest first. They can be meant, as a button, an eye or a thin stripe, or be a mistake in the colours of the model. The program cannot tell, so it keeps them. If one is wrong, clean it away: it takes the colour around it, and Undo brings it back. Pairs, such as two eyes, are not listed. When some are done, Look again shows the next ones.</HelpMark></h4>{list(small)}</div>}
       {since && <button type="button" className="btn btn-main" disabled={finding || waiting > 0} data-testid="stray-again" onClick={() => { looked.current = true; void findStrays(); }}><Search aria-hidden /> Look again</button>}
     </div>
   );
