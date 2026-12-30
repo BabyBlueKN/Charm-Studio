@@ -17,6 +17,8 @@ export interface AskedArea {
   group: number;
   /** It came out along `way` under something that hangs over it: only what lies inside this outline, seen that way, was to come off. */
   under?: { outline: readonly Vec3[]; way: Vec3 };
+  /** It was cut along all that is seen of it from in front: skin inside this outline, between two lashes or under one, may go along. */
+  within?: { outline: readonly Vec3[]; way: Vec3 };
 }
 export interface CutRequest {
   /** One after the other, as they were cut off; what none of them has belongs to group 0. The seam is held against their edges, which are the lines that were cut and not the ragged edge of a colour. */
@@ -32,8 +34,8 @@ export interface CutRequest {
 }
 export interface CutPlace { look: Vec3; part: number; centre: Vec3; face: TriMesh }
 interface Sample extends CutPlace { mm: number }
-/** The longest stretch of seam that lies off the line by more than `seamMm`, at its farthest place. `allMm`: all such stretches of that part together. */
-export interface SeamOff extends Sample { lengthMm: number; allMm: number }
+/** The longest stretch of seam that lies off the line by more than `seamMm`, at its farthest place. */
+export interface SeamOff extends Sample { lengthMm: number }
 export interface CutCheck {
   max: Sample | null;
   p95: Sample | null;
@@ -103,16 +105,16 @@ function perFace(count: number) {
 }
 /** The group that a triangle of a part was meant for. A face that the line itself divides is on both sides of it: there its middle tells. */
 function groupsOf(areas: readonly AskedArea[]) {
-  const all = areas.map(({ mesh, on, group, under }) => {
-    const inside = under && insideOutline(under.outline, under.way), sides = perFace(mesh.source.length);
+  const all = areas.map(({ mesh, on, group, under, within }) => {
+    const seenIn = under ?? within, inside = seenIn && insideOutline(seenIn.outline, seenIn.way), sides = perFace(mesh.source.length);
     let tree: TriTree | null = null;
     mesh.source.forEach((s, t) => { if (s !== -1) sides.set(s, Math.max(0, sides.get(s)) | (on[t] ? 2 : 1)); });
     return { group, has: (m: Skin, t: number) => {
       const side = sides.get(m.source[t]!);
-      if (side < 2 || (side === 2 && !inside)) return side;
-      const { centre } = place(m, 0, t);
-      if (inside && !inside(centre)) return 1;
-      return side === 2 || on[(tree ??= new TriTree(mesh.positions, mesh.indices)).nearestTriangle(...centre)] ? 2 : 1;
+      if (side < 1 || (side < 3 && !inside)) return side;
+      const { centre } = place(m, 0, t), its = side === 3 ? (on[(tree ??= new TriTree(mesh.positions, mesh.indices)).nearestTriangle(...centre)] ? 2 : 1) : side;
+      if (its === 2) return under && !inside!(centre) ? 1 : 2;
+      return within && inside!(centre) ? -1 : 1;
     } };
   });
   return (m: Skin, t: number): number | undefined => {
@@ -125,21 +127,47 @@ function groupsOf(areas: readonly AskedArea[]) {
     return known ? 0 : undefined;
   };
 }
+/**
+ * What of the skin that is gone is a hole and no thin line along the seam: the areas of it that reach further than `widthMm` from all skin that
+ * is left, or take `patchMm2` out of one large triangle. `gone`: by face of the file, mm2. Gives all of them together, and the largest triangle.
+ */
+function holesOf(before: Skin, parts: readonly Part[], gone: Map<number, number>, sizes: { patchMm2: number; widthMm: number }): { mm2: number; t: number } {
+  const near = neighbors(before), done = new Uint8Array(before.source.length), counted = new Set<number>(), kept: number[] = [];
+  for (const { mesh: m } of parts) for (let e = 0; e < m.indices.length; e++) if (m.source[(e / 3) | 0] !== -1) kept.push(...point(m, e));
+  const left = kept.length ? new TriTree(Float32Array.from(kept), Uint32Array.from({ length: kept.length / 3 }, (_, i) => i)) : null, all = { mm2: 0, t: -1 };
+  let most = 0;
+  for (let start = 0; start < done.length; start++) {
+    if (done[start] || !gone.has(before.source[start]!)) continue;
+    const queue = [start], own = { mm2: 0, t: start, most: 0 };
+    let hole = false;
+    done[start] = 1;
+    for (const t of queue) {
+      const s = before.source[t]!, mm2 = gone.get(s)!;
+      if (!counted.has(s)) { counted.add(s); own.mm2 += mm2; }
+      if (mm2 > own.most) { own.most = mm2; own.t = t; }
+      hole ||= mm2 >= sizes.patchMm2 || (mm2 > triangleArea(before.positions, before.indices, t) / 2 && (!left || left.nearest(...place(before, 0, t).centre, sizes.widthMm) === Infinity));
+      for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && !done[o] && gone.has(before.source[o]!)) { done[o] = 1; queue.push(o); } }
+    }
+    if (!hole) continue;
+    all.mm2 += own.mm2;
+    if (own.most > most) { most = own.most; all.t = own.t; }
+  }
+  return all;
+}
 /** Stretches of seam that lie off, put together where they meet: `a` and `b` are the ends of an edge, -1 where it is back on the line. */
 function longest(list: { a: number; b: number; mm: number; far: Sample }[]): SeamOff | null {
   const root = new Map<number, number>();
   const find = (v: number): number => { let r = v; while ((root.get(r) ?? r) !== r) r = root.get(r)!; root.set(v, r); return r; };
   for (const { a, b } of list) if (a >= 0 && b >= 0) root.set(find(a), find(b));
   const runs = new Map<number | object, SeamOff>();
-  let best: SeamOff | null = null, allMm = 0;
+  let best: SeamOff | null = null;
   for (const edge of list) {
     const end = Math.max(edge.a, edge.b), key = end < 0 ? edge : find(edge.a >= 0 ? edge.a : edge.b), run = runs.get(key);
-    const now = { ...(run && run.mm >= edge.far.mm ? run : edge.far), lengthMm: (run?.lengthMm ?? 0) + edge.mm, allMm: 0 };
+    const now = { ...(run && run.mm >= edge.far.mm ? run : edge.far), lengthMm: (run?.lengthMm ?? 0) + edge.mm };
     runs.set(key, now);
-    allMm += edge.mm;
     if (!best || now.lengthMm >= best.lengthMm) best = now;
   }
-  return best && { ...best, allMm };
+  return best;
 }
 function distanceTo({ line, open, along, plane, areas }: CutRequest, into: { offset?: (q: Vec3, side: Vec3) => number }) {
   if (plane) {
@@ -225,15 +253,23 @@ export function cutCheck(before: Skin, parts: readonly Part[], request: CutReque
   const original = perFace(before.source.length);
   before.source.forEach((s, t) => { if (s !== -1) original.set(s, t); });
   let seen: Uint8Array | undefined;
+  const gone = new Map<number, number>();
   const lost = (shows: Uint8Array | null): number => {
     let biggest = 0;
     result.missing = null;
+    gone.clear();
     return lostSkin(before, parts, shows, (s, area) => {
+      if (area > 1e-3) gone.set(s, area);
       if (area > biggest) { biggest = area; result.missing = place(before, 0, original.get(s)); }
     });
   };
   result.missingMm2 = lost(null);
-  if (request.seen && result.missingMm2 >= sizes.patchMm2) result.missingMm2 = lost(seen = request.seen());
+  if (result.missingMm2 >= sizes.patchMm2) {
+    if (request.seen) result.missingMm2 = lost(seen = request.seen());
+    const { mm2, t } = holesOf(before, parts, gone, sizes);
+    result.missingMm2 = mm2;
+    result.missing = t < 0 ? null : place(before, 0, t);
+  }
   const samples: [number, number][] = [], at: { part: number; t: number; q: Vec3 }[] = [];
   for (const [part, { mesh: m, group }] of parts.entries()) {
     const { near, shell, shells } = adjacent(m), x = m.indices, p = m.positions;

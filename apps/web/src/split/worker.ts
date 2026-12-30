@@ -1616,10 +1616,10 @@ const api = {
       const smoothed = !!even?.smoothed && !marked && (!pulled || pulled.from.mesh === even.mesh);
       const fallbacks = [...(whole.fallbacks ?? [])];
       if (even && !marked && !smoothed) fallbacks.push(pulled && even.even && pulled.from.mesh !== even.mesh ? 'The smooth edge caught. The original edge was used.' : 'The edge kept its original steps.');
-      // An eye is cut along all that is seen of it from in front, with its rim and its lashes: held against that, seen the same way.
+      // An eye is cut along all that is seen of it from in front, with its rim and its lashes: held against that outline, seen the same way.
       // What came out under a lip was cut along what can be seen of it that way: the rest stays behind the lip on purpose.
-      const outline = inlay?.outline, asked = marked ? { mesh, on: mark!.on } : { mesh: from.mesh, on: from.on, ...(outline && { under: { outline, way: whole.way } }) };
-      const cutCheck = measured(mesh, made, whole.parts, { areas: [{ ...asked, group: 1 }], ...((marked || outline) && { along: whole.way }), ...(outline && { line: outline }), smoothed, fallbacks });
+      const outline = inlay?.outline, seenAs = outline && { outline, way: whole.way }, asked = marked ? { mesh, on: mark!.on, ...(seenAs && { within: seenAs }) } : { mesh: from.mesh, on: from.on, ...(seenAs && { under: seenAs }) };
+      const cutCheck = measured(mesh, made, whole.parts, { areas: [{ ...asked, group: 1 }], ...(outline && { along: whole.way, line: outline }), smoothed, fallbacks });
       return Comlink.transfer({ cutCheck, seats, parts: made, blocked: false, unfilled: 0, failed: null, ...(own && { seams: { even: smoothed, fixedMm2: own.fixedMm2 } }) }, made.flatMap(buffersOf));
     }
     return (await splitPart(engine, key, await before(), object, deeper, limit, clean, smoothSeam, onStage, fix)).finish();

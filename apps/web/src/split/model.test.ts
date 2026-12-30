@@ -43,11 +43,11 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
   // One far place, short stretches, and how the cut was made are nothing anybody can act on.
   cutCheck.max!.mm = 3;
   cutCheck.p95 = { ...at, mm: 0.4 };
-  cutCheck.off = { ...at, mm: 3, lengthMm: 1, allMm: 5 };
+  cutCheck.off = { ...at, mm: 3, lengthMm: 1 };
   cutCheck.fallbacks.push('The edge kept its steps.');
   expect(cutFindings(state)).toEqual([]);
-  cutCheck.p95.mm = 0.6;
-  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.6 mm from the line in several places.']);
+  cutCheck.p95.mm = 0.8;
+  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places.']);
   cutCheck.off.lengthMm = 4;
   cutCheck.patches.push({ ...at, from: 1, to: 0, widthMm: 1, mm2: 12 });
   cutCheck.missingMm2 = 5;

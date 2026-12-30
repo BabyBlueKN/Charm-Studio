@@ -82,7 +82,7 @@ export interface PlugSizes {
   skinMm?: number;
 }
 export interface InlayCut extends ObjectCut {
-  /** Where it was cut along another way than it faces: the outline it was cut along, as it is seen along `way`. */
+  /** What it was cut along on purpose, seen along `way`, where that is not its own edge: all that is seen of a thing with lashes from in front, before that is made calm, or what is seen of it along another way than it faces. */
   outline?: Vec3[];
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
@@ -414,7 +414,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const source = mesh.source;
         return {
           parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
+          gates, blocked: false, way: w, ...(entire && { outline: entire.edge.map(([a, b]) => world(a, b, low)) }), areaMm2, ...more, share: areaMm2 / faceMm2,
         };
       });
       if (shapes) {

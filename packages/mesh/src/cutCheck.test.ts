@@ -95,7 +95,7 @@ it('tells a seam that lies 0.5 mm off over a few millimeters, by how long that i
   expect(r.off?.centre[0]).toBeLessThanOrEqual(14);
   // One tooth is no seam that strayed, however far it is, and a little off all along is none either.
   expect(strayed(0.9, 10, 11).off!.lengthMm).toBeLessThan(limits.runMm);
-  expect(strayed(0.4, 0, 40).off).toBeNull();
+  expect(strayed(0.35, 0, 40).off).toBeNull();
 });
 it('holds the seam against the even line it was cut along, also where that divides the triangles of the color', () => {
   // The color ends in teeth 2 mm high; the cut goes straight through the middle of them.
@@ -129,7 +129,25 @@ it('counts of a patch only what shows', () => {
   expect(gone(1).missingMm2).toBe(9);
   expect(gone(0)).toMatchObject({ missingMm2: 0, missing: null });
 });
+it('tells a hole in the skin, and not a thin line of skin that is gone along the seam', () => {
+  const m = sheet(80, 8, 0.1), gone = (yes: (x: number, y: number) => boolean) => cutCheck(m, [{ group: 0, mesh: { ...m, source: m.source.map((s) => (yes(Math.floor((s % 160) / 2), Math.floor(s / 160)) ? -1 : s)) } }], {}, limits);
+  expect(gone((_, y) => y === 4)).toMatchObject({ missingMm2: 0, missing: null });
+  const hole = gone((x, y) => y === 4 || (x < 10 && y > 0));
+  expect(hole.missingMm2).toBeCloseTo(14);
+  expect(hole.missing).toBeTruthy();
+});
 it('keeps quiet about a sliver that no nozzle can print', () => {
   const m = join(box(10, 10, 10), box(0.2, 0.2, 0.14, 12)), mesh = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) };
   expect(cutCheck(mesh, [{ mesh, group: 1 }], {}, limits).slivers).toEqual([]);
+});
+it('lets skin inside the seen outline of a mark go along, and one behind a lip stay, but tells what of a mark stayed', () => {
+  // Asked for: the upper half of the sheet. The outline takes in the two rows under it.
+  const m = sheet(6, 4), on = m.source.map((s) => Number(s >= 24)), way: [number, number, number] = [0, 0, 1];
+  const box4 = (low: number): [number, number, number][] => [[0, low, 0], [6, low, 0], [6, 4, 0], [0, 4, 0]];
+  const told = (from: number, area: object, outline: [number, number, number][]) => cutCheck(m, [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => (Number(s >= from) === group ? s : -1)) } })),
+    { areas: [{ mesh: m, on, group: 1, ...area }], along: way, line: outline }, limits).patches.map(({ from: a, to, mm2 }) => [a, to, mm2]);
+  expect(told(12, {}, box4(2))).toEqual([[0, 1, 6]]);
+  expect(told(12, { within: { outline: box4(1), way } }, box4(2))).toEqual([]);
+  expect(told(36, { within: { outline: box4(1), way } }, box4(2))).toEqual([[1, 0, 6]]);
+  expect(told(36, { under: { outline: box4(3), way } }, box4(2))).toEqual([]);
 });

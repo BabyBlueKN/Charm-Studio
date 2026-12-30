@@ -6,9 +6,10 @@ The splitter measures the kept parts after a cut and shows up to three issues in
 
 A notice means that something can be seen on the parts:
 
-- **The seam strayed.** The seam is held against the line that was cut on purpose: the evened line of a part or a color, or the whole mark of an eye with its rim and lashes, seen along the way it comes out. It is told where it lies more than 0.45 mm off for 3 mm in one stretch, or where less than 95 % of it lies within that and such places add up to 3 mm. The one farthest place alone is no notice.
+- **The seam strayed.** The seam is held against the line that was cut on purpose: the evened line of a part or a color; for an eye, all that is seen of it from in front with its rim and lashes; for a mouth under a lip, what is seen of it along the way it comes out. It is told where it lies more than 0.4 mm off for 3 mm in one stretch, or where less than 95 % of it lies within 0.7 mm. The one farthest place alone is no notice.
 - **Skin on the wrong part.** From 4 mm² that show, reaching more than 0.3 mm over the line. Skin hidden behind a lip is not counted. The seat with an angled back no longer says that its hidden skin stayed on the other part.
-- **Missing skin** from 4 mm², and **loose slivers** up to 1 mm³. One under 0.02 mm³, a millimeter of the finest printed line, is left out.
+- **Missing skin** from 4 mm² that show, where it is a hole. A line of skin less than 0.3 mm wide that is gone along the seam is not counted.
+- **Loose slivers** up to 1 mm³. One under 0.02 mm³, a millimeter of the finest printed line, is left out.
 
 How a cut had to be made, such as a wider plug or an angled back, is kept in the report and is not shown: nobody can act on it.
 

@@ -2347,7 +2347,7 @@ export function stopStep(): void {
 
 /** Keep only the three largest overruns across the current parts, including a plan made in several steps. */
 export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): PartsFault[] {
-  const { seamMm, runMm, patchMm2 } = splitterDefaults.cutCheck, all: PartsFault[] = [];
+  const { seamMm, runMm, spreadMm, patchMm2 } = splitterDefaults.cutCheck, all: PartsFault[] = [];
   const reports = new Set(s.now.parts.map((p) => p.cutCheck));
   for (const r of reports) {
     if (!r) continue;
@@ -2365,7 +2365,7 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
     // By a length of seam, never by its one farthest place. `fallbacks` says how the cut was made: nobody can act on that, so it stays in the report.
     const said = (at: { mm: number }) => 'The cut strayed ' + Number(at.mm.toFixed(2)) + ' mm from the line';
     if (r.off && r.off.lengthMm >= runMm) add(r.off, r.off.mm / seamMm, said(r.off) + ', over ' + Math.round(r.off.lengthMm) + ' mm of the seam.');
-    else if (r.p95 && r.off && r.p95.mm > seamMm && r.off.allMm >= runMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places.');
+    else if (r.p95 && r.p95.mm > spreadMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places.');
     for (const patch of r.patches) if (patch.mm2 >= patchMm2) {
       const from = current(r.groups.indexOf(patch.from)), to = current(patch.part);
       const what = from && to ? 'A bit of ' + partNamed(s, from) + ' stayed on ' + partNamed(s, to) : 'A bit stayed on the wrong part';

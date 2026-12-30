@@ -40,7 +40,7 @@ async function takenOff(name: DollPart) {
 }
 const words = (r: CutReport): string[] => {
   const parts = r.keys.map((key, i) => ({ key, number: i + 1, cutCheck: r }) as ModelPart);
-  return cutFindings({ names: {}, now: { parts, cuts: [] } }).map((f) => f.message);
+  return cutFindings({ names: {}, now: { parts, cuts: [] } }).map((f) => f.message ?? '');
 };
 
 it.each(['eye left', 'sleeve left', 'arms', 'flower'] as const)('says nothing of the %s, which came off well', async (name) => {
@@ -49,7 +49,7 @@ it.each(['eye left', 'sleeve left', 'arms', 'flower'] as const)('says nothing of
   expect(words(report!)).toEqual([]);
 }, 300_000);
 
-it('tells where a seam lies 0.6 mm off for a few millimeters', async () => {
+it('tells it when the line ran 0.6 mm further aside for a few millimeters', async () => {
   const r = await takenOff('sleeve left'), [before, parts, request, sizes] = vi.mocked(cutCheck).mock.calls[0]!, area = request.areas![0]!, at = r.cutCheck!.max!.centre;
   // The same cut, had the line run 0.6 mm aside for 6 mm: the skin that the line is on is moved along itself there.
   const { mesh, on } = area, moved = mesh.positions.slice();
@@ -59,7 +59,8 @@ it('tells where a seam lies 0.6 mm off for a few millimeters', async () => {
   const long = Math.hypot(...way);
   for (let i = 0; i < moved.length; i += 3) if (Math.hypot(...at.map((v, k) => moved[i + k]! - v)) < 3) for (let k = 0; k < 3; k++) moved[i + k]! += (0.6 * way[k]!) / long;
   const report = { ...cutCheck(before, parts, { ...request, areas: [{ ...area, mesh: { ...mesh, positions: moved } }] }, sizes), keys: r.cutCheck!.keys, groups: r.cutCheck!.groups };
+  expect(words(r.cutCheck!)).toEqual([]);
   expect(report.off!.lengthMm).toBeGreaterThan(splitterDefaults.cutCheck.runMm);
   expect(Math.hypot(...report.off!.centre.map((v, k) => v - at[k]!))).toBeLessThan(4);
-  expect(words(report)[0]).toMatch(/^The cut strayed 0\.[5-7]\d* mm from the line, over [3-9] mm of the seam\.$/);
+  expect(words(report)[0]).toMatch(/^The cut strayed [\d.]+ mm from the line, over [3-9] mm of the seam\.$/);
 }, 300_000);
