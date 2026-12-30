@@ -268,6 +268,14 @@ Of one color and unequal height, sliced in both orders: beside a part of 10 mm w
 
 No print has shown how the ends of the slider look.
 
+**Weak places with care** (`care_places`, `carePlaces.ts`, `careDefaults`, 2026-12-29, owner: best quality and success rate): settings by part, only where a part needs them. Two rules, each a helper shape (`modifier_part`) cut to the outline of its part, so the rest prints as before and the part beside it in the object of a color too:
+- *Thin places get two more walls* (at most 6). They are the thin places of the filling below, up to 80 mm² for 3 mm or more in any of the three ways. Two more walls make 5 mm nearly solid.
+- *Slower where it is slim* (0.6 of the speeds of walls, filling and tops, none below 30 mm/s): from the lowest height on that is more than 4.5 times as high over a cross-section below it as that is wide on its narrow side, up to the top. The nozzle pushes sideways, and a slim part sways with it. "Wide" is the width of a square bar that bends as easily, as in `safe.ts`.
+
+The page says what it does with the reason in one line, and the time and grams before and after count it. It is off until something was printed with it. The 4.5 comes from one day's prints: all that came out without help were lower than that for their foot, those that failed 6.7 to 36 times. All other numbers are careful guesses. NOT PROVEN BY A PRINT.
+
+What is not built again here: finer layers on shallow slopes are Layer height, Automatic; small layers that need time to cool are slowed by the slicer itself, and a soft tip gets the thin post; acceleration can only be set for the whole print, not for a place.
+
 **Filling that changes** (`fill_places`, `fill_range`, `densePlaces.ts`): light, normal or strong, each with a base and a denser filling where a part is weak (`fillPlaceDefaults`). The part is looked at in cells of about 1 mm. Thin is a cross-section of up to 80 mm² that goes on for 3 mm or more, along any of the three ways; under a flat top of 60 mm² or more the 3 mm below the solid layers count. Each place is a helper shape (`modifier_part`) with a filling of its own, cut to the outline of its part, so that it does not reach into the part beside it. It stays with its part, also in the object of a color. A place by hand is a range of heights in one part, and goes before the others. A number set by hand under "Filling" takes the place of a level, and the other way round.
 
 The same shape, sliced; the filling as mm of line for each mm of height:
