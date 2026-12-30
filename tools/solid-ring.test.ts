@@ -35,6 +35,15 @@ describe('the solid ring', () => {
     // Down to just under the hole as before; round a thread that goes through, down to the plate.
     expect(reach[0]![0]).toBeCloseTo(type === 'threaded' ? 0 : was![0] + tall - 20, 1);
   }, 60_000);
+  it.each([['insert', 'M3', 5], ['insert', 'M5', 4], ['tapped', 'M3', 3]] as const)('stays at the hole when the part gets thinner than it is deep: %s %s, 20 to %f mm', async (type, size, tall) => {
+    const { store, id } = block(type, size);
+    commands.setParams(store, id, { height: tall });
+    const { reach } = await rings(store, id);
+    expect(reach).toHaveLength(1);
+    // From the face down through all of the part.
+    expect(reach[0]![1]).toBeCloseTo(tall, 1);
+    expect(reach[0]![0]).toBeLessThan(0.05);
+  }, 60_000);
   it.each([['turned and moved', stands([30, -10, 5], [90, 0, 0]), 1, -30], ['mirrored', stands([0, 0, 0], [0, 0, 0], [true, false, false]), 2, 35]] as const)('stays there in a part that is %s', async (_, transform, along, mouth) => {
     const { store, id } = block('insert', 'M3', { transform: structuredClone(transform) as Transform });
     commands.setParams(store, id, { height: 35 });

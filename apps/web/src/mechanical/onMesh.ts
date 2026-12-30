@@ -13,7 +13,7 @@ export const NOT_CLOSED = 'This model has open places, so no hole can be cut int
 export function holePart(engine: Engine, plain: Plain, list: readonly MeshHole[], body: Ink, mirrored = false): HoledPart {
   const cut = cutHoles(engine, plain, list.map((h) => holeTool(h, mirrored)));
   if (!('problem' in cut)) return { holed: bakeHoles(plain, cut, list, body, mirrored), problem: null };
-  return { holed: null, problem: cut.problem === 'open' ? NOT_CLOSED : cut.problem === 'beside' ? 'This hole is beside the part. Move it onto the part.' : 'The hole could not be cut at this place. Move it a little.' };
+  return { holed: null, problem: cut.problem === 'open' ? NOT_CLOSED : cut.problem === 'beside' ? 'There is no plastic here: this hole is beside the part, or there is one here already. Move it.' : 'The hole could not be cut at this place. Move it a little.' };
 }
 
 /** What to measure round a hole of an opened model. `cut`: the mesh has it already. */

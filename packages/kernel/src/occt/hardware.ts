@@ -12,7 +12,7 @@ import { otherWay, threadSolid } from './mechParts';
 /** So far the tool stands out of the face, and out of the side a nut slides in from, mm. */
 const OUT_MM = 0.05;
 const SKIN_MM = 0.02;
-export const HOLE_BESIDE = 'This hole is beside the part now. Move it onto the part, or delete it.';
+export const HOLE_BESIDE = 'There is no plastic here: this hole is beside the part, or there is one here already. Move it, or delete it.';
 
 export type Frame = ReturnType<typeof holeFrame> & { at: Vec3 };
 export const place = (f: Frame, x: number, y: number, z: number): Vec3 => vec3.add(f.at, vec3.add(vec3.scale(f.x, x), vec3.add(vec3.scale(f.y, y), vec3.scale(f.n, z))));
