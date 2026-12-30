@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { SEAM_SIZES, seamSkin, seamThrough, type KnownLegs } from './seam';
-import { edgeLeg, edgeMarks, facing, meetsItself, snapLine, snapPlace, withoutSlips } from './snapLine';
+import { edgeLeg, edgeMarks, edgesAhead, facing, liesOnEdge, meetsItself, snapLine, snapOpen, snapPlace, withoutSlips, type WayBetween } from './snapLine';
 import type { Vec3 } from './types';
 
 const S = splitterDefaults.snap, SEAM = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
@@ -53,6 +53,44 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     for (const [, y] of points) expect(Math.abs(y - 20)).toBeLessThan(0.6);
   });
 
+  it('stays in the groove both dots lie in, with a deeper one beside it (Codex, curves 2)', () => {
+    for (const [mine, other, aside] of [[0.12, 0.6, 3], [0.12, 0.6, 2.4], [0.2, 1, 3.5], [0.12, 0.6, -3]] as const) {
+      const on = sheet((_, y) => fold(y, 20, mine) + fold(y, 20 + aside, other)), dots: Vec3[] = [[5, 20, -mine], [45, 20, -mine], [56, 20, -mine]], way = (i: number): readonly Vec3[] => seamThrough(on.skin, [dots[i]!, dots[i + 1]!], false, SEAM).points, led = (i: number): readonly Vec3[] => edgeLeg(on.skin, on.marks, way(i), S);
+      for (const [, y] of [...led(0), ...snapLine(on.skin, on.marks, dots, false, S, led).points]) expect(Math.abs(y - 20), `${mine} beside ${other}, ${aside} mm`).toBeLessThan(0.3);
+    }
+    // Put down beside the deeper one it still goes there: only a dot that lies in a groove says which.
+    const on = sheet((_, y) => fold(y, 20, 0.12) + fold(y, 23, 0.6)), { points } = snap(on, [[5, 22.4, 0], [30, 22.6, 0], [55, 22.4, 0]], false);
+    for (const [, y] of points) expect(Math.abs(y - 23)).toBeLessThan(0.5);
+  });
+  it('finds the same edges and lines on a dense model whatever order its points are in', () => {
+    // Points 0.15 mm apart, and a groove no wider than two of them to each side.
+    const W = 200, H = 160, high = (x: number, y: number): number => -0.12 * Math.max(0, 1 - Math.abs(y - 12 - Math.sin(x / 2)) / 0.3), count = (W + 1) * (H + 1);
+    const [one, other] = [false, true].map((turned) => {
+      const positions = new Float32Array(3 * count), indices: number[] = [], at = (i: number, j: number): number => (turned ? count - 1 - (j * (W + 1) + i) : j * (W + 1) + i);
+      for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) positions.set([i * 0.15, j * 0.15, high(i * 0.15, j * 0.15)], 3 * at(i, j));
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) indices.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+      const skin = seamSkin({ positions, indices: Uint32Array.from(indices) }, SEAM), marks = edgeMarks(skin, null);
+      for (const _ of edgesAhead(skin, marks, S));
+      // Every point is asked for, as a line does where it comes by.
+      for (let v = 0; v < count; v++) liesOnEdge(skin, marks, Array.from(skin.positions.subarray(3 * v, 3 * v + 3)) as unknown as Vec3, S);
+      const key = (v: number): string => [0, 1].map((k) => Math.round(skin.positions[3 * v + k]! / 0.15)).join();
+      const dots: Vec3[] = [[3, 12 + Math.sin(1.5), 0], [27, 12 + Math.sin(13.5), 0]].map(([x, y]) => [x!, y!, high(x!, y!)]);
+      return { edges: new Map(Array.from(marks.known, (e, v) => [key(v), e] as const)), line: edgeLeg(skin, marks, seamThrough(skin, dots, false, SEAM).points, S) };
+    }) as [{ edges: Map<string, number>; line: readonly Vec3[] }, { edges: Map<string, number>; line: readonly Vec3[] }];
+    expect([...one.edges.values()].filter((e) => e > 0).length).toBeGreaterThan(200);
+    // Right at the least that counts the last digit may decide.
+    expect([...one.edges].filter(([k, e]) => Math.abs(e - other.edges.get(k)!) > 1e-3 && Math.max(e, other.edges.get(k)!) > S.leastEdge + 1e-3)).toEqual([]);
+    for (const q of one.line) expect(Math.min(...other.line.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1])))).toBeLessThan(0.31);
+  });
+  it('is the same line whether the edges of the part were found out beforehand or not', () => {
+    const on = sheet((x, y) => fold(y, 20 + 3 * Math.sin(x / 7), 0.5) + fold(y, 27, 0.3), (x) => (x < 34 ? 0 : 1)), ready = sheet((x, y) => fold(y, 20 + 3 * Math.sin(x / 7), 0.5) + fold(y, 27, 0.3), (x) => (x < 34 ? 0 : 1));
+    for (const _ of edgesAhead(ready.skin, ready.marks, S));
+    for (const dots of [[[4, 21, 0], [56, 23, 0]], [[8, 27, 0], [50, 27, 0]], [[34, 6, 0], [20, 21, 0]]] as Vec3[][]) {
+      const [a, b] = [on, ready].map(({ skin, marks }) => edgeLeg(skin, marks, seamThrough(skin, dots, false, SEAM).points, S));
+      expect(a!.length).toBeGreaterThan(20);
+      expect(a).toEqual(b);
+    }
+  });
   it('goes to the border of two colours where the skin is even', () => {
     const { points } = snap(sheet(flat, (_, y) => (y < 20 ? 0 : 1)), [[10, 21.8, 0], [30, 18.5, 0], [50, 21.5, 0]], false);
     for (const [, y] of points) expect(Math.abs(y - 20)).toBeLessThan(0.5);
@@ -138,6 +176,52 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     const { skin, marks } = sheet((_, y) => fold(y, 20));
     expect(Math.abs(snapPlace(skin, marks, [30, 21, 0], S.dotMm, S)[1] - 20)).toBeLessThan(0.5);
     expect(snapPlace(skin, marks, [30, 10, 0], S.dotMm, S)).toEqual([30, 10, 0]);
+  });
+});
+
+describe('While it is drawn: a dot stays where it was put down (Codex, curves 5)', () => {
+  const drawnOn = ({ skin }: Sheet): WayBetween => (a, b) => seamThrough(skin, [a, b], false, SEAM).points, ledOn = (on: Sheet): WayBetween => (a, b) => edgeLeg(on.skin, on.marks, drawnOn(on)(a, b), S);
+  /** The line through these dots as the app asks for it, with the places where they were shown before. */
+  const open = (on: Sheet, dots: Vec3[], put: readonly (Vec3 | null)[] = []) => { const s = snapOpen(on.skin, on.marks, dots, S, ledOn(on), { put: (i) => put[i], drawn: drawnOn(on) }); return { ...s, places: s.at.map((k) => s.points[k]!) }; };
+  const border = (): Sheet => sheet(flat, (_, y) => (y < 10 ? 0 : 1));
+
+  it('also when the next one is put down away from the edge, and when that one is moved', () => {
+    const on = border(), two = open(on, [[5, 12, 0], [35, 12, 0]]);
+    for (const [, y] of two.points) expect(Math.abs(y - 10)).toBeLessThan(0.05);
+    for (const third of [[35, 30, 0], [45, 10, 0], [20, 25, 0]] as Vec3[]) {
+      const three = open(on, [[5, 12, 0], [35, 12, 0], third], two.places);
+      expect(three.places.slice(0, 2)).toEqual(two.places);
+      // The leg before it too, to the last bit.
+      expect(three.points.slice(0, two.points.length)).toEqual(two.points);
+      expect(open(border(), [[5, 12, 0], [35, 12, 0], third], two.places).points).toEqual(three.points);
+    }
+  });
+  it('a leg changes only when one of its two dots does', () => {
+    const wavy = (): Sheet => sheet((x, y) => fold(y, 20 + 2 * Math.sin(x / 6))), on = wavy(), dots: Vec3[] = [6, 15, 24, 33, 42, 54].map((x, i) => [x, 20 + 2 * Math.sin(x / 6) + (i % 2 ? 1 : -1), 0]), was = open(on, dots), leg = (l: typeof was, i: number): Vec3[] => l.points.slice(l.at[i], l.at[i + 1]! + 1);
+    const now = open(on, dots.map((q, i): Vec3 => (i === 3 ? [35, 24, 0] : q)), was.places.map((q, i) => (i === 3 ? null : q)));
+    for (const i of [0, 1, 4]) expect(leg(now, i)).toEqual(leg(was, i));
+    expect(now.places.filter((_, i) => i !== 3)).toEqual(was.places.filter((_, i) => i !== 3));
+    // One taken away: those on its other side stay.
+    const less = open(on, dots.filter((_, i) => i !== 2), was.places.filter((_, i) => i !== 2));
+    expect([leg(less, 0), leg(less, 2), leg(less, 3)]).toEqual([leg(was, 0), leg(was, 3), leg(was, 4)]);
+  });
+  it('and lies on the edge as near as the line drawn in one go', () => {
+    for (const [name, edge] of [['aslant', (x: number): number => 14 + 0.21 * x], ['a wave', (x: number): number => 20 + 2.5 * Math.sin(x / 5)]] as const) {
+      const slope = (x: number): number => (edge(x + 0.01) - edge(x - 0.01)) / 0.02, off = (x: number, y: number): number => (y - edge(x)) / Math.hypot(1, slope(x));
+      for (const [kind, on] of [['border', sheet(flat, (x, y) => (y < edge(x) ? 0 : 1))], ['groove', sheet((x, y) => -1.2 * Math.max(0, 1 - Math.abs(off(x, y))))]] as const) {
+        let put: Vec3[] = [], points: Vec3[] = [];
+        // One dot after the other, each staying where it came to lie.
+        for (let n = 1; n <= 6; n++) ({ places: put, points } = open(on, [6, 15, 24, 33, 42, 54].slice(0, n).map((x, i): Vec3 => [x, edge(x) + (i % 2 ? 1.2 : -1.2), 0]), put));
+        const far = points.map(([x, y]) => Math.abs(off(x, y)));
+        expect(far.filter((v) => v <= 0.2).length / far.length, `${name}, ${kind}`).toBeGreaterThanOrEqual(0.95);
+        expect(Math.max(...far), `${name}, ${kind}`).toBeLessThan(0.5);
+        for (const [i, q] of put.entries()) expect(Math.abs(off(q[0], q[1])), `${name}, ${kind}, dot ${i}`).toBeLessThan(0.3);
+      }
+    }
+  });
+  it('where there is no edge the dots are where they were put', () => {
+    const dots: Vec3[] = [[10, 10, 0], [30, 14, 0], [50, 10, 0]];
+    expect(open(sheet(flat), dots).places).toEqual(dots);
   });
 });
 
@@ -252,6 +336,16 @@ describe('A closed line never lies on itself or crosses itself', () => {
     for (let x = 10; x <= 50; x += step) xs.push(x);
     return [...xs.map((x, i): Vec3 => [x, 20 + shift - half + (i % 2) * 0.4, 0]), [xs.at(-1)! + 2, 20 + shift, 0], ...xs.map((x, i): Vec3 => [x, 20 + shift + half - (i % 2) * 0.4, 0]).reverse(), [8, 20 + shift, 0]];
   };
+  it('one crossing takes the snap only from the legs that cross (Codex, curves 1)', () => {
+    const on = sheet(flat, (_, y) => (y < 10 ? 0 : 1)), dots: Vec3[] = [[5, 12, 0], [35, 12, 0], [5, 30, 0], [35, 30, 0]], way = (i: number): readonly Vec3[] => seamThrough(on.skin, [dots[i]!, dots[(i + 1) % 4]!], false, SEAM).points;
+    const { points, at, onEdge } = snapLine(on.skin, on.marks, dots, true, S, (i) => edgeLeg(on.skin, on.marks, way(i), S), { drawn: way });
+    expect(onEdge).toBeGreaterThan(0.15);
+    const first = points.slice(at[0], at[1]).filter(([x]) => x > 8 && x < 32);
+    expect(first.length).toBeGreaterThan(20);
+    for (const [, y] of first) expect(Math.abs(y - 10)).toBeLessThan(0.3);
+    // The two that cross are as they were drawn.
+    for (const [x, y] of points.slice(at[1]! + 4, at[2])) expect(Math.abs((x - 35) * 18 + (y - 12) * 30) / Math.hypot(18, 30)).toBeLessThan(0.3);
+  });
   it('tells a crossing and a stretch that runs back along itself from a narrow loop', () => {
     const row = (...at: [number, number][]): Vec3[] => at.flatMap(([x, y], i) => { const [a, b] = at[(i + 1) % at.length]!, n = Math.ceil(Math.hypot(a - x, b - y) / 0.5); return Array.from({ length: n }, (_, k): Vec3 => [x + ((a - x) * k) / n, y + ((b - y) * k) / n, 0]); });
     expect(meetsItself(row([0, 0], [20, 0], [20, 0.6], [0, 0.6]))).toEqual([]);

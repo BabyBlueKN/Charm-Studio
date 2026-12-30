@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { connect, hitOn, loadEngine, SEAM_SIZES, seamSkin, seamThrough, type Engine, type Vec3 } from '../src';
+import { connect, hitOn, loadEngine, SEAM_SIZES, seamSkin, seamThrough, TriTree, type Engine, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -43,5 +43,16 @@ describe('a seam drawn dot by dot', () => {
     const seam = seamThrough(skin, [on(0, 10), on(1.6, 50), on(3.1, 10), on(4.7, 50)], true, sizes);
     expect(seam.flat).toBe(false);
     expect(seam.unevenMm).toBeGreaterThan(5);
+  });
+});
+
+describe('where a ray meets the part (Codex, curves 4)', () => {
+  it('goes past the far side of what it begins in, when only skin that faces the viewer counts', () => {
+    // Two boxes one behind the other, looked at from inside the first.
+    const box = (low: number, high: number, from: number): { positions: number[]; indices: number[] } => ({ positions: [[0, 0], [10, 0], [10, 10], [0, 10]].flatMap(([x, y]) => [x!, y!, low, x!, y!, high]), indices: [[0, 4, 2], [0, 6, 4], [1, 3, 5], [1, 5, 7], [0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3], [4, 6, 7], [4, 7, 5], [6, 0, 1], [6, 1, 7]].flat().map((v) => v + from) });
+    const [near, far] = [box(3, 8, 0), box(0, 2, 8)], tree = new TriTree(Float32Array.from([...near.positions, ...far.positions]), Uint32Array.from([...near.indices, ...far.indices]));
+    expect(hitOn(tree, [4, 3, 4], [0, 0, -1])).toEqual([4, 3, 3]);
+    expect(hitOn(tree, [4, 3, 4], [0, 0, -1], true)).toEqual([4, 3, 2]);
+    for (const front of [false, true]) expect(hitOn(tree, [4, 3, 20], [0, 0, -1], front)).toEqual([4, 3, 8]);
   });
 });

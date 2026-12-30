@@ -40,7 +40,7 @@ import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-stud
 import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, roundPinTest, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type JointTest, type NoPeg, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold, type LineBy } from '@charm-studio/mesh';
-import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
+import { closedSeam, edgeLeg, edgeMarks, edgesAhead, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, snapOpen, putDots, lineBetween, withoutSlips, type WayBetween, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
 import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat, type Pair } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, looseIn, pegKinds, withSpares, type PegPlace, CLEANUP, cutFlatBack, flatsIn, leansIn, growth, widest, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin } from '@charm-studio/mesh';
@@ -420,11 +420,12 @@ function dotPlaces(line: readonly Vec3[], dots: readonly Vec3[]): number[] {
 }
 /** The ways over the skin of a part from one dot to the next, along an edge where one leads there, by where the two lie: with one more dot only one of them is new. */
 const legsKnown = new WeakMap<SeamSkin, Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>>();
-function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], as: 'drawn' | 'led' = 'led'): (i: number) => readonly Vec3[] {
+const legsOf = (skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], as: 'drawn' | 'led' = 'led'): ((i: number) => readonly Vec3[]) => { const way = wayOn(skin, marks, as); return (i) => way(dots[i]!, dots[(i + 1) % dots.length]!); };
+function wayOn(skin: SeamSkin, marks: EdgeMarks, as: 'drawn' | 'led' = 'led'): WayBetween {
   const legs = legsKnown.get(skin) ?? new Map<string, { drawn: readonly Vec3[]; led: readonly Vec3[] }>(), sizes = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0, towards: true };
   legsKnown.set(skin, legs);
-  return (i) => {
-    const ends: [Vec3, Vec3] = [dots[i]!, dots[(i + 1) % dots.length]!], key = ends.join();
+  return (...ends) => {
+    const key = ends.join();
     let leg = legs.get(key);
     if (!leg) {
       if (legs.size >= 500) legs.clear();
@@ -434,6 +435,9 @@ function legsOf(skin: SeamSkin, marks: EdgeMarks, dots: readonly Vec3[], as: 'dr
     return leg[as];
   };
 }
+/** Which call of `readyEdges` goes on, and how long it works at a time, ms. */
+let readying = 0;
+const READY_MS = 25;
 /** What `seamThrough` drew between two dots of a part before: while one dot of a closed loop is moved only the two beside it are new. */
 const threadsKnown = new WeakMap<SeamSkin, KnownLegs>();
 function threadsOf(skin: SeamSkin): KnownLegs {
@@ -443,6 +447,8 @@ function threadsOf(skin: SeamSkin): KnownLegs {
 }
 /** `at`: where the dots lie on a line that was snapped to edges, x, y, z one after the other. */
 export interface SeamData { line: Float32Array; closed: boolean; flat: boolean; plane: Plane | null; unevenMm: number; lengthMm: number; at?: Float32Array; /** While a dot is dragged only the line is new: what is told by its points waits for the rest. */ live?: true; /** Second edges that are as good as the one the line took. */ others?: OtherEdge[]; /** Stretches of the line, by its points, where it is not sure (`others`) or where a cut would come out ragged. */ unsure?: { from: number; to: number; ragged: boolean }[]; /** Legs of it, by the dot they begin at, where something stands in the way; `on`: the line goes behind that. `from`, `to`: the covered stretch, by its points. */ over?: { leg: number; on: boolean; from: number; to: number; /** What stands there reaches so far out or across, about, mm. */ deepMm: number }[] }
+/** A dot as it was put down, and where it lies on the line that is on the edges; null where that is not known yet. */
+export interface DotPlace { dot: Vec3; on: Vec3 | null }
 /** A second edge beside a line, and the dots that put the line on it: they take the place of the dots from `from` up to and without `to`. */
 export interface OtherEdge { line: Float32Array; dots: Vec3[]; from: number; to: number }
 /** A drawn loop made tidy: its new dots, and the share of it that lies on an edge of the model. */
@@ -2193,9 +2199,30 @@ const api = {
     if (!shown) throw new Error('The loop goes around nothing of the model. Draw it around a place on the surface.');
     return { places: [placeOf({ id: 0, centre: shown.centre, areaMm2: shown.areaMm2, face: { positions: shown.positions, indices: shown.indices } })], foldsIn: shown.foldsIn ?? 0 };
   },
+  /** Gets a part ready for lines on its edges before the first dot, in short pieces: what is asked meanwhile comes first. A later call for another part ends it. */
+  async readyEdges(key: string): Promise<void> {
+    const mine = ++readying, { skin, marks } = await edgesOf(key);
+    let since = performance.now();
+    for (const _ of edgesAhead(skin, marks, splitterDefaults.snap)) {
+      if (performance.now() - since < READY_MS) continue;
+      await new Promise((r) => setTimeout(r));
+      if (mine !== readying || !parts.has(key)) return;
+      since = performance.now();
+    }
+  },
   /** A dot of a seam drawn by hand: where a click meets the part. */
-  seamDot(key: string, from: Vec3, way: Vec3, groove: boolean): Vec3 | null {
-    return hitOn(seamSkinOf(key, groove).tree, from, way);
+  seamDot(key: string, from: Vec3, way: Vec3, groove: boolean, front = false): Vec3 | null {
+    return hitOn(seamSkinOf(key, groove).tree, from, way, front);
+  },
+  /**
+   * A dot of an open line while Snap to edges is on: where the click meets the part (`at`), and where the dot lies on the line then (`on`). `beside`: the dots
+   * before and after it, each with where it lies, null where it is not known yet or there is none.
+   */
+  async snappedDot(key: string, from: Vec3, way: Vec3, beside: readonly [DotPlace | null, DotPlace | null], front = false): Promise<{ at: Vec3; on: Vec3 } | null> {
+    const { skin, marks } = await edgesOf(key), at = hitOn(skin.tree, from, way, front);
+    if (!at) return null;
+    const all = [beside[0], { dot: at, on: null }, beside[1]].filter((d) => d !== null), own = beside[0] ? 1 : 0;
+    return { at, on: putDots(skin, marks, all.map((d) => d.dot), splitterDefaults.snap, wayOn(skin, marks), (i) => all[i]!.on)[own]! };
   },
   /** Places near the skin of a part, each moved onto it: a line that is shown while a dot is dragged goes round a belly, not through it. */
   ontoSkin(key: string, line: Float32Array): Float32Array {
@@ -2214,9 +2241,9 @@ const api = {
     const seam = !even.closed || !moved.some((m) => m !== 'no') ? even : closedSeam(followedLine(even.points, dots, moved, (...leg) => { const { marks } = edges!, { points } = snapLine(skin, marks, leg, false, splitterDefaults.snap, legsOf(skin, marks, leg)); return { points, on: points.map((q) => liesOnEdge(skin, marks, q, splitterDefaults.snap)) }; }, (p) => placeOnSkin(skin, p).at, facing(skin), splitterDefaults.seamDrag, from), sizes);
     return { line: Float32Array.from(seam.points.flat()), closed: seam.closed, flat: seam.flat, plane: seam.plane, unevenMm: seam.unevenMm, lengthMm: seam.lengthMm };
   },
-  /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. */
-  async snapped(key: string, dots: Vec3[], held: number[] = [], behind: number[] = []): Promise<SeamData> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults.snap, s = snapLine(skin, marks, dots, false, D, legsOf(skin, marks, dots), { held: (i) => held.includes(i), others: legsOf(skin, marks, dots, 'drawn') });
+  /** The open line through the dots while it is drawn with Snap to edges: on the grooves and the borders of colours near it. `places`: where each dot was shown on it before; it stays there. */
+  async snapped(key: string, dots: Vec3[], held: number[] = [], behind: number[] = [], places: (Vec3 | null)[] = []): Promise<SeamData> {
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults.snap, s = snapOpen(skin, marks, dots, D, wayOn(skin, marks), { held: (i) => held.includes(i), put: (i) => places[i], drawn: wayOn(skin, marks, 'drawn') });
     // A dot right at an end of the other edge goes too, or the line would come back to it: so many points of the line, half a millimetre each.
     const NEXT = 4, others = s.others.map((o): OtherEdge => {
       const far = [0];
@@ -2228,27 +2255,28 @@ const api = {
     return { others, over: past.over, unsure: unsure.filter((u) => !past.over.some((o) => o.on && u.from < o.to && u.to > o.from)), line: Float32Array.from(past.line.flat()), closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: s.points.reduce((a, q, i) => (i ? a + Math.hypot(...q.map((v, k) => v - s.points[i - 1]![k]!)) : 0), 0), at: Float32Array.from(s.at.flatMap((i) => s.points[i]!)) };
   },
   /** The line from the last dot to where the pointer is, x, y, z one after the other, as a dot there would draw it; null off the part. */
-  async aimed(key: string, dots: Vec3[], from: Vec3, way: Vec3, snap: boolean, groove: boolean, held: number[] = []): Promise<Float32Array | null> {
-    const own = snap ? await edgesOf(key) : null, skin = own?.skin ?? seamSkinOf(key, groove), at = hitOn(skin.tree, from, way), last = dots.at(-1);
+  async aimed(key: string, dots: Vec3[], from: Vec3, way: Vec3, snap: boolean, groove: boolean, places: (Vec3 | null)[] = [], front = false, /** It ends where the pointer is, not on an edge beside that. */ there = false): Promise<Float32Array | null> {
+    const own = snap ? await edgesOf(key) : null, skin = own?.skin ?? seamSkinOf(key, groove), at = hitOn(skin.tree, from, way, front), last = dots.at(-1);
     if (!at || !last || Math.hypot(...at.map((v, k) => v - last[k]!)) < splitterDefaults.snap.sameMm) return null;
     if (!own) return Float32Array.from(seamThrough(skin, [last, at], false, { ...SEAM_SIZES, ...splitterDefaults.seam, ...(groove ? {} : { groove: 0 }) }).points.flat());
-    const all = [...dots, at], s = snapLine(skin, own.marks, all, false, splitterDefaults.snap, legsOf(skin, own.marks, all), { held: (i) => held.includes(i) });
-    return Float32Array.from(s.points.slice(s.at.at(-2)!).flat());
+    // Only the new leg: those before it do not change.
+    const was = places[dots.length - 1], put = was ? [was, there ? at : null] : [...dots.map((_, i) => places[i]), there ? at : null], led = wayOn(skin, own.marks), [a, b] = putDots(skin, own.marks, was ? [last, at] : [...dots, at], splitterDefaults.snap, led, (i) => put[i]).slice(-2);
+    return Float32Array.from(lineBetween(skin, own.marks, a!, b!, splitterDefaults.snap, led).points.flat());
   },
   /** A closed loop made tidy: slips of the hand out, the line on the edges near it and even, with dots of its own that lie on it. */
-  async tidyLoop(key: string, drawn: Vec3[], held: number[] = [], behind: number[] = []): Promise<TidyLoop> {
-    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), s = snapLine(skin, marks, dots, true, D.snap, legsOf(skin, marks, dots), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!), drawn: legsOf(skin, marks, dots, 'drawn') });
+  async tidyLoop(key: string, drawn: Vec3[], held: number[] = [], behind: number[] = [], places: (Vec3 | null)[] = []): Promise<TidyLoop> {
+    const { skin, marks } = await edgesOf(key), D = splitterDefaults, dots = withoutSlips(drawn, D.snap.sameMm, facing(skin)), chosen = new Set(held.flatMap((i) => [drawn[i]!, drawn[(i + 1) % drawn.length]!])), on = dots.map((q) => places[drawn.indexOf(q)] ?? q), s = snapLine(skin, marks, on, true, D.snap, legsOf(skin, marks, on), { held: (i) => chosen.has(dots[i]!) && chosen.has(dots[(i + 1) % dots.length]!), drawn: legsOf(skin, marks, dots, 'drawn') });
     const placed = placeDots(skin, s.points, D.snap.dots, { ...SEAM_SIZES, ...D.seam }).dots, legs = behind.flatMap((i) => { const a = dots.indexOf(drawn[i]!), b = dots.indexOf(drawn[(i + 1) % drawn.length]!); return a < 0 || b < 0 ? [] : [[s.at[a]!, s.at[b]!] as const]; });
     if (!legs.length) return { dots: placed, onEdge: s.onEdge, behind: [] };
     // Both ends of what goes behind something stay dots, with none between them.
-    const n = s.points.length, on = placed.map((q) => ({ q, i: s.points.reduce((x, p, i) => (Math.hypot(...p.map((v, k) => v - q[k]!)) < Math.hypot(...s.points[x]!.map((v, k) => v - q[k]!)) ? i : x), 0) }));
+    const n = s.points.length, tidy = placed.map((q) => ({ q, i: s.points.reduce((x, p, i) => (Math.hypot(...p.map((v, k) => v - q[k]!)) < Math.hypot(...s.points[x]!.map((v, k) => v - q[k]!)) ? i : x), 0) }));
     const within = (i: number, [a, b]: readonly [number, number]): boolean => (i - a + n) % n <= (b - a + n) % n, ends = [...new Set(legs.flat())].map((i) => ({ q: s.points[i]!, i }));
-    const all = [...on.filter((o) => !legs.some((l) => within(o.i, l)) && !ends.some((e) => Math.hypot(...e.q.map((v, k) => v - o.q[k]!)) < D.snap.dots.apartMm / 2)), ...ends].sort((a, b) => a.i - b.i);
+    const all = [...tidy.filter((o) => !legs.some((l) => within(o.i, l)) && !ends.some((e) => Math.hypot(...e.q.map((v, k) => v - o.q[k]!)) < D.snap.dots.apartMm / 2)), ...ends].sort((a, b) => a.i - b.i);
     return { dots: all.map((o) => o.q), onEdge: s.onEdge, behind: legs.map(([a]) => all.findIndex((o) => o.i === a)) };
   },
   /** Where a click meets the part, moved onto an edge right beside it. */
-  async edgeDot(key: string, from: Vec3, way: Vec3): Promise<Vec3 | null> {
-    const { skin, marks } = await edgesOf(key), at = hitOn(skin.tree, from, way);
+  async edgeDot(key: string, from: Vec3, way: Vec3, front = false): Promise<Vec3 | null> {
+    const { skin, marks } = await edgesOf(key), at = hitOn(skin.tree, from, way, front);
     return at && snapPlace(skin, marks, at, splitterDefaults.snap.dotMm, splitterDefaults.snap);
   },
   /**

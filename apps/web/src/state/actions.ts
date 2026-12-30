@@ -392,8 +392,14 @@ export function measureFrom({ point, normal }: ExactSide): void {
   useApp.setState({ tool: 'measure', measure: { a: { point, normal }, b: null } });
 }
 
+/** Looked into, the face of the cut is none of the part's own: nothing is built on it, laid on it or measured from it. Says so; the tool stays for the next click. */
+function cutOpen(hit: { inner?: true }): boolean {
+  if (hit.inner) toast('Click a side of the part, not where it is cut open.', 'info');
+  return !!hit.inner;
+}
 /** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
-export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3; inner?: true }): Promise<void> {
+  if (cutOpen(hit)) return;
   useApp.setState({ tool: 'select' });
   const exact = await exactHit(hit, 'Building on this side');
   if (!exact) return;
@@ -409,7 +415,8 @@ export function resetWorkplane(): void {
 }
 
 /** Move the selected object so it rests on the clicked face (exact face, exact local bounds). */
-export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; normal: Vec3; inner?: true }): Promise<void> {
+  if (cutOpen(hit)) return;
   useApp.setState({ tool: 'select' });
   const ids = topLevelSelection(project(), editableSelection());
   if (ids.length !== 1) return;
@@ -1071,7 +1078,8 @@ export async function measureSelection(): Promise<PropertiesResult | null> {
 }
 
 /** Measure tool: each click picks an exact face point; two picks give the distance. */
-export async function measurePick(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function measurePick(hit: { id: NodeId; point: Vec3; normal: Vec3; inner?: true }): Promise<void> {
+  if (cutOpen(hit)) return;
   const exact = await exactHit(hit, 'Measure');
   if (!exact) return;
   const m = useApp.getState().measure;
