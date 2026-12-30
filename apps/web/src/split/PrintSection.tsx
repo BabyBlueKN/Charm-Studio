@@ -9,6 +9,7 @@ import { NumberField } from '../ui/NumberField';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { ToPrint } from '../ui/ToPrint';
+import { PlanName } from './PlanName';
 import { BODY, cancelPlanEdit, choosePlanItem, partsChosen, movedWords, changeable, cutPlan, cutPlanOf, dropPlan, editPlanItem, editPlanLine, flatCut, joinKnown, lineCan, keepPlanEdit, lightPlanItem, savesLittle, partNamed, holdsNow, goalOf, laidNow, layOf, setProps, setTilt, needsOurs, oursFor, standsNow, steadyNow, supportNow, tiltNow, planAgain, planGrow, planParts, planUndoClick, planJoin, planWhy, plugged, setLay, setPlanItem, setPlanPlug, setStay, showOnPlate, splitByItself, stopDots, stopSplitting, useModel, waysNow, type PlanState, planShort, unfinished } from './model';
 import { KeepCut } from './KeepCut';
 import { PLUG_DEEP_MM, PLUG_SHARE, withOurs, type PegChoice } from './recipe';
@@ -126,7 +127,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       </label>
       <button type="button" className="plan-pick" aria-pressed={chosen.includes(item.id)} disabled={blocked || !item.on || !item.object} title={`Select ${item.name || `part ${i + 1}`}`} aria-label={`Select ${item.name || `part ${i + 1}`}`} data-testid="plan-pick" onClick={(e) => pick(item.id, e)}><span className="swatch" style={{ background: tints[i] }} aria-hidden /></button>
       <span className="plan-what">
-        {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <input className="plan-name" value={item.name} disabled={blocked} aria-label={`Name of part ${i + 1}`} data-testid="plan-name" onChange={(e) => setPlanItem(i, { name: e.target.value })} />}
+        {item.kind === 'plane' ? <strong className="plan-name">{item.name}</strong> : <PlanName item={item} index={i} disabled={blocked} />}
         {/* Short lines: what it saves is behind the "?" beside it. */}
         {boxes[item.id] && <small><PlanSize box={boxes[item.id]!} about={false} /></small>}
         {item.group ? <small data-testid="plan-group-of">{item.group.was.length} parts in one</small> : planShort(item) && <small>{planShort(item)}</small>}

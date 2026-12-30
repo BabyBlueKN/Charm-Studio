@@ -35,8 +35,8 @@ useModel.subscribe((s, was) => {
   const top = s.past.at(-1), side = top?.sized ?? top?.shelf;
   // Opened again: these are as old as they were then, not newer than what was done in Edit since.
   if (stepTime.of !== null) { for (const p of s.past) if (!when.has(p)) { when.set(p, p.sized?.at ?? stepTime.of); if (p.sized?.brought) carried.add(p); } }
-  // A new size can leave less behind it than there was: it is a step all the same.
-  else if (s.past !== was.past && top !== was.past.at(-1) && (s.past.length >= was.past.length || (top?.sized && !when.has(top)))) {
+  // A new size, or a piece taken from a kept split, can leave less behind it than there was: it is a step all the same.
+  else if (s.past !== was.past && top !== was.past.at(-1) && (s.past.length >= was.past.length || ((top?.sized || top?.split) && !when.has(top)))) {
     mark(top);
     if (handingOver.now || side?.brought) carried.add(top!);
     else if (!working && !inStep.now && !onTheWay() && !s.future.length) {

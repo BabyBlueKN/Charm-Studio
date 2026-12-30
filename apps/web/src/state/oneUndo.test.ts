@@ -204,3 +204,28 @@ it('closing the only design in Edit closes its model too', async () => {
   await rest(w);
   expect([model(w).phase, w.app.docStore.project.rootIds.length]).toEqual(['none', 0]);
 });
+
+it('one piece taken from a kept split is the last step: Undo gives the split back, and not the change in Edit from before', async () => {
+  const w = await start();
+  await go(w, 'editor');
+  const project = w.app.docStore.project.id;
+  box(w, 100);
+  await go(w, 'splitter', true);
+  const largest = (): string => model(w).now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a)).key, slice = async (part: string, z: number): Promise<void> => { await w.model.cutWith({ part, plane: { normal: [0, 0, 1], point: [0, 0, z] }, at: null }, 1, null); await rest(w); };
+  const root = largest();
+  await slice(root, 30);
+  const low = model(w).now.parts.reduce((a, b) => (b.min[2] < a.min[2] ? b : a)).key;
+  await slice(low, 12);
+  await w.model.keepSplit();
+  await rest(w);
+  await undo(w);
+  await slice(low, 20);
+  const had = parts(w), [k] = model(w).splits, swaps = await w.model.swapsWith(k!.id);
+  expect([model(w).past.length > 1, swaps.length > 0]).toEqual([true, true]);
+  expect(await w.model.takeSwap(k!.id, swaps[0]!)).toBe(true);
+  await rest(w);
+  expect(parts(w)).not.toEqual(had);
+  expect(shapes(w, project)).toBe(2);
+  await undo(w);
+  expect([parts(w), shapes(w, project)]).toEqual([had, 2]);
+});
