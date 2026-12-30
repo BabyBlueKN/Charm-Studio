@@ -17,6 +17,7 @@ import { howHeld, widest, type HoldSizes } from './howHeld';
 import { alongLine, evenly, onward } from './inlay';
 import { standsOpen } from './deepBack';
 import { MeshError, type Vec3 } from './types';
+import type { UnseenSizes } from './unseen';
 
 export interface FlatBackSizes {
   /** How far the back lies below the part, mm: the first that the rest has room for. 0: no seat, flat on flat. */
@@ -41,6 +42,11 @@ export interface FlatBackSizes {
   /** On a part wider than the owner's small one (`smallMm`), such as a glove that hangs off the body, what is filled may lie in the open, outside the model, by this share of it and no more. Under a petal it lies behind the flower. */
   openShare?: number;
   /**
+   * On such a wider part so much of the skin that shows, of it and of the rest beside it, may go for its back, as a share of what it covers:
+   * under a flower that is hidden, but on two things of about the same width, such as a bun on a ribbon, cut faces would lie open all round.
+   */
+  shown?: { share: number; sight: Pick<UnseenSizes, 'from' | 'gridMm' | 'behindMm'> };
+  /**
    * Under the edge of a petal the wall goes in by this much for each mm down, so that it lies in the shadow from the side: the first that
    * leaves a back of `slopeShare` of the straight one. 1 is 45 degrees, the flattest that prints without support; 0 is straight down.
    */
@@ -60,7 +66,7 @@ export interface FlatBackSizes {
   leastShare: number;
 }
 /** What was made: the way the part comes off, how deep its seat is (0: none), and how large its back is and what the part covers. */
-export interface FlatBack { way: Vec3; /** Two ways across it, and it. */ frame: [Vec3, Vec3, Vec3]; seatMm: number; /** The share of its back that sits in the rest so deep; the rest of it hangs over a dip. */ sits: number; /** How far the wall under its edge goes in for each mm down. */ slope: number; backMm2: number; footMm2: number }
+export interface FlatBack { way: Vec3; /** Two ways across it, and it. */ frame: [Vec3, Vec3, Vec3]; seatMm: number; /** The share of its back that sits in the rest so deep; the rest of it hangs over a dip. */ sits: number; /** How far the wall under its edge goes in for each mm down. */ slope: number; backMm2: number; footMm2: number; /** How wide it is. */ acrossMm: number }
 /** What is added to the cutter, for the part and for the rest with its room; and the height along `way` under which nothing is the part's. */
 export interface FlatShaft { plug: Manifold; room: Manifold; floor: number; /** The same for the hole in the rest. */ under: number; /** What the hollows under it are filled with. */ fill: Manifold | null; /** Triangles of the model on what of the rest is cut away for it: hidden behind it. */ hidden: number[]; made: FlatBack }
 
@@ -264,7 +270,7 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
       const clean = own(plug.trimByPlane(w, floor)), fill = own(clean.intersect(shadow(floor)));
       if (acrossMm > small.smallMm && standsOpen(fill, piece, near, s.openShare, own)) { why = 'Its back would stand in the open beside the rest.'; continue; }
       const hidden = [...new Set(read(own(beside.intersect(room)), originalId).source)].filter((t) => t >= 0);
-      return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2 } };
+      return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2, acrossMm } };
     }
     throw new MeshError('too-deep', why);
   } finally {
