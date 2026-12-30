@@ -289,9 +289,9 @@ export class ProjectStorage {
     if (at?.small) ls()?.setItem(at.small, JSON.stringify({ ...at.r, told: true })); else if (at) await (await this.dbp).put('autosave', { ...at.r, told: true });
     this.unread.delete(recordKey(s));
   }
-  /** This window's own state of before did not open: it gets a place of its own, so that nothing this window writes from now on takes it. */
-  private async setApart(r: AutosaveRecord): Promise<void> {
-    if (hasMore(r) === 'no') return;
+  /** This window's own state of before did not open: it gets a place of its own, so that nothing this window writes from now on takes it. False: it has one. */
+  private async setApart(r: AutosaveRecord): Promise<boolean> {
+    if (hasMore(r) === 'no') return false;
     const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(r.key), key = newId();
     await tx.store.put({ ...r, key, clean: false });
     if (cur && cur.savedAt === r.savedAt && cur.tick === r.tick) { await tx.store.delete(r.key); this.inDb = null; }
@@ -299,6 +299,7 @@ export class ProjectStorage {
     const id = recordKey({ sessionId: r.key, savedAt: r.savedAt, tick: r.tick, project: { id: r.projectId } }), it = this.unread.get(id);
     this.unread.delete(id);
     if (it) this.unread.set(recordKey({ ...it, sessionId: key }), { ...it, sessionId: key });
+    return true;
   }
 
   /** Claim this tab's session. A duplicated tab gets a new id seeded from the original. */
@@ -373,7 +374,12 @@ export class ProjectStorage {
     for (const sid of new Set(this.lastKeys().map(sessionOf))) await this.withDeadSession(sid, async () => {
       for (const k of this.lastKeys(sid)) {
         const there = this.lastAt(k);
-        if (!there || !(await this.toInfo(there.last))) continue;
+        if (!there) continue;
+        if (!(await this.toInfo(there.last))) {
+          // Under this window's name the next save of the same design would take it away.
+          if (sid === this.sid && await this.setApart(there.last).catch(() => false) && box.getItem(k) === there.raw) box.removeItem(k);
+          continue;
+        }
         // Exactly what was read, nothing that came after it.
         if (sid === this.sid) after(there.last.step, there.last.tick);
         const { raw, last } = there, remove = (): void => { if (box.getItem(k) === raw) box.removeItem(k); };

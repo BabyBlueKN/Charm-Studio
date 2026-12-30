@@ -85,6 +85,33 @@ it.each([['another window', 'gone'], ['this window before its reload', 'B']])('a
   later.dispose();
 });
 
+it.each([[1], [6]])('the last state of this window, in the small store, does not open: %s changes of the same design do not take it', async (changes) => {
+  const name = `large-5-${changes}`, text = '{"format":"charm-studio-project","schemaVersion":9999,"project":{}}', p = { ...small(), id: 'p1' };
+  // As a page that closes leaves it, with the name it gives it.
+  const first = new ProjectStorage({ sessionId: 'B', dbName: `${name}-first` });
+  expect(first.backUp(p)).toBe(true);
+  first.dispose();
+  const at = localStorage.key(0)!;
+  localStorage.setItem(at, JSON.stringify({ key: 'B', savedAt: '2026-12-29T10:00:00.000Z', projectId: 'p1', name: 'Cat', data: text, clean: false, step: 3, tick: 4 }));
+  const s = new ProjectStorage({ sessionId: 'B', dbName: name });
+  expect([await s.beginSession(), await s.loadAutosave(), await s.leftovers()]).toEqual([null, null, []]);
+  const [one, ...more] = s.refused(), doc = new DocumentStore(p);
+  expect([one?.name, more]).toEqual(['Cat', []]);
+  for (let i = 0; i < changes; i++) commands.addPrimitive(doc, 'box', { params: { width: 9 + i, depth: 5, height: 5 } });
+  expect(await s.saveNow(doc.project)).toBeTruthy();
+  s.backUp(doc.project);
+  expect(await s.textOf(one!)).toBe(text);
+  s.dispose();
+  // Told again after a reload, once, and the design is there beside it.
+  const again = new ProjectStorage({ sessionId: 'B', dbName: name });
+  await again.beginSession();
+  expect((await again.loadAutosave())!.project.id).toBe('p1');
+  await again.leftovers();
+  expect(again.refused()).toHaveLength(1);
+  expect(await again.textOf(again.refused()[0]!)).toBe(text);
+  again.dispose();
+});
+
 it('the entry of a design that grew too large under another name is not left without its design', { timeout: 60_000 }, async () => {
   const lib = new DesignLibrary('large-3'), p = small(), { link } = await lib.keep(p, card, null);
   const db = await openDB('large-3');

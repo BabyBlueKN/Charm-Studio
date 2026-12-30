@@ -42,7 +42,7 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { designName, keepBeforeLeaving, openedDesign, readDesign } from './designs';
 import { keepLeftovers, newest, type Opened } from './newest';
-import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, whoseFile, withOwnId } from './tabs';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, notSavedInTab, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, sameFile, savedInTab, saveTabs, showDesign, useTabs, whoseFile, withOwnId } from './tabs';
 import { isJoined, useUiMode } from './uiMode';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, tooLargeWords, withDetails } from './wording';
@@ -676,21 +676,31 @@ export function saveProject(saveAs = false): Promise<void> {
 const toSave = () => ({ epoch: docStore.loadEpoch, p: project(), revision: docStore.revision, tab: useTabs.getState().active, fileName: useApp.getState().fileName });
 
 async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: ReturnType<typeof toSave>): Promise<void> {
-  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION);
+  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION), own = fileOfTab(tab, p.id);
+  let chosen: FileSystemFileHandleLike | null = null, theirs: Awaited<ReturnType<typeof whoseFile>> = null;
+  /** A file that was chosen is empty from then on. What was in it of an open design may not be lost, nor count as saved. */
+  const undo = async (): Promise<string | null> => {
+    if (!chosen) return null;
+    if (theirs) return await theirs.putBack() ? null : `“${chosen.name}” is empty now, and “${theirs.name}” could not be written back into it. Save “${theirs.name}” again.`;
+    if (own && await sameFile(chosen, own)) notSavedInTab(tab, p);
+    return null;
+  };
   try {
     // Before a file is chosen or touched: a design that could not be opened again is not saved.
     const text = serializeProject(p);
-    let handle = fileOfTab(tab, p.id);
+    let handle = own;
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
         types: [{ description: 'Charm Studio project', accept: { 'application/json': [FILE_EXTENSION] } }],
       });
+      chosen = handle;
     }
     if (handle) {
-      const theirs = await whoseFile(handle, tab);
+      theirs = await whoseFile(handle, tab);
       if (theirs && !confirm(`“${handle.name}” is the file of “${theirs.name}”, which is open in another tab. Save “${designName(p)}” over it?`)) {
-        toast('Nothing was saved. Save again and choose another name.', 'info', 7000);
+        const lost = await undo();
+        if (lost) toast(`Nothing was saved. ${lost}`, 'error', 15_000); else toast('Nothing was saved. Save again and choose another name.', 'info', 7000);
         return;
       }
       const w = await handle.createWritable();
@@ -698,6 +708,7 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
       await w.close();
       // The next save of the other design must not take it back.
       theirs?.letGo();
+      chosen = null;
     } else {
       downloadBytes(new TextEncoder().encode(text), name, 'application/json');
     }
@@ -717,7 +728,8 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
   } catch (e) {
     if ((e as { name?: string }).name === 'AbortError') return;
     const large = tooLargeWords(e);
-    toast(large ?? withDetails('Your project was not saved. Try again, or save it under another name.', e), 'error', large ? 15_000 : 8000);
+    const lost = await undo(), words = large ?? withDetails('Your project was not saved. Try again, or save it under another name.', e);
+    toast(lost ? `${lost} ${words}` : words, 'error', large || lost ? 15_000 : 8000);
   }
 }
 
