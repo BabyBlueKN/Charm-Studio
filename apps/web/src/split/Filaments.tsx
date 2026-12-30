@@ -14,7 +14,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { StuckSupport } from '../print/HoldCheck';
 import { joinSupport, useHoldAsk, withoutOurs, paintedNow, saveSplit, setInks, useFoundInks, useInkPlan, useInks, useMissing, useSaid, missingWords, neededOf } from './inkChoice';
-import { holdAsked, noSupportNow, partNamed, useModel } from './model';
+import { holdAsked, noSlicerNow, oursChosen, partNamed, useModel } from './model';
 import { NOT_LOOKED, ToPrint } from '../ui/ToPrint';
 import { PrinterField } from './PrintSection';
 import { pieceSentence } from '../print/pieceShapes';
@@ -36,11 +36,11 @@ function HoldAsk({ onSave }: { onSave: () => void }) {
 
 /** All parts in one file for Bambu Studio, with these filaments. */
 function ProjectSave({ catalog, plan }: { catalog: BambuCatalog; plan: readonly InkPlan[] }) {
-  const { now, busy } = useModel(), missing = useMissing(plan), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), noSupport = noSupportNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
+  const { now, busy } = useModel(), missing = useMissing(plan), printer = useSplitPrinter((p) => p.id), painted = paintedNow(useInks((s) => s.painted), now.parts.length), ours = oursChosen(useModel((s) => s.lay)), noSupport = noSlicerNow(useInks((s) => s.noSupport), useModel((s) => s.lay)), said = useSaid(plan), order = useOrder((o) => o.order), shape = usePieceShape((o) => o.shape), several = painted && now.parts.length > 1, inTurn = several && order !== 'layers' && order !== 'plates';
   return (
     <>
-      <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts on plates, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one colour for each part, a part gets the colour it has most of, and parts of one colour lie on the same plate, so nothing is wasted on changing filament.' : 'With one colour, it gets the colour it has most of.'}</HelpMark></h3>
-      <p className="hint">Supports are {noSupport ? <>off. <button type="button" className="link-btn" data-testid="project-support-on" onClick={() => setInks({ noSupport: false })}>Turn them on</button></> : 'on.'}</p>
+      <h3 className="buy-head">Save for Bambu Studio <HelpMark name="What is in this file?">One file with all parts lying as Plates shows them, your filaments and {D.type} settings for a {splitterDefaults.project.nozzleMm} mm nozzle. {now.parts.length > 1 ? 'With one colour for each part, a part gets the colour it has most of, and parts of one colour lie together, one colour after another. Each change of colour on a plate still takes some time and filament: the Print tab says how much.' : 'With one colour, it gets the colour it has most of.'}</HelpMark></h3>
+      <p className="hint">Bambu Studio’s support is {ours ? 'off, as ours is chosen.' : noSupport ? <>off. <button type="button" className="link-btn" data-testid="project-support-on" onClick={() => setInks({ noSupport: false })}>Turn it on</button></> : 'on.'}</p>
       <PrinterField testId="project-printer" />
       <label className="field long-choice">
         <span>Colours</span>

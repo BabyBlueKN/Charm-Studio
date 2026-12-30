@@ -189,10 +189,18 @@ export class FontService {
     })();
   }
 
-  /** Finished outlines for one text, in turn with other requests (a list of names). Never supersedes the live preview. */
-  async outlines(fontId: string, s: TextSettings): Promise<TextArtwork> {
+  /**
+   * Finished outlines for one text, in turn with other requests (a list of names). Never supersedes the live preview.
+   * 'layout': without the look for thin strokes. The outlines are the same where the text does not ask for thicker ones.
+   */
+  async outlines(fontId: string, s: TextSettings, stage: 'layout' | 'final' = 'final'): Promise<TextArtwork> {
     await this.ensure(fontId);
-    return (await this.api()).artwork(fontId, s, 'final');
+    return (await this.api()).artwork(fontId, s, stage);
+  }
+
+  /** Ends the worker of a service of one's own, in the middle of its work too. What was asked of it is never answered. */
+  dispose(): void {
+    this.worker.terminate();
   }
 
   /** Stop whatever the worker is doing (fonts are reloaded on demand from the cache). */

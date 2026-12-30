@@ -123,6 +123,14 @@ describe('in the file', () => {
     const r = ring(15, 12, 80);
     expect(settings(make([part('Tube', r, { hidden: r.inside })]))[0]!.get('brim_type')).toBe('outer_only');
   });
+  it('keeps the chosen centers when a turned ring shares an outside brim', () => {
+    const r = ring(6, 5, 2), stay = (x: number) => ({ plate: 0, at: { x, y: 0, spin: 90 } });
+    const made = make([part('A', block(7, 7, 2), { stay: stay(0) }), part('B', r, { hidden: r.inside, stay: stay(14) })], { byColour: true, layoutOnly: true });
+    expect(made.clashes).toBeUndefined();
+    const [a, b] = made.places!;
+    expect(b!.mid![0] - a!.mid![0]).toBeCloseTo(14);
+    expect(b!.mid![1]).toBeCloseTo(a!.mid![1]);
+  });
   it('keeps room for the widest brim when one from a hole goes outside', () => {
     // The pin needs less than the ring, so the object has the width of the ring, all round.
     const r = ring(6, 5, 2), low = block(7, 7, 2), wide = of(r, r.inside)!.mm, one = [part('Ring', r, { hidden: r.inside }), part('Chip', low)], [s] = settings(make(one, { byColour: true }));

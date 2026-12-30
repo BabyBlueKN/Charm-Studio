@@ -85,6 +85,16 @@ started with.
 Designs stay in the browser of each device, and separately for each address: a design made at `127.0.0.1` is not at the `ts.net` address.
 Save the design as a file to move it, or switch on the folder below.
 
+**Every program that runs on this PC as you is trusted.** This holds for the designs and the lists, for slicing and for the printers below. The server hears only
+this PC and believes the name that Tailscale puts on a request. From the network, and from another website, nobody can write that name. A program
+on this PC can: one that knows your login and the address of the app can read, change and delete designs and lists, have projects
+sliced and see the printers. A program that runs as you could open those files without the server anyway. Another account on this PC could do it too if it can read
+your settings, so keep the settings and the folder of the app where only you can read and change them, and do not switch these parts on where you share the PC with somebody who
+may not see your designs. The access code of a printer is never given out this way.
+
+The same is true of the helper that `npm run mcp` and `npm run dev` start: the page introduces itself to it without asking you for a code, and another program on this
+PC could do the same while it runs. It could then use up your ChatGPT or Claude allowance or have a rented graphics computer removed; it cannot rent one.
+
 ### One folder for the designs of the phone and the computer
 
 **Off by default.** Switch it on only after the security review in [PHONE_AND_COMPUTER.md](design/PHONE_AND_COMPUTER.md). Set all three before `npm run host`:
@@ -137,7 +147,7 @@ network, and at `http://127.0.0.1:<port>` (also on this PC), it must not say so,
 
 ### The printers at home
 
-**Off by default.** The Print page then shows how the printers are, what is in the slots of the AMS and, for A1 and P1, the camera picture. It only listens: it cannot start, stop or change a print ([PRINTER_LINK.md](design/PRINTER_LINK.md)). It has been tried with a pretended printer only, never with a real one. A second reader has read how the access code is kept and sent, and how the filaments are matched (2026-12-29); that was the code, not a test with a printer.
+**Off by default.** The tab Printers then shows how the printers are, their temperatures, what is in the slots of the AMS and, for A1 and P1, the camera picture; Print says which filaments to load. It only listens: it cannot start, stop or change a print ([PRINTER_LINK.md](design/PRINTER_LINK.md)). It has been tried with a pretended printer only, never with a real one. A second reader has read how the access code is kept and sent, and how the filaments are matched (2026-12-29); that was the code, not a test with a printer.
 
 First, on this PC, once for each printer. It asks for the name, the model, the IP address, the serial number and the access code; all are on the printer's screen. They are kept in `.charm-studio\printers.json` in your user folder, or where `CHARM_PRINTERS` says:
 

@@ -50,6 +50,8 @@ export function readMine(raw: unknown): MySettings[] {
 interface OwnPrint { of: ReadonlyMap<string, OwnChanges>; mine: readonly MySettings[] }
 export const useOwnPrint = create<OwnPrint>(() => ({ of: new Map(readRemembered(read(KEY))), mine: readMine(read(MINE)) }));
 export const designSubject = (p: Pick<Project, 'id'>): string => `design ${p.id}`;
+/** A split model; null: one that is not kept yet. */
+export const splitSubject = (id: string | null): string => `model ${id}`;
 /** The same object as long as nothing changes. */
 export const ownOf = (subject: string): OwnChanges => useOwnPrint.getState().of.get(subject) ?? NO_CHANGES;
 export const useOwnOf = (subject: string): OwnChanges => useOwnPrint((s) => s.of.get(subject) ?? NO_CHANGES);
@@ -62,11 +64,13 @@ export function setOwn(subject: string, next: OwnChanges): void {
   useOwnPrint.setState({ of });
   keep(KEY, [...of]);
 }
+/** How full a part is, by hand or by a level: the one that is chosen takes the place of the other. */
+const INSTEAD: Partial<Record<OwnKey, OwnKey>> = { sparse_infill_density: 'fill_places', fill_places: 'sparse_infill_density' };
 /** One change; null takes it back. `part`: for that part alone. */
 export function changeOwn(subject: string, part: string | null, key: OwnKey, value: string | null): void {
   const now = ownOf(subject), was = part === null ? now.all : now.parts[part] ?? {};
   if ((was[key] ?? null) === value) return;
-  const { [key]: _, ...rest } = was, next: OwnValues = value === null ? rest : { ...rest, [key]: value };
+  const other = value === null ? undefined : INSTEAD[key], { [key]: _, ...kept } = was, rest: OwnValues = other ? Object.fromEntries(Object.entries(kept).filter(([k]) => k !== other)) : kept, next: OwnValues = value === null ? rest : { ...rest, [key]: value };
   if (part === null) return setOwn(subject, { ...now, all: next });
   const { [part]: _part, ...others } = now.parts;
   setOwn(subject, { ...now, parts: Object.keys(next).length ? { ...others, [part]: next } : others });

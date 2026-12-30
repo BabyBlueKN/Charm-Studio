@@ -3,7 +3,7 @@
  * another press. Something found: that is said first, with what puts it right, and "Save anyway". Where they cannot be looked at, the file is saved
  * and it is said that it was not checked. A result counts only for exactly the same choices.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Made } from '../printing/madeFiles';
 import type { SliceProblem } from '../printing/sliceClient';
 import { sameOf, showLayers, useLayers, type LayersSource } from './layers';
@@ -24,12 +24,12 @@ export interface CheckedSave {
   press: () => void;
   checking: boolean;
   /** The file waits: for what was found, or why there is no answer. */
-  held: { found: Held[]; says: string | null } | null;
+  held: { found: Held[]; says: string | null; /** Parts that cannot stand while they print, in words. */ risky?: readonly string[] } | null;
   /** Of the file that was saved last, while nothing has changed since. */
   unchecked: string | null;
 }
 /** `source`: null where this has no layers. `save`: saves these very files, or makes them. `onFound`: with the worst. */
-export function useCheckedSave({ source, plates, own, save, onFound }: { source: LayersSource | null; plates: readonly { key: string; name: string }[]; own: boolean | undefined; save: (made: Made | null) => void; onFound: (worst: Held) => void }): CheckedSave {
+export function useCheckedSave({ source, plates, own, save, risky = [], onFound }: { /** What cannot stand while it prints, known without any layers: said first, on every computer. */ risky?: readonly string[] | undefined; source: LayersSource | null; plates: readonly { key: string; name: string }[]; own: boolean | undefined; save: (made: Made | null) => void; onFound: (worst: Held) => void }): CheckedSave {
   const { there, run, kept, ask, unchecked } = useLayers(), of = source?.of ?? null, fresh = !!kept && !!of && sameOf(of, kept.of), mine = !!ask && !!of && sameOf(of, ask.of);
   const found = fresh ? holdsUp(plates.flatMap((p) => { const sliced = kept.plates.get(p.key); return sliced ? [{ ...p, sliced }] : []; }), own) : [], missing = fresh && plates.some((p) => !kept.plates.has(p.key));
   const finish = (made: Made | null, why: string | null): void => { useLayers.setState({ ask: null, unchecked: why === null ? null : { of, why } }); save(made); };
@@ -43,9 +43,13 @@ export function useCheckedSave({ source, plates, own, save, onFound }: { source:
     else if (ask.phase === 'done') { if (fresh) decide(); else useLayers.setState({ ask: null }); }
     else if (ask.phase === 'cannot') finish(null, ask.why ?? CANNOT.failed!);
   }, [ask, run, mine, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  const held = mine && !run && ask.phase === 'held' ? { found, says: ask.why ?? null } : null;
+  // Said once for the same parts: "Save anyway" goes on to the layers.
+  const [asked, setAsked] = useState<{ key: string; passed: boolean } | null>(null), key = risky.join('\n'), shaky = !!key && asked?.key === key && !asked.passed;
+  const held = shaky ? { found: [], says: null, risky } : mine && !run && ask.phase === 'held' ? { found, says: ask.why ?? null } : null;
   const press = (): void => {
-    if (held) return finish(fresh ? kept.made : null, held.says && 'the check did not finish');
+    if (key && asked?.key !== key) return setAsked({ key, passed: false });
+    if (shaky) setAsked({ key, passed: true });
+    if (held && !shaky) return finish(fresh ? kept.made : null, held.says && 'the check did not finish');
     if (fresh) return decide();
     if (!source) return finish(null, 'there are no layers to look at');
     if (there === false) return finish(null, 'that needs the computer with Bambu Studio');
@@ -63,10 +67,12 @@ export function useCheckedSave({ source, plates, own, save, onFound }: { source:
 const FEW = 2;
 /** Over the button, instead of saving. `subject`, `post`, `keyOf`: as in the list of a plate. */
 export function SaveHeld({ held, several, subject, post, keyOf }: { held: NonNullable<CheckedSave['held']>; several: boolean; subject: string; post?: PostFix | undefined; keyOf?: ((part: string) => string | undefined) | undefined }) {
-  const fixes = useLookFixes(subject, post, keyOf), { found, says } = held;
+  const fixes = useLookFixes(subject, post, keyOf), { found, says, risky = [] } = held;
   return (
     <section className="save-held" role="alert" aria-label="Before it is saved" data-testid="save-held">
       <strong>{says ?? 'Not saved yet: look at this first'}</strong>
+      {risky.length > 0 && <ul>{risky.slice(0, FEW).map((t) => <li key={t} data-testid="save-risky"><span>{t}</span></li>)}</ul>}
+      {risky.length > FEW && <p>And {risky.length - FEW} more.</p>}
       {found.length > 0 && <ul>{found.slice(0, FEW).map(({ row, plate, name, key }) => { const fix = fixes(row, plate); return (
         <li key={`${key} ${row.key}`} data-testid="save-found" data-kind={row.kind}><span>{several ? `${name}: ` : ''}{row.line}</span>{fix && 'run' in fix && <button type="button" className="btn" data-testid="save-fix" onClick={fix.run}>{fix.label}</button>}</li>
       ); })}</ul>}

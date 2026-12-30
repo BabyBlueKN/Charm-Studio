@@ -5,10 +5,11 @@
  * that is opened again, it goes on where it was.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, ChevronLeft, CirclePlus, Cookie, Images, ListOrdered, Menu, Monitor, Moon, Package, Pencil, Redo2, SquarePlus, Undo2 } from 'lucide-react';
+import { Activity, Box, ChevronLeft, CirclePlus, Cookie, Images, ListOrdered, Menu, Monitor, Moon, Package, Pencil, Redo2, SquarePlus, Undo2 } from 'lucide-react';
 import * as A from '../state/actions';
 import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
+import { faultOf } from '../state/faults';
 import { flowIssues } from '../state/flow';
 import { setPrefs } from '../state/workspace';
 import { ContextMenu, MenuButton } from '../ui/ContextMenu';
@@ -29,29 +30,19 @@ import { LayersChips, SaveStep } from './SaveStep';
 import { goToTab } from '../ui/AppTabs';
 import { Drawing, PictureStage, View3D, wordsOn, WordsStage } from './Stage';
 import { useWork } from './work';
+import { useWordsUnderWay } from '../state/textEdit';
 import { MyPrinters } from '../printers/MyPrinters';
+import { openPrinters, usePrintersOnPhone } from '../printers/open';
+import { PhonePrinters } from '../printers/PrintersTab';
+import { usePrinters } from '../printers/printers';
 import './phone.css';
 import './small.css';
-import { useSmallScreen } from './small';
+import { chooseLayout } from '../state/phoneLayout';
 import { EDITOR_NAME } from '../state/uiMode';
 
-const preference = 'charm-studio:computer-layout';
-
-/** The phone page is for phones, upright or on their side, until the person asks for the computer layout. */
-export function usePhone(): { small: boolean; phone: boolean; choose: (layout: 'phone' | 'computer') => void } {
-  const small = useSmallScreen();
-  const [computer, setComputer] = useState(() => {
-    try { return localStorage.getItem(preference) === 'yes'; } catch { return false; }
-  });
-  return { small, phone: small && !computer, choose: (layout) => {
-    setComputer(layout === 'computer');
-    try { localStorage.setItem(preference, layout === 'computer' ? 'yes' : 'no'); } catch { /* This visit only. */ }
-  } };
-}
-
-/** The way back from the computer layout, on a small screen only: to the page that makes a cookie in three steps. */
-export function ToPhone({ onPress }: { onPress: () => void }) {
-  return <button type="button" className="btn to-phone" onClick={onPress}><ListOrdered aria-hidden />Cookie in 3{"\u00a0"}steps</button>;
+/** The way back from the computer layout, on a small screen only, at the end of the tabs: to the page that makes a cookie in three steps. */
+export function ToPhone() {
+  return <button type="button" className="btn to-phone" data-testid="to-phone" onClick={() => chooseLayout('phone')}><ListOrdered aria-hidden />Cookie in 3{"\u00a0"}steps</button>;
 }
 
 const STEPS = [{ id: 'cookie', name: 'Cookie' }, { id: 'make', name: 'Make it yours' }, { id: 'save', name: 'Save' }] as const;
@@ -69,10 +60,10 @@ function Name({ name }: { name: string }) {
 export function Phone({ computer }: { computer: () => void }) {
   const work = useWork(), { n, made, fresh } = work, saving = useSaving(), theme = useShownTheme();
   const project = useApp((s) => s.project), results = useApp((s) => s.results), current = useApp((s) => s.resultsProject === s.project), redo = useApp((s) => s.canRedo);
-  const there = project.rootIds.length > 0;
+  const there = project.rootIds.length > 0, drawing = useWordsUnderWay();
   const [step, setStep] = useState<Step>(there ? 'make' : 'cookie'), [way, setWay] = useState<Way>('shape'), [tab, setTab] = useState<Tab>('size');
   const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null), [home, setHome] = useState(false);
-  const inventory = useInventory((s) => s.onPhone);
+  const inventory = useInventory((s) => s.onPhone), printers = usePrintersOnPhone((s) => s.on), hasPrinters = usePrinters((s) => s.added);
   const [bar, setBar] = useState<HTMLElement | null>(null), [over, setOver] = useState<HTMLElement | null>(null);
 
   const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
@@ -89,7 +80,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const shownTab: Tab = fresh || (tab === 'picture' && !picture) ? 'size' : tab;
   const words = n && !n.artwork.text ? wordsOn(n) : [];
   const parts = project.rootIds.filter((id) => project.nodes[id]?.visible && project.nodes[id]?.role === 'solid');
-  const ready = !fresh && !work.busy && current && parts.length > 0 && parts.every((id) => results.get(id)?.bounds && !results.get(id)?.error);
+  const ready = !fresh && !work.busy && !drawing && current && parts.length > 0 && parts.every((id) => results.get(id)?.bounds && !faultOf(project, results, id));
   const issues = !fresh && current ? flowIssues(project, results, project.rootIds) : [];
   const name = step === 'cookie' ? null : fresh?.name ?? designName(project);
 
@@ -103,10 +94,10 @@ export function Phone({ computer }: { computer: () => void }) {
   const [seen, setSeen] = useState(false);
   if (show3D && !seen) setSeen(true);
 
+  const toCookies = () => { work.leave(); go('cookie'); };
   const back = () => {
     if (step === 'save') return saving.file ? saving.again() : go('make');
-    // With an error there is no cookie to come back to.
-    go('cookie');
+    toCookies();
   };
   const goOn = there && !fresh && <button type="button" className="phone-primary" onClick={() => go('make')}>Go on with {designName(project)}</button>;
   return <div className="phone" data-testid="phone" data-step={step} data-layers={layers || undefined}><div className="phone-app">
@@ -121,6 +112,7 @@ export function Phone({ computer }: { computer: () => void }) {
         { label: 'New cookie', icon: CirclePlus, run: () => { setWay('shape'); go('cookie'); } },
         { label: 'My designs', icon: Images, run: () => { setWay('mine'); go('cookie'); } },
         { label: 'Inventory', hint: 'What you have at home', icon: Package, run: openInventory },
+        hasPrinters && { label: 'Printers', hint: 'How they are', icon: Activity, run: openPrinters },
         { label: EDITOR_NAME, hint: 'Open, split and paint a 3D model', icon: Box, run: () => { computer(); goToTab('editor'); } },
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
@@ -130,7 +122,7 @@ export function Phone({ computer }: { computer: () => void }) {
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>
 
-    {make && <Drawing work={work} onOther={() => go('cookie')} />}
+    {make && <Drawing work={work} onOther={toCookies} />}
     {flat}
     {seen && <View3D hidden={!show3D} n={n} busy={work.busy} chips={layered ? <LayersChips /> : undefined} />}
     <div className="phone-over" ref={setOver} />
@@ -138,7 +130,7 @@ export function Phone({ computer }: { computer: () => void }) {
     <main>
       <h2 ref={title} tabIndex={-1} className="sr-only">{step === 'cookie' ? 'Choose a cookie' : step === 'make' ? 'Make it yours' : 'Save'}</h2>
       <div hidden={step !== 'cookie'} className="phone-panel" tabIndex={0}>
-        {step === 'cookie' && <MyPrinters />}
+        {step === 'cookie' && <MyPrinters all />}
         <Choose shown={step === 'cookie'} way={way} setWay={setWay} bar={step === 'cookie' ? bar : null} goOn={goOn} onChoose={(s) => { work.choose(s); setTab('size'); go('make'); }} onOpened={() => go('make')} />
       </div>
       {make && (n || fresh ? <Tabs tab={shownTab} picture={picture} ready={!fresh} onTab={(t) => { setTab(t); setTool(null); setHint(null); }}>
@@ -151,7 +143,7 @@ export function Phone({ computer }: { computer: () => void }) {
         {!fresh && <Notes notes={made?.notes ?? []} issues={issues} onLeaveOut={() => work.reading && work.ask({ reading: { ...work.reading, removeThin: true } })} />}
       </Tabs> : <div className="phone-panel" tabIndex={0}><p>You can look at this design here and save it. To change it, open it on a computer.</p><Notes notes={[]} issues={issues} /></div>)}
       {step === 'save' && <div className="phone-panel" tabIndex={0}>
-        <SaveStep ready={ready} waiting={work.busy || !current} saving={saving} issues={issues} stage={over} bar={bar} toPrint={() => { computer(); goToTab('print'); }} />
+        <SaveStep ready={ready} waiting={work.busy || drawing || !current} saving={saving} issues={issues} stage={over} bar={bar} toPrint={() => { computer(); goToTab('print'); }} />
       </div>}
     </main>
 
@@ -165,6 +157,7 @@ export function Phone({ computer }: { computer: () => void }) {
       requestAnimationFrame(() => document.querySelector<HTMLElement>('.phone-menu')?.focus());
     }} />}
     {inventory && <PhoneInventory />}
+    {printers && <PhonePrinters />}
     <ContextMenu /><Toasts /><RecoveryDialog device="phone" />
   </div></div>;
 }

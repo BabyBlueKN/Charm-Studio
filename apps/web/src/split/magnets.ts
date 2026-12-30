@@ -2,11 +2,12 @@
  * Magnets between the parts of a split figure (CX-47): what a joint got, in plain words, and what follows from all of them together. Pure,
  * so it is tested without a browser. The pockets themselves are made in packages/mesh, beside the model's worker.
  */
+import { madeWithCut } from './clean';
 import { magnetDefaults } from '@charm-studio/defaults';
 import { magnetName, magnetsToBuy, type Magnet, type MagnetJoint, type NoPeg } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import { partedBy, type BuiltIn, type PartThen } from './assembly';
-import { isMagnet, jointKey, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
+import { isEye, isHand, isMagnet, isOlder, jointKey, knownNumbers, type CutStep, type JointChoice, type MagnetChoice, type PegChoice } from './recipe';
 
 /** A joint that magnets were chosen for, by the names of its parts; also when none fit (`hold` null, with `why` and `text`). */
 export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'peg'> {
@@ -22,7 +23,7 @@ export interface JointMagnets extends Omit<MagnetJoint, 'parts' | 'centre' | 'pe
 /** A magnet in its part, or the pen mark on one: only shown, never saved. */
 export interface ShownMagnet { id: string; between: [string, string]; part: string; shape: PartShape; mark: boolean }
 /** What of a peg joint is told here. */
-export interface PegsHere { between: [string, string]; pegs: number; /** Pins or a taper of one of the two. */ built?: BuiltIn; why: NoPeg | null }
+export interface PegsHere { between: [string, string]; pegs: number; /** Pins or a taper of one of the two. */ built?: BuiltIn; /** One that a part turns on is glued into that part only. */ loose?: readonly { pivot?: true }[]; why: NoPeg | null }
 
 const magnetsOf = (m: Pick<JointMagnets, 'pairs'>): string => (m.pairs.length === 2 ? 'Two magnets' : 'One magnet');
 export interface Instead { line: string; says: string; many: string }
@@ -37,14 +38,14 @@ export function insteadOf(pegs: number, why: NoPeg | null): Instead {
 export function magnetLine(m: JointMagnets, pegs: number, why: NoPeg | null): string {
   const name = magnetName(m.magnet);
   if (!m.hold) return `No room for a ${name} magnet: ${insteadOf(pegs, why).line}`;
-  return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
+  return `${magnetsOf(m)} in each part, ${name}${m.hold === 'peg' ? ', and a peg' : m.hold === 'pin' ? ', and a round pin' : m.hold === 'one' && !m.seat ? ': the parts can turn' : ''}`;
 }
 /** What holds the two parts, for the panel of the joint. */
 export function magnetHolds(m: JointMagnets): string {
   if (!m.hold) return m.text;
   if (m.hold === 'two') return 'Two magnets in each part. They keep the parts from turning.';
   if (m.seat && m.hold === 'one') return 'One magnet in each part. The seat it sits in keeps it in place.';
-  return `One magnet in each part. ${m.text}${m.hold === 'peg' ? ' Glue the peg into one part only.' : ''}`;
+  return `One magnet in each part. ${m.text}${m.hold === 'peg' || m.hold === 'pin' ? ` Glue the ${m.hold} into one part only.` : ''}`;
 }
 /** The estimate of the hold, as a weight: people know that better than newtons. */
 export function pullWords(newton: number): string {
@@ -66,11 +67,11 @@ const magnetPairs = (magnets: readonly JointMagnets[]): Pair[] => magnets.filter
 /** The joints that glue holds: with pegs, or with a connector of the parts' own. Not those with magnets: a peg beside one is glued into one part only. `joints`: the largest first. */
 function gluedPairs(joints: readonly PegsHere[], magnets: readonly JointMagnets[], cuts: readonly CutStep[], then: ReadonlyMap<string, PartThen>): Pair[] {
   const loose = new Set(magnetPairs(magnets).map((two) => jointKey(...two))), seen = new Set<number>();
-  return joints.flatMap(({ between: [a, b], pegs, built }): Pair[] => {
+  return joints.flatMap(({ between: [a, b], pegs, built, loose: pieces }): Pair[] => {
     // A connector of its own is where the two sides of its cut meet in most.
-    const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => then.get(k)?.clean?.connectors.length);
+    const by = partedBy(a, b, cuts), own = !!by && !seen.has(by.step) && [by.a, by.b].some((k) => madeWithCut(then.get(k)?.clean).length > 0);
     if (own) seen.add(by.step);
-    return !loose.has(jointKey(a, b)) && (pegs || built || own) ? [[a, b]] : [];
+    return !loose.has(jointKey(a, b)) && ((pegs && !pieces?.some((p) => p.pivot)) || built || own) ? [[a, b]] : [];
   });
 }
 /** The parts between two along these joints, the fewest there can be; null when no way leads from the one to the other. */
@@ -104,16 +105,19 @@ export const gluedJoints = ({ between: [a, b], through }: GluedThrough): string[
 /* ------------------------------------------------------------------ choosing */
 
 /** The pegs as they are chosen with these joints changed (null: automatic), and what those joints were before, to take it back. */
-export function withJoints(pegs: PegChoice, change: Readonly<Record<string, JointChoice | null>>, layouts: { peg: number; magnet: number }): { pegs: PegChoice; was: Record<string, JointChoice | null> } {
+export function withJoints(pegs: PegChoice, change: Readonly<Record<string, JointChoice | null>>, layouts: { peg: number; magnet: number }, cuts: readonly CutStep[] = []): { pegs: PegChoice; was: Record<string, JointChoice | null> } {
   const joints = { ...pegs.joints }, was: Record<string, JointChoice | null> = {};
   for (const [key, to] of Object.entries(change)) {
     was[key] = joints[key] ?? null;
-    if (to) joints[key] = to;
+    if (to) joints[key] = isHand(to) ? knownNumbers(to) : to;
     else delete joints[key];
   }
-  const { joints: _, magnets, ...rest } = pegs, some = Object.values(joints).some(isMagnet);
+  const { joints: _, magnets, older: had, ...rest } = pegs, some = Object.values(joints).some(isMagnet);
+  // One joint chosen anew leaves the others as they are.
+  const at = had ?? (pegs.on && (pegs.layout ?? 1) < layouts.peg && cuts.length ? { layout: pegs.layout ?? 1, cuts: [...new Set(cuts.map((c) => c.part))] } : undefined), but = at && [...new Set([...(at.but ?? []).filter((k) => change[k] !== null), ...Object.keys(change).filter((k) => change[k] && isOlder(at, ...(k.split('|') as [string, string])))])];
+  const older = at && { ...(at.layout !== undefined && { layout: at.layout }), cuts: at.cuts, ...(but!.length > 0 && { but: but! }) };
   return {
-    pegs: { ...rest, ...(Object.keys(joints).length > 0 && { joints }), layout: layouts.peg, ...((some || magnets) && { magnets: { layout: layouts.magnet, roomMm: magnets?.roomMm ?? magnetDefaults.roomMm } }) },
+    pegs: { ...rest, ...(Object.keys(joints).length > 0 && { joints }), layout: layouts.peg, ...(older && { older }), ...((some || magnets) && { magnets: { layout: layouts.magnet, roomMm: magnets?.roomMm ?? magnetDefaults.roomMm } }) },
     was,
   };
 }
@@ -144,6 +148,8 @@ export function forAll(joints: readonly PegsHere[], chosen: Readonly<Record<stri
   for (const j of joints) {
     const o = chosen?.[jointKey(...j.between)];
     if (isMagnet(o)) ask.push(j);
+    // An eye chosen as a ball stays one.
+    else if (isEye(o)) seated++;
     else if (o?.mode === 'off') none++;
     else if (j.pegs || j.built) ask.push(j);
     else if (j.why === 'seated') { if (seats) ask.push(j); else seated++; }

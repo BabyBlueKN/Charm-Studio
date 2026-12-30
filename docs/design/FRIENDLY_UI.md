@@ -84,10 +84,10 @@ Warm light neutrals, one blue accent, soft 12 px corners, generous space, and on
 
 A window narrower than 768 px, or a phone on its side, opens the phone page for cookies. Its menu leads to the computer layout, which must work there too (`apps/web/src/phone/small.css`, class `on-phone`; [before and after](phone/before-after.jpg)):
 
-- The tabs are at the bottom. Nothing floats over a button.
-- The model has the whole width, and what belongs to it is below. One thing scrolls, never sideways. The main button stays in sight.
+- The tabs are at the bottom, the Printers too, with the way back to the phone page beside them. Nothing floats over a button.
+- The model has the whole width, and what belongs to it is below. One thing scrolls, never sideways; only the rows of tiles, steps and open designs may slide. The main button stays in sight.
 - 44 px for everything a finger must hit. No words about keys or the mouse.
-- `e2e/phone-tabs.spec.ts` checks every tab at 375 x 812, 430 x 932 and 812 x 375. A new page or tool is added there.
+- `e2e/phone-tabs.spec.ts` checks every tab from 320 x 568 to 430 x 932 and at 812 x 375. A new page or tool is added there.
 
 ## Done means
 
@@ -105,6 +105,8 @@ The owner asked for several designs open as tabs under each workspace, "similar 
 | Cookie Cutter (first, the default) | Add, Move, Turn, Resize, Copy, Delete, Handles | The steps, from choosing a cookie to saving for printing |
 | 3D Editor | One slim column: Add, Open, the change tools, shapes, Text, Sketch; the other groups open beside it | Nothing; the cookie cutter steps only for those who ask for them |
 | 3D Splitter | Cut, Move, Turn, Copy, Delete | Nothing |
+
+**Beside the workspaces.** Print (W-65), the Inventory (W-71) and, only where printers were added, Printers (W-85, [PRINTER_LINK.md](PRINTER_LINK.md)). They have no designs of their own.
 
 **Places inside a workspace.** Handles (Cookie Cutter) and Sketch (3D Editor) open from the tools, fill the window under the bars, and have a way back. The workspace's name and its design tabs also go back.
 

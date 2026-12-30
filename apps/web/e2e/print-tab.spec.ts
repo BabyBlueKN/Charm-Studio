@@ -4,7 +4,10 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { side } from './side';
 import { split } from './balls';
 import { axe, reach, settle, textSize } from './reach';
-import { toEdit, toSplit } from './places';
+import { exportAs, toEdit, toSplit, toPrint } from './places';
+import { strFromU8, unzipSync } from 'fflate';
+import { loadEngine } from '@charm-studio/mesh';
+import { timeless } from './timeless';
 
 type W = { __charmStudio: { docStore: { project: { rootIds: string[]; nodes: Record<string, { support?: string }>; printing: Record<string, { strategy?: string }> } }; commands: Record<string, (...a: unknown[]) => unknown>; kernel: { whenIdle: () => Promise<boolean> } } };
 test.use({ actionTimeout: 30_000 });
@@ -24,19 +27,6 @@ async function file(page: Page, button: string): Promise<{ name: string; bytes: 
   await expect(id(page, button)).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, button).click()]);
   return { name: d.suggestedFilename(), bytes: readFileSync((await d.path())!) };
-}
-/** Without the hour in which the archive was written, which is all that two savings of the same differ in. */
-function timeless(bytes: Buffer): Buffer {
-  const b = Buffer.from(bytes), end = b.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
-  let at = b.readUInt32LE(end + 16);
-  for (let n = b.readUInt16LE(end + 10); n > 0; n--) {
-    expect(b.readUInt32LE(at)).toBe(0x02014b50);
-    b.fill(0, at + 12, at + 16);
-    const local = b.readUInt32LE(at + 42);
-    b.fill(0, local + 10, local + 14);
-    at += 46 + b.readUInt16LE(at + 28) + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32);
-  }
-  return b;
 }
 function same(a: { name: string; bytes: Buffer }, b: { name: string; bytes: Buffer }) {
   expect(b.name).toBe(a.name);
@@ -63,12 +53,12 @@ test.describe('for someone new', () => {
     test.setTimeout(300_000);
     await mine(page);
     await page.goto('/');
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     await expect(id(page, 'print-nothing')).toContainText('Make something in Cookie Cutter first');
     await id(page, 'print-nothing').getByRole('button').click();
     await expect(id(page, 'tab-cookie')).toHaveAttribute('aria-selected', 'true');
     await run(page, 'cross');
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     // The printer that new designs get, over the plate; to change it is the last of the settings, by scrolling.
     await expect(page.locator('.print-from')).toContainText(/Bambu Lab A1, /);
     await expect(id(page, 'print-printer')).toHaveValue('N2S');
@@ -94,7 +84,7 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   await page.goto('/');
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await run(page, 'boxes');
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-nozzle').selectOption('0.4');
   await expect(page.locator('.print-from')).toContainText('Bambu Lab A1, 0.4 mm');
   await id(page, 'print-quality-max-speed').click();
@@ -118,12 +108,59 @@ test('a design of the 3D Editor: the same file as the older window', async ({ pa
   await expect(id(page, 'export-dialog')).toHaveCount(0);
 });
 
+/** A block with an arm that leans far out over a small foot: cut above the block, the arm has to lie on another side. */
+async function leaning(): Promise<Buffer> {
+  const { Manifold: M } = await loadEngine(), at = (x0: number, x1: number, z: number): [number, number, number][] => [[x0, 0, z], [x1, 0, z], [x1, 14, z], [x0, 14, z]];
+  const { vertProperties: p, triVerts: x } = M.union([M.cube([40, 40, 59.9]).translate([-10, -13, 0]), M.hull([...at(0, 7, 59.9), ...at(0, 17, 70)]), M.hull([...at(0, 17, 70), ...at(55, 74, 120)])]).getMesh();
+  const rows = Array.from({ length: p.length / 3 }, (_, i) => `v ${p[3 * i]!.toFixed(3)} ${p[3 * i + 2]!.toFixed(3)} ${(-p[3 * i + 1]!).toFixed(3)} ${p[3 * i + 2]! > 60 ? '0.8 0.1 0.1' : '0.1 0.1 0.1'}`), faces = Array.from({ length: x.length / 3 }, (_, t) => `f ${x[3 * t]! + 1} ${x[3 * t + 1]! + 1} ${x[3 * t + 2]! + 1}`);
+  return Buffer.from([...rows, ...faces].join('\n'));
+}
+test('a part that is turned on the plates is turned in the project that is saved beside the parts too, and stands in the files for other programs', async ({ page }) => {
+  test.setTimeout(400_000);
+  await mine(page);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'arm.obj', mimeType: 'application/octet-stream', buffer: await leaning() });
+  const idle = () => expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  await side(page, 'cut', 'model-cut');
+  await idle();
+  await id(page, 'model-cut-flat').click();
+  await id(page, 'model-cut-go').click();
+  await expect(id(page, 'model-part')).toHaveCount(2);
+  await idle();
+  const stls = async () => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), exportAs(page)]); await idle(); return timeless(readFileSync((await d.path())!)); }, split = await stls();
+  await toPrint(page);
+  await id(page, 'print-printer').selectOption('N2S');
+  await expect(id(page, 'print-flat')).toBeChecked();
+  await laid(page);
+  const plates = await file(page, 'print-save');
+  /** How tall each part of the project is, mm. */
+  const tall = (bytes: Buffer): number[] => Object.entries(unzipSync(new Uint8Array(bytes))).filter(([name]) => /3D\/Objects\/.*\.model$/.test(name)).map(([, b]) => { const z = [...strFromU8(b).matchAll(/<vertex [^>]*z="([^"]+)"/g)].map((m) => Number(m[1])); return Math.round(z.reduce((a, v) => Math.max(a, v)) - z.reduce((a, v) => Math.min(a, v))); });
+  // The arm stands 60 mm high in the model.
+  expect(Math.min(...tall(plates.bytes))).toBeLessThan(30);
+  await id(page, 'print-half-parts').click();
+  await side(page, 'save', 'model-filaments');
+  same(await file(page, 'project-save'), plates);
+  await expect(page.getByRole('group', { name: 'On the plate' }).or(id(page, 'section-model-print')).first()).toContainText('Turned on Plates');
+  await idle();
+  expect((await stls()).equals(split)).toBe(true);
+  // Turned off on the plates, it stands in both.
+  await toPrint(page);
+  await id(page, 'print-flat').uncheck();
+  await laid(page);
+  const stands = await file(page, 'print-save');
+  expect(Math.min(...tall(stands.bytes))).toBeGreaterThan(50);
+  await id(page, 'print-half-parts').click();
+  await side(page, 'save', 'model-filaments');
+  same(await file(page, 'project-save'), stands);
+});
+
 test('a split figure: the same file as the 3D Splitter, together, one after another and without support', async ({ page }) => {
   test.setTimeout(400_000);
   await mine(page);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   // Without a printer that comes first.
   await expect(id(page, 'print-said')).toHaveText('Choose your printer first.');
   await expect(id(page, 'print-save')).toBeDisabled();
@@ -136,6 +173,8 @@ test('a split figure: the same file as the 3D Splitter, together, one after anot
   await expect(id(page, 'print-colour')).toHaveCount(3);
   // Blue and green are not at home.
   await expect(id(page, 'print-missing').first()).toContainText('Not at home.');
+  await laid(page);
+  await id(page, 'print-support').selectOption('studio');
   await laid(page);
   const together = await file(page, 'print-save');
   await id(page, 'print-order-normal').click();
@@ -172,7 +211,7 @@ for (const theme of ['light', 'dark'] as const) test(`nothing is cut off in smal
   await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').selectOption('N2S');
   await expect(id(page, 'print-colour').first()).toBeVisible({ timeout: 60_000 });
   await id(page, 'print-order-layers').click();
@@ -198,10 +237,11 @@ test('the choices can be made with the keyboard alone, and a phone has no Print 
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
   await run(page, 'boxes');
   await id(page, 'tab-editor').focus();
-  // The last one is the Inventory, and Print is before it.
   await page.keyboard.press('End');
   await expect(id(page, 'inventory')).toBeVisible();
   await page.keyboard.press('ArrowLeft');
+  await id(page, 'tile-edit').focus();
+  await page.keyboard.press('End');
   await expect(id(page, 'print-tab')).toBeVisible();
   await id(page, 'print-quality').locator('[aria-checked=true]').focus();
   // The last one is chosen; the next is the first.
@@ -213,6 +253,6 @@ test('the choices can be made with the keyboard alone, and a phone has no Print 
   await expect(id(page, 'print-quality-max-speed')).toHaveAttribute('aria-checked', 'false');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(id(page, 'tab-print')).toHaveCount(0);
+  await expect(id(page, 'print-tab')).toHaveCount(0);
   await expect(id(page, 'print-tab')).toHaveCount(0);
 });

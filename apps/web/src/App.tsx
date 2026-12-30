@@ -4,19 +4,24 @@ import { commands } from '@charm-studio/document';
 import { docStore, kernel, storage, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leavePage, startUp, wouldLose } from './state/startUp';
+import { hidePage, leavePage, startUp, wouldLose } from './state/startUp';
 import { startSharing } from './state/sharedDesigns';
-import { useAppTab } from './state/uiMode';
+import { inEditor, useAppTab, useWorkspaceId } from './state/uiMode';
+import { isCookieTab, useJoined } from './state/joined';
+import { useTabs } from './state/tabs';
 import { useSplitStart, useWelcome, Welcome, welcomeReady } from './ui/Welcome';
 import { DocTabs } from './ui/DocTabs';
 import { EditorStart, SplitStart } from './ui/EditorStart';
+import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
+import { RuleTestDialog } from './print/RuleTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
-import { PrintTab } from './print/PrintTab';
 import { InventoryTab } from './inventory/InventoryTab';
+import { PrintersTab } from './printers/PrintersTab';
 import { TileRail } from './ui/TileRail';
+import { PrintPlace } from './ui/PrintPlace';
 import { ToolPanel } from './ui/ToolPanel';
 import { SketchStart } from './ui/SketchStart';
 import { ToolRail, Toolbar } from './ui/Toolbar';
@@ -52,7 +57,8 @@ import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone, ToPhone, usePhone } from './phone/Phone';
+import { Phone, ToPhone } from './phone/Phone';
+import { chooseLayout, useOnPhone, usePhone } from './state/phoneLayout';
 import './state/printPhotos';
 
 /** How wide the tiles are (`tiles.css`). */
@@ -83,9 +89,16 @@ export function App() {
   // The workspace behind an open page is inert: no pointer, no Tab stop, hidden from screen readers.
   const opened = usePage(), page = opened !== null;
   const tab = useAppTab();
-  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', beside = print || inventory;
+  const cookie = tab === 'cookie', editor = tab === 'editor', splitter = tab === 'splitter', sketch = tab === 'sketch', handles = tab === 'handles', print = tab === 'print', inventory = tab === 'inventory', printers = tab === 'printers', beside = print || inventory || printers;
+  // A 3D model in view covers the design, also its start page.
+  const model = useModel(modelInView) && splitter;
+  // Print is the last tile of the 3D Editor and the last step of the Cookie Cutter.
+  const in3d = inEditor(useWorkspaceId()), printCookie = print && !in3d;
   const flowPref = useWorkspace((s) => s.stepsOpen);
-  const flowOpen = opened !== 'draw' && (cookie || (flowPref && editor));
+  // One tab for everything (W-82): a cookie has its steps as tiles, also with all tools or the cut open on it.
+  const joined = useJoined(), cookieTab = useTabs((s) => isCookieTab(s.tabs.find((t) => t.key === s.active)));
+  const cookieTiles = joined && !inventory && !printers && (!in3d || (cookieTab && !model));
+  const flowOpen = !cookieTiles && opened !== 'draw' && (cookie || printCookie || (flowPref && editor));
   const addOpen = useWorkspace((s) => s.addOpen), docked = useWorkspace((s) => s.addPinned) && addOpen && editor;
   const carried = useCarry((s) => s.item !== null);
   const welcome = useWelcome();
@@ -98,11 +111,9 @@ export function App() {
     }
     startButton.current = null;
   }, [page, welcome]);
-  // A 3D model in view covers the design, also its start page.
-  const model = useModel(modelInView) && splitter;
   const splitStart = useSplitStart() && !model;
   const start = (welcome && cookie) || splitStart || model;
-  const tiles = editor || splitter || sketch;
+  const tiles = cookieTiles || editor || splitter || sketch || (print && in3d);
   const leftWidth = useWorkspace((s) => s.leftWidth);
   const rightWidth = useWorkspace((s) => s.rightWidth);
   const toolNames = useRibbon((s) => s.names), tools3d = editor || sketch, railWidth = !tools3d ? 56 : toolNames ? 160 : 52;
@@ -114,16 +125,19 @@ export function App() {
       if (!cancelled) welcomeReady();
     })();
     const onHide = leavePage;
+    const onHidden = () => { if (document.hidden) hidePage(); };
     const onLeave = (e: BeforeUnloadEvent) => { if (wouldLose()) e.preventDefault(); };
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) void storage.resume();
     };
     window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pageshow', onShow);
     return () => {
       cancelled = true;
       window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('beforeunload', onLeave);
       window.removeEventListener('pageshow', onShow);
     };
@@ -134,11 +148,11 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  const layout = usePhone();
+  const phone = usePhone(), onPhone = useOnPhone();
   // The page for a phone and the tabs have a 3D view each: the new one shows the whole design, not what lies in the middle of an empty plate.
-  const wasPhone = useRef(layout.phone);
-  useEffect(() => { if (wasPhone.current && !layout.phone) void A.fitWhenReady(); wasPhone.current = layout.phone; }, [layout.phone]);
-  if (layout.phone) return <Phone computer={() => layout.choose('computer')} />;
+  const wasPhone = useRef(phone);
+  useEffect(() => { if (wasPhone.current && !phone) void A.fitWhenReady(); wasPhone.current = phone; }, [phone]);
+  if (phone) return <Phone computer={() => chooseLayout('computer')} />;
 
   return (
     <div
@@ -148,13 +162,14 @@ export function App() {
           startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
         }
       }}
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${flowOpen ? '' : ' flow-closed'}${layout.small ? ' on-phone' : ''}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${flowOpen ? '' : ' flow-closed'}${onPhone ? ' on-phone' : ''}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
-      {!beside && <DocTabs />}
+      {onPhone && <ToPhone />}
+      {(print || !beside) && <DocTabs />}
       {flowOpen && <FlowBar />}
-      {tiles && <TileRail inert={page} />}
+      {cookieTiles ? <FlowBar tiles inert={opened === 'draw'} /> : tiles && <TileRail inert={page} />}
       <div className="behind-page" inert={page || start || sketch || handles || beside}>
       {tools3d ? <ToolPanel /> : <ToolRail />}
       {addOpen && !splitter && (
@@ -171,13 +186,13 @@ export function App() {
       {welcome && cookie && <Welcome />}
       {splitStart && <SplitStart />}
       {model && <ModelSplit />}
-      {print && <PrintTab inert={page} />}
+      {print && <PrintPlace inert={page} />}
       {inventory && <InventoryTab inert={page} />}
+      {printers && <PrintersTab inert={page} />}
       {sketch && !page && <SketchStart />}
       {handles && !page && <HandlesStart />}
       <FloatingChat hidden={page || sketch || handles || beside} />
       <StatusBar />
-      {layout.small && <ToPhone onPress={() => layout.choose('phone')} />}
       <Toasts />
       <ContextMenu />
       <ShortcutsPanel />
@@ -189,7 +204,7 @@ export function App() {
       <MoreSizesPage />
       <MyDesignsPage />
       <GeneratePage />
-      {(editor || splitter) && <OpenShapes />}
+      {(editor || splitter || (joined && cookie)) && <OpenShapes />}
       <SharedModel />
       <PrintingDialog />
       <ExportDialog />
@@ -197,7 +212,9 @@ export function App() {
       <MeasurePanel />
       <SettingsDialog />
       <FitTestDialog />
+      <CompareSplits />
       <LetGoTestDialog />
+      <RuleTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
     </div>

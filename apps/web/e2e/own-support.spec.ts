@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 import { exportAs, toSplit } from './places';
@@ -116,8 +116,8 @@ for (const theme of ['light', 'dark'] as const) {
     await side(page, 'save', 'model-before-print');
     await page.getByTestId('before-print-go').click();
     await expect(page.getByTestId('before-print-verdict')).toBeVisible({ timeout: 120_000 });
-    // The cut leaves a thin edge on the body beside its neck, and its seam doubles back there by about 1 mm on both parts: the check names both. Nothing else, so our support is not one.
-    const other = page.locator('[data-testid="before-print-fault"]:not([data-kind="ragged"])');
+    // The cut leaves a thin edge on the body beside its neck, and its seam doubles back there by about 1 mm on both parts: the check names both, and what the cut itself did there (`cut`). Nothing else, so our support is not one.
+    const other = page.locator('[data-testid="before-print-fault"]:not([data-kind="ragged"]):not([data-kind="cut"])');
     await expect(other.filter({ hasText: 'Shell' })).toHaveCount(0);
     await expect(other.and(page.locator(':not(:has-text("Thin edge"))'))).toHaveCount(0);
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');
@@ -130,13 +130,13 @@ for (const theme of ['light', 'dark'] as const) {
     expect(Object.keys(await saved(page, 'save-parts')).sort()).toEqual(expect.arrayContaining(['Body.stl', 'Shell (own support).stl']));
     await page.getByTestId('undo').click();
     await expect(own).toBeChecked();
-    // In the project the slicer's supports are off for the part with the brace only.
+    // In the project the slicer makes no support, as nobody asked for it.
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     await page.getByTestId('project-printer').selectOption('N2S');
     const project = await saved(page, 'project-save'), support = settingOf(project, 'enable_support');
     expect(support['Shell']).toBe('0');
-    expect(support['Body']).toBeUndefined();
+    expect(support['Body']).toBe('0');
     // Kept with the split.
     await page.waitForTimeout(600);
     await page.reload();

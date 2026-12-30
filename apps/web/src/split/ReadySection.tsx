@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter. One button does what the model needs; under it one for each job. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Waves, Wind, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Move3d, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Waves, Wind, type LucideIcon } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { MeshIssueKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
@@ -10,24 +10,27 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { KeptLine } from './KeptLine';
 import { checkedNow, drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
-import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
+import { lookNow, modelBefore, readyAll, readyNear, readyOne, showBefore, showWhere, useReady } from './ready';
 import { RebuildPanel, RebuildStart } from './RebuildPanel';
 import { useRebuilt } from './rebuilt';
 import { useEven } from './even';
 import { EvenPanel, EvenStart } from './EvenPanel';
 import { useSculpt } from './sculpt';
 import { SculptPanel, SculptStart } from './SculptPanel';
-import { canTouch, useTouch } from './touch';
+import { canTouch, lookAtTaken, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
 import { canFree, useFree } from './free';
+import { ShiftPanel, ShiftStart } from './ShiftPanel';
+import { useShift } from './shift';
 import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
-import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, type ReadyButton } from './readyWords';
+import type { Found } from './readyJob';
+import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
 const HINTS: Record<ReadyButton, string> = {
   smooth: 'Fills holes, joins pieces that run into each other, repairs places where the surface goes through itself, and smooths rough places and flat facets. Sharp edges and colours stay.',
-  colours: 'Makes every line where two colours meet even, and cleans specks. Corners, thin stripes and small dots stay.',
+  colours: 'Makes every line where two colours meet even, and cleans specks and soft shadows in folds. Corners, thin stripes and small dots stay.',
   loose: 'Takes away tiny crumbs beside the model and small closed hollows inside it.',
   simplify: 'Fewer triangles, so everything after it is quicker. It looks the same: edges and colours stay. It is done once.',
 };
@@ -39,7 +42,7 @@ export function useReadyShape(): PartShape | null {
 }
 
 export function ReadySection() {
-  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), brushing = useSculpt((t) => t.open), evening = useEven((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
+  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), shifting = useShift((t) => t.open), brushing = useSculpt((t) => t.open), evening = useEven((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
   const [stood, setStood] = useState(false);
   useEffect(() => { if (s.base) setStood(true); }, [s.base]);
   if (!health) return null;
@@ -59,6 +62,7 @@ export function ReadySection() {
   );
   if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colours" id="model-ready"><TouchPanel /></Section>;
   if (freeing) return <Section kind="shape" icon={Wind} title="Free what touches" id="model-ready"><FreePanel /></Section>;
+  if (shifting) return <Section kind="shape" icon={Move3d} title="Move a part" id="model-ready"><ShiftPanel /></Section>;
   if (brushing) return <Section kind="shape" icon={Paintbrush} title="Brush the shape" id="model-ready"><SculptPanel /></Section>;
   if (evening) return <Section kind="shape" icon={Waves} title="Even out wide surfaces" id="model-ready"><EvenPanel /></Section>;
   if (s.around?.fresh || reviewing) return <Section kind="shape" icon={SquareDashedMousePointer} title="Rebuild a patch" id="model-ready"><RebuildPanel /></Section>;
@@ -68,7 +72,7 @@ export function ReadySection() {
     <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready" help={helpLines('“Do it all for me” does only what this model needs, and checks it again. One undo takes all of it back.', ...READY_BUTTONS.map(({ id, title }) => `${title}: ${HINTS[id]}`))}>
       {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. Undo the cuts first.</p>
         : r.failed ? <p className="hint" data-testid="ready-failed">The model could not be looked over. You can split it without this step.</p>
-        : look && !look.sound && !look.mendable ? <p className="hint" data-testid="ready-cannot">This model could not be repaired here.</p>
+        : look && !look.sound && !look.mendable ? <CannotRepair look={look} busy={!!busy} shown={marking === 'smooth'} />
         : !look || todo.length > 0 ? (
           <>
             <button type="button" className="btn btn-primary btn-main" disabled={!!busy} data-testid="ready-all" onClick={() => void readyAll()}><WandSparkles aria-hidden /> Do it all for me</button>
@@ -78,6 +82,7 @@ export function ReadySection() {
       {report && (
         <div className="ready-report" role="status" data-testid="ready-report">
           <ul>{report.done.map((l, i) => <li key={i}><CircleCheck aria-hidden className="check-ok" /> <span>{l}</span></li>)}</ul>
+          {canTouch(s) && shadowsTaken(now.cuts).length > 0 && <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="ready-shadows" onClick={lookAtTaken}><Eye aria-hidden /> Look at the shadows</button><HelpMark what="Look at the shadows">AI models have light and shade painted on. Soft dark lines in folds took the colour around them. If one was meant, put it back there, one by one or all.</HelpMark></div>}
           {report.not && <p className="hint">{report.not}</p>}
           {report.left && <p className="hint">{report.left}</p>}
         </div>
@@ -92,6 +97,7 @@ export function ReadySection() {
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
       {canTouch(s) && <TouchStart />}
       {canFree(s) && <FreeStart />}
+      {whole && <ShiftStart />}
       {whole && <SculptStart />}
       {whole && <EvenStart />}
       {whole && <RebuildStart />}
@@ -104,6 +110,21 @@ export function ReadySection() {
         {!offer && <Tool title="Stand it flat"><StandFlat /></Tool>}
       </More>
     </Section>
+  );
+}
+
+/** Why the model was left as it is. Whether two surfaces that nearly touch are one is for the user to say. */
+function CannotRepair({ look, busy, shown }: { look: Found; busy: boolean; shown: boolean }) {
+  const show = !!look.places.repair?.length && <button type="button" className={shown ? 'btn on' : 'btn'} aria-pressed={shown} disabled={busy} aria-label={`${shown ? 'Hide' : 'Show'} where it could not be repaired`} data-testid="ready-why-show" onClick={() => showWhere('smooth')}>{shown ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {shown ? 'Hide' : 'Show'}</button>;
+  return (
+    <div data-testid="ready-cannot">
+      <p className="hint">{CANNOT_WORDS[look.finding ?? 'other']}</p>
+      {(look.finding === 'near-shells' || show) && (
+        <div className="ready-near" role="group" aria-label={look.finding === 'near-shells' ? 'Are these one surface?' : 'Where'}>
+          {look.finding === 'near-shells' && <><button type="button" className="btn" disabled={busy} data-testid="ready-near-join" onClick={() => void readyNear('join')}>Join them</button> <button type="button" className="btn" disabled={busy} data-testid="ready-near-apart" onClick={() => void readyNear('apart')}>Keep them apart</button></>} {show}
+        </div>
+      )}
+    </div>
   );
 }
 

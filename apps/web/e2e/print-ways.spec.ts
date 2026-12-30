@@ -4,7 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
-import { toSplit } from './places';
+import { toSplit, toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const SHOTS = process.env.PRINT_SHOTS;
@@ -22,6 +22,13 @@ async function file(page: Page, button: string): Promise<{ name: string; bytes: 
   await expect(id(page, button)).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, button).click()]);
   return { name: d.suggestedFilename(), bytes: readFileSync((await d.path())!) };
+}
+/** Where the first press only says what cannot stand. */
+async function twice(page: Page) {
+  await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
+  await id(page, 'print-save').click();
+  await expect(id(page, 'save-risky')).toBeVisible();
+  return file(page, 'print-save');
 }
 /** Without the hour in which the archive was written, which is all that two savings of the same differ in. */
 function timeless(bytes: Buffer): Buffer {
@@ -59,11 +66,11 @@ function pebble(): string {
   }
   return [...out, ...f].join('\n');
 }
-async function split(page: Page) {
+async function split(page: Page, shape = pebble(), tallMm = 22) {
   await toSplit(page);
-  await id(page, 'model-input').setInputFiles({ name: 'pebble.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(pebble()) });
+  await id(page, 'model-input').setInputFiles({ name: 'pebble.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(shape) });
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
-  await id(page, 'model-height').fill('22');
+  await id(page, 'model-height').fill(String(tallMm));
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
   await side(page, 'cut', 'model-cut');
@@ -85,13 +92,13 @@ const COST = / g support(, .*)?, \d+ mm high$/;
 const known = (page: Page) => expect(id(page, 'print-ways-note')).toHaveText(COST, { timeout: 200_000 });
 /** The explanations, behind the question mark. */
 const help = async (page: Page): Promise<string> => { await id(page, 'print-ways-help').click(); const text = await id(page, 'help-text').innerText(); await page.keyboard.press('Escape'); await expect(id(page, 'help-text')).toHaveCount(0); return text; };
-const toPrint = async (page: Page) => { await id(page, 'tab-print').click(); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
+const printing = async (page: Page) => { await toPrint(page); await id(page, 'print-printer').selectOption('N2S'); await laid(page); };
 
 test('nothing changes before a choice; then all parts, one by hand, undo, keep and reopen', async ({ page }) => {
   test.setTimeout(600_000);
   await page.goto('/');
   await split(page);
-  await toPrint(page);
+  await printing(page);
   const before = await file(page, 'print-save');
   await known(page);
   await expect(chosen(page)).toHaveCount(0);
@@ -112,7 +119,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await known(page);
   await expect(id(page, 'print-ways-falls')).toHaveCount(0);
   // Nothing of ours is under a part until it is asked for, and then it says how that went in print.
-  await expect(id(page, 'print-support')).toHaveValue('studio');
+  await expect(id(page, 'print-support')).toHaveValue('none');
   await expect(id(page, 'print-own')).toHaveCount(0);
   await id(page, 'print-support').selectOption('own');
   await laid(page);
@@ -121,7 +128,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   expect(timeless(looks.bytes).equals(timeless(before.bytes))).toBe(false);
   // Two steps back is as it was, to the byte.
   await page.getByRole('button', { name: /^Undo/ }).first().click();
-  await expect(id(page, 'print-support')).toHaveValue('studio');
+  await expect(id(page, 'print-support')).toHaveValue('none');
   await page.getByRole('button', { name: /^Undo/ }).first().click();
   await expect(chosen(page)).toHaveCount(0);
   await laid(page);
@@ -132,8 +139,8 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
 
   // One part by hand is left alone by the choice for all.
-  // Two things are folded and no other: the finer choices of support, and what to look at before printing. This choice is in sight.
-  await expect(page.locator('.print-choices details > summary > span')).toHaveText(['More about support', 'Before you print']);
+  // One thing is folded and no other: what to look at before printing. This choice is in sight.
+  await expect(page.locator('.print-choices details > summary > span')).toHaveText(['Before you print']);
   await expect(page.locator('.print-choices details').getByTestId('set-part-choice')).toHaveCount(0);
   await id(page, 'set-part-choice').selectOption({ index: 1 });
   const row = id(page, 'print-part-way'), pick = row.getByTestId('print-part-way-choice');
@@ -155,7 +162,7 @@ test('nothing changes before a choice; then all parts, one by hand, undo, keep a
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
   // The printer is remembered.
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await laid(page);
   await expect(chosen(page)).toHaveAttribute('data-testid', 'print-way-looks');
   await expect(id(page, 'print-by-hand')).toContainText('Part 1 lies as chosen under “For one part only”.');
@@ -182,7 +189,7 @@ test('our own support that only touches keeps its own outline beside its part, a
   const objects = (bytes: Buffer) => strFromU8(unzipSync(new Uint8Array(bytes))['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => ({ parts: o.split('<part ').slice(1).map((p) => /key="name" value="([^"]+)"/.exec(p)![1]!), support: /key="enable_support" value="([^"]+)"/.exec(o.split('<part ')[0]!)?.[1] }));
   await page.goto('/');
   await split(page);
-  await toPrint(page);
+  await printing(page);
   // Nothing of ours is there to hold by anything.
   await expect(id(page, 'print-touch')).toHaveCount(0);
   await known(page);
@@ -216,7 +223,7 @@ for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a sm
   await page.addInitScript((t) => localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })), theme);
   await page.goto('/');
   await split(page);
-  await toPrint(page);
+  await printing(page);
   await known(page);
   // The first can be reached though none is chosen, and the arrows go on from there.
   await way(page, 'looks').focus();
@@ -242,6 +249,40 @@ for (const theme of ['light', 'dark'] as const) test(`with the keyboard, in a sm
   await shot(page, `ways-verdana-${theme}`, `Print tab: how the parts lie (1024 x 640, Verdana, ${theme})`);
 });
 
+/** 40 mm high on a point, and 24 mm wide at its top. In this kind of file y is up. */
+function tip(): string {
+  const v = Array.from({ length: 8 }, (_, i) => { const top = !!(i & 4), w = top ? 12 : 0.4; return `v ${i & 1 ? w : -w} ${top ? 40 : 0} ${i & 2 ? -w : w} 0.9 0.1 0.1`; });
+  return [...v, ...[[1, 3, 2], [2, 3, 4], [5, 6, 7], [6, 8, 7], [1, 2, 5], [2, 6, 5], [3, 7, 4], [4, 7, 8], [1, 5, 3], [3, 5, 7], [2, 4, 6], [4, 8, 6]].map((f) => `f ${f.join(' ')}`)].join('\n');
+}
+test('a part of a split that was left on its tip is turned by one press, which one step takes back', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await split(page, tip(), 40);
+  await side(page, 'save', 'model-print');
+  if (!(await id(page, 'lay-on').isChecked())) await id(page, 'lay-on').setChecked(true, { force: true });
+  await expect(id(page, 'lay-show')).toBeVisible({ timeout: 60_000 });
+  const leave = id(page, 'lay-turn').filter({ hasText: 'Leave it' });
+  await expect(leave.first()).toBeVisible();
+  while (await leave.count()) await leave.first().click();
+  await printing(page);
+  await expect(id(page, 'stand-warning')).toContainText('stands on a tip, 20 mm tall. It may fall over.', { timeout: 90_000 });
+  await laid(page);
+  await id(page, 'stand-turn').click();
+  await expect(id(page, 'stand-warning')).toHaveCount(0, { timeout: 90_000 });
+  await expect(id(page, 'print-by-hand'), 'the app found this side, not a person').toHaveCount(0);
+  await laid(page);
+  await shot(page, 'ways-turned', 'Print tab: a part that stood on its tip, turned');
+  const turned = await file(page, 'print-save');
+  await page.getByRole('button', { name: /^Undo/ }).first().click();
+  await expect(id(page, 'stand-warning')).toBeVisible({ timeout: 90_000 });
+  await laid(page);
+  expect(timeless((await twice(page)).bytes).equals(timeless(turned.bytes))).toBe(false);
+  await page.getByRole('button', { name: /^Redo/ }).first().click();
+  await expect(id(page, 'stand-warning')).toHaveCount(0, { timeout: 90_000 });
+  await laid(page);
+  same(await file(page, 'print-save'), turned);
+});
+
 test('a cookie set is not asked how its parts lie: the standard says it', async ({ page }) => {
   await page.goto('/');
   await expect(id(page, 'kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
@@ -251,7 +292,7 @@ test('a cookie set is not asked how its parts lie: the standard says it', async 
     commands.addCookieSet!(docStore, { name: 'Cross', artwork: { detail: [r(-1, -15, 1, 15), r(-12, -1, 12, 1)], silhouette: [r(-20, -25, 20, 25)], source: null } });
     await kernel.whenIdle();
   });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-tab')).toBeVisible();
   await expect(id(page, 'print-quality')).toBeVisible();
   await expect(id(page, 'print-ways')).toHaveCount(0);

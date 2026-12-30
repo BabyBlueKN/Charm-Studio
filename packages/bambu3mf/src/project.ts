@@ -5,7 +5,7 @@
  */
 import { colourByCode, filamentById, genericFilamentFor, genericPresetFor, presetFor, printerById, resolvePreset, sameSetting, settingOverrides, slotFor, toPrinter, type BambuCatalog, type PlateGeometry, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
 import { printingDefaults } from '@charm-studio/defaults';
-import type { FilamentSlot, Project } from '@charm-studio/document';
+import type { FilamentSlot, Project, SolidZone } from '@charm-studio/document';
 import { fileRules, touchingOf, type FilePlatePlan, type PrintPlan } from '@charm-studio/printopt';
 import { projectConfig, type FilamentInput } from './config';
 import { writeBambu3mf, type Config, type ObjectInput, type PartInput, type PlateInput } from './writer';
@@ -17,8 +17,9 @@ import { boundsOf, notOnPlate } from './hold';
 import { outsideNozzle } from './load';
 import { needsOf, type FilamentNeed } from './needs';
 import { purgeAmounts } from './purgeAmounts';
+import { fillingOf, movedZones, SOLID_NAME, solidParts } from './solidRound';
 import { excludedRects, mostAtOnce, placePrimeTower, sharedBed, TOWER_RESERVE_MM, towerSide, type Rect } from './tower';
-import { keepGap, touchedHere, touchNumber, mixes } from './touchFilament';
+import { keepGap, touchedHere, touchNumber, touchTypeOf, mixes } from './touchFilament';
 
 /**
  * Prime tower footprint reserved when placing it. Bambu Studio sizes the real tower when slicing
@@ -65,6 +66,8 @@ export interface BambuExportInput {
   meshes: ReadonlyMap<string, PartMesh>;
   /** More parts of an object, in the coordinates of its mesh (purge pieces). */
   extra?: ReadonlyMap<string, readonly PartInput[]>;
+  /** Solid plastic round the threads and inserts of a part, where it stands in the design. */
+  zones?: ReadonlyMap<string, readonly SolidZone[]>;
   /** What the main volume of an object is called, where not as the object. */
   volumeNames?: ReadonlyMap<string, string>;
   /** Plates printed one object after another, in the order of the project. Bambu Studio makes no prime tower there. */
@@ -75,12 +78,14 @@ export interface BambuExportInput {
   machineState?: Readonly<Record<string, string | readonly string[]>>;
   /** Checks and lays out all that a file needs, without writing it: `bytes` is empty. For looking at the plates before saving. */
   layoutOnly?: boolean;
+  /** Written into the file as its description. */
+  note?: string;
   /** Also says about how long each plate takes and what it weighs. */
   estimate?: boolean;
   /** Where a roll outside feeds the second nozzle: which filament that is, is chosen here for each plate, so that least is flushed. Else Bambu Studio chooses the nozzles. */
   chooseOutside?: boolean;
-  /** With `chooseOutside`: the second nozzle prints no part, only the layers of the support that the parts lie on. */
-  outsideContactOnly?: boolean;
+  /** With `chooseOutside`: the second nozzle prints nothing at all, also no contact layers of the support. */
+  mainNozzleOnly?: boolean;
   /** Of an object, by its id, the filaments the second nozzle may not print. */
   mainOnly?: ReadonlyMap<string, readonly number[]>;
 }
@@ -104,7 +109,11 @@ export interface BambuExportSummary {
   plates: { name: string; objects: string[] }[];
   objects: number;
   heightRanges: number;
+  /** The height of a usual layer, mm. */
+  layerMm: number;
   triangles: number;
+  /** Threads and inserts with solid plastic round them. */
+  solid?: number;
 }
 
 export type BambuExportResult =
@@ -220,6 +229,14 @@ export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuE
   return of('slow_down_for_layer_cooling') && of('slow_down_layer_time') > 0 && of('slow_down_min_speed') > 0 ? { seconds: of('slow_down_layer_time'), slowestMmS: of('slow_down_min_speed') } : null;
 }
 
+/** The helper shapes of a part's solid zones. An opened file has its points from the middle of the object. */
+function solidOf({ zones, meshes, plan }: BambuExportInput, id: string, least: number): PartInput[] {
+  const list = zones?.get(id), mesh = meshes.get(id);
+  if (!list?.length || !mesh) return [];
+  const [x, y, z] = mesh.origin ?? [0, 0, 0];
+  return solidParts(mesh, movedZones(list, (p) => [p[0] - x, p[1] - y, p[2] - z]), { ...fillingOf(plan, id), least }).map((e) => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v + [x, y, z][i % 3]!) } }));
+}
+
 export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const { project, catalog, presets, plan, geometry } = inp;
   const issues: ExportIssue[] = [];
@@ -311,13 +328,18 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const [px, py] = toPrinter(geometry, k, cx, cy);
     const [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
     const po = planById.get(id);
+    const here = (e: PartInput): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } });
+    // The least of the fillings that places in it have by hand, %.
+    const least = Math.min(100, ...[...(inp.extra?.get(id) ?? []), ...helpers].map((e) => Number.parseFloat(String([e.settings.sparse_infill_density ?? ''].flat()[0]))).filter(Number.isFinite));
     const extra = [
-      ...(inp.extra?.get(id) ?? []).map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } })),
+      ...(inp.extra?.get(id) ?? []).map(here),
       ...members.map((m): PartInput => {
         const own = inp.meshes.get(m)!;
         return { name: project.nodes[m]!.name, mesh: asWritten(own, moved(own.positions)), filament: filamentOf(m), settings: planById.get(m)?.partSettings ?? {} };
       }),
       ...helpers.map((h): PartInput => ({ name: project.nodes[h.id]!.name, mesh: asWritten(inp.meshes.get(`${id}/${h.id}`)!, inp.meshes.get(`${id}/${h.id}`)!.positions), filament: h.filament, settings: h.settings, kind: HELPER_KINDS[h.kind] })),
+      // Round a thread it is always solid, so that comes last and wins.
+      ...[id, ...members].flatMap((m) => solidOf(inp, m, least)).map(here),
     ];
     if (!po) issues.push({ severity: 'warning', message: `"${node.name}" has no print plan; it uses the project's process settings.` });
     objects.push({
@@ -352,11 +374,11 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     return { name: o.name, plate: k + 1, at: [o.position[0] - gx, o.position[1] - gy, o.position[2]] as const, pieces: [{ name: o.name, positions: o.mesh.positions }, ...(o.extra ?? []).filter(isPrinted).map((e) => ({ name: `${o.name}, ${e.name}`, positions: e.mesh.positions }))] };
   }), geometry), WHERE = { air: 'would start in the air on', under: 'would lie under', cut: 'would lie partly under', edge: 'reaches over the edge of' } as const;
   // An opened file stays as its maker laid it, sunk into the plate on purpose or not: it is said, never moved or refused.
-  for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
+  for (const s of off) issues.push({ severity: file ? 'warning' : 'error', message: s.why === 'tall' ? `"${s.name}" reaches ${Number(s.heightMm!.toFixed(6))} mm above plate ${s.plate}. This printer can print up to ${geometry.heightMm} mm tall.` : `"${s.name}" ${WHERE[s.why]} plate ${s.plate}${s.why === 'under' || s.why === 'cut' ? ' and not be printed whole' : ''}.` });
   if (off.length && !file) return { ok: false, issues };
   // Support never lies against the same material without a gap. An opened file keeps what its maker chose, but only for parts that are exactly as they were opened.
   // Only a whole design has an opened file in its plan.
-  const settings = { ...plan.globalSettings }, types = slots.map((s) => s.type), rules = file && project.printing.fromFile ? fileRules(project as Project, plan, inp.plateOf) : null, looked = objects.filter((_, i) => !rules || rules.again.has(ids[i]!));
+  const settings = { ...plan.globalSettings }, types = slots.map(touchTypeOf), rules = file && project.printing.fromFile ? fileRules(project as Project, plan, inp.plateOf) : null, looked = objects.filter((_, i) => !rules || rules.again.has(ids[i]!));
   for (const o of looked) { o.settings = { ...o.settings }; o.ranges = o.ranges.map((r) => ({ ...r, settings: { ...r.settings } })); }
   const gapBack = keepGap(settings, looked.map((o) => ({ settings: o.settings, ranges: o.ranges, inks: [...filamentsOf([o], joined), ...later(objectPlate[objects.indexOf(o)]!)] })), processPreset, types, looked.length < objects.length);
   if (file && gapBack) issues.push({ severity: 'warning', message: project.printing.fromFile?.types ? `Materials or supports were changed after ${project.printing.fromFile.name} was opened, and support without a gap could stick to the part now. The usual gap was put back.` : `This design does not remember the materials ${project.printing.fromFile?.name ?? 'the file'} was opened with, and support without a gap could stick to the part. The usual gap was put back.` });
@@ -473,9 +495,9 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   const second = inp.chooseOutside && autoMap ? outsideNozzle(model) : null, works = inp.estimate || second !== null ? worksOf(forEstimate) : undefined;
   let outside: (number | null)[] | undefined;
   if (second !== null) {
-    outside = inp.outsideContactOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, projectSettings, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))));
-    // Where the parts leave the second nozzle free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
-    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on, joined).includes(touch) && (inp.outsideContactOnly || filamentsOf(on, joined).length === 1)) outside![k] = touch; });
+    outside = inp.mainNozzleOnly ? plates.map(() => null) : outsideFilaments(plates, forEstimate.filaments, works!, projectSettings, plates.map((_, k) => new Set([...(inp.mainOnly ?? [])].flatMap(([id, all]) => (inp.plateOf.get(id) === k ? all : [])))));
+    // Where it may be used and the parts leave it free, it prints the layers they lie on: nothing is flushed then, and the two materials never share a nozzle.
+    plates.forEach((p, k) => { const on = p.objects.map((i) => objects[i]!), [touch] = touching(on); if (touch && !filamentsOf(on, joined).includes(touch) && !inp.mainNozzleOnly && filamentsOf(on, joined).length === 1) outside![k] = touch; });
     plates.forEach((p, k) => { p.filamentMapMode = 'Manual'; p.filamentMaps = fil.map((_, i) => (outside![k] === i + 1 ? second + 1 : 1)); });
     // What the project says for all its plates is what the first one has.
     projectSettings.filament_map = plates[0]!.filamentMaps!.map(String);
@@ -483,11 +505,13 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
   // What is rinsed out where two materials share a nozzle is a mix of both, and that makes a part weak: there it never goes inside one. For an opened file its rules say where.
   plates.forEach((p, k) => {
     const on = p.objects.map((i) => objects[i]!), said = rules?.rinse[k], shared = [...filamentsOf(on, joined), ...touching(on)].filter((n) => n !== outside?.[k]);
-    if (rules ? said && !said.kept : mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) for (const key of RINSES) if (String(o.settings[key] ?? settings[key] ?? '0') === '1') o.settings = { ...o.settings, [key]: '0' };
+    // With a nozzle for each filament none of them share one.
+    if (rules ? said && !said.kept : !model.tools && mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) for (const key of RINSES) if (String(o.settings[key] ?? settings[key] ?? '0') === '1') o.settings = { ...o.settings, [key]: '0' };
   });
-  const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
+  const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name, ...(inp.note && { note: inp.note }) });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
   const estimate = inp.estimate && estimatePlates(forEstimate, works);
+  const solid = objects.reduce((n, o) => n + (o.extra ?? []).filter((e) => e.name === SOLID_NAME).length, 0);
   return {
     ok: true,
     bytes,
@@ -499,7 +523,9 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
       plates: plates.map((p) => ({ name: p.name, objects: p.objects.map((i) => objects[i]!.name) })),
       objects: objects.length,
       heightRanges: objects.reduce((n, o) => n + o.ranges.length, 0),
+      layerMm: Number(projectSettings.layer_height) || plan.structuralLayerMm,
       triangles,
+      ...(solid && { solid }),
     },
     ...(outside && { outside }),
     ...(estimate && { estimate, needs: needsOf(slots, estimate) }),

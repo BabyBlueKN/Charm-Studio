@@ -1,13 +1,15 @@
 /** Get your model ready (CX-62): its settings, its buttons, and what it did, in words. Plain functions, without the app around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type ThroughStage } from '@charm-studio/mesh';
-import type { Found } from './readyJob';
+import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type TakenShadow, type ThroughStage } from '@charm-studio/mesh';
+import type { Found, Repaired } from './readyJob';
 import type { CutStep, ReadyStep } from './recipe';
 
+/** What was chosen for two surfaces that nearly touch: that they are one, or that each is closed by itself. */
+export type NearShells = 'join' | 'apart';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
-export function readySizes(): ReadySizes {
-  const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+export function readySizes(shells?: NearShells): ReadySizes {
+  const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten, filaments } = splitterDefaults;
+  return { mend: { ...mend, thin: { ...mend.thin }, ...(shells && { shells }) }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves }, shadows: { ...colourLines.shadows }, ownShade: { ...colourLines.ownShade }, details: { ...colourLines.details }, hold: { ...colourLines.hold } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { ...lighten }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
@@ -28,13 +30,17 @@ export function readyDone(cuts: readonly CutStep[]): ReadyJob[] {
   const done = readySteps(cuts).map((c) => c.ready.done);
   return READY_JOBS.filter((j) => done.some((d) => d?.[j]) || (j === 'simplify' && simplified(cuts)));
 }
+/** The shadows that Fix colours cleaned away: each can be put back in Touch up colours. */
+export const shadowsTaken = (cuts: readonly CutStep[]): TakenShadow[] => readySteps(cuts).flatMap((c) => c.ready.done?.colours?.shadows ?? []);
 /** What the button for all of it would do now. Nothing twice, but for a fault that is still there. */
 export const readyToDo = (look: Found, cuts: readonly CutStep[]): ReadyJob[] => readyPlan({ ...look, places: {}, faces: [] }, readyDone(cuts));
 
 const percent = (from: number, to: number): number => Math.round(100 * (1 - to / from));
 const moved = (mm: number): string => `nothing moved more than ${Math.max(0.01, Math.ceil(mm * 100 - 1e-6) / 100)} mm`;
+/** Before and after, in cm3 with as many digits as it takes to tell the two apart. */
+const volumes = (from: number, to: number): string => { const say = (d: number): string[] => [from, to].map((v) => (v / 1000).toFixed(d)), d = [1, 2, 3].find((n) => say(n)[0] !== say(n)[1]) ?? 3; return `${say(d)[0]} to ${say(d)[1]} cm³`; };
 /** What one step did, a line for each thing. `from`: the triangles before all of it. */
-export function doneLines({ repair, through, loose, smooth, colours, simplify }: ReadyDone, from?: number): string[] {
+export function doneLines({ repair, through, loose, smooth, coarse, colours, simplify }: ReadyDone, from?: number): string[] {
   const out: string[] = [];
   if (repair) {
     if (repair.holes) out.push(`Filled ${count(repair.holes, 'hole')}`);
@@ -42,6 +48,8 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
     if (repair.turned) out.push('Turned surface that was inside out');
     if (repair.joined) out.push(`Joined ${count(repair.joined + 1, 'piece')} that ran into each other`);
     if (!(repair.holes || repair.doubled || repair.turned || repair.joined)) out.push('Closed small gaps in the surface');
+    const { thin }: Repaired = repair;
+    if (thin) out.push(`${count(thin, 'very thin triangle')} had to stay where a hole was filled`);
   }
   if (through) {
     if (through.places) out.push(`${count(through.places, 'place')} where the surface went through itself: repaired`);
@@ -54,13 +62,16 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
   if (smooth) {
     if (smooth.places) out.push(`${count(smooth.places, 'rough place')} made smooth`);
     if (smooth.stayed) out.push(`${count(smooth.stayed, 'rough place')} left as ${smooth.stayed === 1 ? 'it was' : 'they were'}: smoothing would have changed the shape there`);
-    if (smooth.levels) out.push('Flat facets made round');
+    if (smooth.levels) out.push(`Flat facets made round${smooth.round ? `: ${moved(smooth.round.movedMm)}, volume ${volumes(smooth.round.fromMm3, smooth.round.toMm3)}` : ''}`);
   }
+  if (coarse) out.push(`Flat faces left flat: rounded, they would move by up to ${coarse.movedMm.toFixed(1)} mm. Enhance can still do it`);
   if (colours) {
     if (colours.lines) out.push(`${count(colours.lines, 'colour line')} made even`);
     if (colours.grooves) out.push(`Colours brought into the groove beside them in ${count(colours.grooves, 'place')}`);
     if (colours.specks) out.push(`${count(colours.specks, 'speck')} of colour cleaned away`);
-    if (!colours.lines && !colours.specks && !colours.grooves) out.push('Blended colours cleaned');
+    if (colours.shadows) out.push(`${count(colours.shadows.length, 'shadow')} in folds cleaned away`);
+    if (!colours.lines && !colours.specks && !colours.grooves && !colours.shadows) out.push('Blended colours cleaned');
+    if (colours.unlaid) out.push('Colour lines left as they were: moving them would have folded the surface');
   }
   if (simplify) {
     const less = percent(from ?? simplify.before, simplify.after);
@@ -99,10 +110,10 @@ export function buttonState(id: ReadyButton, look: Found, cuts: readonly CutStep
       return { text: holes ? count(holes, 'hole') : joined ? 'Pieces run into each other' : 'Broken surface', todo: true };
     }
     if (look.through) return { text: look.through.places ? `Goes through itself in ${count(look.through.places, 'place')}` : 'Pieces run into each other', todo: true };
-    if (!look.smooth) return none;
+    if (!look.smooth) return look.coarse && !was ? { text: 'Flat faces stay flat', todo: false } : none;
     return rest(look.smooth.places ? count(look.smooth.places, 'rough place') : 'Flat facets show');
   }
-  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : count(look.colours.specks, 'speck')) : none;
+  if (id === 'colours') return look.colours ? rest(look.colours.lines ? count(look.colours.lines, 'uneven line') : look.colours.grooves ? `${count(look.colours.grooves, 'line')} beside a groove` : look.colours.shadows ? `${count(look.colours.shadows, 'shadow')} in folds` : count(look.colours.specks, 'speck')) : none;
   if (id === 'loose') return look.loose ? rest(count(look.loose.crumbs + look.loose.hollows, 'bit')) : none;
   if (simplified(cuts)) return { text: 'Done', todo: false };
   return look.simplify ? { text: count(look.simplify.triangles, 'triangle'), todo: true } : none;
@@ -117,6 +128,12 @@ export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string
 const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', picture: 'Making the colour lines even…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
 const THROUGH: Record<ThroughStage, string> = { looking: 'finding the places', cutting: 'cutting along the line', checking: 'checking the result' };
 export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage): string => (job === 'through' && stage ? `Repairing where the surface goes through itself: ${THROUGH[stage as ThroughStage]}…` : stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage as LightenStage]}…` : STAGES[job]);
+
+/** Why a model was not repaired. */
+export const CANNOT_WORDS = {
+  'near-shells': 'Two open surfaces nearly touch here. Are they one surface with a crack, or two pieces?',
+  other: 'This model could not be repaired here.',
+} as const satisfies Record<NonNullable<Found['finding']> | 'other', string>;
 
 /** What each fault is, for someone who does not know the words, and whether the app gets past it. */
 export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {

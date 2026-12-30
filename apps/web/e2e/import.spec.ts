@@ -339,3 +339,87 @@ test('parts that cannot be printed can be left out, and the set still builds', a
     return p.rootIds.map((id) => `${p.nodes[id]!.kind}:${st.results.has(id) ? (st.results.get(id)!.error ? 'error' : 'ok') : 'pending'}`).join(',');
   }), { timeout: 120_000 }).toBe('stamp:ok,cutter:ok');
 });
+
+/** The page of a picture with nothing chosen yet; what appears on it is written down with its time. */
+async function watched(page: Page) {
+  await openStudio(page);
+  await page.getByTestId('studio-picture').click();
+  await page.evaluate(() => {
+    const w = window as unknown as { seen: Record<string, number> };
+    w.seen = {};
+    const see = (k: string, there: unknown) => { if (there) w.seen[k] ??= performance.now(); };
+    new MutationObserver(() => {
+      const button = document.querySelector('[data-testid="import-add"]');
+      see('outline', document.querySelector('[data-testid="import-outline"] path[d]'));
+      see('lines', document.querySelector('[data-testid="import-after"]'));
+      see('ready', button && button.getAttribute('aria-disabled') !== 'true' && w.seen.lines && !document.querySelector('[data-testid="import-summary"]')?.textContent?.includes('updating'));
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+}
+
+test('a picture is a cutter in under 15 seconds: the outline first, then the lines, then the set in 3D', async ({ page }) => {
+  let took = Infinity;
+  // The best of two: a slow moment of the test computer is not the program. It takes about half of the limit on four cores without a graphics card.
+  for (let i = 0; i < 2 && took > 15_000; i++) {
+    if (i) { await page.reload(); await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 }); }
+    await watched(page);
+    const start = await page.evaluate(() => performance.now());
+    await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
+    await page.waitForFunction(() => (window as unknown as { seen: Record<string, number> }).seen.ready, undefined, { timeout: 60_000 });
+    await page.getByTestId('import-add').click();
+    await page.waitForFunction(() => {
+      const cs = (window as unknown as { __charmStudio: { docStore: { project: unknown }; useApp: { getState: () => { resultsProject: unknown; results: Map<string, unknown> } } } }).__charmStudio, s = cs.useApp.getState();
+      return s.resultsProject === cs.docStore.project && s.results.size >= 2;
+    });
+    const { seen, end } = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return { seen: (window as unknown as { seen: Record<string, number> }).seen, end: performance.now() };
+    });
+    took = end - start;
+    console.log(`PICTURE TO SET outline ${Math.round(seen.outline! - start)} lines ${Math.round(seen.lines! - start)} ready ${Math.round(seen.ready! - start)} shown ${Math.round(took)} ms`);
+    expect(seen.outline!).toBeLessThan(seen.lines!);
+    expect(seen.lines!).toBeLessThan(seen.ready!);
+  }
+  expect(took).toBeLessThan(15_000);
+});
+
+for (const [when, sign] of [['while only the outline is there', 'import-outline'], ['while the lines are worked on', 'import-after']] as const) {
+  test(`Cancel answers at once ${when}`, async ({ page }) => {
+    await watched(page);
+    // Pressed from inside the page, in the moment it appears: the test itself would come too late.
+    const wait = page.evaluate((id) => new Promise<number>((done) => {
+      const look = new MutationObserver(() => {
+        if (!document.querySelector(`[data-testid="${id}"]`)) return;
+        look.disconnect();
+        const start = performance.now();
+        [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
+        const gone = () => (document.querySelector(`[data-testid="${id}"]`) ? requestAnimationFrame(gone) : done(performance.now() - start));
+        requestAnimationFrame(gone);
+      });
+      look.observe(document.body, { subtree: true, childList: true });
+    }), sign);
+    await page.getByTestId('import-file').setInputFiles(fixture('jumpsuit.jpg'));
+    expect(await wait).toBeLessThan(500);
+    await expect.poll(() => artworkWorkers(page).length, { message: 'no artwork worker goes on', timeout: 10_000 }).toBe(0);
+    expect(await page.evaluate(() => Object.keys((window as unknown as W).__charmStudio.docStore.project.nodes).length)).toBe(0);
+  });
+}
+
+test('the set is built while the picture is looked at, and is no part of the design before the button is pressed', async ({ page }) => {
+  await open(page, 'goat.png');
+  const now = () => page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: object } }; kernel: { stats: () => Promise<{ shapes: number }> }; useApp: { getState: () => { lastEvalMs: number; results: Map<string, unknown>; resultsProject: unknown } } } }).__charmStudio;
+    const { lastEvalMs, results, resultsProject } = cs.useApp.getState();
+    return { nodes: Object.keys(cs.docStore.project.nodes).length, built: (await cs.kernel.stats()).shapes, shown: resultsProject === cs.docStore.project ? results.size : -1, lastEvalMs };
+  });
+  await expect.poll(async () => (await now()).built, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  const before = await now();
+  expect(before).toMatchObject({ nodes: 0, shown: 0 });
+  await page.getByTestId('import-add').click();
+  await expect.poll(async () => (await now()).shown, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  const after = await now();
+  expect(after.built).toBe(before.built);
+  expect(after.nodes).toBe(before.built);
+  // Building it takes seconds; finding it does not.
+  expect(after.lastEvalMs).toBeLessThan(500);
+});

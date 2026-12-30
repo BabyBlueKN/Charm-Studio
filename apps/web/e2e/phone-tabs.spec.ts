@@ -4,14 +4,15 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { axe, reach } from './reach';
+import { more, toPrint } from './places';
 import { spot, toy } from './toy';
 
 test.use({ hasTouch: true, isMobile: true, deviceScaleFactor: 1, storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
 
 const id = (page: Page, name: string) => page.getByTestId(name);
-// The last three are what the bars of a browser leave of a phone.
-const PHONES = [{ width: 375, height: 812 }, { width: 430, height: 932 }, { width: 375, height: 667 }, { width: 360, height: 640 }, { width: 320, height: 568 }], SIDE = { width: 812, height: 375 };
+// 667, 640 and 568 high are what the bars of a browser leave of a phone.
+const PHONES = [{ width: 375, height: 812 }, { width: 430, height: 932 }, { width: 375, height: 667 }, { width: 360, height: 640 }, { width: 320, height: 568 }, { width: 390, height: 844 }], SIDE = { width: 812, height: 375 };
 
 /** What is smaller than a finger. The sides of the turning cube are as large as they are seen; the button under it does the same. */
 const small = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, input:not([type="hidden"]), select, summary, a[href]')]
@@ -28,12 +29,12 @@ const wide = (page: Page) => page.addStyleTag({ content: "* { font-family: 'Deja
 async function good(page: Page, where: string) {
   await page.waitForTimeout(400);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${where.replaceAll(' ', '-')}-${page.viewportSize()!.width}.png` });
-  expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), where).toEqual([]);
-  expect(await small(page), where).toEqual([]);
+  expect.soft((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`), where).toEqual([]);
+  expect.soft(await small(page), where).toEqual([]);
 }
 /** From the phone page, through its menu. */
-async function start(page: Page, theme: 'light' | 'dark' = 'light') {
-  await page.addInitScript((t) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify({ theme: t })); }, theme);
+async function start(page: Page, theme: 'light' | 'dark' = 'light', joined = false) {
+  await page.addInitScript((w) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify(w)); }, { theme, joined });
   await page.goto('/');
   await id(page, 'phone-menu').tap();
   await page.getByRole('menu').getByText('3D Imagine', { exact: true }).tap();
@@ -50,7 +51,11 @@ async function open(page: Page) {
 for (const [k, size] of PHONES.entries()) {
   test(`every tab and page fits a phone of ${size.width} x ${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
-    await start(page, k % 2 ? 'dark' : 'light');
+    // One printer at home, so all tabs are there. No printer is asked. The last phone has one tab for all work.
+    const joined = size.width === 390;
+    await page.context().route('**/__charm_status', (r) => r.fulfill({ json: { printers: true } }));
+    await page.context().route('**/__charm_printers', (r) => r.fulfill({ json: { printers: [{ id: 'p1', name: 'Workshop', model: 'A1', link: 'on', status: { phase: 'idle', percent: null, minutesLeft: null, layer: null, layers: null, job: '', fault: false }, rolls: [] }] } }));
+    await start(page, k % 2 ? 'dark' : 'light', joined);
     if (size.width === 320) await wide(page);
     await good(page, 'start 3d');
     // It says where a file goes, and nothing of a computer that is not there.
@@ -61,12 +66,19 @@ for (const [k, size] of PHONES.entries()) {
     await good(page, 'from pictures');
     await page.keyboard.press('Escape');
     await expect(id(page, 'generate-start')).toHaveCount(0);
-    for (const tab of ['cookie', 'print', 'inventory']) { await id(page, `tab-${tab}`).tap(); await good(page, `start ${tab}`); }
+    for (const tab of [...(joined ? [] : ['cookie']), 'inventory', 'printers']) {
+      await id(page, `tab-${tab}`).tap();
+      await expect(id(page, `tab-${tab}`)).toHaveAttribute('aria-selected', 'true');
+      await good(page, `start ${tab}`);
+      if (tab !== 'cookie') continue;
+      await toPrint(page);
+      await good(page, 'start print');
+    }
     expect(await axe(page)).toEqual([]);
-    await id(page, 'open-settings').tap();
+    await more(page, 'open-settings');
     await good(page, 'settings');
     await page.getByRole('button', { name: 'Done', exact: true }).tap();
-    await id(page, 'help').tap();
+    await more(page, 'help');
     // No mouse and no keys here.
     await expect(id(page, 'shortcuts-panel')).toContainText('One finger');
     await expect(page.getByText('With the mouse')).toBeHidden();
@@ -106,7 +118,7 @@ test('a 3D file is opened, an arm is cut off by tapping it, and Print has it, on
   await id(page, 'tool-finish').tap({ timeout: 90_000 });
   await expect(id(page, 'model-part')).toHaveCount(2);
   await good(page, 'cut done');
-  await id(page, 'tab-print').tap();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   const save = id(page, 'print-save');
   await expect(save).toBeEnabled({ timeout: 90_000 });
@@ -166,7 +178,7 @@ test('on its side the model and its tools are beside each other', async ({ page 
   await start(page);
   await good(page, 'side start');
   await open(page);
-  for (const tile of ['split', 'paint', 'edit']) { await id(page, `tile-${tile}`).tap(); await good(page, `side ${tile}`); }
+  for (const tile of ['split', 'paint', 'print', 'edit']) { await id(page, `tile-${tile}`).tap(); await good(page, `side ${tile}`); }
   await id(page, 'tile-split').tap();
   const [view, tools] = [(await id(page, 'parts-view').boundingBox())!, (await page.locator('.model-side:not(.parts-side)').boundingBox())!];
   expect(tools.x).toBeGreaterThanOrEqual(view.x + view.width - 1);

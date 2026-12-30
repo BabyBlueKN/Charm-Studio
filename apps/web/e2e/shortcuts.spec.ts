@@ -220,7 +220,9 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
 
   await page.getByTestId('layout-Default').click();
   await expect(menu).toHaveCount(0);
-  await expect(page.getByTestId('layouts')).toBeFocused();
+  // The whole View menu folds with it, so that nothing lies over the list of parts.
+  await expect(page.getByTestId('layouts')).toHaveCount(0);
+  await expect(page.getByTestId('rb-fold-view')).toBeFocused();
   await expect(ws).toHaveAttribute('data-view', '3d');
   await expect(right).toBeVisible();
   expect(await width()).toBe(usual);
@@ -233,10 +235,6 @@ test('layouts: save the arrangement, switch to a built-in one and back, also aft
   await page.getByTestId('layout-My 2 desk').click();
   await expect(ws).toHaveAttribute('data-view', 'split');
   await expect(right).toHaveCount(0);
-  // The tools of the view stay open for the next choice, over the list of parts. Escape folds them, as a click beside them does.
-  await expect(page.getByTestId('layouts')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('layouts')).toHaveCount(0);
   // The reload let go of the part. Choosing it opens its properties, as wide as they were kept.
   await page.locator('.parts-window .tree-row').first().locator('.tree-label').click();
   await expect(right).toBeVisible();

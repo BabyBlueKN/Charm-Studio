@@ -33,6 +33,8 @@ import { NumberField } from './NumberField';
 import { plateSize } from './printerChoice';
 import { CORNER_NAMES } from './ViewCube';
 import { EDITOR_NAME } from '../state/uiMode';
+import { openPrinters } from '../printers/open';
+import { usePrinters } from '../printers/printers';
 
 export function SettingsDialog() {
   const section = useSettingsUi((s) => s.section);
@@ -65,6 +67,7 @@ const GROUP_TEXT: Record<RibbonGroup, string> = {
   combine: 'Join shapes, or cut one out of another.',
   copies: 'Flip a shape, or repeat it.',
   edges: 'Round the edges, or make a shape hollow.',
+  mechanical: 'Holes for screws and metal inserts, and bolts, gears and hinges.',
   arrange: 'Line shapes up, or space them evenly.',
   measure: 'Find out a distance or an angle.',
 };
@@ -158,13 +161,13 @@ function useOptions(say: Say): Option[] {
   const theme = useWorkspace((s) => s.theme);
   const snap = useWorkspace((s) => s.snap);
   const units = useWorkspace((s) => s.units);
-  const flatView = useWorkspace((s) => s.flatView);
+  const flatView = useWorkspace((s) => s.flatView), joined = useWorkspace((s) => s.joined);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
   const cookieOnHover = useWorkspace((s) => s.cookieOnHover);
   const renderMode = useApp((s) => s.renderMode);
   const detail = useApp((s) => s.detail);
   const settings = useApp((s) => s.project.settings);
-  const printer = useApp((s) => s.project.printing.printer);
+  const printer = useApp((s) => s.project.printing.printer), watched = usePrinters((s) => s.added);
   const savedAt = useApp((s) => s.autosavedAt);
   const ribbon = useRibbon();
   const help = useKeyLabels().key('help');
@@ -217,7 +220,7 @@ function useOptions(say: Say): Option[] {
     },
     { id: 'drawing', section: 'look', title: 'Picture quality', text: 'Fast helps a slow computer. Realistic adds soft shadows and takes longer. The app always starts with Smooth.', words: 'rendering drawing speed', control: <Choice id="drawing" value={renderMode} options={DRAWING} set={setRenderMode} /> },
     {
-      id: 'level', section: 'look', title: 'How much to show', text: 'Sets all the switches below at once. It only changes what you see, never your design.', words: 'detail level',
+      id: 'level', section: 'look', title: 'How much to show', text: 'Sets all the switches from Sizes to Move and turn handles at once. It only changes what you see, never your design.', words: 'detail level',
       control: (
         <select value={level ?? 'own'} onChange={(e) => setDetail({ ...DETAIL_LEVELS[Number(e.target.value)]!.flags })} data-testid="set-level" {...named('level')}>
           {level === null && <option value="own">Your own mix</option>}
@@ -226,6 +229,8 @@ function useOptions(say: Say): Option[] {
       ),
     },
     ...DETAIL_ITEMS.map(({ key, label }): Option => ({ id: `show-${key}`, section: 'look', title: SHOW[key].label, text: SHOW[key].text, words: `show ${label}`, control: <Switch id={`show-${key}`} on={detail[key]} set={(on) => setDetail({ ...detail, [key]: on })} /> })),
+    // Half as wide, like the switches before it: it stands beside the last one and takes no height.
+    { id: 'joined', section: 'look', title: 'Cookies and 3D in one tab', text: 'Being built, so off at first. Your designs and files stay the same.', words: 'one workspace joined combine cookie cutter tab tiles', control: <Switch id="joined" on={joined} set={(on) => setPrefs({ joined: on })} /> },
 
     { id: 'turn', section: 'mouse', title: 'Turn the view', text: 'Hold the right mouse button and drag.', words: 'orbit rotate' },
     { id: 'pan', section: 'mouse', title: 'Move the view', text: 'Press the mouse wheel and drag. No wheel? Hold Shift and drag with the right button.', words: 'pan slide' },
@@ -257,6 +262,11 @@ function useOptions(say: Say): Option[] {
     {
       id: 'printer', section: 'printer', title: 'Your printer', says: true, text: printer ? `${printer.modelName} with a ${[...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ')} mm nozzle. The choice is saved with your design.` : 'You have not chosen a printer yet.', words: 'model bambu',
       control: <button type="button" className="btn" onClick={() => { closeSettings(); openPage('printing'); }} data-testid="set-printer">{printer ? 'Change printer' : 'Choose printer'}</button>,
+    },
+    {
+      id: 'printers', section: 'printer', title: 'Watch your printers', says: true, words: 'monitor status camera ams progress add remote network',
+      text: watched ? 'Their state, their camera and what is in them. Another one is added with npm run printers:add on the computer that runs Charm Studio.' : 'To see here how your printers are, run npm run printers:add on the computer that runs Charm Studio. The file DEPLOYMENT.md says the rest.',
+      ...(watched && { control: <button type="button" className="btn" onClick={() => { closeSettings(); openPrinters(); }} data-testid="set-printers">Open Printers</button> }),
     },
     ...(model ? [{ id: 'plate', section: 'printer', title: 'Plate size', text: 'The biggest space this printer can print in: width, depth and height. It comes with the printer.', words: 'bed area', control: <span data-testid="set-plate">{Object.values(plateSize(model)).join(' × ')} mm</span> } satisfies Option] : []),
 

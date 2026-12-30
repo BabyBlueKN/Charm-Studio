@@ -1,7 +1,6 @@
-/* The printers at home on the Print page (MyPrinters.tsx), and what the slot list says about them. */
-.my-printers { flex: none; margin-left: auto; }
+/* The printers at home: their tab (PrintersTab.tsx), the short line that leads to it (MyPrinters.tsx), and what the slot list says about them. Tokens only. */
+.my-printers { flex: none; height: auto; min-height: 32px; margin-left: auto; padding: 4px 8px; gap: var(--sp-2); font-weight: 400; }
 .print-start > .my-printers { margin: var(--sp-3) 0 0; }
-.my-printers-open { height: auto; min-height: 32px; padding: 4px 8px; gap: var(--sp-2); font-weight: 400; }
 .my-printers-lines { display: grid; gap: 2px; font-size: var(--fs-xs); line-height: 1.35; text-align: left; white-space: nowrap; }
 .my-printers-lines > span { display: flex; align-items: center; gap: 6px; }
 .my-printers-lines strong { font-weight: 600; } .my-printers-lines b { color: var(--warn-text); font-weight: 600; }
@@ -9,25 +8,38 @@
 .printer-dot[data-mood='good'] { background: var(--ok); }
 .printer-dot[data-mood='busy'] { background: var(--accent); }
 .printer-dot:is([data-mood='look'], [data-mood='bad']) { background: var(--warn-text); }
-.printers-box { position: fixed; inset: auto; width: min(320px, calc(100vw - 16px)); margin: 0; padding: var(--sp-3); overflow: hidden auto; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); box-shadow: var(--shadow-pop); font-size: var(--fs-sm); line-height: 1.4; }
-.printers-box section + section { margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--border); }
-.printers-box h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
-.printers-box h2 > span { color: var(--text-2); font-weight: 400; }
-.printers-box p { margin: 2px 0 0; }
-.printers-box :is(.printer-help, .printer-small, .printer-job) { color: var(--text-2); font-size: var(--fs-xs); }
-.printers-box .printer-job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.printers-box .printer-fault { color: var(--warn-text); font-weight: 600; }
-.printers-box progress { display: block; width: 100%; height: 8px; margin-top: 6px; accent-color: var(--accent); }
-.printers-box ul { display: grid; gap: 4px; margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
-.printers-box li { display: flex; align-items: center; gap: var(--sp-2); }
-.printers-box li strong { flex: none; min-width: 4.5em; font-weight: 600; }
-.printers-box li[data-filled='false'] span { color: var(--text-2); }
-:is(.printers-box li, .goes-note) > i { flex: none; display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; vertical-align: -2px; }
+
+.app.tab-printers { --docs-h: 0px; --ctl-h-sm: 32px; }
+.printers-page { grid-area: 2 / 1 / 5 / -1; z-index: 10; min-width: 0; min-height: 0; padding: var(--sp-4); overflow: hidden auto; background: var(--bg); color: var(--text); font-size: var(--fs-md); line-height: 1.4; }
+.printers-page:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.printers-page p { margin: 0; }
+.printers-wait { max-width: 1080px; margin-inline: auto !important; padding-bottom: var(--sp-3); color: var(--text-2); }
+.printers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); align-items: start; gap: var(--sp-4); max-width: 1080px; margin-inline: auto; }
+.printer-one { display: grid; gap: var(--sp-2); min-width: 0; max-width: 530px; padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.printer-one h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; overflow-wrap: anywhere; }
+.printer-one h2 > span { color: var(--text-2); font-weight: 400; }
+.printer-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); }
+.printer-now > p { display: flex; align-items: center; gap: var(--sp-2); }
+.printer-now .printer-dot { width: 10px; height: 10px; }
+.printer-now > strong { font-size: calc(var(--fs-lg) * 1.5); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.printer-one progress { display: block; width: 100%; height: 10px; accent-color: var(--accent); }
+.printer-far { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-3); }
+.printer-one :is(.printer-help, .printer-job) { color: var(--text-2); font-size: var(--fs-sm); }
+.printer-job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.printer-fault { color: var(--warn-text); font-weight: 600; }
+.printer-temps { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0; }
+.printer-temps dt { color: var(--text-2); font-size: var(--fs-sm); }
+.printer-temps dd { margin: 0; font-variant-numeric: tabular-nums; }
+.printer-one ul { display: grid; gap: 6px; margin: 0; padding: var(--sp-2) 0 0; border-top: 1px solid var(--border); list-style: none; }
+.printer-one li { display: flex; align-items: center; gap: var(--sp-2); }
+.printer-one li strong { flex: none; min-width: 4.5em; font-weight: 600; }
+.printer-one li[data-filled='false'] span { color: var(--text-2); }
+:is(.printer-one li, .goes-note) > i { flex: none; display: inline-block; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 50%; vertical-align: -2px; }
 .goes-there svg { width: 13px; height: 13px; vertical-align: -2px; }
 /* Its room is there before the picture is, so that nothing jumps. */
-.printer-camera { display: grid; place-items: center; aspect-ratio: 16 / 9; margin-top: var(--sp-2); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.printer-camera { display: grid; place-items: center; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
 .printer-camera img { width: 100%; height: 100%; object-fit: contain; }
-.printer-camera p { margin: 0; color: var(--text-2); font-size: var(--fs-xs); }
+.printer-camera p { color: var(--text-2); font-size: var(--fs-sm); }
 /* What to load for a print, and saying what is loaded. */
 .load-sum { margin: 0 0 var(--sp-2); font-weight: 600; }
 .goes-near { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--sp-2); margin-top: 2px; }
@@ -39,12 +51,13 @@
 .say-loaded summary { cursor: pointer; }
 .say-loaded label { display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
 .which-printer { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); font-size: var(--fs-sm); }
-/* On the phone: one wide button on the first page, larger words, and the list as wide as the screen. */
-.phone .my-printers { margin: 0 0 var(--sp-3); }
-.phone .my-printers-open { justify-content: space-between; width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); }
+/* On the phone: one wide button on the first page, and the printers over the whole page. */
+.phone .my-printers { justify-content: space-between; width: 100%; min-height: 48px; margin: 0 0 var(--sp-3); padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); }
 .phone .my-printers-lines { gap: 6px; font-size: 1rem; }
 .phone .my-printers-lines > span { flex-wrap: wrap; white-space: normal; }
 .phone .printer-dot { width: 10px; height: 10px; }
-.phone .printers-box { width: calc(100vw - 16px); font-size: 1rem; }
-.phone .printers-box h2 { padding: 0; font-size: 1.125rem; }
-.phone .printers-box :is(.printer-help, .printer-small, .printer-job, .printer-camera p) { font-size: 0.875rem; }
+.phone-printers { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); }
+.phone-printers:focus { outline: none; }
+.phone-printers > header { flex: none; border-bottom: 1px solid var(--border); }
+.phone .phone-printers h2 { margin: 0; padding: 0; font-size: 1.125rem; }
+.phone-printers > .printers-page { flex: 1; padding: 0.75rem; }

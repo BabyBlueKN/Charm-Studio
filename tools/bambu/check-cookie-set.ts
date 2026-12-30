@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
-import { buildBambuProject, buildFineStampProject, buildHandlesProject, geometryPackage, plateHandlesOf, type PartMesh } from '@charm-studio/bambu3mf';
+import { buildBambuProject, buildFineStampProject, buildHandlesProject, geometryPackage, plateHandlesOf, stampsOf, type PartMesh } from '@charm-studio/bambu3mf';
 import { catalogFor, filamentById, makeSetup, PLATE_TYPES, plateInFile, printerById, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
@@ -30,7 +30,7 @@ import type { PrintPlan } from '@charm-studio/printopt';
 import { loadFont, textArtwork } from '@charm-studio/typography';
 import { decodePng } from '../../packages/contours/test/png';
 import type { ExportQuality } from '../../apps/web/src/printing/exportQuality';
-import { plateFacts, type PartFacts } from './cookieFacts';
+import { matchParts, plateFacts, toolValue, type PartFacts } from './cookieFacts';
 
 const arg = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 const exe = join(arg('--studio') ?? 'C:/Program Files/Bambu Studio', 'bambu-studio.exe'), out = resolve('tools/bambu/out/cookie-set');
@@ -171,7 +171,6 @@ function volumeOf(m: PartMesh): number {
   for (let t = 0; t < m.indices.length; t += 3) { const [a, b, c] = [at(m.indices[t]!), at(m.indices[t + 1]!), at(m.indices[t + 2]!)]; v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6; }
   return Math.abs(v);
 }
-const sizeOf = (m: PartMesh) => { const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity]; for (let i = 0; i < m.positions.length; i++) if (i % 3 < 2) { lo[i % 3] = Math.min(lo[i % 3]!, m.positions[i]!); hi[i % 3] = Math.max(hi[i % 3]!, m.positions[i]!); } return [hi[0]! - lo[0]!, hi[1]! - lo[1]!] as const; };
 const list = (v: readonly number[], d = 3) => [...new Set(v.map((x) => Number(x.toFixed(d))))].join(', ') || 'none';
 const num = (v: number | undefined) => (v === undefined ? 'none' : String(Math.round(v)));
 const near = (a: number, b: number, by: number) => Math.abs(a - b) <= by;
@@ -188,57 +187,87 @@ function compare(c: Case, s: Saved, r: Studio): Row[] {
   say('file', 'sliced', 'yes', r.code === 0 && r.plates.length ? 'yes' : `no: ${r.error}`);
   say('file', 'warnings', 'none', r.warning || 'none');
   if (r.code !== 0 || !r.plates.length) return rows;
-  const ours = JSON.parse(strFromU8(unzipSync(s.bytes)['Metadata/project_settings.config']!)) as Record<string, string | string[]>;
+  const archive = unzipSync(s.bytes);
+  const ours = JSON.parse(strFromU8(archive['Metadata/project_settings.config']!)) as Record<string, string | string[]>;
   const one = (k: string, n = 0) => [ours[k] ?? ''].flat()[n] ?? '';
   const plates = r.plates.map(plateFacts), printer = s.project.printing.printer!, model = printerById(cat, s.recipe === 'handles' ? printer.modelId : c.printer)!;
   const nozzle = s.recipe === 'handles' ? handlePrintDefaults.nozzleMm : printer.nozzles[0]!.diameterMm, plate = s.recipe === 'handles' ? handlePrintDefaults.bedType : printer.bedType;
   const slots = s.recipe === 'handles' ? [{ hex: '', productId: handlePrintDefaults.filament.productId as string | null }] : s.project.printing.filaments;
-  const first = plates[0]!, cfg = (k: string) => (first.config.get(k) ?? 'nothing').replace(/"/g, '');
-  say('file', 'printer', `${model.name} ${nozzle} nozzle`, cfg('printer_settings_id'));
-  say('file', 'nozzle (mm)', model.extruders.map(() => nozzle).join(','), cfg('nozzle_diameter'));
-  say('file', 'plate', plateInFile(plate), cfg('curr_bed_type'));
-  // Every value of the file that Bambu Studio lists again in the G-code.
-  const plain = (v: string) => v.replace(/"/g, '').replace(/(\d)x(?=\d)/g, '$1,').split(/[,;]/).map((x) => (/^-?[\d.]+%?$/.test(x.trim()) ? String(Number.parseFloat(x)) : x.trim())).join(',');
-  // Left out: names, places and code, and which nozzle prints which filament (Bambu Studio decides that when it slices, and counts from 0 in the G-code).
-  const NOTE = /_gcode$|^(different_settings_to_system|inherits_group|name|from|version|wipe_tower_[xy]|filament_map(_mode)?|filament_nozzle_map|filament_self_index|printable_area|extruder_printable_area|bed_exclude_area|.*_offset|thumbnails.*|filament_notes|layer_change_.*)$/;
-  const changed = Object.entries(ours).filter(([k]) => first.config.has(k) && !NOTE.test(k)).filter(([k, v]) => {
-    const sent = plain([v].flat().join(',')), kept = plain(first.config.get(k)!), all = sent.split(',');
-    // Of a printer with two nozzles it lists the values of the hotends that are fitted, not of every one there is.
-    return sent !== kept && !(kept.split(',').length < all.length && kept.split(',').every((x) => all.includes(x)));
-  }).map(([k, v]) => `${k} ${[v].flat().join(',').slice(0, 40)} → ${first.config.get(k)!.slice(0, 40)}`);
-  say('file', 'settings replaced by Bambu Studio', 'none', changed.join('; ') || 'none');
   const field = { coolPlate: 'cool_plate_temp', engineeringPlate: 'eng_plate_temp', smoothPei: 'hot_plate_temp', texturedPei: 'textured_plate_temp', superTack: 'supertack_plate_temp' }[PLATE_TYPES.find((t) => t.name === plate)!.temp as string]!;
-  const expected = s.recipe === 'handles' ? plateHandlesOf(s.project).length : s.recipe === 'fine stamps' ? 1 : s.project.rootIds.filter((id) => s.project.nodes[id]!.visible).length;
-  say('file', 'parts', String(expected), String(plates.reduce((n, q) => n + q.parts.length, 0)));
-  // A part is known by its size: the numbers in the G-code are Bambu Studio's own.
-  for (const plateOf of plates) for (const part of plateOf.parts) {
-    const wide = [part.box[2] - part.box[0], part.box[3] - part.box[1]], best = [...s.meshes].filter(([id]) => s.project.nodes[id]?.visible).map(([id, m]) => { const [w, d] = sizeOf(m); return { id, m, off: Math.abs(w - wide[0]! - 0.4) + Math.abs(d - wide[1]! - 0.4) + Math.abs(topOf(m) - part.topMm) * 3 }; }).sort((x, y) => x.off - y.off)[0]!;
-    const node = s.project.nodes[best.id]!, name = node.name;
-    const want = Math.max(0, slots.findIndex((f) => 'id' in f && f.id === node.filamentId)), product = slots[want]?.productId;
-    const tools = [...part.filaments], rowsOfFilament = [ours.filament_self_index ?? []].flat(), k = Math.max(0, rowsOfFilament.indexOf(String(want + 1)));
-    if (s.recipe !== 'fine stamps') {
-      const id = (cfg('filament_ids').split(/[;,]/)[tools[0]!] ?? '').trim();
-      // CURRENT_STANDARD, 16 December 2026: with nothing chosen, PLA Tough+.
-      say(name, 'filament', c.custom ? 'own' : product ?? 'GFA10', c.custom && !id ? 'own' : id, tools.length === 1 && (c.custom ? !id : id === (product ?? 'GFA10')));
-      if (slots[want]?.hex) say(name, 'colour', slots[want]!.hex.toUpperCase(), (cfg('filament_colour').split(';')[tools[0]!] ?? '').toUpperCase());
-      say(name, 'nozzle (°C)', [...new Set([one('nozzle_temperature_initial_layer', k), one('nozzle_temperature', k)])].join(', '), list([...part.nozzleC]));
-      say(name, 'bed (°C)', one(field, want), list(plateOf.bedC), plateOf.bedC.includes(Number(one(field, want))));
+  const roots = s.recipe === 'handles' ? plateHandlesOf(s.project) : s.recipe === 'fine stamps' ? stampsOf(s.project)
+    : s.project.rootIds.filter((id) => s.project.nodes[id]!.visible);
+  const parts = plates.flatMap((q) => q.parts);
+  say('file', 'parts', String(roots.length), String(parts.length));
+  let matches: ReturnType<typeof matchParts>;
+  try {
+    matches = matchParts(parts, roots, strFromU8(archive['Metadata/model_settings.config']!), r.model);
+  } catch (e) {
+    say('file', 'object identity', 'one label per part', String(e), false);
+    return rows;
+  }
+  for (const [index, plateOf] of plates.entries()) {
+    const label = plates.length === 1 ? 'file' : 'plate ' + (index + 1);
+    const cfg = (k: string) => (plateOf.config.get(k) ?? 'nothing').replace(/"/g, '');
+    say(label, 'printer', `${model.name} ${nozzle} nozzle`, cfg('printer_settings_id'));
+    say(label, 'nozzle (mm)', model.extruders.map(() => nozzle).join(','), cfg('nozzle_diameter'));
+    say(label, 'plate', plateInFile(plate), cfg('curr_bed_type'));
+    // Every value of the file that Bambu Studio lists again in the G-code.
+    const plain = (v: string) => v.replace(/"/g, '').replace(/(\d)x(?=\d)/g, '$1,').split(/[,;]/).map((x) => (/^-?[\d.]+%?$/.test(x.trim()) ? String(Number.parseFloat(x)) : x.trim())).join(',');
+    // Left out: names, places and code, and which nozzle prints which filament (Bambu Studio decides that when it slices, and counts from 0 in the G-code).
+    const NOTE = /_gcode$|^(different_settings_to_system|inherits_group|name|from|version|wipe_tower_[xy]|filament_map(_mode)?|filament_nozzle_map|filament_self_index|printable_area|extruder_printable_area|bed_exclude_area|.*_offset|thumbnails.*|filament_notes|layer_change_.*)$/;
+    const changed = Object.entries(ours).filter(([k]) => plateOf.config.has(k) && !NOTE.test(k)).filter(([k, v]) => {
+      const sent = plain([v].flat().join(',')), kept = plain(plateOf.config.get(k)!), all = sent.split(',');
+      // Of a printer with two nozzles it lists the values of the hotends that are fitted, not of every one there is.
+      return sent !== kept && !(kept.split(',').length < all.length && kept.split(',').every((x) => all.includes(x)));
+    }).map(([k, v]) => `${k} ${[v].flat().join(',').slice(0, 40)} → ${plateOf.config.get(k)!.slice(0, 40)}`);
+    say(label, 'settings replaced by Bambu Studio', 'none', changed.join('; ') || 'none');
+    for (const part of plateOf.parts) {
+      const { id: root, settings: kept } = matches.get(part)!;
+      const node = s.project.nodes[root]!, name = node.name;
+      const assigned = s.recipe || !node.filamentId ? [0] : slots.flatMap((f, i) => 'id' in f && f.id === node.filamentId ? [i] : []);
+      if (assigned.length !== 1) {
+        say(name, 'filament assignment', 'one slot', String(assigned.length), false);
+        continue;
+      }
+      const want = assigned[0]!, product = slots[want]?.productId;
+      const atTool = (key: string, tool: number) => plateOf.config.get(key)?.replace(/"/g, '').split(/[;,]/)[tool]?.trim();
+      if (s.recipe !== 'fine stamps' && part.tools.size !== 1) {
+        say(name, 'printing tools', 'one', list([...part.tools.keys()]), false);
+        continue;
+      }
+      let volume = 0, maxFlow = NaN, petg = false;
+      for (const [tool, extrusion] of part.tools) {
+        const slot = s.recipe === 'fine stamps' ? tool : want;
+        const value = (key: string) => toolValue(ours, key, slot, atTool('filament_extruder_variant', tool));
+        const ratio = Number(value('filament_flow_ratio'));
+        volume += ratio > 0 ? extrusion.volumeMm3 / ratio : NaN;
+        const temperatures = [value('nozzle_temperature_initial_layer'), value('nozzle_temperature')];
+        say(name, 'nozzle T' + tool + ' (°C)', [...new Set(temperatures)].map((t) => t ?? 'unresolved').join(', '), list([...extrusion.nozzleC]));
+        if (s.recipe === 'fine stamps') continue;
+        const id = atTool('filament_ids', tool);
+        // CURRENT_STANDARD, 16 December 2026: with nothing chosen, PLA Tough+.
+        say(name, 'filament', c.custom ? 'own' : product ?? 'GFA10', c.custom && id === '' ? 'own' : id ?? 'missing');
+        if (slots[want]?.hex) say(name, 'colour', slots[want]!.hex.toUpperCase(), atTool('filament_colour', tool)?.toUpperCase() ?? 'missing');
+        say(name, 'bed (°C)', one(field, want), list(plateOf.bedC), plateOf.bedC.includes(Number(one(field, want))));
+        maxFlow = Number(atTool('filament_max_volumetric_speed', tool));
+        petg = atTool('filament_type', tool)?.startsWith('PETG') ?? false;
+      }
+      // R23.5 section 4.
+      const filled = volume / volumeOf(s.meshes.get(root)!);
+      say(name, 'fill (plastic for the size of the part)', '100 %', `${(100 * filled).toFixed(1)} %`, filled > 0.96 && filled < 1.04);
+      say(name, 'supports', 'none', plateOf.support ? 'support' : 'none');
+      const brim = plateOf.brimOf.has(part.id) || plateOf.brimOf.has('plate');
+      say(name, 'brim', node.kind === 'handle' ? 'none' : 'not asked', brim ? 'brim' : 'none', node.kind !== 'handle' || !brim);
+      const body = node.kind === 'stamp' ? part.zone(2.7, 3.7) : node.kind === 'cutter' ? part.zone(0.25, 2.4) : part.zone(4, 12), walls = 1 + (body.length['Inner wall'] ?? 0) / ((body.length['Outer wall'] ?? 0) || 1);
+      say(name, 'walls', '3', walls.toFixed(1), near(walls, 3, node.kind === 'handle' ? 0.5 : 0.25));
+      const lost = Object.entries(SECTION_4).filter(([k, v]) => { const g = new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? cfg(k); return plain(g) !== plain(v); });
+      say(name, 'section 4 kept', 'all', lost.map(([k]) => k).join(', ') || 'all');
+      const plate = { shares: plateOf.tower, alone: plates.length === 1 && plateOf.parts.length === 1 && node.kind === 'cutter', maxFlow, petg, kept: (k: string) => new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? 'nothing' };
+      heights(c, s, part, node, say, plate);
     }
-    // R23.5 section 4.
-    const flow = Number(one('filament_flow_ratio', k)), filled = part.volumeMm3 / (volumeOf(best.m) * (flow || 1));
-    say(name, 'fill (plastic for the size of the part)', '100 %', `${(100 * filled).toFixed(1)} %`, filled > 0.96 && filled < 1.04);
-    say(name, 'supports', 'none', plateOf.support ? 'support' : 'none');
-    say(name, 'brim', node.kind === 'handle' ? 'none' : 'not asked', plateOf.brimOf.size ? 'brim' : 'none', node.kind !== 'handle' || !plateOf.brimOf.size);
-    const body = node.kind === 'stamp' ? part.zone(2.7, 3.7) : node.kind === 'cutter' ? part.zone(0.25, 2.4) : part.zone(4, 12), walls = 1 + (body.length['Inner wall'] ?? 0) / ((body.length['Outer wall'] ?? 0) || 1);
-    say(name, 'walls', '3', walls.toFixed(1), near(walls, 3, node.kind === 'handle' ? 0.5 : 0.25));
-    const kept = new RegExp(`<object id="\\d+">(?:(?!</object>)[\\s\\S])*?key="name" value="${name}"[\\s\\S]*?<part `).exec(r.model)?.[0] ?? '', lost = Object.entries(SECTION_4).filter(([k, v]) => { const g = new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? cfg(k); return plain(g) !== plain(v); });
-    say(name, 'section 4 kept', 'all', lost.map(([k]) => k).join(', ') || 'all');
-    const plate = { shares: plateOf.tower, alone: plates.length === 1 && plateOf.parts.length === 1 && node.kind === 'cutter', maxFlow: Number(cfg('filament_max_volumetric_speed').split(',')[tools[0]!]), petg: (cfg('filament_type').split(';')[tools[0]!] ?? '').startsWith('PETG'), kept: (k: string) => new RegExp(`key="${k}" value="([^"]*)"`).exec(kept)?.[1] ?? 'nothing' };
-    heights(c, s, part, node, say, plate);
   }
   return rows;
 }
-const topOf = (m: PartMesh) => { let lo = Infinity, hi = -Infinity; for (let i = 2; i < m.positions.length; i += 3) { lo = Math.min(lo, m.positions[i]!); hi = Math.max(hi, m.positions[i]!); } return hi - lo; };
 
 type Say = (part: string, what: string, asked: string, got: string, ok?: boolean, open?: true) => void;
 /** What the plate of a part means for its layers: with several filaments every part has the same (`shares`). `alone`: a file of one cutter. */

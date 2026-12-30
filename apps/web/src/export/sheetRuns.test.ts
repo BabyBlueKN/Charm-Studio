@@ -12,7 +12,7 @@ const OTHER = { printerId: 'N2S' }, FINE = { printerId: 'N6', nozzleMm: 0.2 };
 /** A plate for each filament; so many seconds for each cm3, and as many again as `extra` says for a way. */
 const maker = (per: Record<string, number> = {}, extra: Partial<Record<string, number>> = {}) => vi.fn((r: RunPlan): FigureResult => {
   const parts = r.items.map((i) => PARTS[i]!), colours = [...new Set(parts.map((p) => p.filament))], cm3 = (p: Part): number => (p.positions[6]! * p.positions[7]! * p.positions[14]!) / 1000;
-  return { ok: true, places: parts.map((p) => ({ plate: colours.indexOf(p.filament), by: [0, 0, 0] })), estimate: colours.map((c) => ({ seconds: parts.filter((p) => p.filament === c).reduce((n, p) => n + cm3(p) * (per[r.at?.printerId ?? 'N6'] ?? 100), extra[r.arrange] ?? 0), grams: 1, binGrams: 0, changes: 0 })), needs: [] } as unknown as FigureResult;
+  return { ok: true, summary: {}, places: parts.map((p) => ({ plate: colours.indexOf(p.filament), by: [0, 0, 0] })), estimate: colours.map((c) => ({ seconds: parts.filter((p) => p.filament === c).reduce((n, p) => n + cm3(p) * (per[r.at?.printerId ?? 'N6'] ?? 100), extra[r.arrange] ?? 0), grams: 1, each: [1], support: false, waste: { seconds: 0, grams: 0 }, causes: [], binGrams: 0, changes: 0 })), needs: [] } as unknown as FigureResult;
 });
 const items = (runs: readonly RunPlan[]): [string | null, number[]][] => runs.map((r) => [r.at && `${r.at.printerId} ${r.at.nozzleMm ?? ''}`.trim(), r.items]);
 
@@ -58,6 +58,12 @@ describe('the parts of a list over files and printers', () => {
     build.mockClear();
     expect(at({ kept: { 0: 0, 1: 2, 2: 1, 3: 0 } })).toEqual([0, 0, 1, 0]);
     expect(build).not.toHaveBeenCalled();
+  });
+  it('goes by how many filaments each printer holds', () => {
+    const parts = [1, 2, 3, 4, 5, 6].map((f) => block(`p${f}`, [10, 10, 10], f)), build = (r: RunPlan): FigureResult => ({ ok: true, places: r.items.map((_, plate) => ({ plate, by: [0, 0, 0] })), estimate: r.items.map(() => ({ seconds: r.at ? 1000 : 100, grams: 1, binGrams: 0, changes: 0 })) }) as unknown as FigureResult;
+    const on = (slots?: readonly [number, number]): number => shareItems(parts, { other: OTHER, ...(slots && { slots }) }, build).filter((k) => k === 0).length;
+    // The first one is ten times as fast: with room for eight it takes all six colours, else only the four it holds.
+    expect([on(), on([8, 4])]).toEqual([4, 6]);
   });
   it('shares also when a part fits only one of the two printers, and says so when it fits neither', () => {
     const fits = (no: Record<string, readonly string[]>) => { const make = maker(); return vi.fn((r: RunPlan): FigureResult => { const out = r.items.map((i) => PARTS[i]!.name).find((n) => no[r.at?.printerId ?? 'N6']?.includes(n)); return out ? { ok: false, issues: [{ severity: 'error', message: `${out} is larger than the plate.` }] } : make(r); }); };

@@ -18,9 +18,15 @@ const IN_EDIT = { 'add-text': 'rb-text', 'new-shape': 'add-panel-open' } as cons
 /** Something new: from Create in the Cookie Cutter, from the tools at the left in Edit. */
 export async function create(page: Page, item: keyof typeof IN_EDIT): Promise<void> {
   const menu = page.getByTestId('new-menu');
-  await page.getByTestId('open-settings').waitFor();
+  // The bar is there: on a phone the settings are under More.
+  await page.locator('.toolbar').waitFor();
   if (!(await menu.count())) return page.getByTestId(IN_EDIT[item]).click();
   await menu.click();
+  await page.getByTestId(item).click();
+}
+/** What a narrow window has under More in the top bar. */
+export async function more(page: Page, item: string): Promise<void> {
+  await page.getByTestId('more-menu').click();
   await page.getByTestId(item).click();
 }
 /** Export, in the same place in every tile, then one of its entries: `save-parts` for the parts of a model. */
@@ -28,3 +34,23 @@ export async function exportAs(page: Page, item = 'save-parts'): Promise<void> {
   await page.getByTestId('export-menu').click();
   await page.getByTestId(item).click();
 }
+/** The Print page: the last step of the Cookie Cutter, the last tile of the 3D Editor. From the inventory it is of the one that was open before. */
+export async function toPrint(page: Page): Promise<void> {
+  // The bar is there: on a phone the settings are under More.
+  await page.locator('.toolbar').waitFor();
+  const on = async (id: string): Promise<boolean> => (await page.getByTestId(id).getAttribute('aria-selected')) === 'true', it = page.getByTestId('print-tab');
+  if (['tab-inventory', 'tab-printers'].includes((await page.locator('.app-tabs [aria-selected="true"]').first().getAttribute('data-testid')) ?? '')) await page.getByTestId((await page.evaluate(() => localStorage.getItem('charm-studio:print-from'))) === 'cookie' ? 'tab-cookie' : 'tab-editor').click();
+  if (!(await it.count())) await page.getByTestId((await on('tab-cookie')) ? 'flow-print' : 'tile-print').click();
+  await it.waitFor();
+}
+/** Wait until the shapes are made and the parts have stopped moving, so that each edit is one undo step. */
+export const placed = (page: Page) => page.evaluate(async () => {
+  const w = window.__charmStudio as unknown as { docStore: { project: unknown }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { resultsProject: unknown; project: unknown } } };
+  for (let quiet = 0, last = w.docStore.project; quiet < 5;) {
+    await w.kernel.whenIdle();
+    await new Promise((r) => setTimeout(r, 100));
+    const s = w.useApp.getState();
+    quiet = w.docStore.project === last && s.resultsProject === s.project ? quiet + 1 : 0;
+    last = w.docStore.project;
+  }
+});

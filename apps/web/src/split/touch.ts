@@ -5,15 +5,16 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { HealMark, HealWhy, SmallPicture } from '@charm-studio/mesh';
+import type { CutAway, HealMark, HealWhy, SmallPicture } from '@charm-studio/mesh';
 import type { LitShape } from '@charm-studio/render';
-import { askModel, clearWork, correcting, endTouch, NotTouched, touchModel, uncut, useModel } from './model';
+import { askModel, clearWork, correcting, endTouch, leaveAlone, NotTouched, touchModel, uncut, useModel } from './model';
+import { shadowsTaken } from './readyWords';
 import { touchSizes } from './recipe';
 
 /** `fill`: a click fills the area between grooves (CX-67). */
 export type TouchWay = 'click' | 'brush' | 'fill';
 /** A place whose colour looks wrong, the colour it would take, and the mark that gives it that. */
-export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark; /** A whole part that would be one colour: how it looks now and how then. */ part?: { before: SmallPicture; after: SmallPicture } }
+export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark; /** How it looks now and how then: of a whole part that would be one colour, of a shadow and of a small spot. */ part?: { before: SmallPicture; after: SmallPicture }; /** `shadow`: a dark line that could be shadow in a fold. `taken`: one that Fix colours cleaned away, to be put back. `small`: a spot that it left, as it may be meant. */ is?: 'shadow' | 'taken' | 'small' }
 interface TouchState {
   open: boolean;
   way: TouchWay;
@@ -105,29 +106,28 @@ function look(): void {
 }
 
 /** Looks for patches that seem wrong. They are only named: it cannot tell a fault from a detail for sure. */
+const { dotMm2, thinMm, details } = splitterDefaults.colourLines, SPOTS = { dotMm2, thinMm, details, ...splitterDefaults.smallSpots };
 export async function findStrays(): Promise<void> {
   if (get().finding || get().waiting) return;
   const mine = turn, now = useModel.getState().now, key = now.parts[0]!.key;
   set({ finding: true, problem: null, strays: null, shown: null, since: false });
   try {
-    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults, splitterDefaults.oneColour));
-    if (mine === turn && now === useModel.getState().now) set({ strays: found.filter((s) => !isLeft(s)), strayPart: key });
+    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults, splitterDefaults.oneColour, { sizes: splitterDefaults.colourLines.shadows, ...splitterDefaults.shadowOffer }, SPOTS)), gone = shadowsTaken(now.cuts), taken = gone.length ? await askModel((a) => a.touchTaken(key, gone, touchSizes())) : [];
+    if (mine === turn && now === useModel.getState().now) set({ strays: [...found.filter((s) => !isLeft(s)), ...taken], strayPart: key });
   } catch {
     if (mine === turn) set({ problem: 'The model could not be looked over for wrong patches.' });
   } finally {
     if (mine === turn) set({ finding: false });
   }
 }
-/** Places that are to stay as they are, on the model that is open: they are not named again. */
-let left: { of: unknown; places: Pick<StrayPatch, 'at' | 'hex'>[] } = { of: null, places: [] };
 /** Changes elsewhere may name a place from a point beside the one before. */
 const SAME_MM = 1;
-const isLeft = (s: StrayPatch): boolean => left.of === useModel.getState().info && left.places.some((q) => q.hex === s.hex && Math.hypot(...q.at.map((v, k) => v - s.at[k]!)) < SAME_MM);
+const isLeft = (s: StrayPatch): boolean => useModel.getState().leftAlone.some((q) => q.hex === s.hex && Math.hypot(...q.at.map((v, k) => v - s.at[k]!)) < SAME_MM);
 /** It is right as it is: it goes from the list, and the model stays. */
 export function leaveStray(i: number): void {
-  const s = get().strays?.[i], of = useModel.getState().info;
+  const s = get().strays?.[i];
   if (!s) return;
-  left = { of, places: [...(left.of === of ? left.places : []), { at: s.at, hex: s.hex }] };
+  leaveAlone({ at: s.at, hex: s.hex });
   set((t) => ({ strays: t.strays!.filter((q) => q !== s), shown: t.shown === s ? null : t.shown }));
 }
 /** After a change those that it touched are no longer what was found: a place painted by hand is not painted over by an old Fix. */
@@ -146,11 +146,25 @@ export function healStray(i: number): void {
   queue(() => Promise.resolve(get().strays?.includes(s) ? s.mark : null), null, s);
 }
 
+/** Puts all shadows back that were cleaned away and still are, each as a step of its own. */
+export function putAllBack(): void {
+  if (get().waiting) return;
+  // None of them is changed by another: a mark is just its own skin, and none is divided.
+  for (const s of get().strays?.filter((q) => q.is === 'taken') ?? []) queue(() => Promise.resolve(s.mark), null, s);
+}
+/** Opens the tool on what Fix colours cleaned away, from its report. */
+export function lookAtTaken(): void {
+  openTouch();
+  if (!get().open) return;
+  setTouch({ way: 'click' });
+  void findStrays();
+}
+
 /** One place after the other, in the order they were clicked. */
 let line: Promise<void> = Promise.resolve();
-function add(eye: Vec3, ways: Vec3[], radiusMm: number | null): void {
+function add(eye: Vec3, ways: Vec3[], radiusMm: number | null, cut?: CutAway): void {
   const { to, turns, second } = get();
-  queue((part) => askModel((a) => a.touchMark(part, eye, ways, radiusMm, to)), get().way === 'fill' ? { fill: deep(), ...(turns && { turns: second ?? (true as const) }) } : null);
+  queue((part) => askModel((a) => a.touchMark(part, eye, ways, radiusMm, to, cut)), get().way === 'fill' ? { fill: deep(), ...(turns && { turns: second ?? (true as const) }) } : null);
 }
 function queue(markOn: (part: string) => Promise<HealMark | null>, fill: Pick<HealMark, 'fill' | 'turns'> | null, stray?: StrayPatch): void {
   if (get().leaving) return;
@@ -191,7 +205,7 @@ export function touchSpot(from: Vec3, way: Vec3): boolean {
   add(from, [way], how === 'brush' ? brushMm / 2 : null);
   return true;
 }
-export const touchStroke = (eye: Vec3, ways: Vec3[]): void => { if (get().open) add(eye, ways, get().brushMm / 2); };
+export const touchStroke = (eye: Vec3, ways: Vec3[], cut?: CutAway): void => { if (get().open) add(eye, ways, get().brushMm / 2, cut); };
 
 /** Where the pointer rests; what a click there would take is worked out one at a time, for the last place only. */
 let under: { part: string; from: Vec3; way: Vec3 } | null = null, lighting = false;

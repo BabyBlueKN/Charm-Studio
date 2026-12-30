@@ -3,7 +3,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { slotFor } from '@charm-studio/catalog';
-import { buildFigureProject, loadsOf, outsideNozzle, loadLists, type FigurePart } from '../src';
+import { buildFigureProject, loadsOf, outsideNozzle, slotsOf, loadLists, type FigurePart } from '../src';
 
 const show = (r: ReturnType<typeof loadsOf>) => r.map((l) => l.map((x) => `${x.slot ?? (x.over ? 'none' : 'roll')}:${x.filament}${x.fresh ? '*' : ''}`).join(' '));
 describe('what goes where', () => {
@@ -21,14 +21,28 @@ describe('what goes where', () => {
   it('says when a plate has more filaments than there are slots', () => {
     expect(show(loadsOf([{ filaments: [1, 2, 3, 4, 5], outside: null }], 4))).toEqual(['1:1 2:2 3:3 4:4 none:5']);
   });
-  it('needs one list for all plates when all filaments have room at once, with the rolls outside by plate', () => {
+  it('splits loading steps when the outside roll changes even with spare slots', () => {
     const list = loadLists([{ filaments: [1, 2, 3, 5], outside: 5 }, { filaments: [2, 4, 6], outside: 6 }], 4);
-    expect(list).toEqual([{ plates: [0, 1], rows: [{ filament: 1, slot: 1 }, { filament: 2, slot: 2 }, { filament: 3, slot: 3 }, { filament: 4, slot: 4 }, { filament: 5, slot: null, on: [0] }, { filament: 6, slot: null, on: [1] }] }]);
+    expect(list.map((l) => l.plates)).toEqual([[0], [1]]);
+    expect(show(list.map((l) => l.rows))).toEqual(['1:1 2:2 3:3 roll:5', '2:2 4:4 roll:6*']);
+  });
+  it('keeps outside roll changes in plate order even when a roll returns', () => {
+    const plates = [2, 3, 2].map((outside) => ({ filaments: [1, outside], outside }));
+    expect(loadLists(plates, 4).map((l) => l.plates)).toEqual([[0], [1], [2]]);
   });
   it('else needs one for each different set of rolls', () => {
     const one = { filaments: [1, 2, 3], outside: null };
     expect(loadLists([one, { filaments: [2, 4, 5], outside: null }, one], 4).map((s) => s.plates)).toEqual([[0, 2], [1]]);
     expect(loadLists([one, { ...one }, { filaments: [4, 5], outside: null }], 4).map((s) => s.plates)).toEqual([[0, 1], [2]]);
+  });
+  it('takes the slots from the printer: four, or its own nine without the one whose tool takes only thick TPU', () => {
+    const of = (id: string): number[] => slotsOf(cat.printers.find((p) => p.id === id));
+    expect([of('N2S'), of('N6'), slotsOf(null)]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4]]);
+    expect(of('N10')).toEqual([1, 2, 3, 4, 5, 6, 7, 9]);
+    // Eight colours are loaded once for all plates; the eighth goes past slot 8. A ninth has no place.
+    const eight = [1, 2, 3, 4, 5, 6, 7, 8];
+    expect(loadLists([{ filaments: [1, 2, 3, 4, 5], outside: null }, { filaments: eight, outside: null }], of('N10'))).toEqual([{ plates: [0, 1], rows: [1, 2, 3, 4, 5, 6, 7, 9].map((slot, k) => ({ filament: k + 1, slot })) }]);
+    expect(show(loadsOf([{ filaments: [...eight, 9], outside: null }], of('N10')))).toEqual(['1:1 2:2 3:3 4:4 5:5 6:6 7:7 9:8 none:9']);
   });
   it('knows which printer has a second nozzle with a roll outside', () => {
     expect(cat.printers.flatMap((p) => (outsideNozzle(p) === null ? [] : [p.id]))).toEqual(['N6']);

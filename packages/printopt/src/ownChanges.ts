@@ -1,10 +1,10 @@
 /**
  * What the user changed on the Print page (W-65), on top of the chosen profile. A change is kept by the name of the setting in a Bambu
- * Studio project; seven are names of this app: `thin_post` (a post beside a part, only for one part of a figure), `joined_foot` (a sheet round the places where it stands, likewise), `own_cradle` (support of our own under its hidden faces, likewise), `follow_layers` (the layers of a figure's parts follow their shape), `fine_layer_height` (the thin layers of a part printed in zones), `speed` (all speeds of
+ * Studio project; fifteen are names of this app: `care_places` (more walls in thin places, and slower where a part is slim, for all or for one), `thin_post` (a post beside a part, only for one part of a figure), `joined_foot` (a sheet round the places where it stands, likewise), `tilt_foot` (a wide foot of our own under a figure that is tilted, likewise), `own_cradle` (support of our own under its hidden faces, likewise), `follow_layers` (the layers of a figure's parts follow their shape, for all or for one: 1 as `follow_fine` says, 2 chosen by themselves), `free_edge` (hidden edges on the plate are set back a little, so that they do not jam in their joint), `follow_fine` (how fine those are: 0 finer to 100 faster), `fine_from` (the height in mm above its bottom from which one part gets fine layers), `fill_places` (light, normal or strong, and denser where a part is weak), `fill_range` (a place by hand in one part, as in `fillRange`), `print_turn` (when a part is printed on its plate, counted from 1), `fine_layer_height` (the thin layers of a part printed in zones), `speed` (all speeds of
  * the profile times this) and `even_gloss` (the outside walls at one speed). Every way of saving takes the changes from here, so the file, its layers and the page never differ.
  */
 import type { MachinePreset } from '@charm-studio/catalog';
-import { ownPrintDefaults as D } from '@charm-studio/defaults';
+import { fillPlaceDefaults, ownPrintDefaults as D, shapeLayerEnds } from '@charm-studio/defaults';
 import { printSetting } from './printSettings';
 import type { OwnLayers, PlanObject, PrintPlan, Settings } from './strategy';
 
@@ -14,13 +14,30 @@ const LIST = {
   sparse_infill_density: { part: true }, sparse_infill_pattern: { part: true },
   brim_type: { part: true }, brim_width: { part: true }, seam_position: {}, ironing_type: { part: true },
   support_on_build_plate_only: {}, support_threshold_angle: {}, support_top_z_distance: {}, support_interface_top_layers: {}, support_interface_spacing: {},
-  enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, thin_post: { part: true }, joined_foot: { part: true }, own_cradle: { part: true }, follow_layers: {}, reduce_crossing_wall: {},
+  enable_prime_tower: {}, flush_into_infill: {}, speed: {}, even_gloss: { part: true }, thin_post: { part: true }, joined_foot: { part: true }, tilt_foot: { part: true }, own_cradle: { part: true }, follow_layers: { part: true }, follow_fine: { part: true }, fine_from: { part: true }, free_edge: { part: true }, care_places: { part: true }, fill_places: { part: true }, fill_range: { part: true }, print_turn: { part: true }, reduce_crossing_wall: {},
 } as const satisfies Record<string, { part?: true }>;
 export type OwnKey = keyof typeof LIST;
 export const OWN_KEYS = Object.keys(LIST) as OwnKey[];
 /** Those that one part can have for itself. */
 export const PART_KEYS = OWN_KEYS.filter((k) => 'part' in LIST[k]);
 export type OwnValues = Readonly<Partial<Record<OwnKey, string>>>;
+/** How each part prints: what the page shows before and after. */
+export const HOW_KEYS: readonly OwnKey[] = ['follow_layers', 'follow_fine', 'fine_from', 'fill_places', 'fill_range', 'care_places'];
+/** A place by hand, as it is kept: "12-20:60%" is from 12 to 20 mm above the bottom of the part, 60 % full. Null for anything else. */
+export function fillRange(v: string | undefined): { from: number; to: number; percent: number } | null {
+  const m = /^(\d{1,3}(?:\.\d{1,2})?)-(\d{1,3}(?:\.\d{1,2})?):(\d{1,3})%$/.exec(v ?? ''), [from, to, percent] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+  return to > from && percent <= 100 ? { from, to, percent } : null;
+}
+/** From which height above its bottom a part gets fine layers, mm. Null: from none. */
+export const fineFrom = (v: string | undefined): number | null => (/^\d{1,3}(?:\.\d{1,2})?$/.test(v ?? '') && Number(v) > 0 ? Number(v) : null);
+export type FillLevel = keyof typeof fillPlaceDefaults.levels;
+/** How full a part is by the level that counts for it: its own before that of all, and a number that was set by hand before a level. */
+export function fillLevel(all: OwnValues | undefined, part?: OwnValues): FillLevel | null {
+  const of = (v: OwnValues | undefined): string | undefined => (v?.sparse_infill_density ? 'even' : v?.fill_places), l = of(part) ?? of(all);
+  return l !== undefined && l in fillPlaceDefaults.levels ? (l as FillLevel) : null;
+}
+/** Without these. */
+export const withoutKeys = (v: OwnValues, keys: readonly OwnKey[]): OwnValues => Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k as OwnKey)));
 /** `parts`: for one part alone, by its id. */
 export interface OwnChanges { all: OwnValues; parts: Readonly<Record<string, OwnValues>> }
 export const NO_CHANGES: OwnChanges = { all: {}, parts: {} };
@@ -49,8 +66,9 @@ export function ownLimits(key: OwnKey, mp: Pick<MachinePreset, 'nozzleMm' | 'lay
   }
 }
 const CHOICES: Partial<Record<OwnKey, readonly string[]>> = {
+  fill_places: ['even', ...Object.keys(fillPlaceDefaults.levels)],
   sparse_infill_pattern: D.patterns, brim_type: ['auto_brim', 'no_brim', 'outer_only'], seam_position: ['aligned', 'back', 'nearest', 'random'], ironing_type: ['no ironing', 'topmost', 'top'],
-  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], joined_foot: ['0', '1'], own_cradle: ['0', '1', '2', '3'], follow_layers: ['0', '1'], support_interface_spacing: D.contactSpacings, reduce_crossing_wall: ['0', '1'],
+  support_on_build_plate_only: ['0', '1'], enable_prime_tower: ['0', '1'], flush_into_infill: ['0', '1'], speed: Object.values(D.speed).map(String), even_gloss: ['0', '1'], thin_post: ['0', '1'], joined_foot: ['0', '1'], tilt_foot: ['0', '1'], care_places: ['0', '1'], own_cradle: ['0', '1', '2', '3'], follow_layers: ['0', '1', '2'], free_edge: ['0', '1'], follow_fine: Array.from({ length: 100 / shapeLayerEnds.step + 1 }, (_, k) => String(k * shapeLayerEnds.step)), support_interface_spacing: D.contactSpacings, reduce_crossing_wall: ['0', '1'],
 };
 export const ownChoices = (key: OwnKey): readonly string[] | null => CHOICES[key] ?? null;
 const NUMBER = /^\d{1,3}(?:\.\d{1,3})?%?$/;
@@ -59,7 +77,7 @@ export function readChanges(raw: unknown): OwnChanges {
   const object = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
   const values = (v: unknown, keys: readonly OwnKey[]): OwnValues => {
     const o = object(v);
-    return Object.fromEntries(keys.flatMap((k) => { const x = Object.hasOwn(o, k) ? o[k] : undefined, c = ownChoices(k); return typeof x === 'string' && (c ? c.includes(x) : NUMBER.test(x) && x.endsWith('%') === (k === 'sparse_infill_density')) ? [[k, x]] : []; }));
+    return Object.fromEntries(keys.flatMap((k) => { const x = Object.hasOwn(o, k) ? o[k] : undefined, c = ownChoices(k); return typeof x === 'string' && (k === 'fill_range' ? !!fillRange(x) : k === 'print_turn' ? /^[1-9]\d{0,2}$/.test(x) : k === 'fine_from' ? fineFrom(x) !== null : c ? c.includes(x) : NUMBER.test(x) && x.endsWith('%') === (k === 'sparse_infill_density')) ? [[k, x]] : []; }));
   };
   const { all, parts } = object(raw);
   return { all: values(all, OWN_KEYS), parts: Object.fromEntries(Object.entries(object(parts)).filter(([id]) => id !== '__proto__').map(([id, v]) => [id, values(v, PART_KEYS)] as const).filter(([, v]) => Object.keys(v).length)) };
@@ -67,7 +85,7 @@ export function readChanges(raw: unknown): OwnChanges {
 /** The changes this nozzle can print. The others wait for a nozzle that can: they are kept, and not used. */
 export function fitting(own: OwnChanges, mp: Pick<MachinePreset, 'nozzleMm' | 'layerHeightMm'>, process: Settings): OwnChanges {
   const fits = (v: OwnValues): OwnValues => Object.fromEntries(Object.entries(v).filter(([k, x]) => {
-    if (ownChoices(k as OwnKey)) return true;
+    if (ownChoices(k as OwnKey) || k === 'fill_range' || k === 'print_turn' || k === 'fine_from') return true;
     const l = ownLimits(k as OwnKey, mp, process), n = Number.parseFloat(x);
     return !!l && n >= l.min - 1e-9 && n <= l.max + 1e-9;
   }));
@@ -86,6 +104,11 @@ export function ownLayers(own: OwnChanges, mp: Pick<MachinePreset, 'nozzleMm' | 
 const HEIGHTS: readonly OwnKey[] = ['layer_height', 'fine_layer_height', 'initial_layer_print_height'];
 /** The speeds of a print, without the first layer, places in the air and moves: those are slow or fast for a reason of their own. */
 const SPEEDS = ['outer_wall_speed', 'inner_wall_speed', 'sparse_infill_speed', 'internal_solid_infill_speed', 'top_surface_speed', 'gap_infill_speed', 'small_perimeter_speed'] as const;
+/** All of these times `factor`, for a place of a part, but none slower than `least`: what is slower already stays. `of`: how the part prints elsewhere. */
+export const slowerSpeeds = (of: (key: string) => string | string[] | undefined, factor: number, least: number): Settings => Object.fromEntries(SPEEDS.flatMap((k) => {
+  const v = of(k), to = (x: string): string => (x.endsWith('%') || !(Number(x) > least) ? x : String(Math.max(least, Math.round(Number(x) * factor))));
+  return v === undefined ? [] : [[k, Array.isArray(v) ? v.map(to) : to(v)]];
+}));
 /** What Bambu Studio does where a profile says nothing. */
 const USUAL: Settings = { brim_type: 'auto_brim', brim_width: String(D.usualBrimMm), flush_into_infill: '0', reduce_crossing_wall: '0' };
 
@@ -95,14 +118,16 @@ export const glossCounts = (process: Settings): boolean => [process.outer_wall_s
 /** What a change writes. A number of solid layers counts only when the least thickness beside it is off. */
 function writes(key: OwnKey, value: string, process: Settings): Settings {
   switch (key) {
-    case 'fine_layer_height': case 'speed': case 'even_gloss': case 'thin_post': case 'joined_foot': case 'own_cradle': case 'follow_layers': return {};
+    case 'fine_layer_height': case 'speed': case 'even_gloss': case 'thin_post': case 'joined_foot': case 'tilt_foot': case 'own_cradle': case 'follow_layers': case 'follow_fine': case 'fine_from': case 'free_edge': case 'care_places': case 'fill_range': case 'print_turn': return {};
+    // Even: as the profile has it, also where all others have a level.
+    case 'fill_places': { const base = value in fillPlaceDefaults.levels ? `${fillPlaceDefaults.levels[value as FillLevel].base}%` : process.sparse_infill_density; return base === undefined ? {} : { sparse_infill_density: base }; }
     case 'top_shell_layers': case 'bottom_shell_layers': return { [key]: value, [key.replace('_layers', '_thickness')]: '0' };
     // One value for each kind of nozzle, as the profile has it.
     case 'initial_layer_speed': { const each = (v: number): string | string[] => (Array.isArray(process.initial_layer_speed) ? process.initial_layer_speed.map(() => String(v)) : String(v)); return { initial_layer_speed: each(Number(value)), initial_layer_infill_speed: each(Math.round(Number(value) * D.firstFill)) }; }
     default: return { [key]: value };
   }
 }
-const written = (own: OwnValues, process: Settings, leave: readonly OwnKey[]): Settings => Object.assign({}, ...(Object.entries(own) as [OwnKey, string][]).filter(([k]) => !leave.includes(k)).map(([k, v]) => writes(k, v, process))) as Settings;
+const written = (own: OwnValues, process: Settings, leave: readonly OwnKey[]): Settings => Object.assign({}, ...(Object.entries(own) as [OwnKey, string][]).filter(([k]) => !leave.includes(k) && !(k === 'fill_places' && own.sparse_infill_density !== undefined)).map(([k, v]) => writes(k, v, process))) as Settings;
 /** Bambu Studio takes only few patterns for a filling of 100 %. */
 const solid = (s: Settings, density: string | undefined, pattern: string | undefined): Settings => (Number.parseFloat(density ?? '0') >= 100 && pattern !== undefined && !(D.solidPatterns as readonly string[]).includes(pattern) ? { ...s, sparse_infill_pattern: 'zig-zag' } : s);
 const partly = (key: string): boolean => (printSetting(key)?.scope ?? 'print') !== 'print';
@@ -143,11 +168,11 @@ export function withOwnChanges(plan: PrintPlan, changes: OwnChanges, fixed: Read
 export interface SettingsNow { all: Readonly<Record<string, string | null>>; parts: Readonly<Record<string, Readonly<Record<string, string>>>> }
 /** `process`: all values of the profile the plan starts from, where they are known; else those of the catalogue. */
 export function settingsNow(plan: PrintPlan, process: Settings, fixed: ReadonlySet<string> = new Set()): SettingsNow {
-  const base: Settings = { ...USUAL, ...plan.process.settings, ...process, ...plan.globalSettings }, keys = OWN_KEYS.filter((k) => k !== 'speed' && k !== 'even_gloss' && k !== 'thin_post' && k !== 'joined_foot' && k !== 'own_cradle' && k !== 'follow_layers' && k !== 'fine_layer_height');
+  const base: Settings = { ...USUAL, ...plan.process.settings, ...process, ...plan.globalSettings }, keys = OWN_KEYS.filter((k) => k !== 'speed' && k !== 'even_gloss' && k !== 'thin_post' && k !== 'joined_foot' && k !== 'tilt_foot' && k !== 'own_cradle' && k !== 'follow_layers' && k !== 'follow_fine' && k !== 'fine_from' && k !== 'free_edge' && k !== 'care_places' && k !== 'fill_places' && k !== 'fill_range' && k !== 'print_turn' && k !== 'fine_layer_height');
   /** Solid layers as they are printed: as many as the profile says, or more where they would be thinner than it wants. */
   const shells = (s: Settings, k: 'top_shell_layers' | 'bottom_shell_layers', v: string): string => { const thick = Number(first(s[k.replace('_layers', '_thickness')]) ?? 0), layer = Number(first(s.layer_height) ?? 0); return thick > 0 && layer > 0 && Number(v) > 0 ? String(Math.max(Number(v), Math.ceil(thick / layer - 1e-6))) : v; };
   const read = (s: Settings): Record<string, string> => Object.fromEntries(keys.flatMap((k) => { const v = first(s[k]); return v === undefined ? [] : [[k, k === 'top_shell_layers' || k === 'bottom_shell_layers' ? shells(s, k, v) : v]]; }));
   const parts = Object.fromEntries(plan.objects.filter((o) => !fixed.has(o.id)).map((o) => [o.id, read({ ...base, ...o.settings, ...o.partSettings })]));
   const all = Object.fromEntries(Object.entries(read(base)).map(([k, v]) => { const seen = new Set(Object.values(parts).map((p) => p[k] ?? v)); return [k, seen.size > 1 ? null : [...seen][0] ?? v]; }));
-  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1', even_gloss: '0', thin_post: '0', joined_foot: '0', own_cradle: '0', follow_layers: '0' }, parts };
+  return { all: { ...all, layer_height: String(plan.structuralLayerMm), fine_layer_height: String(plan.precisionLayerMm), speed: '1', even_gloss: '0', thin_post: '0', joined_foot: '0', tilt_foot: '0', own_cradle: '0', follow_layers: '0', follow_fine: String(shapeLayerEnds.usual), fine_from: 'none', free_edge: '0', care_places: '0', fill_places: 'even', fill_range: 'none', print_turn: 'none' }, parts };
 }

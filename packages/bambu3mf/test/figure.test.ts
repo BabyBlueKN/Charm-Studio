@@ -15,6 +15,11 @@ const make = (parts: FigurePart[], printerId = 'N2S') => buildFigureProject({ ti
 const top = [0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0];
 
 describe('a figure as a Bambu Studio project', () => {
+  it('carries what to know about it, such as filament to cut, as its description, and nothing when there is nothing', () => {
+    const text = (note?: string): string => { const r = buildFigureProject({ title: 'F', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts: [block('Body', 20, 1)], ...(note && { note }) }); if (!r.ok) throw new Error('not made'); return strFromU8(unzipSync(r.bytes)['3D/3dmodel.model']!); };
+    expect(text('Cut 2 pieces\nArm & Body: 2')).toContain('<metadata name="Description">Cut 2 pieces\nArm &amp; Body: 2</metadata>');
+    expect(text()).not.toContain('Description');
+  });
   it("writes Bambu Studio's marks for painted triangles", () => expect([1, 2, 3, 4, 5, 12, 13, 16].map(paintMark)).toEqual(['4', '8', '0C', '1C', '2C', '9C', 'AC', 'DC']));
   it('gives parts of one colour a plate per colour, and names only the filaments that are used', () => {
     const r = make([block('Hair', 20, 5), block('Apple', 10, 2), block('Band', 8, 5), block('Body', 30, 4, top)]);
@@ -79,6 +84,13 @@ describe('a figure as a Bambu Studio project', () => {
     expect(arm).toContain('Joined foot of the support');
     for (const [k, v] of [['brim_type', 'outer_only'], ['brim_width', '6'], ['brim_object_gap', '0'], ['enable_support', '0']]) expect(arm).toContain(`key="${k}" value="${v}"`);
     expect(arm).not.toContain('own_cradle');
+    // Without the slicer's support ours is still made, and the check for what cannot stand counts it.
+    const bare = (own: Record<string, string>, layoutOnly = false) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, layoutOnly, parts: [{ ...part, own, noSlicer: true }, { ...block('Body', 20, 1), noSlicer: true }] }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+    expect(bare({ own_cradle: '1' }, true).cradles![0]).toMatchObject({ alone: true, made: { touches: 0 } });
+    expect([bare({}, true).risks![0]?.why, bare({ own_cradle: '1' }, true).risks, at({}, true).risks![0]?.why]).toEqual(['top', [null, null], 'top']);
+    const config = strFromU8(unzipSync(bare({ own_cradle: '1' }).bytes)['Metadata/model_settings.config']!);
+    expect(config).toContain('Support of our own');
+    expect(config.split('<object ').slice(1).map((o) => /key="enable_support" value="(\d)"/.exec(o)?.[1])).toEqual(['0', '0']);
   });
   it('gives a part its brim, and leaves room for it', () => {
     const r = make([{ ...block('Arm', 20, 1), brimMm: 5 }, block('Body', 20, 1)]);
@@ -92,7 +104,7 @@ describe('a figure as a Bambu Studio project', () => {
   it('says what does not fit, instead of making it smaller', () => {
     const r = make([block('Giant', 300, 1)]);
     expect(r.ok).toBe(false);
-    expect(r.issues[0]!.message).toBe('Giant does not fit on the plate of the Bambu Lab A1. Cut it smaller first.');
+    expect(r.issues[0]!.message).toBe('Giant does not fit. It is 300 mm tall. The Bambu Lab A1 can print up to 256 mm tall. Cut it smaller first.');
   });
   it('refuses a part whose colour has no filament, and an unknown printer', () => {
     expect(make([block('A', 10, 9)]).issues[0]!.message).toContain('without a filament');

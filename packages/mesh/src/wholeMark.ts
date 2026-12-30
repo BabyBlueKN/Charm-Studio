@@ -33,6 +33,8 @@ export interface WholeMarkSizes {
   /** What is this far from the colour of the skin, as a share, is a speck, when it and what lies `gapMm` from it is no longer than `speckMm`: a fold over an eye is longer. */
   speckShare: number;
   speckMm: number;
+  /** Where at least this share of what lies round it has its own colour, it was divided inside that colour, as a top in a front and a back: it stays as it was chosen; so it does with that share of its edge on a face that was cut before, where its other half came off. Not looked at without it. */
+  dividedShare?: number;
 }
 export interface WholeMark {
   /** What is chosen, with what belongs to it and the margin. */
@@ -89,6 +91,13 @@ export function wholeMark(mesh: Local, on: Uint8Array, rgb: (t: number) => Vec3 
   }) as Vec3;
   const skin = halfway(ring), areaOf = (ts: readonly number[]): number => ts.reduce((a, t) => a + triangleArea(p, x, t), 0);
   if (areaOf(ring.filter((t) => apart(lab(t)!, skin) <= sizes.evenLab)) < sizes.evenShare * areaOf(ring)) return null;
+  if (sizes.dividedShare !== undefined) {
+    const over = rims.flatMap((t) => [0, 1, 2].map((k) => near[3 * t + k]!).filter((o) => o >= 0 && !on[o]));
+    if (over.filter((o) => mesh.source[o] === -1).length >= sizes.dividedShare * over.length) return null;
+    // Its colour as far inside its edge as the ring lies outside it; paint runs a little over every line.
+    const inside = [...spread(rims, sizes.roundMm[1], (o, was, d) => (on[o] ? was + d : Infinity))].filter(([t, d]) => d >= sizes.roundMm[0] && lab(t)).map(([t]) => t), main = inside.length ? halfway(inside) : null;
+    if (main && areaOf(ring.filter((t) => apart(lab(t)!, main) <= LEAST_LAB)) >= sizes.dividedShare * areaOf(ring)) return null;
+  }
   // Its own colours at its edge: what is darker than the skin, and what is lighter.
   const edge = [...spread(rims, EDGE_MM, (o, was, d) => (on[o] ? was + d : Infinity)).keys()].filter((t) => lab(t) && apart(lab(t)!, skin) > LEAST_LAB);
   const own = [edge.filter((t) => lab(t)![0] < skin[0]), edge.filter((t) => lab(t)![0] >= skin[0])].filter((ts) => ts.length).map(halfway).filter((c) => apart(c, skin) > LEAST_LAB);

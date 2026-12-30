@@ -15,6 +15,7 @@ import { docStore, useApp } from '../state/app';
 import { designName } from '../state/designs';
 import { goToTab } from '../ui/AppTabs';
 import { Problem } from '../ui/Problem';
+import { ByPrintsLine } from './ByPrintsLine';
 import { COMMON_PRINTERS, setupForModel } from '../ui/printerChoice';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from '../ui/save/HandleNotes';
 import { changeDesign, changesOf, type DesignColour, DESIGN_QUALITIES, OWN_QUALITY, printedNodes, setDesignChanges, setSupportOfAll, settableNodes, supportOf, withoutExtras } from './designChoices';
@@ -62,8 +63,9 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
 
   const done = saved && saved.project === project && saved.quality === quality && saved.order === `${order} ${shape}` && saved.changes === changes ? saved.files : null;
   const save = async (made: Made | null): Promise<void> => {
-    const files = made ? await saveMade(made) : await exportBambu();
-    if (files) setSaved({ project: useApp.getState().project, quality, order: `${order} ${shape}`, changes, files });
+    const got = made ? { files: await saveMade(made), of: made.of ?? project } : await exportBambu(), files = got?.files;
+    // As it was when the file was made: what was changed since is not in it.
+    if (files) setSaved({ project: got!.of, quality, order: `${order} ${shape}`, changes, files });
   };
   // What only the making of the file could tell, such as a second piece of a part under the plate; said here where it was not said before.
   const late = done && told && done.includes(told.file) ? told.issues.filter((i) => i.severity !== 'info' && !issues.some((q) => q.message === i.message)) : [];
@@ -93,6 +95,7 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
           : cookie ? <><Cards label="How should it print?" value={quality} options={COOKIE_QUALITIES} disabled={exporting} testId="print-quality" onChoose={setExportQuality} />{!shapes && <CutterNote plan={rep.plan} />}</>
             : file ? <p className="print-fact">With the settings that came with {file.name}.</p>
               : <Cards<StrategyKind> label="How should it print?" value={strategy} options={(strategy === 'custom' ? [...DESIGN_QUALITIES, OWN_QUALITY] : DESIGN_QUALITIES).map((q) => ({ ...q, note: costNote(costs[costId(order, q.id, shape)]) }))} disabled={exporting} testId="print-quality" onChoose={setStrategy} />}
+        <ByPrintsLine printer={printer?.modelName} cost={takes} />
         {settable && <MyRows h={host} tested={cookie && holdsCookieParts(project)} profile={file ? { kind: 'design', id: 'file' } : cookie ? { kind: 'cookie', id: quality } : { kind: 'design', id: strategy }} onProfile={(id) => { if (file) return; if (cookie) { if (COOKIE_QUALITIES.some((q) => q.id === id)) setExportQuality(id as ExportQuality); } else if (DESIGN_QUALITIES.some((q) => q.id === id)) setStrategy(id as StrategyKind); }} />}
       </Group>
       {settable && loaded.length > 0 && !plates.problem && <GoesWhere printer={printer.modelName.replace(/^Bambu Lab /, '')} plates={plates.shown.plates.map((p) => ({ filaments: p.uses ?? [], outside: null }))} names={plates.shown.plates.map((p) => p.name)} filaments={loaded} twoNozzles={printer.nozzles.length > 1 && plates.shown.plates.some((p) => p.filaments > 1)} disabled={exporting} onUseNear={() => { for (const c of colours) if (c.have === false && c.near) pick(c.on, c.near.spool.productId, c.near.spool.colour); }} />}

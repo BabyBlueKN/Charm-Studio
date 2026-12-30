@@ -15,7 +15,7 @@ import { goToTab } from './AppTabs';
 import { PrimitiveIcon } from './icons';
 import { DesignPictureView, useDesigns, useStays } from './MyDesigns';
 import { roomForModel } from './openFiles';
-import { BASICS, leaveWelcome, useBooted, useOpenProject } from './Welcome';
+import { BASICS, leaveWelcome, useBooted, useOpenProject, WhichKind } from './Welcome';
 
 const SHOWN = 6;
 
@@ -26,6 +26,7 @@ function Start({ full }: { full: boolean }) {
   // What is built goes into Edit, in a new design when another tile is open.
   const build = (run: () => void) => () => { if (full) A.newProject(); run(); };
   return <>
+    <WhichKind now="editor" />
     <h1 id="editor-start">What would you like to make?</h1>
     <div className="welcome-files">
       <button type="button" className="btn btn-primary welcome-file" data-testid={full ? 'model-open' : 'welcome-open'} onClick={open}><FolderOpen aria-hidden /> Open a 3D file</button>

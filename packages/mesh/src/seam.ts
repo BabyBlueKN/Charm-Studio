@@ -31,6 +31,8 @@ export interface SeamSizes {
    * is left of a corner depends on how they lie.
    */
   cornerDeg: number;
+  /** The way between two dots is looked for towards the second first, not all round: as short, and sooner found. Not for cuts that are kept and made again: of two ways as short it may be the other. */
+  towards?: boolean;
 }
 
 export const SEAM_SIZES: SeamSizes = { stepMm: 1, rounds: 12, groove: 0.8, grooveDeg: 40, flatMm: 1.5, flatShare: 0.06, snapMm: 3, cornerDeg: 55 };
@@ -49,10 +51,10 @@ export interface Seam {
   flat: boolean;
 }
 
-/** Where a ray from the eye first meets the part, or null. */
-export function hitOn(tree: TriTree, from: Vec3, way: Vec3): Vec3 | null {
+/** Where a ray from the eye first meets the part, or null. `front`: only where it goes into the part, as the view shows it that begins inside of something: not where it comes out of that. */
+export function hitOn(tree: TriTree, from: Vec3, way: Vec3, front = false): Vec3 | null {
   let near = Infinity;
-  tree.ray(from, way, (_, s) => { if (s < near) near = s; });
+  tree.ray(from, way, (_, s, out) => { if (s < near && !(front && out > 0)) near = s; });
   return near < Infinity ? [from[0] + near * way[0], from[1] + near * way[1], from[2] + near * way[2]] : null;
 }
 
@@ -180,13 +182,18 @@ function walkOf(skin: SeamSkin): { spent: Float64Array; back: Int32Array; touche
   return w;
 }
 
+/** What a way costs more for each mm it lies beside the straight line, as a share, and for how many mm at most: only between ways as long as each other it makes a difference. */
+const ASIDE_COST = 1e-6, ASIDE_MM = 5;
 /**
  * The cheapest way over the skin from one corner to another: the corners on the way, both ends included. With `ends` the way is between
  * two places instead: from any corner of the triangle of the one to any corner of the triangle of the other, whichever is shortest; without a corner where no way goes over the skin.
  */
-function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [Placed, Placed]): number[] {
+function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [Placed, Placed], /** What a mm costs at least, to look towards the end first instead of all round; 0: as before, all round. */ towards = 0): number[] {
   const { positions: p, next, cost } = skin, { spent, back, touched } = walkOf(skin);
   const heap: [number, number][] = [[0, from]];
+  const aim = ends?.[1].at, left = (v: number): number => (aim && towards > 0 ? towards * Math.hypot(p[3 * v]! - aim[0], p[3 * v + 1]! - aim[1], p[3 * v + 2]! - aim[2]) : 0);
+  // Of many ways that are as good as equally long the one beside the straight line, so that it need not be pulled over all the skin between the two afterwards.
+  const side: Vec3 = ends && towards > 0 ? unit(cross(sub(ends[1].at, ends[0].at), plus(faceOf(skin, ends[0].triangle), 1, faceOf(skin, ends[1].triangle)))) : [0, 0, 0], beside = side.some((c) => c) ? dot(side, ends![0].at) : null;
   const reach = (v: number, d: number): void => { if (spent[v] === Infinity) touched.push(v); spent[v] = d; };
   reach(from, 0);
   const push = (e: [number, number]): void => {
@@ -219,22 +226,22 @@ function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [P
   if (ends) {
     const cornersOf = ({ at, triangle: t }: Placed): [number, number][] => [0, 1, 2].map((k) => { const v = skin.indices[3 * t + k]!; return [v, Math.hypot(p[3 * v]! - at[0], p[3 * v + 1]! - at[1], p[3 * v + 2]! - at[2])]; });
     [heap.length, spent[from]] = [0, Infinity];
-    for (const [v, d] of cornersOf(ends[0])) { reach(v, d); push([d, v]); }
+    for (const [v, d] of cornersOf(ends[0])) { reach(v, d); push([d + left(v), v]); }
     for (const [v, d] of cornersOf(ends[1])) last.set(v, d);
   }
   while (heap.length) {
-    const [d, v] = pop();
-    if (d >= least) break;
+    const [f, v] = pop(), rest = left(v), d = rest ? spent[v]! : f;
+    if (f >= least) break;
     if (ends) { const l = last.get(v); if (l !== undefined && d + l < least) [least, to] = [d + l, v]; }
     else if (v === to) break;
-    if (d > spent[v]!) continue;
+    if (f > spent[v]! + rest) continue;
     const ns = next[v]!, cs = cost[v]!;
     for (let i = 0; i < ns.length; i++) {
-      const o = ns[i]!, l = Math.hypot(p[3 * o]! - p[3 * v]!, p[3 * o + 1]! - p[3 * v + 1]!, p[3 * o + 2]! - p[3 * v + 2]!), e = d + l * cs[i]!;
+      const o = ns[i]!, l = Math.hypot(p[3 * o]! - p[3 * v]!, p[3 * o + 1]! - p[3 * v + 1]!, p[3 * o + 2]! - p[3 * v + 2]!), e = d + (beside === null ? l * cs[i]! : l * cs[i]! * (1 + ASIDE_COST * Math.min(ASIDE_MM, Math.abs(p[3 * o]! * side[0] + p[3 * o + 1]! * side[1] + p[3 * o + 2]! * side[2] - beside))));
       if (e < spent[o]!) {
         reach(o, e);
         back[o] = v;
-        push([e, o]);
+        push([e + left(o), o]);
       }
     }
   }
@@ -308,7 +315,7 @@ export type KnownLegs = Map<string, Leg>;
 function legOf(skin: SeamSkin, a: Placed, b: Placed, sizes: SeamSizes): Leg {
   const { positions: p, next, cost, has } = skin;
   /** The two dots and the corners between them; a dot that lies at a corner is that corner. `v`: which corner, or -1. */
-  const nodes = wayBetween(skin, a.corner, b.corner, [a, b]).map((v) => ({ at: [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3, v, triangle: has[v]! }));
+  const nodes = wayBetween(skin, a.corner, b.corner, [a, b], sizes.towards ? 1 - sizes.groove : 0).map((v) => ({ at: [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3, v, triangle: has[v]! }));
   if (nodes.length && apart(nodes[0]!.at, a.at) <= SAME_MM) nodes[0] = { ...a, v: nodes[0]!.v };
   else nodes.unshift({ ...a, v: -1 });
   if (nodes.length > 1 && apart(nodes[nodes.length - 1]!.at, b.at) <= SAME_MM) nodes[nodes.length - 1] = { ...b, v: nodes[nodes.length - 1]!.v };
@@ -440,6 +447,9 @@ export function seamThrough(skin: SeamSkin, dots: readonly Vec3[], closed: boole
   }
   return seamOf({ points, corners: [] }, shut, sizes);
 }
+
+/** A closed line that was found some other way, on the skin, with what is told about a seam. */
+export const closedSeam = (points: Vec3[], sizes: SeamSizes = SEAM_SIZES): Seam => seamOf({ points, corners: [] }, true, sizes);
 
 /** A line with what is told about it: its length and, of a closed one, whether it lies flat. */
 function seamOf({ points, corners }: { points: Vec3[]; corners: number[] }, shut: boolean, sizes: SeamSizes): Seam {

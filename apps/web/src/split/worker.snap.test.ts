@@ -61,6 +61,42 @@ it('makes a rough loop between the groove and the border tidy, with dots that li
   for (const at of [GROOVE, BORDER]) expect(deep.filter((d) => Math.abs(d - at) < 0.6).length, `on ${at}`).toBeGreaterThan(2);
 }, 60_000);
 
+it('draws the line on to where the pointer is, as the dot put there then does', async () => {
+  const dots = [dot(10, GROOVE + 1.2), dot(25, GROOVE - 1)], { from, way } = place(45, GROOVE + 1.1);
+  for (const snap of [true, false]) {
+    const tail = points((await api.aimed('0', dots, from, way, snap, false))!), then = points((snap ? await api.snapped('0', [...dots, dot(45, GROOVE + 1.1)]) : api.seam('0', [...dots, dot(45, GROOVE + 1.1)], false, false)).line);
+    expect(Math.hypot(...tail.at(-1)!.map((v, k) => v - then.at(-1)![k]!)), `snap ${snap}`).toBeLessThan(0.05);
+    // From the last dot on: not the whole line again.
+    expect(tail.length).toBeLessThan(0.75 * then.length);
+    if (snap) for (const q of tail) expect(Math.abs(depth(q) - GROOVE)).toBeLessThan(0.7);
+  }
+  expect(await api.aimed('0', dots, [from[0] + 500, from[1] + 500, from[2] + 500], way, true, false)).toBeNull();
+}, 60_000);
+
+it('keeps a dot where it was shown, with the line before it, whatever comes after it (Codex, curves 5)', async () => {
+  const [a, b] = [dot(10, GROOVE + 1.2), dot(30, GROOVE + 1.4)], two = await api.snapped('0', [a, b]), at = points(two.at!), n = two.line.length;
+  for (const third of [dot(30, 20), dot(45, GROOVE), dot(50, BORDER + 1)]) {
+    const three = await api.snapped('0', [a, b, third], [], [], [...at, null]);
+    expect(points(three.at!).slice(0, 2)).toEqual(at);
+    expect([...three.line.slice(0, n)]).toEqual([...two.line]);
+  }
+  // Told at once where it lies, as the line shows it afterwards.
+  const { from, way } = place(47, GROOVE - 1), put = (await api.snappedDot('0', from, way, [{ dot: b, on: at[1]! }, null]))!, then = await api.snapped('0', [a, b, put.at], [], [], [...at, null]);
+  expect(depth(put.at)).toBeCloseTo(GROOVE - 1, 1);
+  expect(Math.abs(depth(put.on) - GROOVE)).toBeLessThan(0.3);
+  expect(points(then.at!)[2]!.map((v) => v.toFixed(3))).toEqual(put.on.map((v) => Math.fround(v).toFixed(3)));
+}, 60_000);
+
+it('looked at from inside, a click meets only skin that faces the viewer (Codex, curves 4)', async () => {
+  // From the middle of the slab downwards: out through its bottom, which faces away.
+  const { from, way } = place(30, 20), inside = from.map((v, k) => v + 54 * way[k]!) as Vec3;
+  expect(api.seamDot('0', inside, way, false)).not.toBeNull();
+  expect(api.seamDot('0', inside, way, false, true)).toBeNull();
+  expect(await api.snappedDot('0', inside, way, [null, null], true)).toBeNull();
+  expect(await api.edgeDot('0', inside, way, true)).toBeNull();
+  expect(api.seamDot('0', from, way, false, true)).toEqual(api.seamDot('0', from, way, false));
+}, 60_000);
+
 it('moves a dot put beside the groove into it, and leaves one far from it', async () => {
   const near = place(30, GROOVE + 1), far = place(30, 20), there = (await api.edgeDot('0', near.from, near.way))!;
   expect(Math.abs(depth(there) - GROOVE)).toBeLessThan(0.6);

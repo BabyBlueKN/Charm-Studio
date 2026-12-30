@@ -1,6 +1,6 @@
 /** "How should the parts lie?" (W-65, slice 6): Best looking, Simple or Strong for all parts of a split at once, with what the chosen one costs in one line, and other than that for one part by hand. */
 import { useEffect } from 'react';
-import { compareGoals, costNow, holdsNow, liesOtherwise, oursFor, partNamed, setGoal, setPartWay, standsNow, useModel } from '../split/model';
+import { compareGoals, costNow, holdsNow, laidByHand, liesOtherwise, oursFor, partNamed, setGoal, setPartWay, standsNow, useModel } from '../split/model';
 import { withOurs, type ByHandWay } from '../split/recipe';
 import { costLine, costWords, GOAL_NAMES, GOALS, goalWords, listed, together } from '../split/goals';
 import { useLengths } from '../state/units';
@@ -12,7 +12,7 @@ import { EDITOR_NAME } from '../state/uiMode';
 export function PartWay({ part: key, disabled }: { part: string; disabled: boolean }) {
   const s = useModel(), { lay } = s, p = s.now.parts.find((q) => q.key === key), way = lay.hand?.[key], goal = lay.on ? lay.goal ?? null : null;
   if (!p) return null;
-  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal || way === 'own' ? [{ id: 'own' as const, name: lay.down?.[key] ? 'For fewer color changes' : `As in ${EDITOR_NAME}` }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
+  const ways: { id: ByHandWay | 'all'; name: string }[] = [{ id: 'all', name: goal ? `As all parts: ${GOAL_NAMES[goal]}` : 'As it lies now' }, ...GOALS.map((id) => ({ id, name: GOAL_NAMES[id] })), ...(goal || way === 'own' ? [{ id: 'own' as const, name: lay.down?.[key] ? (laidByHand(lay, key) ? 'On the side you chose' : 'On the side that was found') : `As in ${EDITOR_NAME}` }] : [])], back = goal ? 'Lay it as all parts' : 'Lay it as before';
   return (
     <div data-testid="print-part-way">
       <Pick label="How it lies" value={way ?? 'all'} options={ways} disabled={disabled} testId="print-part-way-choice" onChoose={(id) => setPartWay(key, id === 'all' ? null : id)} />
@@ -25,7 +25,7 @@ export function PartWay({ part: key, disabled }: { part: string; disabled: boole
 const FOR = { looks: 'Marks and wide layer lines go where nobody looks.', simple: 'Flat and firm on the plate, with little support.', strong: 'Layers run along thin places, so they should break less easily.' } as const;
 
 export function PartWays({ disabled }: { disabled: boolean }) {
-  const s = useModel(), L = useLengths(), { lay, now, comparing, phase } = s, { parts } = now, has = holdsNow(s), hand = lay.hand ?? {}, byHand = parts.filter((p) => hand[p.key]), goal = lay.on ? lay.goal ?? null : null;
+  const s = useModel(), L = useLengths(), { lay, now, comparing, phase } = s, { parts } = now, has = holdsNow(s), hand = lay.hand ?? {}, byHand = parts.filter((p) => laidByHand(lay, p.key)), goal = lay.on ? lay.goal ?? null : null;
   // What each costs is worked out as long as this is open. Opening another model starts anew.
   useEffect(() => { if (phase === 'open') compareGoals(true); }, [phase, comparing]);
   useEffect(() => () => compareGoals(false), []);
@@ -46,7 +46,7 @@ export function PartWays({ disabled }: { disabled: boolean }) {
       <p className="print-cost" role="status" data-testid="print-ways-note" data-known={left === 0}>
         {s.wayProblem ? `What it costs could not be worked out: ${s.wayProblem}` : lost.length > 0 ? `What it costs could not be worked out for ${lost.map((p) => partNamed(s, p)).join(', ')}.` : line ? line : `Working out what each costs: ${left} of ${parts.length} parts to go`}
       </p>
-      {falls.length > 0 && <p className="print-hint" role="status" data-testid="print-ways-falls">{listed(falls)} may fall over while {falls.length === 1 ? 'it prints' : 'they print'}. Leave the supports of Bambu Studio on.</p>}
+      {falls.length > 0 && <p className="print-hint" role="status" data-testid="print-ways-falls">{listed(falls)} may fall over while {falls.length === 1 ? 'it prints' : 'they print'}. Choose another way for {falls.length === 1 ? 'it' : 'them'}, our own support, or cut {falls.length === 1 ? 'it' : 'them'}.</p>}
       {byHand.length > 0 && <p className="print-hint" data-testid="print-by-hand">{listed(byHand.map((p) => partNamed(s, p)))} {byHand.length === 1 ? 'lies' : 'lie'} as chosen under “For one part only”.</p>}
     </Group>
   );

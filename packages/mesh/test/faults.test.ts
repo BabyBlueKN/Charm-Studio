@@ -49,6 +49,19 @@ describe('places whose colour looks wrong', () => {
     expect(off(r.mesh)).toBeLessThan(40);
     expect([...rgb.subarray(3 * f.like, 3 * f.like + 3)]).toEqual(f.to);
   });
+  it('names no pattern: several alike are meant, three smudges are not many', () => {
+    const drops = (count: number) => (c: Vec3): Rgb | null => { for (let i = 0; i < count; i++) { const q = round(spot(1.1 * i, i % 2 ? 0.2 : 0.75), 2 + 0.15 * (i % 3), YELLOW)(c); if (q) return q; } return null; };
+    expect(look(drops(5)).found).toEqual([]);
+    expect(look((c) => round(A, 1.2, YELLOW)(c) ?? round(spot(3, 0.1), 2.2, YELLOW)(c) ?? round(spot(5, 1.1), 3, YELLOW)(c)).found).toHaveLength(3);
+  });
+  it('names no part of a drop of a pattern that a groove goes through', () => {
+    // Drops of yellow on brown, each in a groove of its own; the colour of the first runs over its groove on one side.
+    const at = (i: number): Vec3 => spot(1.2 * i, 0.6), ball = connect(sphere(R, 110)), p = ball.positions.slice();
+    for (let v = 0; v < p.length; v += 3) { const d = Math.min(...[0, 1, 2, 3, 4].map((i) => from([p[v]!, p[v + 1]!, p[v + 2]!], at(i)))), s = 1 - (0.6 / R) * Math.exp(-(((d - 3.5) / 0.5) ** 2)); for (let k = 0; k < 3; k++) p[v + k]! *= s; }
+    const over = (count: number) => look((c) => { for (let i = 0; i < count; i++) if (from(c, at(i)) < (i || c[2] < at(0)[2] || Math.abs(c[1]) > 1.3 ? 3.5 : 6.5)) return YELLOW; return null; }, { ...ball, positions: p }).found.filter((q) => q.kind === 'over');
+    expect(over(1).length).toBeGreaterThan(0);
+    expect(over(5)).toEqual([]);
+  });
   it('names the worse one first', () => {
     const { found } = look((c) => round(A, 1.3, YELLOW)(c) ?? round(spot(3, 0.3), 3, YELLOW)(c));
     expect(found).toHaveLength(2);
@@ -70,6 +83,25 @@ describe('places whose colour looks wrong', () => {
     expect(r.mesh.positions).toBe(mesh.positions);
     // Made once more, as from a kept design: the very same.
     expect(paintOnly(mesh, JSON.parse(JSON.stringify(faultMark(mesh, found[0]!))) as never)).toEqual(r);
+  });
+  it('does not name what runs over a groove when it is thinner than a printed line', () => {
+    const { mesh, paint } = look((c) => (c[2] < 4 || (c[2] < 6 && Math.abs(Math.atan2(c[1], c[0]) - 1) < 0.2) ? YELLOW : BROWN), grooved(4)), named = (lineMm: number): number => findFaults(mesh, paint, { ...D.faults, lineMm }, DEEP).length;
+    expect([named(D.faults.lineMm), named(3)]).toEqual([1, 0]);
+  });
+  it('takes a wide soft edge along as well, and leaves no ring of it', () => {
+    const fade = (c: Vec3): Rgb => { const w = Math.max(0, Math.min(1, (from(c, A) - 2) / 1.8)); return c[2] < -5 ? YELLOW : ([0, 1, 2].map((k) => YELLOW[k]! + w * (BROWN[k]! - YELLOW[k]!)) as unknown as Rgb); }, { mesh, rgb, paint } = look(fade, connect(sphere(R, 140)));
+    const ring = (fix: object): number => {
+      const [f, ...more] = findFaults(mesh, paint, { ...D.faults, fix: { ...D.faults.fix, ...fix } }, DEEP), named = new Set(f!.triangles);
+      expect(more).toEqual([]);
+      return Math.max(...[...mesh.source.keys()].filter((t) => !named.has(t) && from(middle(mesh, t), A) < 6).map((t) => Math.hypot(...BROWN.map((v, k) => rgb[3 * t + k]! - v))));
+    };
+    expect(ring({ rimMm: 0.5, tint: 0.15, aside: 40 })).toBeGreaterThan(30);
+    expect(ring({})).toBeLessThan(15);
+  });
+  it.each([['orange', [230, 140, 50]], ['beige', [205, 170, 130]]] as [string, Rgb][])('takes nothing of a third colour beside the place, such as an %s ribbon', (_, ribbon) => {
+    const on = (c: Vec3): boolean => c[2] > 2 && c[2] < 6.5, { mesh, found } = look((c) => (on(c) ? ribbon : round(spot(1, 0.42), 2.6, YELLOW)(c)), connect(sphere(R, 140)));
+    expect(found.map((f) => f.kind)).toEqual(['patch']);
+    expect(found[0]!.triangles.filter((t) => on(middle(mesh, t)))).toEqual([]);
   });
   it.each([
     ['a shade of the same colour', round(A, 2.5, SHADE)],

@@ -69,7 +69,7 @@ async function threeParts(page: Page, theme: 'light' | 'dark' = 'light') {
   }
   await side(page, 'join', 'model-pegs');
   await page.getByTestId('join-all-peg').click();
-  await expect(page.getByTestId('pegs-found')).toContainText(/Pegs, pins or a taper in \d joints?\./, { timeout: 60_000 });
+  await expect(page.getByTestId('pegs-found')).toContainText(/^\d loose pegs?, saved/, { timeout: 60_000 });
 }
 const joint = (page: Page, n: number) => page.getByTestId('peg-joint').nth(n);
 /** The pegs and pockets are made for what is chosen now. */
@@ -88,8 +88,9 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await joint(page, 0).click();
     await side(page, 'join', 'model-pegs');
     await expect(page.getByTestId('join-one-peg')).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('joint-more').click();
-    await page.getByTestId('joint-magnet').click();
+    // The third press since the cut: the joint, its magnets.
+    await page.getByTestId('join-one-magnet').click();
+    await expect(page.getByTestId('join-one-magnet')).toHaveAttribute('aria-checked', 'true');
     // What it got, the danger, and that it is not tested, all in the panel; the list tells it too.
     await expect(page.getByTestId('magnet-found')).toContainText(/Two magnets in each part.*Worked out, not measured.*Not print-tested yet/, { timeout: 60_000 });
     await expect(page.getByTestId('peg-panel').getByTestId('magnet-safety')).toHaveText(/Not for children: swallowed magnets can kill/);
@@ -99,7 +100,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // Each of the eight sizes says whether it fits here.
     await expect(page.getByTestId('magnet-size')).toHaveCount(8);
     await expect(page.locator('[data-testid=magnet-size][data-fit]')).toHaveCount(8, { timeout: 60_000 });
-    await expect(page.locator('[data-testid=magnet-size][data-size="3x1"]')).toHaveText(/3 × 1\s*two fit/);
+    await expect(page.locator('[data-testid=magnet-size][data-size="3x1"]')).toHaveText(/3 × 1\s*3.2 bit\s*two fit/);
+    await expect(page.getByTestId('magnet-size-bit')).toHaveText('Clean each pocket with a 5.2 mm drill or Forstner bit, only by hand. Do not drill deeper: the bottom stays flat.');
     await page.getByTestId('apart').fill('100');
     await page.getByTestId('peg-panel').scrollIntoViewIfNeeded();
     await shot(page, `joint-${theme}`);
@@ -125,7 +127,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await page.keyboard.press('Control+z');
     await expect(joint(page, 0)).toContainText('Two magnets in each part, 5 × 2 mm', { timeout: 60_000 });
     await page.keyboard.press('Control+z');
-    await expect(joint(page, 0)).toContainText(/peg, .* wide$/, { timeout: 60_000 }); // as it was: nothing chosen
+    await expect(joint(page, 0)).toContainText(/peg, .* wide(?!.*set for this joint)/, { timeout: 60_000 }); // as it was: nothing chosen
     await expect(page.getByTestId('model-part')).toHaveCount(3);
     for (let i = 0; i < 3; i++) await page.keyboard.press('Control+y');
     await expect.poll(() => joint(page, 0).innerText(), { timeout: 60_000 }).toBe(line);
@@ -146,7 +148,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     // And back to a glued peg: the parts as they were.
     await joint(page, 0).click();
     await page.getByTestId('join-one-peg').click();
-    await expect(joint(page, 0)).toContainText(/peg, .* wide · set for this joint$/, { timeout: 60_000 });
+    await expect(joint(page, 0)).toContainText(/peg, .* wide.* · set for this joint$/, { timeout: 60_000 });
     await expect(page.getByTestId('join-one-peg')).toHaveAttribute('aria-checked', 'true');
     expect(volume(await save(page))).toBeCloseTo(volume(plain), 0);
     await side(page, 'save', 'model-magnets');
@@ -160,8 +162,7 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
   const row = page.getByTestId('peg-joint').filter({ hasText: 'Part 1 and Part 3' }).or(page.getByTestId('peg-joint').filter({ hasText: 'Part 3 and Part 4' })).first();
   await row.click();
   await side(page, 'join', 'model-pegs');
-  await page.getByTestId('joint-more').click();
-  await page.getByTestId('joint-magnet').click();
+  await page.getByTestId('join-one-magnet').click();
   await expect(row).toContainText('5 × 2 mm · set for this joint', { timeout: 60_000 });
   const line = await row.innerText(), files = await save(page);
   await row.click();
@@ -187,12 +188,19 @@ test('magnets stay in a joint when one of its parts is cut again, and undo gives
 test('magnets in all joints at once: what to buy, the danger, the test piece, and a warning where glue holds all the same', async ({ page }) => {
   await threeParts(page);
   await side(page, 'join', 'model-pegs');
-  await page.getByTestId('joins-more').click();
-  await page.getByTestId('magnets-open').click();
+  // One of the kinds, in the same row as the others; its sizes come under it.
+  await expect(page.getByTestId('join-all').getByRole('radio')).toHaveText(['Taper', 'Peg', 'Round pin', 'Magnet', 'None']);
+  await page.getByTestId('join-all-magnet').click();
+  await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 5 × 2 mm\./, { timeout: 60_000 });
+  await expect(page.getByTestId('join-all-magnet')).toHaveAttribute('aria-checked', 'true');
+  // Print unmounts the splitter: what was open under Join is closed when it returns.
+  const openMagnets = async () => {
+    const summary = page.getByTestId('magnets-more');
+    if (!(await summary.evaluate((el) => el.closest('details')!.open))) await summary.click();
+  };
   await page.locator('[data-testid=magnets-size][data-size="4x2"]').click();
-  await page.getByTestId('magnets-all').click();
   await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 4 × 2 mm\./, { timeout: 60_000 });
-  await page.getByTestId('magnets-open').evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await page.getByTestId('magnets-panel').evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, 'all-panel');
   await fits(page);
   await side(page, 'save', 'model-magnets');
@@ -208,12 +216,14 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   // No room more than asked for: the pockets follow the room round a magnet.
   const before = volume(await save(page));
   await side(page, 'join', 'model-pegs');
+  await openMagnets();
   await page.getByTestId('magnets-room').fill('0.3');
   await page.getByTestId('magnets-room').press('Enter');
   await side(page, 'save', 'model-magnets');
   await expect(page.getByTestId('magnets-buy')).toBeVisible({ timeout: 60_000 });
   expect(volume(await save(page))).toBeLessThan(before);
   await side(page, 'join', 'model-pegs');
+  await openMagnets();
   const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('magnets-test').click()]);
   expect(piece.suggestedFilename()).toBe('Magnet test piece 4 x 2 mm.stl');
   expect(stlVolume(readFileSync(await piece.path()))).toBeGreaterThan(1000);
@@ -236,7 +246,7 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   await page.getByTestId('magnet-glued-go').first().click();
   await expect(page.getByTestId('peg-panel')).toBeVisible();
   // All back to glued pegs, in one step that Undo takes back.
-  await page.getByTestId('magnets-none').click();
+  await page.getByTestId('join-all-peg').click();
   await side(page, 'save', 'model-magnets');
   await expect(page.getByTestId('magnets-buy')).toHaveCount(0);
   await page.keyboard.press('Control+z');
@@ -265,7 +275,7 @@ test('magnets on the assembly sheet, in the check before printing, and for an as
   await side(page, 'cut', 'model-assistant');
   await page.getByTestId('link-on').click();
   await expect(page.getByTestId('link-state')).toContainText('Connected');
-  expect(await step({ step: 'join', connector: 'plug' })).toMatchObject({ ok: false, text: expect.stringContaining('peg, pin, taper, magnet, none or auto') });
+  expect(await step({ step: 'join', connector: 'plug' })).toMatchObject({ ok: false, text: expect.stringContaining('peg, dowel, pin, taper, filament, magnet, none or auto') });
   expect(await step({ step: 'join', part: '0.1', to: '7', connector: 'magnet' })).toMatchObject({ ok: false, text: expect.stringContaining('There is no such part') });
   expect(await step({ step: 'join', connector: 'magnet', acrossMm: 99 })).toMatchObject({ ok: false, text: expect.stringContaining('acrossMm must be from 2 to 30') });
   type State = { stepsToUndo: number; pegs: { magnets?: { joints: { between: string[]; got: string }[]; buy: { count: number }[]; warning: string } } };

@@ -2,10 +2,11 @@
  * Go over the parts: the plan of Split it for me looked at part by part, places that may be wrong first, and put right on the model at once. What the
  * tools do to the plan is in `model.ts` (`fixPlan`), what they do to the skin in packages/mesh/src/planFix.ts. This is only the screen.
  */
+import type { CutAway } from '@charm-studio/mesh';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { askModel, fixPlan, planFixed, recutPlan, reopenPlan, shownObjects, toRecut, useModel, walkPlan, type PlanItem, type PlanState } from './model';
+import { askModel, fixPlan, openWhileFixing, planFixed, recutPlan, reopenPlan, shownObjects, toRecut, useModel, walkPlan, type OpenPart, type PlanItem, type PlanState } from './model';
 import type { PlanLook, PlanStray } from './planFixJob';
 
 /** Something to look at on a part. `key` tells it from the others, also after corrections elsewhere. */
@@ -39,8 +40,12 @@ const MOST_DOUBTS = 10;
 
 const mm2 = (v: number): string => (v < 100 ? `${v < 10 ? v.toFixed(1) : Math.round(v)} mm²` : `${(v / 100).toFixed(1)} cm²`);
 export const partName = (i: PlanItem | undefined): string => i?.name || 'a part without a name';
+/** Why a part of the plan is not cut, in a sentence. */
+export const openWords = (o: OpenPart): string => (o.why === 'tiny' ? 'It cannot come off cleanly.' : o.text ?? 'It could not be cut.');
 /** What may be wrong in a plan, worst first, each on the part it is told at. */
-export function doubtsOf(items: readonly PlanItem[], look: PlanLook): Stop[] {
+export function doubtsOf(items: readonly PlanItem[], look: PlanLook, open: readonly OpenPart[] = []): Stop[] {
+  // What could not be cut comes first, with the reason, where it is.
+  const failed = open.flatMap((o): Stop[] => { const k = items.findIndex((i) => i.id === o.id), p = look.parts[k]; return p && items[k]!.on && (o.why === 'failed' || o.why === 'tiny') ? [{ id: o.id, doubt: { key: `open ${o.id}`, words: openWords(o), at: p.at, way: p.way, radiusMm: p.radiusMm } }] : []; });
   const strays = look.strays.flatMap((s): (Stop & { size: number })[] => {
     // What lies on the body is told at the part it seems to belong to.
     const on = items[s.from < 0 ? s.to : s.from], to = items[s.to];
@@ -50,7 +55,7 @@ export function doubtsOf(items: readonly PlanItem[], look: PlanLook): Stop[] {
     return [{ id: on.id, size: s.mm2, doubt: { key: `${s.from < 0 ? 'body' : on.id} ${to?.id ?? 'body'} ${s.triangle}`, words, give: { stray: s, to: to?.id ?? null }, at: s.at, way: s.way, radiusMm: s.radiusMm } }];
   });
   const thin = look.parts.flatMap((p, k): (Stop & { size: number })[] => { const i = items[k]!; return p?.thin && !i.locked ? [{ id: i.id, size: p.mm2, doubt: { key: `thin ${i.id}`, words: 'It is very thin everywhere, so it may break. Make it wider, or join it with the part beside it.', at: p.at, way: p.way, radiusMm: p.radiusMm } }] : []; });
-  return [...strays, ...thin].sort((a, b) => b.size - a.size).slice(0, MOST_DOUBTS).map(({ size: _, ...s }) => s);
+  return [...failed, ...[...strays, ...thin].sort((a, b) => b.size - a.size).slice(0, MOST_DOUBTS).map(({ size: _, ...s }) => s)];
 }
 /** The parts one goes through: those with a doubt first, then all in the order of the plan. */
 const partsOf = (items: readonly PlanItem[]): PlanItem[] => items.filter((i) => i.on && i.object);
@@ -77,14 +82,14 @@ export async function openWalk(id?: string): Promise<void> {
   const look = await lookAnew(), now = planNow();
   if (!now?.walk) return void set({ waiting: 0 });
   if (look && now.items.length === look.parts.length) {
-    const stops = [...doubtsOf(now.items, look), ...partsOf(now.items).map((i): Stop => ({ id: i.id }))], at = id ? stops.findIndex((s) => s.id === id && !s.doubt) : 0;
+    const stops = [...doubtsOf(now.items, look, openWhileFixing()), ...partsOf(now.items).map((i): Stop => ({ id: i.id }))], broke = stops.findIndex((s) => s.id === id && s.doubt?.key.startsWith('open ')), at = !id ? 0 : broke >= 0 ? broke : stops.findIndex((s) => s.id === id && !s.doubt);
     set({ stops, at: Math.max(0, at) });
     walkPlan(stops[Math.max(0, at)]!.id);
   }
   set((s) => ({ waiting: s.waiting - 1 }));
 }
 /** Goes over the parts of a model that is cut already: its plan comes back, on the model as it was. */
-export async function walkCut(): Promise<void> { if (reopenPlan()) await openWalk(); }
+export async function walkCut(id?: string): Promise<void> { if (reopenPlan()) await openWalk(id); }
 /** Cuts again what was changed, and shows the cut parts. */
 export async function cutAgain(): Promise<void> { walkPlan(null); await recutPlan(); }
 export const closeWalk = (): void => walkPlan(null);
@@ -109,7 +114,7 @@ type Made = Awaited<ReturnType<typeof fixPlan>>;
 /** The list follows the plan: parts that went leave it, new ones come in, and doubts that were put right are no longer told. */
 let later: ReturnType<typeof setTimeout> | undefined;
 /** Looked at once nothing was changed for a moment: the next correction does not wait for it. */
-function follow(): void {
+export function follow(): void {
   clearTimeout(later);
   later = setTimeout(followNow, 700);
 }
@@ -119,7 +124,7 @@ function followNow(): void {
   void lookAnew().then((look) => {
     const now = planNow();
     if (!look || !now?.walk) return;
-    const doubts = new Map(doubtsOf(now.items, look).map((s) => [s.doubt!.key, s])), here = get().stops[get().at], parts = partsOf(now.items), known = new Set(parts.map((i) => i.id));
+    const doubts = new Map(doubtsOf(now.items, look, openWhileFixing()).map((s) => [s.doubt!.key, s])), here = get().stops[get().at], parts = partsOf(now.items), known = new Set(parts.map((i) => i.id));
     const stops = [...get().stops.filter((s) => s.doubt && known.has(s.id)).flatMap((s) => { const d = doubts.get(s.doubt!.key); return d ? [d] : []; }), ...parts.map((i): Stop => ({ id: i.id }))];
     const at = stops.findIndex((s) => s.doubt?.key === here?.doubt?.key && s.id === now.walk);
     set({ stops, at: at >= 0 ? at : Math.max(0, stops.findIndex((s) => s.id === now.walk && !s.doubt)) });
@@ -159,13 +164,13 @@ export function sizeClick(size: number): void {
   set({ click: { ...click, size } });
   void run(fixPlan({ kind: 'click', part: itemAt({ ...w.plan, items: click.from }, w.plan.walk), add, at: { triangle: click.triangle }, size }, click.from, () => mine === sizing));
 }
-export function walkStroke(eye: Vec3, ways: Vec3[], on?: string): boolean {
+export function walkStroke(eye: Vec3, ways: Vec3[], on?: string, cut?: CutAway): boolean {
   if (!open()) return false;
   const w = here(), { add, brushMm, settle } = get();
   // `waiting` changes also when nothing was painted, so that the stroke is taken off the model.
   if (!w) { set((s) => ({ waiting: s.waiting + 1 })); set((s) => ({ waiting: s.waiting - 1 })); return true; }
   set({ click: null, edge: null });
-  void run(fixPlan({ kind: 'brush', part: w.part, add, eye, ways, radiusMm: brushMm / 2, ...(on && { on }), ...(settle && { settle: splitterDefaults.planFix.settle }) }));
+  void run(fixPlan({ kind: 'brush', part: w.part, add, eye, ways, cut, radiusMm: brushMm / 2, ...(on && { on }), ...(settle && { settle: splitterDefaults.planFix.settle }) }));
   return true;
 }
 /** The whole edge out or in, from where it was before the slider was touched. While the slider goes only the newest place is worked out. */

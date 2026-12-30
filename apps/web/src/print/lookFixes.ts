@@ -4,15 +4,16 @@ import { commands } from '@charm-studio/document';
 import { choosePrintOrder, offersOrder, usePrintOrder } from '../printing/printOrder';
 import { requiresGeometryOnly, runPrinting } from '../printing/printing';
 import type { ShownPlate } from '../printing/shownLayers';
-import { setInks, useInks } from '../split/inkChoice';
+import { useInks } from '../split/inkChoice';
 import { HARD_TO_CLEAN, tooSmallForOurs } from '../split/holdWords';
-import { chooseHold, costNow, liesOtherwise, noSupportNow, oursFor, setPartWay, standsNow, useModel } from '../split/model';
+import { chooseHold, costNow, liesOtherwise, noSlicerNow, oursFor, setPartWay, standsNow, useModel } from '../split/model';
 import { chooseOrder, useOrder } from '../split/plates';
 import { changeOwn } from '../printing/ownPrint';
 import { docStore, useApp } from '../state/app';
 import { setSupportOfAll, supportOf } from './designChoices';
 import { aboutWords, savedApart } from './fewer';
 import { partOf, type LookRow } from './looks';
+import { SHEET } from './sheet';
 
 /** `note`: what it takes, beside the button. */
 export interface LookFix { label: string; run: () => void; note?: string }
@@ -25,7 +26,7 @@ const AIR = new Set<LookRow['kind']>(['air', 'sags', 'floating', 'leans-out', 'u
 const sameCost = (a: ReturnType<typeof costNow>, b: ReturnType<typeof costNow>): boolean => !a || !b || JSON.stringify(a) === JSON.stringify(b);
 /** `subject`: of the layers, "model …" or "design …". `post`: only for the parts of a figure. `keyOf`: the key of a part by what the layers call it: two parts can have the same name. */
 export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: string) => string | undefined): Find {
-  const model = useModel(), noSupport = noSupportNow(useInks((s) => s.noSupport), model.lay), splitOrder = useOrder((s) => s.order), project = useApp((s) => s.project), order = usePrintOrder((s) => s.order);
+  const model = useModel(), noSupport = noSlicerNow(useInks((s) => s.noSupport), model.lay), splitOrder = useOrder((s) => s.order), project = useApp((s) => s.project), order = usePrintOrder((s) => s.order);
   const apart = (plate: ShownPlate, run: () => void): LookFix | null => {
     const saved = savedApart(plate);
     return saved.grams >= lookDefaults.saveGrams ? { label: `One on each plate: saves ${aboutWords(saved).replace(/ and .*/, '')}`, run } : null;
@@ -39,7 +40,7 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
       // Only where that is not how it lies already.
       if (part && way && (way === 'own' ? !sameCost(costNow(model, part.key, 'own'), costNow(model, part.key, 'simple')) : liesOtherwise(model, part.key, way))) return { label: 'Lay it flat', run: () => setPartWay(part.key, 'simple') };
     }
-    if (AIR.has(row.kind)) return noSupport ? { label: 'Add support', run: () => setInks({ noSupport: false }) } : null;
+    if (AIR.has(row.kind)) return noSupport ? { none: 'Turn the part, use our own support, or cut it.' } : null;
     if (row.kind === 'ring') return key ? { label: 'Add a joined foot', run: () => changeOwn(subject, key, 'joined_foot', '1') } : null;
     if (!part) return null;
     if (STAND.has(row.kind)) {
@@ -50,9 +51,11 @@ export function useLookFixes(subject: string, post?: PostFix, keyOf?: (part: str
     }
     return null;
   };
+  // Several files are no design: what helps a part there is beside it in the list and in the check.
+  if (subject === SHEET) return (row) => (AIR.has(row.kind) ? { none: 'Turn the part, or cut it.' } : null);
   return (row, plate) => {
     if (row.kind === 'waste') return order === 'layers' && offersOrder(project) ? apart(plate, () => choosePrintOrder('plates')) : null;
-    if (AIR.has(row.kind)) return supportOf(project) === 'off' ? { label: 'Add support', run: () => void runPrinting('Support', () => setSupportOfAll('tree')) } : null;
+    if (AIR.has(row.kind)) return supportOf(project) === 'off' ? { label: 'Use Bambu Studio’s support', run: () => void runPrinting('Support', () => setSupportOfAll('tree')) } : null;
     const node = row.fault?.part && project.nodes[row.fault.part.id];
     // Cookie parts keep the settings of the standard.
     if (!node || !STAND.has(row.kind) || !row.fault!.brim || node.brim === 'full' || requiresGeometryOnly(project)) return null;

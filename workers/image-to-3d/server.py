@@ -11,24 +11,33 @@ bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_T
     GET  /jobs/<id>/model.glb -> the model (kept until DELETE, so a broken download can be retried)
     DELETE /jobs/<id>         -> drops the job and its model once the client has saved it
     POST /remove              -> {"removed": true} once RunPod said yes, also while a job runs; false when it
-                              refused: the gateway then goes on answering and trying
+                              refused: the gateway then goes on answering and trying, REMOVE_TRIES times in all, and exits
     POST /until               {"seconds": 1200} -> the Pod removes itself then, whatever it is doing: the
-                              money limit of a run, kept here so that it holds without the client
+                              money limit of a run, kept here so that it holds without the client. Told
+                              again it only moves earlier; later only with "more": true, which the client
+                              sends when the owner has named a new amount. Answers with what holds now
     GET  /health              -> {"model", "revision", "loaded", "busy"}
     PUT  /box/<name>          -> stores a file in CHARM_BOX (model comparisons only; off when unset)
     GET  /box/<name>          -> sends it back
 
-Every request needs "Authorization: Bearer <CHARM_GATEWAY_TOKEN>". Pictures and models live only
-in memory, are never logged, and are dropped when the client deletes the job or after RESULT_TTL
-seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. With no request for
-CHARM_IDLE_MINUTES, or when a job hangs, the Pod removes itself, so it stops billing. If RunPod will
-not remove it, the gateway exits; RunPod may then restart the container, so the Pod's stopAt is the
-last stop.
+Every request needs "Authorization: Bearer <key>". The Pod knows only the key's fingerprint
+(CHARM_GATEWAY_KEY_SHA256), so whoever creates the Pod or reads its settings never sees the key.
+Pictures and models live only in memory, are never logged, and are dropped when the client deletes
+the job or after RESULT_TTL seconds. One job runs at a time, for at most CHARM_JOB_MINUTES. After
+CHARM_IDLE_MINUTES without work, or when a job hangs, the Pod removes itself, so it stops billing.
+Those minutes begin when the models are loaded, not before: on a slow line they would be over before the
+first picture. Loading has a limit of its own, CHARM_READY_BY (a time, from tools/image-to-3d.mjs rent):
+later no model fits into the rented amount any more. Without it that is CHARM_LOAD_MINUTES from the start.
+Work is sending a picture, and asking for, fetching or dropping a job that is there. A question about
+the Pod itself (/health, /until, a job that is not there) is not: a page that is left open would
+otherwise keep it on. If RunPod will not remove it, whatever it goes for, the gateway exits: a Pod created with restarts
+NEVER and terminateOnExit is removed by that, and its stopAt is the last stop.
 """
 from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import json
 import os
@@ -40,6 +49,7 @@ import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BODY = 4 * 21_000_000  # up to four 15 MB pictures as base64 plus room for options
@@ -54,16 +64,27 @@ REMOVE_ANSWER = 70  # seconds /remove waits for what RunPod says (runpodctl gets
 KEY = re.compile(r"[a-f0-9]{32}")
 
 
+FINGERPRINT = re.compile(r"[a-f0-9]{64}")
+
+
+def fingerprint(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
 class State:
-    def __init__(self, generator, token: str, idle_minutes: float, remove_pod=None, job_minutes: float = 30,
-                 exit=None, tick: float = 30):
+    """`key`: the fingerprint of the key that every request has to bring. `load_seconds`: the models are
+    being loaded, and may take so long; `loaded` says that this is over. None: nothing is loaded ahead."""
+
+    def __init__(self, generator, key: str, idle_minutes: float, remove_pod=None, job_minutes: float = 30,
+                 exit=None, tick: float = 30, load_seconds: float | None = None):
         self.generator = generator
-        self.token = token.encode()
+        self.key = key
         self.jobs: dict[str, dict] = {}
         self.waiting: queue.Queue[str] = queue.Queue()
         self.lock = threading.Lock()
         self.last_seen = time.monotonic()
         self.idle_seconds = idle_minutes * 60
+        self.ready_by = None if load_seconds is None else self.last_seen + load_seconds
         self.job_seconds = job_minutes * 60
         self.remove_pod = remove_pod or remove_this_pod
         self.exit = exit or os._exit
@@ -78,9 +99,27 @@ class State:
     def touch(self):
         self.last_seen = time.monotonic()
 
+    def loaded(self):
+        """The models are there, or cannot be loaded ahead: from now on it is idle without work."""
+        with self.lock:
+            self.last_seen, self.ready_by = time.monotonic(), None
+
+    def late(self) -> bool:
+        """Whether the models took longer to load than they may."""
+        with self.lock:
+            return self.ready_by is not None and time.monotonic() > self.ready_by
+
     def allowed(self, header: str | None) -> bool:
-        given = (header or "").removeprefix("Bearer ").encode()
-        return bool(header and header.startswith("Bearer ")) and hmac.compare_digest(given, self.token)
+        given = fingerprint((header or "").removeprefix("Bearer "))
+        return bool(header and header.startswith("Bearer ")) and hmac.compare_digest(given, self.key)
+
+    def limit(self, seconds: float, more: bool) -> float:
+        """Sets when the money is used up, and gives back how long that is from now."""
+        now = time.monotonic()
+        with self.lock:
+            if self.until is None or more or now + seconds < self.until:
+                self.until = now + seconds
+            return max(0.0, self.until - now)
 
     def busy(self) -> bool:
         with self.lock:
@@ -145,14 +184,17 @@ class State:
         while True:
             if self.leaving.wait(self.tick):
                 print("asked to go: removing this Pod", flush=True)
-                return self.remove_until_gone()
+                return self.remove_or_exit(6)
             if self.until is not None and time.monotonic() > self.until:
                 print("limit reached: removing this Pod", flush=True)
-                return self.remove_until_gone()
+                return self.remove_or_exit(7)
             if self.hung():
                 print("job: over the time limit, removing this Pod", flush=True)
                 return self.remove_or_exit(3)
-            if self.idle_seconds > 0 and not self.busy() and time.monotonic() - self.last_seen > self.idle_seconds:
+            if self.late():
+                print("models: not loaded in time, removing this Pod", flush=True)
+                return self.remove_or_exit(5)
+            if self.idle_seconds > 0 and self.ready_by is None and not self.busy() and time.monotonic() - self.last_seen > self.idle_seconds:
                 print("idle: removing this Pod", flush=True)
                 return self.remove_or_exit(4)
 
@@ -160,15 +202,6 @@ class State:
         self.removed = bool(self.remove_pod())
         self.answered.set()
         return self.removed
-
-    def remove_until_gone(self):
-        """Removes the Pod, and keeps trying. The gateway goes on answering, so that the client hears
-        when RunPod refused: a silent Pod that still bills would look like a removed one."""
-        while True:
-            self.leaving.clear()
-            if self.remove_once():
-                return
-            self.leaving.wait(self.tick)
 
     def ask_removal(self) -> bool:
         """Has the Pod removed. True only when RunPod said yes."""
@@ -179,14 +212,16 @@ class State:
         return self.removed
 
     def remove_or_exit(self, code: int):
-        """Removes the Pod, with retries. Exits only if that fails: RunPod can restart a container
-        whose main process ended, and a restarted Pod bills until the idle limit or stopAt."""
+        """Removes the Pod, with retries, and goes on answering meanwhile, so that the client hears when
+        RunPod refused. Exits if all of them fail: that ends a Pod created with terminateOnExit, and going
+        on for ever would bill until stopAt. Not at once: RunPod can restart a container of another Pod
+        whose main process ended. The client never takes a silent Pod for a removed one."""
         for attempt in range(REMOVE_TRIES):
+            self.leaving.clear()
             if self.remove_once():
                 return
             if attempt + 1 < REMOVE_TRIES:
                 self.leaving.wait(self.tick)
-                self.leaving.clear()
         print("RunPod did not remove the Pod; stopping the gateway (RunPod may restart it)", flush=True)
         self.exit(code)
 
@@ -269,7 +304,6 @@ def make_handler(state: State):
                 return
             parts = self.parts()
             if parts == ["health"]:
-                state.touch()
                 return self.reply(200, {**state.generator.info(), "busy": state.busy()})
             if len(parts) == 2 and parts[0] == "box":
                 path = box_path(parts[1])
@@ -333,14 +367,14 @@ def make_handler(state: State):
         def until(self):
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                seconds = json.loads(self.rfile.read(length))["seconds"] if 0 < length <= 1000 else None
-            except (ValueError, KeyError, TypeError):
-                seconds = None
+                sent = json.loads(self.rfile.read(length)) if 0 < length <= 1000 else {}
+                seconds, more = sent["seconds"], sent.get("more") is True
+            except (ValueError, KeyError, TypeError, AttributeError):
+                seconds, more = None, False
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 0 <= seconds <= 86400:
                 self.close_connection = True
                 return self.reply(400, {"error": "send seconds, 0 to 86400"})
-            state.until = time.monotonic() + seconds
-            self.reply(200, {"seconds": seconds})
+            self.reply(200, {"seconds": round(state.limit(seconds, more), 1)})
 
         def do_POST(self):
             if not self.gate():
@@ -388,19 +422,37 @@ def make_handler(state: State):
     return Handler
 
 
+def load_seconds() -> float:
+    """How long the models may take from now. A time that is over already gives 0: the Pod goes at once."""
+    by = os.environ.get("CHARM_READY_BY")
+    if by:
+        return max(0.0, datetime.fromisoformat(by.replace("Z", "+00:00")).timestamp() - time.time())
+    return 60 * float(os.environ.get("CHARM_LOAD_MINUTES", "45"))
+
+
+def load_ahead(generator, state: State):
+    try:
+        generator.load()
+    except Exception as error:  # noqa: BLE001 - the first job tries again and reports it
+        print("models could not be loaded ahead:", type(error).__name__, str(error)[:300], file=sys.stderr, flush=True)
+    finally:
+        state.loaded()
+
+
 def main():
-    token = os.environ.get("CHARM_GATEWAY_TOKEN", "")
-    if len(token) < 32:
-        sys.exit("Set CHARM_GATEWAY_TOKEN to at least 32 random characters")
+    key = os.environ.get("CHARM_GATEWAY_KEY_SHA256", "")
+    if not FINGERPRINT.fullmatch(key):
+        sys.exit("Set CHARM_GATEWAY_KEY_SHA256 to the fingerprint that tools/image-to-3d.mjs rent gives")
     from pipeline import Generator
 
     generator = Generator()
-    state = State(generator, token, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
-                  job_minutes=float(os.environ.get("CHARM_JOB_MINUTES", "30")))
     # Load the models now, so the first picture does not wait for them. CHARM_PRELOAD=0 keeps the
     # GPU free for the model comparison scripts in compare/.
-    if os.environ.get("CHARM_PRELOAD", "1") != "0":
-        threading.Thread(target=generator.load, daemon=True).start()
+    ahead = os.environ.get("CHARM_PRELOAD", "1") != "0"
+    state = State(generator, key, float(os.environ.get("CHARM_IDLE_MINUTES", "20")),
+                  job_minutes=float(os.environ.get("CHARM_JOB_MINUTES", "30")), load_seconds=load_seconds() if ahead else None)
+    if ahead:
+        threading.Thread(target=load_ahead, args=(generator, state), daemon=True).start()
     port = int(os.environ.get("CHARM_PORT", "8000"))
     print(f"charm image-to-3d gateway on port {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), make_handler(state)).serve_forever()

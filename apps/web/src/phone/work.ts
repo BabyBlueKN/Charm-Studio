@@ -37,6 +37,8 @@ export interface Work {
   ask: (change: Partial<Want>) => void;
   /** Whatever was asked for is no longer wanted. True when there was something. */
   cancel: () => boolean;
+  /** Back to the cookies: a new one that is not in the design yet is given up. */
+  leave: () => void;
 }
 
 export function useWork(): Work {
@@ -119,6 +121,11 @@ export function useWork(): Work {
     setWant(null);
     return true;
   };
+  /** Back from a new cookie that is not in the design yet, or that could not be made: it is given up. */
+  const leave = () => {
+    setError(null);
+    if (want?.fresh) setWant(null);
+  };
   const fresh = want?.fresh ? want.from : null;
-  return { n, made, fresh, quick: fresh && quick?.of === fresh.key ? quick.q : null, mm: want?.mm ?? size, reading: want?.reading ?? made?.reading ?? null, busy, slow, error, choose, ask, cancel };
+  return { n, made, fresh, quick: fresh && quick?.of === fresh.key ? quick.q : null, mm: want?.mm ?? size, reading: want?.reading ?? made?.reading ?? null, busy, slow, error, choose, ask, cancel, leave };
 }

@@ -40,11 +40,18 @@ export interface FaultSizes extends Pick<PlateSizes, 'grooveMm' | 'aroundMm' | '
   overShare: number;
   /** And it is no sliver along a line: its area over the length of its edge, mm. */
   wideMm: number;
+  /** Nor thinner than a printed line, mm: its area over half of its whole outline, where it ends in the groove as well. Nobody sees it, and its new edge is no better. */
+  lineMm: number;
   /** Twins: within so many mm of the same height, and at most so many times as large. */
   twinMm: number;
   twinTimes: number;
+  /** A pattern, as drops on a sleeve: so many others of its colour in the same colour, at most `patternTimes` as large. None of them is named. */
+  pattern: number;
+  patternTimes: number;
   /** Nothing is named within so many mm of a colour as dark as this (CIE Lab, 0 to 100) with a light one beside it: an eye. */
   eyeMm: number;
+  /** What Fix takes along: the soft edge of a picture beside a place, so wide at most (mm), so far on the way to its colour, and so near to that way (red, green, blue). The colour it gives is read this far round, mm. */
+  fix: { rimMm: number; tint: number; aside: number; ringMm: number };
 }
 export type FaultKind = 'patch' | 'over';
 /** `at`: a point on it, for a click, that is seen from outside. `way`: from where it is seen. `rgb`: its colour; `to`: the one round it, that of the triangle `like`. `weight`: how wrong it looks. */
@@ -65,10 +72,6 @@ const WHITE_MM2 = 3;
 const BLEND = 28;
 /** Of the edge of such a place this share lies beside the colour it would take. */
 const BESIDE = 0.5;
-/** The soft edge of a picture beside a place: so wide at most, mm, so far on the way to its colour, and so near to that way (red, green, blue). */
-const RIM_MM = 0.5, TINT = 0.15, ASIDE = 40;
-/** The colour a place takes is read this far round it, mm. */
-const RING_MM = 1.5;
 /** So many points of a place are looked at from outside, and at least this share of them has to be seen. */
 const TRIES = 24, OPEN = 0.3, FAR = 1000;
 /** So near an eye, mm, black on the hair is of its lashes. */
@@ -96,7 +99,7 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   const all = new Float64Array(256);
   for (let t = 0; t < n; t++) all[kind[t]!]! += area[t]!;
   const main = new Map([...by].map(([a, { of }]) => [a, [...of].reduce((m, q) => (q[1] > m[1] ? q : m))[0]]));
-  const { near: eye, rim } = roundEyes(mesh, kind, lab, near, sizes.eyeMm), skin = rimColour(kind, rim), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n);
+  const { near: eye, rim } = roundEyes(mesh, kind, lab, near, sizes.eyeMm), skin = rimColour(kind, rim), out: (Fault & { is: number; to0: number; high: number; dim: number; centre: Vec3 })[] = [], seen = new Uint8Array(n), islands: { is: number; to: number; mm2: number; dim: number }[] = [], island = new Int32Array(n).fill(-1);
   // Skin that is no narrow blend beside something: the colour round a place is read from it.
   const large = new Uint8Array(n), wide = new Uint8Array(n);
   for (let t = 0; t < n; t++) if (!seen[t]) {
@@ -134,9 +137,10 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
     }
     if (blocked || !edge || mm2 < sizes.leastMm2 || mm2 > sizes.mostMm2) return;
     const whole = by.get(plate[start]!)!, to = over ? main.get(plate[start]!)! : [...border].reduce((m, q) => (q[1] > m[1] ? q : m))[0];
-    if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge)) return;
+    if (over && (to === is || beyond.groove <= CROSSED * beyond.same || mm2 > sizes.overShare * whole.mm2 || mm2 < sizes.wideMm * edge || 2 * mm2 < sizes.lineMm * (edge + beyond.same))) return;
     // It lies beside the colour its area has, or a blend of the two, not beside a third one.
     if (over && [...border].reduce((sum, [c, l]) => sum + (c === to || blend(c, is, to) ? l : 0), 0) < BESIDE * [...border.values()].reduce((a, b) => a + b, 0)) return;
+    if (!over) { for (const t of list) island[t] = islands.length; islands.push({ is, to, mm2, dim: mm2 / edge }); }
     const d = differs(is, to), mean = deepest / mm2, spilled = all[is]! - mm2 >= sizes.elsewhereMm2, hollow = spilled && mean >= sizes.shapedMm, sum = (of: typeof edges): number => of.reduce((s, [, l]) => s + l, 0);
     // The black of a lash on the hair beside it: black is nowhere but at the eyes, and the side toward the face lies in the hairline.
     const lash = !over && skin >= 0 && d >= sizes.strong && lab[3 * is]! < DARK && all[is]! < sizes.elsewhereMm2 && sum(hair) > ON_HAIR * edge && byEye(list), judged = lash ? hair : edges, follows = judged.reduce((s, [e, l]) => s + ((hollow ? Math.min(Math.abs(e), Math.abs(e - mean)) : Math.abs(e)) >= sizes.shapedMm ? l : 0), 0) / sum(judged);
@@ -151,14 +155,19 @@ export function findFaults(mesh: Local, paint: HealPaint, sizes: FaultSizes, lea
   seen.fill(0);
   for (let t = 0; t < n; t++) if (!seen[t] && kind[t] !== 255 && !patches.has(t) && main.get(plate[t]!) !== kind[t]) place(t, true);
   const like = (a: number, b: number): boolean => Math.max(a, b) <= sizes.twinTimes * Math.min(a, b), twin = (a: typeof out[number], b: typeof out[number]): boolean => a !== b && a.is === b.is && like(a.mm2, b.mm2) && like(a.dim, b.dim) && Math.abs(a.high - b.high) <= sizes.twinMm;
+  const times = (a: number, b: number): number => Math.max(a, b) / Math.min(a, b), pattern = (f: typeof out[number]): boolean => {
+    // Of what runs over a groove the whole patch counts: a drop that a fold goes through is still one of the drops.
+    const own = islands[island[f.triangles[0]!]!];
+    return !!own && islands.filter((o) => o.is === own.is && o.to === own.to && times(o.mm2, own.mm2) <= sizes.patternTimes && times(o.dim, own.dim) <= sizes.patternTimes).length > sizes.pattern;
+  };
   const tree = new TriTree(p, x), named: Fault[] = [];
   // Shades of one smudge lie beside each other: the largest of them stands for it, as a click takes the others along.
   const owner = new Int32Array(n).fill(-1);
   out.forEach((f, i) => { if (f.kind === 'patch') for (const t of f.triangles) owner[t] = i; });
   const part = (f: typeof out[number], i: number): boolean => f.kind === 'patch' && f.triangles.some((t) => [0, 1, 2].some((k) => { const o = near[3 * t + k]! < 0 ? -1 : owner[near[3 * t + k]!]!; return o >= 0 && o !== i && out[o]!.mm2 > f.mm2; }));
-  for (const { is: _i, to0, high: _h, dim: _d, centre, ...f } of out.filter((q, i) => !part(q, i) && !out.some((o) => twin(q, o))).sort((a, b) => b.weight - a.weight)) {
+  for (const { is: _i, to0, high: _h, dim: _d, centre, ...f } of out.filter((q, i) => !part(q, i) && !pattern(q) && !out.some((o) => twin(q, o))).sort((a, b) => b.weight - a.weight)) {
     const seen = inView(mesh, tree, f.triangles, centre);
-    if (seen) named.push({ ...f, ...seen, ...asFixed(mesh, paint, near, f.triangles, to0, (t, o) => !eye[o] && (f.kind === 'patch' || plate[o] === plate[t])) });
+    if (seen) named.push({ ...f, ...seen, ...asFixed(mesh, paint, near, f.triangles, sizes.fix, to0, (t, o) => !eye[o] && (f.kind === 'patch' || plate[o] === plate[t])) });
     if (named.length >= sizes.most) break;
   }
   return named;
@@ -221,8 +230,13 @@ function rimColour(kind: Uint8Array, rim: readonly number[]): number {
  * without eyes. The rest of that skin, such as the neck, goes with it.
  */
 export function faceOf(mesh: Local, paint: HealPaint, eyeMm: number, inMm2: number): Uint8Array {
-  const { positions: p, indices: x, source } = mesh, n = source.length, beside = neighboursOf(x, p.length / 3), kind = Uint8Array.from(source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); });
-  const lab = labOf(Uint8Array.from(paint.colours.flatMap((c) => c.rgb.map(Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), skin = rimColour(kind, rim);
+  const kind = Uint8Array.from(mesh.source, (s) => { const m = model(s); return m < 0 ? 255 : paint.kind(paint.rgb[3 * m]!, paint.rgb[3 * m + 1]!, paint.rgb[3 * m + 2]!); });
+  return faceIn(mesh, kind, paint.colours.map((c) => c.rgb), neighboursOf(mesh.indices, mesh.positions.length / 3), eyeMm, inMm2);
+}
+/** The same with the filament colour of each triangle at hand, 255 for none. */
+export function faceIn(mesh: TriMesh, kind: Uint8Array, colours: readonly ArrayLike<number>[], beside: Int32Array, eyeMm: number, inMm2: number): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = kind.length;
+  const lab = labOf(Uint8Array.from(colours.flatMap((c) => Array.from(c, Math.round)))), { near, rim } = roundEyes(mesh, kind, lab, beside, eyeMm), skin = rimColour(kind, rim);
   if (skin < 0) return near;
   const face = near.slice(), list = rim.filter((t) => kind[t] === skin);
   for (const t of list) face[t] = 1;
@@ -243,7 +257,7 @@ export function faceOf(mesh: Local, paint: HealPaint, eyeMm: number, inMm2: numb
  * What Fix changes, which is what is shown: a place with the soft edge that the picture has beside it, or that would be left as a line, and the colour
  * it takes, that of a triangle right beside it. `of`: the filament colour it is to have, else that of most of its border. `may`: from one triangle on to the next.
  */
-export function asFixed(mesh: Local, paint: HealPaint, near: Int32Array, list: readonly number[], of?: number, may: (t: number, o: number) => boolean = () => true): Pick<Fault, 'triangles' | 'like' | 'to'> {
+export function asFixed(mesh: Local, paint: HealPaint, near: Int32Array, list: readonly number[], { rimMm, tint, aside, ringMm }: FaultSizes['fix'], of?: number, may: (t: number, o: number) => boolean = () => true): Pick<Fault, 'triangles' | 'like' | 'to'> {
   const { positions: p, indices: x, source } = mesh, rgbOf = (t: number): Uint8Array => paint.rgb.subarray(3 * model(source[t]!), 3 * model(source[t]!) + 3), kindAt = (t: number): number => { const c = rgbOf(t); return source[t] === -1 ? -1 : paint.kind(c[0]!, c[1]!, c[2]!); };
   const go = (off: Map<number, number>, mm: number, takes: (t: number, o: number) => boolean): number[] => {
     const all = [...off.keys()];
@@ -258,10 +272,20 @@ export function asFixed(mesh: Local, paint: HealPaint, near: Int32Array, list: r
   const start = (l: readonly number[]): Map<number, number> => new Map(l.map((t) => [t, 0])), its = new Set(list.map(kindAt)), is = [0, 0, 0], border = new Map<number, number>();
   let mm2 = 0;
   for (const t of list) { const a = triangleArea(p, x, t); mm2 += a; rgbOf(t).forEach((v, k) => { is[k]! += a * v; }); }
-  const beside = (l: readonly number[]): number[] => go(start(l), RING_MM, () => true).slice(l.length);
+  const beside = (l: readonly number[]): number[] => go(start(l), ringMm, () => true).slice(l.length);
   if (of === undefined) { for (const t of beside(list)) { const k = kindAt(t); if (!its.has(k)) border.set(k, (border.get(k) ?? 0) + triangleArea(p, x, t)); } of = [...border].reduce((m, q) => (q[1] > m[1] ? q : m), [kindAt(list[0]!), 0])[0]; }
   const to = paint.colours[of]!.rgb, way = is.map((v, k) => v / mm2 - to[k]!), l = way.reduce((q, v) => q + v * v, 0) || 1;
-  const triangles = go(start(list), RIM_MM, (t, o) => { const v = [...rgbOf(o)].map((c, k) => c - to[k]!), share = v.reduce((q, u, i) => q + u * way[i]!, 0) / l; return may(t, o) && share >= TINT && Math.hypot(...v.map((u, i) => u - share * way[i]!)) <= ASIDE; });
+  // A third colour that goes on farther than a soft edge is wide is a thing of its own, such as a ribbon beside the place: nothing of it is taken.
+  const round = new Set(go(start(list), rimMm, () => true)), own = new Map<number, boolean>(), alone = (t: number): boolean => {
+    const k = kindAt(t), part = [t], seen = new Set(part);
+    if (k === of || its.has(k)) return false;
+    if (own.has(t)) return own.get(t)!;
+    let away = false;
+    for (const u of part) { if (!round.has(u)) { away = true; break; } for (let e = 0; e < 3; e++) { const o = near[3 * u + e]!; if (o >= 0 && !seen.has(o) && source[o] !== -1 && kindAt(o) === k) { seen.add(o); part.push(o); } } }
+    for (const u of part) own.set(u, away);
+    return away;
+  };
+  const triangles = go(start(list), rimMm, (t, o) => { const v = [...rgbOf(o)].map((c, k) => c - to[k]!), share = v.reduce((q, u, i) => q + u * way[i]!, 0) / l; return may(t, o) && share >= tint && Math.hypot(...v.map((u, i) => u - share * way[i]!)) <= aside && !alone(o); });
   // The shade that skin of this colour mostly has here.
   const ring = beside(triangles).filter((t) => kindAt(t) === of), mean = [0, 0, 0];
   let all = 0, like = paint.colours[of]!.triangle, off = Infinity;

@@ -123,6 +123,17 @@ describe('what a person says is loaded', () => {
     // Outside too.
     expect(placeRows(rows, [RED, BLUE], rollsSaid([null, null, null, null, says(name)], 4, true)!)[1]).toMatchObject({ at: 'Roll outside', there: false, out: { line: name } });
   });
+  it('is kept for all nine slots of a printer with nine tools, without the one that takes only thick TPU', () => {
+    const slots = [1, 2, 3, 4, 5, 6, 7, 9], white = says('Bambu PLA Basic');
+    sayLoaded('H3C', 8, white);
+    const all = useSaid.getState().all, rolls = rollsSaid(all['H3C'], slots)!;
+    expect(rolls.map((r) => r.slot)).toEqual(slots);
+    expect(rolls.at(-1)).toMatchObject({ ams: 1, slot: 9, line: 'Bambu PLA Basic' });
+    // Also after the page was closed. With one AMS that place is none.
+    expect(readSaid(JSON.stringify(all))).toEqual(all);
+    expect(rollsSaid(all['H3C'], 4)).toBeNull();
+    expect(placeRows([{ filament: 1, slot: 1 }], [{ name: 'Bambu PLA Basic', hex: '#ffffff' }], rolls)[0]).toMatchObject({ at: 'Slot 9', there: true });
+  });
   it('of the roll outside alone counts, but only for a print that takes one', () => {
     const said = [null, null, null, null, says('Bambu PLA Basic')];
     expect(rollsSaid(said, 4)).toBeNull();
@@ -177,4 +188,8 @@ describe('what a person says is loaded', () => {
     expect(readSaid('{"A1":["empty",{"name":"PLA","colour":"Red","hex":"#ff0000"},{"name":1},"x"],"B":3}')).toEqual({ A1: ['empty', { name: 'PLA', colour: 'Red', hex: '#ff0000' }, null, null] });
     expect([readSaid(null), readSaid('['), readSaid('[1]')]).toEqual([{}, {}, {}]);
   });
+});
+
+it('distinguishes plain material from a composite even with a partial line', () => {
+  expect(sameRoll({ name: 'Bambu PLA-CF', hex: '#000000' }, roll(1, '#000000', 'PLA'))).toBe(false);
 });

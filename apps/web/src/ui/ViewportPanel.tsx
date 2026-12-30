@@ -1,6 +1,9 @@
+import { InsidePanel } from './LookInside';
 import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
 import { TextOnModel } from './TextOnModel';
+import { HolesInView } from '../mechanical/HolesInView';
+import { holePick, useHoles } from '../mechanical/holes';
 import { textPick, useModelText } from '../state/modelText';
 
 import { showStamp } from '../state/artwork';
@@ -30,7 +33,9 @@ import { piecesBounds } from '../state/design';
 import { floatingOver, pieceTheme, pictureBox, pieceUnder, piecesSize, showPieces, stampOfPieces, type PointedPiece } from './pieceView';
 import { useViewRoom } from './viewRoom';
 import { useShownTheme } from './theme';
+import { cookiePreviewDefaults } from '@charm-studio/defaults';
 import { chooseFace, clickMeansFace, useFace } from '../state/face';
+import { notedPlaces } from '../state/faults';
 import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
 import { beginPartSnap, hasHandlesToResize, snapPartDrag } from '../state/partSnap';
@@ -130,6 +135,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const resultsProject = useApp((s) => s.resultsProject);
   const failed = useApp(s => s.kernelStatus === 'error');
   const preview = useStampPreview(project, failed ? null : resultsProject);
+  const boring = useHoles((s) => !!s.draft || !!s.placing);
   const writing = useModelText((s) => !!s.draft), textOthers = useModelText((s) => s.others);
   const measure = useApp((s) => s.measure);
   const lineCut = useWorkspace((s) => s.lineCut);
@@ -144,7 +150,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
   const selectedPieces = useMemo(() => livePieces(picture, pieceSel), [picture, pieceSel]);
   const splitter = useAppTab() === 'splitter';
   const split = useSplit();
-  const cutting = !!lineCut || (splitter && split.cutting) || writing;
+  const cutting = !!lineCut || (splitter && split.cutting) || writing || boring;
   // 3D Splitter: where the chosen part would be cut.
   const splitLine = useMemo(() => {
     const n = selection.length === 1 ? project.nodes[selection[0]!] : undefined;
@@ -187,7 +193,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
         else useApp.setState({ tool: 'select' });
         return;
       }
-      if (textPick(hit)) return;
+      if (holePick(hit) || textPick(hit)) return;
       // Cutting a line (W-09): clicks on the stamp pick the cut's points and keep the selection.
       if (useWorkspace.getState().lineCut && lineCutPick(hit ? artworkPointFromWorld(docStore.project, hit.id, hit.point) : null)) return;
       const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
@@ -273,6 +279,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
 
   // A line cut in progress (W-09): its points and the part it removes, drawn on the stamp's artwork
   // at the line's top (raised) or on the working face (engraved), the same marks as in 2D.
+  // Without one: the spots that the notes about the parts are about.
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -280,13 +287,13 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
     const cut = stamp?.kind === 'stamp' && d ? activeLineCut(stamp, lineCut, pieceSel) : null;
     if (splitLine) return void vp.setMarks([splitLine]);
-    if (!cut || !d || stamp?.kind !== 'stamp') return void vp.setMarks([]);
+    if (!cut || !d || stamp?.kind !== 'stamp') return void vp.setMarks([], resultsProject === project ? notedPlaces(project, results, selection) : [], cookiePreviewDefaults.thinColour);
     const line = d.entities.find((e) => e.id === cut.id);
     const lift = stamp.settings.mode === 'emboss' ? (d.treatments.find((t) => t.id === line?.treatmentId)?.heightMm ?? 0) : 0;
     const w = (at: readonly [number, number]) => worldPointFromArtwork(project, stamp, [at[0], at[1]], lift);
     const span = cutSpan(d, cut);
     vp.setMarks(span ? [span.map(w)] : [], cut.pts.filter(complete).map(w));
-  }, [project, lineCut, pieceSel, splitLine]);
+  }, [project, lineCut, pieceSel, splitLine, results, resultsProject, selection]);
 
   /** The one colour a part is drawn in; null when it has several. */
   const partColour = useCallback((id: string) => {
@@ -483,6 +490,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       onPointerDownCapture={(e) => rightClick.down(e)}
       onContextMenu={onMenu}
     >
+      {ready && meshes.size > 0 && !covered && tab === 'editor' && shownView !== '2d' && <InsidePanel view={viewportRef} />}
       <PlateBar />
       {picture && !splitter && view === '3d' && (
         <div className="picture-room">
@@ -492,6 +500,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       {picture && view !== '2d' && !splitter && !cutting && tool === 'select' && selectedPieces.length > 0 && <StampSliders stamp={picture} ids={selectedPieces} />}
       <LineGhost />
       {ready && !only && <TextOnModel host={host} />}
+      {ready && !only && <HolesInView host={host} />}
       {preview && view !== '2d' && <span className="viewport-hint" style={{ top: 'auto', bottom: 40 }}>Quick preview &middot; Building exact stamp&hellip;</span>}
       {ready && !covered && <ViewCube view={() => viewportRef.current} home={() => A.viewFrom([1, -1.4, 1])} fit={A.fitAll} />}
       {ready && !covered && !only && shownView === '3d' && <SixViews of={[meshes, project.nodes, project.rootIds, side]} within={hasViews(tab, stamped) ? null : '.workspace'}

@@ -1,6 +1,14 @@
+import { buildFigureProject, solidPart } from '@charm-studio/bambu3mf';
+import { slotFor } from '@charm-studio/catalog';
+import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
+import { bambuPresets as presets } from '@charm-studio/catalog/presets';
+import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import type { Shape } from '../state/read3mf';
-import { howOf, partsOfShapes, sizeOf, turnedTo } from './sheetParts';
+import { writeGlb } from '@charm-studio/io';
+import { loadEngine } from '@charm-studio/mesh';
+import { read3mf, type Shape } from '../state/read3mf';
+import { readShapes } from '../state/readShapes';
+import { howOf, partsOfShapes, ringsIn, sizeOf, turnedTo, withPlaces, type SheetPart } from './sheetParts';
 
 const box = (name: string, [x, y, z]: [number, number, number], [w, d, h]: [number, number, number], rgb?: (t: number) => [number, number, number], from?: Partial<NonNullable<Shape['from']>>): Shape => ({
   name, positions: Float32Array.from([0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h].map((v, i) => v + [x, y, z][i % 3]!)),
@@ -39,12 +47,48 @@ describe('the parts of a file', () => {
     expect(howOf(part, { walls: 5, smooth: true }, undefined, false).own).toEqual({ wall_loops: '5', sparse_infill_density: '20', ironing_type: 'top' });
     expect([...howOf(part, { seam: true }, undefined, false).marks!]).toEqual([['paint_seam', new Map([[0, '4'], [1, '4']])]]);
     // No support for all, or for this part: only where it was painted.
-    expect(howOf(part, undefined, undefined, true).support).toBe(false);
-    expect(howOf(part, { support: 'none' }, none, false)).toMatchObject({ support: false });
+    expect(howOf(part, undefined, undefined, true)).toEqual({ ...part, noSlicer: true });
+    expect(howOf(part, { support: 'none' }, none, false)).toMatchObject({ noSlicer: true });
     expect(howOf(part, { support: 'none' }, none, false).marks).toBeUndefined();
     const some = howOf(part, { support: 'none' }, here, true);
-    expect(some.support).toBeUndefined();
+    expect([some.support, some.noSlicer]).toEqual([undefined, undefined]);
     expect([...some.marks!.get('paint_supports')!.values()]).toEqual(['4', ...Array.from({ length: 11 }, () => '8')]);
     expect(howOf(part, undefined, none, false).marks!.get('paint_supports')).toEqual(none);
+  });
+  it('keeps our own support of a part, also with no support from the slicer for all or for that part', () => {
+    // On a thin leg at one side, with a hidden underside 12 mm up.
+    const leg = box('leg', [-6, 0, 0], [6, 6, 21.6]), slab = box('slab', [0, 0, 12], [20, 20, 10]), hidden = Uint8Array.from({ length: 24 }, (_, t) => (t < 2 || t === 12 || t === 13 ? 1 : 0));
+    const arm = { name: 'Arm', filament: 1, positions: [...leg.positions, ...slab.positions], indices: [...leg.indices, ...Array.from(slab.indices, (v) => v + 8)], hidden }, basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!;
+    const said = (own: Record<string, string>, how: Parameters<typeof howOf>[1], bare: boolean) => {
+      const ask = { title: '', catalog, presets, printerId: 'N2S', filaments: [slotFor(basic, basic.colours[0]!)], parts: [howOf({ ...arm, own }, how, undefined, bare)] }, file = buildFigureProject(ask), look = buildFigureProject({ ...ask, layoutOnly: true });
+      if (!file.ok || !look.ok) throw new Error('No file.');
+      const config = strFromU8(unzipSync(file.bytes)['Metadata/model_settings.config']!);
+      return { ours: /upport of our own|, support|rib beside it/.test(config), slicer: /key="enable_support" value="(\d)"/.exec(config.split('<object ')[1]!)?.[1], risk: look.risks![0]?.why ?? null };
+    };
+    for (const kind of ['1', '2']) {
+      expect(said({ own_cradle: kind }, undefined, true)).toEqual({ ours: true, slicer: '0', risk: null });
+      expect(said({ own_cradle: kind }, { support: 'none' }, false)).toEqual({ ours: true, slicer: '0', risk: null });
+    }
+    expect(said({}, undefined, true)).toEqual({ ours: false, slicer: '0', risk: 'top' });
+  });
+  it('solid plastic round a hole comes along from a model, turned, larger and away again, in the part that has the hole', async () => {
+    const { Manifold } = await loadEngine(), hole = Manifold.cylinder(7, 2, 2, 48).translate([20, 5, 4]), block = Manifold.cube([30, 10, 10]).subtract(hole), other = Manifold.cube([10, 10, 10]).translate([60, 0, 0]);
+    const body = (m: typeof block) => { const g = m.getMesh(); return { positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts), rgb: new Uint8Array(g.triVerts.length).fill(200) }; };
+    const read = await readShapes('a.glb', writeGlb([body(block), body(other)], [{ at: [20, 5, 10], n: [0, 0, 1], holeMm: 4, wideMm: 9.2, depthMm: 6 }]), []);
+    const [one] = partsOfShapes(read.shapes, 1000, true, null, read.solid), ring = (p: typeof one) => p!.part.solid!.flatMap((z) => solidPart(p!.part, z, 15, 2) ?? []);
+    expect(one!.part.solid).toHaveLength(1);
+    expect(ring(one)).toHaveLength(1);
+    // Our file for the slicer has it as a helper shape, which is left out here: that is told.
+    const PLA = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, made = (part: SheetPart['part']) => { const r = buildFigureProject({ title: 'x', catalog, presets, printerId: 'N2S', filaments: [slotFor(PLA, PLA.colours[0]!)], parts: [part] }); if (!r.ok) throw new Error('not made'); return ringsIn(read3mf(r.bytes).shapes); }, { solid: _, ...plain } = one!.part;
+    expect([made(one!.part), made(plain)]).toEqual([true, false]);
+    const large = withPlaces(one!, { ...one!, part: { ...one!.part, positions: Float32Array.from(one!.part.positions, (v) => 2 * v) } });
+    expect(large.part.solid![0]!.holeMm).toBeCloseTo(8, 4);
+    expect(ring(large)).toHaveLength(1);
+    // On its side the hole looks sideways.
+    const p = large.part.positions, side = withPlaces(large, { ...large, part: { ...large.part, positions: Float32Array.from(p, (_, i) => [p[i]!, -p[i + 1]!, p[i - 1]!][i % 3]!) } });
+    side.part.solid![0]!.n.forEach((v, k) => expect(v).toBeCloseTo([0, -1, 0][k]!, 5));
+    expect(ring(side)).toHaveLength(1);
+    const parts = partsOfShapes(read.shapes, 1000, true, null, read.solid!.map((z) => ({ ...z, at: [z.at[0] + 0.1, z.at[1], z.at[2]] as typeof z.at })));
+    expect(parts.every((q) => !q.part.solid)).toBe(true);
   });
 });

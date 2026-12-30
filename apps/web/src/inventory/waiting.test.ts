@@ -4,10 +4,11 @@ import { bambuCatalog } from '@charm-studio/catalog/bambu';
 import { usePrinting } from '../printing/printing';
 import { gramsLeft } from './filaments';
 import type { Use, UsedSpool } from './needs';
-import { addRows, setRow, useStock } from './stock';
+import { addRows, setRolls, setRow, useStock } from './stock';
 import { rowOf } from './known';
 import { useApp } from '../state/app';
-import { dropJob, jobId, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
+import { useOwned } from '../printing/ownedFilaments';
+import { plannedByRow, dropJob, jobId, jobsNow, levelFor, noteJob, noteSaved, plannedFor, plannedOf, printed, savedNow, takeJobs, useWaiting } from './waiting';
 
 vi.hoisted(() => {
   const kept = new Map<string, string>();
@@ -79,7 +80,7 @@ describe('saved prints that wait', () => {
     const N6 = { id: 'N6', name: 'Bambu Lab X2D' }, facts = { printer: 'Bambu Lab X2D', lever: 2.2, heightMm: 30, brim: true, warned: false }, uses = [{ of: of(one), grams: 5 }];
     await noteJob({ subject: 'model a', printer: N6, name: 'Bunny', about: true, uses, facts });
     await noteJob({ subject: 'model a', printer: { id: 'N6 0.2 mm nozzle', name: 'Bambu Lab X2D, 0.2 mm nozzle' }, name: 'Bunny', about: true, uses, facts: { ...facts, lever: 1.1 } });
-    const kept = new Map(JSON.parse(localStorage.getItem('charm-studio:print-facts')!) as [string, typeof facts][]);
+    const kept = new Map((JSON.parse(localStorage.getItem('charm-studio:print-facts')!) as { prints: [string, typeof facts][] }).prints);
     expect(useWaiting.getState().jobs.map((j) => kept.get(j.key)?.lever).sort()).toEqual([1.1, 2.2]);
     expect(kept.get(jobId('model a', 'N6'))).toEqual(facts);
   });
@@ -173,4 +174,24 @@ describe('saved prints that wait', () => {
     const both = await Promise.all([printed('design a'), printed('design a')]);
     expect([both.filter(Boolean).length, left(one)]).toEqual([1, [1, 900]]);
   });
+});
+
+it('keeps an empty purchase but drops it from automatic matching', async () => {
+  const r = useStock.getState().rows.find((q) => q.item.colour === one.name)!;
+  const owned = () => useOwned.getState().list.some((o) => o.productId === product.id && o.colour === one.name);
+  expect(owned()).toBe(true);
+  await setRow(r.key, { ...r.item, left: 0 }, r.item);
+  expect(left(one)).toEqual([1, 0]);
+  expect(owned()).toBe(false);
+  await setRolls({ productId: product.id, colour: one.name }, 1);
+  expect(left(one)).toEqual([1, r.item.grams]);
+  expect(owned()).toBe(true);
+});
+
+it('shares planned grams across purchases in deduction order', async () => {
+  await save('reservation', [use(one, 80)]);
+  const { rows, refs } = useStock.getState(), r = rows.find((q) => q.item.colour === one.name)!;
+  const purchases = [160, 150].map((left, i) => ({ ...r, key: String(i), item: { ...r.item, left } }));
+  const byRow = plannedByRow(purchases, new Map(purchases.map((p) => [p.key, refs.get(r.key)!])), plannedFor(useWaiting.getState().jobs, bambuCatalog));
+  expect(purchases.map((p) => byRow.get(p.key) ?? 0)).toEqual([0, 80]);
 });

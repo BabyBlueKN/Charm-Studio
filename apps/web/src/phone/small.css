@@ -10,7 +10,8 @@
   height: 100dvh;
 }
 .app.app.on-phone.flow-closed { --flow-h: 0px; }
-.app.app.on-phone:is(.tab-print, .tab-inventory) { --docs-h: 0px; }
+.app.app.on-phone.tab-print { --docs-h: 48px; }
+.app.app.on-phone:is(.tab-inventory, .tab-printers) { --docs-h: 0px; }
 /* An iPhone zooms in on a box with smaller letters. */
 .on-phone :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) { font-size: 16px; }
 
@@ -20,13 +21,14 @@
 .app-tab > .lucide { display: none; }
 .on-phone .app-tab > .lucide { display: block; width: 20px; height: 20px; }
 .app.app.on-phone .toolbar .app-tab::after { inset: 0 8px auto; border-radius: 0 0 3px 3px; }
-.on-phone .to-phone { inset: auto 0 0 auto; z-index: 36; display: grid; place-content: center; justify-items: center; gap: 3px; width: 72px; height: var(--nav-h); padding: 0 2px env(safe-area-inset-bottom); transform: none; border-width: 1px 0 0 1px; border-radius: 0; background: var(--panel); box-shadow: none; color: var(--text-2); font-size: 12px; line-height: 1.15; }
+.on-phone .to-phone { position: fixed; inset: auto 0 0 auto; z-index: 36; display: grid; place-content: center; justify-items: center; gap: 3px; width: 72px; height: var(--nav-h); padding: 0 2px env(safe-area-inset-bottom); transform: none; border-width: 1px 0 0 1px; border-radius: 0; background: var(--panel); box-shadow: none; color: var(--text-2); font-size: 12px; line-height: 1.15; }
 .on-phone .to-phone > .lucide { width: 20px; height: 20px; }
 
 /* On the narrowest phones a name of two words has two lines, so that all fit also where letters are wider. */
 @media (max-width: 340px) {
+  .on-phone .app-tabs { right: 64px; }
+  .on-phone .to-phone { width: 64px; }
   .app.app.on-phone .toolbar .app-tab { gap: 1px; min-width: min-content; padding: 0 1px; text-align: center; white-space: normal; }
-  .app.app.on-phone .toolbar .app-tab[data-testid='tab-print'] { min-width: 44px; }
 }
 
 /* What the line at the bottom says is shown when something is wrong; else it makes room. */
@@ -48,20 +50,28 @@
 
 /* 3D Imagine: the tiles in one row. */
 .app.app.on-phone.with-tiles, .app.app.on-phone.with-tiles.add-docked {
-  grid-template: 'top top top' var(--bar-h) 'docs docs docs' var(--docs-h) 'flow flow flow' var(--flow-h) 'tiles tiles tiles' auto 'rail center center' minmax(0, 1fr) 'props props props' auto 'status status status' var(--status-h) / var(--rail-w) minmax(0, 1fr) 0;
+  grid-template: 'top top top' var(--bar-h) 'docs docs docs' var(--docs-h) 'flow flow flow' var(--flow-row, var(--flow-h)) 'tiles tiles tiles' var(--tiles-row) 'rail center center' minmax(0, 1fr) 'props props props' auto 'status status status' var(--status-h) / var(--rail-w) minmax(0, 1fr) 0;
 }
+/* What Check found has a strip of its own over the tiles. */
+.app.app.on-phone.with-tiles { --tiles-row: 56px; }
+.app.app.on-phone.with-tiles:has(> .flow-note) { --flow-row: auto; }
 /* The Cookie Cutter: the same without the tiles. */
-.app.app.on-phone.tab-cookie, .app.app.on-phone.tab-cookie.add-docked {
+.app.app.on-phone:is(.tab-cookie, .tab-handles, .tab-print):not(.with-tiles) {
   grid-template: 'top top' var(--bar-h) 'docs docs' var(--docs-h) 'flow flow' var(--flow-h) 'rail center' minmax(0, 1fr) 'props props' auto 'status status' var(--status-h) / var(--rail-w) minmax(0, 1fr);
 }
 /* No room beside the view for what can be added. */
 .app.app.on-phone .sidebar-left { grid-area: center; justify-self: start; z-index: 19; width: var(--lw); max-width: 100%; box-shadow: var(--shadow-pop); }
-.on-phone .tiles { padding: 3px 4px; border: 0; border-bottom: 1px solid var(--border); overflow: visible; }
-.on-phone .tiles [role='tablist'] { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
-.on-phone .tile { gap: 2px; min-height: 48px; padding: 2px 0; font-size: 13px; }
+.on-phone .tiles { display: flex; gap: 2px; padding: 3px 4px; border: 0; border-bottom: 1px solid var(--border); overflow: auto hidden; scrollbar-width: none; }
+/* Each is as wide as its name, so on the narrowest phones the last one is cut off: the row slides. */
+.on-phone .tiles > :is([role='tablist'], ol) { flex: 1 0 auto; display: flex; gap: 2px; max-height: none; overflow: visible; }
+.on-phone .tiles > ol > li { flex: 1 0 auto; }
+.on-phone .tile { flex: 1 0 auto; gap: 2px; min-width: 44px; min-height: 48px; padding: 2px 1px; font-size: 13px; }
+.on-phone .tiles > .measure-tile { flex: 1 0 auto; width: auto; margin: 0; }
 .on-phone .tile > svg { width: 20px; height: 20px; }
-.on-phone .tile[data-testid='tile-print'] { margin: 0; }
-.on-phone .tile[data-testid='tile-print']::before { inset: 8px auto 8px -2px; border: 0; border-left: 1px solid var(--border); }
+.on-phone .tile:is([data-testid='tile-print'], [data-testid='flow-print']) { margin: 0; }
+.on-phone .tile:is([data-testid='tile-print'], [data-testid='flow-print'])::before { inset: 8px auto 8px -2px; border: 0; border-left: 1px solid var(--border); }
+/* A page stands under the steps of a cookie, which can be pressed while it is open. */
+.app.on-phone.with-tiles:has(> .flow-tiles) .modal-backdrop.page { top: calc(var(--bar-h) + var(--docs-h) + var(--tiles-row)); left: 0; }
 .on-phone .tile > .tile-warn { right: 4px; }
 
 /* The model above, over the whole width; its parts and the tools of the tile below, which scroll together. */
@@ -124,7 +134,7 @@
 .on-phone .tool-rail.simple .tb-label { font-size: 12px; }
 .on-phone .tool-slim .rb-pop { max-width: calc(100vw - 76px); }
 .on-phone .tool-slim .rb-pop-tools { flex-wrap: wrap; }
-.on-phone .viewport > .plate-bar, .on-phone.with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { inset: auto 74px 6px 6px; }
+.app.app.on-phone .viewport > .plate-bar.plate-bar.plate-bar { inset: auto 74px 6px 6px; }
 .on-phone .plate-bar .print-fold { min-height: 44px; }
 /* The top bar of a cookie on narrow phones: Settings stays in the window. */
 @media (max-width: 400px) { .app.app.on-phone .toolbar .tb-main[data-testid='export-menu'] { width: 64px; padding: 0 2px; font-size: 13px; } }
@@ -171,7 +181,9 @@
 .on-phone:has(> :is(.welcome, .model-split)) .chat-area > .chat-bubble { top: auto; bottom: 0; }
 
 /* Print: one page to scroll, with the plate on top and the button to save always there. */
-.on-phone > .print-tab { display: block; overflow: hidden auto; }
+.on-phone > .print-place, .on-phone.with-tiles > .print-place { grid-area: 5 / 1 / 7 / -1; }
+.on-phone:not(.with-tiles) > .print-place { grid-area: 4 / 1 / 6 / -1; }
+.on-phone > .print-place > .print-tab { display: block; overflow: hidden auto; }
 .on-phone .print-main { display: block; }
 .on-phone .print-top { max-height: none; gap: 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); }
 .on-phone .print-from { flex: 1 1 100%; flex-flow: row wrap; align-items: center; column-gap: var(--sp-3); max-width: none; }
@@ -221,7 +233,7 @@
 
 /* Beside each other the picture and the 3D view are too small to see anything. */
 .on-phone [data-testid='view-split'] { display: none; }
-.app.app.on-phone .toolbar [data-testid='export-menu'] { width: 88px; height: 44px; margin: 0; padding: 0 6px; line-height: 1.15; white-space: normal; }
+.app.app.on-phone .toolbar [data-testid='export-menu'] { display: block; width: 88px; height: 44px; margin: 0; padding: 0 6px; line-height: 1.15; white-space: normal; }
 .app.app.on-phone .toolbar [data-testid='export-menu'] > .lucide { display: none; }
 /* The + beside the open designs starts another one. */
 .on-phone .toolbar:has([data-testid='export-menu']) > [data-testid='new-menu'], .on-phone .toolbar:has([data-testid='export-menu']) > .tb-menu:has([data-testid='new-menu']) { display: none; }
@@ -239,26 +251,41 @@
 .app.app.on-phone :is(.btn, .icon-btn, .link-btn, .segmented button, .chip, .plate-chip, summary, .section-toggle, .learn-link, .model-side .ready-jobs .btn, .print-card, .check, .flow-step, .sub-tabs button, .inventory [role='tab'], .print-row select, .field select, .handle-select, .edit-view .tb-btn) { min-height: 44px; }
 .app.app.on-phone :is(.model-side, .tool-panel, .props-window) :is(.field-input, .text-input) { height: 44px; }
 .app.app.on-phone .chat-area :is(.icon-btn, .link-btn, .btn) { min-width: 44px; min-height: 44px; }
-.on-phone :is(.field, .print-row, .cut-slide) input[type='range'] { height: 44px; }
+.on-phone :is(:is(.field, .print-row, .cut-slide) input[type='range'], .cut-slider) { height: 44px; }
 .app.app.on-phone .icon-btn { min-width: 44px; }
 .on-phone .help-mark { width: 44px; height: 44px; min-height: 0; margin: -8px 0 -8px -8px; }
 
 /* On its side: the tiles in a column again, the model and its tools beside each other, and no row of open designs, which File has too. */
 @media (orientation: landscape) and (max-height: 499px) {
-  .app.app.on-phone { --docs-h: 0px; --bar-h: 44px; --nav-h: calc(46px + env(safe-area-inset-bottom)); }
-  .on-phone .doc-tabs { display: none; }
+  .app.app.on-phone, .app.app.on-phone.tab-print { --docs-h: 0px; --bar-h: 44px; --nav-h: calc(46px + env(safe-area-inset-bottom)); }
+  /* What stands at its end and nowhere else goes to the end of the top bar, which leaves it the room. */
+  .on-phone { --row-end: 0px; }
+  .on-phone:has(> .doc-tabs > .edit-view) { --row-end: 100px; }
+  .on-phone:has(> .doc-tabs > .print-halves), .on-phone:has(> .doc-tabs .view-create) { --row-end: 156px; }
+  .on-phone:has(> .doc-tabs > .edit-view:not(:has(.view-create)) > .view-switch) { --row-end: 196px; }
+  .on-phone:has(> .doc-tabs > .edit-view + .print-halves) { --row-end: 246px; }
+  .on-phone > .toolbar { margin-right: var(--row-end); }
+  .on-phone .doc-tabs { grid-area: top; place-self: stretch end; justify-content: center; align-items: center; z-index: 35; width: var(--row-end); padding: 0; background: var(--panel); }
+  .on-phone .doc-tabs > :not(.print-halves, .edit-view) { display: none; }
+  .on-phone .edit-view :is(.view-switch button, .view-create) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .on-phone .edit-view :is(.view-switch button, .btn.view-create) { padding-inline: 8px; }
+  .on-phone .doc-tabs > :is(.print-halves, .edit-view) { margin: 0; }
   .app.app.on-phone .toolbar .app-tab, .on-phone .to-phone { grid-auto-flow: column; align-items: center; gap: 6px; }
   .on-phone .to-phone { width: 140px; }
   .on-phone .app-tabs { right: 140px; }
   .app.app.on-phone.with-tiles, .app.app.on-phone.with-tiles.add-docked {
-    grid-template: 'top top top top' var(--bar-h) 'flow flow flow flow' var(--flow-h) 'tiles rail center props' minmax(0, 1fr) 'status status status status' var(--status-h) / 68px var(--rail-w) minmax(0, 1fr) auto;
+    grid-template: 'top top top top' var(--bar-h) 'flow flow flow flow' var(--flow-row, var(--flow-h)) 'tiles rail center props' minmax(0, 1fr) 'status status status status' var(--status-h) / 68px var(--rail-w) minmax(0, 1fr) auto;
   }
-  .app.app.on-phone.tab-cookie, .app.app.on-phone.tab-cookie.add-docked {
+  .app.app.on-phone:is(.tab-cookie, .tab-handles, .tab-print):not(.with-tiles) {
     grid-template: 'top top top' var(--bar-h) 'docs docs docs' var(--docs-h) 'flow flow flow' var(--flow-h) 'rail center props' minmax(0, 1fr) 'status status status' var(--status-h) / var(--rail-w) minmax(0, 1fr) auto;
   }
-  .on-phone .tiles { overflow: hidden auto; border: 0; border-right: 1px solid var(--border); }
-  .on-phone .tiles [role='tablist'] { grid-auto-flow: row; }
-  .on-phone .tile[data-testid='tile-print']::before { display: none; }
+  .on-phone .tiles { display: block; overflow: hidden auto; border: 0; border-right: 1px solid var(--border); }
+  .on-phone .tiles > :is([role='tablist'], ol) { display: grid; }
+  .on-phone .tiles .tile { width: 100%; }
+  .on-phone .tile:is([data-testid='tile-print'], [data-testid='flow-print'])::before { display: none; }
+  .app.on-phone.with-tiles:has(> .flow-tiles) .modal-backdrop.page { top: calc(var(--bar-h) + var(--docs-h)); left: 68px; }
+  .on-phone.with-tiles > .print-place { grid-area: 3 / 2 / 4 / -1; }
+  .on-phone:not(.with-tiles) > .print-place { grid-area: 4 / 1 / 5 / -1; }
   .on-phone.with-tiles > .model-split:not(.tool-open) { grid-area: 3 / 2 / 4 / -1; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(280px, 46%); }
   .on-phone.with-tiles .model-split:not(.tool-open) > .model-view { grid-area: 1 / 1 / 3 / 2; }
   .on-phone.with-tiles .model-split:not(.tool-open) > .parts-side { grid-area: 1 / 2; }

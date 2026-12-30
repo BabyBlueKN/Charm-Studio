@@ -156,7 +156,8 @@ const file = (...names: [string, number][]) => ({ name: 'shapes.json', mimeType:
 
 test('my shapes: added on either is on both, with its picture; removed on one is gone on the other', async ({ browser }) => {
   const pc = await openDevice(browser, false, errors, { size: PC });
-  await pc.getByRole('button', { name: /^See all/ }).click();
+  await id(pc, 'welcome-empty').click();
+  await id(pc, 'add-panel-open').click();
   const mine = id(pc, 'my-shapes');
   await mine.locator('input[type=file]').setInputFiles(file(['Door', 20], ['Wall', 40]));
   await expect.poll(shapes).toEqual(['Door', 'Wall']);
@@ -218,8 +219,11 @@ test('a print saved on the phone waits on the computer too; Printed there takes 
   await expect.poll(() => readFileSync(csv(), 'utf8').split('\r\n')[1]!.split(',')[8]).toBe(String(grams));
   // Nothing about it is left on the phone either.
   await phone.reload();
-  await id(phone, 'phone-menu').tap();
-  await phone.getByRole('menuitem', { name: /Inventory/ }).tap();
+  // The menu closes when the design left behind opens, which is a moment after the page.
+  await expect(async () => {
+    if (!await phone.getByRole('menuitem', { name: /Inventory/ }).isVisible()) await id(phone, 'phone-menu').tap();
+    await phone.getByRole('menuitem', { name: /Inventory/ }).tap({ timeout: 3000 });
+  }).toPass({ timeout: 60_000 });
   await expect(row(phone, 'White').getByTestId('stock-left').first()).toHaveValue(String(grams), { timeout: 60_000 });
   await expect(id(phone, 'waiting')).toHaveCount(0);
 });

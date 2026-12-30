@@ -3,7 +3,7 @@ import { generateDefaults } from '@charm-studio/defaults';
 import { dollars, lasted, secondsLeft, spentUsd } from './money';
 import { figureIn, shareAt } from './pictures';
 import { tallFor, wholeHeight } from './size';
-import { drawWishes, readWishes, wishesCheck } from './wishes';
+import { drawWishes, figureSchema, lookFirst, modelCheck, readFigure, readWishes, wishesCheck } from './wishes';
 
 const start = '2026-12-28T10:00:00Z', at = (minutes: number) => Date.parse(start) + 60_000 * minutes;
 
@@ -56,12 +56,61 @@ describe('where the figure stands in a picture', () => {
   });
 });
 
+describe('a look at the pictures', () => {
+  const seen = (pictures: object[], more: object = {}): string => JSON.stringify({ pictures, same: true, about: 'A small bear with a scarf.', parts: [{ name: 'body', color: 'brown' }, { name: 'scarf', color: 'red' }], hidden: ['The soles of its feet'], ...more });
+  const good = { from: 'front', figures: 1, whole: true };
+  it('says what the figure is, and finds nothing wrong with good pictures', () => {
+    expect(readFigure(seen([good, { ...good, from: 'back' }]), ['front', 'back'])).toEqual({ about: 'A small bear with a scarf.', parts: [{ name: 'body', color: 'brown' }, { name: 'scarf', color: 'red' }], hidden: ['The soles of its feet'], trouble: null });
+    // One that cannot tell the side is no reason to stop.
+    expect(readFigure(seen([{ ...good, from: 'unclear' }]), ['front'])!.trouble).toBeNull();
+    expect(lookFirst(['front', 'left'])).toContain('from: front, left');
+  });
+  it('names what speaks against them', () => {
+    const trouble = (pictures: object[], sides: ('front' | 'back' | 'left' | 'right')[], more?: object) => readFigure(seen(pictures, more), sides)!.trouble;
+    expect(trouble([good, good], ['front', 'back'])).toBe('The picture of the back seems to show it from the front.');
+    expect(trouble([{ ...good, figures: 2 }], ['front'])).toBe('The picture of the front shows more than one figure.');
+    expect(trouble([{ ...good, figures: 0, whole: false }], ['front'])).toBe('The picture of the front shows no figure.');
+    expect(trouble([{ ...good, whole: false }], ['front'])).toBe('The picture of the front cuts off a part of the figure.');
+    expect(trouble([good, { ...good, from: 'back' }], ['front', 'back'], { same: false })).toBe('The pictures do not show the same figure.');
+  });
+  it('only mentions a left side that may be the right one', () => {
+    const f = readFigure(seen([good, { ...good, from: 'right' }]), ['front', 'left'])!;
+    expect(f.trouble).toBeNull();
+    expect(f.hidden).toContain('The picture of the left side may be its right side.');
+  });
+  it('counts for nothing in another form, and is never longer than the page has room for', () => {
+    for (const bad of ['', 'a bear', seen([]), seen([good], { parts: 'body' }), seen([good], { about: ' ' })]) expect(readFigure(bad, ['front'])).toBeNull();
+    const { parts, hidden, about } = readFigure(seen([good], { about: 'x'.repeat(900), parts: Array(40).fill({ name: 'arm', color: 7 }), hidden: Array(9).fill('y') }), ['front'])!;
+    expect([parts.length, hidden.length, about.length, parts[0]]).toEqual([12, 3, 200, { name: 'arm', color: '' }]);
+  });
+  it('asks in a form that names every field as needed, as Codex wants it', () => {
+    const all = (s: { type?: string; properties?: Record<string, object>; required?: string[]; items?: object }): void => {
+      if (s.properties) expect(s.required).toEqual(Object.keys(s.properties));
+      for (const p of Object.values(s.properties ?? {})) all(p);
+      if (s.items) all(s.items);
+    };
+    all(figureSchema);
+  });
+});
+
 describe('wishes', () => {
   it('are given as text between quotes, each with its number', () => {
     const text = drawWishes('back', ['white "shoes"', 'no hat'], true);
     expect(text).toContain('1. "white \\"shoes\\""\n2. "no hat"');
-    expect(text).toContain('new-back.png');
+    expect(text).toContain('from the back');
+    expect(text).toContain('save or write no file');
     expect(wishesCheck(['front', 'back'], ['no hat'])).toContain('front as it was, front as it is now; back as it was');
+  });
+  it('stand beside the parts that were seen before, when the finished model is looked at', () => {
+    const both = modelCheck(['front'], ['front', 'back'], ['no hat'], ['red scarf']), parts = modelCheck(['front'], ['front'], [], ['red scarf']);
+    expect(both).toMatch(/wishes:\n1\. "no hat"[^]*parts were seen[^]*1\. "red scarf"/);
+    expect(parts).not.toContain('Its owner had');
+    expect(readWishes('{"done":[],"parts":["yes","no"],"unsure":[]}', [], 0, 2)).toMatchObject({ done: [], parts: [true, false] });
+    // A part that a wish took away is no fault; without a wish nothing can have been.
+    expect(readWishes('{"done":[true],"parts":["yes","wish"],"unsure":[]}', [], 1, 2)).toMatchObject({ parts: [true, 'wish'] });
+    expect(readWishes('{"done":[],"parts":["yes","wish"],"unsure":[]}', [], 0, 2)).toMatchObject({ parts: [true, false] });
+    // Not all of them answered: then nothing is said about any.
+    expect(readWishes('{"done":[],"parts":["yes"],"unsure":[]}', [], 0, 2)).not.toHaveProperty('parts');
   });
   it('count as done only when the answer has the form that was asked for', () => {
     expect(readWishes('{"fits":["front","left"],"done":[true,"yes"],"unsure":["the back"]}', ['front', 'back'], 2)).toEqual({ fits: ['front'], done: [true, false], unsure: ['the back'] });

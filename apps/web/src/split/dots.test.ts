@@ -4,13 +4,13 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
+import { aimDot, cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, hidePart, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, redoDots, stopDots, undoDots, useModel, viewOfModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
 const xs = () => useModel.getState().dots?.points.map((p) => p[0]);
 const past = () => useModel.getState().dotEdit?.past.length ?? 0;
-let gate: Promise<void> | null, bad: boolean, seams: number, untidy = false;
+let gate: Promise<void> | null, bad: boolean, seams: number, untidy = false, held: number[] = [], asked: Vec3 | null = null;
 /** The worker answers only once the returned function is called. */
 function hold(): () => void {
   let open!: () => void;
@@ -25,16 +25,29 @@ function newWorker(): void {
       if (bad) throw new Error('Not found.');
       return [x, 0, 0];
     },
+    snappedDot: async (_: string, [x]: Vec3, _way: Vec3, [before]: ({ dot: Vec3; on: Vec3 | null } | null)[]) => {
+      if (gate) await gate;
+      if (bad) throw new Error('Not found.');
+      asked = before?.on ?? null;
+      return { at: [x, 0, 0], on: [x, 1, 0] };
+    },
+    readyEdges: async () => undefined,
     seam: async (_: string, points: Vec3[], closed: boolean) => {
       seams++;
       if (gate) await gate;
       return { line: Float32Array.from(points.flat()), closed, flat: true, plane: { normal: UP, point: points[0]! }, unevenMm: 0, lengthMm: 1 };
     },
-    snapped: async (_: string, points: Vec3[]) => {
+    snapped: async (_: string, points: Vec3[], legs: number[], _behind: number[], places: (Vec3 | null)[]) => {
       seams++;
+      held = legs;
       if (gate) await gate;
-      const at = Float32Array.from(points.flatMap(([x]) => [x, 1, 0]));
-      return { line: at, at, closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: 1 };
+      const at = Float32Array.from(points.flatMap(([x], i) => places[i] ?? [x, 1, 0]));
+      return { line: at, at, closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: 1, others: [{ line: at, dots: [[2.1, 2, 0], [3.1, 2, 0]] as Vec3[], from: 1, to: 3 }] };
+    },
+    ontoSkin: async (_: string, line: Float32Array) => line,
+    aimed: async (_: string, points: Vec3[], from: Vec3) => {
+      if (gate) await gate;
+      return Float32Array.from([...points.at(-1)!, ...from]);
     },
     tidyLoop: async (_: string, points: Vec3[]) => {
       if (gate) await gate;
@@ -61,6 +74,57 @@ describe('Draw dots, with a worker that takes its time', () => {
     await tick();
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('shows no line to the pointer any more once it left, though the worker answers later (review of PR 388)', async () => {
+    const shown: (number[] | null)[] = [], was = viewOfModel.view;
+    viewOfModel.view = { setAim: (line: Float32Array | null) => void shown.push(line && [...line]) } as never;
+    try {
+      aimDot('0', [9, 0, 0], UP);
+      await tick();
+      expect(shown).toEqual([[5, 0, 0, 9, 0, 0]]);
+      const open = hold();
+      aimDot('0', [10, 0, 0], UP);
+      await tick();
+      aimDot('', [0, 0, 0], UP);
+      open();
+      await tick();
+      expect(shown.slice(1)).toEqual([null]);
+      // Back on it while the old answer is still on its way: only the new place is drawn.
+      const again = hold();
+      aimDot('0', [11, 0, 0], UP);
+      await tick();
+      aimDot('', [0, 0, 0], UP);
+      aimDot('0', [12, 0, 0], UP);
+      again();
+      await tick();
+      expect(shown.slice(2)).toEqual([null, [5, 0, 0, 12, 0, 0]]);
+    } finally { viewOfModel.view = was; }
+  });
+  it('takes the second edge shown beside the line, as one step, and keeps the line on it', async () => {
+    useModel.setState((s) => ({ dots: { ...s.dots!, snap: true } }));
+    snapToEdges(true);
+    await vi.waitFor(() => expect(useModel.getState().dots?.seam?.others).toHaveLength(1));
+    const steps = past();
+    expect(held).toEqual([]);
+    takeOther(0);
+    await dotsDone();
+    expect(xs()).toEqual([1, 2.1, 3.1, 4, 5]);
+    expect(past()).toBe(steps + 1);
+    await vi.waitFor(() => expect(held).toEqual([1]));
+    // A dot of it that is moved by hand no longer belongs to it.
+    dragTo(1, 2.4, true);
+    await dotsDone();
+    await vi.waitFor(() => expect(held).toEqual([]));
+    undoDots();
+    undoDots();
+    await dotsDone();
+    expect(xs()).toEqual([1, 2, 3, 4, 5]);
+    // One shown for other dots is not taken.
+    useModel.setState((s) => ({ dots: { ...s.dots!, points: [...s.dots!.points] } }));
+    takeOther(0);
+    await dotsDone();
+    expect(xs()).toEqual([1, 2, 3, 4, 5]);
+  });
 
   it('Escape lets go of the chosen dot first and keeps the dots; the next one stops', () => {
     chooseDot(1);
@@ -230,7 +294,22 @@ describe('Draw dots, with a worker that takes its time', () => {
     expect([xs(), past()]).toEqual([[7.5, 8, 9], 1]);
   });
 
-  it('works the line out when a dragged dot rests or is let go, not all along the way', async () => {
+  it('draws an open line anew as its dot is dragged', async () => {
+    seams = 0;
+    for (let i = 0; i < 4; i++) {
+      dragTo(0, 1 + i / 100);
+      await dotsDone();
+      await tick();
+      expect(seams).toBe(i + 1);
+    }
+    dragTo(0, 1.5, true);
+    await dotsDone();
+  });
+
+  it('works a closed line out when a dragged dot rests or is let go, not all along the way: each time it is checked as a cut', async () => {
+    closeDots();
+    await dotsDone();
+    await tick();
     seams = 0;
     for (let i = 0; i < 8; i++) {
       dragTo(0, 1 + i / 100);
@@ -338,10 +417,76 @@ describe('Draw dots, with a worker that takes its time', () => {
     const again = hold();
     await dotsDone();
     await tick();
-    expect([ys(), shown()]).toEqual([[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 0]]);
+    // The new one too lies where it will be on the line from the first moment, and does not jump there.
+    expect([ys(), shown()]).toEqual([[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1]]);
+    expect(asked).toEqual([5, 1, 0]);
     again();
     await tick();
     expect(shown()).toEqual([1, 1, 1, 1, 1, 1]);
+  });
+
+  it('takes Snap to edges and the grooves back with a step, and makes them again (Codex, curves 9)', async () => {
+    const modes = () => { const d = useModel.getState().dots!; return [xs()!.length, !!d.snap, d.groove, shown()[0]]; }, settled = async () => { await dotsDone(); await tick(); };
+    snapToEdges(false);
+    add(6);
+    await settled();
+    expect(modes()).toEqual([6, false, false, 0]);
+    undoDots();
+    await settled();
+    expect(modes()).toEqual([5, false, false, 0]);
+    undoDots();
+    await settled();
+    expect(modes()).toEqual([5, true, false, 1]);
+    redoDots();
+    redoDots();
+    await settled();
+    expect(modes()).toEqual([6, false, false, 0]);
+    // A line along the grooves, as cuts of before have it.
+    useModel.setState((s) => ({ dots: { ...s.dots!, groove: true, snap: false } }));
+    snapToEdges(true);
+    await settled();
+    undoDots();
+    await settled();
+    expect(modes()).toEqual([6, false, true, 0]);
+  });
+  it('turned on for a closed loop, is one step together with the tidy line', async () => {
+    snapToEdges(false);
+    closeDots();
+    await dotsDone();
+    const steps = past();
+    snapToEdges(true);
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.snap, past() - steps]).toEqual([[1, 1, 1, 1, 1], true, 1]);
+    undoDots();
+    await dotsDone();
+    expect([ys(), useModel.getState().dots?.snap, useModel.getState().dots?.closed]).toEqual([[0, 0, 0, 0, 0], false, true]);
+  });
+  it('puts no dot on a part that was hidden meanwhile, and moves none there (Codex, curves 10)', async () => {
+    for (const act of [() => add(6), () => insertDot(1, '0', [2.5, 0, 0], UP), () => dragTo(1, 9, true)]) {
+      const open = hold();
+      act();
+      await tick();
+      hidePart('0');
+      open();
+      await dotsDone();
+      expect(xs()).toEqual([1, 2, 3, 4, 5]);
+      hidePart('0');
+    }
+  });
+  it('keeps a dot where the hand put it when the edge beside it cannot be seen from there (Codex, curves 6)', async () => {
+    const was = viewOfModel.view;
+    viewOfModel.view = { setAim: () => undefined, looksBehind: () => false, seesPlace: (_: string, [, y]: Vec3) => y < 1 } as never;
+    try {
+      add(6);
+      await dotsDone();
+      await tick();
+      expect(shown()).toEqual([1, 1, 1, 1, 1, 0]);
+      closeDots();
+      await dotsDone();
+      dragTo(0, 1.4, true);
+      await dotsDone();
+      expect([xs()![0], ys()![0]]).toEqual([1.4, 0]);
+    } finally { viewOfModel.view = was; }
   });
 
   it('opened to go on after Snap to edges was turned off and on, gives the dots back that were drawn first', async () => {

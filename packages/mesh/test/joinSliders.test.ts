@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, checkMesh, connect, cutAtPlane, holeMeshes, joinFace, joinShow, joinStart, loadEngine, pegParts, pegTestPiece, type Engine, type JoinAsk, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
+import { acrossOf, checkMesh, connect, cutAtPlane, holeMeshes, joinFace, joinMade, joinShow, joinStart, loadEngine, pegMesh, pegParts, pegTestPiece, type Engine, type JoinAsk, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 /** The numbers of the connector sliders (CX-57): gap, turn, one or two, distance apart and place, and the quick picture of them. */
@@ -13,8 +13,8 @@ const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ 
 const zs = (m: TriMesh): number[] => Array.from(m.positions).filter((_, i) => i % 3 === 2);
 const box = (x: number, y: number, z = 40): Local[] => cutAtPlane(engine, meshOf(engine.Manifold.cube([x, y, z], true)), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local).sort((a, b) => Math.min(...zs(a)) - Math.min(...zs(b)));
 /** Made, closed, no nearer to each other than the gap, and nothing through the skin nearer than the wall. */
-function made(x: number, y: number, o: PegOverride): PegJoint {
-  const raw = box(x, y), { joints: [joint], parts } = pegParts(engine, raw, sizes, [], { joints: () => ({ on: 0, ...o }), down: () => [0, 0, -1] }), [low, high] = parts as [TriMesh, TriMesh], gap = o.gapMm ?? o.taper?.gapMm ?? sizes.gapMm;
+function made(x: number, y: number, o: PegOverride, layout?: number): PegJoint {
+  const raw = box(x, y), { joints: [joint], parts } = pegParts(engine, raw, sizes, [], { joints: () => ({ on: 0, ...o }), down: () => [0, 0, -1], ...(layout && { layout }) }), [low, high] = parts as [TriMesh, TriMesh], gap = o.gapMm ?? o.taper?.gapMm ?? sizes.gapMm;
   // Round the corners of a taper, made of short straight lines, it is a little less.
   const least = o.mode === 'taper' ? 0.92 * gap : gap;
   parts.forEach((q) => expect(checkMesh(engine, q)).toMatchObject({ ready: true, shells: 1 }));
@@ -44,9 +44,16 @@ describe('the numbers of a connector', () => {
       expect(j.smaller).toBeUndefined();
     }
     // Where it has room one way only it gets narrower.
-    const tight = made(60, 14, { mode: 'on', widthMm: 9, turnDeg: 45 });
+    const tight = made(60, 14, { mode: 'on', widthMm: 9, turnDeg: 45 }, 9);
     expect(tight.posts![0]!.widthMm).toBeLessThan(9);
     expect(tight.smaller).toMatchObject({ widthMm: 9 });
+    // From peg layout 13 on too, with the wall of 1.2 mm that it has then; a loose one likewise.
+    const now = made(60, 14, { mode: 'on', loose: false, widthMm: 10, turnDeg: 45 });
+    expect(now.posts![0]!.widthMm).toBeLessThan(10);
+    expect(now.smaller).toMatchObject({ widthMm: 10 });
+    const { joints: [loose] } = pegParts(engine, box(60, 14), sizes, [], { joints: () => ({ mode: 'on', loose: true, widthMm: 10, turnDeg: 45 }), down: () => [0, 0, -1] });
+    expect(loose!.pegs[0]!.widthMm).toBe(now.posts![0]!.widthMm);
+    expect(loose!.smaller).toMatchObject({ widthMm: 10 });
   });
   it('make one pin or two, as far apart as asked and no nearer than a wall allows', () => {
     expect(made(60, 30, { mode: 'pin', count: 1 }).pins).toHaveLength(1);
@@ -85,6 +92,27 @@ describe('the numbers of a connector', () => {
     expect(acrossOf([0, -1, 0]).up[2]).toBe(1);
     expect(acrossOf([0, 0, -1]).up[1]).toBe(1);
   });
+});
+
+it.each(['pin', 'd', 'hex'] as const)('matches both samples and the hole to the %s section', (shape) => {
+  const like = shape === 'pin' ? { kind: 'pin' as const, widthMm: 6 } : { kind: 'peg' as const, shape, widthMm: 6 };
+  const piece = connect(pegTestPiece(engine, [0.2], sizes, like));
+  expect(checkMesh(engine, piece)).toMatchObject({ ready: true, shells: 3 });
+  const [block, ...samples] = solidOf(piece).decompose().sort((a, b) => b.volume() - a.volume());
+  for (const sample of samples) {
+    const { min, max } = sample.boundingBox();
+    if (shape === 'pin') expect(max[0] - min[0]).toBeCloseTo(6, 2);
+    expect(max[1] - min[1]).toBeCloseTo(shape === 'hex' ? 6 / Math.cos(Math.PI / 6) : 6, 2);
+    expect(max[2] - min[2]).toBeCloseTo(shape === 'pin' ? 20 : shape === 'd' ? 4.5 : 6, 2);
+  }
+  const top = meshOf(block!).positions, rim = [];
+  for (let i = 0; i < top.length; i += 3) {
+    const x = top[i]!, y = top[i + 1]!;
+    if (top[i + 2] === 12 && x > 0 && x < 15 && y > 0 && y < 13) rim.push([x, y] as const);
+  }
+  expect(Math.min(...rim.map(([, y]) => y))).toBeCloseTo(7.5 - (shape === 'd' ? 1.7 : 3.2), 2);
+  if (shape === 'hex') expect(rim).toHaveLength(6);
+  if (shape === 'pin') expect(rim).toHaveLength(64);
 });
 
 it('the test piece of a joint has its thickness, and is as before without one', () => {
@@ -132,6 +160,17 @@ describe('the quick picture of a connector', () => {
     expect(off.got.at[0]).toBeLessThan(16);
     const wide = joinShow(engine, f, peg({ widthMm: 40 }), sizes, 0).got;
     expect(wide.kind === 'peg' && wide.widthMm).toBeLessThan(28);
+  });
+  it('shows a half round peg and its hole just as they are made, on faces that look any way', () => {
+    for (const normal of [[0, 0, 1], [1, 0, 0], [0, -1, 0]] as Vec3[]) {
+      const cube = meshOf(engine.Manifold.cube([40, 40, 40], true)), raw = cutAtPlane(engine, cube, { normal, point: [0, 0, 0] }).parts.map((p) => p.mesh as Local);
+      const { joints: [j] } = pegParts(engine, raw, sizes, [], { joints: () => ({ mode: 'on', shape: 'half', widthMm: 6 }) }), m = joinMade(j!, sizes), f = joinFace(engine, raw[m.on]!, raw[m.into]!, 0.5, { way: m.way!, middle: j!.centre }).face!, s = joinShow(engine, f, m.ask, sizes, m.apartMm);
+      expect(m.ask).toMatchObject({ kind: 'peg', half: true, loose: true, widthMm: 6 });
+      expect([s.fits, s.stopped]).toEqual([true, false]);
+      const same = (a: TriMesh, b: Manifold): number => { const x = solidOf(a); return x.subtract(b).volume() + b.subtract(x).volume(); };
+      expect(same(s.plug!, solidOf(pegMesh(engine, j!.pegs[0]!, sizes)))).toBeLessThan(0.05);
+      expect(same(s.hole!, raw.map((q, i) => solidOf(q).subtract(solidOf(pegParts(engine, raw, sizes, [], { joints: () => ({ mode: 'on', shape: 'half', widthMm: 6 }) }).parts[i]!))).reduce((a, b) => a.add(b)))).toBeLessThan(0.5);
+    }
   });
   it('starts a cut through a ring with a pin in each leg, soon', () => {
     const ring = meshOf(engine.CrossSection.circle(12, 48).translate([38, 0]).revolve(96)), [a, b] = cutAtPlane(engine, ring, { normal: [1, 0, 0], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local), f = joinFace(engine, a!, b!, 0.5).face!, from = Date.now(), pins = joinStart(engine, f, 'pin', sizes);

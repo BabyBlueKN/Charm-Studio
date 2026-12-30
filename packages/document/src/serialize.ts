@@ -1,24 +1,47 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
+import { holesOf, soundHoles } from './meshHoles';
+import { soundZones } from './solidZones';
+import { isFitting } from './fittings';
+import { validateMechanical } from './mechParts';
+import type { HardwareHole } from './mechanical';
 import { validateMeshTexts } from './modelText';
-import { CadError } from '@charm-studio/core';
+import { CadError, newId } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
-import { fitCoupon, fitTestSteps, isLockPart, stampDefaults } from '@charm-studio/defaults';
+import { fitCoupon, fitTestSteps, INSERT_SIZES, isLockPart, stampDefaults } from '@charm-studio/defaults';
 import { defaultHandleSettings, validateCutterSettings, validateHandleSettings, validateStampArtwork, validateStampSettings } from './stamp';
 import { CURRENT_SCHEMA_VERSION, hasFixedPrintPart, rootOf } from './project';
 import { keepSoundMemories, withMemories } from './remembers';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validateFilePart, validatePrintingSettings, type PrintingSettings } from './printing';
-import { brimFixed, fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
+import { brimFixed, fixedPrintPart, type MeshNode, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
 import { hasOverhangChamfer, validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
 export const FILE_FORMAT = 'charm-studio-project';
 /** Files saved before the rename to Charm Studio (v1.0.0 and earlier) still open. */
 export const LEGACY_FILE_FORMATS: readonly string[] = ['web-cad-project'];
 export const FILE_EXTENSION = '.wcad';
-/** Four million unshared triangles need 256 million base64 characters plus 4 million paint digits. */
-export const MAX_PROJECT_BYTES = 256 * 1024 * 1024;
+/**
+ * The longest text of a design. A browser holds 536,870,888 characters in one text at most, and this leaves a little room below that. Four
+ * million unshared triangles need 256 million. Saving looks at it as well as opening: nothing that was saved may be a file that is refused.
+ */
+export const MAX_PROJECT_CHARS = 500 * 1024 * 1024;
+const megabytes = (chars: number): number => Math.round(chars / 2 ** 20);
+export const tooLargeToSave = (chars: number): CadError => new CadError(
+  `This design is too large to save: about ${Math.max(megabytes(chars), megabytes(MAX_PROJECT_CHARS) + 1)} MB, and the most is ${megabytes(MAX_PROJECT_CHARS)} MB. Take out parts that you do not need, or use a model with less detail, then save again. What was saved before is still there.`, 'project/too-large');
+/** The long texts alone: known without writing anything, so a design that is far too large is refused at once. */
+export function longTexts(p: Project): number {
+  let sum = 0;
+  for (const n of Object.values(p.nodes)) if (n.kind === 'mesh') sum += n.positions.length + n.indices.length + (n.paint?.of.length ?? 0);
+  return sum;
+}
+/** Throws the words for it when a design is surely too large to save. Takes no time. */
+export function checkLength(p: Project): number {
+  const long = longTexts(p);
+  if (long > MAX_PROJECT_CHARS) throw tooLargeToSave(long);
+  return long;
+}
 
 export interface ProjectFile {
   format: typeof FILE_FORMAT;
@@ -28,25 +51,75 @@ export interface ProjectFile {
 }
 
 /**
- * Schema 31 only added the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
+ * Schema 35 only added screw posts, knobs, hinges and seats for bearings, 34 gears, 33 mechanical parts and threaded holes, 32 holes for hardware, 31 the materials of an opened file (`types`), 30 texts on models, and 29 two things that a design may remember. A design
  * without them is written as the version it also is, so an app from before can still open it.
  */
+/** Whether it has a hole that schema 32 did not know: with a thread, or for more than M6. */
+function threaded(n: SceneNode): boolean {
+  const late = (h: HardwareHole): boolean => h.type === 'threaded' || !(INSERT_SIZES as readonly string[]).includes(h.size);
+  return !!n.features?.some((f) => f.kind === 'hardware' && late(f)) || (n.kind === 'mesh' && (holesOf(n).some(late) || !!n.texts?.plain.was?.some(threaded)));
+}
+/** Whether it has a seat for a bearing, which schema 34 did not know. */
+function seats(n: SceneNode): boolean {
+  return !!n.features?.some((f) => f.kind === 'hardware' && f.type === 'bearing') || (n.kind === 'mesh' && (holesOf(n).some((h) => h.type === 'bearing') || !!n.texts?.plain.was?.some(seats)));
+}
+/** Whether it keeps solid places of holes it had. */
+const keepsSolid = (n: SceneNode): boolean => n.kind === 'mesh' && (!!n.solid || !!n.texts?.plain.was?.some(keepsSolid));
 function leastVersion(p: Project, memories: boolean): number {
-  const nodes = Object.values(p.nodes);
+  const nodes = Object.values(p.nodes), bored = (n: SceneNode): boolean => !!n.features?.some((f) => f.kind === 'hardware') || (n.kind === 'mesh' && (!!n.holes || !!n.texts?.plain.was?.some(bored)));
+  if (nodes.some((n) => (n.kind === 'mechanical' && isFitting(n.part)) || seats(n) || keepsSolid(n))) return 35;
+  if (nodes.some((n) => n.kind === 'mechanical' && n.part.type === 'gear')) return 34;
+  if (nodes.some((n) => n.kind === 'mechanical' || threaded(n))) return 33;
+  if (nodes.some(bored)) return 32;
   if (p.printing.fromFile?.types || nodes.some((n) => n.filePrint?.types)) return 31;
   return nodes.some((n) => n.kind === 'mesh' && n.texts) ? 30 : memories ? 29 : 28;
 }
 
-export function serializeProject(project: Project, appVersion = '0.1.0'): string {
+function fileOf(project: Project, appVersion: string): ProjectFile {
   const { project: now, any } = withMemories(project);
   const schemaVersion = project.schemaVersion === CURRENT_SCHEMA_VERSION ? leastVersion(project, any) : project.schemaVersion;
-  const file: ProjectFile = {
+  return {
     format: FILE_FORMAT,
     schemaVersion,
     app: { name: 'Charm Studio', version: appVersion },
     project: { ...now, schemaVersion },
   };
-  return JSON.stringify(file, null, 2);
+}
+
+/** Throws a CadError with a readable message when it is more than `parseProject` opens. Call it before anything that was kept is replaced. */
+export function serializeProject(project: Project, appVersion = '0.1.0'): string {
+  const long = checkLength(project), file = fileOf(project, appVersion);
+  let text: string;
+  try {
+    text = JSON.stringify(file, null, 2);
+  } catch (e) {
+    // More than the browser holds in one text.
+    if (e instanceof RangeError) throw tooLargeToSave(long);
+    throw e;
+  }
+  if (text.length > MAX_PROJECT_CHARS) throw tooLargeToSave(text.length);
+  return text;
+}
+
+/** One long text of a model in a design. Its node stands for it: what is known about the text can be kept beside that. */
+export interface LongText { node: MeshNode; field: 'positions' | 'indices' | 'paint'; text: string }
+export const longTextOf = (node: MeshNode, field: LongText['field']): string => (field === 'paint' ? node.paint?.of ?? '' : node[field]);
+/**
+ * What `serializeProject` writes, in pieces, with the long texts of models apart (those from `longer` characters on). Put together, each long
+ * one as `JSON.stringify` of its text, it is the same to the last character. So a large design is written without going through all of it.
+ */
+export function projectPieces(project: Project, longer = 1_000_000, appVersion = '0.1.0'): (string | LongText)[] {
+  checkLength(project);
+  const file = fileOf(project, appVersion), long: LongText[] = [], nodes = { ...file.project.nodes }, sign = `${newId()}${newId()}`;
+  const apart = (node: MeshNode, field: LongText['field']): string => {
+    const text = longTextOf(node, field);
+    return text.length < longer ? text : `${sign}${long.push({ node, field, text }) - 1}.`;
+  };
+  for (const [id, n] of Object.entries(nodes)) {
+    if (n.kind === 'mesh') nodes[id] = { ...n, positions: apart(n, 'positions'), indices: apart(n, 'indices'), ...(n.paint && { paint: { ...n.paint, of: apart(n, 'paint') } }) };
+  }
+  // Every second one is the number of a long text.
+  return JSON.stringify({ ...file, project: { ...file.project, nodes } }, null, 2).split(new RegExp(`"${sign}(\\d+)\\."`)).map((s, i) => (i % 2 ? long[Number(s)]! : s));
 }
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
@@ -228,6 +301,14 @@ export const migrations: Record<number, Migration> = {
   29: (raw) => ({ ...raw, schemaVersion: 30 }),
   // The materials of an opened file, to notice when one is changed (`fromFile.types`, `filePrint.types`, W-65). Older projects never said, so nothing is made up for them.
   30: (raw) => ({ ...raw, schemaVersion: 31 }),
+  // Holes for hardware: a feature of an exact part, or `holes` on a mesh (W-86). Older projects have none.
+  31: (raw) => ({ ...raw, schemaVersion: 32 }),
+  // Schema 33 added mechanical parts, holes with a thread and holes from M8 up; a design from before has none.
+  32: (raw) => ({ ...raw, schemaVersion: 33 }),
+  // Schema 34 added gears.
+  33: (raw) => ({ ...raw, schemaVersion: 34 }),
+  // Schema 35 added screw posts, knobs, hinges and seats for bearings.
+  34: (raw) => ({ ...raw, schemaVersion: 35 }),
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -335,6 +416,9 @@ export function validateProject(raw: unknown): Project {
     } else if (n.kind === 'sweep') {
       const err = validateSketchData(n.profile) ?? validateSketchData(n.path);
       if (err) fail(`node ${id}: ${err}`);
+    } else if (n.kind === 'mechanical') {
+      const err = validateMechanical(n.part);
+      if (err) fail(`node ${id}: ${err}`);
     } else if (n.kind === 'group') {
       if (n.op !== 'union' && n.op !== 'intersect') fail(`group ${id} op invalid`);
       if (!Array.isArray(n.childIds) || !n.childIds.every((c) => isStr(c, 100) && c in nodes)) fail(`group ${id} children invalid`);
@@ -394,6 +478,9 @@ export function validateProject(raw: unknown): Project {
       const e = validateMeshTexts(node, (was) => soundPart(raw as unknown as Project, was));
       if (e) fail(e);
     }
+    // A mesh whose triangles were changed since can say things that fit no more: the model is whole without them.
+    if (node.kind === 'mesh' && node.holes !== undefined && !soundHoles(node)) delete node.holes;
+    if (node.kind === 'mesh' && node.solid !== undefined && !soundZones(node.solid)) delete node.solid;
     const f = (nodes[id] as { filamentId?: unknown }).filamentId;
     if (typeof f === 'string' && !slots.has(f)) fail(`node ${id} refers to a missing filament`);
   }
@@ -403,8 +490,7 @@ export function validateProject(raw: unknown): Project {
 
 /** Parse, migrate and validate a project file. Throws CadError with a readable message. */
 export function parseProject(text: string): Project {
-  if (text.length > MAX_PROJECT_BYTES ||
-      (text.length > 64 * 1024 * 1024 && !/"kind"\s*:\s*"(mesh|imported)"/.test(text))) throw new CadError('Project file is too large', 'project/too-large');
+  if (text.length > MAX_PROJECT_CHARS) throw new CadError(`This design is too large to open: ${megabytes(text.length)} MB, and the most is ${megabytes(MAX_PROJECT_CHARS)} MB.`, 'project/too-large');
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -420,7 +506,8 @@ export function parseProject(text: string): Project {
       'project/newer',
     );
   if (!isObj(data.project)) fail('project missing');
-  let raw = structuredClone(data.project) as Record<string, unknown>;
+  // Just read, so it belongs to nobody else: it is changed in place, and a large one is not held twice.
+  let raw = data.project as Record<string, unknown>;
   raw.schemaVersion = version;
   while (version < CURRENT_SCHEMA_VERSION) {
     const m = migrations[version];

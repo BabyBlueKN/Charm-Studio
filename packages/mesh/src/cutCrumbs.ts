@@ -11,10 +11,12 @@ export interface CutCrumbSizes {
   longMm: number;
   /** The same for a piece of what was chosen, beside a larger one: less, as the claws of a foot are chosen together and small. */
   chosenMm: number;
-  /** A piece of what was chosen up to `longMm` that has at most this share of the size of the largest one: a splinter beside a head of hair. Only where it is given. */
+  /** A piece of what was chosen up to `longMm` that has at most this share of the size of the largest one: a splinter beside a head of hair; the claws of a foot are alike in size. Missing or 0, as before cleanup 25: none. */
   chosenShare?: number;
   /** When the last thing is taken off a piece, what stays is a crumb too if it lies inside and has at most this share of the size of what was taken. */
   leftShare: number;
+  /** From cleanup 28: a piece of what was chosen, beside a larger one, with next to no skin on it is left out up to this size, mm3: a splinter between two seats. */
+  hiddenMm3?: number;
 }
 
 /** Which parts of a cut are left out as crumbs. Never the largest of what was chosen, nor of the rest unless nothing but a lump of the inside is left of it. Triangles with source -1 are faces of cuts. */
@@ -26,7 +28,7 @@ export function cutCrumbs(parts: readonly { mesh: TriMesh & { source: Int32Array
     for (const v of x) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k]!, q[3 * v + k]!); hi[k] = Math.max(hi[k]!, q[3 * v + k]!); }
     const splinter = p.chosen && p.volumeMm3 <= (sizes.chosenShare ?? 0) * piece.volumeMm3;
     if (p !== body && Math.max(...hi.map((v, k) => v - lo[k]!)) <= (p.chosen && !splinter ? sizes.chosenMm : sizes.longMm)) return true;
-    if (p.chosen) return false;
+    if (p.chosen && !(sizes.hiddenMm3 && p.volumeMm3 <= sizes.hiddenMm3)) return false;
     let skin = 0, all = 0;
     for (let t = 0; t < source.length; t++) { const a = triangleArea(q, x, t); all += a; if (source[t]! >= 0) skin += a; }
     return (p === body || p.volumeMm3 <= sizes.insideMm3) && skin <= sizes.skinShare * all;

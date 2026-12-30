@@ -9,7 +9,7 @@ import { planFix } from './planFixJob';
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 vi.stubGlobal('window', { setTimeout, clearTimeout });
 const { placed, quickItems, quickShown } = await import('./quick');
-const { lightPlanItem, makeProject, partsToPrint, sheetInput, shownOf, useModel, workerForTest } = await import('./model');
+const { lightPlanItem, partsChosen, planSpot, makeProject, partsToPrint, sheetInput, shownOf, useModel, workerForTest } = await import('./model');
 
 const ball = connect(sphere(20, 40)), n = ball.indices.length / 3, mesh = { ...ball, source: Int32Array.from({ length: n }, (_, t) => t) };
 const high = (t: number): number => [0, 1, 2].reduce((s, k) => s + ball.positions[3 * ball.indices[3 * t + k]! + 2]! / 3, 0);
@@ -125,6 +125,27 @@ it('gives way to the areas of the plan while a connector is chosen, as the model
   expect(quickShown(useModel.getState())).toBeNull();
   useModel.setState({ joinShown: null });
   expect(quickShown(useModel.getState())).toBe(quick);
+  useModel.setState(s, true);
+});
+it('a click on a piece selects its part, with Ctrl also others; those keep their colour, and a line is drawn on the whole model', () => {
+  const s = useModel.getState(), piece = (id: string) => ({ id, shape, volumeMm3: 1, min: [0, 0, 0] as Vec3, max: [1, 1, 1] as Vec3, way: [0, 0, 0] as Vec3 }), item = (id: string) => ({ id, on: true, object: id, name: id });
+  const quick = { part: '0', pieces: [piece(BODY), piece('a'), piece('b'), piece('b~2')], masks: ['a', 'b'], colours: true, order: ['a', 'b'] };
+  useModel.setState({ quick, plan: { part: '0', items: [item('a'), item('b')], shown: null } as never });
+  const tints = (): string[] => quickItems(useModel.getState(), quick).map((i) => i.tint), plain = tints(), click = (id: string | null, more = false): boolean => planSpot(id && `quick ${id}`, [0, 0, 0], [0, 0, 1], more, id ?? undefined), chosen = (): string[] => partsChosen(useModel.getState().plan!);
+  // The second piece of a part that comes as two.
+  expect(click('b~2')).toBe(true);
+  expect(chosen()).toEqual(['b']);
+  expect(tints().map((t, i) => t === plain[i])).toEqual([false, false, true, true]);
+  click('a', true);
+  expect(chosen()).toEqual(['b', 'a']);
+  click(BODY);
+  expect(chosen()).toEqual([BODY]);
+  expect(tints().map((t, i) => t === plain[i])).toEqual([true, false, false, false]);
+  useModel.setState((n) => ({ plan: { ...n.plan!, line: 'drawn' } }));
+  expect(quickShown(useModel.getState())).toBeNull();
+  useModel.setState((n) => ({ plan: { ...n.plan!, line: undefined } }));
+  click(null);
+  expect(chosen()).toEqual([]);
   useModel.setState(s, true);
 });
 it('puts the exact parts in the place of a piece once they are ready, and gives nothing of it away', async () => {

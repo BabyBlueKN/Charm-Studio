@@ -7,7 +7,7 @@ import { EDITOR_NAME } from '../state/uiMode';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Group } from './parts';
 import { howWords, lastHow, WALLS } from './partHow';
-import { addFiles, choiceOf, choose, loseFile, setHeight, setHow, turnPart, type Sheet, type SheetFile } from './sheet';
+import { addFiles, choiceOf, choose, loseFile, setHeight, setHow, turnAway, turnPart, type Sheet, type SheetFile } from './sheet';
 
 /** A part that is dragged from the list to a plate. */
 export const PART_MIME = 'application/x-charm-studio-print-part';
@@ -41,29 +41,32 @@ function NumberField({ label, quiet, disabled, value, most, unit, testId, onSet 
 }
 
 /** How one part prints: support right at it, the rest under More. */
-function HowRow({ p, how, disabled, onPaint }: { p: SheetPartSaid; how: PartHow | undefined; disabled: boolean; onPaint: () => void }) {
+function HowRow({ p, how, tall, disabled, onPaint }: { p: SheetPartSaid; how: PartHow | undefined; tall: boolean; disabled: boolean; onPaint: () => void }) {
   const last = lastHow(p, how);
   return (
     <>
       <label className="sheet-number"><span>Support</span><select value={how?.support ?? ''} disabled={disabled} data-testid="sheet-support" onChange={(e) => setHow(p.id, { support: e.target.value === 'none' ? 'none' : undefined })}><option value="">As for all</option><option value="none">None</option></select></label>
       <button type="button" className="btn sheet-paint" disabled={disabled} data-testid="sheet-paint" onClick={onPaint}><Brush aria-hidden /> {p.support ? 'Change painted support' : 'Paint support'}</button>
+      {tall && <p className="print-hint" data-testid="sheet-tall">Tall for its foot. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-tall-foot" onClick={() => setHow(p.id, { foot: true })}>Add a joined foot</button></p>}
+      {p.away && <p className="print-hint" data-testid="sheet-turned-away">Turned so that it stands. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-as-before" onClick={() => void turnAway(p.id, false)}>Lay it as before</button></p>}
       {p.support?.turned && <p className="sheet-guess" role="status" data-testid="sheet-turned">It lies another way since its support was painted. Look at it once more.</p>}
-      {last && <p className="print-hint" data-testid="sheet-last">Last time: {howWords(last)}. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-last-use" onClick={() => setHow(p.id, { support: undefined, walls: undefined, smooth: undefined, seam: undefined, ...last })}>Use it again</button></p>}
+      {last && <p className="print-hint" data-testid="sheet-last">Last time: {howWords(last)}. <button type="button" className="link-btn" disabled={disabled} data-testid="sheet-last-use" onClick={() => setHow(p.id, { support: undefined, walls: undefined, smooth: undefined, seam: undefined, foot: undefined, ...last })}>Use it again</button></p>}
       <details className="sheet-how" data-testid="sheet-how">
         <summary>More</summary>
         <label className="sheet-number"><span>Walls</span><select value={how?.walls ?? ''} disabled={disabled} data-testid="sheet-walls" onChange={(e) => setHow(p.id, { walls: e.target.value ? Number(e.target.value) : undefined })}><option value="">As for all</option>{WALLS.map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
         <label className="check"><input type="checkbox" checked={!!how?.smooth} disabled={disabled} data-testid="sheet-smooth" onChange={(e) => setHow(p.id, { smooth: e.target.checked ? true : undefined })} /> Smooth flat tops</label>
+        <label className="check"><input type="checkbox" checked={!!how?.foot} disabled={disabled} data-testid="sheet-foot" onChange={(e) => setHow(p.id, { foot: e.target.checked ? true : undefined })} /> Brim and joined foot</label>
         {p.hides && <label className="check"><input type="checkbox" checked={!!how?.seam} disabled={disabled} data-testid="sheet-seam" onChange={(e) => setHow(p.id, { seam: e.target.checked ? true : undefined })} /> Seam on hidden faces</label>}
-        <HelpMark name="What do these do?">{helpLines('Walls: more lines round each layer make a part stronger.', 'Smooth flat tops: the hot nozzle goes over them once more. It takes longer.', ...(p.hides ? ['Seam on hidden faces: each layer leaves a small mark where it starts. It goes where nobody sees it, on layers that have such a place.'] : []), 'What a part had last time is offered again by its name and size. Of two alike, the last one in the list counts.')}</HelpMark>
+        <HelpMark name="What do these do?">{helpLines('Walls: more lines round each layer make a part stronger.', 'Smooth flat tops: the hot nozzle goes over them once more. It takes longer.', 'Brim and joined foot: a thin sheet round all places where it stands, for a tall part. Peel or cut it off after printing.', ...(p.hides ? ['Seam on hidden faces: each layer leaves a small mark where it starts. It goes where nobody sees it, on layers that have such a place.'] : []), 'What a part had last time is offered again by its name and size. Of two alike, the last one in the list counts.')}</HelpMark>
       </details>
     </>
   );
 }
 export interface PlaceOf { /** Its plate, from 0; null: on several, or not known yet. */ plate: number | null; /** What that plate is called. */ name: string | null; held: boolean }
-export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHold, onArrange, placed, sides, plateNames, disabled, onSend, onPaint }: {
+export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHold, onArrange, placed, sides, plateNames, disabled, onSend, onPaint, tall }: {
   sheet: Sheet; /** How many plates there are. */ plates: number; placeOf: (id: string) => PlaceOf; open: string | null; onOpen: (id: string | null) => void;
   onPlate: (id: string, plate: number) => void; onHold: (id: string, on: boolean) => void; /** Arranges all again that is not held. */ onArrange: () => void; /** Something was put by hand. */ placed: boolean;
-  /** The two printers that share the parts. */ sides: readonly string[] | null; /** What the plates are called, where there are several files. */ plateNames: readonly string[] | null; disabled: boolean; onSend: (id: string, to: 0 | 1) => void; /** Paints its support. */ onPaint: (id: string) => void;
+  /** The two printers that share the parts. */ sides: readonly string[] | null; /** What the plates are called, where there are several files. */ plateNames: readonly string[] | null; disabled: boolean; onSend: (id: string, to: 0 | 1) => void; /** Paints its support. */ onPaint: (id: string) => void; /** Those that are tall for their foot. */ tall: ReadonlySet<string>;
 }) {
   const { files, choices, reading, problems } = sheet, all = files.flatMap((f) => f.parts), out = all.filter((p) => choiceOf(choices, p.id).done).length;
   const row = (f: SheetFile, p: SheetPartSaid): ReactNode => {
@@ -74,7 +77,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
           <input type="checkbox" checked={!done} aria-label={`Print ${p.name}`} disabled={disabled} data-testid="sheet-print" onChange={(e) => choose(p.id, { done: !e.target.checked })} />
           <span className="print-dots" aria-hidden>{p.hexes.slice(0, 4).map((h) => <i key={h} style={{ background: h }} />)}</span>
           <button type="button" className="sheet-name" aria-expanded={here} data-testid="sheet-name" onClick={() => onOpen(here ? null : p.id)}>{p.name}</button>
-          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.name && (sides ? at.name : at.name.toLowerCase()), at.held && 'held', how && 'own settings', p.support && 'painted support'].filter(Boolean).join(', ')}</span>
+          <span className="sheet-at">{done ? 'printed already' : [copies > 1 && `${copies} ×`, at.name && (sides ? at.name : at.name.toLowerCase()), at.held && 'held', how && 'own settings', p.support && 'painted support', tall.has(p.id) && 'tall for its foot'].filter(Boolean).join(', ')}</span>
         </div>
         {here && !done && (
           <div className="sheet-more" data-testid="sheet-more">
@@ -84,7 +87,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
             {hand && <label className="sheet-number"><span>Plate</span><select value={at.plate ?? ''} data-testid="sheet-plate" onChange={(e) => onPlate(p.id, Number(e.target.value))}>{at.plate === null && <option value="">…</option>}{Array.from({ length: plates }, (_, k) => <option key={k} value={k}>{plateNames?.[k] ?? k + 1}</option>)}<option value={plates}>New plate</option></select></label>}
             {hand && <label className="check"><input type="checkbox" checked={at.held} data-testid="sheet-hold" onChange={(e) => onHold(p.id, e.target.checked)} /> Hold it here</label>}
             {p.flat !== null && <label className="check"><input type="checkbox" checked={p.flat} disabled={disabled} data-testid="sheet-flat" onChange={(e) => void turnPart(p.id, e.target.checked)} /> Best way up</label>}
-            <HowRow p={p} how={sheet.hows[p.id]} disabled={disabled} onPaint={() => onPaint(p.id)} />
+            <HowRow p={p} how={sheet.hows[p.id]} tall={tall.has(p.id)} disabled={disabled} onPaint={() => onPaint(p.id)} />
             <p className="print-hint">{p.sizeMm.map(mm).join(' × ')} mm{p.plate ? `, plate ${p.plate} in its file` : ''}.{p.many ? ` It has many colors and prints in its main one. Cut it by color in ${EDITOR_NAME} to print more of them.` : p.painted ? ' It prints in several colours, so it gets its place by itself.' : ''}</p>
           </div>
         )}
@@ -94,7 +97,7 @@ export function SheetList({ sheet, plates, placeOf, open, onOpen, onPlate, onHol
   return (
     <Group title={`Parts to print: ${all.length - out}${out ? ` of ${all.length}` : ''}`} testId="sheet-list" help={<HelpMark name="How do I arrange the parts?" testId="sheet-help">{helpLines(
       'Add several files at once, or drop them on this page. Untick a part that is printed already.',
-      'Drag a part on the plate to move it, or drag its name to another plate. The others stay where they are.',
+      'Drag a part on the plate to move it, or drag its name to another plate. “All plates” shows them beside each other, to drag parts between them. The others stay where they are.',
       'Hold keeps a part in its place when you arrange the rest again.',
       'Support, walls and smooth tops can be chosen for one part: click its name.',
       'All parts of one colour on a plate are one object. The lowest is printed first, the tallest last.',

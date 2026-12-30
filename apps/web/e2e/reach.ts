@@ -9,7 +9,7 @@ export interface Fault { kind: 'covered' | 'outside' | 'empty' | 'cut' | 'spills
 export interface Look { name: string; width: number; height: number; text?: number }
 
 /** Rows that are meant to be moved sideways when there is no room; the control in use is scrolled into view by the browser. */
-const SIDEWAYS_OK = ['.flowbar ol', '.doc-tabs *', '.doc-tabs', '.welcome-shapes'];
+const SIDEWAYS_OK = ['.flowbar ol', '.on-phone .tiles', '.doc-tabs *', '.doc-tabs', '.welcome-shapes'];
 /** Shown for a moment over the page, drawn in the picture, or on the far side of the cube (which can be turned). */
 const PASSING = '.toasts *, .art-canvas *, .view-cube *';
 /** Panels that lie over the view on purpose and close with one button: what is under them is there again after that. */

@@ -5,6 +5,7 @@
  * come from `state/ribbon.ts`; a hidden group is one button at the end. Only tools that exist are here. What changes
  * only the view is one button in the top bar.
  */
+import { toggleInside, useInside } from './LookInside';
 import {
   AlignCenter, AlignHorizontalSpaceAround, ArrowDownToLine, Box as BoxIcon, ChevronDown, ChevronRight, CircleDashed, Compass, Copy, Crosshair, Eye, FlipHorizontal2, Focus, Gauge, Group,
   LayoutGrid, Maximize, Move, PenTool, Plus, Rotate3d, Ruler, Scaling, SlidersHorizontal, Sparkles, SquareRoundCorner, Sun, Trash, Type, Ungroup, Cuboid, Shapes as ShapesIcon,
@@ -29,6 +30,9 @@ import { PrimitiveIcon } from './icons';
 import { LayoutMenu } from './LayoutMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { lineUpEntries, lookEntries, mirrorEntries, spaceEntries } from './partMenus';
+import { HoleIcon } from '../mechanical/HoleIcon';
+import { MechanicalTools } from '../mechanical/MechanicalTools';
+import { useHoles } from '../mechanical/holes';
 import { useGizmo } from './Toolbar';
 import { BASICS, useOpenProject } from './Welcome';
 
@@ -57,6 +61,7 @@ function Tool({ icon, word, title, why, onClick, on, testId, keys, className = '
 /** The tools of one group. `done` closes the popover when the group is folded. */
 function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }) {
   const { tip, key } = useKeyLabels();
+  const inside = useInside();
   const editable = useApp((s) => s.selection.filter((i) => s.project.nodes[i] && !isEffectivelyLocked(s.project, i)).length);
   const one = useApp((s) => {
     const roots = topLevelSelection(s.project, s.selection);
@@ -112,6 +117,8 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
           <Tool icon={HOLLOW} word="Hollow" title="Hollow it out and keep walls (shell)" why={single} testId="rb-shell" onClick={run(() => A.addFeature('shell'))} />
         </>
       );
+    case 'mechanical':
+      return <MechanicalTools done={done} />;
     case 'arrange':
       return (
         <>
@@ -129,19 +136,20 @@ function GroupTools({ id, done }: { id: RibbonGroup | 'view'; done: () => void }
       const mode = RENDER_MODES.find((m) => m.mode === renderMode)!;
       return (
         <>
+          {inside.ready && <Tool icon={<Eye />} word="Look inside" title="Look inside" testId="look-inside" on={inside.open} onClick={run(toggleInside)} />}
           <Tool icon={<Maximize />} word="Show all" title={tip('Show everything', 'fitAll')} testId="rb-fit" onClick={run(A.fitAll)} />
           <MenuButton className="rb-btn" title="Look from a side" menu="Look from" testId="view-menu" label={<><Compass /><span>Look from</span></>} entries={lookEntries} />
           <MenuButton className="rb-btn" title={`Picture quality: ${mode.label}`} menu="Picture quality" testId="render-mode" label={<><mode.icon /><span>Quality</span></>}
             entries={() => RENDER_MODES.map((m) => ({ label: m.label, hint: m.hint, icon: m.icon, checked: renderMode === m.mode, testId: `render-${m.mode}`, run: run(() => A.setRenderMode(m.mode)) }))} />
           <Tool icon={<SlidersHorizontal />} word="Details" title="What the view shows: sizes, grid, arrows" on={detailOpen} testId="detail-level" onClick={run(() => useApp.setState((s) => ({ detailOpen: !s.detailOpen })))} />
-          <LayoutMenu />
+          <LayoutMenu done={done} />
         </>
       );
     }
   }
 }
 
-const ICONS: Record<RibbonGroup, React.ReactNode> = { shapes: <ShapesIcon />, combine: <Group />, copies: <Copy />, edges: <SquareRoundCorner />, arrange: <LayoutGrid />, measure: <Ruler /> };
+const ICONS: Record<RibbonGroup, React.ReactNode> = { shapes: <ShapesIcon />, combine: <Group />, copies: <Copy />, edges: <SquareRoundCorner />, mechanical: <HoleIcon type="counterbored" />, arrange: <LayoutGrid />, measure: <Ruler /> };
 const labelOf = (id: RibbonGroup) => RIBBON_GROUPS.find((g) => g.id === id)!.label;
 
 /** What changes only the view, as one button in the top bar. */
@@ -192,9 +200,9 @@ const NEEDS_PART: readonly RibbonGroup[] = ['combine', 'copies', 'edges'];
 /** A group as one button; its tools, with their names, come up beside it. */
 function GroupButton({ id }: { id: RibbonGroup }) {
   const none = useApp((s) => !s.selection.some((i) => s.project.nodes[i]));
-  const inUse = useApp((s) => id === 'arrange' && (s.tool === 'placeOnFace' || s.tool === 'workplane'));
+  const inUse = useApp((s) => id === 'arrange' && (s.tool === 'placeOnFace' || s.tool === 'workplane')), boring = useHoles((s) => id === 'mechanical' && !!s.placing);
   return (
-    <Unfold className={`rb-btn has-flyout${inUse ? ' on' : ''}`} side="right" title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={<>{ICONS[id]}<span>{labelOf(id)}</span></>}>
+    <Unfold className={`rb-btn has-flyout${inUse || boring ? ' on' : ''}`} side="right" title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={<>{ICONS[id]}<span>{labelOf(id)}</span></>}>
       {(close) => (
         <div className={`rb-pop rg-${id}`}>
           <p className="rb-pop-head">{labelOf(id)}{none && NEEDS_PART.includes(id) && <small>Click a part first</small>}</p>

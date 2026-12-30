@@ -4,7 +4,7 @@ import { checkMesh, connect, laid, layDown, loadEngine, mirrored, type Vec3 } fr
 import { goalWayDefaults } from '@charm-studio/defaults';
 import { goalParts, leanPart, lyingFlat, steadyPart, type GoalLaid, type Steady, type ToLay } from './holding';
 import { standsWords, takeOffWords } from './holdWords';
-import { laidAnew, laidFlat, layOpen } from './recipe';
+import { FLAT_NOW, laidAnew, laidFlat, layOpen, readRecipe } from './recipe';
 
 const engine = await loadEngine(), M = engine.Manifold;
 type Solid = InstanceType<typeof M>;
@@ -23,6 +23,20 @@ const low = (p: Float32Array): number => p.reduce((n, v, i) => (i % 3 === 2 ? Ma
 const TURNS: Record<string, [Vec3, Vec3, Vec3]> = { 'as it is': [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 'from another side': [[1, 0, 0], [0, 0, -1], [0, 1, 0]] };
 
 describe('what keeps a part from falling over', () => {
+  it('says why an arm was turned, also when it was laid on that side before', () => {
+    // The arm of own-support.spec.ts above its cut: it leans out from a small foot. The block below it stands on any side.
+    const lean = partOf(M.union([M.hull([...at(0, 7.1, 0), ...at(0, 17, 10)]), M.hull([...at(0, 17, 10), ...at(55, 74, 60)])]), ([, , z], up) => z! < 10 && up < 0), mm = (v: number): string => `${Math.round(v)} mm`;
+    const as = (part: typeof lean, down: Vec3) => { const { data, mesh } = steadyPart(engine, part, null, layDown(part.positions, down), true); return { data, mesh, words: standsWords(data, true, mm), off: standsWords(data, false, mm) }; };
+    const first = as(lean, [0, 0, -1]), down = first.data.down!, before = as(lean, down);
+    expect(first.data.what).toBe('turn');
+    expect(before.data).toMatchObject({ what: 'nothing', now: { verdict: 'stands' } });
+    expect(before.mesh).toBeNull();
+    expect(before.words).toMatch(/^Turned on another side, where it stands by itself\. As it lay, it could (wobble|fall over) from \d+ mm up\.$/);
+    // The same words whichever way it came to lie there, also without support of ours: it lies there either way.
+    expect([before.words, before.off]).toEqual([first.words, first.words]);
+    const block = partOf(M.cube([40, 30, 60]), () => false);
+    for (const way of [[0, 0, -1], [0, -1, 0]] as Vec3[]) expect(as(block, way).words).toBe('Stands by itself while it prints.');
+  });
   it.each(Object.keys(TURNS))('props that stand on the plate beside a part which is not to be turned (%s)', (name) => {
     // The same arm, kept lying another way: `lay` brings it back.
     const turn = TURNS[name]!, back = turn[0].map((_, k) => turn.map((row) => row[k]!)) as [Vec3, Vec3, Vec3], kept = { ...arm, positions: laid(arm.positions, { turn: back, move: [0, 0, 0] }) }, lay = { turn, move: [5, -3, 0] as Vec3, size: [36, 14, 60] as Vec3 };
@@ -127,7 +141,16 @@ it('holds parts that are laid anew, unless that was switched off', () => {
   expect(laidAnew({ on: false, stay: ['0.1'], props: false })).toEqual({ on: true, stay: ['0.1'], props: false });
 });
 it('lays the parts of a new split flat and without holders of our own, and leaves one that was laid before as it was', () => {
-  expect(laidFlat({ on: false, stay: [] })).toEqual({ on: true, stay: [], flat: true });
+  expect(laidFlat({ on: false, stay: [] })).toEqual({ on: true, stay: [], flat: FLAT_NOW });
   expect(laidFlat({ on: true, stay: [], props: true })).toEqual({ on: true, stay: [], props: true });
   expect([layOpen({ on: true, stay: [] }), layOpen({ on: false, stay: ['0.1'] }), layOpen({ on: false, stay: [], props: false })]).toEqual([true, false, false]);
+});
+it('keeps by which rule the parts of a saved split lie', () => {
+  const was = { version: 2, tallMm: 100, turns: 0, cuts: [], names: {} }, read = (flat: unknown): unknown => readRecipe({ ...was, lay: { on: true, stay: [], flat } })?.lay;
+  expect(readRecipe(was)).not.toBeNull();
+  // Saved on 2026-12-28 by the first rule, and by the one of today.
+  expect([read(true), read(FLAT_NOW)]).toEqual([{ on: true, stay: [], flat: true }, { on: true, stay: [], flat: 2 }]);
+  // A saved one that is laid again by the page keeps its rule.
+  expect(laidFlat({ on: true, stay: [], flat: true })).toEqual({ on: true, stay: [], flat: true });
+  expect(read(3)).toBeUndefined();
 });

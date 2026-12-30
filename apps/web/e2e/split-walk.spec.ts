@@ -1,7 +1,7 @@
 /** Go over the parts: a plan of Split it for me looked at part by part and put right before it is cut. The doll is made here. SHOTS=<folder> saves pictures. */
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { planCut, side } from './side';
 import { loadEngine } from '@charm-studio/mesh';
 import { makeDoll } from '../../../packages/mesh/test/doll';
 import { toSplit } from './places';
@@ -67,7 +67,9 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await expect(id(page, 'walk-count')).toHaveText(seen);
   await goTo(page, 'Hair');
   await shot(page, 'hair');
+  // A name is taken once the field is left or Enter is pressed: one step, not one for each letter.
   await id(page, 'walk-name').fill('Long hair');
+  await id(page, 'walk-name').press('Enter');
   const of = async (name: string) => (await items(page)).find((i) => i.name === name)!, hair = async () => (await of('Long hair')).object, was = await hair();
 
   // The edge out by a slider, back to nothing, and by one step of Undo.
@@ -143,6 +145,27 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
   await settled(page);
   expect(await id(page, 'walk-name').inputValue()).toBe('Face');
 
+  // A part of its own by a click: the tool shows it with its size, and it goes into the plan with one button; Cancel leaves the plan as it was.
+  const before = await page.getByTestId('walk-count').innerText();
+  await id(page, 'walk-new').click();
+  await expect(id(page, 'tool-panel')).toBeVisible();
+  await id(page, 'tool-back').click();
+  await expect(id(page, 'walk-name')).toHaveValue('Face');
+  expect(await page.getByTestId('walk-count').innerText()).toBe(before);
+  await id(page, 'walk-new').click();
+  await page.mouse.click(...(await middle(page)));
+  await expect(id(page, 'tool-size')).toBeVisible({ timeout: 60_000 });
+  await expect(id(page, 'tool-go')).toHaveText(/Make it a part/);
+  await shot(page, 'click-new');
+  await id(page, 'tool-go').click();
+  await expect(id(page, 'walk')).toBeVisible({ timeout: 60_000 });
+  await settled(page);
+  expect(await id(page, 'walk-name').inputValue()).not.toBe('Face');
+  await shot(page, 'click-new-part');
+  await id(page, 'walk-undo').click();
+  await settled(page);
+  await goTo(page, 'Face');
+
   // A part of its own: three dots round something on the skirt or whatever is in front.
   await id(page, 'walk-own').click();
   await page.waitForTimeout(500); // the view turns
@@ -192,6 +215,19 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
 
 test('after the cut one part is changed and only that is cut again; Undo brings the old one back', async ({ page }) => {
   await plan(page);
+  // Cut it stays in view over the list. A click just above it, on a row that lies half under it, does nothing: it never cuts.
+  const ticks = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('[data-testid=plan-item] input[type=checkbox]')].map((b) => b.checked)), all = await ticks();
+  for (const height of [800, 790, 780, 770, 760]) {
+    await page.setViewportSize({ width: 1280, height });
+    // Measured once the window of that height is drawn. The button itself takes clicks up to a pixel beyond its edge.
+    const cut = await page.evaluate(async (h) => {
+      do await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))); while (innerHeight !== h);
+      return document.querySelector('[data-testid=plan-cut]')!.getBoundingClientRect().toJSON() as { x: number; y: number };
+    }, height);
+    for (const up of [3, 5, 8]) await page.mouse.click(cut.x + 7, cut.y - up);
+    expect(await ticks()).toEqual(all);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   // Three parts, to keep it short.
   for (const row of await id(page, 'plan-item').all()) {
     const name = await row.locator('.plan-name').inputValue(), box = row.getByRole('checkbox').first();
@@ -203,8 +239,7 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await expect.poll(() => box(page)).toMatch(/\d mm × .*\d mm/);
   await shot(page, 'plan-sizes');
   await id(page, 'plan-cut').click();
-  await expect(id(page, 'plan-list')).toHaveCount(0, { timeout: 400_000 });
-  await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 200_000 });
+  await planCut(page);
   const parts = () => page.evaluate(async () => { const { useModel } = await import('/src/split/model.ts' as string), s = useModel.getState(); return s.now.parts.map((p: { key: string; volumeMm3: number }) => [s.names[p.key] ?? '', p.key, p.volumeMm3]) as [string, string, number][]; }), was = await parts();
   await expect(id(page, 'part-size')).toHaveCount(was.length);
   await expect(id(page, 'part-size').first()).toHaveText(/^\d+\.\d × \d+\.\d × \d+\.\d mm$/);
@@ -261,4 +296,30 @@ test('after the cut one part is changed and only that is cut again; Undo brings 
   await expect(id(page, 'walk-name')).toBeVisible();
   await id(page, 'walk-leave').click();
   await expect.poll(async () => (await parts()).map((p) => p[1]).sort()).toEqual(was.map((p) => p[1]).sort());
+});
+
+test('a name just given in the plan is not lost when the window is closed at once', async ({ page, context }) => {
+  await plan(page);
+  await id(page, 'plan-walk').click();
+  await settled(page);
+  await goTo(page, 'Hair');
+  const kept = () => page.evaluate(async () => { const { useModel, modelLibrary } = await import('/src/split/model.ts' as string), { id: which, keeping } = useModel.getState(); return keeping ? null : ((await modelLibrary.open(which)).recipe.plan?.items ?? []).map((i: { name: string }) => i.name); });
+  await expect.poll(kept).toContain('Hair');
+  await id(page, 'walk-name').fill('Long hair');
+  await id(page, 'walk-name').press('Enter');
+  const asked = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect.poll(kept).toContain('Long hair');
+  // Now it is kept, so the window closes without a question, and the name is there when the model is opened again.
+  const again = await context.newPage();
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => context.pages().length).toBe(1);
+  await again.goto('/');
+  await toSplit(again);
+  await id(again, 'kept-model').first().click();
+  await expect(id(again, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
+  await expect.poll(async () => (await items(again)).map((i: { name: string }) => i.name)).toContain('Long hair');
 });

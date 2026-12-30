@@ -58,7 +58,7 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 
 - **The name** is `EDITOR_NAME` in `apps/web/src/state/uiMode.ts`, and nowhere else.
 - **Two places inside, one tab outside.** `editor` (the tile Edit) and `splitter` (the other tiles) stay the two internal places, with the names people have stored (`charm-studio:mode`, `print-from`, the row of open designs). So everything stored opens where it belongs, and `sharedModel.ts` goes on carrying the model between them. `charm-studio:editor-place` remembers which of the two was last.
-- **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, shows what the old step Print had; the tab Print is still there.
+- **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, showed what the old step Print had until step 4 below.
 - **A model opens at Prepare**: its size is asked there and faults are found there, and a cut on a faulty model does not hold. The four cutting tools also stand beside the model in Prepare, Paint, Join and Print, so that none is further away than before.
 - **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Add, "A 3D file" does that with every file, into the open design.
 - **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
@@ -91,6 +91,64 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 
 **A split that was kept.** With "Keep my split" the split and the changed design each have steps of their own from then on: Undo in Split takes back only what was done in Split, in Edit only what was done in Edit, until one of the two is chosen.
 
-**Redo past a change made in Edit.** Undo past such a change opens an earlier model. The steps that were taken back before it are kept with the state it leaves (`later` in `sharedModel.ts`, `stepsAhead.ts`). Redo opens that state with them, so each cut is one Redo again. When something other than cuts was changed after it, such as filaments, all of it comes back with one Redo. A new step on either side ends it. In Edit, where the cuts are not made, the button says that they come back in the tile Split.
+**Redo past a change made in Edit.** Undo past such a change opens an earlier model. The steps that were taken back before it are kept with the state it leaves (`later` in `sharedModel.ts`, `stepsAhead.ts`). Redo opens that state with them, so each cut is one Redo again. When something other than cuts was changed after it, such as filaments, all of it comes back with one Redo. A new step on either side ends it. In Edit, where the cuts are not made, the button says that they come back in the tile Split. Undo says the same of cuts from before the model was opened again.
 
-**Known limit.** None of this is kept over a reload, as before.
+**A look into Edit is no step.** Three rules keep the order whole when one goes back and forth between the tiles (`oneUndo.ts`, `sharedModel.ts`):
+
+- Undo or Redo of the model alone is not a new step, so what waits on the other side stays.
+- When the design has shown the model like this before, it goes there by its own steps, back or on, and gets no new one. When it had to get a design of its own beside it, such as after a cut of a model with a shape on it, that one knows which design it came from and with which last step (`from`), and Undo and Redo go on there.
+- Steps that are opened again are as old as they were then (`made`), so a later change made in Edit goes first.
+
+**A height or a turn in Prepare is a step like a cut.** It is made on the model that is open and taken back there (`Sized` in `split/model.ts`), so what was made of the parts before it stays. While Redo still has cuts of the size that is left, the model of that size waits with its worker and a second one takes its place; once nothing waits there, it is a light step again.
+
+**Only what is on view.** Undo in Cookie Cutter is that of its design, never of a model behind it. A step in one design ends Redo in that design and its model, not in the others. From Cookie Cutter or another design to Split, the model comes with what was done last in either of its two sides.
+
+`oneUndoWalk.test.ts` goes through both tiles in ways drawn by lot and compares every state on the way back and on. `oneUndoMany.test.ts` does the same in 200 ways, with heights, turns, other designs, Cookie Cutter and closing among the steps; `MANY=1-3000` takes others.
+
+**Known limits.** None of this is kept over a reload, as before. One 3D model is open at a time: when the model of another design takes its place, the first one has its cuts again when one comes back, each one Undo, but what waited for Redo in it is gone. A part hidden in Edit comes along when the model already had it, and stays behind when it was never in it. So after hiding, Undo and then Redo, the tile Split can show that part once with and once without it; nothing is lost in either design.
+
+## Step 4: Print is a tile (2026-12-29)
+
+**The tab Print is gone.** The whole Print page is the last tile of 3D Imagine and the last step of the Cookie Cutter. Nothing in it is rewritten: `ui/PrintPlace.tsx` is only its frame, `print/PrintTab.tsx` the page. The tiles or the steps, and the row of open designs, stay on screen around it.
+
+| Before | Now | Clicks |
+|---|---|---|
+| Tab Print, from a 3D model or a design | Tile Print | 1, as before |
+| Tab Print, from the Cookie Cutter | Step Print, after Save for printing | 1, as before |
+| Tile Print: check the parts, turn them, filaments, magnets, assembly sheet | Tile Print, then Parts at the right of the row of open designs | 2, before 1 |
+| From the inventory back to Print | The tab one came from; it opens at Print when that was open | 1, as before |
+| Another design on the Print page: its tab, its design, the tab Print | Its entry in the row of open designs | 1, before 2 |
+
+- **`print` stays a place of its own inside** (`uiMode.ts`), with the names people have stored, and `from` says whose work it shows. So a window that was closed on Print opens there again. `placeNow()` is the place whose work is on screen; one Undo and the hand-over between the tiles go by it, so both work on the Print page as in the tile it was opened from.
+- **A design of exact shapes prints as it is**, without becoming a 3D model first, as in the tab before. The tile is there with nothing open too: files of the computer are printed from it.
+- **Plates and Parts.** For a 3D model the tile has two halves (`PrintHalves`). Plates is the Print page and opens first. Parts is what the tile held before. They are two because both need the whole window: the plates and the model.
+- **Open:** some choices of Parts are on the Print page as well (how the parts lie, the printer, the filaments). To make them one, the inside of the page has to change; that waits for the work that is going on there. Parts of other open designs on one plate (step 4 of the order of work) is not built either; the page takes files for that today.
+
+## Step 5: the cookie cutter (2026-12-29, behind a switch)
+
+Settings, Look, "Cookies and 3D in one tab". Off until the owner has looked at pictures; off, nothing changes and the Cookie Cutter keeps its tab.
+
+**The tiles follow the design.** A cookie shows Cookie, Picture, Cutter, Check and Print in the column where a 3D model has its own tiles. Never both. They are the steps of the bar (`ui/FlowBar.tsx`), upright and without the row of their own: the same rules, the same names for tests.
+
+**Inside, the places stay.** `cookie`, `editor`, `splitter`, `print` and all that is stored keep their names (`state/uiMode.ts`). `state/joined.ts` only decides which one a design is shown in: with a stamp, a cutter, a handle or a lock in it, it is a cookie; else a 3D design. That is asked when a design is opened, never while it is worked on, so deleting a stamp does not change the tiles.
+
+| Today | With the switch on | Clicks |
+|---|---|---|
+| Tab Cookie Cutter | Any cookie in the row of open designs, or New | 1, as before |
+| Steps above the view: Choose a cookie, Picture, Cutter, Check, Print | Tiles Cookie, Picture, Cutter, Check, Print | 1, as before |
+| Step Save for printing | The button Save for printing at the top right, as today | 1, as before |
+| Parts list and settings at the right, tools at the left | The same, where they are | as before |
+| Create, and 3D, 2D or Both, in the top bar | At the end of the row of open designs, where a 3D model has its view | 1, as before |
+| Two rows of open designs, one for each tab | One row; a click changes the tiles with the design | 1, before 2 |
+| Start page of a cookie, start page of a 3D design | One start page with "A cookie cutter" and "A 3D model" at its top | 1 |
+| Show all tools, Split it in 3D Imagine (right click on the design) | Show all tools, Cut it into pieces, in the same menu. The cookie keeps its tiles, with one more for what is open; a press on another tile leads back | 2, as before |
+
+**Not touched:** the manufacturing standard, sizes, geometry, the saved project format, the phone page. `cookie-tiles.spec.ts` saves three designs (a shape, a picture, and a project of an older version) as project, STL, STEP and 3MF with the switch off and on and compares every byte but the time of saving.
+
+**One top bar.** With the switch on, a cookie has the bar of the 3D designs (`EditorBar`, `cookie`): the same buttons at the same places, measured in `cookie-tiles.spec.ts`. Undo and Redo are those of the cookie. The main button is called "Save for printing" over both, the plain word of FRIENDLY_UI.md. On a cookie it opens the page that saves, on a 3D design the list of what can be saved.
+
+**Files go by what they are** (`ui/openFiles.ts`). Let go on the first page of a cookie, a 3D file opens as a 3D model or a 3D design, a picture as the picture of a cookie, and a project as itself. A picture let go over the plate of a 3D design stays what it was: a raised shape there.
+
+**Texts** take the name of a place from `placeWords` and `allToolsWords` (`state/joined.ts`), so none names a tab that is not there.
+
+**Later:** the switch can become the default after the owner has said so, and then the old tab goes.

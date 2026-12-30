@@ -9,6 +9,7 @@
  * Read from its public source, then checked by slicing (tools/bambu/purge-piece-test.ts); its code is not used here.
  */
 import { meshVolume, pieceForm, plugMesh, stripMesh, type PieceShape, type PieceShapeRules } from './pieceShape';
+import { isUseful, usefulPiece } from './usefulPiece';
 import type { Config, Mesh, PartInput } from './writer';
 
 export interface PurgeRules {
@@ -175,8 +176,8 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   let last = -1, changes = 0;
   uses.forEach((s, k) => { if (s.size > 1) { last = k; changes += s.size - 1; } });
   if (last < 0) return null;
-  // The last of those layers may end in another filament than the layer above is printed with: that is one more change, so the piece goes on for a layer.
-  const beyond = uses[last + 1]?.size === 1 ? ++last : -1, takes = (k: number): boolean => uses[k]!.size > 1 || k === beyond;
+  // The last of those layers may end in another filament than the layer above is printed with: that is one more change, so the piece goes on for a layer. In a piece that is kept, the same goes for a layer of one filament further down.
+  const beyond = uses[last + 1]?.size === 1 ? ++last : -1, ended = (k: number): boolean => isUseful(r.shape) && k > 0 && [...uses[k - 1]!].some((f) => !uses[k]!.has(f)), takes = (k: number): boolean => uses[k]!.size > 1 || k === beyond || ended(k);
 
   // How far it must stand behind the part, or beside it, for every layer with a change.
   let back = y1 + r.roomMm, left = x0 - r.roomMm, right = x1 + r.roomMm, front = -Infinity;
@@ -219,10 +220,11 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
   }
 
   // Never so thin that a tall one tips over.
-  const topMm = L.border(last + 1), form = r.shape && r.shape !== 'block' ? pieceForm(r.shape, count, r.volumeMm3 / L.least, topMm, r.shapes) : null;
-  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, topMm / r.slender / count), width = form?.wide ?? count * wide, deep = form?.deep ?? r.deepMm, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + deep);
+  const useful = isUseful(r.shape) ? usefulPiece(r.shape, { uses: uses.slice(0, last + 1).map((u) => [...u].sort((a, b) => a - b)), takes, border: L.border, settings: r.full }, r.shapes.useful) : null;
+  const topMm = useful?.topMm ?? L.border(last + 1), form = r.shape && r.shape !== 'block' && !isUseful(r.shape) ? pieceForm(r.shape, count, r.volumeMm3 / L.least, topMm, r.shapes) : null;
+  const wide = Math.max(r.volumeMm3 / L.least / r.deepMm, topMm / r.slender / count), width = useful?.wide ?? form?.wide ?? count * wide, deep = useful?.deep ?? form?.deep ?? r.deepMm, mid = (x0 + x1) / 2, end = Math.max(y1 + r.beyondMm, front + r.beyondMm + deep);
   // A rim around the first layers, in a filament the part uses there too.
-  const F = form && !form.foot ? 0 : r.foot.wideMm, flatBase = (count: number): { from: number; to: number; filament: number }[] => {
+  const F = useful || (form && !form.foot) ? 0 : r.foot.wideMm, flatBase = (count: number): { from: number; to: number; filament: number }[] => {
     const base: { from: number; to: number; filament: number }[] = [];
     for (let k = 0; k < Math.min(count, last + 1); k++) {
       const was = base.at(-1), filament = was && uses[k]!.has(was.filament) ? was.filament : uses[k]!.has(part.filament) ? part.filament : [...uses[k]!][0]!;
@@ -240,13 +242,14 @@ export function purgePiece(part: Mesh & { filament: number }, layerMm: number | 
     .map(([a, b, c, d]) => box(at.x + a!, at.y + b!, L.border(from), at.x + c!, at.y + d!, L.border(to)));
   // The place that goes up furthest is the outermost strip, so what is left of a piece above the others is still one area.
   const placeMesh = (c: number, from: number, to: number): Mesh => { const i = across.indexOf(c); return form ? stripMesh(form.band, ...form.strips[i]!, L.border(from), L.border(to), [at.x, at.y]) : box(at.x + i * wide, at.y, L.border(from), at.x + (i + 1) * wide, at.y + deep, L.border(to)); };
-  const parts = [
+  const parts = useful ? useful.parts.map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Array.from(e.mesh.positions, (v, i) => v + [at.x, at.y, 0][i % 3]!) } })) : [
     ...base.flatMap((b) => ring(b.from, b.to).map((mesh): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh }))),
     ...floor.map((b): PartInput => ({ name: 'Purge piece', filament: b.filament, settings: r.carry, mesh: plugMesh(form!.band, form!.strips.at(-1)![0], L.border(b.from), L.border(b.to), [at.x, at.y]) })),
     ...cells.map((c): PartInput => ({ name: 'Purge piece', filament: c.filament, settings: c.full ? r.full : r.carry, mesh: placeMesh(c.c, c.from, c.to), ...(form && { strip: true }) })),
   ], mm3 = { full: 0, carry: 0 };
-  for (const e of parts) mm3[e.settings === r.full ? 'full' : 'carry'] += meshVolume(e.mesh);
-  return { parts, x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + deep + F, topMm, changes, at: spot, zones, size: [width, deep, topMm], shape: form ? r.shape! : 'block', mm3 };
+  if (useful) mm3.full = useful.mm3;
+  else for (const e of parts) mm3[e.settings === r.full ? 'full' : 'carry'] += meshVolume(e.mesh);
+  return { parts, x0: at.x - F, y0: at.y - F, x1: at.x + width + F, y1: at.y + deep + F, topMm, changes, at: spot, zones, size: [width, deep, topMm], shape: useful || form ? r.shape! : 'block', mm3 };
 }
 
 /* ------------------------------------------------------------------ plates printed one part after another */
@@ -261,10 +264,10 @@ export interface TurnPart { id: string; w: number; d: number; h: number }
  * of a plate may be higher than `underLidMm`. Null for a part that does not fit at all.
  */
 export function inTurns(parts: readonly TurnPart[], wideMm: number, deepMm: number, room: HeadRoom): { id: string; plate: number; x: number; y: number }[] | null {
-  const plates: { used: number; lid: boolean; rows: { deep: number; used: number; tall: boolean; lid: boolean; parts: { p: TurnPart; x: number }[] }[] }[] = [], gap = room.aroundMm;
+  const plates: { used: number; lid: boolean; rows: { deep: number; used: number; tall: boolean; parts: { p: TurnPart; x: number }[] }[] }[] = [], gap = room.aroundMm;
   if (parts.some((p) => p.w > wideMm || p.d > deepMm)) return null;
   for (const p of [...parts].sort((a, b) => b.d - a.d || b.h - a.h || (a.id < b.id ? -1 : 1))) {
-    const tall = p.h > room.underRodMm, lid = p.h > room.underLidMm;
+    const tall = p.h > room.underRodMm + 1e-6, lid = p.h > room.underLidMm + 1e-6;
     let done = false;
     for (const plate of plates) {
       if (lid && plate.lid) continue;
@@ -273,24 +276,22 @@ export function inTurns(parts: readonly TurnPart[], wideMm: number, deepMm: numb
         row.parts.push({ p, x: row.used + gap });
         row.used += gap + p.w;
         row.tall ||= tall;
-        row.lid ||= lid;
       } else if (plate.used + gap + p.d <= deepMm) {
-        plate.rows.push({ deep: p.d, used: p.w, tall, lid, parts: [{ p, x: 0 }] });
+        plate.rows.push({ deep: p.d, used: p.w, tall, parts: [{ p, x: 0 }] });
         plate.used += gap + p.d;
       } else continue;
       plate.lid ||= lid;
       done = true;
       break;
     }
-    if (!done) plates.push({ used: p.d, lid, rows: [{ deep: p.d, used: p.w, tall, lid, parts: [{ p, x: 0 }] }] });
+    if (!done) plates.push({ used: p.d, lid, rows: [{ deep: p.d, used: p.w, tall, parts: [{ p, x: 0 }] }] });
   }
   return plates.flatMap((plate, k) => {
     let y = (deepMm - plate.used) / 2;
-    return [...plate.rows].map((r) => {
+    return plate.rows.flatMap((r) => {
       const at = y;
       y += r.deep + gap;
-      return { r, at };
-    }).sort((a, b) => Number(a.r.lid) - Number(b.r.lid)).flatMap(({ r, at }) => [...r.parts].sort((a, b) => Number(a.p.h > room.underRodMm) - Number(b.p.h > room.underRodMm) || a.x - b.x)
-      .map(({ p, x }) => ({ id: p.id, plate: k, x: (wideMm - r.used) / 2 + x, y: at })));
+      return r.parts.map(({ p, x }) => ({ p, x: (wideMm - r.used) / 2 + x, y: at }));
+    }).sort((a, b) => a.p.h - b.p.h).map(({ p, x, y }) => ({ id: p.id, plate: k, x, y }));
   });
 }
