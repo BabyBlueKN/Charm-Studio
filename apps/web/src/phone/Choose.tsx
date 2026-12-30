@@ -21,6 +21,7 @@ import { ShapePicture } from '../ui/MyShapes';
 import { HelpMark } from '../ui/HelpMark';
 import { SharedLine } from '../ui/SharedLine';
 import { boundsOfRegions, regionsPath } from '../ui/StartParts';
+import { useKept } from '../state/kept';
 import { newDesign, openFile, openMine, source, type Source } from './cookie';
 import { Fold } from './Fold';
 import { kindOf, pictureName, readPicture } from './picture';
@@ -134,7 +135,7 @@ function NameCookie({ words, sample }: { words: string; sample: boolean }) {
 }
 
 function Name({ onChoose, bar }: Chosen) {
-  const [words, setWords] = useState('');
+  const [words, setWords] = useKept('phone.name', () => '');
   // The letters are ready by the time the name is typed.
   useEffect(() => { const spec = defaultTextSpec('a'); void fonts().outlines(spec.fontId, spec).catch(() => undefined); }, []);
   return <form id="phone-name" onSubmit={(e) => {

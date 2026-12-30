@@ -12,6 +12,7 @@ import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-ru
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
 import { flowIssues } from '../state/flow';
+import { useThinLines } from '../state/thinLines';
 import { openPage } from '../state/pages';
 import { showAllTools } from '../state/tabs';
 import { useLengths } from '../state/units';
@@ -83,6 +84,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const [saved, setSaved] = useState<{ files: string[]; project: typeof project } | null>(null);
   const quality = usePrinting((s) => s.exportQuality);
   const shapesOnly = savesShapesOnly(project, quality);
+  const thin = useThinLines();
   /** Cookie parts: the user picks shapes only or a quality of print settings. */
   const picksQuality = requiresGeometryOnly(project) && !savesHandles(project);
   /** Handles alone are saved with their print settings. */
@@ -101,7 +103,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     ? []
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
   const blocking = failed.length + other.filter((i) => i.severity === 'error').length + (shapesOnly ? 0 : (check?.placement.length ?? 0));
-  const notes = current ? flowIssues(project, results, parts.map((n) => n.id)).filter((i) => i.severity === 'warning') : [];
+  const notes = current ? flowIssues(project, results, parts.map((n) => n.id), thin).filter((i) => i.severity === 'warning') : [];
   const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
   const what = isSet ? 'cookie set' : 'design';
   const files = saved && saved.project === project ? saved.files : null;

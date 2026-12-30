@@ -35,8 +35,8 @@ function colourWords(f: FilamentProduct, text: string): string[] {
 const ease = (f: FilamentProduct) => (f.support ? 4 : f.type === 'PLA' ? 0 : /^PLA\b/.test(f.type) ? 1 : f.type === 'PETG' ? 2 : 3);
 
 /**
- * Products that match, best first: the name starts with the search, then every word in the name, then
- * by colour; PLA before other materials, plain names before longer ones. Without a search PLA comes first and the rest keeps the catalogue's order.
+ * Within each material group, rank name prefixes before other name matches, then colours.
+ * Without a search, retain catalogue order within each group.
  */
 export function searchFilaments(list: readonly FilamentProduct[], q: FilamentQuery): FilamentProduct[] {
   const phrase = fold(q.text.trim());
@@ -48,7 +48,7 @@ export function searchFilaments(list: readonly FilamentProduct[], q: FilamentQue
     if (rest.length && !i.colours.some((c) => rest.every((w) => c.includes(w)))) continue;
     hits.push({ f, rank: rest.length ? 2 : i.name.startsWith(phrase) ? 0 : 1 });
   }
-  hits.sort((a, b) => (phrase ? a.rank - b.rank || ease(a.f) - ease(b.f) || a.f.name.length - b.f.name.length : ease(a.f) - ease(b.f)));
+  hits.sort((a, b) => ease(a.f) - ease(b.f) || (phrase ? a.rank - b.rank || a.f.name.length - b.f.name.length : 0));
   return hits.map((h) => h.f);
 }
 

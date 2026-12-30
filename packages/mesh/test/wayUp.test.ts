@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
-import { bestWayUp, wayChoices, layerAngle, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
+import { airStarts, bestWayUp, hangsOver, wayChoices, layerAngle, connect, laid, layDown, loadEngine, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 
 let engine: Engine;
 beforeAll(async () => { engine = await loadEngine(); });
@@ -133,5 +133,40 @@ describe('the best way up for a part of a split, whose cut faces are hidden once
     expect(ways(0, 200).best).toEqual(lying);
     expect(ways(0, 1000).best).toEqual(lying);
     for (const w of [ways(1 / 3), ways(1 / 4), ways(0, 1000)]) expect(w.now).toEqual(wayOf(bell, DOWN, marks));
+  });
+});
+
+describe('what begins in the air, and wide ceilings', () => {
+  const box = (x: number, y: number, z: number, at: [number, number, number]): Manifold => engine.Manifold.cube([x, y, z]).translate(at);
+  it('finds the end of a lock that hangs down beside the foot, how far it grows alone and what is under it', () => {
+    // A block with an arm at 20 mm, from which a tongue hangs down to 12 mm.
+    const lock = meshOf(box(20, 20, 30, [0, 0, 0]).add(box(20, 6, 4, [18, 7, 20])).add(box(4, 6, 10, [34, 7, 12]))), at = airStarts(lock, 1)(DOWN);
+    expect(at).toHaveLength(1);
+    expect([at[0]!.atMm, at[0]!.aloneMm, at[0]!.roomMm].map((v) => Math.round(v * 10) / 10)).toEqual([12, 8, 12]);
+    expect(at[0]!.point[2]).toBeCloseTo(12, 3);
+    // Shorter than what is asked for: it is left out. Turned over, nothing begins in the air.
+    expect(airStarts(lock, 9)(DOWN)).toEqual([]);
+    expect(airStarts(lock, 1)([0, 0, 1])).toEqual([]);
+  });
+  it('is not misled by a hole, a hollow inside or a shell that stands in another one', () => {
+    const hole = box(20, 20, 20, [0, 0, 0]).subtract(box(4, 4, 10, [8, 8, 5])), drilled = box(20, 20, 20, [0, 0, 0]).subtract(box(4, 4, 15, [8, 8, 5]));
+    for (const m of [hole, drilled]) expect(airStarts(meshOf(m), 1)(DOWN)).toEqual([]);
+    const [a, b] = [meshOf(box(20, 20, 20, [0, 0, 0])), meshOf(box(4, 4, 10, [8, 8, 15]))], n = a.positions.length / 3;
+    const both: TriMesh = { positions: Float32Array.from([...a.positions, ...b.positions]), indices: Uint32Array.from([...a.indices, ...Array.from(b.indices, (i) => i + n)]) };
+    expect(airStarts(both, 1)(DOWN)).toEqual([]);
+    // The same piece beside the block does begin in the air, and never meets it.
+    const beside: TriMesh = { positions: Float32Array.from([...a.positions, ...Array.from(b.positions, (v, i) => (i % 3 ? v : v + 30))]), indices: both.indices };
+    expect(airStarts(beside, 1)(DOWN)).toMatchObject([{ aloneMm: Infinity }]);
+  });
+  it('measures the largest joined ceiling, not what lies on the plate nor a steep slope', () => {
+    const cup = meshOf(box(30, 30, 20, [0, 0, 0]).subtract(box(20, 20, 10, [5, 5, 0])));
+    expect(hangsOver(cup, 70)(DOWN)).toBeCloseTo(400, 0);
+    expect(hangsOver(cup, 70)([0, 0, 1])).toBe(0);
+    // Two ceilings that do not touch are not one.
+    const two = meshOf(box(30, 30, 20, [0, 0, 0]).subtract(box(8, 20, 10, [4, 5, 0])).subtract(box(8, 20, 10, [18, 5, 0])));
+    expect(hangsOver(two, 70)(DOWN)).toBeCloseTo(160, 0);
+    const cone = (leans: number): TriMesh => meshOf(engine.Manifold.cylinder(6, 5, 5 + 6 * Math.tan((leans * Math.PI) / 180), 64));
+    expect(hangsOver(cone(60), 70)(DOWN)).toBe(0);
+    expect(hangsOver(cone(75), 70)(DOWN)).toBeGreaterThan(400);
   });
 });

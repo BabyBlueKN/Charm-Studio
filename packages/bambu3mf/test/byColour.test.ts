@@ -14,7 +14,7 @@ const block = (name: string, [w, d, h]: [number, number, number], filament: numb
   name, filament, positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h].map((v, i) => (i % 3 === 2 ? v + z : v)),
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], ...more,
 });
-const make = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: 'Figure', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, contactOnly: true, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
+const make = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: 'Figure', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, mainNozzle: true, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
 const objectsOf = (r: ReturnType<typeof make>) => strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => {
   const [head, ...volumes] = o.split('<part '), get = (s: string, k: string): string | undefined => new RegExp(`key="${k}" value="([^"]*)"`).exec(s)?.[1];
   return { name: get(head!, 'name'), get: (k: string) => get(head!, k), volumes: volumes.map((v) => ({ name: get(v, 'name'), get: (k: string) => get(v, k) })) };
