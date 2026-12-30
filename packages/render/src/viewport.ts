@@ -317,7 +317,8 @@ export class Viewport {
   private lastFrame = 0;
   private renderMode: RenderMode = 'quality';
   private readonly cadLights = new THREE.Group();
-  private envMap: THREE.Texture;
+  /** The light of a room, once something is drawn that it falls on (`lightRoom`). */
+  private envMap: THREE.Texture | null = null;
   private readonly photo: ProgressiveRenderer;
   /** Quality mode lowers the pixel ratio while frames are slow, and restores it when idle. */
   private reducedRatio = false;
@@ -405,11 +406,10 @@ export class Viewport {
     this.camera.add(this.headLight);
     this.cadLights.add(hemi, key, fill);
     this.scene.add(this.cadLights, this.depthCamera, this.flatCamera, this.objects, this.cookies);
-    this.envMap = this.roomLight();
     // A phone takes the graphics memory back while another app is open. The view is drawn again after that.
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
-      this.envMap.dispose();
-      this.envMap = this.roomLight();
+      this.envMap?.dispose();
+      this.envMap = null;
       this.applyLighting();
       this.requestRender();
     });
@@ -497,6 +497,7 @@ export class Viewport {
           if (this.lastFrame) this.adaptPixelRatio();
           this.needsRender = false;
           this.scaleAxisArrows();
+          this.lightRoom();
           this.inside.draw(this.renderer, this.scene, this.camera, () => [...this.entries.values()]
             .filter((e) => e.group.visible)
             .map(({ mesh, item }) => ({ meshes: [mesh], colour: item.color })));
@@ -617,6 +618,21 @@ export class Viewport {
     return light;
   }
 
+  /**
+   * The light of the room is worked out when the first thing is drawn that it falls on. On a computer without a graphics card that takes
+   * seconds, and an empty plate, or a view under another page, looks the same without it.
+   */
+  private lightRoom(): void {
+    if (this.envMap || this.look === 'performance' || !takesRoomLight(this.scene)) return;
+    this.envMap = this.roomLight();
+    this.scene.environment = this.envMap;
+  }
+
+  private draw(camera: THREE.Camera = this.camera): void {
+    this.lightRoom();
+    this.renderer.render(this.scene, camera);
+  }
+
   /** Lights, environment and shadows for the current mode. */
   private applyLighting(): void {
     const mode = this.look;
@@ -676,6 +692,7 @@ export class Viewport {
     helper.visible = false;
     this.photo.lights.visible = true;
     (this.photo.lights.children.find((c) => (c as THREE.Mesh).isMesh) as THREE.Mesh).visible = ground;
+    this.lightRoom();
     this.photo.step(this.scene, this.camera);
     this.photo.present();
     // Gizmo on top of the image, if something is selected.
@@ -2006,7 +2023,7 @@ export class Viewport {
       return ways.map((way) => {
         eye.position.copy(center).addScaledVector(new THREE.Vector3(...way).normalize(), (radius * 1.02) / Math.sin(THREE.MathUtils.degToRad(eye.fov / 2)));
         eye.lookAt(center);
-        this.renderer.render(this.scene, eye);
+        this.draw(eye);
         c.getContext('2d')!.drawImage(canvas, 0, canvas.height - px, px, px, 0, 0, size, size);
         return c.toDataURL('image/jpeg', 0.8);
       });
@@ -2197,7 +2214,7 @@ export class Viewport {
       if (this.photo.count === 0) this.renderPhotoreal();
       this.photo.present();
     } else {
-      this.renderer.render(this.scene, this.camera);
+      this.draw();
     }
     return this.renderer.domElement.toDataURL('image/png');
   }
@@ -2222,10 +2239,18 @@ export class Viewport {
     disposeObject(this.overlays);
     this.labelLayer.remove();
     this.photo.dispose();
-    this.envMap.dispose();
+    this.envMap?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
+}
+
+/** Whether anything shown is lit by `scene.environment`: Three.js uses it for these three kinds of material. */
+export function takesRoomLight(o: THREE.Object3D): boolean {
+  if (!o.visible) return false;
+  const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+  const lit = (x: THREE.Material): boolean => (x as THREE.MeshStandardMaterial).isMeshStandardMaterial || (x as THREE.MeshLambertMaterial).isMeshLambertMaterial || (x as THREE.MeshPhongMaterial).isMeshPhongMaterial;
+  return (m ? (Array.isArray(m) ? m.some(lit) : lit(m)) : false) || o.children.some(takesRoomLight);
 }
 
 function disposeObject(o: THREE.Object3D): void {
