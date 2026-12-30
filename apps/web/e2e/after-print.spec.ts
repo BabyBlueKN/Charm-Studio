@@ -136,6 +136,7 @@ for (const theme of ['light', 'dark'] as const) test(`the gap that prints ask fo
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
   await side(page, 'join', 'model-pegs');
+  await id(page, 'join-all-dowel').click();
   await id(page, 'join-all-pin').click();
   await expect(id(page, 'peg-joints')).toHaveAttribute('aria-busy', 'false');
   await id(page, 'peg-joint').click();
