@@ -9,6 +9,7 @@
 - Several files from the computer are an entry of their own in the row of open designs. Choosing a design there shows that design, and the files are kept.
 - Undo beside several files takes back only how they were arranged, never a change in a design behind the page.
 - In a narrow window the plate is above and the settings below it, and the button to save stays free.
+- On a phone the way back to the phone layout has a row of its own below the Print page and covers nothing.
 - Pressing Print while its Parts are open leads to the plates.
 - From the inventory the way back leads to Print when that was open before.
 - A joint that is chosen, or a split that is begun, no longer takes over from the tile that was pressed on the way back from Edit or Print.
