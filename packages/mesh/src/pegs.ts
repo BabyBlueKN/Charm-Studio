@@ -237,7 +237,7 @@ const AGAINST = { share: 0.02, cut: 0.12, steep: -0.1, leaning: -0.01 };
 /** Walls beside a connector that leans, where a whole one was not there without the lean, mm: the last is two printed lines. */
 const LEAN_WALLS_MM = [1, 0.84];
 /** The same from layout 16 on, in finer steps, as it is measured exactly. */
-const LESS_WALL_MM = [1.1, 1, 0.9, 0.84, 0.7, 0.55, 0.4, 0.2];
+const LESS_WALL_MM = [1.18, 1.1, 1, 0.9, 0.84, 0.7, 0.55, 0.4, 0.2];
 /** Less than this of a wall outside of its part is no more than how numbers are kept, mm3. */
 const OUT_MM3 = 0.003;
 /** Pins further than this from a peg are not in its way, mm. */
@@ -530,7 +530,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         const [bare, whole] = [{ ...sizes, mouthMm: 0 }, sizes].map((s) => ('on' in c ? connectorSolids(engine, own, { ...c, tilt }, s, 0) : looseSolids(engine, own, tilt ? swung(c, tilt) : c, s, [a, b], 0, tilt))), way = (i: number): Vec3 => (i === b ? upright : back(upright)), at = 'face' in c ? c.face.at : c.at;
         const cut = (i: number, solid: Manifold, from: number): Manifold => own(solid.trimByPlane(way(i), dot(at, way(i)) + from)), far = 'on' in c ? c.apartMm : (c.apartMm ?? 0) / 2;
         // Where the face of the joint rises across a loose peg, it rises further across the wall round it: up to there the two parts make the wall together.
-        const half = 'on' in c ? 1 : c.widthMm / 2 + sizes.gapMm, high = 'on' in c ? far : (far * (half + wallMm)) / half, rim = 'on' in c || !bare ? undefined : { solid: bare.holes[0]!.solid, at: dot(c.at, upright), high, openMm: c.openMm ?? 0 };
+        const half = 'on' in c ? 1 : c.widthMm / 2 + sizes.gapMm, high = 'on' in c ? far : (far * (half + wallMm)) / half, rim = 'face' in c || !bare ? undefined : { solid: bare.holes[0]!.solid, at: dot(at, upright), high, openMm: 'on' in c ? c.apartMm : c.openMm ?? 0 };
         return [...(bare?.holes ?? []).map(({ into, solid }, k): Beneath => ({ part: into, way: way(into), from: dot(at, way(into)) + high, bare: cut(into, solid, far), whole: cut(into, whole!.holes[k]!.solid, far), ...(rim && !k && { rim }) })), ...(bare?.add ? [bare.add] : []).map(({ on, solid }): Beneath => ({ part: on, way: way(on), from: dot(at, way(on)), bare: cut(on, solid, 0) }))];
       });
       const others = (i: number): Manifold[] => [...holes[i]!.filter((h) => !h.add).map((h) => h.block ?? h.solid), ...pockets.filter((p) => p.part === i).map((p) => p.solid)], betweenMm = sizes.betweenMm ?? sizes.wallMm, offMm = (sizes.pin?.flatMm ?? 0) + SKIN_MM;
@@ -539,7 +539,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
         const all = own(wallRound(engine, own, h.bare, wallMm).trimByPlane(h.way, h.from + offMm));
         return holes[h.part]!.some(({ solid: s, block = s }) => meet(all, block) && both(all, block) > 1e-6) ? Infinity : all.volume() - nearby.get(h.part)!.reduce((v, q) => v + (meet(q, all) ? both(q, all) : 0), 0);
       });
-      /** Whether the two parts together make the wall of the loose ones where these go through the face. */
+      /** Whether the two parts together make the wall of each hole where it goes through the face: also under the skin beside it, where one part is wider than the other. */
       const rims = (made: readonly Beneath[], wallMm: number): boolean => made.every(({ rim: r }) => {
         const high = r && r.high + offMm + TOUCH_MM;
         return !r || !high || filled([a, b], own(own(wallRound(engine, own, r.solid, wallMm).trimByPlane(upright, r.at - high)).trimByPlane(back(upright), -r.at - high)), upright, r.openMm);
@@ -605,6 +605,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const wall = wallOf(p, sizes.loose!) + drillOut(p), { gapMm: g, endGapMm: e } = roomOf(p, sizes), { roofMm: _, pointed: __, ...bare } = p, at = dot(p.at, way);
       return filled(pair, own(own(own(prism(engine, bare, g + wall, e + wall, 0, sizes.edge)).trimByPlane(way, at - highMm)).trimByPlane(back(way), -at - highMm)), way, p.openMm ?? 0);
     };
+    /** So far apart a peg and a pocket for a magnet stay (layout 16): 0 when there is no room for that, and the wall round the peg is all there is. */
+    let clearOf = 0;
     const fitsAcross = (p: Peg, [a, b]: readonly [number, number], sizes: PegSizes, faceMm = (p.apartMm ?? 0) / 2): boolean => {
       const L = sizes.loose!, { gapMm: g, endGapMm: e, mouthMm: m } = roomOf(p, sizes), from = Math.max(faceMm, (p.apartMm ?? 0) / 2) + L.skinMm, { roofMm: _, ...bare } = p;
       if (p.lengthMm / 2 + e < from + LEAST_IN_MM) return false;
@@ -612,6 +614,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!inside(b, over(p.way)) || !inside(a, over(back(p.way))) || !rimHolds(p, [a, b], sizes, from + TOUCH_MM)) return false;
       if (p.drill && !bitReaches(p, [a, b], L.round!)) return false;
       const solid = own(prism(engine, p, g, e, m, sizes.edge)), block = drilledOut(engine, own, p, sizes);
+      // Not at any price: rather nearer to the magnet than thinner than those that are chosen by themselves.
+      if (clearOf && !p.filament && p.widthMm < Math.min(...(p.drill ? L.round!.ownMm : sizes.widthsMm)) - 1e-6) return false;
+      if (clearOf && pockets.some((q) => (q.part === a || q.part === b) && (block ?? solid).minGap(q.solid, clearOf) < clearOf - 0.005)) return false;
       for (const i of [a, b]) holes[i]!.push({ peg: p, solid, ...(block && { block }) });
       return true;
     };
@@ -944,7 +949,12 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const free = order.filter((c) => !fast.has(c) && !c.parts.some((i) => shut.has(i)));
     for (const c of order) if (!fast.has(c) && c.parts.some((i) => shut.has(i)) && walled(c)) join(...c.parts);
     const done = new Map(free.map((contact): [Contact, PegJoint] => {
+      clearOf = layout >= 16 && pockets.some((q) => contact.parts.includes(q.part)) ? sizes.betweenMm ?? 0 : 0;
       let { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
+      if (clearOf && !holdsBy(joint)) {
+        clearOf = 0;
+        ({ joint, made } = noted(() => leaning(contact, () => jointOf(contact))));
+      }
       if ((joint.why === 'no-room' || joint.why === 'lock') && besides(contact)) ({ joint, made } = noted(() => leaning(contact, () => jointOf(contact, false, true))));
       put.set(contact, made);
       return [contact, joint];

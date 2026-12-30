@@ -198,9 +198,9 @@ export function magnetParts(engine: Engine, asGiven: readonly Local[], sizes: Ma
       for (const way of order) {
         if (way === 'two') spots = two(magnet, fit) ?? [];
         else if (way === 'one') { const p = first(magnet, middle(fit)); spots = p ? [p] : []; }
-        else if (pegs) for (const { widthMm, wide, deepMm, wall, over } of besides(way as 'peg' | 'pin', pegs, sizes)) {
-          // The magnet as near the middle as a peg still fits beside it.
-          const room = joint.fitting(wide, deepMm, wall), beside = radius + wide + Math.max(wall, wallMm);
+        else if (pegs) for (const { widthMm, wide, deepMm, wall, over, nextMm } of [...((layout ?? PEG_LAYOUT) >= APART_FROM ? [pegs.betweenMm ?? 0] : []), 0].flatMap((nextMm) => besides(way as 'peg' | 'pin', pegs, sizes).map((c) => ({ ...c, nextMm })))) {
+          // The magnet as near the middle as a peg still fits beside it: with the room that connectors keep between them, else with a wall.
+          const room = joint.fitting(wide, deepMm, wall), beside = radius + wide + Math.max(wall, wallMm, nextMm);
           const p = room.length ? first(magnet, middle(fit).filter((m) => room.some((q) => apartOf(m, q) >= beside))) : null;
           if (!p) continue;
           spots = [p];
@@ -258,6 +258,8 @@ function besides(kind: 'peg' | 'pin', pegs: PegSizes, sizes: MagnetSizes): { wid
 }
 /** The peg layout from which pockets keep their wall from the connectors of locked parts. */
 const BESIDE_FROM = 14;
+/** The peg layout from which a magnet and the peg beside it keep `betweenMm` between them where there is room. */
+const APART_FROM = 16;
 const TURNS = 'A single magnet lets the parts turn on each other.';
 function textOf(hold: 'two' | 'peg' | 'pin' | 'one', ask: MagnetAsk, better?: Magnet): string {
   if (hold === 'two') return '';
