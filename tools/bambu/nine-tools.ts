@@ -16,7 +16,8 @@ import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigurePart } from '@charm-studio/bambu3mf';
 import { LINE_KINDS } from '@charm-studio/bambu3mf/layers';
-import { lathe, readGcode } from './figures';
+import { doll, lathe, readGcode } from './figures';
+import { table } from './numberCases';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N10'), out = resolve('tools/bambu/out/nine-tools', printerId), only = arg('--only', ''), again = args.includes('--again'), dry = args.includes('--write');
@@ -59,6 +60,14 @@ const cases: Record<string, Case> = {
   // A top on a leg, held by support of the slicer whose top layers are made to come off.
   letgo: { count: 2, touch: 'Bambu Support For PLA', parts: [lathe('table', [[7, 0], [7, 14], [20, 14.01], [20, 20]], () => 0)] },
   pva: { count: 2, touch: 'Bambu PVA', parts: [lathe('table', [[7, 0], [7, 14], [20, 14.01], [20, 20]], () => 0)] },
+  // How long support takes, how a tower grows with its height, and a whole figure 100 mm tall that is held up all the way: in one filament, and with the layers that touch it in another.
+  leg: { count: 1, parts: [table(60)] },
+  legletgo: { count: 2, touch: 'Bambu Support For PLA', parts: [table(60)] },
+  tall: { count: 2, parts: [block('tall', upTo(2), 100)] },
+  doll: { count: 1, own: { layer_height: '0.12' }, parts: [doll()] },
+  dollbare: { count: 1, own: { layer_height: '0.12' }, parts: [{ ...doll(), support: false }] },
+  legbare: { count: 1, parts: [{ ...table(60), support: false }] },
+  dollletgo: { count: 2, touch: 'Bambu Support For PLA', own: { layer_height: '0.12' }, parts: [doll()] },
   // Fine layers from a height up: alone, painted in two colors, and beside contact layers.
   above: { count: 1, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], () => 0), support: false, own: { fine_from: '8' } }] },
   'above-two': { count: 2, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], (_, turn) => (turn < 0.5 ? 2 : 0)), support: false, own: { fine_from: '8' } }] },

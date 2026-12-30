@@ -37,6 +37,7 @@ import { ToolPicture, type PictureOf } from './ToolPictures';
 import { ClipsHelp } from '../clips/ClipsHelp';
 import { ToolClip } from '../clips/ToolClip';
 import { modelPlace } from '../clips/ClipPop';
+import { Tap, useTap } from '../ui/Tap';
 import './tools.css';
 
 const NAMES: Record<ToolKind, string> = { click: 'Click a part', draw: 'Draw around it', straight: 'Straight cut' };
@@ -66,15 +67,15 @@ export function SplitToolRail({ most, under }: { most: number; under?: ReactNode
       {RAIL.map(({ of, name, about, icon: Icon }) => (
         <Fragment key={of}>
         <div className="tool-choice" hidden={away}>
-          <button type="button" disabled={!ready && !(inPlan && of === 'click')} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span>{name}</span></button>
-          <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p>{about}</p></div>
+          <button type="button" disabled={!ready && !(inPlan && of === 'click')} aria-describedby={`${id}-${of}`} data-testid={`tool-${of}`} onPointerEnter={of === 'click' ? lookAhead : undefined} onFocus={of === 'click' ? lookAhead : undefined} onClick={(e) => void go(of, e.detail === 0)}><Icon aria-hidden /><span><Tap>{name}</Tap></span></button>
+          <div className="tool-about" role="tooltip" id={`${id}-${of}`}><ToolPicture of={of} /><p><Tap>{about}</Tap></p></div>
         </div>
         {of === 'split' && under}
         </Fragment>
       ))}
       {colours && <div className="tool-choice" hidden={away}>
         <button type="button" disabled={!ready} aria-pressed={touching} className={touching ? 'on' : ''} aria-describedby={`${id}-touch`} data-testid="tool-touch" onClick={() => { goToStep('ready'); if (!closeTouch()) openTouch(); }}><Bandage aria-hidden /><span>Touch up colours</span></button>
-        <div className="tool-about" role="tooltip" id={`${id}-touch`}><p>Click a wrong colour, and it takes the colour around it.</p></div>
+        <div className="tool-about" role="tooltip" id={`${id}-touch`}><p><Tap>Click a wrong colour, and it takes the colour around it.</Tap></p></div>
       </div>}
       {paints && <div className="tool-choice" hidden={away}>
         <button type="button" disabled={!ready} aria-pressed={painting} className={painting ? 'on' : ''} aria-describedby={`${id}-paint`} data-testid="tool-paint" onClick={() => { if (!closePaint()) openPaint(); }}><SwatchBook aria-hidden /><span>Paint with filaments</span></button>
@@ -108,7 +109,7 @@ export function ToolTop() {
   return (
     <header className="tool-top" ref={top} data-testid="tool-top">
       <button type="button" className="btn" disabled={!!m.busy} title={`${word} (Esc)`} data-testid="tool-back" onClick={() => void cancelTool()}><Icon aria-hidden /> {word}</button>
-      <h2>{NAMES[kind]}</h2>
+      <h2><Tap>{NAMES[kind]}</Tap></h2>
       <ol className="tool-steps" aria-label="Steps">
         {(s.plan ? STEPS[kind].slice(0, 1) : STEPS[kind]).map((name, i) => <li key={name} className={i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}><i aria-hidden>{i < at ? <Check /> : i + 1}</i><span>{name}</span></li>)}
       </ol>
@@ -131,7 +132,7 @@ function Card({ of, children, help }: { of: PictureOf; children: string; help: R
         <button type="button" className="tool-card-fold" aria-expanded={open} data-testid="tool-card-fold" onClick={fold}><ChevronDown aria-hidden /> What to do</button>
         <HelpMark name="How does this work?" testId="tool-help">{help}</HelpMark>
       </div>
-      {open && <><ToolClip of={of} instead={<ToolPicture of={of} moves />} /><p data-testid="tool-says">{children}</p></>}
+      {open && <><ToolClip of={of} instead={<ToolPicture of={of} moves />} /><p data-testid="tool-says"><Tap>{children}</Tap></p></>}
     </section>
   );
 }
@@ -139,7 +140,7 @@ function Card({ of, children, help }: { of: PictureOf; children: string; help: R
 export function Either<T extends string>({ label, value, of, disabled, onChoose, testId, rows }: { /** One under the other, for whole sentences. */ rows?: boolean; label: string; value: T; of: readonly { value: T; name: string; icon?: ReactNode; disabled?: boolean; title?: string }[]; disabled?: boolean; onChoose: (v: T) => void; testId: string }) {
   return (
     <div className={`tool-either${rows ? ' rows' : ''}`} role="radiogroup" aria-label={label} data-testid={testId}>
-      {of.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} disabled={disabled || o.disabled} title={o.title} data-testid={`${testId}-${o.value}`} onClick={() => { if (value !== o.value) onChoose(o.value); }}>{o.icon}{o.name}</button>)}
+      {of.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'on' : ''} disabled={disabled || o.disabled} title={o.title} data-testid={`${testId}-${o.value}`} onClick={() => { if (value !== o.value) onChoose(o.value); }}>{o.icon}<Tap>{o.name}</Tap></button>)}
     </div>
   );
 }
@@ -319,7 +320,7 @@ function DoneCut() {
 
 /** The small panel beside the model. */
 export function ToolPanel() {
-  const s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
+  const tap = useTap(), s = useCutTool(), m = useModel(), kind = s.kind!, can = canGoOn(s, m), text = s.problem?.text ?? m.problem;
   // Enter goes on; Shift leaves out as long as it is held; Backspace takes the last click away.
   useEffect(() => {
     const key = (e: KeyboardEvent): void => {
@@ -344,7 +345,7 @@ export function ToolPanel() {
   }, []);
   const [Icon, word] = s.step === 'done' ? [CirclePlus, 'Take off another'] as const : s.step === 'check' ? [Scissors, kind === 'straight' ? 'Cut here' : 'Cut it off'] as const : [Check, kind === 'draw' ? 'Close the line' : s.plan ? 'Make it a part' : 'Check the cut'] as const;
   return (
-    <aside className="tool-panel inspector" aria-label={NAMES[kind]} data-testid="tool-panel">
+    <aside className="tool-panel inspector" aria-label={tap(NAMES[kind])} data-testid="tool-panel">
       <div className="tool-body">
         {s.step === 'done' ? <DoneCut key={s.made!.piece} /> : s.step === 'check' ? <CheckCut /> : kind === 'click' ? <ChooseClick /> : kind === 'draw' ? <ChooseDraw /> : <ChooseStraight />}
         <HideOthers />
@@ -353,7 +354,7 @@ export function ToolPanel() {
         {/* Beside the button it explains: in the list above it could be out of sight in a small window. */}
         {text && (
           <div className="tool-problem" role="alert" data-testid="tool-problem">
-            <p>{text}</p>
+            <p><Tap>{text}</Tap></p>
             <UnlockOffer text={text} />
             {(s.problem?.fix === 'flat' || s.problem?.fix === 'both') && <button type="button" className="btn" data-testid="tool-fix-flat" onClick={() => void flatten()}>Cut flat here instead</button>}
             {s.problem?.fix === 'front' && <button type="button" className="btn" data-testid="tool-fix-front" onClick={takeFront}><Scissors aria-hidden /> Take the front part off first</button>}
@@ -388,7 +389,7 @@ export function ToolOver() {
   const { kind, step, looked, working } = useCutTool(), busy = useModel((s) => !!s.busy), text = busy ? null : working ?? (kind === 'click' && step === 'choose' && !looked ? 'Looking the model over. You can click already.' : null);
   return (
     <>
-      {text && <div className="model-note"><div className="model-busy" role="status" data-testid="tool-working"><span className="spinner" aria-hidden />{text}</div></div>}
+      {text && <div className="model-note"><div className="model-busy" role="status" data-testid="tool-working"><span className="spinner" aria-hidden /><Tap>{text}</Tap></div></div>}
     </>
   );
 }

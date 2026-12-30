@@ -18,6 +18,7 @@ import { tabOfDesign, useTabs } from '../state/tabs';
 import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { useOpenProject } from './Welcome';
+import { Tap } from './Tap';
 
 /** With more designs than this, a field to find one by name is shown. */
 const SEARCH_FROM = 9;
@@ -140,7 +141,7 @@ function MyDesigns() {
         </div>
         {chosen && (
           <div className="modal-actions finish-actions">
-            <span className="hint" role="status" data-testid="designs-chosen">{building ? `Getting design ${building} of ${chosen.length} ready…` : chosen.length > printingDefaults.maxJoinedDesigns ? `${plural(chosen.length, 'design')} chosen. Open at most ${printingDefaults.maxJoinedDesigns} at a time.` : chosen.length ? `${plural(chosen.length, 'design')} chosen` : 'Click the designs you want.'}</span>
+            <span className="hint" role="status" data-testid="designs-chosen"><Tap>{building ? `Getting design ${building} of ${chosen.length} ready…` : chosen.length > printingDefaults.maxJoinedDesigns ? `${plural(chosen.length, 'design')} chosen. Open at most ${printingDefaults.maxJoinedDesigns} at a time.` : chosen.length ? `${plural(chosen.length, 'design')} chosen` : 'Click the designs you want.'}</Tap></span>
             {building > 0 && <progress value={building - 1} max={chosen.length} aria-label="Designs that are ready" />}
             {shown.length > 1 && !busy && <button type="button" className="btn" onClick={() => setChosen(shown.every((c) => chosen.includes(c.id)) ? [] : [...new Set([...chosen, ...shown.map((c) => c.id)])])} data-testid="designs-all">{shown.every((c) => chosen.includes(c.id)) ? 'Choose none' : 'Choose all'}</button>}
             <button type="button" className="btn" onClick={() => (busy ? closePages() : setChosen(null))} data-testid="designs-cancel">{busy ? 'Stop' : 'Cancel'}</button>

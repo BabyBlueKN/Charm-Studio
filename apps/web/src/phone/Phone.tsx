@@ -22,6 +22,7 @@ import { useShownTheme } from '../ui/theme';
 import { Choose, type Way } from './Choose';
 import { canUndo } from './cookie';
 import { Notes } from './Fold';
+import { openModelHere } from './model';
 import { HomeScreen, onHomeScreen } from './HomeScreen';
 import { PartsTab, PictureTab, SizeTab, StyleTab, Tabs, WordsTab, type Tab } from './Make';
 import { useLayers } from '../print/layers';
@@ -66,7 +67,7 @@ export function Phone({ computer }: { computer: () => void }) {
   const inventory = useInventory((s) => s.onPhone), printers = usePrintersOnPhone((s) => s.on), hasPrinters = usePrinters((s) => s.added);
   const [bar, setBar] = useState<HTMLElement | null>(null), [over, setOver] = useState<HTMLElement | null>(null);
 
-  const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
+  const model = useRef<HTMLInputElement>(null), title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
   const go = useCallback((next: Step) => { moved.current = true; setTool(null); setHint(null); setStep(next); }, []);
   // A screen reader hears where it is now. Not when the page has just opened.
   useEffect(() => { if (moved.current) title.current?.focus({ preventScroll: true }); }, [step]);
@@ -111,9 +112,10 @@ export function Phone({ computer }: { computer: () => void }) {
       <MenuButton className="phone-menu" title="Menu" menu="Menu" words={false} testId="phone-menu" label={<Menu aria-hidden />} entries={() => [
         { label: 'New cookie', icon: CirclePlus, run: () => { setWay('shape'); go('cookie'); } },
         { label: 'My designs', icon: Images, run: () => { setWay('mine'); go('cookie'); } },
+        { label: 'Open a 3D model', hint: 'To split, color and print it', icon: Box, run: () => model.current?.click() },
         { label: 'Inventory', hint: 'What you have at home', icon: Package, run: openInventory },
         hasPrinters && { label: 'Printers', hint: 'How they are', icon: Activity, run: openPrinters },
-        { label: EDITOR_NAME, hint: 'Open, split and paint a 3D model', icon: Box, run: () => { computer(); goToTab('editor'); } },
+        { label: EDITOR_NAME, hint: 'For all 3D work', icon: Box, run: () => { computer(); goToTab('editor'); } },
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
@@ -126,6 +128,8 @@ export function Phone({ computer }: { computer: () => void }) {
     {flat}
     {seen && <View3D hidden={!show3D} n={n} busy={work.busy} chips={layered ? <LayersChips /> : undefined} />}
     <div className="phone-over" ref={setOver} />
+    {/* No list of types here either: an iPhone does not know them. */}
+    <input ref={model} type="file" hidden aria-label="3D model" data-testid="phone-model" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openModelHere(f); }} />
 
     <main>
       <h2 ref={title} tabIndex={-1} className="sr-only">{step === 'cookie' ? 'Choose a cookie' : step === 'make' ? 'Make it yours' : 'Save'}</h2>
@@ -141,7 +145,7 @@ export function Phone({ computer }: { computer: () => void }) {
               : shownTab === 'words' ? <WordsTab n={n} words={words} chosen={word} choose={setWord} />
                 : <PictureTab work={work} tool={tool} setTool={setTool} hint={hint} />}
         {!fresh && <Notes notes={made?.notes ?? []} issues={issues} onLeaveOut={() => work.reading && work.ask({ reading: { ...work.reading, removeThin: true } })} />}
-      </Tabs> : <div className="phone-panel" tabIndex={0}><p>You can look at this design here and save it. To change it, open it on a computer.</p><Notes notes={[]} issues={issues} /></div>)}
+      </Tabs> : <div className="phone-panel" tabIndex={0}><p>You can look at this design here and save it.</p><button type="button" onClick={computer}><Monitor aria-hidden />Change it in the computer layout</button><Notes notes={[]} issues={issues} /></div>)}
       {step === 'save' && <div className="phone-panel" tabIndex={0}>
         <SaveStep ready={ready} waiting={work.busy || drawing || !current} saving={saving} issues={issues} stage={over} bar={bar} toPrint={() => { computer(); goToTab('print'); }} />
       </div>}

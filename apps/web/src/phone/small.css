@@ -205,6 +205,10 @@
 /* A tool that is open: the model above, what it asks below. */
 .on-phone > .model-split.tool-open { grid-template: auto minmax(0, 55fr) minmax(0, 45fr) / minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom); }
 .on-phone .tool-open > .model-view { grid-area: 2 / 1; }
+/* A message has the whole width, so that it is low; under it the button that saves stays free. */
+.app.app.on-phone .toasts { right: 8px; bottom: calc(var(--status-h) + 68px); left: 8px; transform: none; }
+.on-phone .toast { max-width: 100%; }
+
 /* An open tool has the whole window: what is at the bottom waits until it is closed. */
 .on-phone:has(> .tool-open) > .to-phone { visibility: hidden; }
 .on-phone .tool-open > .tool-panel.inspector { grid-area: 3 / 1; border-top: 1px solid var(--border); border-left: 0; }

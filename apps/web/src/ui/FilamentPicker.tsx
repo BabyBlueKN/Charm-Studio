@@ -15,6 +15,7 @@ import { plainCatalogue } from '../inventory/known';
 import { loadVendorCatalog, usePrinting } from '../printing/printing';
 import { useApp } from '../state/app';
 import { AddFilaments, MineSwitch, useMine } from './MyFilaments';
+import { Tap } from './Tap';
 import './filamentPicker.css';
 
 const LIST_STEP = 40;
@@ -60,7 +61,7 @@ function Detail({ cat, p, printer, machine, search, onPick }: { cat: BambuCatalo
       {p.support && <p className="hint">Support material: it holds up overhangs while printing. Do not make your part from it.</p>}
       {issues.map((i, k) => <div key={k} className={`issue issue-${i.severity}`}>{i.message}</div>)}
       {p.vendorData?.notes.map((n) => <div key={n.text} className="issue issue-info">{n.text}{n.url && <> <a href={n.url} target="_blank" rel="noreferrer">Source</a></>}</div>)}
-      <p className="filament-step">{colours.length ? `Click your colour to add it${matching ? `. ${matching} match${matching === 1 ? 'es' : ''} your search` : ''}.` : 'No colours are listed for this filament.'}</p>
+      <p className="filament-step"><Tap>{colours.length ? `Click your colour to add it${matching ? `. ${matching} match${matching === 1 ? 'es' : ''} your search` : ''}.` : 'No colours are listed for this filament.'}</Tap></p>
       <div className="filament-colours" data-testid="filament-colours">
         {shown.map((c) => (
           <button key={`${c.code} ${c.name}`} type="button" className="filament-colour" title={`${c.name} ${c.code} · ${colourDescription(p, c)}`} aria-description={colourDescription(p, c)} aria-label={`${p.name} ${c.name}${c.translucent ? ', see-through' : ''}`} onClick={() => onPick(p, c)}>

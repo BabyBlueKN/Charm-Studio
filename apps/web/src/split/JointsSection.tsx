@@ -23,6 +23,7 @@ import { EyeSection, eyeLine } from './EyeSection';
 import { otherEye } from './otherEye';
 import { flatBetween, isEye, isHand, isMagnet, layoutOf, LOOSE_LAYOUT, slantedCuts, type JoinKind } from './recipe';
 import { whyHeld } from './heldWords';
+import { Tap } from '../ui/Tap';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
@@ -102,7 +103,7 @@ export function JointsSection() {
         </>
       ) : (
         <>
-          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : joints.some((j) => j.why === 'plain') ? 'Flat faces, no pegs yet. Click a joint below to choose 1, 2 or 3 holes.' : 'No place has room for a connector.'))} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span><span className="help-line">Loose pegs are in the same file as the parts, with one spare of each size.</span></HelpMark></p>
+          <p className="hint" role="status" data-testid="pegs-found"><Tap>{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : joints.some((j) => j.why === 'plain') ? 'Flat faces, no pegs yet. Click a joint below to choose 1, 2 or 3 holes.' : 'No place has room for a connector.'))} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span><span className="help-line">Loose pegs are in the same file as the parts, with one spare of each size.</span></HelpMark></Tap></p>
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">
