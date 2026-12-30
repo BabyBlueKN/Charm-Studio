@@ -2,7 +2,7 @@
  * Whether what is at home is enough for a print (W-71): the grams each filament has to give against the grams left, less what saved prints
  * that wait still take. Pure. The rule and its words are in docs/design/INVENTORY.md, "The counter".
  */
-import { gramsLeft, withLeft, type Filament } from './filaments';
+import { gramsLeft, usableGrams, withLeft, type Filament } from './filaments';
 
 /** A filament as a file has it: also one that the catalogue does not know. */
 export interface UsedSpool { productId: string | null; vendor: string; name: string; colourName: string; hex: string }
@@ -15,8 +15,8 @@ type Held = Pick<Filament, 'rolls' | 'grams' | 'left'>;
 export function takeFrom(rows: readonly Held[], grams: number): number[] {
   const out = rows.map(() => 0);
   let rest = Math.max(0, grams);
-  for (const i of rows.map((_, k) => k).sort((a, b) => gramsLeft(rows[a]!) - gramsLeft(rows[b]!) || a - b)) {
-    out[i] = Math.min(rest, gramsLeft(rows[i]!));
+  for (const i of rows.map((_, k) => k).sort((a, b) => usableGrams(rows[a]!) - usableGrams(rows[b]!) || a - b)) {
+    out[i] = Math.min(rest, usableGrams(rows[i]!));
     rest -= out[i]!;
   }
   return out;
@@ -47,7 +47,7 @@ export interface Level {
 }
 /** `most`: so much it could really be, with what saved prints could take beyond their own estimate. */
 export function levelOf(need: number, rows: readonly Held[], planned = 0, most = need): Level {
-  const taken = takeFrom(rows, planned), after = rows.map((r, i) => gramsLeft(r) - taken[i]!), left = rows.reduce((n, r) => n + gramsLeft(r), 0);
+  const taken = takeFrom(rows, planned), after = rows.map((r, i) => usableGrams(r) - taken[i]!), left = rows.reduce((n, r) => n + usableGrams(r), 0);
   const rest = after.reduce((n, g) => n + g, 0) - Math.max(0, planned - left), used = rows.map((r, i) => after[i]! % r.grams || Math.min(after[i]!, r.grams)), open = Math.max(0, ...used), full = rows.some((r, i) => after[i]! >= r.grams && r.grams >= need);
   const short = need - rest;
   return { lasts: short > 0 ? 'short' : need > open ? 'second' : most > open ? 'tight' : 'enough', left, planned, open, full, hair: most > rest, short: Math.max(0, short) };

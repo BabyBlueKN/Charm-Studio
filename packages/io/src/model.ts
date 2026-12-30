@@ -8,11 +8,16 @@ export type ModelFormat = 'glb' | 'obj' | 'stl';
 
 export interface ModelPicture { mime: string; bytes: Uint8Array }
 
+/** Past its edge a picture begins again, its last dot goes on, or it goes back as in a mirror. */
+export type PictureEdge = 'repeat' | 'clamp' | 'mirror';
+
 export interface ModelMaterial {
   /** Red, green, blue from 0 to 1, linear light. Multiplies the picture. */
   colour: [number, number, number];
   /** Number in `pictures`. */
   picture?: number;
+  /** What the picture does past its edges, across and down. Left out when it begins again both ways, as is usual. */
+  edges?: readonly [PictureEdge, PictureEdge];
 }
 
 export interface ModelFile {
@@ -39,6 +44,8 @@ export interface ModelFile {
   coloured: boolean;
   /** The colours are in a file beside this one. */
   coloursElsewhere?: boolean;
+  /** What of the shape is missing here, in whole sentences. Left out when all of it was read. */
+  leftOut?: string[];
 }
 
 export const MODEL_LIMITS = { bytes: 300e6, triangles: 4e6, pictureBytes: 100e6 } as const;
@@ -50,6 +57,13 @@ const bad = (why: string): never => {
   throw new ModelFileError(why);
 };
 const DAMAGED = 'This file is damaged or not complete.';
+/** What is told of a file that is only partly there. */
+export const LEFT_OUT = {
+  early: 'This file stops too early, so some of its shape may be missing.',
+  curved: 'Curved surfaces in this file cannot be read and are left out. Save it as triangles to get them too.',
+  damaged: (n: number): string => `${n === 1 ? '1 triangle in this file is damaged. It is' : `${n} triangles in this file are damaged. They are`} left out, so the shape may have holes.`,
+} as const;
+const leftOut = (...list: (string | false)[]): { leftOut?: string[] } => { const said = list.filter((s) => s !== false); return said.length ? { leftOut: said } : {}; };
 
 export function modelFormat(name: string): ModelFormat | null {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
@@ -95,13 +109,15 @@ interface Gltf {
     pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: TextureUse };
     extensions?: { KHR_materials_pbrSpecularGlossiness?: { diffuseFactor?: number[]; diffuseTexture?: TextureUse } };
   }[];
-  textures?: { source?: number; extensions?: { EXT_texture_webp?: { source?: number } } }[];
+  samplers?: { wrapS?: number; wrapT?: number }[];
+  textures?: { source?: number; sampler?: number; extensions?: { EXT_texture_webp?: { source?: number } } }[];
   images?: { bufferView?: number; mimeType?: string; uri?: string }[];
   extensionsRequired?: string[];
 }
 
 /** Extensions that only change how the surface looks, so the shape is still right without them. */
 const HARMLESS = /^KHR_materials_|^KHR_texture_transform$|^EXT_texture_webp$|^KHR_mesh_quantization$/;
+const EDGE: Record<number, PictureEdge> = { 33071: 'clamp', 33648: 'mirror' };
 const WIDTH: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const READ: Record<number, { size: number; get: (v: DataView, o: number) => number; max: number }> = {
   5120: { size: 1, get: (v, o) => v.getInt8(o), max: 127 },
@@ -226,7 +242,7 @@ function readGlb(bytes: Uint8Array): ModelFile {
   };
 
   const out = new Collector();
-  let coloured = false;
+  let coloured = false, damaged = 0;
   for (const { mesh, at: own, node } of uses) {
     const shape = g.meshes?.[mesh] ?? bad(DAMAGED);
     for (const p of shape.primitives) {
@@ -237,6 +253,7 @@ function readGlb(bytes: Uint8Array): ModelFile {
       // A skeleton says where the points are; the place of the node itself does not count then.
       const at = node?.skin === undefined ? own : IDENTITY;
       const list = p.indices === undefined ? Uint32Array.from({ length: pos.count }, (_, i) => i) : (numbers(p.indices, 1, true).values as Uint32Array);
+      if (mode === 4 && list.length % 3) damaged++;
       const tri = mode === 4 ? list.subarray(0, list.length - (list.length % 3)) : fan(list, mode);
       tooMany(out.triangles + tri.length / 3);
       const look = g.materials?.[p.material ?? -1], old = look?.extensions?.KHR_materials_pbrSpecularGlossiness;
@@ -246,24 +263,37 @@ function readGlb(bytes: Uint8Array): ModelFile {
       // Seen in a mirror a surface turns inside out: its triangles are turned back.
       const flip = bent?.mirrored, mirrored = flip ? (a: number, b: number, c: number) => flip[a]! + flip[b]! + flip[c]! < 0 : determinant(at) < 0 ? () => true : null;
       const texture = picture && uv !== undefined ? g.textures?.[picture.index] : undefined;
-      const source = texture?.extensions?.EXT_texture_webp?.source ?? texture?.source;
+      const source = texture?.extensions?.EXT_texture_webp?.source ?? texture?.source, { wrapS, wrapT } = g.samplers?.[texture?.sampler ?? -1] ?? {}, edges = [EDGE[wrapS ?? 0] ?? 'repeat', EDGE[wrapT ?? 0] ?? 'repeat'] as const;
       out.add({
         positions: bent ? moved(bent.points, 3, at) : moved(pos.values as Float32Array, pos.width, at),
         indices: mirrored ? turned(tri, mirrored) : tri,
         ...(uv !== undefined ? { uv: shifted(pairs(numbers(uv, 2)), shift) } : {}),
         ...(rgb !== undefined ? { colours: threes(numbers(rgb, 3)) } : {}),
-        material: { colour: (factor?.slice(0, 3) ?? [1, 1, 1]) as [number, number, number], ...(source !== undefined ? { picture: source } : {}) },
+        material: { colour: (factor?.slice(0, 3) ?? [1, 1, 1]) as [number, number, number], ...(source !== undefined ? { picture: source, ...(edges.some((e) => e !== 'repeat') ? { edges } : {}) } : {}) },
       });
     }
   }
   const pictures = (g.images ?? []).map((i): ModelPicture => {
-    // A picture kept in a file of its own cannot be reached from here; the shape still can.
-    if (i.bufferView === undefined) return { mime: '', bytes: new Uint8Array() };
+    // A picture may be written into the text itself. One kept in a file of its own cannot be reached from here; the shape still can.
+    if (i.bufferView === undefined) return (i.uri && written(i.uri)) || { mime: '', bytes: new Uint8Array() };
     const b = part(i.bufferView).bytes;
     if (b.length > MODEL_LIMITS.pictureBytes) bad('A picture in this file is too large.');
     return { mime: i.mimeType ?? 'image/png', bytes: b.slice() };
   });
-  return { format: 'glb', ...out.done(), pictures, up: 'y', unitMm: 1000, coloured };
+  return { format: 'glb', ...out.done(), pictures, up: 'y', unitMm: 1000, coloured, ...leftOut(damaged > 0 && LEFT_OUT.damaged(damaged)) };
+}
+
+/** A picture as a `data:` address. Null when it is something else or cannot be read. */
+function written(uri: string): ModelPicture | null {
+  const m = /^data:([^;,]{0,100})((?:;[^;,]{0,100}){0,10}),/i.exec(uri);
+  if (!m) return null;
+  if (uri.length > 1.4 * MODEL_LIMITS.pictureBytes) bad('A picture in this file is too large.');
+  try {
+    const data = decodeURIComponent(uri.slice(m[0].length)), text = /;base64$/i.test(m[2]!) ? atob(data) : data;
+    return { mime: m[1] || 'image/png', bytes: Uint8Array.from(text, (c) => c.charCodeAt(0)) };
+  } catch {
+    return null;
+  }
 }
 
 /** `KHR_texture_transform`: sized, then turned, then moved. */
@@ -385,7 +415,7 @@ function readObj(bytes: Uint8Array, mtl: string, images: ReadonlyMap<string, Mod
   const text = new TextDecoder().decode(bytes);
   const positions: number[] = [], colours: number[] = [], indices: number[] = [];
   const objects: { name: string; start: number }[] = [];
-  let materials = false;
+  let materials = false, damaged = 0, curved = false;
   for (let from = 0; from < text.length; ) {
     let to = text.indexOf('\n', from);
     if (to < 0) to = text.length;
@@ -415,6 +445,7 @@ function readObj(bytes: Uint8Array, mtl: string, images: ReadonlyMap<string, Mod
           const n = parseInt(s, 10), i = n < 0 ? points + n : n - 1;
           return i >= 0 && Number.isInteger(i) ? i : bad(DAMAGED);
         });
+        if (at.length < 3) damaged++;
         const triangles = polygon(at, positions);
         if (pictures.length) {
           const uv = new Map(at.map((id,k) => {
@@ -438,6 +469,8 @@ function readObj(bytes: Uint8Array, mtl: string, images: ReadonlyMap<string, Mod
       coords.push(u!,1-v!);
     } else if (c === 111 && (next === 32 || next === 9)) {
       objects.push({ name: text.slice(from + 2, to).trim(), start: indices.length });
+    } else if (c === 115 && /^surf\s/.test(text.slice(from, from + 5))) {
+      curved = true;
     } else if (c === 117 && text.startsWith('usemtl', from)) {
       active = names.get(text.slice(from+6,to).split('#')[0]!.trim()) ?? 0;
       missing ||= !active;
@@ -449,6 +482,7 @@ function readObj(bytes: Uint8Array, mtl: string, images: ReadonlyMap<string, Mod
   return {
     format: 'obj', objects, positions: Float32Array.from(positions), indices: Uint32Array.from(indices), material: Uint16Array.from(faces), materials: library,
     pictures, ...(corners.length ? { cornerUv: Float32Array.from(corners) } : {}), up: 'y', unitMm: 1, coloured: materials || colours.length > 0, coloursElsewhere: missing, ...(colours.length ? { colours: Float32Array.from(colours) } : {}),
+    ...leftOut(damaged > 0 && LEFT_OUT.damaged(damaged), curved && LEFT_OUT.curved),
   };
 }
 
@@ -478,7 +512,7 @@ const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055)
 function readStl(bytes: Uint8Array): ModelFile {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const count = bytes.length >= 84 ? view.getUint32(80, true) : -1, more = bytes.length - 84 - count * 50;
-  let positions: Float32Array;
+  let positions: Float32Array, damaged = 0, ended = true;
   // The length decides: files with numbers sometimes begin with the word "solid" too, and some end with a few bytes more.
   const words = /^\s*solid[^]*?\b(facet|endsolid)\b/i.test(new TextDecoder().decode(bytes.subarray(0, 2000)));
   if (count >= 0 && (more === 0 || !words)) {
@@ -488,13 +522,29 @@ function readStl(bytes: Uint8Array): ModelFile {
     for (let i = 0; i < count; i++) for (let k = 0; k < 9; k++) positions[9 * i + k] = view.getFloat32(84 + 50 * i + 12 + 4 * k, true);
   } else {
     const list: number[] = [];
-    for (const m of new TextDecoder().decode(bytes).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/gi)) list.push(Number(m[1]), Number(m[2]), Number(m[3]));
-    if (!list.length || list.length % 9) bad('This is not a complete STL file.');
+    // Facet by facet, so that one that lost a point does not take those of the next.
+    let own: number[] = [];
+    const close = (): void => {
+      let whole = 0;
+      for (; whole + 9 <= own.length; whole += 9) { const nine = own.slice(whole, whole + 9); if (nine.every(Number.isFinite)) for (const v of nine) list.push(v); else damaged++; }
+      if (whole < own.length) damaged++;
+      own = [];
+    };
+    for (const m of new TextDecoder().decode(bytes).matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)|\b(?:end)?(?:facet|solid)\b/gi)) {
+      if (m[1] !== undefined) { own.push(Number(m[1]), Number(m[2]), Number(m[3])); ended = false; continue; }
+      close();
+      if (/^endsolid$/i.test(m[0])) ended = true;
+    }
+    // What was cut off with the end of the file is told once, not as damage too.
+    const before = damaged;
+    close();
+    if (!ended) damaged = before;
+    if (!list.length) bad('This is not a complete STL file.');
     tooMany(list.length / 9);
     positions = Float32Array.from(list);
   }
   return {
     format: 'stl', positions, indices: Uint32Array.from({ length: positions.length / 3 }, (_, i) => i), material: new Uint16Array(positions.length / 9), materials: [{ colour: [1, 1, 1] }],
-    pictures: [], up: 'z', unitMm: 1, coloured: false,
+    pictures: [], up: 'z', unitMm: 1, coloured: false, ...leftOut(!ended && LEFT_OUT.early, damaged > 0 && LEFT_OUT.damaged(damaged)),
   };
 }

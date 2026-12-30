@@ -1,15 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chatCommand, claudeCommand } from './chatServer.ts';
 import { codexCommand, installed, type Program } from './codexCommand.ts';
+import { askCodex, clearLeft, dropFolder, isPng, workFolder } from './pictureHelper.ts';
 import type { Connect } from 'vite';
 import {
-  claudeRedrawPrompt, checkPrompt, checkSpec, parseAngle, parseCheck, redrawAngleFile, redrawCheckSchema, redrawLimits, redrawOutput, redrawPrompt,
+  claudeRedrawPrompt, checkPrompt, checkSpec, parseAngle, parseCheck, redrawCheckSchema, redrawLimits, redrawPrompt,
   itemsPrompt, measuredProblems, parseItems, redrawItemsSchema, styleRules, type LineArtMeasure, type RedrawCheck, type RedrawSpec,
 } from './src/ai/redrawPrompt.ts';
 
@@ -27,7 +27,6 @@ export { codexCommand };
 const STYLE = fileURLToPath(new URL('../../docs/ARTWORK_STYLE.md', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MEASURE = fileURLToPath(new URL('./redrawMeasure.mts', import.meta.url));
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 export const redrawStepTimeoutMs = redrawLimits.stepMs;
 export const redrawRounds = redrawLimits.rounds;
@@ -43,34 +42,30 @@ export function redrawProviders() {
 /** `checked`: compared with the photo by the helper. `measured`: lines measured for being too close, where nothing compared it. */
 export interface RedrawReport { rounds: number; checked: boolean; measured?: boolean; pass: boolean; hard: string[]; soft: string[] }
 type Codex = Program;
-export interface RedrawItem { name: string; image: string; angle: number; saved: string; report: RedrawReport }
+export interface RedrawItem { name: string; image: string; angle: number; report: RedrawReport }
 type Job = {
   id: string; spec: RedrawSpec; finish?: Promise<RedrawItem>; item: number; items: number; round: number; stage: 'planning' | 'drawing' | 'checking'; child: ChildProcess | null; cancelled: boolean; finished: number;
   failed: string[]; done?: { items: RedrawItem[]; failed: string[] } | { svg: string }; error?: string;
 };
 
 class Stop extends Error {}
+/** Words for the person. Any other error may name a folder of this computer and is never passed on. */
+class Say extends Error {}
+const wordsOf = (e: unknown) => (e instanceof Say ? e.message : 'The redraw failed. Try again or reword the request.');
 
 export function redrawBridge(pairing: string, host: string, keep = join(process.env.CHARM_HOME || join(homedir(), '.charm-studio'), 'redraws')): Connect.NextHandleFunction {
   const jobs = new Map<string, Job>();
   let active: Job | null = null;
+  void clearLeft();
 
-  const run = (job: Job, codex: Codex, dir: string, args: string[], prompt: string) => new Promise<{ code: number | null; err: string }>((done, fail) => {
-    if (job.cancelled) return fail(new Stop());
-    const child = spawn(codex.command, [...codex.args, 'exec', '--skip-git-repo-check', '-C', dir, ...args, '-'],
-      { cwd: dir, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
-    job.child = child;
-    let err = '';
-    child.stderr!.on('data', (d) => { err = (err + d).slice(-2000); });
-    const timer = setTimeout(() => child.kill(), redrawStepTimeoutMs);
-    child.on('close', (code) => { clearTimeout(timer); job.child = null; done({ code, err }); });
-    child.on('error', () => { clearTimeout(timer); job.child = null; done({ code: -1, err: 'spawn' }); });
-    child.stdin!.end(prompt);
-  });
+  const run = (job: Job, codex: Codex, dir: string, images: string[], prompt: string, schema?: string) => {
+    if (job.cancelled) throw new Stop();
+    return askCodex(codex, { dir, images, prompt, timeoutMs: redrawStepTimeoutMs, running: (child) => { job.child = child; }, ...(schema && { schema }) });
+  };
 
   const measure = (png: string, angle: number, spec: RedrawSpec) => new Promise<LineArtMeasure | null>((done) => {
     const child = spawn(process.execPath, ['--import', 'tsx', MEASURE, png, String(angle), String(spec.longestMm), String(spec.minLineMm), String(spec.minGapMm)],
-      { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      { cwd: ROOT, env: chatCommand('Codex').env, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
     let out = '';
     child.stdout!.on('data', (d) => { out += d; });
     const timer = setTimeout(() => child.kill(), 60_000);
@@ -84,6 +79,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
   const reason = (err: string) => /usage limit|rate limit|quota/i.test(err) ? 'Codex usage limit reached. Try again later.'
     : /log ?in|auth/i.test(err) ? 'Sign in to Codex first (codex login).' : 'The redraw failed. Try again or reword the request.';
 
+  /** Where it is kept is for here only: that path holds the name of the user. */
   const keepPng = async (png: Buffer) => {
     await mkdir(keep, { recursive: true });
     const saved = join(keep, new Date().toISOString().replace(/[:.]/g, '-') + '.png');
@@ -96,7 +92,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
     const saved = await keepPng(png);
     const measured = await measure(saved, 0, spec);
     const { hard, soft } = measured ? measuredProblems(measured, spec) : { hard: [], soft: [] };
-    return { name: '', image: '', angle: 0, saved, report: { rounds: 1, checked: false, measured: !!measured, pass: !!measured && !hard.length, hard, soft } };
+    return { name: '', image: '', angle: 0, report: { rounds: 1, checked: false, measured: !!measured, pass: !!measured && !hard.length, hard, soft } };
   }
 
   /** One item: draw, check, measure, and redraw with the fixes while hard problems remain. */
@@ -109,29 +105,22 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
     for (let round = 1; round <= redrawRounds; round++) {
       job.round = round;
       job.stage = 'drawing';
-      const out = join(dir, redrawOutput);
-      await rm(out, { force: true });
-      await rm(join(dir, redrawAngleFile), { force: true });
-      const draw = await run(job, codex, dir, ['-s', 'workspace-write', ...[...images, ...(fixes.length ? ['previous.png'] : [])].flatMap((f) => ['-i', f])],
-        redrawPrompt(spec, rules, { reference, fixes }));
+      const draw = await run(job, codex, dir, [...images, ...(fixes.length ? ['previous.png'] : [])], redrawPrompt(spec, rules, { reference, fixes }));
       if (job.cancelled) throw new Stop();
-      const png = existsSync(out) ? await readFile(out) : null;
-      if (draw.code !== 0 || !png || !PNG.every((b, i) => png[i] === b) || png.length > 40 * 1024 * 1024) {
+      if (draw.code !== 0 || !draw.picture) {
         if (best) break; // keep the last good attempt
-        throw new Error(reason(draw.err));
+        throw new Say(reason(draw.err));
       }
       rounds = round;
       const attempt = `attempt-${job.item}-${round}.png`;
-      await copyFile(out, join(dir, attempt));
-      const turn = parseAngle(await readFile(join(dir, redrawAngleFile), 'utf8').catch(() => ''));
+      await writeFile(join(dir, attempt), draw.picture);
+      const turn = parseAngle(draw.said);
       if (!best) { best = attempt; angle = turn; }
 
       job.stage = 'checking';
-      await rm(join(dir, 'check.json'), { force: true });
-      await run(job, codex, dir, ['-s', 'read-only', '--output-schema', 'check-schema.json', '-o', 'check.json', ...[...images, attempt].flatMap((f) => ['-i', f])],
-        checkPrompt(spec, { reference }));
+      const looked = await run(job, codex, dir, [...images, attempt], checkPrompt(spec, { reference }), 'check-schema.json');
       if (job.cancelled) throw new Stop();
-      let check = parseCheck(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''));
+      let check = parseCheck(looked.said);
       // The import's own measurement at the final size: gaps under the minimum are hard problems
       // (the checker misses near-touching lines; owner's pram 2026-12-15), thin lines a note.
       const measured = await measure(join(dir, attempt), turn, spec);
@@ -147,8 +136,8 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       await copyFile(join(dir, attempt), join(dir, 'previous.png'));
     }
     const png = await readFile(join(dir, best));
-    const saved = await keepPng(png);
-    return { name: '', image: png.toString('base64'), angle, saved,
+    await keepPng(png);
+    return { name: '', image: png.toString('base64'), angle,
       report: { rounds, checked: !!kept, pass: !!kept && !kept.hard.length, hard: kept?.hard ?? [], soft: kept?.soft ?? [] } };
   }
 
@@ -187,7 +176,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       job.child = null;
       job.finished = Date.now();
       if (active === job) active = null;
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
+      await dropFolder(dir);
     }
   }
 
@@ -195,15 +184,15 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
     try {
       // Read on every redraw, so an edit to the house style applies next time.
       const rules = styleRules((await readFile(STYLE, 'utf8')).slice(0, redrawLimits.rules));
-      if (!rules.length) throw new Error('The house style has no rules (docs/ARTWORK_STYLE.md).');
+      if (!rules.length) throw new Say('The house style has no rules (docs/ARTWORK_STYLE.md).');
       await writeFile(join(dir, 'check-schema.json'), JSON.stringify(redrawCheckSchema));
       await writeFile(join(dir, 'items-schema.json'), JSON.stringify(redrawItemsSchema));
       // Which separate cookies the request asks for (owner: "create 2 separate cookie cutters from
       // this image"); one item when unclear.
       job.stage = 'planning';
-      await run(job, codex, dir, ['-s', 'read-only', '--output-schema', 'items-schema.json', '-o', 'items.json', '-i', images[0]!], itemsPrompt(spec));
+      const planned = await run(job, codex, dir, [images[0]!], itemsPrompt(spec), 'items-schema.json');
       if (job.cancelled) throw new Stop();
-      const items = parseItems(await readFile(join(dir, 'items.json'), 'utf8').catch(() => ''), spec.request);
+      const items = parseItems(planned.said, spec.request);
       job.items = items.length;
       const done: RedrawItem[] = [];
       for (const [k, it] of items.entries()) {
@@ -212,20 +201,19 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
           done.push({ ...(await drawItem(job, codex, { ...spec, request: it.request }, dir, images, rules)), name: it.name });
         } catch (e) {
           if (e instanceof Stop || job.cancelled || !done.length && k === items.length - 1) throw e;
-          job.failed.push(`${it.name || 'Item ' + (k + 1)}: ${e instanceof Error ? e.message : 'failed'}`);
+          job.failed.push(`${it.name || 'Item ' + (k + 1)}: ${wordsOf(e)}`);
         }
       }
-      if (!done.length) throw new Error(job.failed[0] ?? 'The redraw failed.');
+      if (!done.length) throw new Say(job.failed[0] ?? 'The redraw failed.');
       job.done = { items: done, failed: job.failed };
     } catch (e) {
-      job.error = e instanceof Stop || job.cancelled ? 'Cancelled.' : e instanceof Error ? e.message : 'The redraw failed.';
+      job.error = e instanceof Stop || job.cancelled ? 'Cancelled.' : wordsOf(e);
     } finally {
       job.finished = Date.now();
       if (active === job) active = null;
-      await rm(dir, { recursive: true, force: true }).catch(() => {});
+      await dropFolder(dir);
     }
   }
-
 
   return async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -235,6 +223,8 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
         req.headers.origin !== 'http://' + host || req.headers.authorization !== 'Bearer ' + pairing ||
         req.headers['content-type'] !== 'application/json') return fail(403);
     for (const [id, j] of jobs) if (j.finished && Date.now() - j.finished > 10 * 60_000) jobs.delete(id);
+    // Of this request, until its work has begun: another request that fails must not end the job that runs.
+    let mine: Job | null = null, dir = '';
     try {
       let raw = '';
       req.setEncoding('utf8');
@@ -256,7 +246,7 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
         if (!job?.done || !('svg' in job.done)) return fail(404, 'No such drawing.');
         const png = typeof data.image === 'string' ? Buffer.from(data.image, 'base64') : Buffer.alloc(0);
         const side = (at: number) => png.readUInt32BE(at);
-        if (png.length < 33 || !PNG.every((b, i) => png[i] === b) || Math.max(side(16), side(20)) > redrawLimits.pixels) return fail(400, 'Check the drawing.');
+        if (png.length < 33 || !isPng(png) || Math.max(side(16), side(20)) > redrawLimits.pixels) return fail(400, 'Check the drawing.');
         // Asked twice, it is still kept once.
         job.finish ??= finishDrawing(png, job.spec);
         try { return res.end(JSON.stringify(await job.finish)); } catch { return fail(500, 'The drawing could not be kept.'); }
@@ -279,22 +269,29 @@ export function redrawBridge(pairing: string, host: string, keep = join(process.
       const photo = Buffer.from(data.image, 'base64'), ref = refExt ? Buffer.from(data.reference, 'base64') : null;
       if (!photo.length || photo.length > redrawLimits.imageBytes || (ref && (!ref.length || ref.length > redrawLimits.imageBytes))) return fail(400, 'Check the photos.');
       const job: Job = { id: randomUUID(), spec, item: 0, items: 0, round: 0, stage: 'planning', child: null, cancelled: false, finished: 0, failed: [] };
-      active = job;
+      mine = active = job;
       jobs.set(job.id, job);
-      const dir = await mkdtemp(join(tmpdir(), 'charm-redraw-'));
+      dir = await workFolder('redraw');
       if (claude) {
         job.stage = 'drawing';
         job.round = job.item = job.items = 1;
+        mine = null;
         void drawSvg(job, program, dir, spec, data.type, photo);
         return res.end(JSON.stringify({ job: job.id }));
       }
       const images = ['photo.' + ext];
       await writeFile(join(dir, images[0]!), photo);
       if (ref) { images.push('reference.' + refExt); await writeFile(join(dir, images[1]!), ref); }
+      mine = null;
       void work(job, program, spec, dir, images);
       res.end(JSON.stringify({ job: job.id }));
     } catch {
-      if (active && !active.round && !active.finished) { active.finished = Date.now(); active.error = 'Could not start.'; active = null; }
+      if (mine) {
+        mine.finished = Date.now();
+        mine.error = 'Could not start.';
+        if (active === mine) active = null;
+        if (dir) await dropFolder(dir);
+      }
       fail(400, 'Check the photos, the request and the size.');
     }
   };

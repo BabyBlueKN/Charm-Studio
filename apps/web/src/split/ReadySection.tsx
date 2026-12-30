@@ -10,7 +10,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Section } from '../ui/Section';
 import { KeptLine } from './KeptLine';
 import { checkedNow, drawAround, enhanceModel, makeBase, partNamed, selectedPart, setBase, setPlane, setSpotSize, setSpotStops, showMarks, smoothModel, startBase, startSpots, uncut, useModel } from './model';
-import { lookNow, modelBefore, readyAll, readyOne, showBefore, showWhere, useReady } from './ready';
+import { lookNow, modelBefore, readyAll, readyNear, readyOne, showBefore, showWhere, useReady } from './ready';
 import { RebuildPanel, RebuildStart } from './RebuildPanel';
 import { useRebuilt } from './rebuilt';
 import { useEven } from './even';
@@ -23,7 +23,8 @@ import { canFree, useFree } from './free';
 import { ShiftPanel, ShiftStart } from './ShiftPanel';
 import { useShift } from './shift';
 import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
-import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
+import type { Found } from './readyJob';
+import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
@@ -71,7 +72,7 @@ export function ReadySection() {
     <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready" help={helpLines('“Do it all for me” does only what this model needs, and checks it again. One undo takes all of it back.', ...READY_BUTTONS.map(({ id, title }) => `${title}: ${HINTS[id]}`))}>
       {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. Undo the cuts first.</p>
         : r.failed ? <p className="hint" data-testid="ready-failed">The model could not be looked over. You can split it without this step.</p>
-        : look && !look.sound && !look.mendable ? <p className="hint" data-testid="ready-cannot">This model could not be repaired here.</p>
+        : look && !look.sound && !look.mendable ? <CannotRepair look={look} busy={!!busy} shown={marking === 'smooth'} />
         : !look || todo.length > 0 ? (
           <>
             <button type="button" className="btn btn-primary btn-main" disabled={!!busy} data-testid="ready-all" onClick={() => void readyAll()}><WandSparkles aria-hidden /> Do it all for me</button>
@@ -109,6 +110,21 @@ export function ReadySection() {
         {!offer && <Tool title="Stand it flat"><StandFlat /></Tool>}
       </More>
     </Section>
+  );
+}
+
+/** Why the model was left as it is. Whether two surfaces that nearly touch are one is for the user to say. */
+function CannotRepair({ look, busy, shown }: { look: Found; busy: boolean; shown: boolean }) {
+  const show = !!look.places.repair?.length && <button type="button" className={shown ? 'btn on' : 'btn'} aria-pressed={shown} disabled={busy} aria-label={`${shown ? 'Hide' : 'Show'} where it could not be repaired`} data-testid="ready-why-show" onClick={() => showWhere('smooth')}>{shown ? <EyeOff aria-hidden /> : <Eye aria-hidden />} {shown ? 'Hide' : 'Show'}</button>;
+  return (
+    <div data-testid="ready-cannot">
+      <p className="hint">{CANNOT_WORDS[look.finding ?? 'other']}</p>
+      {(look.finding === 'near-shells' || show) && (
+        <div className="ready-near" role="group" aria-label={look.finding === 'near-shells' ? 'Are these one surface?' : 'Where'}>
+          {look.finding === 'near-shells' && <><button type="button" className="btn" disabled={busy} data-testid="ready-near-join" onClick={() => void readyNear('join')}>Join them</button> <button type="button" className="btn" disabled={busy} data-testid="ready-near-apart" onClick={() => void readyNear('apart')}>Keep them apart</button></>} {show}
+        </div>
+      )}
+    </div>
   );
 }
 

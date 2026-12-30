@@ -1,7 +1,7 @@
 import { unzipSync, strFromU8 } from 'fflate';
 import { Matrix4 } from 'three';
 import type { TriMesh } from '@charm-studio/mesh';
-import { isSlicerSettingsFile, MODEL_LIMITS, PAINT_LIMITS, paintStates, readSlicerSettings, SLICER_LIMITS, type SlicerObject } from '@charm-studio/io';
+import { isSlicerSettingsFile, LEFT_OUT, MODEL_LIMITS, PAINT_LIMITS, paintStates, readSlicerSettings, SLICER_LIMITS, xmlPlain, type SlicerObject } from '@charm-studio/io';
 import { MOST_MARKS, type MarkKind, type Marks } from './marks';
 
 /** Where a shape was in the file, for the print settings that belong to it. */
@@ -41,6 +41,11 @@ interface Resource { rgb: number[]; slots: number[]; marks: Partial<Record<MarkK
 const units = new Map(Object.entries({ micron: .001, millimeter: 1, centimeter: 10, inch: 25.4, foot: 304.8, meter: 1000 }));
 const root = '3d/3dmodel.model';
 
+const decoded = (path: string): string => { try { return decodeURIComponent(path); } catch { return path; } };
+/** Where a part of the package is, by what another one says of it. Its name may be written as an address, `Caf%C3%A9`, there or in the package. */
+const pathFrom = (said: string, from: string): string => decoded(new URL(xmlPlain(said).replace(/[?#]/g, encodeURIComponent), 'https://package.invalid/' + from.split('/').map(encodeURIComponent).join('/')).pathname.slice(1)).toLowerCase();
+const MOST_NAMED = 5;
+
 function matrix(transform: string | undefined, scale: number) {
   if (transform === undefined) return new Matrix4();
   const a = transform.trim().split(/\s+/).map(Number);
@@ -71,7 +76,9 @@ function slotOf(objects: ReadonlyMap<string, SlicerObject>, object: string, part
 
 /** Read model geometry and colours. No DOM in the worker, no external resource requests or entity expansion. */
 export function read3mf(bytes: Uint8Array) {
-  let ignored = false, size = 0;
+  let ignored = false, size = 0, early = false, bars = false;
+  /** Parts without a shape, by name. */
+  const empty = new Set<string>();
   const paths: string[] = [], settings = new Map<string, Uint8Array | 'large'>();
   const files = unzipSync(bytes, { filter: f => {
     if (paths.length < 100000) paths.push(f.name);
@@ -114,6 +121,7 @@ export function read3mf(bytes: Uint8Array) {
     let object: Resource | undefined, scale = 1, building = false;
     const xml = strFromU8(data);
     if (/<!DOCTYPE/i.test(xml)) throw Error('Unsupported 3MF document type.');
+    if (!/<\/(?:[\w.-]+:)?model\s*>/.test(xml.slice(-2000))) early = true;
     for (const match of xml.matchAll(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(\/?)(?:[\w.-]+:)?([\w.-]+)\b((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
       const [,end,tag,body] = match;
       if (!tag) continue;
@@ -141,6 +149,7 @@ export function read3mf(bytes: Uint8Array) {
       for (const m of body!.matchAll(/(?:[\w.-]+:)?([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) a[m[1]!] = m[2] ?? m[3]!;
       if (tag === 'basematerials' || tag === 'colorgroup') palettes.set(a.id!, palette = []);
       if (tag === 'base' || tag === 'color') palette.push(rgb(a.displaycolor ?? a.color));
+      if (tag === 'beamlattice') bars = true;
       if (tag === 'texture2d' || tag === 'compositematerials') ignored = true;
       if (tag === 'model') {
         scale = units.get(a.unit ?? 'millimeter') ?? 0;
@@ -149,7 +158,7 @@ export function read3mf(bytes: Uint8Array) {
       else if (tag === 'item' && building) items.push(a);
       else if (tag === 'object') {
         if (!a.id || objects.has(a.id)) throw Error('Missing or repeated 3MF object number.');
-        object = { defaults: a, rgb: [], slots: [], marks: {}, name: a.name?.replaceAll('&amp;', '&') || '', positions: [], indices: [], children: [] };
+        object = { defaults: a, rgb: [], slots: [], marks: {}, name: xmlPlain(a.name ?? ''), positions: [], indices: [], children: [] };
         objects.set(a.id, object);
       } else if (tag === 'component') object?.children.push(a);
       else if (tag === 'vertex') object?.positions.push(Number(a.x)*scale, Number(a.y)*scale, Number(a.z)*scale);
@@ -197,7 +206,7 @@ export function read3mf(bytes: Uint8Array) {
         if (colour !== undefined) object.rgb[t] = colour;
       }
     }
-    models.set(path.toLowerCase(), { scale, objects, items });
+    models.set(decoded(path).toLowerCase(), { scale, objects, items });
   }
   const main = models.get(root);
   if (!main?.items.length) throw Error('No build items in 3D/3dmodel.model.');
@@ -208,11 +217,16 @@ export function read3mf(bytes: Uint8Array) {
   function visit(a: Attr, path: string, parent: Matrix4, depth: number, from: Pick<ShapeOrigin, 'item' | 'object' | 'copy' | 'printable' | 'turn' | 'matrix'>, origin: readonly [number, number, number]) {
     if (++visits > 100000 || depth > 64) throw Error('Too many nested 3MF parts.');
     const transform = parent.clone().multiply(matrix(a.transform, models.get(path)!.scale));
-    const target = a.path ? new URL(a.path, 'https://package.invalid/' + path).pathname.slice(1).toLowerCase() : path;
+    const target = a.path ? pathFrom(a.path, path) : path;
     const obj = models.get(target)?.objects.get(a.objectid!);
     if (!obj) throw Error('A 3MF component is missing.');
     for (const child of obj.children) visit(child, target, transform, depth+1, from, origin);
-    if (!obj.indices.length) return;
+    // Bambu Studio and OrcaSlicer keep the names beside the shapes.
+    const said = slicer?.objects.get(from.object), named = said?.parts.get(a.objectid!)?.settings.get('name') ?? said?.settings.get('name'), called = obj.name || (typeof named === 'string' && named.trim()) || 'Part ' + a.objectid;
+    if (!obj.indices.length) {
+      if (!obj.children.length) empty.add(called);
+      return;
+    }
     if ((vertices += obj.positions.length / 3) > 3 * MODEL_LIMITS.triangles) throw Error('Too many 3MF vertices.');
     if ((triangles += obj.indices.length / 3) > MODEL_LIMITS.triangles || shapes.length >= 10000) throw Error('Too many 3MF parts or triangles.');
     if (obj.indices.some(i => !Number.isInteger(i) || i < 0 || 3*i >= obj.positions.length)) throw Error('Invalid 3MF triangle.');
@@ -223,9 +237,7 @@ export function read3mf(bytes: Uint8Array) {
     }
     const reflected = transform.determinant() < 0;
     if (reflected) indices.reverse();
-    // Bambu Studio and OrcaSlicer keep the names beside the shapes.
-    const said = slicer?.objects.get(from.object), named = said?.parts.get(a.objectid!)?.settings.get('name') ?? said?.settings.get('name');
-    const shape: Shape = { name: obj.name || (typeof named === 'string' && named.trim()) || 'Part ' + a.objectid, positions, indices, origin };
+    const shape: Shape = { name: called, positions, indices, origin };
     const slot = slotOf(slicer?.objects ?? new Map(), from.object, a.objectid!);
     shape.from = { ...from, part: a.objectid!, kind: slicer?.objects.get(from.object)?.parts.get(a.objectid!)?.kind ?? 'normal_part', slot };
     if (obj.slots.some(Boolean)) {
@@ -259,9 +271,14 @@ export function read3mf(bytes: Uint8Array) {
     const turned = [...placed.slice(0, 3), ...placed.slice(4, 7), ...placed.slice(8, 11)];
     visit(item, root, new Matrix4().makeTranslation(-x, -y, -z), 0, { item: i, object, copy, printable: item.printable !== '0', turn: turned.map((v) => v.toFixed(6)).join(' '), matrix: turned }, [x, y, z]);
   }
+  if (!shapes.length) throw Error('There is no 3D shape in this file.');
+  const list = [...empty], leftOut: string[] = [
+    ...(list.length ? [`${list.length === 1 ? '1 part of this file has no shape in it and is' : `${list.length} parts of this file have no shape in them and are`} left out: ${list.slice(0, MOST_NAMED).join(', ')}${list.length > MOST_NAMED ? ` and ${list.length - MOST_NAMED} more` : ''}.`] : []),
+    ...(early ? [LEFT_OUT.early] : []), ...(bars ? ['Thin bars (a beam lattice) in this file cannot be read and are left out.'] : []),
+  ];
   // A file in one filament with nothing painted opens as before, without colours.
   if (!ownColours && slotsUsed.size < 2) for (const s of shapes) delete s.rgb;
   /** The package has files with settings, whether or not they could be read. */
   const configured = paths.some((p) => /^metadata\/.*\.(config|json|ini|gcode)$/i.test(p));
-  return { shapes, ignored, configured, slicer, painted, finePaint, damaged, ownColours: surface };
+  return { shapes, ignored, /** What of the shapes is missing, in whole sentences. */ leftOut, configured, slicer, painted, finePaint, damaged, ownColours: surface };
 }

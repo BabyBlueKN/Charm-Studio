@@ -9,7 +9,8 @@ import { FILE_EXTENSION, fileNameFor, serializeProject, type Project } from '@ch
 import { collectFiles, downloadBytes, safeFileName, type MadeFile } from '@charm-studio/io';
 import * as A from '../state/actions';
 import { docStore, toast, useApp } from '../state/app';
-import { nextSteps, type Step } from '../state/wording';
+import { wordsSettled } from '../state/textEdit';
+import { nextSteps, tooLargeWords, type Step } from '../state/wording';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { exportBambu, savesHandles, savesShapesOnly } from '../printing/printing';
 import { glueStep } from '../ui/SimpleExport';
@@ -24,9 +25,14 @@ const listed = (words: readonly string[]) => (words.length < 2 ? words[0] ?? '' 
 
 /** `made`: the very file whose layers were looked at, when there is one. */
 async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
-  let saved: string[] | null = null;
+  await wordsSettled();
+  let saved: string[] | null = null, project = docStore.project;
   const files = await collectFiles(async () => {
-    if (kind === 'print') saved = made ? await saveMade(made) : await exportBambu();
+    if (kind === 'print') {
+      const got = made ? { files: await saveMade(made), of: made.of ?? project } : await exportBambu();
+      // As it was when the file was made: what was changed since is not in it.
+      if (got) ({ files: saved, of: project } = got);
+    }
     else if (kind === 'stl') await A.exportStl(false);
     // Not named JSON: a phone may put that at the end of the file's name.
     else downloadBytes(new TextEncoder().encode(serializeProject(docStore.project)), safeFileName(fileNameFor(docStore.project), FILE_EXTENSION));
@@ -34,7 +40,7 @@ async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
   // Those messages say that it is saved. Here that comes next.
   useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success' && t.kind !== 'info') }));
   if (!files.length || (kind === 'print' && !saved)) return null;
-  const project = docStore.project, names = files.map((f) => f.name);
+  const names = files.map((f) => f.name);
   const steps = kind === 'print'
     ? nextSteps(listed(names), { ...(project.printing.apart && !savesHandles(project) ? { apart: names } : {}), shapesOnly: savesShapesOnly(project), handlesOnly: savesHandles(project), ...glueStep(project) })
     : kind === 'stl'
@@ -49,7 +55,7 @@ export function useSaving(): Saving {
   const [made, setMade] = useState<Ready | null>(null), [busy, setBusy] = useState(false), project = useApp((s) => s.project);
   const run = (kind: Kind, from: Made | null = null) => {
     setBusy(true);
-    void make(kind, from).then((r) => { if (r) { setMade(r); wasSaved(); } }, () => toast('The file could not be made. Try again.', 'error', 7000)).finally(() => setBusy(false));
+    void make(kind, from).then((r) => { if (r) { setMade(r); wasSaved(); } }, (e) => toast(tooLargeWords(e) ?? 'The file could not be made. Try again.', 'error', 7000)).finally(() => setBusy(false));
   };
   return { file: made?.project === project ? made : null, busy, run, again: () => setMade(null) };
 }
