@@ -67,7 +67,7 @@ export function useSheetPlates(catalog: BambuCatalog | null, held: ReadonlySet<s
     if (!catalog || !printer || !items.length || to.to.some((f) => !f)) return null;
     const filaments = to.spools.map((s) => { const product = filamentById(catalog, s.productId)!; return slotFor(product, (s.code && colourByCode(product, s.code)) || product.colours.find((c) => c.name === s.colour) || null); });
     const by = Object.fromEntries(items.flatMap((i, k) => (sent[i.id] === undefined ? [] : [[k, sent[i.id]!]])));
-    return { title: 'Several files', catalog, printerId: printer, filaments, items, filamentOf: Object.fromEntries(hexes.map((h, i) => [h, to.to[i]!])), byColour: true, contactOnly: true, arrange: 'plates', ...way, ...(!support && { bare: true }), ...(Object.keys(hows).length > 0 && { hows }), ...(second && { other: second, sent: by }), ...(fine && { fine }) };
+    return { title: 'Several files', catalog, printerId: printer, filaments, items, filamentOf: Object.fromEntries(hexes.map((h, i) => [h, to.to[i]!])), byColour: true, mainNozzle: true, arrange: 'plates', ...way, ...(!support && { bare: true }), ...(Object.keys(hows).length > 0 && { hows }), ...(second && { other: second, sent: by }), ...(fine && { fine }) };
   }, [catalog, printer, items, hexes, to, way, support, hows, second, fine, sent]);
   const job = useMemo(() => base && { ...base, arrange }, [base, arrange]), of = useMemo(() => [job], [job]), ready = !!job && known?.of === of;
   useEffect(() => {

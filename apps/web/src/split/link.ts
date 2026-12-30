@@ -15,7 +15,7 @@ import { atHand, nearness, planInks, spoolName } from '../printing/spools';
 import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { findSpool, nearestSpools } from '@charm-studio/catalog';
 import {
-  aim, flatCut, joinKnown, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, handOf, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, cutPlan, dropPlan, planWhy,
+  aim, flatCut, joinKnown, changeChoice, choiceWidths, chooseAt, clearChoice, cutModel, hidePart, handOf, inksOfModel, makeBase, modelInView, partNamed, quiet, redoModel, renamePart, repairModel, selectPart, setBase, setHollow, setLay, setPegs, setSpotSize, setStay, smoothModel, splitByItself, planParts, setPlanItem, editPlanItem, planClick, keepPlanEdit, cancelPlanEdit, changeable, chooseJoints, choiceFor, planJoin, setAllJoints, taperAllJoints, cutPlan, dropPlan, planWhy,
   splitOff, startBase, startChoosing, startMend, startSpots, stood, undoModel, whileGoingOver, dotsDone, dotSteps, redoDots, undoDots, useModel, viewOfModel, WAYS, waysNow, type ModelPart, type ModelState,
 } from './model';
 import { chooseMagnet, gluedNow, jointName, magnetsEverywhere, pegsEverywhere, roomOf, saidNow, useMagnets } from './magnetActions';
@@ -171,7 +171,8 @@ async function join(a: Step): Promise<void> {
   if (a.part === undefined && a.to === undefined) {
     if (connector === 'magnet') await magnetsEverywhere(magnet, { smaller: true, seats: false });
     else if (connector === 'none') stop('For all joints choose magnet, or peg to take the magnets back. Give "part" and "to" for one joint, or turn pegs off for none anywhere.');
-    else if (connector === 'pin' || connector === 'taper') setAllJoints(connector);
+    else if (connector === 'taper') await taperAllJoints();
+    else if (connector === 'pin') setAllJoints(connector);
     else pegsEverywhere();
     await quiet();
     const { problem } = get();
