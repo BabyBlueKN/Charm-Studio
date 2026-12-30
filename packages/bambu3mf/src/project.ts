@@ -75,6 +75,8 @@ export interface BambuExportInput {
   machineState?: Readonly<Record<string, string | readonly string[]>>;
   /** Checks and lays out all that a file needs, without writing it: `bytes` is empty. For looking at the plates before saving. */
   layoutOnly?: boolean;
+  /** Written into the file as its description. */
+  note?: string;
   /** Also says about how long each plate takes and what it weighs. */
   estimate?: boolean;
   /** Where a roll outside feeds the second nozzle: which filament that is, is chosen here for each plate, so that least is flushed. Else Bambu Studio chooses the nozzles. */
@@ -487,7 +489,7 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const on = p.objects.map((i) => objects[i]!), said = rules?.rinse[k], shared = [...filamentsOf(on, joined), ...touching(on)].filter((n) => n !== outside?.[k]);
     if (rules ? said && !said.kept : mixes(shared.map((n) => types[n - 1] ?? ''))) for (const o of on) for (const key of RINSES) if (String(o.settings[key] ?? settings[key] ?? '0') === '1') o.settings = { ...o.settings, [key]: '0' };
   });
-  const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name });
+  const bytes = inp.layoutOnly ? new Uint8Array() : writeBambu3mf({ objects, plates, projectSettings, bambuVersion: BAMBU_STUDIO_VERSION, title: project.name, ...(inp.note && { note: inp.note }) });
   if (plates.some((p) => p.objects.length === 0)) issues.push({ severity: 'info', message: 'Empty plates are kept, as in the project.' });
   const estimate = inp.estimate && estimatePlates(forEstimate, works);
   return {
