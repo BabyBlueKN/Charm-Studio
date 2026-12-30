@@ -326,9 +326,9 @@ export function brimRound(part: Pick<Mesh, 'positions' | 'indices'>, by: readonl
   return all ? there / all : 1;
 }
 
-export interface Standing { name: string; /** The plate, counted from 1. */ plate: number; why: 'under' | 'cut' | 'air' | 'edge' }
+export interface Standing { name: string; /** The plate, counted from 1. */ plate: number; why: 'under' | 'cut' | 'air' | 'edge' | 'tall'; heightMm?: number }
 /** What of these would not come out whole: printed pieces under the plate, cut off by it, over its edge, or an object that starts in the air. The slicer says nothing about the first two. */
-export function notOnPlate(objects: readonly { name: string; plate: number; /** Where it lies on its plate, from its front left corner. */ at: readonly [number, number, number]; pieces: readonly { name: string; positions: ArrayLike<number> }[] }[], size: { widthMm: number; depthMm: number }): Standing[] {
+export function notOnPlate(objects: readonly { name: string; plate: number; /** Where it lies on its plate, from its front left corner. */ at: readonly [number, number, number]; pieces: readonly { name: string; positions: ArrayLike<number> }[] }[], size: { widthMm: number; depthMm: number; heightMm?: number }): Standing[] {
   const E = 1e-4, out: Standing[] = [];
   for (const { name, plate, at, pieces } of objects) {
     let lowest = Infinity;
@@ -336,6 +336,7 @@ export function notOnPlate(objects: readonly { name: string; plate: number; /** 
       const { lo, hi } = boundsOf([p]), [x0, y0, z0, x1, y1, z1] = [...lo.map((v, k) => v + at[k]!), ...hi.map((v, k) => v + at[k]!)] as [number, number, number, number, number, number], say = (why: Standing['why']): void => void out.push({ name: p.name || name, plate, why });
       if (!p.positions.length) continue;
       lowest = Math.min(lowest, z0);
+      if (size.heightMm !== undefined && z1 > size.heightMm + E) out.push({ name: p.name || name, plate, why: 'tall', heightMm: z1 });
       if (z1 < E) say('under');
       else if (z0 < -E) say('cut');
       if (x0 < -E || y0 < -E || x1 > size.widthMm + E || y1 > size.depthMm + E) say('edge');

@@ -70,6 +70,11 @@ describe('the assembly sheet as a page', () => {
     expect(holdWords({ kind: 'plug', on: 'b', count: 1 }, 'a', 'b', name)).toBe('The taper on B goes into the hole in A.');
     expect(holdWords({ kind: 'pins', on: 'b', count: 2, widthMm: 6, lengthMm: 5 }, 'a', 'b', name)).toBe('The two round pins on B, 6 mm wide and 5 mm long, go into the holes in A.');
     expect(holdWords({ kind: 'pins', on: 'a', count: 1, widthMm: 4, lengthMm: 5 }, 'a', 'b', name)).toMatch(/goes into the hole in B\. One pin can turn/);
+    const pin = { shape: 'round', widthMm: 3, lengthMm: 12, sized: true, drill: true } as const;
+    expect(holdWords({ kind: 'pegs', pegs: [pin, pin] }, 'a', 'b', name)).toBe('Two round pins, 3 mm wide and 12 mm long, each of two halves laid flat on flat.');
+    expect(holdWords({ kind: 'pegs', pegs: [{ ...pin, turns: true }] }, 'a', 'b', name)).toMatch(/^One round pin, .* of two halves laid flat on flat\. One alone can turn/);
+    expect(holdWords({ kind: 'pegs', pegs: [{ ...pin, turns: true, pivot: true, into: 'b' }] }, 'a', 'b', name)).toBe('One round pin that the part turns on, 3 mm wide and 12 mm long, of two halves laid flat on flat. Glue it into B only.');
+    expect(glueWords([[{ kind: 'pegs', pegs: [{ ...pin, turns: true, pivot: true, into: 'b' }] }]])).toBe('Where a part turns on its pin: only the pin, into that part. None on the faces, or the part cannot turn.');
     expect(holdWords({ kind: 'bars', on: 'a', count: 2 }, 'a', 'b', name)).toBe('The two raised rectangles on A go into the slots in B.');
     expect(holdWords({ kind: 'recess', on: 'a' }, 'a', 'b', name)).toBe('The end of A gets narrower and sits in a hollow in B.');
     expect(glueWords([[{ kind: 'flat' }]])).toContain('Hold the parts together');
@@ -79,7 +84,7 @@ describe('the assembly sheet as a page', () => {
 
 describe('magnets on the assembly sheet', () => {
   const magnet = { diameterMm: 5, thickMm: 2 }, held: Hold = { kind: 'magnets', magnet, count: 2, turns: false }, shotOf = (part: string) => ({ part, seen: [true, false], picture: shot });
-  const sheetMagnets: NonNullable<SheetContent['magnets']> = { buy: [{ magnet, count: 4, src: shot.src }], joints: [{ between: ['b', 'a'], faces: [shotOf('b'), { ...shotOf('a'), seen: [false] }] }], glued: [{ between: ['b', 'c'], text: `${EVIL} is glued` }], dry: [] };
+  const sheetMagnets: NonNullable<SheetContent['magnets']> = { buy: [{ magnet, count: 4, roomMm: 0.1, src: shot.src }], joints: [{ between: ['b', 'a'], faces: [shotOf('b'), { ...shotOf('a'), seen: [false] }] }], glued: [{ between: ['b', 'c'], text: `${EVIL} is glued` }], dry: [] };
   const sheet = (more: Partial<SheetContent> = {}): string => sheetHtml({ ...content, pegs: [], magnets: sheetMagnets, steps: [{ joins: [{ ...content.steps[0]!.joins[0]!, holds: [held] }], picture: shot }], ...more });
   const words = (html: string): string => html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   it('tells what to buy, the danger, which way round they go, and that they are glued in, once', () => {

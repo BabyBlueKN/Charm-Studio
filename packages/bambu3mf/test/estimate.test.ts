@@ -48,6 +48,19 @@ describe('what each filament gives', () => {
     const [one] = of(1, true).needs;
     expect(one!.most! - one!.grams).toBeCloseTo(Math.max(3, one!.grams / 4), 6);
   });
+  it('flushes nothing on the H3C, where each filament has a tool of its own, but still builds the tower', () => {
+    // Two and four stripes sliced for it: 27.6 and 60.4 min, 9.0 and 21.2 g, nothing flushed (tools/bambu/nine-tools.ts). One nozzle for all took 171.7 and 516.8 min by our count.
+    const one = made(1, 'N10'), two = made(2, 'N10'), three = made(3, 'N10'), a1 = made(3, 'N2S');
+    expect([two.changes, two.swaps, three.swaps]).toEqual([100, 100, 200]);
+    // About 8 s and 0.05 g for each change.
+    for (const [e, n] of [[two, 100], [three, 200]] as const) {
+      expect(e.changeSeconds / n).toBeGreaterThan(6);
+      expect(e.changeSeconds / n).toBeLessThan(12);
+      expect((e.binGrams - one.binGrams) / n).toBeGreaterThan(0.035);
+      expect((e.binGrams - one.binGrams) / n).toBeLessThan(0.065);
+    }
+    expect(a1.binGrams).toBeGreaterThan(4 * three.binGrams);
+  });
   it('flushes less than the file says by what an A1 pulls back before it cuts, and just that on two nozzles', () => {
     // Read from the G-code: 620 mm3 in the file came out as 577, 900 as 858 and 255 as 212.
     const box1 = { mesh: { positions: box(0, 0, 0, 10, 20, 0.4).positions, indices: box(0, 0, 0, 10, 20, 0.4).indices, paint: Uint8Array.from(Array.from({ length: 12 }, (_, i) => 1 + (i % 2))) }, name: 'a', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput;

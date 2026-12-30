@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { unzipSync } from 'fflate';
 import { scan, unusable } from './phoneUse';
+import { more } from './places';
 
 test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(180_000);
@@ -529,13 +530,13 @@ test('phone breakpoint, the remembered computer layout and the way back', async 
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.setViewportSize({ width: 768, height: 900 });
   await expect(page.getByTestId('welcome')).toBeVisible();
-  await expect(button(page, 'Phone layout')).toHaveCount(0);
+  await expect(page.getByTestId('more-menu')).toHaveCount(0);
   await page.setViewportSize({ width: 767, height: 900 });
   await menu(page, 'Computer layout');
   await expect(page.getByTestId('welcome')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('welcome')).toBeVisible();
-  await button(page, 'Phone layout').tap();
+  await more(page, 'to-phone');
   await expect(page.getByTestId('phone')).toBeVisible();
   await page.reload();
   await expect(page.getByTestId('phone')).toBeVisible();

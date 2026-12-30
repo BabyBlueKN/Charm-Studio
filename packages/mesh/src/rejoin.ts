@@ -205,8 +205,11 @@ function outOf(whole: Local, { hairMm, onMm }: RejoinSizes): (m: Local) => Local
   return (m) => {
     const out = m.positions.slice(), on = new Uint8Array(out.length / 3);
     m.indices.forEach((v, i) => { on[v]! |= m.source[Math.floor(i / 3)]! >= 0 ? 1 : 2; });
+    const hairs = Array.from(on, (_, v) => hairOf(cornerOf(m.positions, 3 * v)));
+    // Also where the skin beside it counts as the cut's own, as where it took the colour of what lies next to it: a face that goes down from the skin has its rim there.
+    m.source.forEach((s, t) => { const its = m.indices.subarray(3 * t, 3 * t + 3); if (s < 0 && its.some((v) => !hairs[v])) for (const v of its) if (hairs[v]) on[v] = 3; });
     for (let v = 0; v < out.length; v += 3) {
-      const q = cornerOf(m.positions, v), h = hairOf(q), long = h && on[v / 3] === 3 ? Math.hypot(...h) : 0, share = long > least ? least / long : 1;
+      const q = cornerOf(m.positions, v), h = hairs[v / 3], long = h && on[v / 3] === 3 ? Math.hypot(...h) : 0, share = long > least ? least / long : 1;
       if (h) for (let c = 0; c < 3; c++) out[v + c] = q[c]! + share * h[c]!;
     }
     return { ...m, positions: out };

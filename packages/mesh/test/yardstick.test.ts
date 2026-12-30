@@ -116,7 +116,7 @@ it('renders six labelled PNGs without writing files', () => {
 
 it('measures the shaft even when a nominal ten mm square has shrunk or is absent', () => {
   const { top, bottom } = blocks();
-  const peg = { at: [5, -5] as [number, number], deg: 0, widthMm: 10, from: 0, to: 10, deepMm: 10 };
+  const peg = { at: [5, -5] as [number, number], deg: 0, widthMm: 10, from: 0, to: 10, deepMm: 10, rootMm: 3 };
   const way: Vec3 = [0, 0, 1];
   expect(connectors([peg], bottom, way).pegs).toBe(0);
   expect(connectors([peg], top, way)).toEqual({ pegs: 1, width: 10, thin: false });

@@ -10,11 +10,11 @@ import {
   FILE_EXTENSION,
   matrixToTransform,
   parseProject,
+  checkLength,
   MAX_PROJECT_CHARS,
   primitiveDefs,
   profileSize,
   rootOf,
-  serializeProject,
   topLevelSelection,
   transformToMatrix,
   worldMatrix,
@@ -37,10 +37,12 @@ import { joinModel, modelIn } from './joinModel';
 import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
-import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
+import { isLong } from '@charm-studio/persistence';
+import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, solidZones, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
-import { designName, keepBeforeLeaving, openedDesign, readDesign } from './designs';
+import { designName, keepBeforeLeaving, openedDesign, readDesign, tellOlder } from './designs';
+import { textOf } from './longTexts';
 import { keepLeftovers, newest, type Opened } from './newest';
 import { clearWhenKept, fileOfTab, linkFile, loadEmpty, notSavedInTab, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, sameFile, savedInTab, saveTabs, showDesign, useTabs, whoseFile, withOwnId } from './tabs';
 import { isJoined, useUiMode } from './uiMode';
@@ -134,29 +136,26 @@ export function selectAll(): void {
   setSelection(project().rootIds.filter((id) => onShownSide(id) && project().nodes[id]?.visible && !project().nodes[id]?.locked));
 }
 
+/** A free place along +X for something of this size, so new objects don't overlap others. Null when another design was opened meanwhile. */
+export async function freePlace(size: Vec3): Promise<Vec3 | null> {
+  // Uses one snapshot: the bounds and the object list must describe the same document state.
+  const here = staysHere('Add');
+  const ok = await kernel.whenIdle();
+  if (!here()) return null;
+  const p = project();
+  const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
+  for (let i = 0; i < 40; i++) {
+    const x = i * (size[0] + 5);
+    const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
+    if (!boxes.some((b) => overlaps(b, candidate))) return [x, 0, 0];
+  }
+  return [0, 0, 0];
+}
+
 /** Place a new object in free space on the active workplane (or at a given plate point). */
 export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void> {
-  let offset: Vec3 = [0, 0, 0];
-  if (at) {
-    offset = snapVec(at);
-  } else if (!project().settings.workplane) {
-    // Find a free spot along +X so new objects don't overlap existing ones. Uses one snapshot:
-    // the bounds and the object list must describe the same document state.
-    const here = staysHere('Add');
-    const ok = await kernel.whenIdle();
-    if (!here()) return;
-    const p = project();
-    const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
-    const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
-    for (let i = 0; i < 40; i++) {
-      const x = i * (size[0] + 5);
-      const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
-      if (!boxes.some((b) => overlaps(b, candidate))) {
-        offset = [x, 0, 0];
-        break;
-      }
-    }
-  }
+  const offset = at ? snapVec(at) : project().settings.workplane ? ([0, 0, 0] as Vec3) : await freePlace(primitiveDefs[kind].size(primitiveDefs[kind].defaults));
+  if (!offset) return;
   run('Add', () => {
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
@@ -595,6 +594,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
     for (const id of ids) {
       const d = await readDesign(id);
       if (!d) throw new Error('One of these designs is not here any more.');
+      if (d.older) tellOlder(id, d.older);
       list.push(d.project);
     }
     const all = joinDesigns(list, `${list.length} designs together`);
@@ -689,8 +689,11 @@ async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promi
     return null;
   };
   try {
-    // Before a file is chosen or touched: a design that could not be opened again is not saved.
-    let text = serializeProject(p);
+    // Before a file is chosen, which empties it: a design that could not be opened again is not saved. A large one is written while the person chooses.
+    checkLength(p);
+    let text = textOf(p);
+    text.catch(() => undefined);
+    if (!isLong(p)) await text;
     let handle = own;
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
@@ -704,8 +707,9 @@ async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promi
     // Asked for the place first: a browser opens that window only right after the click. Then words that were just typed are drawn.
     await wordsSettled();
     if (docStore.loadEpoch === epoch) {
-      ({ p, revision } = toSave());
-      text = serializeProject(p);
+      const now = toSave();
+      revision = now.revision;
+      if (now.p !== p) { p = now.p; text = textOf(p); text.catch(() => undefined); }
     }
     if (handle) {
       if (theirs && !confirm(`“${handle.name}” is the file of “${theirs.name}”, which is open in another tab. Save “${designName(p)}” over it?`)) {
@@ -713,14 +717,16 @@ async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promi
         if (lost) toast(`Nothing was saved. ${lost}`, 'error', 15_000); else toast('Nothing was saved. Save again and choose another name.', 'info', 7000);
         return;
       }
-      const w = await handle.createWritable();
-      await w.write(new Blob([text], { type: 'application/json' }));
+      // Whole before the file is touched.
+      const whole = await text, w = await handle.createWritable();
+      await w.write(new Blob([whole], { type: 'application/json' }));
       await w.close();
       // The next save of the other design must not take it back.
       theirs?.letGo();
       chosen = null;
     } else {
-      downloadBytes(new TextEncoder().encode(text), name, 'application/json');
+      const whole = await text;
+      downloadBytes(typeof whole === 'string' ? new TextEncoder().encode(whole) : new Uint8Array(await whole.arrayBuffer()), name, 'application/json');
     }
     const savedAs = handle?.name ?? name;
     if (docStore.loadEpoch !== epoch) {
@@ -822,6 +828,7 @@ export async function openDesign(id: string): Promise<void> {
     roomForDesign();
     docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
+    if (d.older) tellOlder(id, d.older);
     // The row of tabs was written before this one had its entry.
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
@@ -840,6 +847,12 @@ function shapeFiles(p: Project, onlySelection: boolean): { name: string; ids?: N
     const v = onSide(p, side), ids = p.rootIds.filter((id) => v.nodes[id]!.visible && v.nodes[id]!.role === 'solid');
     return ids.length ? [{ name: `${name.slice(0, 80)} - ${side === 'cutters' ? 'Cutters' : 'Stamps'}`, ids }] : [];
   });
+}
+
+/** What such a file cannot say: which places are to print solid. Empty when there are none. */
+function noSolid(p: Project, files: readonly { ids?: NodeId[] }[]): string {
+  const ids = new Set(files.flatMap((f) => f.ids ?? p.rootIds.filter((id) => p.nodes[id]!.visible))), n = [...ids].reduce((s, id) => s + solidZones(p, id).length, 0);
+  return n ? ` It cannot say that the plastic round ${n === 1 ? 'the screw hole' : `the ${n} screw holes`} prints solid. The file for Bambu Studio does.` : '';
 }
 
 /** Save one after another: browsers can drop a download that starts in the same moment as another. */
@@ -865,7 +878,8 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
     }
     await saveEach(made, 'model/stl');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
+    const leftOut = noSolid(p, files);
+    toast((made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`) + leftOut, 'success', leftOut ? 9000 : undefined);
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
@@ -881,7 +895,8 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
+    const leftOut = noSolid(p, files);
+    toast((made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.') + leftOut, 'success', leftOut ? 9000 : undefined);
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }
@@ -889,9 +904,28 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
 
 // ---------------------------------------------------------------- view
 
+/** Every part that is shown, with the finished cookie beside it. */
+function shownBoxes(): Aabb[] {
+  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b), cookies = viewportRef.current?.cookieBox();
+  return boxes.length && cookies ? [...boxes, cookies] : boxes;
+}
+
+/** The view that showed everything, and the room it was made for. */
+let whole: { box: Aabb; view: string } | null = null;
+const viewNow = (): string => JSON.stringify(viewportRef.current?.cameraView() ?? null);
+
 export function fitAll(): void {
-  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
-  viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null);
+  const boxes = shownBoxes(), box = boxes.length ? aabb.unionAll(boxes) : null;
+  viewportRef.current?.fit(box);
+  whole = box && { box, view: viewNow() };
+}
+
+/** The cookie comes a moment after the parts, or moves when they grow: still everything in view, unless someone has turned or moved the view. */
+export function keepCookieInView(): void {
+  const c = viewportRef.current?.cookieBox();
+  if (!c || !whole || whole.view !== viewNow()) return;
+  const { min, max } = whole.box;
+  if ([0, 1, 2].some((i) => c.min[i]! < min[i]! - 0.01 || c.max[i]! > max[i]! + 0.01)) fitAll();
 }
 
 export function fitSelection(): void {
@@ -901,7 +935,7 @@ export function fitSelection(): void {
 }
 
 export function viewFrom(dir: Vec3): void {
-  const boxes = project().rootIds.filter(onShownSide).map((id) => boundsOf(id)).filter((b): b is Aabb => !!b);
+  const boxes = shownBoxes();
   viewportRef.current?.fit(boxes.length ? aabb.unionAll(boxes) : null, dir);
 }
 

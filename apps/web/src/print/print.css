@@ -214,9 +214,10 @@
 .print-shapes .print-card svg { flex: none; color: var(--text-2); }
 .print-shapes .print-card.on svg { color: var(--accent); }
 .print-shapes > .print-hint { padding-top: 0; }
+.print-shapes.tower-use > [role='radiogroup'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* Below each other: the picture on the left, the words beside it. */
 @container choices (max-width: 24em) {
-  .print-shapes > [role='radiogroup'] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .print-shapes > [role='radiogroup'], .print-shapes.tower-use > [role='radiogroup'] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .print-shapes .print-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-3); }
   .print-shapes .print-card svg { grid-row: 1 / 4; }
 }
@@ -431,3 +432,10 @@
 .pose-why { margin: 0; padding: 0 2px 4px 22px; font-size: var(--fs-sm); }
 .pose-more { font-size: var(--fs-sm); }
 .pose-more summary { padding: 4px 0; cursor: pointer; }
+
+/* Dragged with a finger: hold it a moment. Its name goes along above the finger. */
+.with-finger { display: none; }
+@media (pointer: coarse) { .with-finger { display: inline; } .with-mouse { display: none; } }
+@media (pointer: coarse) { .print-tab [draggable='true'] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } }
+.lifted { opacity: 0.45; }
+.finger-drag { position: fixed; top: 0; left: 0; z-index: 90; max-width: 60vw; padding: 6px 12px; overflow: hidden; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px rgb(0 0 0 / 0.3); font-size: var(--fs-md); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }

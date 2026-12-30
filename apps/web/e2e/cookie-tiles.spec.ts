@@ -162,6 +162,24 @@ const letGo = (page: Page, name: string, type: string, text: string) => page.eva
   for (const what of ['dragover', 'drop']) (document.querySelector('[data-testid="welcome"]') ?? document.body).dispatchEvent(new DragEvent(what, { dataTransfer, bubbles: true, cancelable: true }));
 }, [name, type, text]);
 
+test('over several files Undo is that of the files, never of the cookie behind them', async ({ page }) => {
+  await page.goto('/');
+  await ready(page);
+  await joined(page, true);
+  await heart(page);
+  await expect(id(page, 'undo')).toBeEnabled();
+  await id(page, 'flow-print').click();
+  await id(page, 'sheet-open').click({ timeout: 60_000 });
+  const block = (name: string) => ({ name, mimeType: 'model/obj', buffer: Buffer.from('v 0 0 0\nv 20 0 0\nv 0 20 0\nv 0 0 20\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n') });
+  await id(page, 'sheet-input').setInputFiles([block('One.obj'), block('Two.obj')]);
+  await expect(id(page, 'files-tab')).toBeVisible();
+  await expect(id(page, 'undo')).toHaveAccessibleName(/^Nothing to undo here/);
+  await expect(id(page, 'undo')).toBeDisabled();
+  const steps = () => page.evaluate(() => (window as unknown as { __charmStudio: { docStore: { steps(): { undo: unknown[] } } } }).__charmStudio.docStore.steps().undo.length), before = await steps();
+  await page.keyboard.press('Control+z');
+  expect(await steps()).toBe(before);
+});
+
 test('every page stands beside the tiles of a cookie, not behind them', async ({ page }) => {
   await page.goto('/');
   await ready(page);

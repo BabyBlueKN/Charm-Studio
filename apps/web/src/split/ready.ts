@@ -1,7 +1,7 @@
 /** Get your model ready (CX-62): what the model in view needs, looked for whenever it is whole and nothing else is going on. */
 import { create } from 'zustand';
 import type { ReadyJob } from '@charm-studio/mesh';
-import { lookModel, readyModel, showReady, uncut, useModel, type ModelPart, type ModelState } from './model';
+import { lookModel, readyModel, showReady, sinceSize, uncut, useModel, type ModelPart, type ModelState } from './model';
 import type { Found } from './readyJob';
 import { useTouch } from './touch';
 import { READY_BUTTONS, readyToDo, type NearShells, type ReadyButton } from './readyWords';
@@ -41,7 +41,7 @@ useModel.subscribe((s, p) => {
 /** The model before anything was done to make it ready. */
 export function modelBefore(s: ModelState): ModelPart | null {
   const i = s.now.cuts.findIndex((c) => 'ready' in c || 'touch' in c || 'sculpt' in c || 'even' in c || 'free' in c || 'shift' in c || ('smooth' in c && c.smooth.fresh));
-  return i < 0 || s.now.parts.length !== 1 ? null : s.past.find((p) => !p.choices && !p.paint && p.cuts.length === i && p.parts.length === 1)?.parts[0] ?? null;
+  return i < 0 || s.now.parts.length !== 1 ? null : sinceSize(s.past).find((p) => !p.choices && !p.paint && p.cuts.length === i && p.parts.length === 1)?.parts[0] ?? null;
 }
 export const showBefore = (was: boolean): void => {
   const s = useModel.getState();

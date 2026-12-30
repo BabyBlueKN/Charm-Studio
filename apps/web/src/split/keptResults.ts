@@ -306,11 +306,11 @@ export function keptResults(api: ModelWorkerApi, desk: Desk, code: string, libra
   let rule: unknown = false;
   const byRule = (): string[] => (rule === 2 ? ['flat 2'] : []);
   out.ways = async (...a) => {
-    const [keys, finished, flat, sides] = a as [string[], boolean, unknown?, typeof downs?], missing: [string, Mesh][] = [];
+    const [keys, finished, flat, sides, backs] = a as [string[], boolean, unknown?, typeof downs?, (unknown[] | null)[]?], missing: [string, Mesh][] = [];
     downs = sides ?? downs;
     rule = flat ?? rule;
-    for (const k of keys) {
-      const mesh = shapeOf(k, finished), key = mesh && !desk.ways.has(mesh) ? nameOf('ways', [names.get(mesh)], []) : null;
+    for (const [i, k] of keys.entries()) {
+      const mesh = shapeOf(k, finished), back = backs?.[i], has = mesh && desk.ways.get(mesh), key = mesh && (!has || (back && has.flat !== String(back))) ? nameOf('ways', [names.get(mesh)], back ? [back] : []) : null;
       if (!key) continue;
       const was = (await library.get(key)) as PartWay | null;
       if (was) desk.ways.set(mesh!, was);

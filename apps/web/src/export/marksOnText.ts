@@ -1,9 +1,9 @@
 /**
- * What was painted on a model, round a text on it. Letters take the place of whole triangles of the model; the skin that is left of each has
+ * What was painted on a model, round a text on it or a hole for a screw in it (both are kept the same way). Letters take the place of whole triangles of the model; the skin that is left of each has
  * other triangles, and those get the painting it had there. What the letters stand on is theirs.
  */
 import { modelTextDefaults } from '@charm-studio/defaults';
-import { fromBase64, plainMesh, triangles, type MeshNode } from '@charm-studio/document';
+import { asTexted, fromBase64, packed, plainMesh, triangles, type MeshNode, type Plain } from '@charm-studio/document';
 import { paintPieces, paintWithin } from '@charm-studio/io';
 import { TriTree } from '@charm-studio/mesh';
 import { MOST_MARKS, type MarkKind, type Marks } from '../state/marks';
@@ -34,8 +34,22 @@ function remains(n: MeshNode): { triangle: number; was: number; corners: Shares;
   return out;
 }
 
-/** `marks` as they were painted on the model without any text. */
-export function marksOnText(n: MeshNode, kind: MarkKind, marks: Marks, left = remains(n)): Marks {
+/** The part as it was before each time something was put on it, the first of them first: as if it all were texts. */
+function layers(n: MeshNode): MeshNode[] {
+  if (!n.holes) return [n];
+  const bare = ({ positions, indices, of, colours }: Plain): MeshNode => ({ ...n, positions: packed(positions), indices: packed(indices), paint: of === null ? undefined : { of, colours } });
+  // Letters over holes, or holes beside letters: what came last can be taken off, and what is under it after that.
+  const words = n.texts && plainMesh(n), holed = asTexted(n);
+  if (words) { const { texts: _, ...under } = bare(words); return [...layers(under), n]; }
+  const solid = n.texts && plainMesh(holed);
+  if (solid) { const { holes: _, ...under } = bare(solid); return [...layers(under), holed]; }
+  return [holed];
+}
+export const leftOfPainted = (n: MeshNode): { n: MeshNode; left: ReturnType<typeof remains> }[] => layers(n).map((l) => ({ n: l, left: remains(l) }));
+
+/** `marks` as they were painted on the model without any text or hole. */
+export const marksOnText = (n: MeshNode, kind: MarkKind, marks: Marks, on = leftOfPainted(n)): Marks => on.reduce((m, l) => onLayer(l.n, kind, m, l.left), marks);
+function onLayer(n: MeshNode, kind: MarkKind, marks: Marks, left: ReturnType<typeof remains>): Marks {
   if (!n.texts) return marks;
   const out = new Map(marks), gone = new Uint32Array(fromBase64(n.texts.plain.drop).buffer), back = !!n.filePrint?.marks?.mirrored, turned = (c: Shares): Shares => (back ? [c[2], c[1], c[0]].map(([a, b, d]) => [d, b, a]) as unknown as Shares : c);
   for (let i = 0; i < gone.length; i += 4) out.delete(gone[i]!);
@@ -47,4 +61,3 @@ export function marksOnText(n: MeshNode, kind: MarkKind, marks: Marks, left = re
   }
   return out;
 }
-export const leftOfPainted = remains;

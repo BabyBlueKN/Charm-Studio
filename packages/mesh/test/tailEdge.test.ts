@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { checkMesh, connect, CURVE_CUT_SIZES, cutAlongLoop, cutObject, edgeLoop, findLimbs, footAbove, limbAtColour, limbLoop, loadEngine, neighboursOf, pegMesh, pegParts, smoothOutline, triangleArea, wayOffLoop, wholeTail, type CurveCut, type Engine, type Limb, type LimbLoop, type TriMesh, type Vec3 } from '../src/index';
-import { onePost } from './onePost';
+import { oneLoose, onePost } from './onePost';
 
 /** Distance fields, more than 0 inside. */
 type Field = (p: Vec3) => number;
@@ -190,7 +190,8 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     for (const at of rim) expect(Math.min(...seam.map((q) => apart(q, at)))).toBeLessThan(1.5);
     // One peg, across the gap under the floor.
     const { joints } = pegParts(engine, [piece.mesh, rest.mesh], D.pegs, [], { layout: 4 });
-    onePost(pegParts(engine, [piece.mesh, rest.mesh], D.pegs), 0.4);
+    onePost(pegParts(engine, [piece.mesh, rest.mesh], D.pegs, [], { layout: 12 }), 0.4);
+    oneLoose(pegParts(engine, [piece.mesh, rest.mesh], D.pegs), 0.4);
     expect(joints).toHaveLength(1);
     expect(joints[0]!.why).toBeNull();
     expect(joints[0]!.pegs).toHaveLength(1);
@@ -229,7 +230,13 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     const { joints } = pegParts(engine, [cut.parts[0].mesh, bodyPart.mesh, shellPart.mesh], D.pegs, [], { layout: 4 }), ofTail = joints.filter((q) => q.parts.includes(0));
     expect(ofTail.flatMap((q) => q.pegs)).toHaveLength(1);
     expect(joints.find((q) => !q.parts.includes(0))!.pegs).toHaveLength(1);
-    const carried = pegParts(engine, [cut.parts[0].mesh, bodyPart.mesh, shellPart.mesh], D.pegs);
+    const loose = pegParts(engine, [cut.parts[0].mesh, bodyPart.mesh, shellPart.mesh], D.pegs);
+    expect(loose.joints.flatMap((q) => q.posts ?? [])).toHaveLength(0);
+    expect(loose.joints.filter((q) => q.parts.includes(0)).flatMap((q) => q.pegs)).toHaveLength(1);
+    expect(loose.joints.find((q) => !q.parts.includes(0))!.pegs).toHaveLength(1);
+    for (const part of loose.parts) expect(checkMesh(engine, part)).toMatchObject({ ready: true, shells: 1 });
+    // As splits kept before have them, each is part of a part.
+    const carried = pegParts(engine, [cut.parts[0].mesh, bodyPart.mesh, shellPart.mesh], D.pegs, [], { layout: 12 });
     expect(carried.joints.flatMap((q) => q.pegs)).toHaveLength(0);
     expect(carried.joints.filter((q) => q.parts.includes(0)).flatMap((q) => q.posts ?? [])).toHaveLength(1);
     expect(carried.joints.find((q) => !q.parts.includes(0))!.posts).toHaveLength(1);
@@ -371,9 +378,10 @@ describe('a tail of the colour of the body that comes out from under the rim of 
       expect(cut.floorGapMm).toBe(0.4);
       expect(cut.seamOffMm).toBeCloseTo(bare.seamOffMm, 6);
       const { joints } = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs, [], { layout: 4 });
-      const post = onePost(pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs), 0.4);
-      expect(Math.abs(post.way[2])).toBeGreaterThan(0.999);
-      expect(Math.max(Math.abs(post.at[0] - MIDX), Math.abs(post.at[1]))).toBeGreaterThan(HALFW + post.widthMm / 2);
+      for (const post of [onePost(pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs, [], { layout: 12 }), 0.4), oneLoose(pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs), 0.4)]) {
+        expect(Math.abs(post.way[2])).toBeGreaterThan(0.999);
+        expect(Math.max(Math.abs(post.at[0] - MIDX), Math.abs(post.at[1]))).toBeGreaterThan(HALFW + post.widthMm / 2);
+      }
       expect(joints).toHaveLength(1);
       expect(joints[0]!.why).toBeNull();
       expect(joints[0]!.pegs).toHaveLength(1);
@@ -420,7 +428,8 @@ describe('a tail of the colour of the body that comes out from under the rim of 
         const cut = cutWith(mesh, foot);
         expect(cut.footMm3).toBeGreaterThan(300);
         // Where the foot goes out, the ring of slanted walls round the floor is open: the face as a whole leans. The peg does not.
-        expect(Math.abs(dot(onePost(pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs)).way, cut.plane.normal))).toBeGreaterThan(1 - 1e-9);
+        expect(Math.abs(dot(onePost(pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs, [], { layout: 12 })).way, cut.plane.normal))).toBeGreaterThan(1 - 1e-9);
+        expect(Math.abs(dot(oneLoose(pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs)).way, cut.plane.normal))).toBeGreaterThan(1 - 1e-9);
         const made = pegParts(engine, cut.parts.map((q) => q.mesh), D.pegs, [], { layout: 4 }), joint = made.joints[0]!;
         expect(made.joints).toHaveLength(1);
         expect(joint.why).toBeNull();
@@ -511,7 +520,8 @@ describe('a tail of the colour of the body that comes out from under the rim of 
     expect(cut.floorGapMm).toBe(0.4);
     expect(cut.seamOffMm).toBeLessThan(D.curveCut.nearMm);
     const { joints } = pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs, [], { layout: 4 });
-    onePost(pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs), 0.4);
+    onePost(pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs, [], { layout: 12 }), 0.4);
+    oneLoose(pegParts(engine, cut.parts.map((p) => p.mesh), D.pegs), 0.4);
     expect(joints).toHaveLength(1);
     expect(joints[0]!.pegs).toHaveLength(1);
   }, 60_000);

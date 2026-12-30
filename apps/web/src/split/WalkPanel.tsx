@@ -6,9 +6,10 @@ import type { PartsView } from '@charm-studio/render';
 import { HelpMark } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { openInPlan } from './cutTool';
-import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, setPlanItem, stepPlan, useModel } from './model';
+import { dropPlan, drawPlanPart, editPlanLine, lockPlanItem, stepPlan, useModel } from './model';
 import { quickShown } from './quick';
 import { closeWalk, cutAgain, fine, fixDoubt, goBy, itemAt, joinTo, partName, setWalk, sizeClick, slideEdge, useWalk } from './walk';
+import { PlanName } from './PlanName';
 import { PlanGroup } from './PlanGroup';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
@@ -40,7 +41,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       </div>
       <div className="walk-name">
         <span className="swatch" style={{ background: tints[at] }} aria-hidden />
-        <input className="plan-name" value={item.name} disabled={blocked} aria-label="Name of this part" data-testid="walk-name" onChange={(e) => setPlanItem(at, { name: e.target.value })} />
+        <PlanName item={item} index={at} disabled={blocked} walk />
         <button type="button" className="icon-btn" aria-pressed={!!item.locked} disabled={blocked} title={item.locked ? 'Locked: it stays exactly as it is' : 'Lock this part, so that it stays exactly as it is'} aria-label="Lock this part" data-testid="walk-lock" onClick={() => lockPlanItem(item.id, !item.locked)}>{item.locked ? <Lock aria-hidden /> : <LockOpen aria-hidden />}</button>
       </div>
       {box && <p className="walk-size"><PlanSize box={box} testId="walk-size" /></p>}

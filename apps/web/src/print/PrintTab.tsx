@@ -39,15 +39,17 @@ import { NeedsOf, NeedWarning, type Needs } from '../inventory/NeedLine';
 import { WaitingHere } from '../inventory/SavedPrints';
 import { MyPrinters } from '../printers/MyPrinters';
 import { openedSubject } from '../printers/said';
+import { useFingerDrag } from './fingerDrag';
 import './print.css';
 
 export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
-  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on);
+  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on), page = useRef<HTMLElement>(null);
+  useFingerDrag(page);
   return (
-      <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
+      <section ref={page} className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
         {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={words.name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <div className="print-start">
             <Nothing title="There is nothing to print yet" go={words.name} press={words.go} onGo={() => goToTab(space)}>
@@ -113,7 +115,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
   // What to look at is on top of the panel: there when the layers are, wherever it was scrolled to.
   const side = useRef<HTMLDivElement>(null);
   useEffect(() => { if (layers) side.current?.scrollTo({ top: 0 }); }, [layers]);
-  const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p.parts, p.size ?? shown!) })) } : null;
+  const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p, p.size ?? shown!) })) } : null;
   // One that is chosen in the list is marked on its plate, which stays as it is seen.
   const chosen = (hand ? hand.pick : how?.picked) ?? null;
   useEffect(() => { const on = chosen !== null && plates.find((p) => p.parts.some((q) => q.id === chosen)); if (on) setKey(on.key); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps

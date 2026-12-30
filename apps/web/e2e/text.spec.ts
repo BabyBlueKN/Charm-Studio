@@ -90,7 +90,10 @@ test('a Bút Lụa text stamp: preview, thin-stroke options, heart backing, too-
   expect(summary).toContain('Bút Lụa');
   await expect(page.getByTestId('text-preview')).toBeVisible();
   // Bút Lụa's hairlines (about 0.3 mm) are thinner than the 0.5 mm minimum (1 mm before 1.1.4):
-  // warned, with a way to fix it.
+  // made thicker at once. Without that it is warned, with a way to fix it.
+  await expect(page.getByTestId('text-fix-thin')).toHaveCount(0);
+  await page.getByTestId('section-text-print').click();
+  await page.getByTestId('text-thicken').uncheck();
   await expect(page.getByTestId('text-issues')).toContainText('thinner than 0.5 mm');
   await expect(page.getByTestId('text-fix-thin')).toBeVisible();
   await mark(page);

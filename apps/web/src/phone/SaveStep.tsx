@@ -18,7 +18,6 @@ import { LookAtThese } from '../print/LookAtThese';
 import { looksOf } from '../print/looks';
 import { lookParts } from '../print/plates';
 import { shortSpool } from '../print/words';
-import { NOT_LOOKED } from '../ui/ToPrint';
 import type { ColourBy } from '../print/useLayersView';
 import { EXPORT_QUALITIES } from '../printing/exportQuality';
 import type { Place } from '../printing/lookFor';
@@ -29,6 +28,7 @@ import type { FlowIssue } from '../state/flow';
 import { useThinLines } from '../state/thinLines';
 import { NOT_SLICED, NOT_TESTED, thinLinesNote } from '../state/wording';
 import { FilamentChoice } from '../ui/FilamentChoice';
+import { noHandleLine } from '../ui/handleWords';
 import { HelpMark } from '../ui/HelpMark';
 import { MainButton } from '../ui/MainButton';
 import { Problem } from '../ui/Problem';
@@ -70,7 +70,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar, toPrint }
   const shown = plates.shown.plates, layered = kept && !stale ? shown.filter((p) => kept.plates.has(p.key)) : [], plate = layered.find((p) => p.key === key) ?? layered[0], layers = plate && kept!.plates.get(plate.key);
   const looks = layers ? looksOf(layers) : [], worst = looks[0];
   const canSlice = there === true && sliced.none === undefined, sizes = printer && [...new Set(printer.nozzles.map((n) => n.diameterMm))].join(' and ');
-  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: shown.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p.parts, plates.shown) })) }, { mostLines: PHONE_LINES }); };
+  const show = (): void => { if (sliced.none === undefined) void showLayers({ subject: sliced.subject, of: sliced.of, make: sliced.make, plates: shown.map((p) => ({ key: p.key, plate: p.plate, side: p.side, look: () => lookParts(p, plates.shown) })) }, { mostLines: PHONE_LINES }); };
   const said = new Set(issues.map((i) => i.message)), more = wrong.filter((i) => i.severity === 'error' && !said.has(i.message));
 
   const close = (): void => {
@@ -81,6 +81,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar, toPrint }
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-list="${from}"]`)?.focus({ preventScroll: true }));
   };
   const tile = (id: List, icon: ReactNode, title: ReactNode, text: ReactNode, tone = ''): ReactNode => <button type="button" className={`phone-tile ${tone}`} data-list={id} data-testid={`phone-${id}`} aria-haspopup="dialog" onClick={() => setList(id)}>{icon}<span><b>{title}</b><small>{text}</small></span></button>;
+  const noHandle = noHandleLine(project);
   const spools = [...new Map(colours.flatMap((c) => (c.now ? [[`${c.now.name} ${c.now.colour}`, c.now] as const] : []))).values()];
   const pressing = saving.busy || exporting, done = !!saving.file;
 
@@ -108,6 +109,7 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar, toPrint }
       {plates.problem && <Problem severity="warning" message={plates.problem} />}
       {placement.length > 0 && !shapes && <button type="button" disabled={exporting} data-testid="print-arrange" onClick={() => void arrangeAll()}>Arrange for me</button>}
       <NeedWarning needs={needs} />
+      <Notes notes={[]} issues={[...issues, ...thin]} />
       <div className="phone-tiles">
         {layers && tile('time', <Clock aria-hidden />, timeWords(layers.seconds), `${gramWords(layers.grams)} of filament`)}
         {layers && tile('look', <Tone aria-hidden />, looks.length ? `${looks.length} to look at` : 'Nothing found', worst?.line ?? 'Worked out, not printed', worst ? `grade-${worst.grade}` : 'fine')}
@@ -116,11 +118,11 @@ export function SaveStep({ ready, waiting, saving, issues, stage, bar, toPrint }
         {!handlesOnly && catalog && tile('printer', <Printer aria-hidden />, ask ? 'Which printer?' : printer!.modelName.replace(/^Bambu Lab /, ''), ask ? 'Choose it first' : `${sizes} mm nozzle`, ask ? 'grade-2' : '')}
         {tile('files', <FileBox aria-hidden />, 'Other files', 'Design, STL')}
       </div>
-      {there === false && !shapes && <p className="phone-line" data-testid="phone-no-layers">No layers or print time here <HelpMark name="Where can I see the layers?">To see how each layer is printed, how long it takes and how much filament it needs, open Charm Studio from the computer that has Bambu Studio, signed in as its owner. Saving works all the same.</HelpMark></p>}
+      {noHandle && <p className="phone-line" data-testid="phone-no-handle">{noHandle} <HelpMark name="Where do I get a handle?">Go back to “Make it yours”, open Parts and switch on “Make a handle too”. A handle you printed before fits too, when it is of the same kind.</HelpMark></p>}
+      {there === false && !shapes && <p className="phone-line" data-testid="phone-no-layers">Your computer shows how long it prints <HelpMark name="Where can I see the print time?">To see how each layer is printed, how long it takes and how much filament it needs, open Charm Studio from the computer that has Bambu Studio, signed in as its owner. Saving works all the same.</HelpMark></p>}
       {layers ? <p className="phone-line" data-testid="phone-same-file">Worked out, not printed yet <HelpMark name="What does that mean?">The file you save is the one whose layers you see. Look through them all, then print one set to see that the parts fit.</HelpMark></p>
         : <Fold tone="look" testId="phone-unchecked" title={shapes ? NOT_TESTED.title : NOT_SLICED.title}><p>{shapes ? `${NOT_TESTED.hold} ${NOT_TESTED.saveAnyway}` : NOT_SLICED.body}</p><p>The cookie only shows the result: it is not in the file.</p></Fold>}
-      {!layers && !shapes && <p className="phone-line phone-to-print" data-testid="phone-not-looked"><span>{NOT_LOOKED}</span> <button type="button" className="link-btn" onClick={toPrint}>Print page</button></p>}
-      <Notes notes={[]} issues={[...issues, ...thin]} />
+      {!layers && !shapes && <p className="phone-line phone-to-print" data-testid="phone-not-looked"><span>Does a part need support? See the</span> <button type="button" className="link-btn" onClick={toPrint}>Print page</button></p>}
       {bar && !list && createPortal(run && !stale ? <button type="button" data-testid="layers-stop" onClick={stopLayers}><Square aria-hidden />Stop</button> : <>
         <MainButton plain={canSlice && !layers} ready={ready && !pressing && !wait} waiting={(waiting || (!catalog && !noList)) && !pressing} onPress={() => saving.run('print', layers ? kept!.made : null)} testId="phone-save">{saving.busy ? 'Making your file…' : 'Save for printing'}</MainButton>
         {canSlice && !layers && <button type="button" className="phone-primary" disabled={!ready || !!wait || plates.working || pressing} data-testid="layers-show" onClick={show}>Show the layers</button>}

@@ -2,6 +2,7 @@
  * Reads a 3D model made elsewhere: GLB, OBJ or STL. Nothing is changed on the way in: no scaling, no turning, no repair.
  * Files come from strangers, so every number that is used as a place in the file is checked, and a bad file gives a ModelFileError.
  */
+import { readSolid, type SolidPlace } from './solidPlaces';
 import earcut from 'earcut';
 
 export type ModelFormat = 'glb' | 'obj' | 'stl';
@@ -46,6 +47,8 @@ export interface ModelFile {
   coloursElsewhere?: boolean;
   /** What of the shape is missing here, in whole sentences. Left out when all of it was read. */
   leftOut?: string[];
+  /** Round threads and inserts, in a file of ours: solid plastic. */
+  solid?: SolidPlace[];
 }
 
 export const MODEL_LIMITS = { bytes: 300e6, triangles: 4e6, pictureBytes: 100e6 } as const;
@@ -280,7 +283,8 @@ function readGlb(bytes: Uint8Array): ModelFile {
     if (b.length > MODEL_LIMITS.pictureBytes) bad('A picture in this file is too large.');
     return { mime: i.mimeType ?? 'image/png', bytes: b.slice() };
   });
-  return { format: 'glb', ...out.done(), pictures, up: 'y', unitMm: 1000, coloured, ...leftOut(damaged > 0 && LEFT_OUT.damaged(damaged)) };
+  const solid = readSolid(g.asset);
+  return { format: 'glb', ...out.done(), pictures, up: 'y', unitMm: 1000, coloured, ...(solid.length && { solid }), ...leftOut(damaged > 0 && LEFT_OUT.damaged(damaged)) };
 }
 
 /** A picture as a `data:` address. Null when it is something else or cannot be read. */

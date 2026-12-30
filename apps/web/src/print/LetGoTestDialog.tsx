@@ -9,7 +9,7 @@ import { toast } from '../state/app';
 import { isLearning, useLearning } from '../state/learning';
 import { dialogFocus, trapTab } from '../ui/dialogFocus';
 import { HelpMark, helpLines } from '../ui/HelpMark';
-import { answersFor, closeLetGoTest, keepLetGo, LET_GO, ribsWereBetter, saveLetGoPiece, SHAPE_NAMES, useLetGoTest, WAY_NAMES } from './letGoTest';
+import { answersFor, bestNow, closeLetGoTest, keepLetGo, LET_GO, ribsWereBetter, saveLetGoPiece, SHAPE_NAMES, standsFree, useLetGoTest, WAY_NAMES } from './letGoTest';
 import '../split/fitTest.css';
 
 const GRADES = [1, 2, 3, 4, 5], KINDS = ['easy', 'smooth', 'weak'] as const;
@@ -21,11 +21,11 @@ function LetGoTest() {
   useLearning();
   const now = useFitNow(), catalog = usePrinting((p) => p.catalog), owned = useOwned((o) => o.list), [picked, setPicked] = useState<string | null>(null), [half, setHalf] = useState<Record<string, number>>({}), [moves, setMoves] = useState<Record<string, boolean>>({}), [saving, setSaving] = useState(false);
   const products = catalog ? testProducts(catalog, owned) : { mine: [], rest: [] }, productId = picked ?? now.productIds?.[0] ?? products.mine[0]?.id ?? products.rest[0]?.id ?? '', printerId = now.printerId ?? '';
-  const on = catalog && printerById(catalog, printerId) && filamentById(catalog, productId) ? { printerId, productId } : null, answers = on ? answersFor(catalog, on) : [], better = on ? ribsWereBetter(catalog, on) : null;
+  const on = catalog && printerById(catalog, printerId) && filamentById(catalog, productId) ? { printerId, productId } : null, answers = on ? answersFor(catalog, on) : [], better = on ? ribsWereBetter(catalog, on) : null, best = on ? bestNow(catalog, on) : [];
   const movedOf = (sample: number): boolean => moves[`${productId} ${sample}`] ?? answers.find((a) => a.sample === sample)?.moved ?? false;
   const keep = (sample: number, now: Partial<Record<Kind, number>>, moved: boolean): void => {
     if (!on) return;
-    const kept = answers.find((a) => a.sample === sample), of = (k: Kind): number | undefined => now[k] ?? half[`${productId} ${sample} ${k}`] ?? kept?.[k], easy = of('easy'), smooth = of('smooth'), weak = of('weak');
+    const kept = answers.find((a) => a.sample === sample), of = (k: Kind): number | undefined => (k !== 'smooth' && standsFree(sample)) ? 5 : now[k] ?? half[`${productId} ${sample} ${k}`] ?? kept?.[k], easy = of('easy'), smooth = of('smooth'), weak = of('weak');
     if (easy !== undefined && smooth !== undefined && weak !== undefined && !keepLetGo(catalog, on, sample, { easy, smooth, weak, moved })) toast(isLearning() ? 'This browser could not store that.' : 'Learning is off, so this is not kept. Turn it on in Settings.', 'warning');
   };
   const grade = (sample: number, what: Kind, v: number): void => { setHalf({ ...half, [`${productId} ${sample} ${what}`]: v }); keep(sample, { [what]: v }, movedOf(sample)); };
@@ -63,14 +63,15 @@ function LetGoTest() {
               <tr key={i} data-testid={`let-go-${i + 1}`}>
                 <th scope="row">{i + 1} <span>{SHAPE_NAMES[shape]}<small>{WAY_NAMES[way]}</small></span></th>
                 {KINDS.map((k) => (
-                  <td key={k}><select aria-label={`Sample ${i + 1}, ${{ easy: 'how easy', smooth: 'how smooth', weak: 'how it crushes' }[k]}`} disabled={!on} data-testid={`let-go-${i + 1}-${k}`} value={half[`${productId} ${i + 1} ${k}`] ?? answers.find((a) => a.sample === i + 1)?.[k] ?? ''} onChange={(e) => grade(i + 1, k, Number(e.target.value))}>
+                  <td key={k}>{k !== 'smooth' && standsFree(i + 1) ? <span className="hint" title="Nothing to pull off">none</span> : <select aria-label={`Sample ${i + 1}, ${{ easy: 'how easy', smooth: 'how smooth', weak: 'how it crushes' }[k]}`} disabled={!on} data-testid={`let-go-${i + 1}-${k}`} value={half[`${productId} ${i + 1} ${k}`] ?? answers.find((a) => a.sample === i + 1)?.[k] ?? ''} onChange={(e) => grade(i + 1, k, Number(e.target.value))}>
                     <option value="" disabled>…</option>{GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
-                  </select></td>
+                  </select>}</td>
                 ))}
                 <td><input type="checkbox" aria-label={`Sample ${i + 1} moved`} disabled={!on} data-testid={`let-go-${i + 1}-moved`} checked={movedOf(i + 1)} onChange={(e) => move(i + 1, e.target.checked)} /></td>
               </tr>
             ))}
           </tbody></table>
+          {best.length > 0 && <p className="hint" role="status" data-testid="let-go-best">Best so far: {best.map((a) => `sample ${a.sample}, ${SHAPE_NAMES[a.shape as keyof typeof SHAPE_NAMES]?.toLowerCase() ?? a.shape}`).join('; ')}.</p>}
           {better !== null && <p className="hint" role="status" data-testid="let-go-says">{better ? 'The thin ribs came off better in your print. Print now says so beside them.' : 'The support of Bambu Studio stays the better choice here.'}</p>}
         </section>
         <div className="modal-actions"><button type="button" className="btn" data-testid="let-go-done" onClick={closeLetGoTest}>Done</button></div>

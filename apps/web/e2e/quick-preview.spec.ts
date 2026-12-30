@@ -113,6 +113,9 @@ test('shows the parts of a plan at once, renews what is changed, and is never sa
   await id(page, 'plan-cut').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 300_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
+  // The pointer rests where "Cut it" was, which can be a row of the list by now: that would show its area (see above).
+  await page.mouse.move(2, 2);
+  await expect.poll(async () => (await quick(page)).shown).toBe(true);
   expect(await quick(page)).toEqual(before);
 
   // Cut: each piece gives way to its exact part.

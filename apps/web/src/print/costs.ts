@@ -83,6 +83,19 @@ export function moreTime(one: PrintCost | undefined, than: PrintCost | undefined
   const more = times * (one.seconds - than.seconds);
   return more < 150 ? 'hardly any more time' : `${aboutTime(more)} more`;
 }
+/**
+ * What layers that follow the shape take, before they are switched on, and the place of the slider that takes least. All worked out here. `now`: as it is, `at`: at some places of the slider,
+ * `on`: they are switched on already. Null while that is not known, or when there is nothing to say.
+ */
+export function layerTimes(now: PrintCost | undefined, at: Readonly<Record<number, PrintCost | undefined>>, usual: number, on: boolean): { words: string; place: number | null } | null {
+  const known = Object.entries(at).flatMap(([place, c]) => (c && !('problem' in c) ? [{ place: Number(place), seconds: c.seconds, cost: c }] : [])), first = known.find((k) => k.place === usual);
+  if (!now || 'problem' in now || known.length < Object.keys(at).length || !known.length) return null;
+  const least = known.reduce((a, b) => (b.seconds < a.seconds - 1 ? b : a)), end = least.place >= 100 ? 'at “Faster”' : least.place <= 0 ? 'at “Finer”' : `at ${least.place} % of the slider`;
+  if (on) return now.seconds - least.seconds < 600 ? null : { words: `${aboutTime(now.seconds - least.seconds)} less ${end}.`, place: least.place };
+  if (!first) return null;
+  const more = moreTime(first.cost, now)!;
+  return first.seconds - least.seconds < 600 ? { words: `Variable: ${more}.`, place: null } : { words: `Variable: ${more}, or ${moreTime(least.cost, now)!} ${end}.`, place: least.place };
+}
 /** Beside the button for a thin post: "≈ 5 min, 2 g". Null while that is not known. */
 export function postNote(one: PrintCost | undefined, than: PrintCost | undefined): string | null {
   const { seconds, grams } = printEstimateDefaults.post;
