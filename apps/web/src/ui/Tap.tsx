@@ -45,7 +45,10 @@ export const useFinger = (): boolean => useSyncExternalStore(ask, () => finger, 
 export function useTap(): (text: string) => string {
   return useFinger() ? tapText : (text) => text;
 }
+/** Around a text about what is done at the computer, read on a phone: it stays as it is, also inside a `Tap`. */
+export const AtComputer = ({ children }: { children: ReactNode }): ReactNode => children;
 /** Around a text on the page. */
 export function Tap({ children }: { children: ReactNode }) {
-  return <>{useFinger() ? tapNode(children) : children}</>;
+  const said = <>{children}</>;
+  return useFinger() ? tapNode(said) : said;
 }
