@@ -8,10 +8,12 @@ import { setupOCCT } from './helpers';
 
 beforeAll(setupOCCT);
 
-it('keeps a hole drawn in the plate while filling only pockets created by the offset', () => {
+it('fills a hole drawn in the plate; only a set older than the current standards keeps it', () => {
   const p = stampParams(stampSettingsForMount('deboss', 'none'));
   const frame = difference([rect(-30, -30, 30, 30)], [rect(-10, -10, 10, 10)]);
-  expect(stampBacking([rect(-5, -23, 5, -18)], frame, p)[0]!.holes).toHaveLength(1);
+  expect(stampBacking([rect(-5, -23, 5, -18)], frame, p)[0]!.holes).toEqual([]);
+  const old = stampParams({ ...stampSettingsForMount('deboss', 'none'), standard: 'legacy' });
+  expect(stampBacking([rect(-5, -23, 5, -18)], frame, old)[0]!.holes).toHaveLength(1);
 });
 
 it.each([-0.2, 0.2, 0.75, 2.5, 5.5])('matches the real cutter with %f mm per side beyond the backing margin', (extra) => {

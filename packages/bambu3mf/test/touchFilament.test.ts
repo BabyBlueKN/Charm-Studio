@@ -62,18 +62,18 @@ describe('support whose contact is of another material', () => {
     expect(plain.text).toContain('key="filament_maps" value="1 2"');
     expect((painted.r as { outside: number[] }).outside[0]).not.toBe(3);
   });
-  it('prints no part from the roll outside when that is only for the contact', () => {
+  it('prints nothing from the roll outside when everything is for the main nozzle, the contact neither', () => {
     const parts = [block('Painted', 130, 1, { paint: two }), block('Plain', 130, 1, { support: false })], out = (more: Partial<FigureInput>) => make(parts, { printerId: 'N6', ...more }).r as { outside: (number | null)[]; plates: number[][] };
-    // Without contact nothing is loaded there, on any plate; with it, it is there also beside two colours.
-    expect(out({ contactOnly: true }).outside).toEqual([null, null]);
-    const both = out({ contactOnly: true, touch: 3 });
-    expect(both.plates.map((p, k) => [p.includes(3), both.outside[k]])).toEqual(expect.arrayContaining([[true, 3], [false, null]]));
-    const text = make([parts[0]!], { printerId: 'N6', contactOnly: true, touch: 3 }).text;
-    expect(text).toContain('key="filament_maps" value="1 1 2"');
+    // Nothing is loaded there, on any plate, with contact and without (owner, 2026-12-28).
+    expect(out({ mainNozzle: true }).outside).toEqual([null, null]);
+    const both = out({ mainNozzle: true, touch: 3 });
+    expect(both.plates.map((p, k) => [p.includes(3), both.outside[k]])).toEqual(expect.arrayContaining([[true, null], [false, null]]));
+    const text = make([parts[0]!], { printerId: 'N6', mainNozzle: true, touch: 3 }).text;
+    expect(text).toContain('key="filament_maps" value="1 1 1"');
     // Chosen for parts too, it takes the colour that saves the most, as before.
     expect(out({}).outside.some((f) => f === 1 || f === 2)).toBe(true);
     // A printer with one nozzle does not know the setting.
-    expect((make(parts, { contactOnly: true }).r as { outside?: unknown }).outside).toBeUndefined();
+    expect((make(parts, { mainNozzle: true }).r as { outside?: unknown }).outside).toBeUndefined();
   });
   it('puts painted parts on another plate when their colours cannot be loaded at once', () => {
     const colours = [0, 1, 2, 3, 4, 5].map((k) => of('Bambu PLA Basic', k)), paint = (a: number, b: number) => two.map((c) => (c === 1 ? a : b));
@@ -85,12 +85,12 @@ describe('support whose contact is of another material', () => {
     // Four fit, and stay together as before.
     const four = make(all.slice(0, 2), { filaments: colours }).r;
     expect([four.plates, four.parted]).toEqual([[[1, 2, 3, 4]], undefined]);
-    // The roll outside holds a fifth, unless it is kept for the contact; and the contact takes a slot where there is one nozzle.
+    // The roll outside holds a fifth, unless that nozzle is not used; and the contact takes a slot of the AMS there, as where there is one nozzle.
     expect(make(all, { filaments: colours, printerId: 'N6' }).r.plates).toHaveLength(1);
-    expect(make(all, { filaments: colours, printerId: 'N6', contactOnly: true }).r.plates).toHaveLength(2);
+    expect(make(all, { filaments: colours, printerId: 'N6', mainNozzle: true }).r.plates).toHaveLength(2);
     const withPetg = { filaments: [...colours, petg], touch: 7 };
     expect(make(all.slice(0, 2), withPetg).r).toMatchObject({ parted: true });
-    expect(make(all.slice(0, 2), { ...withPetg, printerId: 'N6', contactOnly: true }).r.parted).toBeUndefined();
+    expect(make(all.slice(0, 2), { ...withPetg, printerId: 'N6', mainNozzle: true }).r).toMatchObject({ parted: true });
     // Too many by itself: another plate does not help.
     const five = block('Five', 30, 1, { paint: [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 1, 1] });
     expect(make([five], { filaments: colours }).r.plates).toEqual([[1, 2, 3, 4, 5]]);

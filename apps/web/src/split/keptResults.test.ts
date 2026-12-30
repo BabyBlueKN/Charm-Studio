@@ -416,7 +416,8 @@ describe('a whole split with pegs, pins, a room inside and supports', () => {
       undoModel();
       await settled();
       expect(await pegs()).toBe(1);
-      setPegs({ gapMm: 0.2 });
+      // A transient slider value. Committing a gap now starts a new history branch and clears Redo.
+      useModel.setState(({ pegs }) => ({ pegs: { ...pegs, gapMm: 0.2 } }));
       await settled();
       expect(await pegs()).toBe(1);
       redoModel();

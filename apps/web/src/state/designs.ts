@@ -8,7 +8,7 @@ import { splitResults } from '../split/splitResults';
 import { drawPart } from '../ui/MeshPicture';
 import { cookiePaths } from '../ui/PartPicture';
 import { docStore, storage, toast, useApp } from './app';
-import { withDetails } from './wording';
+import { tooLargeWords, withDetails } from './wording';
 
 export const designs = new DesignLibrary(undefined, splitResults);
 
@@ -171,7 +171,7 @@ async function keepNow(at: KeptState, project: Project, shapes: Shapes, quiet: b
     const inSmallStore = storage.backUp(project, false, at.link);
     if (quiet) return false;
     // Once is enough, unless this change is nowhere at all.
-    if (!at.told || !inSmallStore) toast(withDetails('This design could not be kept in My designs. Save it as a file to be safe.', e), 'warning', 9000);
+    if (!at.told || !inSmallStore) toast(tooLargeWords(e) ?? withDetails('This design could not be kept in My designs. Save it as a file to be safe.', e), 'warning', 9000);
     at.told = true;
     return false;
   }

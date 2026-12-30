@@ -6,7 +6,7 @@
 import { newId } from '@charm-studio/core';
 import { modelTextDefaults } from '@charm-studio/defaults';
 import { fromBase64, toBase64 } from './imported';
-import { packed, triangles } from './mesh';
+import { meshSize, packed, triangles } from './mesh';
 import { validateProfile, type ProfileRegion } from './profile';
 import type { DocumentStore } from './store';
 import { validateTextSpec, type TextSpec } from './text';
@@ -88,17 +88,12 @@ export function plainMesh(node: MeshNode): Plain | null {
 export const textsOf = (node: SceneNode | undefined): WantedText[] => node?.kind === 'mesh' && node.texts ? node.texts.list.map(({ ink, ...t }) => ({ ...t, colour: ink === null ? null : node.paint?.colours[ink] ?? null })) : [];
 
 /** What cutting the letters gave (`makeTexts` of packages/mesh). */
-export interface CutTexts { drop: Uint32Array; points: Float32Array; faces: Uint32Array; from: Uint32Array; text: Int32Array }
+export interface CutTexts { drop: Uint32Array; points: Float32Array; faces: Uint32Array; from: Uint32Array; text: Int32Array; /** For each text: how much of it lies on which triangle of the model. */ under: readonly ReadonlyMap<number, number>[] }
 export type Texted = Shape & Pick<MeshNode, 'paint' | 'texts'>;
-
-const areaOf = (p: Float32Array, x: Uint32Array, t: number): number => {
-  const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], e = [0, 1, 2].map((d) => p[b + d]! - p[a + d]!) as Vec3, f = [0, 1, 2].map((d) => p[c + d]! - p[a + d]!) as Vec3;
-  return Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]);
-};
 
 /** Model and letters in one. `body`: the colour of the part, for a model without colours of its own. `list`: the texts that were cut, in that order. */
 export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText[], body: Ink, was?: readonly SceneNode[]): Texted {
-  const { drop, points, faces, from, text } = cut, count = plain.indices.length / 3, n = drop.length, more = faces.length / 3 - n;
+  const { drop, points, faces, from, text, under: on } = cut, count = plain.indices.length / 3, n = drop.length, more = faces.length / 3 - n;
   const positions = new Float32Array(plain.positions.length + points.length), indices = new Uint32Array(plain.indices.length + 3 * more);
   positions.set(plain.positions); positions.set(points, plain.positions.length);
   indices.set(plain.indices);
@@ -122,7 +117,7 @@ export function bakeTexts(plain: Plain, cut: CutTexts, list: readonly WantedText
   if (painted) {
     // In the colour of the part a text takes the one there is most of under it: the painted line of a pleat would run on over the letters in shreds.
     const under = list.map(() => new Map<string, number>());
-    if (plain.of !== null) text.forEach((k, i) => { if (k >= 0) { const d = plain.of![from[i]!]!; under[k]!.set(d, (under[k]!.get(d) ?? 0) + areaOf(positions, indices, i < n ? drop[i]! : count + i - n)); } });
+    if (plain.of !== null) on.forEach((m, k) => { for (const [t, mm2] of m) { const d = plain.of![t]!; under[k]!.set(d, (under[k]!.get(d) ?? 0) + mm2); } });
     const most = under.map((m) => [...m].sort((a, b) => b[1] - a[1])[0]?.[0]);
     const digits = (plain.of ?? '0'.repeat(count)).split(''), digit = (i: number): string => { const ink = text[i]! >= 0 ? inks[text[i]!]! : null; return ink === null ? (text[i]! >= 0 ? most[text[i]!] : undefined) ?? plain.of?.[from[i]!] ?? '0' : DIGITS[ink]!; };
     for (let i = 0; i < n; i++) digits[drop[i]!] = digit(i);
@@ -203,18 +198,54 @@ export function takeTextsOff(store: DocumentStore, id: NodeId, label = 'Delete t
  * that can be saved and changed. Otherwise they are to be made again. `was`: the part of the editor in its new size, when it has one.
  * Null when the mesh was changed after its texts: they are part of it now, and stay that.
  */
-export function resizedTexts(node: MeshNode, f: readonly [number, number, number], shape: Shape, was?: readonly SceneNode[]): MeshTexts | null {
+export function resizedTexts(node: MeshNode, f: Sides, shape: Shape, was?: readonly SceneNode[]): MeshTexts | null {
   const texts = node.texts!;
   if (meshSum(node) !== texts.plain.sum) return null;
-  const even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], k = f[0], { capHeightMm: caps, depthMm: deep } = modelTextDefaults.limits, ring = (r: ProfileRegion['outer']): ProfileRegion['outer'] => r.map(([x, y]) => [x * k, y * k]);
-  const moved = texts.list.map((t): ModelText => {
+  const moved = movedTexts(texts.list, f), grown = grownTexts(moved, f), { was: _, ...plain } = texts.plain;
+  return { list: grown ?? moved, plain: { ...plain, sum: meshSum(shape), ...(was && { was: [...was] }) }, ...((!grown || texts.stretched) && { stretched: true as const }) };
+}
+type Sides = readonly [number, number, number];
+/** Texts on a model that is stretched: their places go along, their letters do not. */
+export function movedTexts<T extends { point: Vec3; normal: Vec3 }>(list: readonly T[], f: Sides): T[] {
+  return list.map((t): T => {
     const point = t.point.map((v, d) => v * f[d]!) as Vec3, way = t.normal.map((v, d) => v / f[d]!), l = Math.hypot(...way);
     return { ...t, point, normal: way.map((v) => v / l) as Vec3 };
   });
+}
+/** The letters grown along with the model. Null when they cannot be. */
+function grownTexts(moved: readonly ModelText[], f: Sides): ModelText[] | null {
+  const even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], k = f[0], { capHeightMm: caps, depthMm: deep } = modelTextDefaults.limits, ring = (r: ProfileRegion['outer']): ProfileRegion['outer'] => r.map(([x, y]) => [x * k, y * k]);
+  if (!even) return null;
   const grown = moved.map((t): ModelText => ({ ...t, depthMm: t.depthMm * k, regions: t.regions.map((g) => ({ outer: ring(g.outer), holes: g.holes.map(ring) })), text: { ...t.text, capHeightMm: t.text.capHeightMm * k, letterSpacingMm: t.text.letterSpacingMm * k } }));
-  const fits = even && grown.every((t) => t.text.capHeightMm <= caps[1] && t.text.capHeightMm >= caps[0] && t.depthMm <= deep[1] && t.depthMm >= deep[0] && !validateTextSpec(t.text) && !validateProfile(t.regions, 1));
-  const { was: _, ...plain } = texts.plain;
-  return { list: fits ? grown : moved, plain: { ...plain, sum: meshSum(shape), ...(was && { was: [...was] }) }, ...((!fits || texts.stretched) && { stretched: true as const }) };
+  return grown.every((t) => t.text.capHeightMm <= caps[1] && t.text.capHeightMm >= caps[0] && t.depthMm <= deep[1] && t.depthMm >= deep[0] && !validateTextSpec(t.text) && !validateProfile(t.regions, 1)) ? grown : null;
+}
+
+/** The sizes a part was asked to have when its letters had to be made again, null along a side nobody changed. Beside the texts, not in the design: it only matters until they are made. */
+const asked = new WeakMap<MeshTexts, Sizes>();
+export type Sizes = readonly (number | null)[];
+export const askedSize = (texts: MeshTexts | undefined): Sizes | null => (texts?.stretched && asked.get(texts)) || null;
+export const askSize = (texts: MeshTexts, size: Sizes): void => void asked.set(texts, size);
+
+/**
+ * How much the model itself has to grow for the whole part to be `f` times as large, when raised letters on it keep their height: a block of 10
+ * with letters of 1 is 22 as a block of 21. Exact where the letters stand on a flat side; `inSize` of the worker does the rest.
+ */
+export function bareFactors(node: MeshNode, f: Sides): Sides {
+  const { list, plain, stretched, } = node.texts!;
+  if (meshSum(node) !== plain.sum) return f;
+  const moved = movedTexts(list, f), grown = grownTexts(moved, f);
+  if (grown && !stretched) return f;
+  const p = triangles(node).positions, now = meshSize(node), least = [Infinity, Infinity, Infinity], most = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 3 * plain.points; i++) { const d = i % 3; least[d] = Math.min(least[d]!, p[i]!); most[d] = Math.max(most[d]!, p[i]!); }
+  return f.map((k, d) => {
+    if (k === 1) return 1;
+    // What can be the end of the part along this side: a place that grows along, and what stands on it and does not.
+    const ends = [[least[d]!, 0], [most[d]!, 0], ...(grown ?? moved).flatMap((t, i) => (t.raised ? [[list[i]!.point[d]!, t.depthMm * t.normal[d]!]] : []))];
+    let g = Infinity;
+    for (const [u, c] of ends) for (const [v, e] of ends) if (u! > v!) g = Math.min(g, (now[d]! * k - (c! - e!)) / (u! - v!));
+    if (!(g > 0)) throw new Error('The raised letters alone are higher than that. Choose a larger size, or make them lower.');
+    return g;
+  }) as unknown as Sides;
 }
 
 const num = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && v >= lo && v <= hi;

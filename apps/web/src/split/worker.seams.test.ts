@@ -5,15 +5,19 @@
  */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { unzipSync } from 'fflate';
-import { loadEngine, packChoice, sealed, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
-import { CLEANUP, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
+import { CLEANUP, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
 import { ROOM_CLEANUP } from '@charm-studio/mesh';
 import type { Seat } from './rooms';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
 
+vi.mock('@charm-studio/mesh', async (load) => {
+  const real = await load<typeof import('@charm-studio/mesh')>();
+  return { ...real, cutCheck: vi.fn(real.cutCheck), evenSeam: vi.fn(real.evenSeam) };
+});
 let api!: ModelWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: ModelWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
@@ -66,13 +70,72 @@ const byHand: [string, (fix: number) => Promise<{ parts: PartData[] | null; seam
   ['a line worked out for a limb', (fix) => api.loopCut('0', ring(180), [0, 0, 1], false, null, null, fix)],
   ['a divide', (fix) => api.divide('0', line, [0, 1, 0], 'none', 0.15, undefined, fix)],
 ];
+it('reports the raw edge when smoothing was requested but unavailable', async () => {
+  await fresh();
+  vi.mocked(evenSeam).mockReturnValueOnce(null);
+  vi.mocked(cutCheck).mockClear();
+  const r = await api.cutOut('0', top, null, undefined, null, false, undefined, CLEANUP);
+  expect(cutCheck).toHaveBeenCalledTimes(1);
+  expect(r.seams?.even).toBe(false);
+  expect(r.cutCheck?.smoothed).toBe(false);
+  expect(r.cutCheck?.fallbacks.join()).toContain('original edge');
+}, 120_000);
+
+it('keeps the finished cut, without a report, when the check itself fails', async () => {
+  await fresh();
+  const good = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP), warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await fresh();
+  vi.mocked(cutCheck).mockImplementationOnce(() => { throw new Error('no room'); });
+  const r = await api.cut('0', { normal: [0, 0, 1], point: [0, 0, 29.4] }, null, CLEANUP);
+  expect(warn).toHaveBeenCalledTimes(1);
+  warn.mockRestore();
+  expect(good.cutCheck).toBeTruthy();
+  expect(r.cutCheck).toBeUndefined();
+  expect(r.parts!.map((p) => [p.key, p.volumeMm3, p.cutCheck])).toEqual(good.parts!.map((p) => [p.key, p.volumeMm3, undefined]));
+}, 120_000);
+
+it('measures a cut that tapers in from its line and then is flat, once, and has nothing to tell of it', async () => {
+  const { runMm, spreadMm, patchMm2 } = splitterDefaults.cutCheck, wavy = ring(48).map(([x, y, z], i): Vec3 => [x, y, z + 0.8 * Math.sin((4 * Math.PI * i) / 48)]);
+  // As a straight cut gets it, and along a line that goes up and down.
+  for (const line of [ring(48), wavy]) for (const on of ['part', 'body'] as const) {
+    await fresh();
+    vi.mocked(cutCheck).mockClear();
+    const { cutCheck: r, parts: made } = await api.taperCut('0', { line, way: [0, 0, 1], on, shape: taperShape(), sizes: taperSizes() }, CLEANUP);
+    expect(cutCheck).toHaveBeenCalledTimes(1);
+    expect(made!.every((p) => p.cutCheck === r)).toBe(true);
+    expect(r!.max).toBeTruthy();
+    expect(r!.off?.lengthMm ?? 0).toBeLessThan(runMm);
+    expect(r!.p95!.mm).toBeLessThan(spreadMm);
+    expect(r!.patches.filter((p) => p.mm2 >= patchMm2)).toEqual([]);
+    expect(r!.missingMm2).toBeLessThan(patchMm2);
+    expect(r!.slivers).toEqual([]);
+  }
+}, 120_000);
+
+it('measures an outline and a touch-up once each, without counting new paint as lost skin', async () => {
+  await fresh();
+  vi.mocked(cutCheck).mockClear();
+  const outline = await api.outlineCut('0', { line: ring(48), shape: { heightMm: 4, taperDeg: 8, coverShare: 0.45, gapMm: 0.15 }, on: 'part', sizes: outlineSizes() }, CLEANUP);
+  expect(outline.cutCheck?.max).toBeTruthy();
+  expect(cutCheck).toHaveBeenCalledTimes(1);
+  await fresh();
+  const sizes = { ...touchSizes(), mostMm2: 1000 }, colors = (await api.touchColours('0', sizes))!;
+  const target = colors.find((c) => parseInt(c.hex.slice(3, 5), 16) > 200)!;
+  const mark = api.touchMark('0', [0, 60, 15], [[0, -1, 0]], null, target.triangle)!;
+  const changed = await api.touch('0', [mark], sizes);
+  expect(cutCheck).toHaveBeenCalledTimes(2);
+  expect(changed.cutCheck?.missingMm2).toBeLessThan(0.1);
+}, 120_000);
+
 it('the ring of a band comes off against the way its middle looks', async () => {
   // A dome on a disc: what of the disc lies beyond the dome is the ring, and it goes on from below.
   const M = (await loadEngine()).Manifold, { vertProperties: p, triVerts: x } = M.union([M.cylinder(6, 20, 20, 96), M.sphere(15, 96).translate([0, 0, 6]).trimByPlane([0, 0, 1], 0)]).refineToLength(1.5).getMesh(), text = [...Array.from({ length: p.length / 3 }, (_, v) => `v ${p[3 * v]} ${p[3 * v + 1]} ${p[3 * v + 2]}`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${x[3 * t]! + 1} ${x[3 * t + 1]! + 1} ${x[3 * t + 2]! + 1}`)].join('\n');
   await api.open('dome.obj', new TextEncoder().encode(text).buffer as ArrayBuffer);
   api.settle(1, 0);
   await api.check();
+  vi.mocked(cutCheck).mockClear();
   const line = Array.from({ length: 90 }, (_, i): Vec3 => [15 * Math.cos((2 * Math.PI * i) / 90), 15 * Math.sin((2 * Math.PI * i) / 90), 6]), { parts, seats } = await api.bandCut('0', line, [0, 0, 1], CLEANUP), seat = seats![0]!, of = (key: string): PartData => parts!.find((q) => q.key === key)!;
+  expect(cutCheck).toHaveBeenCalledTimes(1);
   expect(seats).toHaveLength(1);
   expect(of(seat.goes).max[2]).toBeLessThan(of(seat.stays).max[2] - 10);
   for (const way of [seat.way!, seat.out!]) expect(way[2]).toBeCloseTo(-1, 6);
@@ -82,7 +145,10 @@ it.each(byHand.flatMap(([name, cut]) => [12, ROOM_CLEANUP - 1, CLEANUP].map((num
   await fresh();
   const was = two((await cut(0)).parts!), before = skin(was[0], CREAM);
   await fresh();
+  vi.mocked(cutCheck).mockClear();
   const r = await cut(number), now = two(r.parts!);
+  expect(cutCheck).toHaveBeenCalledTimes(1);
+  expect(now[0].cutCheck?.max).toBeTruthy();
   expect(before).toBeGreaterThan(20);
   expect(skin(now[0], CREAM)).toBeLessThan(0.02 * before);
   expect(skin(now[1], RED)).toBeLessThan(0.5);
@@ -120,7 +186,9 @@ it('lays the seam of a part taken off with the brush or by clicks along one line
   expect(was).toBeGreaterThan(0.8);
   for (const clean of [null, { fill: true, kind: 'none' as const, gapMm: 0.15, cleanup: CLEANUP }]) {
     await fresh();
+    vi.mocked(cutCheck).mockClear();
     const r = await api.cutOut('0', top, null, undefined, clean, false, undefined, clean ? 0 : CLEANUP);
+    expect(cutCheck).toHaveBeenCalledTimes(1);
     expect(r.seams).toMatchObject({ even: true });
     expect(teeth(r.parts.find((p) => p.chosen)!)).toBeLessThan(0.55 * was);
   }
@@ -130,7 +198,9 @@ it('does the same for a split by colour, which still loses no colour', async () 
   await fresh();
   const { groups = [] } = await api.byColour('0', 6), masks = groups.slice(1).map((g) => g.object);
   expect(groups).toHaveLength(3);
+  vi.mocked(cutCheck).mockClear();
   const r = await api.cutOut('0', masks, null, 6, null, true, undefined, CLEANUP);
+  expect(cutCheck).toHaveBeenCalledTimes(1);
   expect(r.parts).toHaveLength(3);
   expect(r.seams).toMatchObject({ even: true });
   for (const p of r.parts) {

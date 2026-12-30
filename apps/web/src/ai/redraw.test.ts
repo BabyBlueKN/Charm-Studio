@@ -2,13 +2,15 @@
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { contourDefaults } from '@charm-studio/defaults';
 import { deflateSync } from 'node:zlib';
 import { checkPrompt, checkSpec, itemsPrompt, measuredProblems, parseAngle, parseCheck, parseItems, redrawPrompt, styleRules } from './redrawPrompt';
+import { chatCommand } from '../../chatServer';
+import { askCodex, clearLeft, runOf } from '../../pictureHelper';
 import { redrawBridge, redrawProviders } from '../../redrawServer';
 
 const style = readFileSync(new URL('../../../../docs/ARTWORK_STYLE.md', import.meta.url), 'utf8');
@@ -29,7 +31,9 @@ describe('redraw instruction', () => {
     expect(text).toContain('longest side will be 75 mm');
     expect(text).toContain(`Never thinner than ${contourDefaults.minFeatureWidthMm} mm (1/150 of the item's longest side)`);
     expect(text).toContain(`at least ${contourDefaults.minGapMm} mm (1/125 of the item's longest side)`);
-    expect(text).toContain('as redraw.png');
+    // Codex may write nothing: the server takes the picture and reads the angle in the answer.
+    expect(text).toContain('save or write no file');
+    expect(text).toContain('answer with that angle alone');
   });
 
   it('reads the reported angle, and 0 when unusable', () => {
@@ -96,39 +100,56 @@ describe('redraw server', () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==', 'base64');
   const host = '127.0.0.1:4173';
   const handle = redrawBridge(pairing, host, keep);
+  // What the stand-in does is in a file: nothing of the surroundings of this server reaches it.
+  const fakeFile = join(dir, 'fake.json'), pretend = (how: object) => writeFileSync(fakeFile, JSON.stringify(how));
+  const secrets = { CHARM_PAIRING_CODE: 'private-1', CHARM_MCP_TOKEN: 'private-2', OPENAI_API_KEY: 'private-3', ANTHROPIC_API_KEY: 'private-4', NODE_OPTIONS_OF_OURS: 'private-5' };
+  const before = Object.fromEntries(['CODEX_HOME', 'CHARM_CODEX', ...Object.keys(secrets)].map((k) => [k, process.env[k]]));
+  const calls = () => readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { mode: string; imgs: string[]; args: string[]; env: Record<string, string>; fixes: boolean; request?: string });
 
   beforeAll(() => {
-    // A stand-in for Codex. Drawing (workspace-write): checks the instruction and images, writes the
-    // picture and an angle. Checking (read-only): the first check finds a hard problem, the second passes.
+    // A stand-in for Codex. Drawing (no schema): checks the instruction and images, keeps the picture where Codex
+    // does and answers with an angle. Checking: the first check finds a hard problem, the second passes.
     const fake = join(dir, 'codex.js');
     writeFileSync(fake, `
       const fs = require('node:fs'), path = require('node:path');
       const a = process.argv, imgs = a.flatMap((v, i) => (a[i - 1] === '-i' ? [v] : []));
       let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
-        const plan = a.includes('items-schema.json');
-        fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: plan ? 'plan' : a[a.indexOf('-s') + 1], imgs, fixes: /make exactly these fixes/.test(input),
+        const plan = a.includes('items-schema.json'), how = JSON.parse(fs.readFileSync(${JSON.stringify(fakeFile)}, 'utf8'));
+        const draws = !a.includes('--output-schema');
+        const keepPicture = (b) => {
+          const id = '01a2c4db-04fa-78e0-8263-' + String(process.pid).padStart(12, '0'), folder = path.join(process.env.CODEX_HOME, 'generated_images', id);
+          console.log(JSON.stringify({ type: 'thread.started', thread_id: id }));
+          fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, 'exec-1.png'), b);
+        };
+        fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ mode: plan ? 'plan' : draws ? 'draw' : 'check', args: a.slice(2), env: process.env, imgs, fixes: /make exactly these fixes/.test(input),
           request: (input.match(/request \\(which item, and any changes\\): "([^"]*)"/) || [])[1] }) + '\\n');
         if (!imgs.every((f) => fs.existsSync(f))) process.exit(4);
-        // Planning (read-only, items schema): one item, or CHARM_FAKE_ITEMS items.
+        // Planning (read-only, items schema): one item, or as many as it is told.
         if (plan) {
           if (!input.includes('separate cookie cutter')) process.exit(6);
-          const k = Number(process.env.CHARM_FAKE_ITEMS || 1);
+          if (how.slowPlan) return setTimeout(() => process.exit(7), 1500);
+          const k = how.items || 1;
           fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ items: Array.from({ length: k }, (_, i) => ({ name: 'Item ' + (i + 1), request: 'only item ' + (i + 1) })) }));
           return;
         }
-        if (a.includes('read-only')) {
+        if (!draws) {
           if (!input.includes('hard:') || !fs.existsSync(a[a.indexOf('--output-schema') + 1])) process.exit(5);
-          const n = fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter((l) => l.includes('"read-only"')).length;
-          const hard = n === 1 || process.env.CHARM_FAKE_STUCK ? ['The frame touches the wheels'] : [];
+          const n = fs.readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter((l) => l.includes('"mode":"check"')).length;
+          const hard = n === 1 || how.stuck ? ['The frame touches the wheels'] : [];
           fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ elements: [{ name: 'frame', present: true, matches: n > 1, note: '' }], extra: [], hard, soft: ['Curl ends a little tighter'], fixes: hard.map((h) => 'Separate: ' + h) }));
           return;
         }
         if (!input.includes('stands upright as designed')) process.exit(3);
-        setTimeout(() => { fs.writeFileSync('redraw.png', process.env.CHARM_FAKE_PNG ? fs.readFileSync(process.env.CHARM_FAKE_PNG) : Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync('angle.txt', '-12.34\\n'); }, 200);
+        setTimeout(() => { if (how.noPicture) { fs.writeFileSync('redraw.png', 'x'); return; } keepPicture(how.png ? fs.readFileSync(how.png) : Buffer.from('${png.toString('base64')}', 'base64')); fs.writeFileSync(a[a.indexOf('-o') + 1], '-12.34\\n'); }, 200);
       });`);
-    process.env.CHARM_CODEX = fake;
+    Object.assign(process.env, secrets, { CHARM_CODEX: fake, CODEX_HOME: join(dir, 'codex-home') });
+    pretend({});
   });
-  afterAll(() => { delete process.env.CHARM_CODEX; rmSync(dir, { recursive: true, force: true }); });
+  afterEach(() => pretend({}));
+  afterAll(() => {
+    for (const [k, v] of Object.entries(before)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    rmSync(dir, { recursive: true, force: true });
+  });
 
   // Exercise the paired middleware in process, even where loopback connections are denied.
   const post = async (body: unknown, auth = pairing) => {
@@ -209,8 +230,9 @@ describe('redraw server', () => {
       const [first, again] = await Promise.all([ask(close.toString('base64')), ask(close.toString('base64'))]);
       const item = await first.json();
       expect(await again.json()).toEqual(item);
-      expect(dirname(item.saved)).toBe(keep);
-      expect(readFileSync(item.saved).equals(close)).toBe(true);
+      expect(readdirSync(keep).map((f) => readFileSync(join(keep, f)).equals(close))).toEqual([true]);
+      // Where it is kept is not told: the path holds the name of the user.
+      expect(Object.keys(item).sort()).toEqual(['angle', 'image', 'name', 'report']);
       expect(item.report).toMatchObject({ rounds: 1, checked: false, measured: true, pass: false });
       expect(item.report.hard).toEqual([expect.stringMatching(/^Measured at 75 mm: 1 place where separate parts, or the inside of a small loop, are narrower than 0\.6 mm/)]);
     } finally {
@@ -260,13 +282,42 @@ describe('redraw server', () => {
     expect(Buffer.from(it0.image, 'base64').equals(png)).toBe(true);
     expect(it0.angle).toBe(-12.3);
     expect(it0.report).toEqual({ rounds: 2, checked: true, pass: true, hard: [], soft: ['Curl ends a little tighter'] });
-    expect(readFileSync(it0.saved).equals(png)).toBe(true);
-    const calls = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-    expect(calls.map((c) => c.mode)).toEqual(['plan', 'workspace-write', 'read-only', 'workspace-write', 'read-only']);
-    expect(calls[0].imgs).toEqual(['photo.png']);
-    expect(calls[1]).toMatchObject({ imgs: ['photo.png', 'reference.png'], request: 'only item 1' });
-    expect(calls[2].imgs).toEqual(['photo.png', 'reference.png', 'attempt-1-1.png']);
-    expect(calls[3]).toMatchObject({ imgs: ['photo.png', 'reference.png', 'previous.png'], fixes: true });
+    expect(JSON.stringify(s)).not.toContain(JSON.stringify(dir).slice(1, -1));
+    expect(readdirSync(keep).some((f) => readFileSync(join(keep, f)).equals(png))).toBe(true);
+    // Taken from where Codex kept it, and nothing of it stays there.
+    expect(readdirSync(join(dir, 'codex-home', 'generated_images'))).toEqual([]);
+    const seen = calls();
+    expect(seen.map((c) => c.mode)).toEqual(['plan', 'draw', 'check', 'draw', 'check']);
+    expect(seen[0]!.imgs).toEqual(['photo.png']);
+    expect(seen[1]).toMatchObject({ imgs: ['photo.png', 'reference.png'], request: 'only item 1' });
+    expect(seen[2]!.imgs).toEqual(['photo.png', 'reference.png', 'attempt-1-1.png']);
+    expect(seen[3]).toMatchObject({ imgs: ['photo.png', 'reference.png', 'previous.png'], fixes: true });
+    // Words inside a picture can use nothing: each step is as locked as the chat, and no secret of this server goes with it.
+    const locked = chatCommand('Codex').args.slice(chatCommand('Codex').args.indexOf('exec'), -1);
+    for (const { args, env } of seen) {
+      expect(args.slice(0, locked.length)).toEqual(locked);
+      expect(args[args.indexOf('--sandbox') + 1]).toBe('read-only');
+      expect(args.join(' ')).not.toMatch(/workspace-write|danger|--add-dir/);
+      expect(Object.values(env).filter((v) => /private-/.test(v))).toEqual([]);
+      expect(Object.keys(env).filter((k) => k.startsWith('CHARM_'))).toEqual([]);
+    }
+  });
+
+  it('says in words of its own that nothing was drawn, and leaves no photo behind', async () => {
+    const ours = () => readdirSync(tmpdir()).filter((f) => f.startsWith(`charm-redraw-${process.pid}-`));
+    pretend({ noPicture: true });
+    expect(await finish((await (await post(start)).json()).job)).toEqual({ state: 'error', reason: 'The redraw failed. Try again or reword the request.' });
+    await expect.poll(ours).toEqual([]);
+  });
+
+  it('a broken request does not end the redraw that is being planned', async () => {
+    pretend({ slowPlan: true });
+    const { job } = await (await post(start)).json();
+    expect((await post(null)).status).toBe(400);
+    expect((await (await post({ action: 'status', job })).json()).state).toBe('running');
+    expect((await post(start)).status).toBe(409);
+    await post({ action: 'cancel', job });
+    expect(await finish(job)).toEqual({ state: 'error', reason: 'Cancelled.' });
   });
 
   it('refuses unpaired calls, bad input, unknown jobs and a second run at once', async () => {
@@ -283,32 +334,27 @@ describe('redraw server', () => {
   it('counts lines the import measures as too close as a hard problem, and keeps redrawing', async () => {
     const file = join(dir, 'close.png');
     writeFileSync(file, closePng());
-    process.env.CHARM_FAKE_PNG = file;
-    try {
+    pretend({ png: file });
+    {
       writeFileSync(log, '');
       const s = await finish((await (await post({ ...start, longestMm: 70 })).json()).job);
       expect(s.state).toBe('done');
       expect(s.items[0].report.rounds).toBe(3);
       expect(s.items[0].report.pass).toBe(false);
       expect(s.items[0].report.hard).toEqual([expect.stringMatching(/^Measured at 70 mm: 1 place where separate parts, or the inside of a small loop, are narrower than 0\.6 mm/)]);
-      expect(readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.fixes)).toHaveLength(2);
-    } finally {
-      delete process.env.CHARM_FAKE_PNG;
+      expect(calls().filter((c) => c.fixes)).toHaveLength(2);
     }
   }, 70_000);
 
   it('draws each separate cookie the request asks for', async () => {
-    process.env.CHARM_FAKE_ITEMS = '2';
-    try {
+    pretend({ items: 2 });
+    {
       writeFileSync(log, '');
       const s = await finish((await (await post(start)).json()).job);
       expect(s.state).toBe('done');
       expect(s.items.map((i: { name: string }) => i.name)).toEqual(['Item 1', 'Item 2']);
-      expect(new Set(s.items.map((i: { saved: string }) => i.saved)).size).toBe(2);
-      const draws = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.mode === 'workspace-write');
+      const draws = calls().filter((c) => c.mode === 'draw');
       expect(draws.map((c) => c.request)).toEqual(['only item 1', 'only item 1', 'only item 2']);
-    } finally {
-      delete process.env.CHARM_FAKE_ITEMS;
     }
   }, 70_000);
 
@@ -322,14 +368,12 @@ describe('redraw server', () => {
   });
 
   it('stops when a round does not improve, and returns the best attempt', async () => {
-    process.env.CHARM_FAKE_STUCK = '1';
-    try {
+    pretend({ stuck: true });
+    {
       writeFileSync(log, '');
       const s = await finish((await (await post(start)).json()).job);
       expect(s.items[0].report).toMatchObject({ rounds: 2, pass: false, hard: ['The frame touches the wheels'] });
-      expect(readFileSync(log, 'utf8').trim().split('\n').filter((l) => l.includes('"workspace-write"'))).toHaveLength(2);
-    } finally {
-      delete process.env.CHARM_FAKE_STUCK;
+      expect(calls().filter((c) => c.mode === 'draw')).toHaveLength(2);
     }
   }, 70_000);
 
@@ -341,6 +385,43 @@ describe('redraw server', () => {
     expect(again.job).toBeTruthy();
     await post({ action: 'cancel', job: again.job });
   }, 70_000);
+});
+
+describe('Codex with pictures', () => {
+  const base = mkdtempSync(join(tmpdir(), 'charm-pictures-test-'));
+  afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+  it('takes the number of a run only from its first line, in the form it always has', () => {
+    const id = '01a2c4db-04fa-78e0-8263-11c82546236e';
+    expect(runOf(JSON.stringify({ type: 'thread.started', thread_id: id }))).toBe(id);
+    for (const line of ['', 'x', 'null', JSON.stringify({ type: 'item.completed', thread_id: id }), JSON.stringify({ type: 'thread.started', thread_id: '../../sessions' }), JSON.stringify({ type: 'thread.started' })]) expect(runOf(line)).toBeNull();
+  });
+
+  it('takes no picture of another run, and says no when Codex cannot be started', async () => {
+    const other = join(base, 'home', 'generated_images', '01a2c4db-04fa-78e0-8263-000000000000'), script = join(base, 'codex.js'), prior = process.env.CODEX_HOME;
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, 'exec-1.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    writeFileSync(script, "console.log(JSON.stringify({ type: 'thread.started', thread_id: '01a2c4db-04fa-78e0-8263-111111111111' })); console.log(JSON.stringify({ type: 'error', message: 'usage limit reached' }));");
+    process.env.CODEX_HOME = join(base, 'home');
+    try {
+      const ask = { dir: base, images: [], prompt: 'x', timeoutMs: 20_000, running: () => undefined };
+      expect(await askCodex({ command: process.execPath, args: [script] }, ask)).toMatchObject({ code: 0, picture: null, said: '', err: expect.stringContaining('usage limit') });
+      expect(existsSync(join(other, 'exec-1.png'))).toBe(true);
+      expect(await askCodex({ command: join(base, 'none.exe'), args: [] }, ask)).toMatchObject({ code: -1, picture: null });
+    } finally { if (prior === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prior; }
+  });
+
+  it('clears the photos that a crash left, and nothing of a program that runs or of others', async () => {
+    const temp = join(base, 'temp'), old = new Date(Date.now() - 2 * 86_400_000), gone = 2 ** 22 - 3;
+    const make = (name: string, aged = false) => { mkdirSync(join(temp, name), { recursive: true }); writeFileSync(join(temp, name, 'photo.png'), 'x'); if (aged) utimesSync(join(temp, name), old, old); };
+    // Of a program that has ended, and of the versions before, which had no number.
+    make(`charm-redraw-${gone}-aB3xY9`); make(`charm-generate-${gone}-aB3xY9`); make('charm-redraw-aB3xY9', true);
+    // Of this one, of one that may still run, and what is not ours.
+    const stay = [`charm-redraw-${process.pid}-aB3xY9`, `charm-generate-${process.ppid}-aB3xY9`, 'charm-generate-aB3xY9', 'charm-redraw-test-aB3xY9', 'charm-slicer-4180', 'photos'];
+    for (const s of stay) make(s, s === 'photos' || s.includes('test') || s.includes('slicer'));
+    await clearLeft(temp);
+    expect(readdirSync(temp).sort()).toEqual([...stay].sort());
+  });
 });
 
 describe('installed redraw programs', () => {

@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutFindings, inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { ownOf, setOwn, splitSubject } from '../printing/ownPrint';
 import { leaveOut, leftOutOf } from '../printing/printedAlready';
 import { piecesOf, putPiece } from '../printing/purgePlaces';
@@ -33,6 +33,31 @@ function worker(fails: number[]) {
   } as never);
   return asked;
 }
+
+it('keeps a clean cut quiet and shows the worst three cut findings at their parts', () => {
+  const at = { part: 0, look: [0, 0, 1] as [number, number, number], centre: [1, 2, 3] as [number, number, number], face: { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2) } };
+  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [] };
+  const parts = cutCheck.keys.map((key, i): ModelPart => ({ ...data(key), number: i, cutCheck, way: [0, 0, 0], shape: data(key).picture }));
+  const state = { names: { a: 'Face', b: 'Hair' }, now: { parts, cuts: [] } };
+  expect(cutFindings(state)).toEqual([]);
+  // One far place, short stretches, and how the cut was made are nothing anybody can act on.
+  cutCheck.max!.mm = 3;
+  cutCheck.p95 = { ...at, mm: 0.4 };
+  cutCheck.off = { ...at, mm: 3, lengthMm: 1 };
+  cutCheck.fallbacks.push('The edge kept its steps.');
+  expect(cutFindings(state)).toEqual([]);
+  cutCheck.p95.mm = 0.8;
+  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places.']);
+  cutCheck.off.lengthMm = 4;
+  cutCheck.patches.push({ ...at, from: 1, to: 0, widthMm: 1, mm2: 12 });
+  cutCheck.missingMm2 = 5;
+  cutCheck.missing = at;
+  const faults = cutFindings(state, 2);
+  expect(faults.map((f) => f.place.id)).toEqual([2, 3, 4]);
+  expect(faults[0]?.message).toBe('The cut strayed 3 mm from the line, over 4 mm of the seam.');
+  expect(faults[1]).toMatchObject({ message: 'A bit of Hair stayed on Face, 12 mm².', part: 'a', place: { centre: at.centre } });
+  expect(faults[2]?.message).toContain('5 mm²');
+});
 
 it('says how far a step moved the surface, from a hundredth of a mm on', () => {
   expect(movedWords(0.96)).toBe(', and the surface moved by up to 0.96 mm there');
@@ -470,6 +495,19 @@ describe('where the seam of a shell lies (CX-42)', () => {
     state.lay.on = true;
     state.ways = { now: s.now, joined, flat: false, parts: { b: { best: { down: [1, 0, 0] }, now: { down: [1, 0, 0] } } } } as never;
     expect(lyingJoint(state, 'a|b')).toBe(true);
+  });
+  it('keeps a planned loose peg gap on the flat joint after cutting', async () => {
+    open([], {
+      isAll: async () => false,
+      cutOut: async (key: string) => ({ parts: [
+        { ...data(`${key}.1`), chosen: true, clean: { filled: false, connectors: [], why: 'apart', supportMm3: null } },
+        { ...data(`${key}.2`), volumeMm3: 3000, chosen: false },
+      ], blocked: false }),
+    });
+    useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, connector: 'peg', plane: undefined, edge: undefined } as PlanItem] } });
+    setPlanGaps({ peg: 0.3 });
+    await cutPlan();
+    expect(now().pegs).toMatchObject({ on: true, gapMm: 0.15, joints: { '0.1|0.2': { mode: 'on', count: 1, gapMm: 0.3 } } });
   });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();

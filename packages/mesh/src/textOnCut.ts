@@ -14,7 +14,7 @@ export class NoRoom extends Error {}
 /** What a triangle of the result is. */
 export const SKIN = 0, LETTER = 1, WALL = 2;
 
-export interface CutFace { a: number; b: number; c: number; /** The triangle of the model it lies on. */ from: number; kind: typeof SKIN | typeof LETTER | typeof WALL; text: number; /** Of the first of the two triangles of a piece of a side: which piece of the outline it stands on. */ seat?: Seat }
+export interface CutFace { a: number; b: number; c: number; /** The triangle of the model it lies on. */ from: number; kind: typeof SKIN | typeof LETTER | typeof WALL; text: number; /** Of the first of the two triangles of a piece of a side: which piece of the outline it stands on. */ seat?: Seat; /** Of a letter: how much of the flat outline it is, mm2. */ mm2?: number }
 /** A piece of an outline: the ring, the side of it (from corner `edge` to the next), how far along the ring it begins and ends, mm, and the lifted point over (or under) its beginning. */
 export interface Seat { ring: number; edge: number; from: number; to: number; lifted: number }
 
@@ -182,8 +182,10 @@ export class SkinCut {
     const made: CutFace[] = [], gone = new Set<CutFace>(), letters = new Set<number>(), at = (v: number): Vec2 => X.get(v) ?? [px[place.get(v)!]!, py[place.get(v)!]!];
     let covered = 0;
     const face = (f: CutFace, a: number, b: number, c: number, letter: boolean): void => {
-      made.push({ a, b, c, from: f.from, kind: letter ? LETTER : SKIN, text: letter ? text : -1 });
-      if (letter) { const p = at(a), q = at(b), r = at(c); covered += area2(p[0], p[1], q[0], q[1], r[0], r[1]) / 2; }
+      if (!letter) return void made.push({ a, b, c, from: f.from, kind: SKIN, text: -1 });
+      const p = at(a), q = at(b), r = at(c), mm2 = area2(p[0], p[1], q[0], q[1], r[0], r[1]) / 2;
+      made.push({ a, b, c, from: f.from, kind: LETTER, text, mm2 });
+      covered += mm2;
     };
     for (const [t, own] of chains) {
       const f = tri[t]!;
