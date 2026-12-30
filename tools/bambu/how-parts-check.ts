@@ -3,7 +3,7 @@
  * order of the objects on a plate, each by itself and all of it on one plate, and what two parts with different layers take. Takes a plain turned shape of its own: a foot with a flat top, a thin neck, a ball and a peg. Nothing is sent to a printer; the slicer gets a
  * settings folder of its own.
  *
- *   node --import tsx tools/bambu/how-parts-check.ts [--only layers,filling,order,together,pairs,care] [--out folder] [--keep]
+ *   node --import tsx tools/bambu/how-parts-check.ts [--only layers,filling,order,together,pairs,care,limits] [--out folder] [--keep]
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,11 +13,13 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigureInput, type FigurePart } from '@charm-studio/bambu3mf';
+import { labelsOf } from '@charm-studio/bambu3mf/labels';
 import { LINE_KINDS, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
+import { loadEngine, rulePiece } from '@charm-studio/mesh';
 import { readGcode } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
-const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), out = resolve(arg('--out', 'tools/bambu/out/how-parts')), only = arg('--only', 'layers,filling,order,together,pairs,care').split(',');
+const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), out = resolve(arg('--out', 'tools/bambu/out/how-parts')), only = arg('--only', 'layers,filling,order,together,pairs,care,limits').split(',');
 
 /** Turned about the vertical: radius and height by turns, from the foot up. */
 function turned(rows: readonly (readonly [number, number])[], n = 64): { positions: number[]; indices: number[] } {
@@ -33,9 +35,9 @@ const pillar = (r: number, h: number): ReturnType<typeof turned> => turned([[r, 
 
 const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
 type Print = Pick<FigureInput, 'own' | 'inTurn' | 'byColour' | 'printerId'> & { parts: FigurePart[] };
-function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the first plate, as it is. */ code: string; plates: SlicedPlate[]; said: string; about: string; lists: number[][] } {
+function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the first plate, as it is. */ code: string; plates: SlicedPlate[]; said: string; about: string; lists: number[][]; /** The numbers of the parts in the G-code, by name. */ labels: Map<string, number> } {
   const r = buildFigureProject({ title: 'check', catalog, presets, printerId, filaments, parts, estimate: true, ...way });
-  if (!r.ok) return { code: '', plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [] };
+  if (!r.ok) return { code: '', plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [], labels: new Map() };
   const dir = join(out, name.replace(/\W+/g, '-'));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'data'), { recursive: true });
@@ -47,7 +49,7 @@ function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the 
   if (!args.includes('--keep')) rmSync(dir, { recursive: true, force: true });
   const sum = (of: (e: NonNullable<typeof r.estimate>[number]) => number): number => r.estimate!.reduce((n, e) => n + of(e), 0);
   const lists = strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number));
-  return { code, plates, lists, said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
+  return { code, plates, lists, labels: new Map([...labelsOf(r.bytes)].map(([n, names]) => [names[0]!, n])), said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
 }
 const facts = (plates: readonly SlicedPlate[]): string => `${plates.reduce((n, p) => n + p.seconds / 60, 0).toFixed(0)} min, ${plates.reduce((n, p) => n + p.slicerGrams, 0).toFixed(1)} g`;
 /** Thinnest and thickest layer between two heights. */
@@ -55,6 +57,24 @@ const thick = (p: SlicedPlate, from: number, to: number): string => { const h = 
 const FILL = LINE_KINDS.indexOf('filling');
 /** Filling between two heights, mm of line for each mm of height. */
 const filled = (p: SlicedPlate, from: number, to: number): number => { let mm = 0; for (const l of p.layers) if (l.z > from && l.z <= to) for (let i = l.from; i < l.to; i++) if (p.kind[i] === FILL) mm += Math.hypot(p.xy[4 * i + 2]! - p.xy[4 * i]!, p.xy[4 * i + 3]! - p.xy[4 * i + 1]!); return mm / (to - from); };
+
+/** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. `label`: only of the part with that number. */
+const lines = (code: string, kind: string, from: number, to: number, label?: number): string => {
+  let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0, part = 0;
+  const at = new Map<number, number>();
+  for (const line of code.split('\n')) {
+    if (line.startsWith('; Z_HEIGHT:')) z = Number(line.slice(11));
+    else if (line.startsWith('; FEATURE:')) now = line.slice(10).trim();
+    else if (line.startsWith('; OBJECT_ID:')) part = Number(line.slice(12));
+    else if (/^G[0123] /.test(line)) {
+      const n = (k: string): number | undefined => { const m = new RegExp(` ${k}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined; }, tx = n('X') ?? x, ty = n('Y') ?? y;
+      f = n('F') ?? f;
+      if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to && (label === undefined || part === label)) { const d = Math.hypot(tx - x, ty - y), v = Math.round(f / 60); mm += d; at.set(v, (at.get(v) ?? 0) + d); }
+      x = tx; y = ty;
+    }
+  }
+  return `${(mm / (to - from)).toFixed(0)} mm at ${[...at].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '?'} mm/s`;
+};
 
 const one = (own?: FigurePart['own']): FigurePart => ({ name: 'Lamp', filament: 1, support: false, ...lamp(), ...(own && { own }) });
 if (only.includes('layers')) {
@@ -84,22 +104,6 @@ if (only.includes('filling')) {
   say('a strong pillar, with an even lamp', { printerId: 'N2S', byColour: true, parts: [one(), { ...small, own: { fill_places: 'strong' } }] });
 }
 if (only.includes('care')) {
-  /** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. */
-  const lines = (code: string, kind: string, from: number, to: number): string => {
-    let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0;
-    const at = new Map<number, number>();
-    for (const line of code.split('\n')) {
-      if (line.startsWith('; Z_HEIGHT:')) z = Number(line.slice(11));
-      else if (line.startsWith('; FEATURE:')) now = line.slice(10).trim();
-      else if (/^G[0123] /.test(line)) {
-        const n = (k: string): number | undefined => { const m = new RegExp(` ${k}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined; }, tx = n('X') ?? x, ty = n('Y') ?? y;
-        f = n('F') ?? f;
-        if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to) { const d = Math.hypot(tx - x, ty - y), v = Math.round(f / 60); mm += d; at.set(v, (at.get(v) ?? 0) + d); }
-        x = tx; y = ty;
-      }
-    }
-    return `${(mm / (to - from)).toFixed(0)} mm at ${[...at].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '?'} mm/s`;
-  };
   console.log('Weak places with care: walls low in the foot (2 to 13 mm), in the neck (17 to 28 mm), high in the ball (50 to 54 mm) and in the peg (59 to 61 mm):');
   const say = (name: string, p: Print): void => { const { code, plates, said, about } = slice(`care ${name}`, p); console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}); ${([[2, 13], [17, 28], [50, 54], [59, 61]] as const).map(([a, b]) => ['Outer wall', 'Inner wall'].map((k) => `${k.toLowerCase()} ${lines(code, k, a, b)}`).join(', ')).join('; ')}` : 'no layers'}; ${said}`); };
   say('as the rest', { printerId: 'N2S', parts: [one()] });
@@ -107,6 +111,16 @@ if (only.includes('care')) {
   say('with care, on two nozzles', { printerId: 'N6', parts: [one({ care_places: '1' })] });
   say('with care, with an even pillar of its color', { printerId: 'N2S', byColour: true, parts: [one({ care_places: '1' }), { name: 'Pillar', filament: 1, support: false, ...pillar(12, 60) }] });
   say('with care and strong filling', { printerId: 'N2S', parts: [one({ care_places: '1', fill_places: 'strong' })] });
+}
+if (only.includes('limits')) {
+  // The samples of the test of the limits, as the app saves them: what each touches the plate with, the lines through its thin place, and how fast the slim posts go high up.
+  const all = rulePiece(await loadEngine()), { code, plates, said, about, labels } = slice('limits', { printerId: 'N2S', parts: all.map((s) => ({ name: `Sample ${s.number}`, filament: 1, positions: s.positions, indices: s.indices, support: false as const, own: { brim_type: 'no_brim', ...(s.way === 'foot' && { joined_foot: '1' }), ...(s.way === 'care' && { care_places: '1' }) } })) }), p = plates[0];
+  console.log(`The test of the limits: ${plates.length ? `${facts(plates)} (estimate ${about}), ${plates.length} plate` : 'no layers'}; ${said}`);
+  if (p) for (const s of all) {
+    const label = labels.get(`Sample ${s.number}`) ?? -1, part = p.parts.indexOf(label), first = p.layers[0]!, kinds = new Map<string, number>();
+    for (let k = first.from; k < first.to; k++) if (p.part[k] === part) { const kind = LINE_KINDS[p.kind[k]!]!; kinds.set(kind, (kinds.get(kind) ?? 0) + (Math.hypot(p.xy[4 * k + 2]! - p.xy[4 * k]!, p.xy[4 * k + 3]! - p.xy[4 * k + 1]!) * p.width[k]!) / 1000); }
+    console.log(`  ${s.number} ${s.shape} ${s.size} ${s.way}: first layer ${[...kinds].map(([kind, mm2]) => `${kind} ${mm2.toFixed(1)} mm2`).join(', ') || 'nothing'}; 5 to 12 mm up: outer ${lines(code, 'Outer wall', 5, 12, label)}, inner ${lines(code, 'Inner wall', 5, 12, label)}; 22 to 29 mm up: outer ${lines(code, 'Outer wall', 22, 29, label)}`);
+  }
 }
 if (only.includes('order')) {
   console.log('Order on a plate, read from the G-code: the highest point of each part, in the order they are printed:');

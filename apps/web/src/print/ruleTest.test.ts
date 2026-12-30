@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RuleAnswer } from '@charm-studio/learning';
-import type { Risk } from '@charm-studio/bambu3mf';
+import { carePlaces, inAir, safetyOf, type Risk } from '@charm-studio/bambu3mf';
+import { careDefaults, dangerDefaults, holdDefaults, safeDefaults } from '@charm-studio/defaults';
+import { loadEngine, rulePiece } from '@charm-studio/mesh';
 
 vi.mock('../export/client', () => ({}));
 vi.mock('../split/model', () => ({}));
@@ -26,5 +28,18 @@ describe('what the test of the limits changes', () => {
     expect(riskHere(tip, bare, 3.15).failed).toBe(true);
     expect(riskHere(tip, { ...bare, has: { foot: true } }, 3.15)).toBe(tip);
     expect(riskHere({ ...tip, why: 'top' }, bare, 3.15).failed).toBeUndefined();
+  });
+});
+
+describe('what the check says of the samples themselves', () => {
+  it('has the tips on both sides of the limit, names only the longer leg, and finds the neck and the post', async () => {
+    const all = rulePiece(await loadEngine()), says = all.map((s) => safetyOf([s], { brimMm: 0, foot: s.way === 'foot' }, holdDefaults, safeDefaults));
+    // With a joined foot so small a tip is still said, but not red.
+    expect(says.slice(0, 4).map((r) => [r?.why ?? null, r?.failed ?? false])).toEqual([['tip', true], ['tip', true], ['tip', false], ['tip', false]]);
+    expect(all.slice(4, 6).map((s) => inAir([s], dangerDefaults).leg !== null)).toEqual([false, true]);
+    const care = all.map((s) => carePlaces(s, careDefaults));
+    // More walls in the neck; the post is slim from a height on.
+    expect(care[7]!.thin.length).toBeGreaterThan(0);
+    expect(care[9]!.slimFrom).toBeGreaterThan(5);
   });
 });
