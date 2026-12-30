@@ -1,5 +1,6 @@
 /** Saving, closing and opening again, with real files of the browser (brief 73): a large design, two designs and one file, and a copy that does not open. */
 import { expect, test, type Page } from '@playwright/test';
+import { toSplit } from './places';
 
 test.setTimeout(240_000);
 /** More than the 256 million characters that could not be opened again before. LARGE_MB: another size, to look for the limit of a browser. */
@@ -150,4 +151,36 @@ test('a kept copy that does not open is told, and can be saved as a file', async
   await ready(page);
   await page.waitForTimeout(3000);
   await expect(told).toHaveCount(0);
+});
+
+test('a model file of more than 127 MB is still there after a reload, the same to the last byte', async ({ page }) => {
+  const problems = await start(page);
+  await toSplit(page);
+  // A small box, and a remark in the file for every line it takes to be that large.
+  const bytes = await page.evaluate(() => {
+    const at = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20}`), box = `${at.join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
+    const line = `# ${'remark '.repeat(9000)}\n`, file = new File([box, line.repeat(Math.ceil((160 * 2 ** 20) / line.length))], 'large.obj'), give = new DataTransfer(), input = document.querySelector<HTMLInputElement>('[data-testid="model-input"]')!;
+    give.items.add(file);
+    input.files = give.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return file.size;
+  });
+  expect(bytes).toBeGreaterThan(160 * 2 ** 20);
+  await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });
+  await page.reload();
+  await toSplit(page);
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });
+  expect(await page.evaluate(async () => {
+    const at = '/src/split/model.ts', { modelLibrary } = await import(/* @vite-ignore */ at) as typeof import('../src/split/model'), [card] = await modelLibrary.list(), kept = (await modelLibrary.open(card!.id))!, text = new TextDecoder().decode(kept.data.slice(-20));
+    return [card!.bytes, kept.data.byteLength, text];
+  })).toEqual([bytes, bytes, expect.stringMatching(/remark \n$/)]);
+  // What a step made of it is only a shortcut: too large for one value it is not kept, and the page goes on.
+  expect(await page.evaluate(async () => {
+    const at = '/src/split/splitResults.ts', { splitResults } = await import(/* @vite-ignore */ at) as typeof import('../src/split/splitResults'), of = (mb: number) => splitResults.put(`${mb}`, 'file', 'cut', { positions: new Float32Array(mb * 2 ** 18) });
+    return [await of(119), await of(140)];
+  })).toEqual([true, false]);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
+  expect(problems).toEqual([]);
 });

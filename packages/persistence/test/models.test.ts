@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { expect, it } from 'vitest';
-import { ModelLibrary } from '../src/index';
+import { ModelLibrary, sumOf } from '../src/index';
 
 let n = 0;
 const library = () => new ModelLibrary(`models-${n++}`);
@@ -48,4 +49,16 @@ it('keeps the steps of two windows apart: the one that comes second gets a copy'
 it('two windows that write in the same moment: only one is let through', async () => {
   const l = library(), id = await l.add('a.glb', bytes(1), 'Toy', { cuts: [] });
   expect((await Promise.all([l.keep(id, { cuts: [1] }, {}, { rev: 0 }), l.keep(id, { cuts: [2] }, {}, { rev: 0 })])).sort()).toEqual(['changed', true]);
+});
+
+it('a large file is never one value of the database, and comes back, is copied and deleted like any other', async () => {
+  const name = `models-${n++}`, gone: string[] = [], l = new ModelLibrary(name, { forget: async (f: string) => void gone.push(f), clear: async () => undefined } as never);
+  const data = new Uint8Array(20_000_000).map((_, i) => i % 251).buffer, id = await l.add('large.stl', data, 'large', { cuts: [] });
+  const copy = (await l.copy(id, { cuts: [1] }, {}))!, db = await openDB(name);
+  for (const f of await db.getAll('files') as { data: unknown }[]) expect(f.data).toBeInstanceOf(Blob);
+  db.close();
+  for (const k of [id, copy.id]) { const back = (await l.open(k))!; expect([back.data instanceof ArrayBuffer, sumOf(back.data) === sumOf(data), back.card.bytes]).toEqual([true, true, 20_000_000]); }
+  await l.remove(id);
+  expect(gone).toEqual([sumOf(data)]);
+  expect((await l.open(copy.id))!.data.byteLength).toBe(20_000_000);
 });

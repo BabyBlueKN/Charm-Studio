@@ -963,11 +963,11 @@ export const splitterDefaults = {
     restBytes: 384 * 2 ** 20 },
   /**
    * What the steps of a split made, kept in the browser so that a large figure opens again quickly (W-12). It is only a shortcut and never holds
-   * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result. `leaveBytes`: so much of
+   * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result; Chrome ends the tab when one value has more than 127 MB (measured 2026-12-29 at 140). `leaveBytes`: so much of
    * what the browser gives this page stays free for designs, whatever is kept. `mostOf`: for one file, the last few of what changes
    * with every slider. `settleMs`: pegs are kept once they stayed that long. `memoryBytes`: pegs and supports for Undo and Redo in the memory of the worker.
    */
-  kept: { mostBytes: 1.5 * 2 ** 30, mostEachBytes: 256 * 2 ** 20, leaveBytes: 2 * 2 ** 30, mostOf: { pegs: 6, holds: 96, goals: 48, ways: 96, look: 64 }, settleMs: 2000, memoryBytes: 192 * 2 ** 20 },
+  kept: { mostBytes: 1.5 * 2 ** 30, mostEachBytes: 120 * 2 ** 20, leaveBytes: 2 * 2 ** 30, mostOf: { pegs: 6, holds: 96, goals: 48, ways: 96, look: 64 }, settleMs: 2000, memoryBytes: 192 * 2 ** 20 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,

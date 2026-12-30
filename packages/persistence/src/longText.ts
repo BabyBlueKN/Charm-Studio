@@ -16,6 +16,12 @@ const LONGEST_TEXT = 16_000_000;
 export const textIn = async (s: Stored): Promise<string> => (typeof s === 'string' ? s : s.text());
 export const toStore = (text: string): Stored => (text.length > LONGEST_TEXT ? new Blob([text]) : text);
 
+/** The same for the bytes of a file: an opened model can be 300 MB. */
+export type StoredBytes = ArrayBuffer | Blob;
+export const bytesToStore = (data: ArrayBuffer): StoredBytes => (data.byteLength > LONGEST_TEXT ? new Blob([data]) : data);
+/** Never within a transaction either. */
+export const bytesIn = async (s: StoredBytes): Promise<ArrayBuffer> => (s instanceof Blob ? s.arrayBuffer() : s);
+
 /** `JSON.stringify` of a text as a Blob. The app gives it a worker; without one it is made here. */
 export const longText: { write: (text: string) => Promise<Blob> } = { write: (text) => Promise.resolve(new Blob([JSON.stringify(text)])) };
 
