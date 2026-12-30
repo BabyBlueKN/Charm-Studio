@@ -20,7 +20,7 @@ class Person {
     this.job = job;
     this.presses.set(job, 0);
   }
-  pressed(): void { this.presses.set(this.job, (this.presses.get(this.job) ?? 0) + 1); }
+  pressed(job: Job = this.job): void { this.presses.set(job, (this.presses.get(job) ?? 0) + 1); }
   async press(name: string | RegExp, role: 'button' | 'tab' | 'checkbox' | 'radio' = 'button'): Promise<void> {
     await this.page.getByRole(role, { name, exact: true }).first().click({ timeout: 60_000 });
     this.pressed();
@@ -97,6 +97,7 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await person.press('Cut off Left arm', 'checkbox');
     await expect(page.getByRole('checkbox', { name: 'Cut off Left arm' })).not.toBeChecked();
     await cut.click();
+    person.pressed('let it split itself');
     // Its own time, whatever the computer has to do beside it.
     await leadsTo(page, 'Paint', 240_000);
     await expect(page.getByRole('button', { name: /^Head \d/ })).toBeVisible();
@@ -128,6 +129,7 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await person.starts('save for the printer');
     await person.press('Next: Print');
     await page.getByRole('combobox', { name: 'Printer' }).first().selectOption({ label: 'Bambu Lab A1' });
+    person.pressed();
     await expect(page.getByRole('button', { name: /^Save for Bambu Studio/ })).toBeEnabled({ timeout: 120_000 });
     const file = page.waitForEvent('download', { timeout: 120_000 });
     await person.press(/^Save for Bambu Studio/);
