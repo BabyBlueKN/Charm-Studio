@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, cutPull, loadEngine, NEW_PEG_SHAPES, PEG_SHAPES, pegKinds, pegMesh, pegParts, pegsToPrint, withSpares, type Engine, type Peg, type PegOptions, type PegPlace, type PegSizes, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
+import { withSolids } from '../src/engine';
+import { keptSolids } from '../src/pegs';
 import { sphere } from './shapes';
 
 /** Peg layout 13 (owner, 2026-12-27): a peg is part of a part only where it prints well there, else it is a loose one of a few sizes. */
@@ -150,6 +152,14 @@ describe('a piece of filament in a thin joint', () => {
 
 describe('filament chosen as the connector', () => {
   const F = L.filament, F_ = { mode: 'filament' } as const;
+  it('keeps the wall round its own hole when its part is locked, not round that of a peg', () => {
+    const { joint } = jointOf(block(), { ...standing, joints: () => F_ });
+    withSolids((own) => {
+      const all = keptSolids(engine, own, joint, sizes, 0.84), sum = (l: readonly { solid: Manifold }[]): number => l.reduce((v, q) => v + q.solid.volume(), 0);
+      expect(all.length).toBeGreaterThan(0);
+      for (const k of all) expect(sum(k.round.flat())).toBeCloseTo(sum(k.free), 3);
+    });
+  });
   /** Two round holes of 2 mm in line and as deep as each other, with the wall all round them and behind them. */
   const holds = (given: Local[], r: { joint: { pegs: Peg[] }; parts: Local[] }, wall = L.wallMm): void => {
     expect(r.joint.pegs.length).toBeGreaterThan(0);

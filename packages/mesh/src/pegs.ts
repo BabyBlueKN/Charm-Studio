@@ -1021,7 +1021,7 @@ export function keptSolids(engine: Engine, own: Own, { parts, pegs, posts = [], 
   const roundPost = (c: Post): KeptSolid['round'] => { const far = c.apartMm / cosOf(c.tilt); return pointed(c.into, pointOf(engine, own, { at: along(c.at, c.way, far / 2), way: c.way, side: c.side, widthMm: c.widthMm, lengthMm: 2 * c.lengthMm + far, ...(c.pointed && { pointed: true as const }) }, sizes, wallMm)?.(1), (m) => leaned(own, m, c.at, c.way, c.tilt)); };
   /** Of a loose peg, on both sides of the face, whichever way it goes through that. */
   const roundLoose = (p: Peg): KeptSolid['round'] => {
-    const n = tilt?.deg && square ? square : p.way, from = ((p.apartMm ?? 0) / 2) * dot(n, p.way) + SKIN_MM, { pointed: _, ...flat } = p, room = own(prism(engine, flat, sizes.gapMm + wallMm, sizes.endGapMm + wallMm, 0, sizes.edge)), ends = pointOf(engine, own, p, sizes, wallMm);
+    const n = tilt?.deg && square ? square : p.way, from = ((p.apartMm ?? 0) / 2) * dot(n, p.way) + SKIN_MM, of = { ...sizes, ...roomOf(p, sizes) }, { pointed: _, ...flat } = p, room = own(prism(engine, flat, of.gapMm + wallMm, of.endGapMm + wallMm, 0, sizes.edge)), ends = pointOf(engine, own, p, of, wallMm);
     const beyond = (m: Manifold, way: Vec3): Manifold => own(m.trimByPlane(way, dot(p.at, way) + from));
     return ([[parts[1], n, 1], [parts[0], back(n), -1]] as const).flatMap(([part, way, sign]) => [[{ part, solid: beyond(room, way) }], ...pointed(part, ends?.(sign), (m) => beyond(m, way))]);
   };
