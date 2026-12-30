@@ -57,8 +57,10 @@ export function SplitToolRail({ most, under }: { most: number; under: ReactNode 
   }, [ready, model]);
   useEffect(() => { modelPlace.of = () => viewOfModel.view?.modelOnScreen() ?? null; return () => { modelPlace.of = null; }; }, []);
   const go = async (of: 'split' | ToolKind, keys: boolean): Promise<void> => { if (of === 'click' && inPlan) return openInPlan(keys); if (of !== 'split') return openTool(of, keys); return planParts(most, plateOf(await loadCatalog(), useSplitPrinter.getState().id), useEvery.getState().on); };
+  // What is in parts already goes on to the next step; "Split it for me" is there still, but no longer the loudest.
+  const cut = useModel((s) => s.now.parts.length > 1);
   return (
-    <div className="tool-rail-3d" role="group" aria-label="Tools for the model" data-testid={away ? undefined : 'split-rail'}>
+    <div className={`tool-rail-3d${cut ? ' is-cut' : ''}`} role="group" aria-label="Tools for the model" data-testid={away ? undefined : 'split-rail'}>
       {/* The settings come after the four; the plan is right under what made it. */}
       {(planning ? [RAIL[0]!, null, ...RAIL.slice(1)] : [...RAIL, null]).map((tool) => {
         if (!tool) return <Fragment key="under">{under}</Fragment>;

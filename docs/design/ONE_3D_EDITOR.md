@@ -59,7 +59,7 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 - **The name** is `EDITOR_NAME` in `apps/web/src/state/uiMode.ts`, and nowhere else.
 - **Two places inside, one tab outside.** `editor` (the tile Edit) and `splitter` (the other tiles) stay the two internal places, with the names people have stored (`charm-studio:mode`, `print-from`, the row of open designs). So everything stored opens where it belongs, and `sharedModel.ts` goes on carrying the model between them. `charm-studio:editor-place` remembers which of the two was last.
 - **The tiles** are `ui/TileRail.tsx`. For a model the open tile is `useSide.step` (`ready`, `cut`, `paint`, `join`, `save`) or the open filament painting; the panels are the ones of the old steps, in `split/ModelSplit.tsx`. Print, the last tile, showed what the old step Print had until step 4 below.
-- **A model opens at Prepare**: its size is asked there and faults are found there, and a cut on a faulty model does not hold. The four cutting tools also stand beside the model in Prepare, Paint, Join and Print, so that none is further away than before.
+- **A model opens at Prepare**: its size is asked there and faults are found there, and a cut on a faulty model does not hold. The four cutting tools also stood beside the model in Prepare, Paint, Join and Print; since the one layout they are in Split only.
 - **One way in for files** is `ui/openFiles.ts`. One GLB, OBJ or STL opens at Prepare. A 3MF, a STEP file, or an OBJ with its colours beside it can bring several shapes, settings or pictures; it opens in Edit after the questions about it. Add, "A 3D file" does that with every file, into the open design.
 - **One start page** is `ui/EditorStart.tsx`: a card over the plate in Edit, and in the place of the model in the other tiles.
 - **One row of open designs.** A model and its design from Edit are one entry (`tabOfModel`).
@@ -102,6 +102,27 @@ The 3D model generator (W-74, `MODEL_GENERATOR.md`) is a category of the same wo
 `oneUndoWalk.test.ts` goes through both tiles in ways drawn by lot and compares every state on the way back and on.
 
 **Known limits.** None of this is kept over a reload, as before. A part hidden in Edit comes along when the model already had it, and stays behind when it was never in it. So after hiding, Undo and then Redo, the tile Split can show that part once with and once without it; nothing is lost in either design.
+
+## One layout for all six steps (2026-12-29)
+
+Owner, 2026-12-29: "I found it weird to use, not very intuitive. Task an agent to review all the UI elements, make sure things are easy to find and easy to use." The six steps were laid out in three ways, and the model jumped at every change of step.
+
+**Four places that never move**, in Prepare, Edit, Split, Paint and Join; Print has the plates where the model and the parts are:
+
+| Place | What is there |
+|---|---|
+| Far left | The six steps, in the order of the work |
+| Beside them | The tools of the step, always as wide (`--step-w`), always with words, under the name of the step and one line about it |
+| The middle | The model: same place, size, cube and views in every step. In Edit a model of many triangles is drawn smooth, as in the others (`FLAT_BELOW`) |
+| Right | The parts, also while there is only one, and then with a word about it |
+
+- **The way on** is one button at the foot of the panel, `ui/NextStep.tsx`: "Next: Split", and so on to the plates. It is the main button once the step has done its work, quiet before, and away while a tool or a plan has a main button of its own. It leaves out what has nothing to do: Join for a model in one piece, Paint for one without colors.
+- **The tools for cutting are in Split only**, not over the model in every step. The window of a cutting tool has its panel at the left too.
+- **Doubles that went:** "Plan the parts" (it was "Split it for me"), "Print it" in Paint (the foot does it), the arrow back in the head of the panel (New shows the start page), and the two signs for colors over the model. Nothing else went.
+- **Words:** Export is Download and no longer the loudest button, AI is Ask AI, Objects are Parts. The line at the bottom of Edit has no words of the program any more; the grid and where new shapes land are behind "Building aids".
+- **A step with nothing open** says what it is for. Print offers to open a file there.
+- **Under 1180 px** the parts stand with the tools at the left. **Under 640 px** the model is above, the step below it.
+- **The test** `e2e/by-words.spec.ts` goes from a file to a print by the words on the screen only, at computer and phone size, and counts the presses against those from before.
 
 ## Step 4: Print is a tile (2026-12-29)
 

@@ -244,6 +244,8 @@ for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: noth
   }
   await id(page, 'rb-box').press('Enter');
   await expect.poll(() => roots(page)).toHaveLength(1);
+  bad.push(...await cut('names'), ...await scan('names'));
+  await id(page, 'rb-names').click();
   for (const [group, tool] of [['combine', 'rb-hole'], ['copies', 'rb-row'], ['edges', 'rb-shell'], ['arrange', 'rb-face']] as const) {
     await openTools(page, group, tool);
     bad.push(...await cut(group), ...await scan(group));
@@ -252,8 +254,6 @@ for (const colorScheme of ['light', 'dark'] as const) test(`${colorScheme}: noth
     expect(new Set(looks).size).toBe(3);
     await page.keyboard.press('Escape');
   }
-  await id(page, 'rb-names').click();
-  bad.push(...await cut('names'), ...await scan('names'));
   expect(bad).toEqual([]);
 });
 

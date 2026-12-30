@@ -8,9 +8,9 @@
 .tool-choice > button:disabled { color: var(--text-2); cursor: default; }
 .tool-choice > button:disabled svg { color: inherit; }
 /* The one that does it all is the main one. */
-.tool-choice:first-child > button:not(:disabled) { background: var(--accent); color: var(--on-accent); }
-.tool-choice:first-child > button:not(:disabled) svg { color: inherit; }
-.tool-choice:first-child > button:hover:not(:disabled) { background: var(--accent-hover); }
+.tool-rail-3d:not(.is-cut) > .tool-choice:first-child > button:not(:disabled) { background: var(--accent); color: var(--on-accent); }
+.tool-rail-3d:not(.is-cut) > .tool-choice:first-child > button:not(:disabled) svg { color: inherit; }
+.tool-rail-3d:not(.is-cut) > .tool-choice:first-child > button:hover:not(:disabled) { background: var(--accent-hover); }
 .tool-about { position: absolute; left: calc(100% + 10px); top: 0; width: 190px; padding: 8px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.12s 0.25s, visibility 0s 0.25s; }
 .tool-about p { margin: 6px 2px 0; font-size: var(--fs-sm); line-height: 1.4; }
 .tool-choice:hover > button:not(:disabled) + .tool-about, .tool-choice > button:focus-visible + .tool-about { visibility: visible; opacity: 1; }

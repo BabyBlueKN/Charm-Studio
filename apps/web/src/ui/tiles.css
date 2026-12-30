@@ -54,7 +54,8 @@
 .model-side.parts-side { width: var(--rw); }
 /* Two lines: the name with its colours, and under them the size with what can be done to the part. */
 /* The middle of a row is above its buttons, so a click there chooses the part. */
-.parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px 26px; }
+/* The second line is as high as what is said about the chosen part. */
+.parts-side .model-parts li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 26px); grid-template-rows: 28px minmax(26px, auto); align-items: start; }
 .parts-side .model-parts li > * { grid-row: 2; z-index: 1; }
 .parts-side .model-parts li > :nth-last-child(1) { grid-column: 6; }
 .parts-side .model-parts li > :nth-last-child(2) { grid-column: 5; }
@@ -83,10 +84,10 @@
 .side-step > .tool-rail-3d .tool-choice { display: grid; border-radius: var(--radius-sm); }
 .side-step > .tool-rail-3d .tool-choice > button { grid-area: 1 / 1; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: auto; align-content: start; justify-items: start; gap: 0 10px; width: auto; min-height: 58px; padding: 8px; text-align: left; }
 .side-step > .tool-rail-3d .tool-choice > button svg { box-sizing: border-box; width: 38px; height: 38px; padding: 8px; border-radius: var(--radius-sm); background: var(--accent-2); }
-.side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) svg { background: none; }
+.side-step > .tool-rail-3d:not(.is-cut) .tool-choice:first-child > button:not(:disabled) svg { background: none; }
 .side-step > .tool-rail-3d .tool-about { grid-area: 1 / 1; position: static; align-self: end; width: auto; margin: 26px 8px 6px 57px; padding: 0; border: 0; background: none; box-shadow: none; visibility: visible; opacity: 1; }
 .side-step > .tool-rail-3d .tool-about p { margin: 0; color: var(--text-2); line-height: 1.3; }
-.side-step > .tool-rail-3d .tool-choice:first-child > button:not(:disabled) + .tool-about p { color: var(--on-accent); }
+.side-step > .tool-rail-3d:not(.is-cut) .tool-choice:first-child > button:not(:disabled) + .tool-about p { color: var(--on-accent); }
 .side-step > .tool-rail-3d .tool-about .tool-picture { display: none; }
 /* Under Split it for me are its settings and its plan. */
 .with-tiles .tool-choice.tool-choice[hidden] { display: none; }
@@ -188,6 +189,8 @@
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny { width: 26px; height: 26px; }
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
+/* ...and to that beside the button of the assistant. */
+.with-tiles .quick-note { justify-self: start; flex-wrap: wrap; max-width: calc(100% - 262px); margin-left: var(--sp-3); border-radius: var(--radius); }
 /* The word about the quick preview keeps to the room beside the view cube, which the tiles made narrower. */
 @media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, calc(100% - 158px)); margin-left: 0; } }
 
