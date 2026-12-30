@@ -1436,6 +1436,13 @@ export class Viewport {
     return this.cookieKeys.size;
   }
 
+  /** The room the cookie previews take, or null when none is shown. */
+  cookieBox(): { min: Vec3; max: Vec3 } | null {
+    const box = new THREE.Box3();
+    for (const g of this.cookieKeys.values()) box.union(new THREE.Box3().setFromObject(g));
+    return box.isEmpty() ? null : { min: box.min.toArray(), max: box.max.toArray() };
+  }
+
   /** Replace the display-only cookie previews. Unchanged keys keep their meshes. */
   setCookies(list: readonly CookieView[]): void {
     const keep = new Map<string, THREE.Group>();

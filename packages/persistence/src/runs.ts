@@ -1,11 +1,12 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { viewIn, viewToStore, type StoredView } from './longText';
 
 /** One run that makes a 3D model from pictures (W-74). `run` belongs to the app and is not looked into here. */
 export interface KeptRun { id: string; savedAt: number; run: unknown }
 interface RunsDB extends DBSchema {
   runs: { key: string; value: KeptRun };
   /** Its pictures and its model, each by the run and what it is. */
-  files: { key: [string, string]; value: { run: string; what: string; data: Uint8Array } };
+  files: { key: [string, string]; value: { run: string; what: string; data: StoredView } };
 }
 
 /** The runs with their pictures, so that one can be taken up again after the page was closed. The newest `most` are kept. */
@@ -37,10 +38,11 @@ export class RunLibrary {
     for (const old of all.filter((r) => r.id !== id).sort((a, b) => b.savedAt - a.savedAt).slice(this.most - 1)) await this.remove(old.id);
   }
   async read(run: string, what: string): Promise<Uint8Array | null> {
-    return (await (await this.db()).get('files', [run, what]))?.data ?? null;
+    const kept = await (await this.db()).get('files', [run, what]);
+    return kept ? viewIn(kept.data) : null;
   }
   async write(run: string, what: string, data: Uint8Array): Promise<void> {
-    await (await this.db()).put('files', { run, what, data });
+    await (await this.db()).put('files', { run, what, data: viewToStore(data) });
   }
   async drop(run: string, what: string): Promise<void> {
     await (await this.db()).delete('files', [run, what]);

@@ -3,6 +3,7 @@
  * same moment it lights up. So they are begun as soon as the size is known: pressed a little later, the set is there
  * at once. The design does not change before the button is pressed, and the set is made in the ordinary way then.
  */
+import { useEffect } from 'react';
 import { commands, createProject, DocumentStore } from '@charm-studio/document';
 import { kernel, tessellationFor, useApp } from './app';
 
@@ -17,4 +18,16 @@ export function buildAhead(set: SetOptions): void {
   } catch {
     // Settings that make no set.
   }
+}
+
+/** A change of the settings makes the set an old one, so it is begun when nothing has changed for this long (ms). */
+const STILL = 100;
+/** Builds the set that a page shows, a moment after it is there. `follows`: what the set is made from. */
+export function useBuildAhead(set: SetOptions | null, follows: readonly unknown[]): void {
+  useEffect(() => {
+    if (!set) return;
+    const timer = setTimeout(() => buildAhead(set), STILL);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the set is a new object each time; what it is made from is named by the page
+  }, [!set, ...follows]);
 }
