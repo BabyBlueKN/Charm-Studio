@@ -20,3 +20,23 @@ Read on 2026-12-29, before one was here. Sources: **[P]** the profiles of the in
 | Time of a change | 15 s to load, 28 s to take out, 4 s for the tool in the profile; "as little as about 6 seconds" by the maker | P, F |
 | Room for the head, one object after another | 95 mm around a part, rod 26 mm above the nozzle and 56 mm from it, lid 172 mm | P |
 | Mixed nozzle sizes in one print | possible, in a mode of its own in Bambu Studio; layer heights then follow the nozzle (height x size / 0.4) | N |
+
+## What Bambu Studio makes of our files
+
+Made-up blocks of stripes, a change to every color on every layer, sliced on the command line of Bambu Studio 02.09.02.65 on 2026-12-29. Nothing was printed.
+
+| Colors | Bambu Studio | our estimate | tower | flushed |
+|---|---|---|---|---|
+| 1 | 14.9 min, 2.0 g | 16.3 min, 2.0 g | none | 0 g |
+| 2 | 27.6 min, 9.0 g | 29.7 min, 9.1 g | 5.1 g | 0 g |
+| 4 | 60.4 min, 21.2 g | 62.8 min, 22.8 g | 13.5 g | 0 g |
+| 8 | 125.9 min, 47.9 g | 129.5 min, 51.1 g | 32.4 g | 0 g |
+| 9 | 145.6 min, 56.6 g | 146.2 min, 58.2 g | 39.2 g | 0 g |
+| 10 | 159.2 min, 57.1 g | 162.9 min, 65.3 g | 37.7 g | 0 g |
+| 2, nozzle 0.2 mm | 49.2 min, 4.2 g | 53.7 min, 4.4 g | 2.7 g | 0 g |
+| 1, 320 mm wide | 15.9 min, 6.4 g | 16.6 min, 6.5 g | none | 0 g |
+
+- A change is counted as about 7 s with the way to the tower, not as the 43 s of loading and taking out in the profile.
+- **The command line does not check the tools.** It also slices ten colors for nine tools, and it counts all nine as tools for 1.75 mm. So this app says itself when there are too many.
+- **The file names filaments, not tools** (`M620.6 ... H-1`, with `M620 M` for a new order). Which slot each one gets is chosen when the print is sent. Not known: whether Bambu Studio proposes slot 9 for the eighth color by itself.
+- Not known: what an AMS 3H says over the network.

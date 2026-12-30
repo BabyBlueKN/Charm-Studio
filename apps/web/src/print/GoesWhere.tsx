@@ -88,9 +88,9 @@ export function GoesWhere({ printer, plates, names, filaments, twoNozzles, outsi
   if (inside) return <div data-testid="goes-where">{all}</div>;
   return (
     <Group title={rolls ? 'Load these filaments' : 'What goes where'} testId="goes-where" help={<HelpMark name="What goes where: what is this?">{helpLines(
-      rolls ? `These are the slots of your ${printer} and what ${from === 'printer' ? 'it says' : 'you said'} is in them. Bambu Studio numbers the filaments of a file in its own way: before you press Print there, check that each one gets the slot that is named here.` : `Put the filaments into the ${model?.tools ? 'slots' : 'AMS'} of your ${printer} like this before you print. The numbers are those that Bambu Studio shows for this file.`,
+      rolls ? `These are the slots of your ${printer} and what ${from === 'printer' ? 'it says' : 'you said'} is in them. Bambu Studio numbers the filaments of a file in its own way: before you press Print there, check that each one gets the slot that is named here.` : `Put the filaments into the ${model?.tools ? 'slots' : 'AMS'} of your ${printer} like this before you print. ${model?.tools ? 'Bambu Studio numbers the filaments of a file one after another: before you press Print there, check that each one gets the slot that is named here.' : 'The numbers are those that Bambu Studio shows for this file.'}`,
       outside && !contactOnly && 'The AMS feeds the main nozzle. The roll outside feeds the second nozzle: the filament there needs no flushing, so it is the one that saves the most.',
-      !!model?.tools && `Each slot has a tool of its own, so nothing is flushed at a change of colour.${model.tools.flexibleOnly.length ? ` Slot ${model.tools.flexibleOnly.join(' and ')} is left out: the tool that comes with it takes only thick, soft TPU.` : ''}`,
+      !!model?.tools && `Each slot has a tool of its own, so nothing is flushed at a change of color. A little goes onto a small tower each time.${model.tools.flexibleOnly.length ? ` Slot ${model.tools.flexibleOnly.join(' and ')} is left out: the tool that comes with it takes only thick, soft TPU.` : ''}`,
       twoNozzles && 'Bambu Studio chooses the nozzles for this file when it slices.',
     )}</HelpMark>}>{all}</Group>
   );

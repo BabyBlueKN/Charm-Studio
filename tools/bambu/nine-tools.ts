@@ -5,11 +5,12 @@
  *
  *   node --import tsx tools/bambu/nine-tools.ts [--printer N10] [--only eight,turns] [--again]
  *
- * `--again`: reads what was sliced before.
+ * `--again`: reads what was sliced before. `--write`: only says how the plates are laid out.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
 import { printerById, slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
@@ -18,7 +19,7 @@ import { LINE_KINDS } from '@charm-studio/bambu3mf/layers';
 import { readGcode } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
-const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N10'), out = resolve('tools/bambu/out/nine-tools', printerId), only = arg('--only', ''), again = args.includes('--again');
+const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N10'), out = resolve('tools/bambu/out/nine-tools', printerId), only = arg('--only', ''), again = args.includes('--again'), dry = args.includes('--write');
 
 /** A block of stripes, each `wide` x 16 mm and of its own filament on every layer. */
 function block(name: string, inks: readonly number[], high: number, wide = 12): FigurePart {
@@ -34,7 +35,7 @@ function block(name: string, inks: readonly number[], high: number, wide = 12): 
   return { name, filament: inks[0]!, positions, indices, paint: Uint8Array.from(paint) };
 }
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = basic.colours.slice(0, 16).map((c) => slotFor(basic, c));
-interface Case { count: number; parts: FigurePart[]; inTurn?: boolean; nozzle?: number; own?: Record<string, string> }
+interface Case { count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string> }
 const cases: Record<string, Case> = {
   one: { count: 1, parts: [block('one', [1], 20)] },
   two: { count: 2, parts: [block('two', upTo(2), 20)] },
@@ -42,8 +43,10 @@ const cases: Record<string, Case> = {
   eight: { count: 8, parts: [block('eight', upTo(8), 20)] },
   nine: { count: 9, parts: [block('nine', upTo(9), 20)] },
   ten: { count: 10, parts: [block('ten', upTo(10), 20)] },
-  // One filament each and printed one after another: no tower.
-  turns: { count: 4, inTurn: true, parts: upTo(4).map((f) => block(`turn ${f}`, [f], f === 4 ? 60 : 20, 20)) },
+  // Two filaments each, printed one after another on one plate, each with a purge piece and no tower; one is higher than the rod allows for those after it.
+  turns: { count: 4, inTurn: true, parts: ([[1, 2], [2, 3], [3, 4], [4, 1]] as const).map((f, k) => block(`turn ${k + 1}`, f, k === 3 ? 60 : 20)) },
+  // One filament each, one color after another on one plate: a single change to each, and no tower.
+  colors: { count: 4, byColour: true, parts: upTo(4).map((f) => block(`color ${f}`, [f], f === 4 ? 60 : 20, 20)) },
   fine: { count: 2, nozzle: 0.2, parts: [block('fine', upTo(2), 6)] },
   // As wide as the plate takes it.
   wide: { count: 1, parts: [block('wide', [1], 1, 320)] },
@@ -51,9 +54,11 @@ const cases: Record<string, Case> = {
 const model = printerById(catalog, printerId)!;
 for (const [name, c] of Object.entries(cases)) {
   if (only && !only.split(',').includes(name)) continue;
-  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: slots.slice(0, c.count), parts: c.parts, estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
+  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: slots.slice(0, c.count), parts: c.parts, estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.byColour && { byColour: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
   if (!r.ok) { console.log(`${model.name}, ${name}: not written. ${r.issues.map((i) => i.message).join(' ')}`); continue; }
-  const dir = join(out, name), code = join(dir, 'plate_1.gcode');
+  const dir = join(out, name), code = join(dir, 'plate_1.gcode'), order = /<plate>[\s\S]*?key="print_sequence" value="([^"]+)"/.exec(strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!))?.[1] ?? 'by layer';
+  console.log(`${model.name}, ${name}: written, ${r.estimate!.length} ${r.estimate!.length === 1 ? 'plate' : 'plates'}, ${order}`);
+  if (dry) continue;
   if (!again) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(join(dir, 'data'), { recursive: true });
