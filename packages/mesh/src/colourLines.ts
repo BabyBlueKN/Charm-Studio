@@ -243,9 +243,8 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
       // A shadow is no detail, however small.
       for (const s of found) for (const t of s.triangles) if (kept) kept[t] = 0;
     }
-    const free = farFromDark(mesh, paint, near, shades.rgb, sizes.grooves);
+    const free = farFromDark(mesh, paint, near, shades.rgb, sizes.grooves, kept);
     held?.forEach((v, t) => { if (v) free[t] = 0; });
-    kept?.forEach((v, t) => { if (v) free[t] = 0; });
     if (sizes.ownShade) for (const g of ownShades(mesh, paint, near, own, shades.rgb, sizes.ownShade, sizes)) for (const t of g) free[t] = 0;
     moved = linesToGrooves(mesh, paint, deep, near, free, sizes.grooves, NONE);
     creased = free.map((v, t) => (v && [0, 1, 2].some((k) => deep[mesh.indices[3 * t + k]!]! >= leastMm) ? 1 : 0));

@@ -315,13 +315,13 @@ export function linesToGrooves(mesh: Local, paint: Uint8Array, deep: Float32Arra
   }
 }
 
-/** 1 for each triangle that is further than this from every colour as dark as that, going over the skin. */
-export function farFromDark({ positions: p, indices: x }: TriMesh, paint: Uint8Array, near: Int32Array, colours: readonly (readonly [number, number, number])[], { darkMm, darkLight }: Pick<GrooveLineSizes, 'darkMm' | 'darkLight'>): Uint8Array {
-  const n = paint.length, lab = labOf(Uint8Array.from(colours.flat())), dark = colours.map((_, c) => lab[3 * c]! < darkLight), out = new Uint8Array(n).fill(1), off = new Float32Array(n).fill(Infinity), list: number[] = [], middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3;
-  for (let t = 0; t < n; t++) if (dark[paint[t]!]) { out[t] = 0; if ([0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && !dark[paint[o]!]; })) { off[t] = 0; list.push(t); } }
+/** 1 for each triangle that is further than this from every colour as dark as that, and from what is marked in `small`, going over the skin. A thin edge painted round a lip would grow over the whole lip when its line went to the groove behind it. */
+export function farFromDark({ positions: p, indices: x }: TriMesh, paint: Uint8Array, near: Int32Array, colours: readonly (readonly [number, number, number])[], { darkMm, darkLight }: Pick<GrooveLineSizes, 'darkMm' | 'darkLight'>, small: Uint8Array | null = null): Uint8Array {
+  const n = paint.length, lab = labOf(Uint8Array.from(colours.flat())), dark = colours.map((_, c) => lab[3 * c]! < darkLight), out = new Uint8Array(n).fill(1), off = new Float32Array(n).fill(Infinity), list: number[] = [], middle = (t: number, k: number): number => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3, stays = (t: number): boolean => !!dark[paint[t]!] || !!small?.[t];
+  for (let t = 0; t < n; t++) if (stays(t)) { out[t] = 0; if ([0, 1, 2].some((k) => { const o = near[3 * t + k]!; return o >= 0 && !stays(o); })) { off[t] = 0; list.push(t); } }
   for (const t of list) for (let k = 0; k < 3; k++) {
     const o = near[3 * t + k]!;
-    if (o < 0 || dark[paint[o]!]) continue;
+    if (o < 0 || stays(o)) continue;
     const d = off[t]! + Math.hypot(middle(t, 0) - middle(o, 0), middle(t, 1) - middle(o, 1), middle(t, 2) - middle(o, 2));
     if (d <= darkMm && d < off[o]!) { off[o] = d; out[o] = 0; list.push(o); }
   }
