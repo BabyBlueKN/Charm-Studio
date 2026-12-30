@@ -33,6 +33,7 @@ import { largerMm, plainError, plainNotes } from './plainIssues';
 import { CookieLegend, HiddenSettings, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { clickEdit, mmToPx, pxToMm, type EditTool } from './importEdits';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 type PreviewView = 'before' | 'after' | 'both';
 function pathOf(rs: readonly Region[], tx: (x: number) => number, ty: (y: number) => number): Path2D {
@@ -658,7 +659,7 @@ function ImportArtworkBody() {
           <div className="touch-up" data-testid="import-edit">
             <h3 className="start-step">Touch it up</h3>
             <p className="hint" role="status" data-testid="import-edit-hint">
-              {hint ?? (tool === 'remove' ? 'On your cookie, click a piece to rub it out, or draw around an area.' : tool === 'add' ? 'On your cookie, click inside a hole to fill it, or draw around an area.' : 'Something extra, or something missing? Pick a tool, then click on your cookie.')}
+              <Tap>{hint ?? (tool === 'remove' ? 'On your cookie, click a piece to rub it out, or draw around an area.' : tool === 'add' ? 'On your cookie, click inside a hole to fill it, or draw around an area.' : 'Something extra, or something missing? Pick a tool, then click on your cookie.')}</Tap>
             </p>
             <div className="touch-tools" role="group" aria-label="Touch it up">
               {(['remove', 'add'] as EditTool[]).map((t) => (
@@ -794,7 +795,7 @@ function ImportArtworkBody() {
                   </div>
                   {tool && (
                     <p className="hint" role="status" data-testid="import-edit-hint">
-                      {hint ?? (tool === 'remove' ? 'Drag around an area to remove it, or click a piece. The original picture shows faintly behind the outline.' : 'Drag around an area to add it, or click inside a hole to fill it. The original picture shows faintly behind the outline.')}
+                      <Tap>{hint ?? (tool === 'remove' ? 'Drag around an area to remove it, or click a piece. The original picture shows faintly behind the outline.' : 'Drag around an area to add it, or click inside a hole to fill it. The original picture shows faintly behind the outline.')}</Tap>
                     </p>
                   )}
                 </div>

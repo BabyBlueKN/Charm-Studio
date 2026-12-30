@@ -8,6 +8,7 @@ import { useModel } from '../split/model';
 import { DOT, lessonOf, stepBack, type Lesson, type Target, type World } from './lessons';
 import { advance, backToMine, finished, goBackTo, inPlace, nextLesson, returnToLesson, startLesson, stopLesson, useLessons, type Run } from './run';
 import { findTarget, high, readWorld, sameWorld, wide, type Box, type Found } from './world';
+import { Tap } from '../ui/Tap';
 import './lessons.css';
 
 const LOOK_MS = 150;
@@ -90,8 +91,8 @@ function Card({ run, lesson }: { run: Run; lesson: Lesson }) {
             : look.where === 'away' ? <p>This lesson is in another tab. Your own work stays as it is.</p>
             : <>
               <p className="lesson-count">Step {run.step + 1} of {lesson.steps.length}</p>
-              <p><strong>{step!.text}</strong></p>
-              {look.where === 'missing' ? <p>That is not on the screen now. Start the lesson again to go on.</p> : step!.hint && <p className="lesson-hint">{step!.hint}</p>}
+              <p><Tap><strong>{step!.text}</strong></Tap></p>
+              {look.where === 'missing' ? <p>That is not on the screen now. Start the lesson again to go on.</p> : step!.hint && <p className="lesson-hint"><Tap>{step!.hint}</Tap></p>}
             </>}
         </div>
         {!busy && (

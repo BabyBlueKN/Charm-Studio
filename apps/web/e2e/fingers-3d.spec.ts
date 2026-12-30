@@ -217,6 +217,37 @@ for (const [width, height] of [[390, 844], [820, 1180]] as const) test.describe(
   });
 });
 
+test('The words say Tap to a finger and Click to a mouse, by what was used last', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await openToy(page, 3);
+  await id(page, 'cube-front').tap(); // the figure was opened with a mouse
+  await expect(id(page, 'tool-click')).toHaveText('Tap a part');
+  await id(page, 'tool-click').tap();
+  const panel = id(page, 'tool-panel'), title = id(page, 'tool-top').locator('h2'), says = id(page, 'tool-says');
+  await expect(title).toHaveText('Tap a part');
+  await expect(says).toHaveText('Tap what should come off.');
+  await expect(panel).toHaveAttribute('aria-label', 'Tap a part');
+  expect(await panel.innerText()).not.toMatch(/click/i);
+  await id(page, 'tool-help').tap();
+  const help = await id(page, 'help-text').innerText();
+  expect(help).toMatch(/\btap/i);
+  await shot(page, 'words-finger');
+
+  // A mouse beside it: the same places, the other word. The keyboard changes nothing.
+  const at = (await title.boundingBox())!;
+  await page.mouse.click(at.x + 5, at.y + 5);
+  await expect(title).toHaveText('Click a part');
+  await expect(says).toHaveText('Click what should come off.');
+  await id(page, 'tool-help').focus();
+  await page.keyboard.press('Enter');
+  await expect(id(page, 'help-text')).not.toHaveText(help);
+  await expect(id(page, 'help-text')).not.toContainText(/\btap/i);
+  await expect(title).toHaveText('Click a part');
+  await shot(page, 'words-mouse');
+  await title.tap();
+  await expect(title).toHaveText('Tap a part');
+});
+
 test('A cutting tool on a narrow screen: the figure has room, and nothing lies over anything else', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openToy(page, 3);

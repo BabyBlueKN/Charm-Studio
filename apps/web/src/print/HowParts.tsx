@@ -17,6 +17,7 @@ import type { Over } from './laidNow';
 import { Group, Pick, Segments } from './parts';
 import type { PlatePart, PlatesShown, PrintPlate } from './plates';
 import { Row, startOf, valueOf, type SettingsHost } from './SettingRows';
+import { Tap } from '../ui/Tap';
 
 /** What became of the hidden edges on the plate. */
 export function fitWords(parts: readonly { name: string; mm: number; leftMm: number }[]): string {
@@ -238,7 +239,7 @@ export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf,
       {fills !== 'even' && <p className="print-hint" data-testid="how-fill-words">{fillPlaceDefaults.levels[fills as Level].base} % full, and {fillPlaceDefaults.levels[fills as Level].dense} % in pegs, thin necks and under flat tops.</p>}
       <details className="how-more" data-testid="how-more" onToggle={(e) => { if (e.currentTarget.open && place) setView('filling'); }}>
         <summary>Filling between two heights</summary>
-        {apart ? <p className="print-hint" data-testid="how-apart">First take away the check mark at “Share the parts over two printers”: the place is chosen on the part as it lies on the plate. It stays when you share them again.</p> : place ? <OwnPlace key={place} h={h} part={place} high={high} drag={range} onDrag={(v) => { setRange(v); setView('filling'); }} /> : <p className="print-hint">Choose one part first: click it on the plate, or choose it above.</p>}
+        {apart ? <p className="print-hint" data-testid="how-apart">First take away the check mark at “Share the parts over two printers”: the place is chosen on the part as it lies on the plate. It stays when you share them again.</p> : place ? <OwnPlace key={place} h={h} part={place} high={high} drag={range} onDrag={(v) => { setRange(v); setView('filling'); }} /> : <p className="print-hint"><Tap>Choose one part first: click it on the plate, or choose it above.</Tap></p>}
       </details>
       {over.map((o) => {
         const range = fillRange(h.own.parts[o.key]?.fill_range), name = parts.find((p) => p.id === o.key)?.name, D = fillPlaceDefaults.own, top = Math.floor(o.highMm / D.stepMm) * D.stepMm;

@@ -13,6 +13,7 @@ import { PlanGroup } from './PlanGroup';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
 import { Either } from './ToolFrame';
+import { Tap } from '../ui/Tap';
 
 export function WalkPanel({ tints }: { tints: readonly string[] }) {
   const plan = useModel((s) => s.plan)!, blocked = useModel((s) => !!s.busy), w = useWalk(), { edgeRangeMm, brushRangeMm, stepMm } = splitterDefaults.planFix;
@@ -71,7 +72,7 @@ export function WalkPanel({ tints }: { tints: readonly string[] }) {
       <NumberField label="Edge" description="Moves the whole edge of this part out, or in with a minus." value={w.edge?.mm ?? 0} min={edgeRangeMm[0]} max={edgeRangeMm[1]} step={stepMm} slider={edgeRangeMm} disabled={off} testId="walk-edge" onSlide={slideEdge} onCommit={slideEdge} />
       <div className="walk-tools">
         <button type="button" className="btn" disabled={off || !!item.band} data-testid="walk-line" title="Drag points of its edge" onClick={() => void editPlanLine(at)}><Spline aria-hidden /> Move the edge</button>
-        <button type="button" className="btn" disabled={blocked || w.waiting > 0} data-testid="walk-new" title="Click something, and it becomes a part" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> Click a new part</button>
+        <button type="button" className="btn" disabled={blocked || w.waiting > 0} data-testid="walk-new" title="Click something, and it becomes a part" onClick={(e) => openInPlan(e.detail === 0)}><MousePointerClick aria-hidden /> <Tap>Click a new part</Tap></button>
         <button type="button" className="btn" disabled={blocked} data-testid="walk-own" title="Draw round something, and it becomes a part" onClick={drawPlanPart}><Lasso aria-hidden /> Draw a new part</button>
       </div>
       <label className="field long-choice">
