@@ -33,6 +33,7 @@ const names = (page: Page): Promise<string[]> => page.evaluate(() => {
 });
 
 test('3D Editor: a part without a shape is named, and names stay the same after saving and opening again', async ({ page }) => {
+  await page.addInitScript(() => Object.assign(window, { showSaveFilePicker: undefined })); // a download instead of the window of the computer
   await page.goto('/');
   const input = page.getByTestId('open-input'), open = page.getByTestId('open-shapes');
   await input.waitFor({ state: 'attached' });
@@ -63,6 +64,7 @@ test('3D Splitter: it says that a file stops too early, and shows the colors of 
   await input.setInputFiles({ name: 'painted.glb', mimeType: 'model/gltf-binary', buffer: painted() });
   await expect(page.getByTestId('model-height')).toBeVisible();
   await expect(page.getByText(/picture that could not be read/)).toHaveCount(0);
+  await page.getByTestId('model-close').click();
   await input.setInputFiles({ name: 'cut.stl', mimeType: 'application/octet-stream', buffer: Buffer.from(`solid a\n${facets.join('')}`) });
   await expect(page.getByText(EARLY)).toBeVisible();
 });
