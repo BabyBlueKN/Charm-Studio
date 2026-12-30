@@ -652,7 +652,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
             return [own(own(own(engine.Manifold.union(beside)).intersect(lowered())).transform(turned))];
           }, floor, { depthMm: low - floor, deep: made }, (piece) => {
             const mine = own(piece.transform(back0)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
-            if (open && standsOpen(open, mine, here, deep, own)) {
+            if (open && standsOpen(open, mine, here, deep.openShare, own)) {
               last = new MeshError('cut-failed', 'Its back would stand in the open beside the body.');
               return null;
             }

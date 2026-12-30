@@ -120,6 +120,20 @@ describe('the flat back of a small part', () => {
     expect(volume(glued.parts[1]!.mesh)).toBeGreaterThan(3600 - 0.15 * Math.PI * 9);
   });
 
+  it('puts no block in the open gap between a glove and the body, and still fills under something small', () => {
+    // A bar over a groove 1.2 mm deep that is open at both ends.
+    const over = (wide: number): { model: Part; chosen: Uint8Array; whole: Manifold } => {
+      const whole = engine.Manifold.cube([60, 40, 40], true).translate([0, 0, -20]).subtract(engine.Manifold.cube([0.6 * wide, 50, 2.4], true)).add(engine.Manifold.cube([wide, 5, 3], true).translate([0, 0, 1.49]));
+      const model = partOf(whole.refineToLength(1));
+      return { model, whole, chosen: on(model, ([x, y, z]) => z > 0.001 || (z > -0.02 && Math.abs(x) < 0.3 * wide && Math.abs(y) < 2.6)) };
+    };
+    const inOpen = ({ model, chosen, whole }: ReturnType<typeof over>, openShare: number = sizes.openShare): number => solidOf(cutFlatBack(engine, model, chosen, { ...sizes, openShare }, D.heldBy).parts[0]!.mesh).subtract(whole).volume();
+    const glove = over(20), leaf = over(12);
+    expect(inOpen(glove, 1)).toBeGreaterThan(20);
+    expect(() => inOpen(glove)).toThrow(MeshError);
+    expect(inOpen(leaf)).toBeGreaterThan(10);
+  });
+
   it('takes no arm, no ring and nothing large for a small part', () => {
     const body = engine.Manifold.cube([30, 30, 40], true), arm = partOf(body.add(engine.Manifold.cylinder(18, 4, 4, 48).rotate([0, 90, 0]).translate([14, 0, 0])));
     const refused = (m: Part, is: (c: Vec3) => boolean): string => { try { cutFlatBack(engine, m, on(m, is), sizes, D.heldBy); } catch (e) { if (e instanceof MeshError) return e.code; } return 'cut'; };
