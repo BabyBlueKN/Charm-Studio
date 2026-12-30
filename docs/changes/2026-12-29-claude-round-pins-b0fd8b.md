@@ -32,3 +32,5 @@ Asked for by the owner: a round hole can be cleaned, or made wider, with an ordi
 - `roundPin.test.ts` (width and place of both holes, halves lying flat, wall after the next drill size, way for the bit, one pin and several, a locked part with a pin, a pocket beside a pin, one that turns, the test piece), and additions to `filamentPins.test.ts`, `sheet.test.ts`, `recipe.test.ts`.
 - In the browser by keyboard, with undo and axe, in both looks (`round-pins.spec.ts`); magnets in one joint and in all of them (`magnets.spec.ts`).
 - NOT TESTED in print.
+- A part that comes off beside the way of its cut: with a square or half round loose peg, a round pin or filament, at 0, 6, 9 and 12 degrees, the finished part goes on along the free way and nothing is in its way; straight down the pegs would be. New test in `loosePeg.test.ts`: 4.
+- The file name of a test piece rounds the width to two decimals (it could read "2.1213203435596424 mm").

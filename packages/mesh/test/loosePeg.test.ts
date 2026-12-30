@@ -419,6 +419,23 @@ describe('a part that catches straight off', () => {
       for (const p of parts) expect(checkMesh(engine, p)).toMatchObject({ ready: true, shells: 1 });
     }
   });
+  it.each([0, 6, 9, 12])('goes on along the free way with every kind of loose connector, %i degrees beside the way of its cut', (deg) => {
+    const w = tilted(deg), given = cutAtPlane(engine, meshOf(engine.Manifold.cube([48, 48, 48], true)), { normal: Z, point: [0, 0, 2] }).parts.map((p) => p.mesh as Local);
+    const kinds = { square: { mode: 'on', loose: true }, 'half round': { mode: 'on', loose: true, shape: 'half' }, 'round pin': { mode: 'dowel' }, filament: { mode: 'filament' } } as const;
+    for (const [name, kind] of Object.entries(kinds)) for (const count of [1, 2] as const) {
+      const { joints: [j], parts } = pegParts(engine, given, sizes, [], { ...of(w, Z), joints: () => ({ ...kind, count }) }), why = `${name}, ${count}`;
+      // Filament takes no number: two pieces, or one where it stands slanted on the face, as the part cannot turn on that.
+      expect(j!.pegs, why).toHaveLength(kind.mode === 'filament' ? (deg < 9 ? 2 : 1) : count);
+      for (const p of j!.pegs) expect(Math.abs(p.way[0] * w[0] + p.way[2] * w[2]), why).toBeCloseTo(1, 6);
+      for (const p of parts) expect(checkMesh(engine, p), why).toMatchObject({ ready: true, shells: 1 });
+      // The finished parts: the upper one comes down onto the lower one with its pegs in, along the free way, and nothing is in its way.
+      const [low, high] = parts.map(solidOf).sort((a, b) => a.boundingBox().min[2] - b.boundingBox().min[2]), pegs = j!.pegs.map((p) => solidOf(pegMesh(engine, p, sizes)));
+      const caught = (along: Vec3): number => Math.max(...Array.from({ length: 40 }, (_, i) => { const at = high!.translate(along.map((v) => (v * i) / 2) as Vec3); return Math.max(at.intersect(low!).volume(), ...pegs.map((p) => at.intersect(p).volume())); }));
+      expect(caught(w), why).toBeLessThan(0.01);
+      // Straight down the pegs would be in the way of it.
+      if (deg) expect(caught(Z), why).toBeGreaterThan(0.1);
+    }
+  });
   it('has them straight where there is no room for one along the way beside it', () => {
     // A thin bar: only a piece of filament fits, and one that leans 30 degrees comes out at the side.
     const w = tilted(30), given = bar(4.8, 4.8), straight = pegParts(engine, given, sizes, [], { loose: () => Z, pulled: () => true, apart: () => Z, joints: () => ({ mode: 'on', loose: true }) }).joints[0]!;
