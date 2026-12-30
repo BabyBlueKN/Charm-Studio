@@ -1211,6 +1211,11 @@ export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm
 export const cutterTightLengthMm = 1.5;
 /** How such places are looked for (mm): the arcs of the search, and hairlines along the sides that are left out. Far below what is looked for. */
 export const cutterTightSearch = { arcMm: 0.01, hairMm: 0.02 } as const;
+/**
+ * The measurement of a finished cutter (mm): a wall is looked at this often, this far below or above each height
+ * where its slope changes, and may be this much thinner than asked for (arcs and straight pieces of the outline).
+ */
+export const bladeCheckDefaults = { stepMm: 0.1, belowMm: 0.01, toleranceMm: 0.02, cellMm: 1 } as const;
 /** Open space behind a neck that is closed, which the cutter then does not cut out (mm²): from the first it is said, from the second it is a warning. Advice, not a size of the standard. */
 export const closedSpaceAdvice = { sayMm2: 4, warnMm2: 100 } as const;
 /** The farthest a wall or lip slope may lie beside the true one, where it does not settle any closer (mm). */
