@@ -112,6 +112,7 @@ export function assemble(parts: readonly AssemblyPart[], meetings: readonly Meet
       if (on && made) for (const kind of new Set(made.connectors.map((c) => c.kind))) holds.push({ kind, on, count: made.connectors.filter((c) => c.kind === kind).reduce((n, c) => n + (c.placed ?? 1), 0) });
       // Of a cut along a line, the piece that came off moved, and the rest stayed where it was.
       if ('outline' in step && step.outline.shape) holds.push({ kind: 'plug', on: (step.outline.on === 'body') === (String(then.get(by.a)?.way) === String(then.get(step.part)?.way)) ? part : onto, count: 1 });
+      if ('taper' in step) holds.push({ kind: 'plug', on: (step.taper.on === 'body') === (String(then.get(by.a)?.way) === String(then.get(step.part)?.way)) ? part : onto, count: 1 });
       if ('loop' in step || 'seam' in step) holds.push({ kind: 'recess', on: String(then.get(by.a)?.way) === String(then.get(step.part)?.way) ? onto : part });
     }
     return holds.length ? holds : [{ kind: step && ('plane' in step || 'outline' in step) ? 'flat' : 'none' }];
