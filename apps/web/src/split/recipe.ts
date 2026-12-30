@@ -305,17 +305,18 @@ export const DRAWN_CLEANUP = 7;
 /**
  * A part cut along a closed line on its skin that was worked out, not drawn (Split it for me: a limb where it goes into another colour, a
  * shell along its rim): the line, in the part's own place, and the way the piece comes off. Its flat floor lies across that way.
- * `rim`: the line is the rim of a shell, in a groove, and the cut goes on outward through that groove. `foot`: points round
+ * `rim`: the line lies in a groove, that of a shell or of a limb, and the cut goes on outward through that groove. `shell`: it is a shell's,
+ * whose rim is left thicker from cleanup 31 on; a step without it is cut as before. `foot`: points round
  * the root of the limb beyond the line (a tail under the rim of a shell); what lies inside them comes off with the piece. A foot came
  * with cleanup 5, and a step with one is kept with its `cleanup` beside it: a version from before refuses a cleanup on such a step,
  * and so does not leave the foot out without a word. A step kept without a foot has no cleanup, and is cut as it was.
  */
-export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; /** A plane the pocket round the foot ends at, on the side its normal points to: only with a foot. */ footStop?: { normal: [number, number, number]; point: [number, number, number] } }; cleanup?: number }
+export interface LoopStep { part: string; loop: { points: [number, number, number][]; way: [number, number, number]; rim?: boolean; shell?: boolean; foot?: [number, number, number][]; /** A plane the pocket round the foot ends at, on the side its normal points to: only with a foot. */ footStop?: { normal: [number, number, number]; point: [number, number, number] } }; cleanup?: number }
 /** The step for a cut along a line that was worked out, kept with the cleanup of now when it has a foot. */
 /** A band round a part cut off as a ring of its own, the bead of another colour round a shell (CX-64): `points` the line between the two, `way` the way the middle looks. Builds before it refuse a recipe with it. */
 export interface BandStep { part: string; band: { points: [number, number, number][]; way: [number, number, number] } }
-export const loopStep = (part: string, edge: { loop: [number, number, number][]; way: [number, number, number]; rim?: boolean; foot?: [number, number, number][]; footStop?: { normal: [number, number, number]; point: [number, number, number] } }): LoopStep =>
-  ({ part, loop: { points: edge.loop, way: edge.way, ...(edge.rim && { rim: true }), ...(edge.foot && { foot: edge.foot }), ...(edge.foot && edge.footStop && { footStop: { normal: edge.footStop.normal, point: edge.footStop.point } }) }, ...(edge.foot && { cleanup: CLEANUP }) });
+export const loopStep = (part: string, edge: { loop: [number, number, number][]; way: [number, number, number]; rim?: boolean; shell?: boolean; foot?: [number, number, number][]; footStop?: { normal: [number, number, number]; point: [number, number, number] } }): LoopStep =>
+  ({ part, loop: { points: edge.loop, way: edge.way, ...(edge.rim && { rim: true }), ...(edge.shell && { shell: true }), ...(edge.foot && { foot: edge.foot }), ...(edge.foot && edge.footStop && { footStop: { normal: edge.footStop.normal, point: edge.footStop.point } }) }, ...(edge.foot && { cleanup: CLEANUP }) });
 /**
  * A part cut along any closed line with the splitting tools (CX-56): the line in the part's own place, about the way the piece comes off, and the
  * plug that has the outline of the cut (`shape`; null: none), on the piece or on the body. With all numbers it was made with, so that it is made
@@ -703,7 +704,7 @@ export function readRecipe(raw: unknown): Recipe | null {
     return (DIVIDE_SIZE_LISTS as readonly string[]).includes(k) ? Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every((x) => num(x, lo, hi)) : num(v, lo, hi);
   }));
   const band = (c: BandStep): boolean => !!c.band && typeof c.band === 'object' && Array.isArray(c.band.points) && c.band.points.length >= 6 && c.band.points.length <= OUTLINE_MOST && c.band.points.every(vec) && way(c.band.way);
-  const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean')
+  const loop = (c: LoopStep): boolean => Array.isArray(c.loop?.points) && c.loop.points.length >= 6 && c.loop.points.every(vec) && way(c.loop.way) && (c.loop.rim === undefined || typeof c.loop.rim === 'boolean') && (c.loop.shell === undefined || typeof c.loop.shell === 'boolean')
     // A foot came with cleanup 5, and is kept with it; a cleanup on a cut along a line without a foot is damaged.
     && (c.loop.footStop === undefined || (c.loop.foot !== undefined && !!c.loop.footStop && typeof c.loop.footStop === 'object' && way(c.loop.footStop.normal) && vec(c.loop.footStop.point)))
     && (c.loop.foot === undefined ? c.cleanup === undefined : Array.isArray(c.loop.foot) && c.loop.foot.length >= 4 && c.loop.foot.length <= FOOT_MOST && c.loop.foot.every(vec) && Number.isInteger(c.cleanup) && (c.cleanup as number) >= FOOT_CLEANUP && (c.cleanup as number) <= CLEANUP);

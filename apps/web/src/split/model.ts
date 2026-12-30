@@ -3246,7 +3246,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
     made = (r.parts ?? []).map((d) => partOf(d, d.key === r.piece ? old.way : (old.way.map((w, k) => w + goFor(d, n, go, whole) * n[k]!) as Vec3), ++next));
     said = 'Cut the band off as a ring. What it was round goes through it.';
   } else if ('loop' in step) {
-    const r = await cutAsk((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix)), n = r.plane.normal;
+    const r = await cutAsk((a) => a.loopCut(step.part, step.loop.points, step.loop.way, !!step.loop.rim, step.loop.foot ?? null, step.loop.footStop ?? null, fix, !!step.loop.shell)), n = r.plane.normal;
     if (me !== session) return null;
     ({ seams, seats } = r);
     stored = step;
@@ -5926,14 +5926,14 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     if (!other) through = true;
     return other;
   };
-  /** How much of the seam of a cut lies too far from its groove (`edgeCut.strayed`), mm; 0 when it lies in it. */
-  const strayed = (was: ReadonlySet<string>): number => {
-    const off = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck!.off, most = splitterDefaults.edgeCut.strayed;
-    return off && off.mm > most.mm && off.lengthMm >= most.overMm ? off.lengthMm : 0;
+  /** How much the seam of a cut strays from its line, how far times how long, mm2, by the stretch that the check after the cut tells (`cutCheck.runMm`); 0 when it tells none, null when it was not measured. */
+  const strayed = (was: ReadonlySet<string>): number | null => {
+    const check = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck;
+    return check ? (check.off && check.off.lengthMm >= splitterDefaults.cutCheck.runMm ? check.off.mm * check.off.lengthMm : 0) : null;
   };
-  /** A cut through a groove whose seam strayed from it: along the other lines the plan has for it, and the one kept that strays least. What still does is told by the check. */
-  const alongOthers = async (at: string, line: NonNullable<PlanItemData['edge']>, was: ReadonlySet<string>): Promise<void> => {
-    const undo = (): void => { takeBack(); set({ future: [] }); };
+  /** A cut through a groove whose seam strayed from it: along the other lines the plan has for it, and the one kept that strays least, never one that was not measured. What still does is told by the check. `told`: what was done to the seams before that cut, as only the one kept counts. */
+  const alongOthers = async (at: string, line: NonNullable<PlanItemData['edge']>, was: ReadonlySet<string>, told: Seams | undefined): Promise<void> => {
+    const undo = (): void => { takeBack(); set({ future: [] }); seamsNow = told; };
     let best = strayed(was), kept = line, now = line;
     for (const loop of best ? line.others ?? [] : []) {
       undo();
@@ -5941,10 +5941,9 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
       try {
         await cutNow(loopStep(at, now), 0);
         if (gone()) return;
-        // A line that was tried and could not be measured is not known to be better.
-        const mm = get().now.parts.some((p) => !was.has(p.key) && p.cutCheck) ? strayed(was) : Infinity;
-        if (mm < best) { best = mm; kept = now; }
-        if (!mm) return;
+        const mm = strayed(was);
+        if (mm !== null && best !== null && mm < best) { best = mm; kept = now; }
+        if (mm === 0) return;
       } catch (e) {
         if (gone() || stops(e)) throw e;
         await cutNow(loopStep(at, kept), 0);
@@ -6133,9 +6132,10 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           // A line that was drawn or dragged stays where it was put.
           for (const line of along ? [] : seamLines(item).flatMap((l) => (item.dragged || item.drawn ? [{ ...l, others: undefined }] : withOthers(l)))) {
             try {
+              const told = seamsNow;
               await cutNow(loopStep(at, line), 0);
               if (gone()) return null;
-              if (line.rim && line.others) await alongOthers(at, line, was);
+              if (line.rim && line.others) await alongOthers(at, line, was, told);
               if (gone()) return null;
               along = true;
               if (seamOf(item) === 'rim' && line.loop !== item.widest!.loop) grooveInstead.push(name);
@@ -6429,8 +6429,8 @@ export async function handPlan(j: HandJoint & { at: Vec3 }): Promise<PlanCut> {
     const flat = { normal: toPiece(plane.normal), point: plane.point };
     line = { seam: 'edge', plane: flat, edge: { loop: threes(l), way: flat.normal, offMm: 0, flat } };
   } else if ('loop' in step) {
-    const { points, way, rim, foot, footStop } = step.loop, flat = { normal: way, point: middle(points) };
-    line = { seam: 'edge', plane: flat, edge: { loop: points, way, offMm: 0, flat, ...(rim && { rim: true as const }), ...(foot && { foot }), ...(footStop && { footStop }) } };
+    const { points, way, rim, shell, foot, footStop } = step.loop, flat = { normal: way, point: middle(points) };
+    line = { seam: 'edge', plane: flat, edge: { loop: points, way, offMm: 0, flat, ...(rim && { rim: true as const }), ...(shell && { shell: true as const }), ...(foot && { foot }), ...(footStop && { footStop }) } };
   } else if ('taper' in step) {
     const { line: loop, way } = step.taper, flat = { normal: way, point: middle(loop) };
     line = { seam: 'edge', plane: flat, edge: { loop, way, offMm: 0, flat } };
