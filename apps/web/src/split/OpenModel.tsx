@@ -23,7 +23,7 @@ export function KeptModels({ before }: { before?: () => void }) {
   if (!cards.length) return null;
   const remove = (c: ModelCard) => {
     if (!confirm(`Delete “${c.name}” and its cuts from this browser? This cannot be undone. The file you opened stays where it is.`)) return;
-    if (c.id === open) closeModel();
+    if (c.id === open) void closeModel(true);
     modelLibrary.remove(c.id).then(load, () => toast('The model was not deleted.', 'error'));
   };
   return (

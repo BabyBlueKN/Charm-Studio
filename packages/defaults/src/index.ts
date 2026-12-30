@@ -76,6 +76,8 @@ export const splitterDefaults = {
   heightRangeMm: [5, 2000] as const,
   /** How long a cut has to stay still before its places are looked for. */
   lookAfterMs: 40,
+  /** Closing a model waits this long for its last change to be kept, ms, before it asks. */
+  keepWaitMs: 10_000,
   /** Fully apart: how far the parts of a cut go each way, as a share of the size of what was cut. */
   apartShare: 0.25,
   /** A long part goes at least this share of its own length, at most this share of what it was cut from: a turtle's tail stayed under its shell. */
