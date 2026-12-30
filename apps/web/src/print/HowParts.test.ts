@@ -32,7 +32,7 @@ function page(loose = false, over: readonly Over[] = [], shared: string | null =
     b: { print_turn: '2' }, c: { print_turn: '1' }, d: { print_turn: '2' },
   } };
   const setAll = vi.fn<(next: OwnChanges) => void>();
-  const h = { own, wanted: own, setAll, base: { all: { sparse_infill_density: '15%' }, parts: {} }, plan: { machinePreset: {} } } as unknown as SettingsHost;
+  const h = { own, wanted: own, setAll, base: { all: { sparse_infill_density: '15%' }, parts: {} }, plan: { machinePreset: { nozzleMm: 0.4, layerHeightMm: { min: 0.08, max: 0.28 } } } } as unknown as SettingsHost;
   const shown = { room: { underRodMm: 25, underLidMm: 100, aroundMm: 60 },
     plates: ['first', 'second'].map((key, i) => ({
       key, name: key, parts: parts.slice(i * 2, i * 2 + 2), objects: ids.slice(i * 2, i * 2 + 2).map((id, j) => ({

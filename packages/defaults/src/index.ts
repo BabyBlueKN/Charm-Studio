@@ -2158,6 +2158,13 @@ export const layerEndDefaults = { justAboveMm: 0.001 } as const;
 /** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
 export const placeColourDefaults = { underMm: 0.02 } as const;
 /**
+ * Fine layers from a height up (`fine_from`, brief of 2026-12-29): a figure gets them from its neck up, as with thin layers a face may lean out further before it needs support. `thin`: of the nozzle, so
+ * 0.08 mm with one of 0.4. `reach`: how far a line may lie beside the one below, of the nozzle: half its width. So at 0.2 mm all that is flatter than 44° hangs, at 0.12 mm 30°, at 0.08 mm 21°. Where it
+ * starts by itself: `belowMm` under the lowest place in the upper part of the figure (`upper`) of which `leastMm2` in 1 mm of height no longer hang then. WORKED OUT, NOT PROVEN BY A PRINT.
+ */
+export const fineFromDefaults = { thin: 0.2, reach: 0.525, belowMm: 2, upper: 0.45, leastMm2: 3, stepMm: 0.5, leastMm: 1 } as const;
+
+/**
  * A filling that is denser where a part is weak (`densePlaces.ts`), %: `base` nearly everywhere, `dense` in pegs, thin necks and under flat tops. 15 % is what Bambu Studio's profiles
  * have. Lead choices: how much stronger a part gets has not been measured.
  */

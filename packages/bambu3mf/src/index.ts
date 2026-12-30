@@ -27,7 +27,7 @@ export { fillingOf, movedZones, solidPart, solidParts, SOLID_NAME } from './soli
 export { densePlaces, prismIn, type DensePlace, type DenseRules } from './densePlaces';
 export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
 export { fitEdge, type FitEdge, type FitRules } from './firstLayer';
-export { evenProfile, finestOf, layersFor, rulesAt, shapeLayers, slopesOf, thickAt, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
+export { evenProfile, finestOf, layersFor, leansFrom, rulesAt, shapeLayers, slopesOf, thickAt, thinAbove, topsOfProfile, type ShapeLayers, type ShapeLayerRules, type Slopes } from './shapeLayers';
 export { shareCost, shareParts, type SharePart, type ShareRules } from './share';
 export { hiddenColours, withHiddenColours, type HiddenColourRules } from './hiddenColour';
 export { materialOf, mayTouch, touchTypeOf } from './touchFilament';

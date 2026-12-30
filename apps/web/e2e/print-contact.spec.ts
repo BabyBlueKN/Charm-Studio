@@ -69,7 +69,7 @@ const laid = (page: Page) => expect(id(page, 'print-stage-note')).toBeHidden({ t
 async function saved(page: Page) {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
-  return { all: JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, string | string[]>, parts: strFromU8(z['Metadata/model_settings.config']!) };
+  return { layers: strFromU8(z['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()), all: JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, string | string[]>, parts: strFromU8(z['Metadata/model_settings.config']!) };
 }
 const WHITE = 'Bambu Lab,PLA Basic,PLA,Jade White,1,1000,900', PETG = 'Bambu Lab,PETG HF,PETG,Black,1,1000,900', LETS_GO = 'Bambu Lab,Support For PLA,PLA,White,1,500,500';
 
@@ -178,6 +178,12 @@ test('on an H3C: support for PLA for the layers a part lies on, offered beside a
   expect((await reach(page)).map((f) => `${f.kind}: ${f.what}: ${f.why}`)).toEqual([]);
   expect((await axe(page)).map((f) => `${f.what}: ${f.why}`)).toEqual([]);
   expect((await saved(page)).all).toMatchObject({ printer_settings_id: 'Bambu Lab H3C 0.4 nozzle', filament_type: ['PLA', 'PLA'], support_interface_filament: '2', support_filament: '0', support_interface_not_for_body: '1', support_top_z_distance: '0', support_interface_spacing: '0', support_interface_top_layers: '3' });
+  // Alone on its plate it may have fine layers from a height up all the same.
+  await id(page, 'how-above').locator('summary').click();
+  await id(page, 'how-above-add').click();
+  await laid(page);
+  await expect(id(page, 'how-even')).toHaveCount(0);
+  expect((await saved(page)).layers).toMatch(/;0\.08$/m);
   // It does not go along to a printer whose filaments share a nozzle.
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
