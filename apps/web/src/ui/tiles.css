@@ -140,6 +140,11 @@
   .with-tiles .print-choices { padding-left: var(--sp-2); }
 }
 
+/* The way back of a changed setting has its room before the row, not in the margin of the panel. What was saved is read without a scroll of its own. */
+.with-tiles .print-set-row { padding-left: 22px; }
+.with-tiles .print-set-back { left: -4px; }
+.with-tiles .print-foot p { max-height: none; }
+
 /* The start page: one card, higher with what one has made before. */
 .welcome-card.editor-start { width: min(640px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; }
 .editor-start > section { width: 100%; }
@@ -171,6 +176,8 @@
 }
 /* The room of View in the bar where it is in the row below: nothing in the bar moves when Edit opens. */
 .view-room { visibility: hidden; }
+/* With very large letters the tabs need it more. */
+.fit-4 > .view-room.view-room { display: none; }
 @media (max-width: 640px) { .view-room.view-room { display: none; } }
 @media (max-height: 800px) { .tile { min-height: 54px; } }
 @media (max-width: 640px) {

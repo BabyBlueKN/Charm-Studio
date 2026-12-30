@@ -49,6 +49,8 @@
 /* All tabs in the narrowest windows: their names on two lines, whole. */
 .toolbar.fit-5 .app-tabs { gap: 0; }
 .toolbar.fit-5 .app-tab { width: min-content; padding: 0 2px; line-height: 1.15; white-space: normal; }
+/* Two lines of very large letters are higher than the bar. */
+.toolbar.fit-5 .app-tab.app-tab { font-size: min(var(--fs-sm), calc(var(--bar-h) / 2.6)); }
 /* With large letters there too: signs in place of Create and Export. */
 .toolbar.fit-6 .app-tab { padding: 0 1px; font-size: var(--fs-xs); }
 .toolbar.fit-6 :is(.tb-new, .tb-cta, .tb-main[data-testid='new-menu']) > .lucide { display: block; }
