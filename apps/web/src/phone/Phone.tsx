@@ -111,10 +111,10 @@ export function Phone({ computer }: { computer: () => void }) {
   const [seen, setSeen] = useState(false);
   if (show3D && !seen) setSeen(true);
 
+  const toCookies = () => { work.leave(); go('cookie'); };
   const back = () => {
     if (step === 'save') return saving.file ? saving.again() : go('make');
-    // With an error there is no cookie to come back to.
-    go('cookie');
+    toCookies();
   };
   const goOn = there && !fresh && <button type="button" className="phone-primary" onClick={() => go('make')}>Go on with {designName(project)}</button>;
   return <div className="phone" data-testid="phone" data-step={step} data-layers={layers || undefined}><div className="phone-app">
@@ -138,7 +138,7 @@ export function Phone({ computer }: { computer: () => void }) {
     </header>
     <ol className="phone-steps" aria-label="Steps">{STEPS.map((s, i) => <li key={s.id} aria-current={s.id === step ? 'step' : undefined} data-done={i < STEPS.findIndex((x) => x.id === step) || undefined}>{s.name}</li>)}</ol>
 
-    {make && <Drawing work={work} onOther={() => go('cookie')} />}
+    {make && <Drawing work={work} onOther={toCookies} />}
     {flat}
     {seen && <View3D hidden={!show3D} n={n} busy={work.busy} chips={layered ? <LayersChips /> : undefined} />}
     <div className="phone-over" ref={setOver} />

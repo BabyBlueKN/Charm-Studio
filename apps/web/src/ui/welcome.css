@@ -76,6 +76,7 @@
 .doc-btn { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-2); cursor: pointer; }
 .doc-btn:hover { background: var(--hover); color: var(--text); }
 .doc-btn .lucide { width: 14px; height: 14px; }
+@media (pointer: coarse) { .doc-btn { width: 32px; } }
 .doc-new { width: 26px; height: 24px; margin-bottom: 2px; }
 .doc-new .lucide { width: 17px; height: 17px; }
 

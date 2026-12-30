@@ -4,7 +4,7 @@ import { commands } from '@charm-studio/document';
 import { docStore, kernel, storage, useApp } from './state/app';
 import * as A from './state/actions';
 import { useCarry } from './state/carry';
-import { leavePage, startUp, wouldLose } from './state/startUp';
+import { hidePage, leavePage, startUp, wouldLose } from './state/startUp';
 import { startSharing } from './state/sharedDesigns';
 import { inEditor, useAppTab, useWorkspaceId } from './state/uiMode';
 import { isCookieTab, useJoined } from './state/joined';
@@ -123,16 +123,19 @@ export function App() {
       if (!cancelled) welcomeReady();
     })();
     const onHide = leavePage;
+    const onHidden = () => { if (document.hidden) hidePage(); };
     const onLeave = (e: BeforeUnloadEvent) => { if (wouldLose()) e.preventDefault(); };
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) void storage.resume();
     };
     window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pageshow', onShow);
     return () => {
       cancelled = true;
       window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('beforeunload', onLeave);
       window.removeEventListener('pageshow', onShow);
     };

@@ -178,6 +178,8 @@ export class ProjectStorage {
   /** The design of the snapshot that is in the database, as far as is known. */
   private inDb: string | null = null;
   private deferred: (() => void) | null = null;
+  /** What the timer of the autosave does. */
+  private due: (() => void) | null = null;
   /** What pages before left and the full database did not take, by its key in the small store: one for each window and design. It stays where it is, and counts here. */
   private left = new Map<string, AutosaveRecord>();
   private beat: ReturnType<typeof setInterval> | null = null;
@@ -519,11 +521,23 @@ export class ProjectStorage {
   scheduleAutosave(project: Project, delayMs: number, onSaved?: (at: string) => void, onFailed?: () => void): void {
     if (this.timer) clearTimeout(this.timer);
     this.wait(project);
-    this.timer = setTimeout(() => {
+    this.due = () => {
       this.timer = null;
       if (this.restoring) return void (this.deferred = () => this.scheduleAutosave(project, 0, onSaved, onFailed));
       void this.saveNow(project).then((at) => (at ? onSaved?.(at) : onFailed?.()));
-    }, delayMs);
+    };
+    this.timer = setTimeout(this.due, delayMs);
+  }
+  /**
+   * The page is hidden. A phone can throw it away from now on without another word, so what still waits is written at once: to the small
+   * store, which has it before this returns, and to the database, which can be cut off. What the database takes leaves the small store again.
+   */
+  flush(): void {
+    const w = this.shown !== null && this.waiting.get(this.shown);
+    if (w && w.project.rootIds.length) this.backUp(w.project, false, w.kept);
+    if (!this.timer) return;
+    clearTimeout(this.timer);
+    this.due?.();
   }
 
   private record(project: Project, clean: boolean, kept = this.kept): AutosaveRecord {

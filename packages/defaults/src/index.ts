@@ -55,6 +55,8 @@ export const workspaceDefaults = {
   snapNearestParts: 16,
   /** A press becomes a drag after the pointer moves this many pixels. */
   dragStartPx: 3,
+  /** A finger that went no further than this (px) has tapped. */
+  tapPx: 15,
   /** 2D view zoom limits, screen pixels per millimetre. */
   zoomRangePxPerMm: [0.5, 400] as const,
   /** Empty margin around the artwork when the 2D view fits it (share of the view). */
