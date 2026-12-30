@@ -582,11 +582,13 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   await adding;
   clearTimeout(note);
   // What was done last may still turn out not to be kept: known before anything takes its place.
-  if (!get().busy) await beenKept();
+  if (!get().busy) {
+    if (get().phase === 'open') keepPlan();
+    await beenKept();
+  }
   const open = get();
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
-    keepPlan();
     if (!mayLose()) return;
     before = { desk: desk!, session, state: open, source, opening, resizeFile, good: goodOf(session) };
   } else {
@@ -1327,7 +1329,9 @@ const beingKept = (): boolean => { const s = get(); return !resizing && s.phase 
 /** Waits for that, but not for ever. False when another model is in view by then. */
 async function beenKept(): Promise<boolean> {
   const me = session;
-  if (!beingKept()) return true;
+  // What was handed over just now counts as on its way only from the next step on.
+  await Promise.resolve();
+  if (!beingKept()) return me === session;
   const late = performance.now() + splitterDefaults.keepWaitMs, note = setTimeout(() => toast('One moment: the last change is still being kept in the browser.'), 400);
   while (me === session && beingKept() && performance.now() < late) await new Promise<void>((next) => {
     const done = (): void => { stop(); clearTimeout(end); next(); }, stop = useModel.subscribe(done), end = setTimeout(done, late - performance.now());
