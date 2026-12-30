@@ -106,18 +106,118 @@ describe('a hole as thin as a hair', () => {
     const own = Array.from(b.source, (_, t) => new TriTree(b.positions, b.indices.slice(3 * t, 3 * t + 3)));
     r.mesh.source.forEach((s, t) => { for (let k = 0; k < 3; k++) { const v = 3 * r.mesh.indices[3 * t + k]!; expect(own[Math.max(s, likeOf(s))]!.nearest(r.mesh.positions[v]!, r.mesh.positions[v + 1]!, r.mesh.positions[v + 2]!)).toBeLessThan(0.02); } });
   });
-  it('is said to be there when it cannot be closed without a splinter', () => {
+  it('is filled even so when that leaves a splinter, and the splinter is told', () => {
     // A spike with three sides, two of them 0.001 mm apart at its foot: what is missing there is no wider, and the point in the middle has an edge to the top already.
     const p = [0, 0, 0, 10, 0, 0, 5, 0.001, 0, 5, 0, 8], m = connect({ positions: Float32Array.from(p), indices: Uint32Array.from([0, 1, 3, 1, 2, 3, 2, 0, 3]) });
-    expect(mend(engine, m, before)!.health.ready).toBe(true);
-    const r = mend(engine, m, now)!;
-    expect(r).toMatchObject({ mesh: m, holes: 0, health: { ready: false }, finding: { kind: 'thin-patch' } });
-    expect(r.finding!.at[0]![2]).toBeCloseTo(0, 5);
-    expect(makeReady(engine, m, null, ['repair'], sizes)).toMatchObject({ mesh: null, done: { left: ['repair'] } });
+    const r = mend(engine, m, now)!, { thin, ...rest } = r;
+    expect(rest).toEqual(mend(engine, m, before));
+    expect(r.health.ready).toBe(true);
+    expect(thin).toHaveLength(1);
+    expect(thin![0]![2]).toBeCloseTo(0, 5);
+    expect(makeReady(engine, m, null, ['repair'], sizes).done).toMatchObject({ repair: { holes: 1 } });
   });
   it('leaves a hole that is wide enough to be filled as before', () => {
-    const s = connect(sphere(10, 32)), m: Local = { ...s, indices: s.indices.filter((_, i) => i < 600 || i >= 606), source: s.source.filter((_, t) => t < 200 || t >= 202) };
+    const s = connect(sphere(10, 32)), gone = new Set(s.indices.subarray(600, 603)), rest = [...s.source.keys()].filter((t) => ![...s.indices.subarray(3 * t, 3 * t + 3)].some((v) => gone.has(v))), m: Local = { ...s, indices: Uint32Array.from(rest.flatMap((t) => [...s.indices.subarray(3 * t, 3 * t + 3)])), source: Int32Array.from(rest) };
     expect(mend(engine, m, now)!.mesh).toEqual(mend(engine, m, before)!.mesh);
+  });
+});
+
+describe('holes that touch in a point', () => {
+  const without = (m: Local, gone: readonly number[]): Local => { const keep = [...m.source.keys()].filter((t) => !gone.includes(t)); return { ...connect({ positions: m.positions, indices: Uint32Array.from(keep.flatMap((t) => [...m.indices.subarray(3 * t, 3 * t + 3)])) }), source: Int32Array.from(keep) }; };
+  const corners = (m: Local, t: number): number[] => [...m.indices.subarray(3 * t, 3 * t + 3)];
+  /** The triangles at a point, one after the other round it. */
+  const round = (m: Local, v: number): number[] => {
+    const all = [...m.source.keys()].filter((t) => corners(m, t).includes(v)), out = [all.shift()!];
+    while (all.length) { const last = corners(m, out.at(-1)!), i = all.findIndex((t) => corners(m, t).filter((c) => last.includes(c)).length === 2); if (i < 0) break; out.push(...all.splice(i, 1)); }
+    return out;
+  };
+  const crossed = (r: { health: { issues: { count: number }[] } } | null): number => r!.health.issues.reduce((n, i) => n + i.count, 0);
+  const bodies = [['ball', () => connect(sphere(10, 24))], ['ring', () => connect(ring(10, 3, 24, 12))], ['box', () => connect(box(10, 8, 6))]] as const;
+  /** The model as it was: each hole is one triangle, so there is one way only to fill it. */
+  const asItWas = (m: Local, gone: readonly number[]): void => {
+    const r = mend(engine, without(m, gone), now)!;
+    expect(r).toMatchObject({ holes: gone.length, health: { ready: true, shells: 1, issues: [], triangles: m.source.length } });
+    expect(r.thin).toBeUndefined();
+    expect(splinters(r.mesh)).toBe(0);
+    expect(r.health.volumeMm3).toBeCloseTo(volume(m), 6);
+  };
+  it.each(bodies)('two of them with one corner in common are filled each by itself: %s', (_, make) => {
+    const m = make(), T = m.source.length;
+    let n = 0;
+    for (let t = 0; t < T && n < 24; t += T > 100 ? 7 : 1) {
+      const other = [...m.source.keys()].find((o) => o !== t && corners(m, o).filter((v) => corners(m, t).includes(v)).length === 1);
+      if (other === undefined) continue;
+      n++;
+      asItWas(m, [t, other]);
+    }
+    expect(n).toBeGreaterThan(5);
+    // They were one hole before, and a triangle without height lay between.
+    const two = [0, [...m.source.keys()].find((o) => o && corners(m, o).filter((v) => corners(m, 0).includes(v)).length === 1)!];
+    expect(mend(engine, without(m, two), before)!.holes).toBe(1);
+  });
+  it('one of two triangles is filled along the surface, not across it, alone and beside another', () => {
+    // Seen flat both ways to divide four corners are as good, and one in three made a dent before.
+    for (const [, make] of bodies.slice(0, 2)) {
+      const m = make(), T = m.source.length;
+      let dents = 0;
+      for (let t = 3; t < T; t += 61) {
+        const other = [...m.source.keys()].find((o) => o !== t && corners(m, o).filter((v) => corners(m, t).includes(v)).length === 2)!, both = [...corners(m, t), ...corners(m, other)], third = [...m.source.keys()].find((o) => o !== t && o !== other && corners(m, o).filter((v) => both.includes(v)).length === 1)!;
+        for (const gone of [[t, other], [t, other, third]]) expect(mend(engine, without(m, gone), now)!.health.volumeMm3).toBeCloseTo(volume(m), 4);
+        if (Math.abs(volume(mend(engine, without(m, [t, other]), before)!.mesh) - volume(m)) > 1e-3) dents++;
+      }
+      expect(dents).toBeGreaterThan(1);
+    }
+  });
+  it('three and more at one point, too', () => {
+    // The end of the ball, where most triangles meet, and a point of its side.
+    const m = connect(sphere(10, 24)), many = [...m.source.keys()].flatMap((t) => corners(m, t)).reduce((n, v) => n.set(v, (n.get(v) ?? 0) + 1), new Map<number, number>());
+    const most = Math.max(...many.values());
+    expect(most).toBeGreaterThan(10);
+    for (const [want, every] of [[most, 2], [most, 3], [most, 4], [6, 2]] as const) {
+      const at = round(m, [...many].find(([, c]) => c === want)![0]), gone = at.filter((_, i) => i % every === 0 && (i || at.length % every !== 1));
+      expect(gone.length).toBeGreaterThan(2);
+      asItWas(m, gone);
+    }
+  });
+  it('one that touches itself with its own rim, round an island', () => {
+    // All triangles round one triangle but for one of those that meet it in a corner only: the island hangs on that corner.
+    for (const [, make] of bodies.slice(0, 2)) {
+      const m = make(), island = 200, beside = [...m.source.keys()].filter((t) => t !== island && corners(m, t).some((v) => corners(m, island).includes(v))), only = beside.find((t) => corners(m, t).filter((v) => corners(m, island).includes(v)).length === 1)!, o = without(m, beside.filter((t) => t !== only)), r = mend(engine, o, now)!;
+      expect(edges(o.indices).shells).toBeGreaterThan(1);
+      expect(r).toMatchObject({ health: { ready: true, shells: 1, issues: [] } });
+      expect(r.thin).toBeUndefined();
+      expect(splinters(r.mesh)).toBe(0);
+      expect(Math.abs(volume(r.mesh) - volume(m))).toBeLessThan(0.02 * volume(m));
+    }
+  });
+  it('an island that touches the rim with its corners is not asked about: there is an opening along its sides', () => {
+    // A triangle whose three neighbours are gone.
+    const m = connect(sphere(10, 24)), island = 200, o = without(m, [...m.source.keys()].filter((t) => t !== island && corners(m, t).filter((v) => corners(m, island).includes(v)).length === 2));
+    expect(edges(o.indices).shells).toBe(2);
+    const r = mend(engine, o, now)!;
+    expect(r).toMatchObject({ holes: 3, health: { ready: true, shells: 1, issues: [], triangles: m.source.length } });
+    expect(r.health.volumeMm3).toBeCloseTo(volume(m), 6);
+  });
+  it('ragged holes: what was repaired before is repaired, and never goes through itself more', () => {
+    let seed = 7, was = 0, is = 0, flatWas = 0, flatIs = 0;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (const [, make] of bodies.slice(0, 2)) for (let i = 0; i < 24; i++) {
+      const m = make(), at = Math.floor(rnd() * m.source.length), mid = (t: number, k: number): number => corners(m, t).reduce((s, v) => s + m.positions[3 * v + k]!, 0) / 3, share = 0.15 + 0.6 * rnd(), reach = 2 + 5 * rnd();
+      const o = without(m, [...m.source.keys()].filter((t) => Math.hypot(...[0, 1, 2].map((k) => mid(t, k) - mid(at, k))) < reach && rnd() < share));
+      if (!edges(o.indices).open.length) continue;
+      const old = mend(engine, o, before), r = mend(engine, o, now);
+      if (r?.health.ready) is++;
+      if (!old?.health.ready) continue;
+      was++;
+      expect(r?.health.ready, `${i}`).toBe(true);
+      expect(crossed(r)).toBeLessThanOrEqual(crossed(old));
+      flatWas += splinters(old.mesh);
+      flatIs += splinters(r!.mesh);
+      expect(r!.thin?.length ?? 0).toBe(splinters(r!.mesh));
+    }
+    expect(was).toBeGreaterThan(20);
+    expect(is).toBeGreaterThan(was);
+    expect(flatIs).toBeLessThan(0.2 * flatWas);
   });
 });
 

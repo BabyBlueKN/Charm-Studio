@@ -1,12 +1,14 @@
 /** Get your model ready (CX-62), apart from the worker it runs in, so that it can be tested without one. */
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
-import { isFatal, loadEngine, lookOver, makeReady, mend, placesAround, spotOf, standsFlat, triangleArea, type LightenStage, type MendFinding, type MeshHealth, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type ThroughStage, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { flatFilled, isFatal, loadEngine, lookOver, makeReady, mend, placesAround, spotOf, standsFlat, triangleArea, type LightenStage, type MendFinding, type MeshHealth, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes, type ThroughStage, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { guardOf, type Spared } from './keptDesk';
 import type { PlaceData } from './worker';
 
 type Mesh = TriMesh & { source: Int32Array };
 /** What the screen needs to know of a look: the places as surface to show in red. */
 export interface Found extends Omit<ReadyLook, 'places' | 'faces'> { stands: boolean; /** Why it was not repaired, where that can be told; its places are those of `repair`. */ finding?: MendFinding['kind']; places: Partial<Record<ReadyJob, PlaceData[]>> }
+/** What a repair did. `thin`: so many splinters had to stay where a hole was filled. */
+export type Repaired = NonNullable<ReadyDone['repair']> & { thin?: number };
 export interface LookAsk { mesh: Mesh; paint: ReadyPaint | null; sizes: ReadySizes; health?: MeshHealth; aroundMm: number; touchMm: number }
 export interface MakeAsk { mesh: Mesh; paint: ReadyPaint | null; jobs: ReadyJob[]; sizes: ReadySizes; again?: ReadyDone; health?: MeshHealth; protect?: Spared }
 /** So many points of one job are shown at most: more would only paint the whole model red. */
@@ -36,5 +38,8 @@ function whyNot(ask: () => MendFinding | undefined): MendFinding | undefined {
   try { return ask(); } catch (e) { if (isFatal(e)) throw e; return undefined; }
 }
 export async function makeJob({ mesh, paint, jobs, sizes, again, health, protect }: MakeAsk, onStage?: (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage) => void): Promise<ReturnType<typeof makeReady>> {
-  return makeReady(await loadEngine(wasmUrl), mesh, paint, jobs, sizes, { onStage, again, health, guard: protect && guardOf(mesh, protect) });
+  const r = makeReady(await loadEngine(wasmUrl), mesh, paint, jobs, sizes, { onStage, again, health, guard: protect && guardOf(mesh, protect) });
+  // Counted on what comes out in the end: a splinter that another job took away is no longer there to be told.
+  const thin = r.mesh && r.done.repair && sizes.mend.thin ? flatFilled(r.mesh, mesh, sizes.mend.thin).length : 0, repair: Repaired | undefined = r.done.repair;
+  return thin && repair ? { ...r, done: { ...r.done, repair: { ...repair, thin } as Repaired } } : r;
 }

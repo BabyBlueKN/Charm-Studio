@@ -2,19 +2,21 @@
  * No splinters where a hole was filled (2026-12-29). An opening 10 mm long and 0.001 mm high is no hole to be covered: a triangle across it
  * is 10,000 times as long as it is high, faces anywhere, and shows as a line. A point of one of its edges all but lies on the other edge.
  * - `closeSlits`: the triangle at that other edge is divided at the point. Then both edges are the same and the opening is gone.
+ * - `openingsApart`: openings that touch each other in a point are told apart, so that each is filled by itself.
  * - `withoutSplinters`: a splinter that is left among the triangles of a filling goes into the triangle beside it in the same way.
+ * - `flatFilled`: those that stay even so, to be told.
  * No point moves, and the surface no more than the splinter was high. Each piece keeps the colour of the triangle it was a part of.
  */
 import { edges } from './topology';
 import { TriTree } from './tree';
-import type { Vec3 } from './types';
+import type { TriMesh, Vec3 } from './types';
 
 export interface ThinPatchSizes {
   /** A triangle lower than this, mm, … */
   underMm: number;
   /** … and more than so many times as long as it is high is a splinter. A small triangle of a good shape is none, however small it is. */
   times: number;
-  /** One lower than this, mm, may not stay: how it faces is told by the rounding of its points more than by the model. */
+  /** One lower than this, mm, is told when it has to stay: how it faces comes from the rounding of its points more than from the model. */
   leastMm: number;
 }
 /** Triangles as they are worked on: points, corners, and which triangle of the model each one looks like. */
@@ -104,6 +106,59 @@ function pointsApart({ p, x }: Triangles, uses: Map<number, number[]>): void {
   for (const [key, list] of usesOf(x, p.length / 3)) uses.set(key, list);
 }
 
+/**
+ * Which open side comes after which round an opening, where several openings meet in one point. `turnAlike` and `pointsApart` give each fan of
+ * triangles there a point of its own, and a walk along the edge of one fan goes from one opening into the next: two missing triangles with one
+ * corner in common would be filled as one hole, with triangles without height between the copies of the corner. So at such a point the walk goes
+ * on at the fan across the opening, the next one round the point, and the two copies are one again. Sides are triangle and corner; the walk goes
+ * against the triangles, from the end of a side to its beginning. Fans of surfaces that are not connected go together only where they face alike,
+ * as an island in a hole does that touches its rim, and never where `apart`.
+ */
+export function openingsApart({ p, x }: Triangles, uses: Map<number, number[]>, apart: boolean): Map<number, number> {
+  const after = new Map<number, number>(), at = new Map<string, { ends: number[]; begins: number[] }>(), place = (v: number): { ends: number[]; begins: number[] } => { const key = `${p[3 * v]! + 0},${p[3 * v + 1]! + 0},${p[3 * v + 2]! + 0}`; let l = at.get(key); if (!l) at.set(key, (l = { ends: [], begins: [] })); return l; };
+  for (const list of uses.values()) if (list.length === 1) { const h = list[0]!; place(x[h]!).begins.push(h); place(x[endOf(h)]!).ends.push(h); }
+  const met = [...at.values()].filter((l) => l.ends.length > 1 && l.ends.length === l.begins.length);
+  if (!met.length) return after;
+  /** How the triangles at each of these points face, each counted by its angle there. */
+  const faces = new Map<number, Vec3>(), shell = edges(Uint32Array.from(x)).shell, shellAt = (h: number): number => shell[Math.floor(h / 3)]!, dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const to = (a: number, b: number): Vec3 => { const d = [0, 1, 2].map((k) => p[3 * b + k]! - p[3 * a + k]!) as Vec3, l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l, d[2] / l]; };
+  for (const l of met) for (const h of l.begins) faces.set(x[h]!, [0, 0, 0]);
+  for (let h = 0; h < x.length; h++) {
+    const sum = faces.get(x[h]!);
+    if (!sum) continue;
+    const u = to(x[h]!, x[endOf(h)]!), v = to(x[h]!, x[endOf(endOf(h))]!), n = cross(u, v), sin = Math.hypot(...n), angle = Math.atan2(sin, dot(u, v));
+    if (sin) for (let k = 0; k < 3; k++) sum[k]! += (angle * n[k]!) / sin;
+  }
+  const unit = (a: Vec3): Vec3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, one: [number, number][] = [];
+  for (const { begins, ends } of met) {
+    const pairs: { h: number; o: number; turn: number }[] = [];
+    for (const h of begins) {
+      const v = x[h]!, own = unit(faces.get(v)!), mates = ends.filter((o) => shellAt(o) === shellAt(h) || (!apart && dot(own, unit(faces.get(x[endOf(o)]!)!)) > ALIKE)), sum: Vec3 = [0, 0, 0];
+      for (const o of mates) faces.get(x[endOf(o)]!)!.forEach((q, k) => { sum[k]! += q; });
+      const n = unit(sum), flat = (d: Vec3): Vec3 => { const l = dot(d, n); return [d[0] - l * n[0], d[1] - l * n[1], d[2] - l * n[2]]; }, from = flat(to(v, x[endOf(h)]!));
+      for (const o of mates) {
+        // The triangle lies to the left of the side it begins with, so the opening is to the right of it: that way round to where the next fan ends.
+        const d = flat(to(x[endOf(o)]!, x[o]!)), left = Math.atan2(dot(n, cross(from, d)), dot(from, d)), turn = left > 1e-6 ? 2 * Math.PI - left : Math.max(0, -left);
+        pairs.push({ h, o, turn });
+      }
+    }
+    const next = new Map<number, number>(), taken = new Set<number>();
+    for (const { h, o } of pairs.sort((a, b) => a.turn - b.turn)) if (!next.has(h) && !taken.has(o)) { next.set(h, o); taken.add(o); }
+    // Each one has to have its next, or all stay with their own fan.
+    if (next.size < begins.length) continue;
+    for (const [h, o] of next) { after.set(h, o); if (x[h] !== x[endOf(o)]) one.push([x[h]!, x[endOf(o)]!]); }
+  }
+  if (!one.length) return after;
+  const up = new Map<number, number>(), root = (v: number): number => { let q = v; while (up.has(q)) q = up.get(q)!; return q; };
+  for (const [a, b] of one) { const [r, s] = [root(a), root(b)]; if (r !== s) up.set(Math.max(r, s), Math.min(r, s)); }
+  for (let h = 0; h < x.length; h++) if (up.has(x[h]!)) x[h] = root(x[h]!);
+  uses.clear();
+  for (const [key, list] of usesOf(x, p.length / 3)) uses.set(key, list);
+  return after;
+}
+/** Two surfaces that touch in a point face alike when they lean less than 60° from each other. */
+const ALIKE = 0.5;
+
 /** The triangles that were divided, and how good each piece can be where the triangle it is of was a splinter itself. */
 export interface Pieces { list: Set<number>; floor: Map<number, number> }
 /** Closes openings no wider than `reach`, mm, along all of their length or a part of it. Not between surfaces that are not connected, where `apart`. */
@@ -163,9 +218,9 @@ export function closeSlits(m: Triangles, uses: Map<number, number[]>, reach: num
 }
 const ROUNDS = 8;
 
-/** Takes the splinters among the `pieces` and the triangles from `from` on away, with those beside them. A point at each one that has to stay. `uses`: of the triangles before `from`. */
-export function withoutSplinters(m: Triangles, from: number, uses: Map<number, number[]>, sizes: ThinPatchSizes, { list, floor }: Pieces): Vec3[] {
-  const { p, x, source } = m, { side, long, facing, good, faces, link, unlink } = tools(m, uses, sizes), goodAt = (t: number): number => good(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!), low = (t: number): boolean => goodAt(t) < (floor.get(t) ?? 1);
+/** Takes the splinters among the `pieces` and the triangles from `from` on away, with those beside them, where that helps. `uses`: of the triangles before `from`. */
+export function withoutSplinters(m: Triangles, from: number, uses: Map<number, number[]>, sizes: ThinPatchSizes, { list, floor }: Pieces): void {
+  const { x, source } = m, { side, long, facing, good, faces, link, unlink } = tools(m, uses, sizes), goodAt = (t: number): number => good(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!), low = (t: number): boolean => goodAt(t) < (floor.get(t) ?? 1);
   const thin: number[] = [];
   for (let t = from; t < source.length; t++) { link(t); list.add(t); }
   for (const t of list) if (low(t)) thin.push(t);
@@ -194,7 +249,21 @@ export function withoutSplinters(m: Triangles, from: number, uses: Map<number, n
   for (let round = thin.splice(0); ; ) {
     let went = false;
     const stay = [...new Set(round)].filter((t) => { if (!low(t)) return false; const now = turned(longest(t)); went ||= now; return !now; });
-    if (!went) return stay.filter((t) => goodAt(t) * sizes.underMm < sizes.leastMm).map((t) => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3);
+    if (!went) return;
     round = [...stay, ...thin.splice(0)];
   }
+}
+
+/** Triangles of a filling lower than `leastMm` that are still there, by their middle. A filling has the points of the model itself (`was`), which tells it from what other steps made. */
+export function flatFilled({ positions: p, indices: x, source }: TriMesh & { source: ArrayLike<number> }, was: TriMesh, { leastMm, times }: ThinPatchSizes): Vec3[] {
+  const flat: number[] = [], at = (q: ArrayLike<number>, i: number): string => `${q[i]! + 0},${q[i + 1]! + 0},${q[i + 2]! + 0}`;
+  for (let t = 0; t < source.length; t++) if (source[t]! < 0) {
+    const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!], u = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!) as Vec3, v = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!) as Vec3;
+    const l = Math.max(Math.hypot(...u), Math.hypot(...v), Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2])), high = l && Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / l;
+    if (high < leastMm && l >= high * times) flat.push(t);
+  }
+  if (!flat.length) return [];
+  const known = new Set<string>();
+  for (let i = 0; i < was.positions.length; i += 3) known.add(at(was.positions, i));
+  return flat.filter((t) => [0, 1, 2].every((k) => known.has(at(p, 3 * x[3 * t + k]!)))).map((t) => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3);
 }

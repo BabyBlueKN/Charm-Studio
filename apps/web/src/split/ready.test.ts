@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReadyDone } from '@charm-studio/mesh';
 import type { PartData } from './worker';
-import type { Found } from './readyJob';
+import type { Found, Repaired } from './readyJob';
 import type { CutStep } from './recipe';
 import { box, join, sphere } from '../../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../../packages/mesh/test/throughShapes';
@@ -136,6 +136,12 @@ describe('the version of the step', () => {
     expect(mend.shells).toBe('ask');
     for (const shells of ['join', 'apart'] as const) { const c = step({ repair }, { sizes: readySizes(shells) }); expect(read(c)!.cuts).toEqual([c]); }
     for (const bad of [{ ...mend, shells: 'both' }, { ...mend, thin: { underMm: 0.01 } }, undefined]) expect(read(step({ repair }, { sizes: { ...readySizes(), mend: bad } }))).toBeNull();
+  });
+  it('says how many splinters had to stay where a hole was filled', () => {
+    const repair = { holes: 1, doubled: 0, turned: 0, joined: 0, thin: 2 }, now = step({ repair });
+    expect(read(now)!.cuts).toEqual([now]);
+    expect(doneLines({ repair: repair as Repaired })).toEqual(['Filled 1 hole', '2 very thin triangles had to stay where a hole was filled']);
+    expect(read(step({ repair: { ...repair, thin: 'two' as never } as Repaired }))).toBeNull();
   });
   it('a new one names the job, with its settings and counts', () => {
     const jobs = ['repair', 'through', 'smooth'], now = step({ through: with3 }, { jobs });

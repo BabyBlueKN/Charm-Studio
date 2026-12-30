@@ -13,14 +13,17 @@
  * Two open surfaces that are not connected and lie within `gapMm` of each other can be one surface with a crack, or two walls with air between
  * them. That can not be told from the triangles, so it is not decided here: the model stays as it is, with that as the `finding`.
  *
+ * What could be repaired before there were `shells` and `thin` can be repaired with them: where the new way gives no sound model, or one that goes
+ * through itself, the old way is tried too, and the one that goes through itself less is taken.
+ *
  * It gives a model that can be cut, or none. Colours stay: each triangle is the one it was, and a new one looks like the one beside it.
  */
 import { checkMesh } from './check';
 import { findBodies, pick } from './bodies';
 import { concat, type Local } from './cut';
-import { withSolids, type Engine } from './engine';
+import { isFatal, withSolids, type Engine } from './engine';
 import { passesThrough } from './through';
-import { besideSide, closeSlits, usesOf, withoutSplinters, type ThinPatchSizes, type Triangles } from './thinPatch';
+import { besideSide, closeSlits, flatFilled, openingsApart, usesOf, withoutSplinters, type ThinPatchSizes, type Triangles } from './thinPatch';
 import { connect, edges, weld } from './topology';
 import { TriTree } from './tree';
 import { likeOf, madeLike, type MeshHealth, type Vec3 } from './types';
@@ -33,8 +36,8 @@ export interface MendSizes {
   /** What is a splinter in a filled hole. Missing in a step from before there was any: they stay. */
   thin?: ThinPatchSizes;
 }
-/** Why a model was left as it is: `near-shells`, someone has to say whether two surfaces are one; `thin-patch`, a hole can only be filled with a splinter. */
-export interface MendFinding { kind: 'near-shells' | 'thin-patch'; at: Vec3[] }
+/** Why a model was left as it is: `near-shells`, someone has to say whether two surfaces are one. */
+export interface MendFinding { kind: 'near-shells'; at: Vec3[] }
 export interface Mended {
   mesh: Local;
   health: MeshHealth;
@@ -47,6 +50,8 @@ export interface Mended {
   joined: number;
   /** A point at each filled hole, and at what else was wrong. */
   places: Vec3[];
+  /** Splinters that had to stay where a hole was filled, by their middle. */
+  thin?: Vec3[];
   /** Nothing was changed, and `health` is not ready. */
   finding?: MendFinding;
 }
@@ -56,16 +61,27 @@ export function mend(engine: Engine, mesh: Local, sizes: MendSizes, joins = true
   const start = connect(mesh), was = known ?? checkMesh(engine, start), out = { holes: 0, doubled: 0, turned: 0, joined: 0, places: was.issues.filter((i) => i.kind !== 'self-intersecting' && i.kind !== 'open').flatMap((i) => i.at.slice(0, 20)) };
   if (was.ready) return { mesh, health: was, ...out, places: [] };
   if (was.issues.some((i) => i.kind === 'bad-numbers')) return null;
+  const once = (how: MendSizes): Mended | null => attempt(engine, mesh, start, was, how, joins, { ...out, places: [...out.places] });
+  if (!sizes.thin) return once(sizes);
+  let now: Mended | null = null;
+  try { now = once(sizes); } catch (e) { if (isFatal(e)) throw e; }
+  if (now?.finding) return now;
+  const told = (r: Mended | null): Mended | null => { const thin = r ? flatFilled(r.mesh, start, sizes.thin!) : []; return r && thin.length ? { ...r, thin } : r; };
+  if (now && !faulty(now)) return told(now);
+  const plain = once({ gapMm: sizes.gapMm, shells: sizes.shells === 'apart' ? 'apart' : 'join' });
+  return told(faulty(plain) < faulty(now) ? plain : now);
+}
+/** How often it goes through itself or into another body; none is worse than any, and one that is not ready worse than one that is. */
+const faulty = (r: Mended | null): number => (r ? r.health.issues.reduce((n, i) => n + i.count, r.health.ready ? 0 : 1e9) : Infinity);
+function attempt(engine: Engine, mesh: Local, start: Local, was: MeshHealth, sizes: MendSizes, joins: boolean, out: Pick<Mended, 'holes' | 'doubled' | 'turned' | 'joined' | 'places'>): Mended | null {
   const made: Triangles = { p: [...start.positions], x: [...start.indices], source: [...start.source] };
-  const left = (kind: MendFinding['kind'], at: Vec3[]): Mended => ({ mesh, health: was, holes: 0, doubled: 0, turned: 0, joined: 0, places: at, finding: { kind, at } });
   const near = closeCracks(made, sizes.gapMm, sizes.shells);
-  if (near.length) return left('near-shells', near);
+  if (near.length) return { mesh, health: was, holes: 0, doubled: 0, turned: 0, joined: 0, places: near, finding: { kind: 'near-shells', at: near } };
   out.doubled += withoutDoubles(made);
   const pairs = turnAlike(made);
   if (!pairs) return null;
   out.turned += pairs.turned;
-  const { holes, thin } = fill(engine, made, sizes);
-  if (thin.length) return left('thin-patch', thin);
+  const holes = fill(engine, made, sizes);
   out.holes = holes.length;
   out.places.push(...holes);
   let now: Local = { positions: Float32Array.from(made.p), indices: Uint32Array.from(made.x), source: Int32Array.from(made.source) }, e = edges(now.indices);
@@ -106,17 +122,20 @@ function closeCracks(m: Triangles, gap: number, shells: MendSizes['shells'] = 'j
   joinPoints(m, gap, first);
   if (shells !== 'ask' || first.shells < 2) return [];
   // What closed by itself within one surface is no question any more.
-  const { sides, of } = openPoints(m, true), tree = new TriTree(Float32Array.from(m.p), Uint32Array.from(sides.flatMap(([a, b]) => [a, b, b]))), beside = new Map<number, Set<number>>();
+  const { sides } = openPoints(m, true), tree = new TriTree(Float32Array.from(m.p), Uint32Array.from(sides.flatMap(([a, b]) => [a, b, b]))), beside = new Map<number, Set<number>>();
   /** The surfaces with an open edge at this point. */
-  const at = (v: number): Set<number> => {
-    let out = beside.get(v);
-    if (out) return out;
-    beside.set(v, (out = new Set(of.get(v))));
-    const [a, b, c] = pointOf(m.p, v);
-    tree.query(a - gap, b - gap, c - gap, a + gap, b + gap, c + gap, (i) => { const [u, w, s] = sides[i]!; if (besideSide(m.p, u, w, v).mm <= gap) out!.add(s); });
+  const near = ([a, b, c]: Vec3): Set<number> => {
+    const out = new Set<number>(), q = [a, b, c];
+    tree.query(a - gap, b - gap, c - gap, a + gap, b + gap, c + gap, (i) => { const [u, w, s] = sides[i]!; if (besideSide([...pointOf(m.p, u), ...pointOf(m.p, w), ...q], 0, 1, 2).mm <= gap) out.add(s); });
     return out;
-  };
-  return sides.filter(([a, b, own]) => { const end = at(b); return [...at(a)].some((s) => s !== own && end.has(s)); }).map(([a, b]) => pointOf(m.p, a).map((v, k) => (v + m.p[3 * b + k]!) / 2) as Vec3);
+  }, at = (v: number): Set<number> => { let out = beside.get(v); if (!out) beside.set(v, (out = near(pointOf(m.p, v)))); return out; };
+  // All along, not at its two ends only: an island in a hole can touch the rim with its corners, and there is an opening between them.
+  return sides.map((side) => ({ side, middle: pointOf(m.p, side[0]).map((v, k) => (v + m.p[3 * side[1] + k]!) / 2) as Vec3 })).filter(({ side: [a, b, own], middle }) => {
+    const end = at(b), both = [...at(a)].filter((s) => s !== own && end.has(s));
+    if (!both.length) return false;
+    const there = near(middle);
+    return both.some((s) => there.has(s));
+  }).map(({ middle }) => middle);
 }
 /** The open edges with the surface each is of, and for each of their points the surfaces it is of. */
 function openPoints(m: Triangles, apart: boolean): { sides: [number, number, number][]; of: Map<number, Set<number>>; shells: number } {
@@ -234,16 +253,16 @@ function turnAlike(m: Triangles): { turned: number } | null {
 }
 
 interface Hole { points: number[]; /** The triangle beside each side. */ beside: number[]; normal: Vec3; middle: Vec3; inner: Hole[] }
-/** Fills every hole and gives a point at each, and at each splinter that had to stay. */
-function fill(engine: Engine, m: Triangles, { gapMm: gap, shells = 'join', thin }: MendSizes): { holes: Vec3[]; thin: Vec3[] } {
+/** Fills every hole and gives a point at each. */
+function fill(engine: Engine, m: Triangles, { gapMm: gap, shells = 'join', thin }: MendSizes): Vec3[] {
   const next = new Map<number, number>(), uses = usesOf(m.x, m.p.length / 3);
-  const pieces = thin && closeSlits(m, uses, gap, thin, shells !== 'join'), whole = m.source.length;
+  const pieces = thin && closeSlits(m, uses, gap, thin, shells !== 'join'), after = pieces && openingsApart(m, uses, shells === 'apart'), whole = m.source.length;
   for (const list of uses.values()) if (list.length === 1) { const h = list[0]!; next.set(m.x[h - (h % 3) + ((h + 1) % 3)]!, h); }
   // The edge of a hole as its filling goes round it: against the triangles beside it.
-  const holes: Hole[] = [];
-  while (next.size) {
-    const [start] = next.keys(), points: number[] = [], beside: number[] = [];
-    for (let v = start!; next.has(v); ) { const h = next.get(v)!; next.delete(v); points.push(v); beside.push(Math.floor(h / 3)); v = m.x[h]!; }
+  const holes: Hole[] = [], open = new Set(after?.size ? [...uses.values()].flatMap((l) => (l.length === 1 ? l : [])) : next.values());
+  for (const first of open) {
+    const points: number[] = [], beside: number[] = [];
+    for (let h: number | undefined = first; h !== undefined && open.delete(h); h = after?.get(h) ?? next.get(m.x[h]!)) { points.push(m.x[h - (h % 3) + ((h + 1) % 3)]!); beside.push(Math.floor(h / 3)); }
     if (points.length < 3) continue;
     const q = points.map((v) => pointOf(m.p, v)), middle = [0, 1, 2].map((k) => q.reduce((s, c) => s + c[k]!, 0) / q.length) as Vec3, sum: Vec3 = [0, 0, 0];
     q.forEach((c, i) => cross(sub(c, middle), sub(q[(i + 1) % q.length]!, middle)).forEach((w, k) => { sum[k]! += w; }));
@@ -267,13 +286,43 @@ function fill(engine: Engine, m: Triangles, { gapMm: gap, shells = 'join', thin 
   });
   for (const h of alone) {
     const [u, v] = plane(h.normal), rings = [h, ...h.inner], all = rings.flatMap((r) => r.points), beside = rings.flatMap((r) => r.beside), flat = rings.map((r) => r.points.map((i): [number, number] => { const c = sub(pointOf(m.p, i), h.middle); return [dot(c, u), dot(c, v)]; }));
-    for (const [a, b, c] of engine.triangulate(flat)) {
+    for (const [a, b, c] of (pieces && evenQuad(m, h, uses)) ?? engine.triangulate(flat)) {
       const s = m.source[beside[a]!]!, like = Math.max(s, likeOf(s));
       m.x.push(all[a]!, all[b]!, all[c]!);
       m.source.push(like < 0 ? -1 : madeLike(like));
     }
   }
-  return { holes: alone.map((h) => h.middle), thin: pieces ? withoutSplinters(m, whole, uses, thin!, pieces) : [] };
+  if (pieces) {
+    withoutSplinters(m, whole, uses, thin!, pieces);
+    // Points that became one with another are no longer used.
+    const to = new Int32Array(m.p.length / 3).fill(-1);
+    for (const v of m.x) to[v] = 0;
+    if (to.includes(-1)) {
+      let n = 0;
+      m.p = m.p.filter((_, i) => to[Math.floor(i / 3)]! >= 0);
+      to.forEach((v, i) => { if (v >= 0) to[i] = n++; });
+      m.x = m.x.map((v) => to[v]!);
+    }
+  }
+  return alone.map((h) => h.middle);
+}
+
+/**
+ * A hole with four corners can be filled in two ways, and seen flat both look alike: on a round surface one follows it and the other makes a
+ * dent. The one that bends less against what is beside it, or null where neither will do.
+ */
+function evenQuad({ p, x }: Triangles, { points: q, beside, inner }: Hole, uses: Map<number, number[]>): [number, number, number][] | null {
+  if (q.length !== 4 || inner.length || new Set(q).size !== 4) return null;
+  const n = p.length / 3, way = (a: number, b: number, c: number): Vec3 => cross(sub(pointOf(p, b), pointOf(p, a)), sub(pointOf(p, c), pointOf(p, a))), bend = (a: Vec3, b: Vec3): number => Math.atan2(Math.hypot(...cross(a, b)), dot(a, b));
+  const rim = beside.map((t) => way(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!));
+  let best: [number, number, number][] | null = null, least = Infinity;
+  for (const i of [0, 1]) {
+    const [a, b, c, d] = [i, i + 1, i + 2, (i + 3) % 4] as [number, number, number, number], [u, v] = [way(q[a]!, q[b]!, q[c]!), way(q[a]!, q[c]!, q[d]!)], bends = [bend(u, v), bend(u, rim[a]!), bend(u, rim[b]!), bend(v, rim[c]!), bend(v, rim[d]!)], sum = bends.reduce((s, k) => s + k, 0);
+    if (uses.has(Math.min(q[a]!, q[c]!) * n + Math.max(q[a]!, q[c]!)) || !Math.hypot(...u) || !Math.hypot(...v) || bends[0]! > Math.PI / 2 || sum >= least) continue;
+    least = sum;
+    best = [[a, b, c], [c, d, a]];
+  }
+  return best;
 }
 
 /** All bodies of a model as one solid, each triangle still the one it was. */
@@ -290,3 +339,4 @@ function joinedBodies(engine: Engine, mesh: Local): Local | null {
     return q.open.length || q.nonManifold.length || q.flipped.length ? connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source }) : out;
   });
 }
+

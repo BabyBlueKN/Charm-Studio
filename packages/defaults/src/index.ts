@@ -765,7 +765,7 @@ export const splitterDefaults = {
    * Get your model ready (packages/mesh/src/ready.ts, mend.ts and loose.ts; CX-62). `mend.gapMm`: open edges this near to each other
    * were one; where they are of two surfaces that are not connected, `shells` leaves it to the user. `thin`: a triangle in a filled hole lower than `underMm` and more
    * than `times` as long is a splinter, and goes into the triangle beside it where nothing turns over by that: 0.01 mm is what a model may be
-   * off by when it is saved, and half of `gapMm`. One lower than `leastMm` may not stay, and the model is not called ready with it: 0.002 mm
+   * off by when it is saved, and half of `gapMm`. One lower than `leastMm` that has to stay is told: 0.002 mm
    * is far more than numbers are rounded by and far less than a printer shows. Slits up to `gapMm` are closed by dividing the triangle beside
    * them.
    * `loose`: a body of its own up to `crumbMm` long with up to `crumbShare` of the largest one is a crumb, a closed hollow with

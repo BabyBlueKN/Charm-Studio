@@ -1,7 +1,7 @@
 /** Get your model ready (CX-62): its settings, its buttons, and what it did, in words. Plain functions, without the app around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type ThroughStage } from '@charm-studio/mesh';
-import type { Found } from './readyJob';
+import type { Found, Repaired } from './readyJob';
 import type { CutStep, ReadyStep } from './recipe';
 
 /** What was chosen for two surfaces that nearly touch: that they are one, or that each is closed by itself. */
@@ -44,6 +44,8 @@ export function doneLines({ repair, through, loose, smooth, colours, simplify }:
     if (repair.turned) out.push('Turned surface that was inside out');
     if (repair.joined) out.push(`Joined ${count(repair.joined + 1, 'piece')} that ran into each other`);
     if (!(repair.holes || repair.doubled || repair.turned || repair.joined)) out.push('Closed small gaps in the surface');
+    const { thin }: Repaired = repair;
+    if (thin) out.push(`${count(thin, 'very thin triangle')} had to stay where a hole was filled`);
   }
   if (through) {
     if (through.places) out.push(`${count(through.places, 'place')} where the surface went through itself: repaired`);
@@ -124,7 +126,6 @@ export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage | 
 /** Why a model was not repaired. */
 export const CANNOT_WORDS = {
   'near-shells': 'Two open surfaces nearly touch here. Are they one surface with a crack, or two pieces?',
-  'thin-patch': 'A hole here is too thin to be filled cleanly, so the model was left as it is.',
   other: 'This model could not be repaired here.',
 } as const satisfies Record<NonNullable<Found['finding']> | 'other', string>;
 
