@@ -159,5 +159,13 @@ describe('what is seen and what is kept', () => {
     // Volumes measured before the change.
     expect([solidOf(was.low).volume(), solidOf(was.high).volume()].map((v) => +v.toFixed(2))).toEqual(BEFORE);
   });
+  it('and so is every one with peg layout 5 to 14, also round an opening', () => {
+    for (let layout = 5; layout < 15; layout++) {
+      const was = make(ring(), {}, {}, layout);
+      expect(was.joint.taper, `layout ${layout}`).not.toHaveProperty('even');
+      expect([solidOf(was.low).volume(), solidOf(was.high).volume()].map((v) => +v.toFixed(2)), `layout ${layout}`).toEqual([29218.12, 24178.42]);
+    }
+    expect(make(ring()).joint.taper).toMatchObject({ even: true });
+  });
 });
 const BEFORE = [20829.59, 17361.7];
