@@ -150,7 +150,7 @@ function OwnPlace({ h, part, high, drag, onDrag }: { h: SettingsHost; part: stri
 function FineFrom({ h, part, piece, high, drag, onDrag }: { h: SettingsHost; part: string; piece: PlatePart | undefined; high: number; drag: number | null; onDrag: (v: number) => void }) {
   const D = fineFromDefaults, kept = fineFrom(h.own.parts[part]?.fine_from), now = drag ?? kept, top = Math.floor((high - D.leastMm) / D.stepMm) * D.stepMm, usual = Number(valueOf(h, 'layer_height') ?? 0), { nozzleMm, layerHeightMm } = h.plan!.machinePreset, fine = fineMm(nozzleMm, layerHeightMm.min), change = (v: number | null): void => h.change(part, 'fine_from', v === null ? null : String(v));
   if (now === null) return usual <= fine + 1e-6 ? <p className="print-hint">All layers are {fine} mm thin already.</p> : top <= D.leastMm ? <p className="print-hint">This part is too low for that.</p>
-    : <button type="button" className="btn how-place" disabled={h.disabled || !piece} data-testid="how-above-add" onClick={() => change(Math.min(top, fineStart({ ...piece!.shape, ...(piece!.hidden && { hidden: piece!.hidden }) }, usual, fine, nozzleMm)))}>Choose the height</button>;
+    : <button type="button" className="btn how-place" disabled={h.disabled || !piece} data-testid="how-above-add" onClick={() => { const v = Math.min(top, fineStart({ ...piece!.shape, ...(piece!.hidden && { hidden: piece!.hidden }) }, usual, fine, nozzleMm)); onDrag(v); change(v); }}>Choose the height</button>;
   return (
     <>
       <Slide label="From" value={now} min={D.leastMm} max={Math.max(top, now)} step={D.stepMm} words={`${now} mm`} testId="how-above-from" disabled={h.disabled} onDrag={onDrag} onDone={() => { if (drag !== null && drag !== kept) change(drag); }} />
