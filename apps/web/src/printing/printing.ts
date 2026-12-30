@@ -44,11 +44,13 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { rememberPrinter } from '../state/lastPrinter';
 import { splitResults } from '../split/splitResults';
 import { fileFacts } from '../split/fileFacts';
+import { faultSaid, faultyParts } from '../state/faults';
 import { handPlaced } from '../state/placement';
 import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
 import { around, makeRoomForPiles, pilesBefore, together } from './standing';
 import { didNotWork, partsNotReady, plural, withDetails } from '../state/wording';
+import { takeTyped, wordsSettled, wordsUnderWay } from '../state/textEdit';
 import { designName } from '../state/designs';
 import { designSubject, fixedIds, ownOf } from './ownPrint';
 import { qualitySuffix, savedQuality, saveQuality, strategyFor, withCutterRecipe, withFileParts, withHandleRecipe, withPartSupports, withPetgLimit, withStandardSettings, type ExportQuality } from './exportQuality';
@@ -352,8 +354,8 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   for (const s of p.printing.filaments) for (const i of check.filaments.get(s.id) ?? []) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: `${s.name} ${s.colourName}: ${i.message}` });
   for (const i of check.placement) issues.push({ severity: 'error', message: i.message });
   for (const message of plateHeats(p, check.plateOf, cat)) issues.push({ severity: 'warning', message });
-  const failed = p.rootIds.filter((id) => { const n = p.nodes[id]; return n && n.visible && n.role === 'solid' && results.get(id)?.error; });
-  for (const id of failed) issues.push({ severity: 'error', message: `"${p.nodes[id]!.name}" has a geometry problem: ${results.get(id)!.error}` });
+  const failed = faultyParts(p, results);
+  for (const f of failed) issues.push({ severity: 'error', message: faultSaid(f) });
   const parts = printedParts(p, results).length;
   if (current && parts === 0 && failed.length === 0) issues.push({ severity: 'error', message: 'Nothing to export: the project has no visible solid parts.' });
   const plan = planFor(p, results, cat);
@@ -419,7 +421,7 @@ async function makeApart(p: Project, results: Map<NodeId, NodeResult>, cat: Bamb
       made.push({ file: safeFileName(name + quality, '.3mf'), bytes: r.bytes, side, ...jobFor(p, r) });
     }
     if (!made.length) throw new Error('There are no parts to save.');
-    return { files: made, told: () => {
+    return { files: made, of: p, told: () => {
       usePrinting.setState({ lastExport: null });
       toast(`Saved ${plural(made.length, 'file')}: ${made.map((m) => m.file).join(', ')}. Look ${made.length === 1 ? 'it' : 'them'} over in Bambu Studio before you print.`, 'success', 7000);
     } };
@@ -446,11 +448,11 @@ async function makeGeometry(p: Project, results: Map<NodeId, NodeResult>, cat: B
         return null;
       }
       const file = safeFileName(fileNameFor(p), '.3mf');
-      return { files: [{ file, bytes: r.bytes, ...jobFor(p, r) }], told: say(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`) };
+      return { files: [{ file, bytes: r.bytes, ...jobFor(p, r) }], of: p, told: say(`Saved ${file} with print settings for ${plural(r.summary.objects, 'handle')} on ${plural(r.summary.plates.length, 'plate')}. Look it over in Bambu Studio before you print.`) };
     }
     const bytes = await geometryInWorker(p, own, list);
     const file = safeFileName(fileNameFor(p) + '-GeometryOnly', '.zip');
-    return { files: [{ file, bytes, type: 'application/zip' }], told: say('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.') };
+    return { files: [{ file, bytes, type: 'application/zip' }], of: p, told: say('Saved ' + file + '. It holds the shapes only: choose your printer and filament in Bambu Studio and arrange the parts there.') };
   } catch (e) {
     toast(didNotWork('Saving for printing', e), 'error', 8000);
     return null;
@@ -468,6 +470,7 @@ export async function exportFineStamps(): Promise<string | null> {
   const cat = await loadCatalog();
   const snap = await currentSnapshot(label);
   if (!snap || !cat) return null;
+  if (faulty(snap.project, snap.results, label, undefined, stampsOf(snap.project))) return null;
   usePrinting.setState({ exporting: true });
   try {
     const p = snap.project;
@@ -537,16 +540,24 @@ export async function orderedPlaces(p: Project, results: Map<NodeId, NodeResult>
   return { places: new Map(ids.map((id, i) => [id, r.places![i]!])), blocks: (r.blocks ?? []).map((b) => ({ ...b, id: ids[b.part]! })), ...(r.headMm && { headMm: r.headMm }) };
 }
 
-/** `makeBambu`, then downloaded. Returns the names of the saved files, or null when nothing was saved. */
-export const exportBambu = async (only?: PrintSide): Promise<string[] | null> => {
+/** `makeBambu`, then downloaded. The names of the saved files and the design that is in them, or null when nothing was saved. */
+export const exportBambu = async (only?: PrintSide): Promise<{ files: string[]; of: Project } | null> => {
   const made = await makeBambu(only);
   usePrinting.setState({ exporting: true });
   try {
-    return await saveMade(made);
+    const files = await saveMade(made);
+    return files && { files, of: made!.of ?? docStore.project };
   } finally {
     usePrinting.setState({ exporting: false });
   }
 };
+
+/** Nothing is saved with a part that is below its standard, also where a page did not ask first. True, and said why, when there is one. */
+function faulty(p: Project, results: Map<NodeId, NodeResult>, label: string, view: Project = p, of?: NodeId[]): boolean {
+  const [first] = faultyParts(view, results, of);
+  if (first) toast(didNotWork(label, faultSaid(first)), 'error', 9000);
+  return !!first;
+}
 
 /**
  * Build the Bambu Studio project from the exact geometry (in workers): the one way, for saving it and for looking at its layers. Null, and
@@ -557,6 +568,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
   const snap = await currentSnapshot('Saving for printing');
   if (!snap) return null;
   const { project: p, results } = snap;
+  if (faulty(p, results, 'Saving for printing', only && onSide(p, only))) return null;
   if (p.printing.apart) return makeApart(p, results, cat, only);
   if (savesShapesOnly(p)) return makeGeometry(p, results, cat);
   const rep = exportReport(p, results, true, cat);
@@ -575,7 +587,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
     const file = safeFileName(fileNameFor(p) + (requiresGeometryOnly(p) ? qualitySuffix(usePrinting.getState().exportQuality, !isUnchanged(ownOf(designSubject(p)))) : ''), '.3mf');
     // The bytes are kept with the file only.
     const { summary, issues, plates, turns, pieces } = r;
-    return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }), ...jobFor(p, r) }], told: () => {
+    return { files: [{ file, bytes: r.bytes, ...(pieces && { pieces }), ...jobFor(p, r) }], of: p, told: () => {
       usePrinting.setState({ lastExport: { file, summary, issues } });
       usePrintOrder.setState({ said: plates && turns ? { project: p, order: chosen, text: orderSaid({ plates, turns }) } : null });
       toast(`Saved ${file} for Bambu Studio with ${plural(summary.objects, 'part')} on ${plural(summary.plates.length, 'plate')}. Look it over there before you print.`, 'success');
@@ -606,6 +618,11 @@ function run(label: string, fn: () => void): boolean {
  * or move list never mixes one revision's bounds with another revision's parts (review 2026-12-11).
  */
 async function currentSnapshot(label: string): Promise<{ project: Project; results: Map<NodeId, NodeResult> } | null> {
+  takeTyped();
+  if (wordsUnderWay()) {
+    usePrinting.setState({ exporting: true });
+    try { await wordsSettled(); } finally { usePrinting.setState({ exporting: false }); }
+  }
   const ok = await kernel.whenIdle();
   if (!ok || !resultsAreCurrent()) {
     toast(partsNotReady(label), 'error', 7000);

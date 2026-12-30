@@ -105,6 +105,37 @@ test('raised text is typed on a part, moved, changed to sunken, and taken off ag
   await expect(id(page, 'text-on-panel')).toHaveCount(0);
 });
 
+test('the word stands on the part as soon as its place is clicked, flat and round, and one Undo takes it away', async ({ page }) => {
+  test.setTimeout(150_000);
+  for (const round of [false, true]) {
+    await box(page);
+    if (round) {
+      const { id: n } = await part(page);
+      await page.evaluate((n) => { const a = window.__charmStudio as unknown as { actions: { addPrimitive(k: string): unknown }; docStore: { transact(l: string, f: (d: { rootIds: string[]; nodes: Record<string, { params: Record<string, number>; transform: { position: number[] } }> }) => void): void } }; a.docStore.transact('Away', (d) => { d.rootIds = []; delete d.nodes[n]; }); a.actions.addPrimitive('cylinder'); a.docStore.transact('Size', (d) => { const c = d.nodes[d.rootIds[0]!]!; Object.assign(c.params, { width: 40, depth: 40, height: 40 }); c.transform.position = [0, 0, 0]; }); }, n);
+      await expect.poll(() => size(page)).toEqual([40, 40, 40]);
+    }
+    await page.evaluate(() => (window.__charmStudio!.docStore as unknown as { endCoalesce(): void }).endCoalesce());
+    const before = await part(page);
+    await id(page, 'rb-text-on').click();
+    await page.mouse.click(...await seen(page, [0, -20, 20]));
+    await expect(id(page, 'text-on-words')).toBeFocused();
+    await expect(id(page, 'text-on-words')).toHaveValue('Text');
+    // Nothing was typed yet.
+    await expect.poll(() => words(page), { timeout: 20_000 }).toEqual(['Text']);
+    await expect.poll(async () => (await size(page))[1]).toBeGreaterThan(40.5);
+    if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/words-${round ? 'round' : 'flat'}-clicked.png` });
+    await page.keyboard.type('Mai');
+    await expect.poll(() => words(page), { timeout: 20_000 }).toEqual(['Mai']);
+    await expect(id(page, 'text-on-panel')).toHaveAttribute('aria-busy', 'false');
+    if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/words-${round ? 'round' : 'flat'}-typed.png` });
+    await id(page, 'text-on-panel').getByRole('heading').click();
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => part(page)).toEqual(before);
+    await expect(id(page, 'text-on-panel')).toHaveCount(0);
+    await page.evaluate(() => (window.__charmStudio!.docStore as unknown as { transact(l: string, f: (d: { rootIds: string[]; nodes: Record<string, unknown> }) => void): void }).transact('Empty', (d) => { d.rootIds = []; d.nodes = {}; }));
+  }
+});
+
 test('a drawing goes on a part the same way: from the library, from a file, and back to words', async ({ page }) => {
   test.setTimeout(120_000);
   await box(page);

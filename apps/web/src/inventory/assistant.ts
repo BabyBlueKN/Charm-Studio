@@ -9,7 +9,7 @@ import type { Answer } from '../ai/splitContract';
 import { checkStockArgs, type Proposal, type ProposedRow } from '../ai/stockContract';
 import { loadVendorCatalog } from '../printing/printing';
 import { toast } from '../state/app';
-import { FILAMENTS, gramsLeft, NEW_FILAMENT, withLeft, withRolls, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, NEW_FILAMENT, enteredLeft, withRolls, type Filament } from './filaments';
 import type { Given, Reading } from './given';
 import { materialIn, matchRow, plainCatalogue, rowOf } from './known';
 import { sameRow, useStock, type Row } from './stock';
@@ -37,7 +37,7 @@ function added(r: ProposedRow, cat: BambuCatalog): Pick<Given, 'item' | 'unsure'
   const all = plainCatalogue(cat), { known } = matchRow(rough, all), f = known && all.find((p) => p.id === known.productId), c = f?.colours.find((x) => x.name === known!.colour);
   const base = f && c ? rowOf(f, c) : { ...rough, material: rough.material || materialIn(rough.product, cat) || '' };
   const full = withRolls({ ...base, price: said(r.price), bought: said(r.bought), shop: said(r.shop), grams: r.gramsPerRoll ?? NEW_FILAMENT.grams }, r.rolls ?? 1);
-  return { item: r.gramsLeft === undefined ? full : withLeft(full, r.gramsLeft), unsure: f ? [] : ['Not in the catalogue. Check its brand, name and colour.'] };
+  return { item: r.gramsLeft === undefined ? full : enteredLeft(full, r.gramsLeft), unsure: f ? [] : ['Not in the catalogue. Check its brand, name and colour.'] };
 }
 /** Rows for the table, or what is wrong, to tell the assistant. */
 export function readingOf({ kind, rows }: Proposal, cat: BambuCatalog, list: readonly Row[]): Reading {
@@ -51,7 +51,7 @@ export function readingOf({ kind, rows }: Proposal, cat: BambuCatalog, list: rea
       if (r.gramsLeft === undefined) return no(`Row ${id + 1} needs "gramsLeft".`);
       if (taken.has(had.key)) return no(`Row ${id + 1} is there twice.`);
       taken.add(had.key);
-      of = { item: withLeft(had.item, r.gramsLeft), unsure: [], left: { key: had.key, was: had.item } };
+      of = { item: enteredLeft(had.item, r.gramsLeft), unsure: [], left: { key: had.key, was: had.item } };
     } else of = added(r, cat);
     if (!FILAMENTS.keyOf(of.item)) return no(`Row ${id + 1} needs a product and a colour.`);
     const unsure = [...of.unsure, ...(r.unsure ?? []).map((u) => plainText(u, NOTE_MAX)).filter(Boolean)];

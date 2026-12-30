@@ -10,7 +10,7 @@ import type { MeshData } from '../types';
 import { twistLockParts } from './twistLockParts';
 import { deserializeShape, makeCompound, type Shape3D } from 'replicad';
 import { cutterRevision, duoLock, duoLockCutter, handleSizes, hasHandleSizes, isBalancedMount, isTwistLock, twistLockSpec, charm, closedSpaceAdvice, doughAdvice, type TwistLockRevision } from '@charm-studio/defaults';
-import { lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
+import { outerOnlyIssue, bladeIssues, measureBlade, lockFits, placeLocks, type LockOptions, type LockSite, backingMarginMm, balancePoint, placeRecess, recessFits, thinParts, debossStamp, mergeOverlaps, difference, intersection, mapRegions, cookieShapes, cutterBore, cutterContours, recessRing, silhouetteCutter, spaceClosedIssue, stampBacking, stampBackingFit, thinDough, thinDoughWidth, union, widenDough, type Issue, type PolyFace, type Region, type StampParams } from '@charm-studio/contours';
 import { sharedCutterOf, stampHandleSize } from '@charm-studio/document';
 import { addLockEars, cutLockGrooves } from './duolock';
 import type { CutterNode, CutterSettings, HandleSettings, SceneNode, StampNode, StampSettings } from '@charm-studio/document';
@@ -73,6 +73,7 @@ export function stampParams(s: StampSettings, art?: { detailHeights?: number[] }
     recessPose: s.recess.manual && !isBalancedMount(s.standard) ? { center: [s.recess.manual.x, s.recess.manual.y], angleDeg: s.recess.manual.angleDeg } : null,
     // V6.1 and V7 grow the backing for their mount, centred on the balance point. V6.0 is left as released.
     mount: s.recess.enabled && isBalancedMount(s.standard) ? twistLockMount(s) : null,
+    ...(s.standard === 'legacy' ? { openPlate: true } : {}),
     backingShape: s.backing.shape === 'auto' ? null : { ...s.backing, custom: s.backing.custom },
   };
 }
@@ -148,6 +149,7 @@ export function buildStampNode(n: StampNode, lazy = false, cache?: Parameters<ty
     depthMm: r.sizeMm.depth,
     heightMm: r.sizeMm.height,
     draftReduced: r.reducedDraft.length,
+    openingsClosed: stampBackingFit(n.artwork.detail, n.artwork.silhouette, p).openings,
   };
   if (n.settings.standard !== 'legacy' && p.mode === 'emboss') {
     const { depthMm, widthThresholdMm } = charm.delicateEngraving;
@@ -258,6 +260,8 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
   const previous = measured;
   measured = undefined;
   const r = previous?.key === JSON.stringify([backing, n.settings]) ? previous.cutter : silhouetteCutter(backing, n.settings);
+  // On the finished faces, before the ears of the lock are added.
+  const thinBlade = bladeIssues(measureBlade(r.solids, n.settings), n.settings.cuttingEdgeMm, n.settings.standard === cutterRevision);
   if (st.settings.duoLock || n.settings.keepLockHoles) {
     const { sites, handle } = stampLocks(st, backing, stampParams(st.settings, st.artwork));
     const one = r.solids.length === 1 ? r.solids[0]! : null, size = lockCutter(n.settings);
@@ -273,9 +277,9 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
     Object.assign(r.sizeMm, { width: span(xs), depth: span(ys) });
   }
   // The stamp plate closed the neck before the cutter was drawn round it.
-  const { closedMm2 } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
+  const { closedMm2, openings } = stampBackingFit(st.artwork.detail, st.artwork.silhouette, stampParams(st.settings, st.artwork));
   const covered = closedMm2 >= closedSpaceAdvice.warnMm2 && !r.issues.some((i) => i.code === 'cutter-space-closed') ? [spaceClosedIssue(closedMm2, n.settings.cuttingEdgeMm)] : [];
-  r.issues = [...r.issues, ...covered, ...separateNote(st)];
+  r.issues = [...thinBlade, ...(openings ? [outerOnlyIssue()] : []), ...r.issues, ...covered, ...separateNote(st)];
   const cookie = r.inner;
   const thin = thinDough(cookie);
   if (thin.length) r.issues.push({ severity: 'warning', code: 'thin-dough', message: `${thin.length} part${thin.length === 1 ? '' : 's'} of the cookie ${thin.length === 1 ? 'is' : 'are'} narrower than ${doughAdvice.minWidthMm} mm (narrowest about ${thinDoughWidth(cookie).toFixed(1)} mm); the dough may tear there.` });
@@ -287,12 +291,12 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
   };
 }
 
-/** Whether every stamp and cutter among these parts can be made; nothing is kept. */
+/** Whether every stamp and cutter among these parts can be made, as well as its standard asks; nothing is kept. */
 export function canMake(nodes: Record<string, SceneNode>): boolean {
   try {
     for (const n of Object.values(nodes)) {
       if (n.kind === 'stamp') buildStampNode(n, true);
-      else if (n.kind === 'cutter') buildCutterNode(n, nodes);
+      else if (n.kind === 'cutter' && buildCutterNode(n, nodes).issues.some((i) => i.severity === 'error')) return false;
     }
     return true;
   } catch (e) {

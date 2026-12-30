@@ -11,6 +11,7 @@ import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { useBuildAhead } from '../state/buildAhead';
+import { forgetKept, keep, keptValue, useKept } from '../state/kept';
 import { fonts, type FontEntry } from '../text/fonts';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -18,7 +19,8 @@ import { dialogFocus } from './dialogFocus';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts, type SetPartsValue } from './SetParts';
 import { StampTypePicker } from './StampTypePicker';
-import { SeveralNames } from './SeveralNames';
+import { NAMES_LIST, NAMES_SPEC, SeveralNames } from './SeveralNames';
+import { readNames } from './nameList';
 import { HowMany, ShapePicker } from './TextParts';
 import { Section } from './Section';
 import { useMakesCookies } from '../state/shownView';
@@ -161,23 +163,37 @@ function TextEditor({ id }: { id: string | null }) {
   const simple = useSimple();
   const node = id ? docStore.project.nodes[id] : undefined;
   const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec(FIRST_WORDS);
-  const [t, setT] = useState<TextSpec>(() => structuredClone(initial));
+  // In the 3D Editor text is 3D letters, unless the design is a cookie.
+  const cookies = useMakesCookies();
+  // Words for something new stay while another page is open; those of a part are in the design.
+  const [page] = useState(id ? null : cookies ? 'text' : 'letters'), slot = (name: string) => page && `${page}.${name}`;
+  const [t, setT] = useKept<TextSpec>(slot('words'), () => structuredClone(initial));
   const [list, setList] = useState<FontEntry[]>([]);
   const [g, setG] = useState<Generated | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // In the 3D Editor text is 3D letters, unless the design is a cookie.
-  const cookies = useMakesCookies();
-  const [create, setCreate] = useState<Create>(cookies ? 'deboss' : 'text');
-  const [extrudeMm, setExtrudeMm] = useState<number>(node?.kind === 'text' ? node.heightMm : stampDefaults.debossing.detailHeightMm);
-  const [shape, setShape] = useState<BackingSettings['shape']>('pill');
-  const [withCutter, setWithCutter] = useState(true);
-  const [withHole, setWithHole] = useState<boolean>(setPartDefaults.hole);
-  const [withHandle, setWithHandle] = useState<boolean>(setPartDefaults.handle);
-  const [withLock, setWithLock] = useState<boolean>(setPartDefaults.lock);
-  const [handleSize, setHandleSize] = useState<number>(handleSizes.standard);
-  const [several, setSeveral] = useState(false);
+  const [create, setCreate] = useKept<Create>(slot('create'), () => (cookies ? 'deboss' : 'text'));
+  const [extrudeMm, setExtrudeMm] = useKept<number>(slot('height'), () => (node?.kind === 'text' ? node.heightMm : stampDefaults.debossing.detailHeightMm));
+  const [shape, setShape] = useKept<BackingSettings['shape']>(slot('shape'), () => 'pill');
+  const [withCutter, setWithCutter] = useKept(slot('cutter'), () => true);
+  const [withHole, setWithHole] = useKept<boolean>(slot('hole'), () => setPartDefaults.hole);
+  const [withHandle, setWithHandle] = useKept<boolean>(slot('handle'), () => setPartDefaults.handle);
+  const [withLock, setWithLock] = useKept<boolean>(slot('lock'), () => setPartDefaults.lock);
+  const [handleSize, setHandleSize] = useKept<number>(slot('handleSize'), () => handleSizes.standard);
+  const [several, setSeveral] = useKept(slot('several'), () => false);
   const close = () => useApp.setState({ textEditor: null });
+  /** Made, or not wanted. */
+  const done = () => {
+    if (page) forgetKept(page);
+    close();
+  };
+  /** The word on this page comes first in the list; the other names typed there before are still in it. */
+  const toSeveral = () => {
+    const own = t.content === initial.content ? [] : readNames(t.content).names, before = readNames(keptValue<string>(NAMES_LIST) ?? '').names.slice(1);
+    keep(NAMES_LIST, [...new Set([...own, ...before])].join('\n'));
+    forgetKept(NAMES_SPEC);
+    setSeveral(true);
+  };
   const set = <K extends keyof TextSpec>(k: K, v: TextSpec[K]) => setT((o) => ({ ...o, [k]: v }));
   const addFont = (f: FontEntry) => {
     setList((l) => [...l.filter((x) => x.id !== f.id), f]);
@@ -245,7 +261,7 @@ function TextEditor({ id }: { id: string | null }) {
         const ids = commands.addCookieSet(docStore, setOf(name, g));
         A.setSelection([ids.stampId]);
       }
-      close();
+      done();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -282,7 +298,7 @@ function TextEditor({ id }: { id: string | null }) {
   );
   const words = () => (
     <>
-      {canList && <HowMany several={false} onOne={() => undefined} onSeveral={() => setSeveral(true)} />}
+      {canList && <HowMany several={false} onOne={() => undefined} onSeveral={toSeveral} />}
       <label className="stack-field big-text">
         <span>What should it say?</span>
         <textarea
@@ -480,6 +496,7 @@ function TextEditor({ id }: { id: string | null }) {
         start={{ text: t, mode: create === 'emboss' ? 'emboss' : 'deboss', shape, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, sizeMm: handleSize }}
         first={t.content === initial.content ? '' : t.content}
         onClose={close}
+        onDone={done}
         onOne={(s) => {
           setT(s.text);
           setCreate(s.mode);
@@ -506,7 +523,7 @@ function TextEditor({ id }: { id: string | null }) {
         {simple ? simpleBody() : fullBody()}
         <div className="modal-actions">
           {simple && !id && create !== 'text' && <YouGet cutter={withCutter} hole={withHole} handle={withHandle} lock={withLock} />}
-          <button type="button" className="btn" onClick={close}>Cancel</button>
+          <button type="button" className="btn" onClick={done}>Cancel</button>
           <MainButton ready={!!g && !busy && g.stage === 'final' && !blocking && hasLetters} waiting={busy} onPress={apply} testId="text-apply">
             {simple
               ? id ? 'Save changes' : create === 'text' ? 'Make the letters' : withCutter ? 'Make my cookie cutter' : 'Make my stamp'
