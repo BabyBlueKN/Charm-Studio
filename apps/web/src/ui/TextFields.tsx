@@ -8,7 +8,7 @@ import { textDefaults } from '@charm-studio/defaults';
 import { newId } from '@charm-studio/core';
 import type { StampNode, TextNode } from '@charm-studio/document';
 import { openPage } from '../state/pages';
-import { clearTextError, editText, useTextEdit, wordsOf } from '../state/textEdit';
+import { clearTextError, editText, typing, useTextEdit, wordsOf } from '../state/textEdit';
 import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
 import { HelpMark } from './HelpMark';
@@ -74,7 +74,12 @@ function Words({ id, content, locked }: { id: string; content: string; locked: b
     typed.current = null;
   };
   // Another part was chosen while typing: the words still count.
-  useEffect(() => { clearTextError(id); return () => send.current(); }, [id]);
+  useEffect(() => {
+    const take = () => send.current();
+    clearTextError(id);
+    typing.add(take);
+    return () => { typing.delete(take); take(); };
+  }, [id]);
   // The design changed (these words arrived, or an undo): show it again, unless something newer was typed.
   useEffect(() => { if (typed.current === null) setDraft(null); }, [content]);
   const value = draft ?? content;

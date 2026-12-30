@@ -8,6 +8,7 @@ import type { Issue } from '@charm-studio/contours';
 import { commands, type NodeId, type SceneNode, type TextSpec } from '@charm-studio/document';
 import { fonts } from '../text/fonts';
 import { docStore, staysHere } from './app';
+import { flushes } from './outstanding';
 import { useWorkspace } from './workspace';
 
 /** The words behind a part, or null when it is not made of words. */
@@ -23,6 +24,10 @@ const tell = (id: NodeId, patch: { busy?: boolean; error?: string; notes?: { of:
   notes: patch.notes === undefined ? s.notes : { ...s.notes, [id]: patch.notes },
 }));
 
+/** Boxes with words that somebody is typing. Each hands its own over at once, without waiting for a pause. */
+export const typing = new Set<() => void>();
+export const takeTyped = (): void => typing.forEach((f) => f());
+
 /** Words that were typed, or a picture that was added, are still being drawn: they are not in the design yet. */
 const underWay = (busy: Record<NodeId, boolean>, adding: number): boolean => adding > 0 || Object.values(busy).some(Boolean);
 export const wordsUnderWay = (): boolean => underWay(useTextEdit.getState().busy, useWorkspace.getState().artBusy);
@@ -32,6 +37,7 @@ export function useWordsUnderWay(): boolean {
 }
 /** Once they are in the design. A file is never made before that: it would hold the words from before. */
 export const wordsSettled = (): Promise<void> => new Promise((done) => {
+  takeTyped();
   if (!wordsUnderWay()) return done();
   const look = (): void => {
     if (wordsUnderWay()) return;
@@ -75,4 +81,24 @@ export async function editText(id: NodeId, patch: Partial<TextSpec>, undoKey?: s
     waiting.delete(id);
     tell(id, { busy: false });
   }
+}
+
+/**
+ * The page closes before the letters are drawn, which takes longer than a closing page has: what was typed is noted beside the design, and
+ * the letters are made when that design is open again. Not when its words are others by then.
+ */
+interface WordsLeft { id: NodeId; was: TextSpec; next: TextSpec }
+const leftOf = (projectId: string): string => `charm-studio.words-left.${projectId}`;
+flushes.push(() => {
+  takeTyped();
+  const left = [...waiting].flatMap(([id, { next }]): WordsLeft[] => { const was = wordsOf(docStore.project.nodes[id]); return was ? [{ id, was, next }] : []; });
+  if (left.length) localStorage.setItem(leftOf(docStore.project.id), JSON.stringify(left));
+  else localStorage.removeItem(leftOf(docStore.project.id));
+});
+export function takeWordsLeft(): void {
+  try {
+    const slot = leftOf(docStore.project.id), left = JSON.parse(localStorage.getItem(slot) ?? '[]') as WordsLeft[];
+    localStorage.removeItem(slot);
+    for (const { id, was, next } of left) if (JSON.stringify(wordsOf(docStore.project.nodes[id])) === JSON.stringify(was)) void editText(id, next);
+  } catch { /* No storage here, or a note that cannot be read: the design is as it was stored. */ }
 }
