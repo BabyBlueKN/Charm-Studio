@@ -3,15 +3,18 @@
  * ways that pass are cut too, and one that leaves clearly less such skin is taken: a near tie keeps the way found first, which the plan liked
  * better. Never one with a peg built in before one with a flat face. Then that
  * way is cut once more with the edge of every jump found on the skins themselves. That cut is kept when it passes the same checks and is no
- * worse: no more skin on the wrong side, no larger tooth of the seam, no less even a seam, each within what the measure is unsure of, and
- * better in one of them. So no cut gets worse by being made again.
+ * worse: no more skin on the wrong side, no larger tooth of the seam, no less even a seam on either side of the cut, each within what the
+ * measure is unsure of, and better in one of them. So no cut gets worse by being made again, and neither does one of its parts.
  */
 
 /** What a cut is asked for besides its sizes: one way only, any way but some, the edge of a jump found on the skins. */
 export interface WayAsk { onlyWay?: number; notWays?: readonly number[]; jumpMm?: number }
 
-/** How a cut came out. `at`: which of the ways it took. `share`: the length of its seam over that of the same seam made smooth. */
-export interface Weight { at: number; flat: boolean; wrongMm2: number; toothMm: number; share: number }
+/**
+ * How a cut came out. `at`: which of the ways it took. `share`: the length of its seam over that of the same seam made smooth; `shares`: the
+ * same for each side of the cut, what was chosen and the rest.
+ */
+export interface Weight { at: number; flat: boolean; wrongMm2: number; toothMm: number; share: number; shares: readonly number[] }
 
 export interface WeighSizes {
   jumpMm: number;
@@ -34,5 +37,7 @@ export function weighed<T extends Weight>(first: T, cut: (ask: WayAsk) => T | nu
   const exact = cut({ onlyWay: best.at, jumpMm });
   if (!exact || exact.flat !== best.flat) return best;
   const gain = [(best.wrongMm2 - exact.wrongMm2) / again.mm2, (best.toothMm - exact.toothMm) / again.toothMm, (best.share - exact.share) / again.share];
-  return gain.every((g) => g >= -1) && gain.some((g) => g > 1) ? exact : best;
+  // The seam of both sides together can stay as even while that of one side gets rougher: on one figure the hair's went from 1.13 to 1.19 as the body's got smoother.
+  const sides = exact.shares.map((share, i) => ((best.shares[i] ?? share) - share) / again.share);
+  return [...gain, ...sides].every((g) => g >= -1) && gain.some((g) => g > 1) ? exact : best;
 }

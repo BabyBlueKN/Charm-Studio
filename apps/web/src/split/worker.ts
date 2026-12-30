@@ -1054,14 +1054,15 @@ function pullOf(engine: Engine, whole: Mesh, tries: readonly { mesh: Mesh; on: U
 interface Made { cut: PullCut; parts: PullCut['parts'] }
 /**
  * The cut of a whole part taken off by hand, weighed against others (`weighed`): each is measured with the seam of its parts made even, which is
- * how they are kept; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
+ * how they are kept, and the seam of each side of the cut on its own too; skin on the wrong side counts where it shows (`seen`), without what went with the part as asked: a loose piece (`along` of the
  * cut), a bow or a band that hangs on it alone (`wentWhole`). A way that cannot be cut, or does not pass, is no loss: what is there stays.
  */
 function weighedCut(first: Made, once: (more: WayAsk) => Made | null, from: { mesh: Mesh; on: Uint8Array }, seen: Uint8Array | null): Made & { even: PullCut['parts'] } {
   const { rough, seamAfter, wholeShare } = splitterDefaults.byHand;
   const judge = (made: Made) => {
     const even = trueSeams(made.parts, from.mesh, seamAfter), seams = even.map((q) => seamRough(q.mesh, rough)), long = seams.reduce((sum, q) => sum + q.longMm, 0), smooth = seams.reduce((sum, q) => sum + q.smoothMm, 0);
-    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, wrongMm2: wrongSkin(from.mesh, from.on, even, seen, [...(made.cut.along ?? []), ...wentWhole(from.mesh, from.on, even, wholeShare)]), toothMm: Math.max(0, ...seams.map((q) => q.toothMm)), share: long / (smooth || 1) };
+    const side = (chosen: boolean): number => { let l = 0, s = 0; even.forEach((q, i) => { if (q.chosen === chosen) { l += seams[i]!.longMm; s += seams[i]!.smoothMm; } }); return l / (s || 1); };
+    return { ...made, even, at: made.cut.at, flat: !!made.cut.flat, shares: [side(true), side(false)], wrongMm2: wrongSkin(from.mesh, from.on, even, seen, [...(made.cut.along ?? []), ...wentWhole(from.mesh, from.on, even, wholeShare)]), toothMm: Math.max(0, ...seams.map((q) => q.toothMm)), share: long / (smooth || 1) };
   };
   return weighed(judge(first), (more) => { try { const made = once(more); return made && judge(made); } catch (e) { if (!(e instanceof MeshError) || isFatal(e)) throw e; return null; } }, splitterDefaults.byHand);
 }

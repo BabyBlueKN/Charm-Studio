@@ -4,7 +4,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { weighed, type WayAsk, type Weight } from './weighed';
 
 const sizes = splitterDefaults.byHand, { again, others, jumpMm } = sizes;
-const cut = (at: number, more: Partial<Weight> = {}): Weight => ({ at, flat: true, wrongMm2: 2, toothMm: 0.1, share: 1.05, ...more });
+const cut = (at: number, more: Partial<Weight> = {}): Weight => ({ at, flat: true, wrongMm2: 2, toothMm: 0.1, share: 1.05, shares: [1.05, 1.05], ...more });
 /** The choice among made-up cuts: `ways` in the order they pass, `exact` what each way gives when it is cut once more. */
 function choose(ways: Weight[], exact: (Weight | null)[] = []): { kept: Weight; asks: WayAsk[] } {
   const asks: WayAsk[] = [];
@@ -29,6 +29,9 @@ it('the cut made once more is kept only when it is no worse in any measure and b
   expect(again2({ wrongMm2: 0, toothMm: first.toothMm + 1.5 * again.toothMm })).toBe(first);
   expect(again2({ toothMm: 0, share: first.share + 1.5 * again.share })).toBe(first);
   expect(again2({ share: 1, toothMm: 0, wrongMm2: first.wrongMm2 + 1.5 * again.mm2 })).toBe(first);
+  // The seam of one side rougher and that of the other smoother, so that both together are as even as before: never. Fails when only the sum is looked at.
+  expect(again2({ wrongMm2: 0, shares: [first.shares[0]! + 1.5 * again.share, first.shares[1]! - 1.5 * again.share] })).toBe(first);
+  expect(again2({ wrongMm2: 0, shares: [first.shares[0]! + 0.5 * again.share, first.shares[1]! - 1.5 * again.share] })).toMatchObject({ wrongMm2: 0 });
   // A peg built in where there was a flat face is another joint: never. And a cut that cannot be made, or does not pass, is no loss.
   expect(again2({ wrongMm2: 0, flat: false })).toBe(first);
   expect(choose([first], [null]).kept).toBe(first);
