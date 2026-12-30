@@ -504,7 +504,12 @@ const FOLD_WAYS = [1, 0.6, 0.25, 0];
  * when it goes through air first, and through no more than `mostMm` of it. Points with material right behind them stay, and so do those
  * over a wide hollow. `crossed`: where a line from a point goes into (-1) and out of (1) material, by distance.
  */
-function intoFold(loop: readonly Vec3[], way: Vec3, slope: number, mostMm: number, crossed: (from: Vec3, to: Vec3, reach: number) => [number, number][]): Vec3[] {
+function intoFold(loop: readonly Vec3[], way: Vec3, slope: number, mostMm: number, crossed: Crossed): Vec3[] {
+  return behind(loop, way, slope, mostMm, crossed).map((f, i) => (f ? along(loop[i]!, f.mm, f.to) : loop[i]!));
+}
+type Crossed = (from: Vec3, to: Vec3, reach: number) => [number, number][];
+/** For each point of a loop, where the wall goes into material behind it: how far, through air, and which way. Null with material right behind it, or none within `mostMm`. */
+function behind(loop: readonly Vec3[], way: Vec3, slope: number, mostMm: number, crossed: Crossed, skinMm = FOLD_SKIN): ({ mm: number; to: Vec3 } | null)[] {
   const n = loop.length, middle: Vec3 = [0, 0, 0], around: Vec3 = [0, 0, 0];
   for (const q of loop) for (let k = 0; k < 3; k++) middle[k]! += q[k]! / n;
   loop.forEach((q, i) => { const w = cross(sub(q, middle), sub(loop[(i + 1) % n]!, middle)); for (let k = 0; k < 3; k++) around[k]! += w[k]!; });
@@ -515,15 +520,27 @@ function intoFold(loop: readonly Vec3[], way: Vec3, slope: number, mostMm: numbe
     for (const flat of FOLD_WAYS) {
       const to = unit(along(out.map((v) => -turn * v) as Vec3, -flat / slope, way));
       let at = 0, skin = 0;
-      for (const [mm, side] of crossed(q, to, mostMm + FOLD_SKIN)) {
+      for (const [mm, side] of crossed(q, to, mostMm + skinMm)) {
         if (side > 0) skin += mm - at;
-        else if (mm - at > FOLD_LEAST && skin <= FOLD_SKIN) return along(q, mm, to);
-        if (skin > FOLD_SKIN) break;
+        else if (mm - at > FOLD_LEAST && skin <= skinMm) return { mm, to };
+        if (skin > skinMm) break;
         at = mm;
       }
     }
-    return q;
+    return null;
   });
+}
+/** Of what stands in front of the groove the wall may go through this much before it comes to the air behind, mm. */
+const HANG_SKIN = 1;
+/**
+ * Which points of the loop of a groove hang in front of it: the wall goes through more air than `foldMm` behind them, so the cut leaves the line where it
+ * is and comes out beyond the groove; and through no more than `mostMm`, else it is a wide hollow and no groove.
+ */
+export function hangs(tree: TriTree, loop: readonly Vec3[], way: Vec3, wallDeg: number, foldMm: number, mostMm: number): boolean[] {
+  // As the cut itself looks (`cutAlongLoop`): a ray also tells what lies a little beyond its reach, and the cut follows its line there too.
+  const crossed: Crossed = (from, to, reach) => { const met: [number, number][] = []; tree.ray(from, to, (_, mm, side) => { met.push([mm, side]); }, reach); return met.sort((a, b) => a[0] - b[0]); };
+  const up = unit(way), slope = Math.tan((wallDeg * Math.PI) / 180), near = behind(loop, up, slope, foldMm, crossed), far = behind(loop, up, slope, mostMm, crossed, HANG_SKIN);
+  return far.map((f, i) => !!f && !near[i]);
 }
 
 /** The way out of the skin at each point of the loop, evened out along it. */

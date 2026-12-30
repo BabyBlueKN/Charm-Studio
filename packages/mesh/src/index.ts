@@ -78,6 +78,7 @@ export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from 
 export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './pickArea';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
+export { grooveLine, type GrooveLine, type GrooveLineSizes } from './grooveLine';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';

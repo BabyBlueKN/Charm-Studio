@@ -37,13 +37,16 @@ async function figure(): Promise<ArrayBuffer> {
 /** What a cut along each seam gives: its parts, the shell among them, and how that is best laid. */
 type Parts = NonNullable<Awaited<ReturnType<ModelWorkerApi['loopCut']>>['parts']>;
 const volumes = (parts: Parts) => parts.map((p) => p.volumeMm3).sort((a, b) => a - b);
-let beforeCleanCut: number[];
+let beforeCleanCut: number[], keptLine: [Vec3[], Vec3], kept: { box: string; positions: Buffer }[];
 let items: PlanItemData[], cuts: Record<'groove' | 'rim', { parts: Parts; off: Parts[number]; laid: WayUp }>;
 beforeAll(async () => {
   await api.open('shell.obj', await figure());
   api.settle(1, 0);
   await api.check();
-  items = (await api.plan('0', { widthMm: 256, depthMm: 256, heightMm: 256 }, 16)).items;
+  const plate = { widthMm: 256, depthMm: 256, heightMm: 256 }, { hang } = splitterDefaults.edgeCut as { hang: { hangMm: number } }, { hangMm } = hang;
+  // The line as a split kept before the line was brought back into the groove has it.
+  try { hang.hangMm = 0; const old = (await api.plan('0', plate, 16)).items.find((i) => i.name === 'Shell')!.edge!; keptLine = [old.loop, old.way]; } finally { hang.hangMm = hangMm; }
+  items = (await api.plan('0', plate, 16)).items;
   const { edge, widest } = shell(), along = async (loop: Vec3[], way: Vec3) => {
     vi.mocked(cutCheck).mockClear();
     const { parts, piece } = await api.loopCut('0', loop, way, true), off = parts!.find((p) => p.key !== piece)!;
@@ -51,10 +54,11 @@ beforeAll(async () => {
     // Asked at once: the parts of the next cut take the places of these.
     return { parts: parts!, off, laid: api.ways([off.key], false)[0]!.best };
   };
+  kept = (await along(...keptLine)).parts.map(({ volumeMm3, min, max, picture }) => ({ box: JSON.stringify([volumeMm3, min, max]), positions: Buffer.from(picture.positions.slice().buffer) }));
   cuts = { groove: await along(edge!.loop, edge!.way), rim: await along(widest!.loop, widest!.way) };
   // Share the original shell across all cuts, including the last version before clean cuts.
   beforeCleanCut = volumes((await api.loopCut('0', edge!.loop, edge!.way, true, null, null, 13)).parts!);
-}, 180_000);
+}, 300_000);
 
 const shell = (): PlanItemData => items.find((i) => i.name === 'Shell')!;
 
@@ -98,10 +102,17 @@ it('colours in the plan what comes off along each of the two seams', async () =>
   for (const [seam, own] of [['groove', object!], ['rim', widest!.object]] as const) expect(Math.abs(area(await api.planShow('0', [own])) / area(cuts[seam].off.picture) - 1), seam).toBeLessThan(0.02);
 });
 
+it('leads the line on in the groove behind the head, and the cut then follows it', async () => {
+  const farthest = Math.max(...shell().edge!.loop.map((q) => Math.min(...keptLine[0].map((p) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
+  expect(farthest).toBeGreaterThan(1);
+  const check = (await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true)).cutCheck;
+  expect(check!.patches.filter((q) => q.mm2 >= splitterDefaults.cutCheck.patchMm2)).toEqual([]);
+  expect(check!.off?.lengthMm ?? 0).toBeLessThan(splitterDefaults.cutCheck.runMm);
+}, 60_000);
 it('makes a split kept with its line in the groove again exactly as it was', () => {
-  const { loop, way } = shell().edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
-  for (const p of cuts.groove.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
-  expect([line, cuts.groove.parts.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
+  const h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify(keptLine)).digest('hex').slice(0, 16);
+  for (const p of kept) h.update(p.box).update(p.positions);
+  expect([line, kept.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
 });
 
 it('still cuts this shell in its groove where the clean cut has no room, as before that cut was there', async () => {

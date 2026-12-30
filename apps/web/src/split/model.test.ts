@@ -57,6 +57,9 @@ it('keeps a clean cut quiet and shows the worst three cut findings at their part
   expect(faults[0]?.message).toBe('The cut strayed 3 mm from the line, over 4 mm of the seam.');
   expect(faults[1]).toMatchObject({ message: 'A bit of Hair stayed on Face, 12 mm².', part: 'a', place: { centre: at.centre } });
   expect(faults[2]?.message).toContain('5 mm²');
+  // Two places of the same part on the same other one are told once, together, at the larger.
+  cutCheck.patches.push({ ...at, centre: [7, 8, 9], from: 1, to: 0, widthMm: 1, mm2: 14.5 }, { ...at, from: 1, to: 0, widthMm: 1, mm2: 1 });
+  expect(cutFindings(state).filter((f) => f.message.startsWith('A bit'))).toMatchObject([{ message: 'A bit of Hair stayed on Face in 2 places, 26.5 mm² together.', place: { centre: [7, 8, 9] } }]);
 });
 
 it('says how far a step moved the surface, from a hundredth of a mm on', () => {

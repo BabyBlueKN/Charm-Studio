@@ -35,6 +35,14 @@ it('counts only the fraction beyond a drawn line through the first row', () => {
   const r = cutCheck(m, parts, { line: [[0, 1, 0], [6, 1, 0]], open: true }, limits);
   expect(r.patches).toMatchObject([{ from: 1, to: 0, mm2: 6, widthMm: 1 }]);
 });
+it('counts all skin between a drawn line that climbs and the seam, on both sides of the middle', () => {
+  // The seam runs at 4; the line climbs to 6 in two humps of 6 mm by 2 mm and lies on the seam between them.
+  const m = sheet(40, 10), parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => Number(s >= 320) === group ? s : -1) } }));
+  const line: [number, number, number][] = [[0, 4, 0], [8, 4, 0], [8, 6, 0], [14, 6, 0], [14, 4, 0], [26, 4, 0], [26, 6, 0], [32, 6, 0], [32, 4, 0], [40, 4, 0]];
+  const { patches } = cutCheck(m, parts, { line, open: true }, limits), large = patches.filter((q) => q.mm2 >= limits.patchMm2);
+  expect(large).toHaveLength(2);
+  for (const q of large) { expect(q.mm2).toBeGreaterThan(8); expect(q.mm2).toBeLessThan(12.5); }
+});
 it('keeps separate patches in both directions and finds skin on neither part', () => {
   const m = sheet(6, 4), colors = m.source.map((s) => Number(s >= 24));
   const parts = [0, 1].map((group) => ({ group, mesh: { ...m, source: m.source.map((s) => s < 2 || Number(s < 12 || s >= 36) !== group ? -1 : s) } }));

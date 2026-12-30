@@ -2410,10 +2410,12 @@ export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): Pa
     const said = (at: { mm: number }) => 'The cut strayed ' + Number(at.mm.toFixed(2)) + ' mm from the line';
     if (r.off && r.off.lengthMm >= runMm) add(r.off, r.off.mm / seamMm, said(r.off) + ', over ' + Math.round(r.off.lengthMm) + ' mm of the seam.');
     else if (r.p95 && r.p95.mm > spreadMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places.');
-    for (const patch of r.patches) if (patch.mm2 >= patchMm2) {
-      const from = current(r.groups.indexOf(patch.from)), to = current(patch.part);
+    // All that stayed on one part of the same other one is told once, at the largest place.
+    const large = r.patches.filter((q) => q.mm2 >= patchMm2).sort((a, b) => b.mm2 - a.mm2);
+    for (const patch of large.filter((q, i) => large.findIndex((o) => o.part === q.part && o.from === q.from) === i)) {
+      const same = large.filter((q) => q.part === patch.part && q.from === patch.from), mm2 = same.reduce((sum, q) => sum + q.mm2, 0), from = current(r.groups.indexOf(patch.from)), to = current(patch.part);
       const what = from && to ? 'A bit of ' + partNamed(s, from) + ' stayed on ' + partNamed(s, to) : 'A bit stayed on the wrong part';
-      add(patch, patch.mm2 / patchMm2, what + ', ' + Number(patch.mm2.toFixed(1)) + ' mm².', patch.mm2);
+      add(patch, mm2 / patchMm2, what + (same.length > 1 ? ' in ' + same.length + ' places, ' : ', ') + Number(mm2.toFixed(1)) + ' mm²' + (same.length > 1 ? ' together.' : '.'), patch.mm2);
     }
     if (r.missingMm2 >= patchMm2) add(r.missing, r.missingMm2 / patchMm2, Number(r.missingMm2.toFixed(1)) + ' mm² of skin is missing.', r.missingMm2);
     for (const bit of r.slivers) add(bit, 1, 'A loose sliver may break off here.');
@@ -5518,6 +5520,26 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     if (!other) through = true;
     return other;
   };
+  /** How much of the seam of a cut lies too far from its groove (`edgeCut.strayed`), mm; 0 when it lies in it. */
+  const strayed = (was: ReadonlySet<string>): number => {
+    const off = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck!.off, most = splitterDefaults.edgeCut.strayed;
+    return off && off.mm > most.mm && off.lengthMm >= most.overMm ? off.lengthMm : 0;
+  };
+  /** A cut through a groove whose seam strayed from it: once more with the line brought back into the groove, kept when less of it strays then. What still does is told by the check. */
+  const backInGroove = async (at: string, line: NonNullable<PlanItemData['edge']>, was: ReadonlySet<string>): Promise<void> => {
+    const before = strayed(was), loop = before ? await ask((a) => a.inGroove(at, line.loop, line.way)) : null;
+    if (!loop || gone()) return;
+    const undo = (): void => { takeBack(); set({ future: [] }); };
+    undo();
+    try {
+      await cutNow(loopStep(at, { ...line, loop }), 0);
+      if (gone() || strayed(was) < before) return;
+      undo();
+    } catch (e) {
+      if (gone() || stops(e)) throw e;
+    }
+    await cutNow(loopStep(at, line), 0);
+  };
   /** What a straight cut made whose seam was dragged. Its edge is as clean as that of any straight cut, and each side made smooth by itself would no longer lie against the other. */
   const level = new Set<string>();
   /** A straight cut whose seam was dragged: straight still, with its flat back, but near the moved stretch. False when it cannot be made so. */
@@ -5694,6 +5716,9 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           for (const line of along ? [] : seamLines(item)) {
             try {
               await cutNow(loopStep(at, line), 0);
+              if (gone()) return null;
+              // A line that was drawn or dragged stays where it was put, and one on the widest place of the rim is meant to lie outside the groove.
+              if (line.rim && line === item.edge && !item.dragged && !item.drawn) await backInGroove(at, line, was);
               if (gone()) return null;
               along = true;
               if (line === item.edge && seamOf(item) === 'rim') grooveInstead.push(name);
