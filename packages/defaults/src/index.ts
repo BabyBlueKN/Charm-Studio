@@ -716,7 +716,7 @@ export const splitterDefaults = {
     /** Part of a patch that is nearly one shade, for it to keep that: a pink sole does not take the red of a dress. */
     sameShade: 0.6,
     /** Small patches that are meant (packages/mesh/src/smallDetails.ts explains each; CX-86; owner, 2026-12-29). */
-    details: { seenMm2: 0.04, together: 2, far: 22, between: 0.2, offWay: 40 },
+    details: { seenMm2: 0.04, together: 2, far: 12, between: 0.2, offWay: 40 },
     /** No line lies further from where it was painted than this, or on triangles over 0.4 mm than one of them, looked at both ways at the end. A border of 1 mm steps on fine triangles had moved by 0.3 mm. */
     hold: { offMm: 0.2, ofSide: 1 } },
   /**
