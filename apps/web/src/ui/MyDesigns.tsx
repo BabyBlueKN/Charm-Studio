@@ -12,7 +12,8 @@ import { toast, useApp } from '../state/app';
 import type { ListedDesign } from '../state/designList';
 import { allKept, designs, keepDesign, openDesignId, readDesign, tellOlder } from '../state/designs';
 import { closePages } from '../state/pages';
-import { allDesigns, copyDesigns, deleteDesign, onPhone, useShared } from '../state/sharedDesigns';
+import { allDesigns, copyDesigns, deleteDesign, useShared } from '../state/sharedDesigns';
+import { onPhone, thisDevice } from '../state/thisDevice';
 import { tabOfDesign, useTabs } from '../state/tabs';
 import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -31,8 +32,6 @@ export function whenKept(iso: string, now = new Date()): string {
   return d.toLocaleDateString([], { day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
-/** The device that is held, as it is called in what is said of where something is. */
-export const thisDevice = (): string => (onPhone() ? 'this phone' : 'this computer');
 /** Where a file goes that is opened. Designs are copied to the folder on the computer when there is one (`sharedDesigns.ts`); a kept 3D model is not. */
 export const useStays = (): string => useShared((s) => s.offered) && onPhone() ? 'It stays on this phone. Designs are also kept on your computer.' : `It stays on ${thisDevice()}.`;
 /** Under a design that is not in the folder yet. */

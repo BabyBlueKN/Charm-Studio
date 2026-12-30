@@ -185,12 +185,14 @@
 .on-phone:not(.with-tiles) > .print-place { grid-area: 4 / 1 / 6 / -1; }
 .on-phone > .print-place > .print-tab { display: block; overflow: hidden auto; }
 .on-phone .print-main { display: block; }
-.on-phone .print-top { max-height: none; gap: 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); }
-.on-phone .print-from { flex: 1 1 100%; flex-flow: row wrap; align-items: center; column-gap: var(--sp-3); max-width: none; }
+.app.app.on-phone .print-top { flex-wrap: wrap; align-items: center; max-height: none; gap: 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); }
+.app.app.on-phone .print-from { flex: 1 1 100%; flex-flow: row wrap; align-items: center; column-gap: var(--sp-3); max-width: none; }
 .on-phone .print-from > strong { flex: 0 1 auto; }
 .on-phone .print-from .link-btn { min-height: 44px; font-size: var(--fs-sm); }
 .on-phone .plate-list { flex: 1 1 100%; flex-wrap: nowrap; max-height: none; overflow: auto hidden; }
 .on-phone .print-stage { height: 38dvh; min-height: 200px; }
+/* A finger that carries a part rests at the lower edge while the list comes along: the place for a new plate ends there. */
+.on-phone .all-plates { padding-bottom: 2px; }
 .on-phone :is(.print-side, .print-foot) { display: contents; overflow: visible; }
 .on-phone .print-choices { padding: var(--sp-3); overflow: visible; background: var(--panel); }
 .on-phone .print-foot > * { padding-inline: var(--sp-3); background: var(--panel); }
@@ -203,6 +205,8 @@
 /* A tool that is open: the model above, what it asks below. */
 .on-phone > .model-split.tool-open { grid-template: auto minmax(0, 55fr) minmax(0, 45fr) / minmax(0, 1fr); padding-bottom: env(safe-area-inset-bottom); }
 .on-phone .tool-open > .model-view { grid-area: 2 / 1; }
+/* An open tool has the whole window: what is at the bottom waits until it is closed. */
+.on-phone:has(> .tool-open) > .to-phone { visibility: hidden; }
 .on-phone .tool-open > .tool-panel.inspector { grid-area: 3 / 1; border-top: 1px solid var(--border); border-left: 0; }
 .on-phone .tool-top { flex-wrap: nowrap; gap: 4px; min-height: 48px; padding: 2px 6px; }
 /* The page says which step it is; its picture shows a mouse. */

@@ -11,7 +11,7 @@ import { closePages } from '../state/pages';
 import { useLengths } from '../state/units';
 import { dialogFocus } from '../ui/dialogFocus';
 import { HelpMark, helpLines } from '../ui/HelpMark';
-import { thisDevice } from '../ui/MyDesigns';
+import { thisDevice } from '../state/thisDevice';
 import { NumberField } from '../ui/NumberField';
 import { MODEL_LIMITS, modelFormat } from '@charm-studio/io';
 import { showMade, splitMade } from './bring';

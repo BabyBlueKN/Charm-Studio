@@ -9,7 +9,7 @@ import type { PrimitiveKind } from '@charm-studio/document';
 import { cookieShape, cookieShapeBox, type CookieShape } from '@charm-studio/contours';
 import type { XY } from '../state/artworkFrame';
 import * as A from '../state/actions';
-import { onPhone } from '../state/sharedDesigns';
+import { onPhone } from '../state/thisDevice';
 import { useApp } from '../state/app';
 import { featuredShapes, libraryShapes, libraryUrl, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { EDITOR_ACCEPT } from '../state/fileKinds';

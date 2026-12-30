@@ -7,7 +7,7 @@ import { FolderOpen, PenTool, Type } from 'lucide-react';
 import * as A from '../state/actions';
 import { useCarry } from '../state/carry';
 import { openPage } from '../state/pages';
-import { onPhone } from '../state/sharedDesigns';
+import { onPhone } from '../state/thisDevice';
 import { KeptModels, useClosedEarly } from '../split/OpenModel';
 import { MakeFromPictures } from '../generate/MakeFromPictures';
 import { LearnButton } from '../lessons/LearnPanel';

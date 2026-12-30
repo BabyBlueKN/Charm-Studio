@@ -12,6 +12,7 @@ import { designs, inTurn, outside, same, type Older } from './designs';
 import { ask, Told } from './sharedAsk';
 import { shareLists } from './sharedLists';
 import { movedApart, tabOfDesign } from './tabs';
+import { onPhone } from './thisDevice';
 
 /** After the last change (ms), and between two tries (ms). */
 const SOON = 3000, AGAIN = 60_000;
@@ -29,9 +30,6 @@ interface Shared {
 }
 export const useShared = create<Shared>(() => ({ offered: false, folder: null, away: false, turn: 0 }));
 const changed = (s: Partial<Shared> = {}) => useShared.setState((was) => ({ ...s, turn: was.turn + 1 }));
-
-/** Worked with a finger: the phone. */
-export const onPhone = (): boolean => window.matchMedia('(pointer: coarse)').matches;
 
 /** Deleted here while the folder could not be told: which version was seen. */
 const LEAVING = 'charm-studio:designs-leaving';
