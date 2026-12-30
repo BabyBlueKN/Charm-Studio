@@ -24,6 +24,12 @@ export function fitWords(parts: readonly { name: string; mm: number; leftMm: num
   return [back.length ? `Set back a little in the first layer: ${listed(back)}.` : left.length ? '' : 'No hidden edge on the plate is in the way.', left.length ? `As drawn where too little would stand on the plate: ${listed(left)}. Trim the edge there by hand if it jams.` : ''].filter(Boolean).join(' ');
 }
 
+/** What weak places get, and why. */
+export function careWords(parts: readonly { name: string; thin: number; walls: number; slimFromMm: number | null }[]): string {
+  const thin = parts.filter((p) => p.thin), slim = parts.filter((p) => p.slimFromMm !== null).map((p) => `${p.name} from ${Math.round(p.slimFromMm!)} mm up`), walls = Math.max(0, ...thin.map((p) => p.walls));
+  return [thin.length ? `${walls} walls in thin places, as they break first: ${listed(thin.map((p) => p.name))}.` : '', slim.length ? `Slower where a part is slim and sways: ${listed(slim)}.` : ''].filter(Boolean).join(' ') || 'No part has a weak place.';
+}
+
 export type HowView = 'colors' | 'layers' | 'filling';
 /** What the plate shows, for `PrintPage`. */
 export interface HowShown { plate: (p: PrintPlate) => PrintPlate; legend: ReactNode; /** The chosen part, by its id on the plates. */ picked: string | null; onPart: (id: string | null) => void; /** The turn of each object, over it. */ tags: (p: PrintPlate) => { at: [number, number, number]; text: string; wrong?: boolean }[] }
@@ -103,8 +109,8 @@ export function useHow({ h, shown, keyOf, single, apart }: { /** The only part t
   const others = picked === null ? [] : withIt(picked).filter((id) => id !== picked).flatMap((id) => all.find((p) => p.id === id)?.name ?? []);
   const one = all.find((p) => p.id === id);
   /** Whether anything of these parts goes into another, and what became of their edges there. */
-  const joints = useMemo(() => all.some((p) => p.hidden?.includes(1)), [all]), fitted = all.filter((p) => p.fit && (id === null || p.id === id)), fits = fitted.length ? fitted.map((p) => ({ name: p.name, ...p.fit! })) : null;
-  return { joints, fits, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, move, setMove, turning, setTurning };
+  const joints = useMemo(() => all.some((p) => p.hidden?.includes(1)), [all]), fitted = all.filter((p) => p.fit && (id === null || p.id === id)), cared = all.filter((p) => p.care && (id === null || p.id === id)), cares = cared.length ? cared.map((p) => ({ name: p.name, ...p.care! })) : null, fits = fitted.length ? fitted.map((p) => ({ name: p.name, ...p.fit! })) : null;
+  return { joints, fits, cares, part, setPart, alone, apart, view: seen, setView, drag, setDrag, range, setRange, look, others: one?.layers ? others : [], high: one ? sizeOf(one).high : 0, orders, move, setMove, turning, setTurning };
 }
 
 /** A slider that shows its value while it is dragged, and is chosen when it is let go. */
@@ -206,14 +212,14 @@ function PrintTurns({ h, how, colorOf, together }: { /** Where nothing is printe
   );
 }
 
-const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'Variable' }, { id: '2', name: 'Automatic' }] as const, EDGES = [{ id: '0', name: 'As drawn' }, { id: '1', name: 'Set back' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'on', name: 'Variable' }] as const, LEVELS = [{ id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
+const LAYERS = [{ id: '0', name: 'Even' }, { id: '1', name: 'Variable' }, { id: '2', name: 'Automatic' }] as const, CARES = [{ id: '0', name: 'As the rest' }, { id: '1', name: 'With care' }] as const, EDGES = [{ id: '0', name: 'As drawn' }, { id: '1', name: 'Set back' }] as const, FILLS = [{ id: 'even', name: 'Even' }, { id: 'on', name: 'Variable' }] as const, LEVELS = [{ id: 'light', name: 'Light' }, { id: 'normal', name: 'Normal' }, { id: 'strong', name: 'Strong' }] as const, VIEWS = [{ id: 'colors', name: 'Colors' }, { id: 'layers', name: 'Layers' }, { id: 'filling', name: 'Filling' }] as const satisfies readonly { id: HowView; name: string }[];
 type Level = keyof typeof fillPlaceDefaults.levels;
 /** `before`, `after`: without and with all that is chosen here, both worked out here. `even`: names of the parts that keep even layers all the same. `whyEven`: another reason why some plates do. */
 export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf, together, over = [], shared }: { /** Places of denser filling that reach over the top of their part by now. */ over?: readonly Over[]; /** Shared over two files: what becomes of the chosen print order. */ shared?: string | null; together: Parameters<typeof PrintTurns>[0]['together']; /** What a filament of this color is called. */ colorOf: (hex: string) => string | null; h: SettingsHost; how: ReturnType<typeof useHow>; parts: readonly { id: string; name: string }[]; before: PrintCost | undefined; after: PrintCost | undefined; even: readonly string[]; whyEven: string | null }) {
   const { part: chosen, setPart, alone, apart, view, setView, drag, setDrag, range, setRange, others, high } = how, part = parts.some((p) => p.id === chosen) ? chosen : null;
   if (!h.base || !h.plan) return null;
   const follow = valueOf(h, 'follow_layers', part) ?? '0', start = startOf(h, 'follow_layers', part), changed = howChanged(h.own), fills = valueOf(h, 'fill_places', part) ?? 'even', place = part ?? (parts.length === 1 ? parts[0]!.id : null), what = part === null ? 'all parts' : 'it';
-  const fillStart = startOf(h, 'fill_places', part), edgeStart = startOf(h, 'free_edge', part);
+  const fillStart = startOf(h, 'fill_places', part), edgeStart = startOf(h, 'free_edge', part), careStart = startOf(h, 'care_places', part);
   const chooseFill = (v: string): void => {
     const mine = part === null ? h.own.all : h.own.parts[part];
     if (v === fillStart && mine?.sparse_infill_density) h.change(part, 'sparse_infill_density', null);
@@ -231,6 +237,10 @@ export function HowParts({ h, how, parts, before, after, even, whyEven, colorOf,
         <div className="print-row"><span>Edges that fit</span><Segments label={`Edges of ${what} that fit into another part`} value={valueOf(h, 'free_edge', part) ?? '0'} options={EDGES} disabled={h.disabled} testId="how-edges" onChoose={(v) => h.change(part, 'free_edge', v === edgeStart ? null : v)} /></div>
       </Row>}
       {how.fits && <p className="print-hint" role="status" data-testid="how-edges-words">{fitWords(how.fits)}</p>}
+      <Row h={h} k="care_places" part={part} start={careStart}>
+        <div className="print-row"><span>Weak places</span><Segments label={`Weak places of ${what}`} value={valueOf(h, 'care_places', part) ?? '0'} options={CARES} disabled={h.disabled} testId="how-care" onChoose={(v) => h.change(part, 'care_places', v === careStart ? null : v)} /></div>
+      </Row>
+      {how.cares && <p className="print-hint" role="status" data-testid="how-care-words">{careWords(how.cares)}</p>}
       <Row h={h} k="fill_places" part={part} start={fillStart}>
         <div className="print-row"><span>Filling</span><Segments label={`Filling of ${what}`} value={fills === 'even' ? 'even' : 'on'} options={FILLS} disabled={h.disabled} testId="how-fill" onChoose={(v) => { if (v === 'even') chooseFill(v); else if (fills === 'even') chooseFill('normal'); }} /></div>
         {fills !== 'even' && <div className="print-row how-level"><span>How much</span><Segments label={`How much filling in ${what}`} value={fills as Level} options={LEVELS} disabled={h.disabled} testId="how-level" onChoose={chooseFill} /></div>}
