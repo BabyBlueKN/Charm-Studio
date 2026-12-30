@@ -23,6 +23,7 @@ export function stepAt(step: CutStep, k: number): CutStep {
   if ('loop' in s) return { ...s, loop: { ...s.loop, points: s.loop.points.map((q) => by(q, k)), ...(s.loop.foot && { foot: s.loop.foot.map((q) => by(q, k)) }), ...(s.loop.footStop && { footStop: plane(s.loop.footStop, k) }) } };
   if ('band' in s) return { ...s, band: { ...s.band, points: s.band.points.map((q) => by(q, k)) } };
   if ('outline' in s) return { ...s, outline: { ...s.outline, line: s.outline.line.map((q) => by(q, k)) } };
+  if ('taper' in s) return { ...s, taper: { ...s.taper, line: s.taper.line.map((q) => by(q, k)) } };
   if ('divide' in s) return { ...s, divide: { ...s.divide, line: s.divide.line.map((q) => by(q, k)) } };
   return s as CutStep;
 }
