@@ -23,7 +23,13 @@ async function start(page: Page): Promise<string[]> {
   await page.addInitScript(() => {
     const w = window as unknown as W;
     w.picks = []; w.picked = 0;
-    Object.assign(window, { showSaveFilePicker: async () => { w.picked++; return (await navigator.storage.getDirectory()).getFileHandle(w.picks.shift()!, { create: true }); } });
+    Object.assign(window, { showSaveFilePicker: async () => {
+      w.picked++;
+      const handle = await (await navigator.storage.getDirectory()).getFileHandle(w.picks.shift()!, { create: true });
+      // Chrome empties the chosen file before the page gets it.
+      await (await handle.createWritable()).close();
+      return handle;
+    } });
   });
   await page.goto('/');
   await ready(page);

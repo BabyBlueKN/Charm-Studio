@@ -1,5 +1,6 @@
 /** The worker for the long texts of a large design. It ends when it had nothing to do for a while: what it was given stays in its memory. */
-import { longText } from '@charm-studio/persistence';
+import { serializeProject, type Project } from '@charm-studio/document';
+import { isLong, longText, projectBlob } from '@charm-studio/persistence';
 
 const REST_MS = 10_000;
 const here = longText.write;
@@ -33,3 +34,6 @@ export function writeBeside(): void {
     try { (worker ??= open()).postMessage({ n, text }); } catch { without(); }
   });
 }
+
+/** What a file of a design has in it. A large one is written beside the page, which goes on meanwhile. The same to the last byte. */
+export const textOf = (p: Project): Promise<string | Blob> => (isLong(p) ? projectBlob(p) : Promise.resolve(serializeProject(p)));

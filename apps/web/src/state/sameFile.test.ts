@@ -8,21 +8,21 @@ import { linkFile, showTab, useTabs } from './tabs';
 
 vi.mock('@charm-studio/kernel/browser', () => ({ KernelClient: class { update() {} whenIdle() { return Promise.resolve(true); } } }));
 
-/** The files on a pretended computer. Every choice gives a handle of its own, as browsers do. */
+/** The files on a pretended computer. Every choice gives a handle of its own and empties the file at once, as Chrome does. `shut`: how many times from now on no file can be written. */
 const disk = new Map<string, string>();
-let picks: string[] = [], picked = 0, asked: string[] = [], yes = true;
+let picks: string[] = [], picked = 0, asked: string[] = [], yes = true, shut = 0;
 const handleOf = (name: string) => ({
   name, path: name,
   isSameEntry: async (o: { path?: string }) => o.path === name,
-  createWritable: async () => { let text = ''; return { write: async (b: Blob) => { text = await b.text(); }, close: async () => { disk.set(name, text); } }; },
+  createWritable: async () => { if (shut-- > 0) throw new Error('in use'); let text = ''; return { write: async (b: Blob) => { text = await b.text(); }, close: async () => { disk.set(name, text); } }; },
 });
 const nameIn = (file: string) => parseProject(disk.get(file)!).name;
 const start = (name: string) => { newProject(); commands.addPrimitive(docStore, 'box'); commands.setProjectName(docStore, name); return useTabs.getState().active; };
 
 beforeEach(() => {
-  disk.clear(); picks = []; picked = 0; asked = []; yes = true;
+  disk.clear(); picks = []; picked = 0; asked = []; yes = true; shut = 0;
   vi.stubGlobal('confirm', (text: string) => { asked.push(text); return yes; });
-  vi.stubGlobal('window', { showSaveFilePicker: async () => { picked++; return handleOf(picks.shift()!); } });
+  vi.stubGlobal('window', { showSaveFilePicker: async () => { picked++; const name = picks.shift()!; disk.set(name, ''); return handleOf(name); } });
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
   docStore.load(createProject());
   linkFile(null);
@@ -74,4 +74,62 @@ it('saving the same design under its own name again asks nothing', async () => {
   await saveProject();
   await saveProject(true);
   expect([asked, picked]).toEqual([[], 2]);
+});
+
+const said = () => useApp.getState().toasts.map((t) => t.text).join(' ');
+it('without a yes the other design is written back as it is now, and is saved', async () => {
+  picks = ['cat.wcad', 'cat.wcad'];
+  const a = start('Cat');
+  await saveProject();
+  commands.setProjectName(docStore, 'Cat 2');
+  start('Dog');
+  yes = false;
+  await saveProject();
+  expect(nameIn('cat.wcad')).toBe('Cat 2');
+  await showTab(a);
+  expect(useApp.getState()).toMatchObject({ dirty: false, fileName: 'cat.wcad' });
+});
+
+it.each([['No', false, 9], ['Yes', true, 9]])('when the file stays empty after %s, the other design is not saved any more, and that is said', async (_, answer, times) => {
+  picks = ['cat.wcad', 'cat.wcad', 'cat again.wcad'];
+  const a = start('Cat');
+  await saveProject();
+  start('Dog');
+  yes = answer; shut = times;
+  await saveProject();
+  expect(said()).toMatch(/“cat\.wcad” is empty now.*“Cat”/);
+  expect(useApp.getState().dirty).toBe(true);
+  shut = 0;
+  await showTab(a);
+  expect(useApp.getState()).toMatchObject({ dirty: true, fileName: null });
+  await saveProject();
+  expect(nameIn('cat again.wcad')).toBe('Cat');
+});
+
+it('after a yes and a write that fails the other design has its file back', async () => {
+  picks = ['cat.wcad', 'cat.wcad'];
+  const a = start('Cat');
+  await saveProject();
+  start('Dog');
+  shut = 1;
+  await saveProject();
+  expect(nameIn('cat.wcad')).toBe('Cat');
+  expect(said()).toMatch(/was not saved/);
+  await showTab(a);
+  expect(useApp.getState()).toMatchObject({ dirty: false, fileName: 'cat.wcad' });
+});
+
+it('a design whose own file was chosen again and could not be written is not saved any more', async () => {
+  picks = ['cat.wcad', 'cat.wcad', 'cat 2.wcad'];
+  start('Cat');
+  await saveProject();
+  shut = 1;
+  await saveProject(true);
+  expect([disk.get('cat.wcad'), useApp.getState().dirty]).toEqual(['', true]);
+  // Another file that fails takes nothing from its own.
+  await saveProject();
+  expect([nameIn('cat.wcad'), useApp.getState().dirty]).toEqual(['Cat', false]);
+  shut = 1;
+  await saveProject(true);
+  expect(useApp.getState()).toMatchObject({ dirty: false, fileName: 'cat.wcad' });
 });
