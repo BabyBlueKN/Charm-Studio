@@ -1,7 +1,7 @@
 /** Small details that Fix colours took for specks, borders it moved too far, and a Fill that changed nothing (CX-86), on plates painted by triangle. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { describe, expect, it } from 'vitest';
-import { colourLines, detailOn, detailWidth, fill, groovesOf, healPaint, likeOf, madeLike, platesOf, triangleArea, smallSpots, paintOnly, onlyMark, paletteOf, TriTree, unevenColours, type TriMesh, type Vec3 } from '../src/index';
+import { colourLines, detailOn, metAtCorners, detailWidth, fill, groovesOf, healPaint, likeOf, madeLike, platesOf, triangleArea, smallSpots, paintOnly, onlyMark, paletteOf, TriTree, unevenColours, type TriMesh, type Vec3 } from '../src/index';
 import { neighboursOf } from '../src/regions';
 
 type Local = TriMesh & { source: Int32Array };
@@ -59,6 +59,12 @@ describe('a small patch that is meant', () => {
   it('is told by its colour and by what lies round it', () => {
     const meant = detailOn([YELLOW, BLACK, WHITE, [130, 130, 130], null], D.details), patch = (is: number, mm2: number, edge: [number, number][]): Parameters<typeof meant>[0] => ({ list: [0], is, mm2, edge: new Map(edge), long: edge.reduce((s, [, l]) => s + l, 0) });
     expect([meant(patch(1, 0.36, [[0, 2.4]])), meant(patch(1, 0.02, [[0, 0.6]])), meant(patch(3, 0.36, [[1, 1.2], [2, 1.2]])), meant(patch(0, 0.36, [[1, 1.2], [2, 1.2]])), meant(patch(1, 0.36, [[4, 2.4]]))]).toEqual([true, false, false, true, true]);
+    // A single triangle of a blend, all round in one colour: blur where the other colour of the blend meets a corner of it, and else a dot.
+    const beside = (...at: number[]): boolean => detailOn([YELLOW, BLACK, WHITE, [130, 130, 130], null], D.details, 1, () => at)(patch(3, 0.2, [[1, 1.8]]));
+    expect([beside(1, 3), beside(1, 2, 3), beside(1, 3, 4)]).toEqual([true, false, true]);
+    const { mesh: square, paint } = { mesh: plate(3, 3, 1), paint: new Uint8Array(plate(3, 3, 1).source.length) };
+    paint[0] = 2;
+    expect([metAtCorners(square, paint)(0), metAtCorners(square, paint)(paint.length - 1)]).toEqual([[0, 2], [0]]);
     expect([detailWidth(0.36, 2.4), detailWidth(2, 20.4)].map((v) => +v.toFixed(3))).toEqual([0.6, 0.2]);
   });
 });

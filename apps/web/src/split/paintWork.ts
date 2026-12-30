@@ -2,7 +2,7 @@
  * The filament of every triangle of a part: that of its colour in the file, and over it what was put on by hand. One way for the project, the
  * picture "As printed" and the list of colours, so that they cannot say different things. Runs in the worker of the model.
  */
-import { alongOrder, carryCoats, coatsOn, detailOn, likeOf, neighboursOf, packCoats, sameColourArea, triangleArea, detailWidth, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
+import { alongOrder, carryCoats, coatsOn, detailOn, likeOf, metAtCorners, neighboursOf, packCoats, sameColourArea, triangleArea, detailWidth, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { MOST_COATS, spoolId, type FilamentCoat, type HandInk, type HandNow, type HandPaint } from './handPaint';
 
@@ -111,7 +111,7 @@ export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, least
   if (!painted) return { filament, mm2, paint: null, fine: [] };
   paint.forEach((f, t) => { if (!f) paint[t] = filament; });
   // Each filament by the largest colour of the model that it was given to.
-  const known: ([number, number, number] | null)[] = Array.from({ length: Math.max(filament, ...from.filamentOf) + 1 }, (_, f) => from.palette.colours[from.filamentOf.indexOf(f)]?.rgb ?? null), meant = detailOn(known, splitterDefaults.colourLines.details), of = new Map<number, number>();
+  const known: ([number, number, number] | null)[] = Array.from({ length: Math.max(filament, ...from.filamentOf) + 1 }, (_, f) => from.palette.colours[from.filamentOf.indexOf(f)]?.rgb ?? null), meant = detailOn(known, splitterDefaults.colourLines.details, 1, metAtCorners(mesh, paint)), of = new Map<number, number>();
   // It may be looked at in several rounds: once by one of its triangles.
   withoutSpecks(mesh, paint, leastMm2, 0, (patch) => { const stays = meant(patch); if (stays) of.set(patch.list[0]!, detailWidth(patch.mm2, patch.long)); return stays; });
   if (hand) paint.forEach((_, t) => { const f = mesh.source[t] === -1 ? 0 : by(t); if (f) paint[t] = f; });
