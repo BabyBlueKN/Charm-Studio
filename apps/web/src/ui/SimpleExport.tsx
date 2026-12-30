@@ -11,6 +11,7 @@ import { flatHandle, handlePrintDefaults, isGluedMount, printOptDefaults } from 
 import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
+import { faultSaid, faultyParts } from '../state/faults';
 import { flowIssues } from '../state/flow';
 import { useThinLines } from '../state/thinLines';
 import { openPage } from '../state/pages';
@@ -94,7 +95,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const parts = project.rootIds.map((id) => project.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
   // Helper shapes of an opened file are hidden and saved with their part all the same.
   const hidden = project.rootIds.filter((id) => !project.nodes[id]!.visible && !(fileInUse(project) && project.nodes[id]!.filePrint?.helper)).length;
-  const failed = current ? parts.filter((n) => results.get(n.id)?.error) : [];
+  const failed = current ? faultyParts(project, results) : [];
   // The same conditions as the all-tools page.
   const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;
   const waiting = !current || !cat;
@@ -190,7 +191,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (
-                <Problem key={n.id} severity="error" message={`"${n.name}" has a geometry problem: ${results.get(n.id)!.error}`}>
+                <Problem key={n.id} severity="error" message={faultSaid(n)}>
                   <button type="button" className="btn" onClick={() => showPart(n.id)}>Show me</button>
                 </Problem>
               ))}

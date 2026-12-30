@@ -13,6 +13,7 @@ import { useApp } from '../state/app';
 import { requiresGeometryOnly, checkProject, exportBambu, exportReport, loadCatalog, savesHandles, savesShapesOnly, usePrinting } from '../printing/printing';
 import { QualityPicker } from './save/QualityPicker';
 import { CutterNote, HandleNozzle, HandlesTogether, SidesTogether } from './save/HandleNotes';
+import { faultyParts } from '../state/faults';
 import { useSimple } from '../state/uiMode';
 import { GATES, NOT_TESTED } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -52,7 +53,7 @@ export function ExportDialog() {
   const picksQuality = requiresGeometryOnly(project) && !savesHandles(project);
   if (savesShapesOnly(project, quality)) {
     const solids = project.rootIds.filter((id) => project.nodes[id]!.visible && project.nodes[id]!.role === 'solid');
-    const failed = solids.some((id) => results.get(id)?.error);
+    const failed = faultyParts(project, results).length > 0;
     const ready = current && !failed && solids.length > 0 && solids.length === rep.parts;
     return <div className="modal-backdrop page">
       <div ref={dialogFocus} tabIndex={-1} aria-modal="false" className="modal" role="dialog" aria-label="Geometry only" data-testid="export-dialog">

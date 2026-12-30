@@ -44,6 +44,7 @@ import { docStore, kernel, resultsAreCurrent, staysHere, toast, useApp, viewport
 import { rememberPrinter } from '../state/lastPrinter';
 import { splitResults } from '../split/splitResults';
 import { fileFacts } from '../split/fileFacts';
+import { faultSaid, faultyParts } from '../state/faults';
 import { handPlaced } from '../state/placement';
 import { saveMade, type Made, type MadeFile } from './madeFiles';
 import { orderFor, orderSaid, usePrintOrder } from './printOrder';
@@ -353,8 +354,8 @@ export function exportReport(p: Project, results: Map<NodeId, NodeResult>, curre
   for (const s of p.printing.filaments) for (const i of check.filaments.get(s.id) ?? []) issues.push({ severity: i.severity === 'error' ? 'error' : 'warning', message: `${s.name} ${s.colourName}: ${i.message}` });
   for (const i of check.placement) issues.push({ severity: 'error', message: i.message });
   for (const message of plateHeats(p, check.plateOf, cat)) issues.push({ severity: 'warning', message });
-  const failed = p.rootIds.filter((id) => { const n = p.nodes[id]; return n && n.visible && n.role === 'solid' && results.get(id)?.error; });
-  for (const id of failed) issues.push({ severity: 'error', message: `"${p.nodes[id]!.name}" has a geometry problem: ${results.get(id)!.error}` });
+  const failed = faultyParts(p, results);
+  for (const f of failed) issues.push({ severity: 'error', message: faultSaid(f) });
   const parts = printedParts(p, results).length;
   if (current && parts === 0 && failed.length === 0) issues.push({ severity: 'error', message: 'Nothing to export: the project has no visible solid parts.' });
   const plan = planFor(p, results, cat);
@@ -469,6 +470,7 @@ export async function exportFineStamps(): Promise<string | null> {
   const cat = await loadCatalog();
   const snap = await currentSnapshot(label);
   if (!snap || !cat) return null;
+  if (faulty(snap.project, snap.results, label, undefined, stampsOf(snap.project))) return null;
   usePrinting.setState({ exporting: true });
   try {
     const p = snap.project;
@@ -550,6 +552,13 @@ export const exportBambu = async (only?: PrintSide): Promise<{ files: string[]; 
   }
 };
 
+/** Nothing is saved with a part that is below its standard, also where a page did not ask first. True, and said why, when there is one. */
+function faulty(p: Project, results: Map<NodeId, NodeResult>, label: string, view: Project = p, of?: NodeId[]): boolean {
+  const [first] = faultyParts(view, results, of);
+  if (first) toast(didNotWork(label, faultSaid(first)), 'error', 9000);
+  return !!first;
+}
+
 /**
  * Build the Bambu Studio project from the exact geometry (in workers): the one way, for saving it and for looking at its layers. Null, and
  * said why, when it cannot be made. `only`: one side of a design whose stamps and cutters are apart.
@@ -559,6 +568,7 @@ export async function makeBambu(only?: PrintSide): Promise<Made | null> {
   const snap = await currentSnapshot('Saving for printing');
   if (!snap) return null;
   const { project: p, results } = snap;
+  if (faulty(p, results, 'Saving for printing', only && onSide(p, only))) return null;
   if (p.printing.apart) return makeApart(p, results, cat, only);
   if (savesShapesOnly(p)) return makeGeometry(p, results, cat);
   const rep = exportReport(p, results, true, cat);
