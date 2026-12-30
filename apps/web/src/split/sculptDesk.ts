@@ -5,7 +5,7 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { brushedThrough, BrushSession, fineWithin, fittedTo, furthestMoved, madeFine, pointsOf, Sculptor, type BrushHow, type BrushStroke, type BrushWhy, type HealPaint, type PartPicture, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { brushedThrough, BrushSession, fineWithin, fittedTo, furthestMoved, madeFine, pointsOf, Sculptor, type BrushHow, type BrushStroke, type CutAway, type BrushWhy, type HealPaint, type PartPicture, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { SkinMoved } from '@charm-studio/render';
 import { cornersOf, type KeptDesk, type Spared } from './keptDesk';
 import type { SculptStep } from './recipe';
@@ -72,13 +72,13 @@ export function sculptDesk({ part, paint, picture, keep, sound, buffers, kept: g
       return Comlink.transfer({ picture: shape, some: open.session.sculptor.kept.includes(1) }, [shape.positions, shape.normals, shape.indices, shape.cut.positions, shape.cut.indices, ...(shape.colours ? [shape.colours] : []), ...(shape.uv ? [shape.uv] : [])].map((a) => a.buffer as ArrayBuffer));
     },
     /** The brush goes on: `how` begins a stroke, `end` ends it, `drop` gives it up. */
-    sculptGo(how: BrushHow | null, eye: Vec3, ways: Vec3[], after: 'end' | 'drop' | null): MovedPoints | null {
+    sculptGo(how: BrushHow | null, eye: Vec3, ways: Vec3[], after: 'end' | 'drop' | null, cut?: CutAway): MovedPoints | null {
       if (!open) return null;
       const { session } = open;
       try {
         if (how?.kind === 'clear') return shown(session.clear(how));
         if (how) session.begin(how);
-        const moved = session.to(eye, ways);
+        const moved = session.to(eye, ways, cut);
         if (after === 'drop') return shown(moved.concat(session.drop()));
         // All of the stroke, not only its last way: it may be taken back.
         const all = after === 'end' ? [...session.sculptor.strokeWas.keys()] : [];

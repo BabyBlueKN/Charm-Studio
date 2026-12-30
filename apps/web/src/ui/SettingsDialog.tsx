@@ -160,7 +160,7 @@ function useOptions(say: Say): Option[] {
   const theme = useWorkspace((s) => s.theme);
   const snap = useWorkspace((s) => s.snap);
   const units = useWorkspace((s) => s.units);
-  const flatView = useWorkspace((s) => s.flatView);
+  const flatView = useWorkspace((s) => s.flatView), joined = useWorkspace((s) => s.joined);
   const cubeCorner = useWorkspace((s) => s.cubeCorner);
   const cookieOnHover = useWorkspace((s) => s.cookieOnHover);
   const renderMode = useApp((s) => s.renderMode);
@@ -219,7 +219,7 @@ function useOptions(say: Say): Option[] {
     },
     { id: 'drawing', section: 'look', title: 'Picture quality', text: 'Fast helps a slow computer. Realistic adds soft shadows and takes longer. The app always starts with Smooth.', words: 'rendering drawing speed', control: <Choice id="drawing" value={renderMode} options={DRAWING} set={setRenderMode} /> },
     {
-      id: 'level', section: 'look', title: 'How much to show', text: 'Sets all the switches below at once. It only changes what you see, never your design.', words: 'detail level',
+      id: 'level', section: 'look', title: 'How much to show', text: 'Sets all the switches from Sizes to Move and turn handles at once. It only changes what you see, never your design.', words: 'detail level',
       control: (
         <select value={level ?? 'own'} onChange={(e) => setDetail({ ...DETAIL_LEVELS[Number(e.target.value)]!.flags })} data-testid="set-level" {...named('level')}>
           {level === null && <option value="own">Your own mix</option>}
@@ -228,6 +228,8 @@ function useOptions(say: Say): Option[] {
       ),
     },
     ...DETAIL_ITEMS.map(({ key, label }): Option => ({ id: `show-${key}`, section: 'look', title: SHOW[key].label, text: SHOW[key].text, words: `show ${label}`, control: <Switch id={`show-${key}`} on={detail[key]} set={(on) => setDetail({ ...detail, [key]: on })} /> })),
+    // Half as wide, like the switches before it: it stands beside the last one and takes no height.
+    { id: 'joined', section: 'look', title: 'Cookies and 3D in one tab', text: 'Being built, so off at first. Your designs and files stay the same.', words: 'one workspace joined combine cookie cutter tab tiles', control: <Switch id="joined" on={joined} set={(on) => setPrefs({ joined: on })} /> },
 
     { id: 'turn', section: 'mouse', title: 'Turn the view', text: 'Hold the right mouse button and drag.', words: 'orbit rotate' },
     { id: 'pan', section: 'mouse', title: 'Move the view', text: 'Press the mouse wheel and drag. No wheel? Hold Shift and drag with the right button.', words: 'pan slide' },

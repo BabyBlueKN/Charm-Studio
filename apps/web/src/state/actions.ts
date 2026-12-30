@@ -42,8 +42,8 @@ import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
 import { keepLeftovers, newest, type Opened } from './newest';
-import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, goToPlace, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
-import { useUiMode } from './uiMode';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
+import { isJoined, useUiMode } from './uiMode';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
 import { didNotWork, partsNotReady, plural, withDetails } from './wording';
 import type { WayGoal } from '@charm-studio/mesh';
@@ -635,7 +635,7 @@ export async function openTogether(ids: readonly string[], told: (n: number) => 
 }
 
 /** What is new or comes from a file as shapes is in the tile Edit of the 3D Editor. */
-const toEdit = (): void => { if (useUiMode.getState().tab === 'splitter') goToPlace('editor'); };
+const toEdit = (): void => { const { tab, from } = useUiMode.getState(); if (tab === 'splitter' || tab === 'print') goToPlace(from === 'cookie' ? 'cookie' : 'editor'); };
 
 /** A new design in a tab of its own; an empty tab is used again. */
 export function newProject(): void {
@@ -732,6 +732,8 @@ export function openExactShapes(fileName: string, parts: readonly ImportedPart[]
   roomForDesign();
   docStore.load(createProject(fileName.replace(/\.[^.]*$/, '').trim().slice(0, 200) || undefined));
   openedDesign(null, false);
+  // It holds nothing yet that could say what it is: exact shapes are a 3D design (W-82).
+  if (isJoined()) { onlyIn('editor'); goToPlace('editor'); }
   const ids = commands.addImported(docStore, parts);
   useApp.setState({ selection: ids.length === 1 ? ids : [], fileName: null });
   void fitWhenReady();

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
+import { toPrint } from './places';
 import { axe, reach, settle, textSize } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -46,7 +47,7 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   page.on('console', (m) => { if (m.type() === 'error' && m.text().includes('THREE')) wrong.push(m.text()); });
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
@@ -118,7 +119,7 @@ test('filling that changes: a level, and a place of one’s own in the part that
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
@@ -170,7 +171,7 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   test.setTimeout(400_000);
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await laid(page);
@@ -201,6 +202,12 @@ test('print order: numbers on the parts, moved with the keys or dragged, and one
   await expect(id(page, 'how-order-now')).toHaveText('your own');
   await shots(page, 'order');
   await clean(page);
+  // Shared over two printers it counts there too, and the page says so.
+  await id(page, 'two-on').check();
+  await expect(id(page, 'how-shared-order')).toContainText('Your own print order counts in both files', { timeout: 90_000 });
+  await id(page, 'two-on').uncheck();
+  await id(page, 'how-order').locator('summary').click();
+  await expect(rows.locator('span')).toHaveText([...names].reverse(), { timeout: 90_000 });
   // Dragged back by its handle.
   const from = (await id(page, 'how-grip').nth(1).boundingBox())!, to = (await rows.first().boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -224,7 +231,7 @@ test('print order: a warning at once when the printer would hit a part, no file,
   });
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
   await id(page, 'print-order-normal').click();
@@ -248,4 +255,42 @@ test('print order: a warning at once when the printer would hit a part, no file,
   await page.keyboard.press('ArrowDown');
   await expect(id(page, 'how-wrong')).toBeVisible();
   await large(page);
+});
+
+test('a change taken back while its plates are laid out: what the way takes is still worked out', async ({ page }) => {
+  test.setTimeout(240_000);
+  // The answers of the workers can be kept waiting, so that there is time to take the change back.
+  await page.addInitScript(() => {
+    const w = window as unknown as { looks: number; slowMs: number }, send = Worker.prototype.postMessage as (m: unknown, t: Transferable[]) => void, listen = Worker.prototype.addEventListener as (k: string, f: (e: Event) => void, o?: unknown) => void;
+    w.looks = w.slowMs = 0;
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, t: Transferable[]) { if ((m as { path?: string[] } | null)?.path?.[0] === 'figureLook') w.looks++; send.call(this, m, t); } as Worker['postMessage'];
+    Worker.prototype.addEventListener = function (this: Worker, k: string, f: (e: Event) => void, o?: unknown) { listen.call(this, k, k === 'message' && typeof f === 'function' ? (e: Event) => { if (w.slowMs) setTimeout(() => f(e), w.slowMs); else f(e); } : f, o); } as Worker['addEventListener'];
+  });
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await id(page, 'how-fill-on').click();
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toHaveCount(1, { timeout: 90_000 });
+  await laid(page);
+  const looks = () => page.evaluate(() => (window as unknown as { looks: number }).looks), slow = (ms: number) => page.evaluate((v) => { (window as unknown as { slowMs: number }).slowMs = v; }, ms);
+  const names = (what: 'new' | 'other' | 'back') => page.evaluate(async (what) => {
+    const { useModel } = await import('/src/split/model.ts' as string), w = window as unknown as { kept: object };
+    if (what === 'new') w.kept = { ...useModel.getState().names, new: 'new' };
+    useModel.setState({ names: what === 'other' ? { ...w.kept, new: 'other' } : w.kept });
+  }, what);
+  // Another name asks for the plates again; what it takes is not told yet when the next change comes.
+  let before = await looks();
+  await names('new');
+  await expect.poll(looks, { timeout: 60_000 }).toBeGreaterThan(before);
+  await laid(page);
+  await slow(3000);
+  before = await looks();
+  await names('other');
+  await expect.poll(looks, { timeout: 60_000 }).toBeGreaterThan(before);
+  await names('back');
+  await slow(0);
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toHaveCount(1, { timeout: 60_000 });
+  await laid(page);
 });

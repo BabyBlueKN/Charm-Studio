@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { BrushHow, BrushKind } from '@charm-studio/mesh';
+import type { BrushHow, BrushKind, CutAway } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
 import './cutTool';
 import { lookKept } from './kept';
@@ -89,11 +89,11 @@ const SAYS: Record<NonNullable<MovedPoints['why']>, string> = {
   failed: 'That stroke could not be made, so it was taken back. Try a smaller brush.',
 };
 /** What is still to be asked of the worker, one after the other. The pointer is quicker: its ways are put together while the last are worked on. */
-interface Job { how: BrushHow | null; eye: Vec3; ways: Vec3[]; after: 'end' | 'drop' | null }
+interface Job { how: BrushHow | null; eye: Vec3; ways: Vec3[]; after: 'end' | 'drop' | null; cut?: CutAway | undefined }
 let jobs: (Job | 'back' | 'forth')[] = [], line: Promise<void> = Promise.resolve(), running = false;
 function ask(job: Job | 'back' | 'forth'): void {
   const last = jobs.at(-1);
-  if (typeof job === 'object' && !job.how && last && typeof last === 'object' && !last.after) { last.ways.push(...job.ways); last.eye = job.eye; last.after = job.after; }
+  if (typeof job === 'object' && !job.how && last && typeof last === 'object' && !last.after) { last.ways.push(...job.ways); last.eye = job.eye; last.cut = job.cut; last.after = job.after; }
   else jobs.push(job);
   if (running) return;
   running = true;
@@ -101,7 +101,7 @@ function ask(job: Job | 'back' | 'forth'): void {
   line = (async () => {
     try {
       while (jobs.length && mine === turn) {
-        const j = jobs.shift()!, p = await askModel((a) => (typeof j === 'string' ? a.sculptBack(j) : a.sculptGo(j.how, j.eye, j.ways, j.after)));
+        const j = jobs.shift()!, p = await askModel((a) => (typeof j === 'string' ? a.sculptBack(j) : a.sculptGo(j.how, j.eye, j.ways, j.after, j.cut)));
         if (mine !== turn || !p) continue;
         sculptView.move?.(p);
         if (p.why || (typeof j === 'object' && j.how)) set({ problem: p.why ? SAYS[p.why] : null });
@@ -114,10 +114,10 @@ function ask(job: Job | 'back' | 'forth'): void {
     }
   })();
 }
-export function sculptStroke(eye: Vec3, ways: Vec3[], when: 'down' | 'move' | 'up' | 'drop'): void {
+export function sculptStroke(eye: Vec3, ways: Vec3[], when: 'down' | 'move' | 'up' | 'drop', cut?: CutAway): void {
   const { open, opening, shape, kind, wideMm, strength, stops, mirror, was } = get();
   if (!open || opening || !shape || leaving || was) return;
-  ask({ how: when === 'down' ? { kind, radiusMm: wideMm / 2, strength, free: !stops, mirror } : null, eye, ways, after: when === 'up' ? 'end' : when === 'drop' ? 'drop' : null });
+  ask({ how: when === 'down' ? { kind, radiusMm: wideMm / 2, strength, free: !stops, mirror } : null, eye, ways, after: when === 'up' ? 'end' : when === 'drop' ? 'drop' : null, cut });
 }
 /** Lets go of all that is protected: a step to undo as well. */
 export function clearKept(): void {

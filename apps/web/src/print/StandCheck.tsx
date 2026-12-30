@@ -3,7 +3,7 @@ import { useContext, useState } from 'react';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { ShowPart } from './HoldCheck';
-import { shakyWords, worstFirst, type ShakyPart } from './standWords';
+import { shakyWords, type ShakyPart } from './standWords';
 
 export interface WaysOut {
   /** Finds another way up on which it stands, and lays it so. False: there is none. */
@@ -17,9 +17,10 @@ export interface WaysOut {
   /** Goes where it can be cut. */
   cut: ((key: string) => void) | null;
 }
-export function StandCheck({ parts, ways, disabled }: { parts: readonly ShakyPart[]; ways: WaysOut; disabled: boolean }) {
-  const show = useContext(ShowPart), [at, setAt] = useState<string | null>(null), [turning, setTurning] = useState(false), [none, setNone] = useState<ReadonlyMap<string, string>>(new Map());
-  const list = worstFirst(parts), k = Math.max(0, list.findIndex((p) => p.key === at)), p = list[k];
+/** `at`: the one that is shown; without it the first of `parts`, which come in their order. */
+export function StandCheck({ parts: list, at, onAt: setAt, ways, disabled }: { parts: readonly ShakyPart[]; at: string | null; onAt: (key: string) => void; ways: WaysOut; disabled: boolean }) {
+  const show = useContext(ShowPart), [turning, setTurning] = useState(false), [none, setNone] = useState<ReadonlyMap<string, string>>(new Map());
+  const k = Math.max(0, list.findIndex((p) => p.key === at)), p = list[k];
   if (!p) return null;
   // As it lies now: laid otherwise it can be asked again.
   const as = JSON.stringify(p.risk), tried = none.get(p.key) === as, ours = ways.ours(p.key), lower = ways.lower?.(p.key), next = list[(k + 1) % list.length]!, off = disabled || turning;
