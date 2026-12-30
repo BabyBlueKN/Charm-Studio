@@ -35,7 +35,7 @@ import { looksOf } from './looks';
 import { markOnly, shakyWords, stopsSave, worstFirst, type ShakyPart } from './standWords';
 import { SupportStage } from './SupportStage';
 import { SheetList, AddFiles, useFileDrop, type PlaceOf } from './SheetList';
-import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setHow, setSupport, stay, turnAway, undoArrange, useSheet } from './sheet';
+import { choiceOf, giveSpool, holdParts, itemKey, openSheet, painted, rearrange, runNames, setHow, setSupport, stay, turnAway, turnPart, undoArrange, useSheet } from './sheet';
 import { clashWords } from './clashWords';
 import { drawnOf, placesNow, shortPrinter, useSheetPlates } from './useSheetPlates';
 import { shortSpool } from './words';
@@ -114,10 +114,10 @@ export function SheetPrint({ catalog, failed, back }: { catalog: BambuCatalog | 
     .reduce((m, q) => { const was = m.get(q.key); return was && (was.risk || !q.risk) ? m : m.set(q.key, q); }, new Map<string, HeldPart & { risk: Risk | null }>()).values()];
   const risky = worstFirst(lying.flatMap(({ risk, ...q }): ShakyPart[] => (risk ? [{ key: q.key, part: q.part, name: q.name, risk, stand: q.stand }] : [])));
   const kept = useLayers((l) => l.kept), sliced = kept && sameOf(p.of, kept.of) ? kept : null, answers = answersOf({
-    parts: lying, risky, moved: [], tiny: [], support: sheet.support ? 'studio' : 'none', laid: () => true, clash: wrong.length > 0, alone: true,
+    parts: lying, risky, moved: [], tiny: [], support: sheet.support ? 'studio' : 'none', laid: (id) => parts.get(id)?.flat !== false, clash: wrong.length > 0, alone: true,
     layers: sliced && { seen: [...sliced.plates].flatMap(([key, plate]) => looksOf(plate).map((row) => ({ row, plate, key }))), whole: !!shown?.plates.every((q) => sliced.plates.has(q.key)) },
   });
-  const putRight = (fix: CheckFix, ids: readonly string[]): void => { if (fix === 'support') setSupport(true); else for (const id of ids) setHow(id, { foot: true }); };
+  const putRight = (fix: CheckFix, ids: readonly string[]): void => { if (fix === 'support') setSupport(true); else for (const id of ids) if (fix === 'lay') void turnPart(id, true); else setHow(id, { foot: true }); };
   const names = new Map(p.to.spools.map((s) => [s.hex.toUpperCase(), shortSpool(s.product, s.colour)])), field = <Pick label="Printer" value={printer ?? ''} options={[...(printer ? [] : [{ id: '', name: 'Choose…' }]), ...printers]} testId="print-printer" onChoose={(id) => choosePrinter(id || null)} />;
   const whose = (hex: string): string => { const of = [...parts.values()].filter((q) => q.hexes.includes(hex)); return of.length > 1 ? `${of[0]!.name} and ${of.length - 1} more` : of[0]?.name ?? 'A part'; };
   if (!sheet.files.length) return (

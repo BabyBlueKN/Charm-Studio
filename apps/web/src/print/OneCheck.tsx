@@ -2,7 +2,7 @@
 import { useContext, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react';
 import { HelpMark, helpLines } from '../ui/HelpMark';
-import { Problem } from '../ui/Problem';
+import { useLengths } from '../state/units';
 import { ShowPart } from './HoldCheck';
 import { useLookFixes, type PostFix } from './lookFixes';
 import { allWords, inOrder, lightOfAll, NAMES, type Answer, type CheckFix, type CheckRow, type Light } from './checkRules';
@@ -21,11 +21,11 @@ export function OneCheck({ answers, children, idOf, onFix, disabled, subject, po
   onFix: (fix: CheckFix, parts: readonly string[]) => void; disabled: boolean;
   /** As in `useLookFixes`. */ subject: string; post?: PostFix | undefined; keyOf?: ((part: string) => string | undefined) | undefined;
 }) {
-  const show = useContext(ShowPart), [open, setOpen] = useState(false), fixes = useLookFixes(subject, post, keyOf), all = inOrder(answers), light = lightOfAll(all), Icon = ICON[light], rows = all.flatMap((a) => a.rows);
+  const L = useLengths(), show = useContext(ShowPart), [open, setOpen] = useState(false), fixes = useLookFixes(subject, post, keyOf), all = inOrder(answers), light = lightOfAll(all), Icon = ICON[light], rows = all.flatMap((a) => a.rows);
   const button = (r: CheckRow) => {
     const known = r.seen && fixes(r.seen.row, r.seen.plate);
-    if (known) return 'run' in known ? <button type="button" className="btn" disabled={disabled} data-testid="check-fix" onClick={known.run}>{known.label}</button> : known.none;
-    return r.fix && <button type="button" className="btn" disabled={disabled} data-testid="check-fix" onClick={() => { show?.(null); onFix(r.fix!, r.parts); }}>{FIX[r.fix](r.parts.length)}</button>;
+    if (known) return 'run' in known ? <button type="button" className="link-btn" disabled={disabled} data-testid="check-fix" onClick={known.run}>{known.label}</button> : known.none;
+    return r.fix && <button type="button" className="link-btn" disabled={disabled} data-testid="check-fix" onClick={() => { show?.(null); onFix(r.fix!, r.parts); }}>{FIX[r.fix](r.parts.length)}</button>;
   };
   return (
     <section className="one-check" aria-label="Check before saving" data-testid="one-check" data-light={light}>
@@ -41,12 +41,9 @@ export function OneCheck({ answers, children, idOf, onFix, disabled, subject, po
       </div>
       {open && <ul className="one-check-list" data-testid="check-list">{all.map((a) => { const Mark = ICON[a.light]; return <li key={a.id} data-check={a.id} data-light={a.light}><Mark role="img" aria-label={WORD[a.light]} /><span>{NAMES[a.id]}</span><em>{a.says}</em></li>; })}</ul>}
       {children}
-      {rows.slice(0, FEW).map((r) => (
-        <Problem key={r.key} severity="warning" testId="check-row" message={r.line}>
-          {button(r)}{' '}
-          {show && r.parts.length === 1 && <button type="button" className="link-btn" data-testid="check-show" onClick={() => show(idOf(r.parts[0]!))}>Show it</button>}
-        </Problem>
-      ))}
+      {rows.length > 0 && <ul className="one-check-rows">{rows.slice(0, FEW).map((r) => (
+        <li key={r.key} data-testid="check-row"><TriangleAlert aria-hidden /><span>{L.text(r.line)} <span>{button(r)}{show && r.parts.length === 1 && <button type="button" className="link-btn" data-testid="check-show" onClick={() => show(idOf(r.parts[0]!))}>Show it</button>}</span></span></li>
+      ))}</ul>}
       {rows.length > FEW && <p className="print-hint">And {rows.length - FEW} more.</p>}
     </section>
   );
