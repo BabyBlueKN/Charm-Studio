@@ -27,8 +27,12 @@ import { dataOnly, ownerOnly, ownerSettings, Refused as RefusedWith, type OwnerO
 export const DESIGNS_PATH = '/__charm_designs';
 const DAY = 86_400_000;
 export const LIMITS = {
-  /** One design, and everything in the folder with what was deleted (bytes); how many designs. */
-  file: 32 * 2 ** 20, folder: 2 * 2 ** 30, designs: 2000,
+  /**
+   * One design, and everything in the folder with what was deleted (bytes); how many designs. Measured on 2026-12-29: 128 MB take this
+   * program 0.9 GB and hold it up for 2 s, 192 MB take 1.3 GB and 3.3 s. A design travels as a text inside JSON, and from 256 MB on Node
+   * ends there without a word, and the app with it. So this is not to be raised further without another way of sending.
+   */
+  file: 128 * 2 ** 20, folder: 2 * 2 ** 30, designs: 2000,
   /** Deleted designs are kept this long (ms). */
   deleted: 30 * DAY,
   /** The first line of a file, with its picture (characters). */
@@ -534,7 +538,7 @@ export interface DesignRequests {
 
 export async function designRequests({ folder, login, site }: DesignSettings, limits: Limits = LIMITS, lists = false): Promise<DesignRequests> {
   const store = await DesignFolder.open(folder, limits), who = ownerOnly({ login, site }, 'x-charm-designs', limits.requestsPerMinute);
-  let uploads = 0;
+  let uploads = 0, holding = 0;
 
   // As text inside JSON a design is a little longer.
   const body = async (req: IncomingMessage, most = limits.file * 1.5 + limits.card * 4): Promise<Record<string, unknown>> => {
@@ -543,14 +547,18 @@ export async function designRequests({ folder, login, site }: DesignSettings, li
     if (Number(req.headers['content-length'] ?? 0) > most) throw new Refused(413, 'too-big');
     if (uploads >= limits.uploadsAtOnce) throw new Refused(429, 'busy');
     uploads++;
+    let size = 0;
     try {
-      let size = 0;
       for await (const part of req as AsyncIterable<Buffer>) {
+        holding += part.length;
         if ((size += part.length) > most) throw new Refused(413, 'too-big');
+        // Several large ones at once would take too much memory. The one that is refused is sent again later.
+        if (holding > size && holding > limits.file * 1.5) throw new Refused(429, 'busy');
         parts.push(part);
       }
     } finally {
       uploads--;
+      holding -= size;
     }
     try {
       const v: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts)));

@@ -13,6 +13,7 @@ import { commands, defaultCutterSettings, outlinesMark, stampSettingsForMount } 
 import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { useBuildAhead, type SetOptions } from '../state/buildAhead';
 import { findShapes, libraryFile, libraryShape, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { useSimple } from '../state/uiMode';
 import { MainButton } from './MainButton';
@@ -178,10 +179,36 @@ export function CookieStudio() {
   const designArt = useMemo(() => (design ? { detail: design.detail, silhouette: design.artwork.silhouette } : null), [design]);
   const stampSettings = useMemo(() => stampSettingsForMount('deboss', mount, undefined, handleSize), [mount, handleSize]);
   const designOutline = useCookieOutline(designArt, stampSettings);
-  if (!open) return null;
 
   const notes = pick.kind === 'drawn' ? outlineNotes(trial?.notes ?? [], !!drawn?.beside, L.len, make !== 'cutter') : [];
   const stopped = notes.some((n) => n.tone === 'stop');
+  /** The set that the button adds; null while there is none. */
+  const setOf = (name: string): SetOptions | null => {
+    const ready = library.ready;
+    if (pick.kind !== 'library' ? !trial || stopped : !ready) return null;
+    return {
+      name,
+      ...(pick.kind !== 'library'
+        ? {
+          artwork: { ...trial!.artwork, source: null, ...(pick.kind === 'drawn' && drawn ? { drawing: { sketch: drawn.sketch, made: outlinesMark(trial!.artwork) } } : {}) },
+          backing: { shape: 'auto' as const },
+          stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
+        }
+        // As the picture page adds it: the artwork, with every stamp setting at its default.
+        : { artwork: { detail: ready!.result.detail, silhouette: ready!.result.artwork.silhouette, source: { kind: ready!.kind, fileName: `${name}.svg` } } }),
+      hole: withHole,
+      handle: withHandle,
+      lock,
+      handleSizeMm: handleSize,
+      cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
+      // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
+      hideStamp: make === 'cutter',
+    };
+  };
+  // Built while the cookie is looked at.
+  useBuildAhead(open && !busy ? setOf('Next') : null, [trial, library.ready, stopped, withHole, withHandle, lock, handleSize, height, edge, make]);
+  if (!open) return null;
+
   const label = pick.kind === 'drawn' ? 'My drawing' : pick.kind === 'shape' ? COOKIE_SHAPES.find((x) => x.id === pick.id)!.label : libraryShape(pick.id)!.name;
   const size = pick.kind !== 'library' ? trial?.size : library.ready?.size;
   const error = pick.kind !== 'library' ? current?.error : library.error;
@@ -191,29 +218,12 @@ export function CookieStudio() {
   const scale = 150 / (trial?.size.outer ?? longest);
 
   const build = async () => {
-    const ready = library.ready;
-    if (pick.kind !== 'library' ? !trial || stopped : !ready) return;
+    const set = setOf(label);
+    if (!set) return;
     setBusy(true);
     try {
       A.roomForSet();
-      const ids = commands.addCookieSet(docStore, {
-        name: label,
-        ...(pick.kind !== 'library'
-          ? {
-            artwork: { ...trial!.artwork, source: null, ...(pick.kind === 'drawn' && drawn ? { drawing: { sketch: drawn.sketch, made: outlinesMark(trial!.artwork) } } : {}) },
-            backing: { shape: 'auto' as const },
-            stampSettings: { backingClearanceMm: studioDefaults.shapeBackingClearanceMm },
-          }
-          // As the picture page adds it: the artwork, with every stamp setting at its default.
-          : { artwork: { detail: ready!.result.detail, silhouette: ready!.result.artwork.silhouette, source: { kind: ready!.kind, fileName: `${label}.svg` } } }),
-        hole: withHole,
-        handle: withHandle,
-        lock,
-        handleSizeMm: handleSize,
-        cutterSettings: { heightMm: height, cuttingEdgeMm: edge },
-        // Cutter only: the stamp stays as the cutter's outline source, hidden (hidden parts are never exported).
-        hideStamp: make === 'cutter',
-      });
+      const ids = commands.addCookieSet(docStore, set);
       if (pick.kind === 'drawn') {
         forgetDrawnCookie();
         setPick({ kind: 'shape', id: 'circle' });
