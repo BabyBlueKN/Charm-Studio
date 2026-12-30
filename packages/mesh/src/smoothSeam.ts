@@ -52,6 +52,13 @@ export interface EvenSeamSizes {
    * it is that line: the skin is divided where it was drawn, not in the middle of the teeth of the triangles. None: a given line counts for nothing.
    */
   givenMm?: number;
+  /**
+   * Along a given line the skin is divided where a curtain hung through the line meets it (as with `curtainMm`), the curtain hanging the way the
+   * skin faces on average within this of the line, mm: through pleats and what stands on the skin a drawn line then cuts as a knife held to it,
+   * where the points of the skin, each by its own facing, do not agree on which side of the line they lie. Only along the given line: the rest
+   * of the edge is divided as without. None: as everywhere else.
+   */
+  givenCurtainMm?: number;
 }
 export interface SeamColourSizes {
   /** A sliver of the other side's colour is recoloured when it lies within this of the seam, mm. */
@@ -82,7 +89,7 @@ export interface SeamColourSizes {
 }
 
 /** One stretch of the edge that was made even: closed, or between two places where it meets a face made by an earlier cut. */
-export interface EvenLine { points: Vec3[]; closed: boolean; /** Points that stayed corners. */ corners: number[]; /** How far it lies from the edge it was made from, at most, mm. */ offMm: number; /** Some of it lies on a line that was given with the choice. */ given?: true }
+export interface EvenLine { points: Vec3[]; closed: boolean; /** Points that stayed corners. */ corners: number[]; /** How far it lies from the edge it was made from, at most, mm. */ offMm: number; /** Some of it lies on a line that was given with the choice: for each of its points, whether that one does. */ given?: boolean[] }
 /** A line that is given with a choice: `closed`, or with two ends, beyond which it says nothing. */
 export interface GivenLine { points: readonly Vec3[]; closed: boolean }
 /** Where a colour goes on beyond what is chosen, it ends at a plane instead of at an edge of colour. */
@@ -246,14 +253,15 @@ function ontoGiven(line: EvenLine, edge: readonly Vec3[], given: readonly GivenL
     for (let i = closed ? n - 1 : n - 2; i >= 0; i--) { const o = (i + 1) % n; free[i] = Math.min(free[i]!, free[o]! + step(o, i)); }
   }
   let offMm = line.offMm;
-  const moved = points.map((q, i): Vec3 => {
+  const on = points.map(() => false), moved = points.map((q, i): Vec3 => {
     const g = feet[i], t = Math.min(1, free[i]! / GIVEN_BLEND_MM), w = t * t * (3 - 2 * t);
     if (!g || !w) return q;
+    on[i] = true;
     const at: Vec3 = [q[0] + w * (g[0] - q[0]), q[1] + w * (g[1] - q[1]), q[2] + w * (g[2] - q[2])];
     offMm = Math.max(offMm, offLine(at, edge, closed, 0, edge.length));
     return at;
   });
-  return { ...line, points: moved, offMm, given: true };
+  return { ...line, points: moved, offMm, given: on };
 }
 
 /** One even line through one edge. */
@@ -556,6 +564,8 @@ class Stretches {
   readonly upTo: (Vec3 | null)[] = [];
   /** How far the nearest line was from the place last asked for with `side`, whichever way. */
   least = 0;
+  /** Whether that place was told its side by a curtain. */
+  hung = false;
   constructor(lines: readonly EvenLine[], private readonly cell: number, ups: readonly (readonly (Vec3 | null)[])[] | null = null) {
     for (const [l, { points, closed }] of lines.entries()) {
       const n = points.length, count = closed ? n : n - 1, way = Array.from({ length: count }, (_, i) => unit(sub(points[(i + 1) % n]!, points[i]!)));
@@ -587,8 +597,10 @@ class Stretches {
     }
     if (best < 0 || least > this.cell) return null;
     this.least = least;
+    this.hung = false;
     const way = where <= 0 ? this.from[best]! : where >= 1 ? this.to[best]! : unit(sub(this.b[best]!, this.a[best]!)), off = sub(q, foot), up = this.upFrom[best], to = this.upTo[best];
     // Beside the curtain that hangs from the line: the same for every point, whichever way the skin faces at it.
+    if (up && to) this.hung = true;
     if (up && to) return dot(cross(unit([up[0] + where * (to[0] - up[0]), up[1] + where * (to[1] - up[1]), up[2] + where * (to[2] - up[2])]), way), off);
     const left = dot(cross(normal, way), off);
     // How far along the surface: what the line lies above or below it does not count.
@@ -797,13 +809,16 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     const [a, b, c] = [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!], q = cross(sub(corner(b), corner(a)), sub(corner(c), corner(a)));
     for (const v of [a, b, c]) for (let k = 0; k < 3; k++) normal[3 * v + k]! += q[k]!;
   }
-  const stretches = new Stretches(lines, reach + sizes.mostMm, sizes.curtainMm ? facing(lines, p, normal, at, sizes.curtainMm, sizes.evenMm / 2, sizes.stepMm) : null);
+  // A curtain hangs from all of the lines, or only from where they lie on a given line.
+  const alongGiven = !sizes.curtainMm && sizes.givenCurtainMm && lines.some((l) => l.given) ? sizes.givenCurtainMm : 0;
+  const hangs = sizes.curtainMm ? facing(lines, p, normal, at, sizes.curtainMm, sizes.evenMm / 2, sizes.stepMm) : alongGiven ? facing(lines, p, normal, at, alongGiven, sizes.evenMm / 2, sizes.stepMm).map((ups, l) => ups.map((up, i) => (lines[l]!.given?.[i] ? up : null))) : null;
+  const stretches = new Stretches(lines, reach + sizes.mostMm, hangs);
   for (let t = 0; t < n; t++) if (band[t]) for (let k = 0; k < 3; k++) {
     const v = x[3 * t + k]!;
     if (f[v]! === f[v]!) continue;
     const d = at[v] === Infinity ? null : stretches.side(corner(v), unit([normal[3 * v]!, normal[3 * v + 1]!, normal[3 * v + 2]!]));
     if (d === null) f[v] = was[v]! * reach || (stays.size ? 0 : NaN);
-    else if (sizes.curtainMm) f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && stretches.least > sure ? was[v]! * stretches.least : d;
+    else if (sizes.curtainMm || stretches.hung) f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && stretches.least > sure ? was[v]! * stretches.least : d;
     else f[v] = Math.abs(d) < ON_MM ? 0 : was[v] && Math.abs(d) > sure ? was[v]! * Math.abs(d) : d;
   }
   // The ends of a line lie on the edge of a cut face, and stay there.

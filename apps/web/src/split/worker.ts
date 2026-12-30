@@ -1178,7 +1178,7 @@ async function sidesOf<P extends { mesh: Mesh }>(list: P[], fix: number): Promis
   return { list: list.map((p, i) => ({ ...p, mesh: own.list[i]! })), seams: { even: false, fixedMm2: own.fixedMm2 } };
 }
 /** The sizes of the even line of a cut. From the cleanup that evens the seams of parts a small ring, an eye or a dot, gets a softer line of its own (`evenRing`): before, one too short stayed in teeth, and one a little longer was drawn in. */
-const lineSizes = (cleanup: number, more?: Partial<Parameters<typeof evenSeam>[2]>): Parameters<typeof evenSeam>[2] => ({ ...splitterDefaults.evenSeam, ...more, ...(seamsIn(cleanup) && { ...splitterDefaults.evenRing, givenMm: splitterDefaults.evenGiven.givenMm }) });
+const lineSizes = (cleanup: number, more?: Partial<Parameters<typeof evenSeam>[2]>): Parameters<typeof evenSeam>[2] => ({ ...splitterDefaults.evenSeam, ...more, ...(seamsIn(cleanup) && { ...splitterDefaults.evenRing, givenMm: splitterDefaults.evenGiven.givenMm, givenCurtainMm: splitterDefaults.evenGiven.curtainMm }) });
 /** What is chosen with its edge made one even line, and the surface divided on it (`evenSeam`). `end`: a plane it ends at, where its colour goes on. `given`: lines it was drawn along, which its edge takes where `sizes` say how near. As it was when there is nothing to make even. */
 async function evened(mesh: Mesh, on: Uint8Array, end?: Plane, sizes: Parameters<typeof evenSeam>[2] = splitterDefaults.evenSeam, given?: readonly GivenLine[]): Promise<{ mesh: Mesh; on: Uint8Array; even: boolean }> {
   const rgb = end ? await (triangleColours ??= coloursByTriangle()) : null, model = (t: number): number => Math.max(mesh.source[t]!, likeOf(mesh.source[t]!)), sum = [0, 0, 0, 0];

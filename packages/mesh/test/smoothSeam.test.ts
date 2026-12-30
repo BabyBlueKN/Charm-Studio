@@ -83,10 +83,10 @@ describe('an edge of colour made even', () => {
         const ownOff = off(own.mesh, own.on);
         expect(ownOff[Math.floor(0.95 * ownOff.length)]).toBeGreaterThan(own95);
         // The given line, either way round: all of the edge within 0.1 mm, which on large triangles is how far their flat faces lie inside the ball.
-        for (const points of [round, [...round].reverse()]) {
-          const given = evenSeam(mesh, on, sizes, null, undefined, [{ points, closed: true }])!;
+        for (const [points, more] of [[round, {}], [[...round].reverse(), {}], [round, { givenCurtainMm: D.evenGiven.curtainMm }]] as const) {
+          const given = evenSeam(mesh, on, { ...sizes, ...more }, null, undefined, [{ points, closed: true }])!;
           expect(off(given.mesh, given.on).at(-1)).toBeLessThan(0.1);
-          expect(given.lines.map((l) => l.given)).toEqual([true]);
+          expect(given.lines.map((l) => l.given?.every(Boolean))).toEqual([true]);
           expect(Math.abs(area(given.mesh, given.on) - area(mesh, on))).toBeLessThan(0.01 * area(mesh, on));
         }
         // Without the size a given line counts for nothing, and neither does one that lies elsewhere: the edge gets its own line as ever.

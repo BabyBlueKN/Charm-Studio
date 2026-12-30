@@ -713,9 +713,13 @@ export const splitterDefaults = {
    * drawn line, the skin is divided on the drawn line itself; the edge of that skin may lie up to `cutTools.edgeFromLineMm` from the line, its even line
    * lies in the middle of its teeth. `keptMm`: the line is kept with the cut with only as many points as it needs to stay within this. Measured on a
    * ball of 20 mm with triangles 5 mm long: the edge 0.59 mm beside the line at the 95th of a hundred before, all of it within 0.09 mm now, which is
-   * how far the flat triangles lie inside the ball. NOT TESTED on a figure, nor on prints.
+   * how far the flat triangles lie inside the ball. `curtainMm`: along the drawn line the skin is divided by a curtain hung through it, which hangs
+   * the way the skin faces within this of the line. Measured on five lines round three private figures, 176 to 292 mm long, through pleats and
+   * what stands on a skirt: of the edge 33 to 59 % lay within 0.1 mm of the line with an even line of its own, 91.5 to 100 % with the line given,
+   * and 95.5 to 100 % with the curtain of 1 mm too (0.5 mm: 94.7 to 100 %; 2 mm: 91 % on the worst). What stays off the line are a few places of
+   * 2 to 4 mm each where something stands on the skin. NOT TESTED in the app on a line drawn by hand, nor on prints.
    */
-  evenGiven: { givenMm: 2, keptMm: 0.01 },
+  evenGiven: { givenMm: 2, keptMm: 0.01, curtainMm: 1 },
   /**
    * The lines where two colours meet inside a part (packages/mesh/src/colourLines.ts, where each number is explained; CX-61; owner,
    * 2026-12-23: "where color joins, lines will be smooth"). Finer than the seam of a cut, as an eye has details of 1 mm. Chosen on two
