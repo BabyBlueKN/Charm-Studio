@@ -1,7 +1,8 @@
 ## Changelog
 
-### 2026-12-29 Words on 3D models, joining and size: seven repairs
+### 2026-12-29 Words on 3D models, joining and size: eight repairs
 
+- New words stand on the model as soon as their place is clicked, so that their place and size can be seen before anything is typed. What is typed over them is the same undo step.
 - Deleting new words on a model never takes back an earlier change of that model. Before, a block that had words, was repaired and then got new words came back as the first block when those were deleted.
 - The size typed in for a model with raised words is the size that comes out, words included, also on a round or slanted side. Before, a block of 10 mm with words 1 mm high came out 21 mm high when 22 was typed with "Keep proportions" off. A size smaller than the words themselves is refused with a reason.
 - Join refuses a part that touches none of the others, and names it. Before, only a pair was checked, so a third part that stood apart was accepted, and with a hole among the parts nothing was checked at all.
