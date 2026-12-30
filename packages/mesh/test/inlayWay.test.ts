@@ -120,7 +120,9 @@ describe('an inlay cut along the way it comes out', () => {
         const c = middleOf(q, t), [a, b, e] = [0, 1, 2].map((k) => { const v = 3 * q.indices[3 * t + k]!; return [q.positions[v]!, q.positions[v + 2]!]; }) as [number[], number[], number[]];
         return c[2] < 20 ? s + Math.abs((b[0]! - a[0]!) * (e[1]! - a[1]!) - (e[0]! - a[0]!) * (b[1]! - a[1]!)) / 2 : s;
       }, 0), open = seen(m, on);
-      expect(seen(part, on)).toBeGreaterThan(0.85 * open);
+      expect(seen(body, on)).toBeLessThan(0.02 * open);
+      // The rest of it is covered by its own walls, one line wide.
+      expect(seen(part, on)).toBeGreaterThan(0.8 * open);
       if (!('behind' in pocket.pocket)) expect(skin(part, (f) => !on(f))).toBeLessThan(0.5);
       expect(skin(part, on)).toBeLessThan(all);
     }
@@ -132,6 +134,15 @@ describe('an inlay cut along the way it comes out', () => {
     const bare = cut({}, false), thick = cut({ check: CHECK });
     expect(findings([both(bare)[0]], bare.way).some((f) => f.kind === 'thin')).toBe(true);
     expect(findings(both(thick), thick.way)).toEqual([]);
+    // Its new walls end as evenly as the rim does, which leans from the way out: no stairs, whose tops would face that way at one height after the other.
+    const [part] = both(thick), w = thick.way, stairs = new Map<number, number>();
+    part.source.forEach((from, t) => {
+      const [a, b, c] = [0, 1, 2].map((k) => { const v = 3 * part.indices[3 * t + k]!; return [part.positions[v]!, part.positions[v + 1]!, part.positions[v + 2]!]; }) as [number[], number[], number[]], e = b.map((v, k) => v - a[k]!), f = c.map((v, k) => v - a[k]!);
+      const n = [e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!], twice = Math.hypot(...n);
+      const at = Math.round(20 * (a[0]! * w[0] + a[1]! * w[1] + a[2]! * w[2]));
+      if (from < 0 && n[0]! * w[0] + n[1]! * w[1] + n[2]! * w[2] > 0.9995 * twice) stairs.set(at, (stairs.get(at) ?? 0) + twice / 2);
+    });
+    expect([...stairs.values()].filter((mm2) => mm2 > 0.1).length).toBeLessThan(3);
     // Thicker, by walls of one line: nothing was taken away.
     expect(size(thick)).toBeGreaterThan(size(bare) + 1);
     expect(size(thick)).toBeLessThan(1.25 * size(bare));
