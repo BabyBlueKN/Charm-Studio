@@ -22,3 +22,4 @@
 
   Only the first click is faster for certain: at 0.6 and 1.5 million each of the three runs after is quicker than each of the three before. Turning is as smooth as before, 51 to 56 pictures a second.
 - The same figures with twenty holes, repaired, cut straight through and split into 11 parts, at 0.2, 0.6 and 1.5 million triangles: every saved part has the same fingerprint before and after.
+- Times of that, each pair before → after (0.6 million three pairs, 1.5 million two): repair 75 → 87, 73 → 62, 74 → 71 and 339 → 264, 220 → 233 s; plan 78 → 98, 74 → 61, 80 → 60 and 184 → 191, 166 → 186 s; split 120 → 150, 113 → 99, 124 → 108 and 84 → 106, 74 → 76 s. They mostly go with the load of the computer (62 to 93 % busy): no gain is claimed. The plan at 1.5 million was a little slower in both pairs, too few to say whether that is the change.
