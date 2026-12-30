@@ -5,7 +5,8 @@
  *
  * Why: in the first drawings of the kinds, posts of a lid stood alone in the hollow of a part at up to 14.8, and a long wall with its weight over
  * one edge at 3.4. A part came off a real plate at 3.0. What is done about it, in this order:
- * - a tie: a strip two lines wide from the plate up, to the nearest wall that is not part of the piece, no higher than the piece itself;
+ * - a tie: a strip two lines wide from the plate up, to the nearest wall that is not part of the piece, no higher than the piece itself and never up
+ *   into the part where that hangs lower between the two (`room`); a wall that can only be reached through the part is not taken;
  * - a post of the lid with no wall near is left out: the part bridges there;
  * - a wall with no wall near gets a flat foot on the plate under the middle of its weight.
  * How large things are: `belowDefaults.stand` (packages/defaults). NOTHING HERE HAS BEEN PRINTED.
@@ -33,6 +34,11 @@ export interface Columns {
   lidTop?: ArrayLike<number>;
   /** How thick a thin lid is; 0 or left out: a block from the plate. */
   lidThickMm?: number;
+  /**
+   * How high anything may stand in each cell: `ceiling` of below.ts, with half a tie's width added to its side. Infinity where no part is over it.
+   * Left out: the part over it is not known, and a tie or foot is drawn as if there were none. Give it before any of this is used for a real part.
+   */
+  room?: ArrayLike<number>;
 }
 
 export interface Piece {
@@ -130,21 +136,30 @@ export function steadied(s: Columns, r: StandRules): Steadied {
   const { nx, ny, cellMm: c } = s, n = nx * ny, top = Float32Array.from(s.top), lidTop = s.lidTop ? Float32Array.from(s.lidTop) : new Float32Array(n);
   const now: Columns = { ...s, top, lidTop }, solid = solidAt(now), before = piecesOf(now, r);
   let pieces = before, ties = 0, feet = 0, leftOutMm2 = 0;
+  const room = (j: number): number => s.room?.[j] ?? Infinity;
+  /** The cells of a strip from x, y to cell `to`, or null where the part leaves less room than a foot is high on the way. */
+  const strip = (x0: number, y0: number, to: number, far: number): number[] | null => {
+    const tx = to % nx, ty = Math.floor(to / nx), steps = Math.max(1, Math.ceil((far / c) * 2)), half = r.tie.thickMm / 2 / c, k = Math.ceil(half), cells = new Set<number>();
+    for (let q = 0; q <= steps; q++) { const x = x0 + ((tx - x0) * q) / steps, y = y0 + ((ty - y0) * q) / steps; for (let v = -k; v <= k; v++) for (let u = -k; u <= k; u++) { const i = Math.round(x) + u, j = Math.round(y) + v; if (i < 0 || j < 0 || i >= nx || j >= ny || Math.hypot(i - x, j - y) > half + 0.5) continue; if (room(j * nx + i) < r.foot.highMm) return null; cells.add(j * nx + i); } }
+    return [...cells];
+  };
   /** All cells of the piece that stands on these cells, at the plate. */
   const whole = (foot: readonly number[]): Set<number> => { const z = Math.min(0.1, r.stepMm / 2), q = [...foot], seen = new Set(q); for (let h = 0; h < q.length; h++) for (const t of beside(q[h]!, nx, n)) if (!seen.has(t) && solid(t, z)) { seen.add(t); q.push(t); } return seen; };
   for (let pass = 0; pass < r.passes && pieces.length && pieces[0]!.lever >= r.barFrom; pass++) {
     for (const b of pieces) {
       if (b.lever < r.barFrom) break;
       const own = whole(b.foot), mx = b.foot.reduce((t, j) => t + (j % nx), 0) / b.foot.length, my = b.foot.reduce((t, j) => t + Math.floor(j / nx), 0) / b.foot.length, far = Math.ceil(r.tie.reachMm / c);
-      let to = -1, least = Infinity;
+      let to = -1, least = Infinity, way: number[] = [];
       for (let v = Math.max(0, Math.round(my) - far); v <= Math.min(ny - 1, Math.round(my) + far); v++) for (let u = Math.max(0, Math.round(mx) - far); u <= Math.min(nx - 1, Math.round(mx) + far); u++) {
         const j = v * nx + u, d = Math.hypot(u - mx, v - my) * c;
-        if (d < least && d <= r.tie.reachMm && top[j]! >= r.tie.wallMm && !own.has(j)) { least = d; to = j; }
+        if (!(d < least && d <= r.tie.reachMm && top[j]! >= r.tie.wallMm && !own.has(j))) continue;
+        const cells = strip(mx, my, j, d);
+        if (cells) { least = d; to = j; way = cells; }
       }
       if (to >= 0) {
-        // a strip from the middle of its foot to that wall, as high as the piece, never higher than it
-        const high = Math.max(b.topMm, r.tie.wallMm), tx = to % nx, ty = Math.floor(to / nx), steps = Math.max(1, Math.ceil((least / c) * 2)), half = r.tie.thickMm / 2 / c, k = Math.ceil(half);
-        for (let q = 0; q <= steps; q++) { const x = mx + ((tx - mx) * q) / steps, y = my + ((ty - my) * q) / steps; for (let v = -k; v <= k; v++) for (let u = -k; u <= k; u++) { const i = Math.round(x) + u, j = Math.round(y) + v; if (i < 0 || j < 0 || i >= nx || j >= ny || Math.hypot(i - x, j - y) > half + 0.5) continue; top[j * nx + i] = Math.max(top[j * nx + i]!, Math.min(high, Math.max(top[to]!, r.tie.wallMm))); } }
+        // a strip from the middle of its foot to that wall, as high as the piece, never higher than it or than the part over it leaves room for
+        const high = Math.min(Math.max(b.topMm, r.tie.wallMm), Math.max(top[to]!, r.tie.wallMm));
+        for (const j of way) top[j] = Math.max(top[j]!, Math.min(high, room(j)));
         ties++;
       } else if (b.lidOnly) {
         for (const j of own) if (lidTop[j]! > 0 && !(top[j]! > 0)) { lidTop[j] = 0; leftOutMm2 += c * c; }
@@ -152,7 +167,7 @@ export function steadied(s: Columns, r: StandRules): Steadied {
         // under the middle of its weight, and far enough to reach the piece itself
         const cx = b.weight[0] / c, cy = b.weight[1] / c, away = b.foot.reduce((d, j) => Math.min(d, Math.max(Math.abs((j % nx) - cx), Math.abs(Math.floor(j / nx) - cy))), Infinity);
         const half = Math.max(Math.max(r.foot.halfMm, (b.topMm / r.barFrom + r.foot.overMm) / 2) / c, away + 1);
-        for (let v = Math.max(0, Math.floor(cy - half)); v <= Math.min(ny - 1, Math.ceil(cy + half)); v++) for (let u = Math.max(0, Math.floor(cx - half)); u <= Math.min(nx - 1, Math.ceil(cx + half)); u++) top[v * nx + u] = Math.max(top[v * nx + u]!, r.foot.highMm);
+        for (let v = Math.max(0, Math.floor(cy - half)); v <= Math.min(ny - 1, Math.ceil(cy + half)); v++) for (let u = Math.max(0, Math.floor(cx - half)); u <= Math.min(nx - 1, Math.ceil(cx + half)); u++) if (room(v * nx + u) >= r.foot.highMm) top[v * nx + u] = Math.max(top[v * nx + u]!, r.foot.highMm);
         feet++;
       }
     }

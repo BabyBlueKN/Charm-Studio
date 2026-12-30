@@ -27,7 +27,7 @@ export function letGoPlace(catalog: BambuCatalog | null, on: LetGoOn): { printer
   const printer = catalog && printerById(catalog, on.printerId)?.name, material = catalog && filamentById(catalog, on.productId)?.name;
   return printer && material ? { printer: wordCode(printer), material: wordCode(material) } : null;
 }
-export const answersFor = (catalog: BambuCatalog | null, on: LetGoOn): LetGoAnswer[] => { const p = letGoPlace(catalog, on); return p ? letGoAnswers(decisionsInUse(), p) : []; };
+export const answersFor = (catalog: BambuCatalog | null, on: LetGoOn): LetGoAnswer[] => { const p = letGoPlace(catalog, on); return p ? letGoAnswers(decisionsInUse(), p, LET_GO) : []; };
 export const ribsWereBetter = (catalog: BambuCatalog | null, on: LetGoOn): boolean | null => ribsBetter(answersFor(catalog, on));
 export const bestNow = (catalog: BambuCatalog | null, on: LetGoOn): LetGoAnswer[] => bestWays(answersFor(catalog, on));
 /** False when learning is off or this browser does not keep it. */

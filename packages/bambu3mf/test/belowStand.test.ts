@@ -60,6 +60,51 @@ describe('every piece of a support stands by itself', () => {
     expect(done.lidTop[at(s, 5.5, 3.5)]).toBe(8);
   });
 
+  it('a tie stays below the part where that hangs lower between post and wall', () => {
+    const s = plate(20, 8), room = new Float32Array(s.nx * s.ny).fill(Infinity);
+    box(s.top, s, 10, 1, 16, 6, 10);
+    box(s.lidTop, s, 5, 3, 6, 4, 8);
+    // between the two the underside comes down to 3 mm
+    box(room, s, 7, 0, 9, 8, 3);
+    const done = steadied({ ...s, room }, R);
+    expect(done).toMatchObject({ ties: 1, feet: 0, leftOutMm2: 0 });
+    expect(done.top[at(s, 8, 3.5)]!).toBe(3);
+    expect(done.top[at(s, 6.5, 3.5)]!).toBeGreaterThan(7);
+    for (let k = 0; k < s.nx * s.ny; k++) expect(done.top[k]!).toBeLessThanOrEqual(Math.max(s.top[k]!, room[k]!));
+    // still one piece from the plate up, and it stands
+    expect(done.pieces).toHaveLength(1);
+    expect(done.pieces[0]!.lever).toBeLessThan(R.barFrom);
+    // without the part known, the same tie would stand 8 mm high there
+    expect(steadied(s, R).top[at(s, 8, 3.5)]!).toBeGreaterThan(7);
+  });
+
+  it('a wall that can only be reached through the part is not taken: the next one is, or the post is left out', () => {
+    const s = plate(20, 16), room = new Float32Array(s.nx * s.ny).fill(Infinity);
+    box(s.top, s, 10, 1, 16, 6, 10);
+    box(s.lidTop, s, 5, 3, 6, 4, 8);
+    // the part comes down to the plate between post and wall
+    box(room, s, 7, 0, 9, 16, 0.2);
+    const none = steadied({ ...s, room }, R);
+    expect(none).toMatchObject({ ties: 0, feet: 0, leftOutMm2: 25 * C * C });
+    for (let k = 0; k < s.nx * s.ny; k++) expect(none.top[k]!).toBe(s.top[k]!);
+    // a second wall, further away on the free side, is taken instead
+    box(s.top, s, 1, 9, 6, 12, 10);
+    const other = steadied({ ...s, room }, R);
+    expect(other).toMatchObject({ ties: 1, leftOutMm2: 0 });
+    expect(other.top[at(s, 5.5, 7)]!).toBeGreaterThan(7);
+    for (let k = 0; k < s.nx * s.ny; k++) expect(other.top[k]!).toBeLessThanOrEqual(Math.max(s.top[k]!, room[k]!));
+    // and a foot leaves out the cells where the part is lower than the foot is high
+    const w = plate(30, 10), low = new Float32Array(w.nx * w.ny).fill(Infinity);
+    box(w.top, w, 5, 5, 25, 5, 6);
+    box(low, w, 14, 0, 16, 4, 0.2);
+    const foot = steadied({ ...w, room: low }, R);
+    expect(foot.feet).toBeGreaterThan(0);
+    expect(steadied(w, R).top[at(w, 15, 3.75)]!).toBe(R.foot.highMm);
+    expect(foot.top[at(w, 15, 3.75)]!).toBe(0);
+    expect(foot.top[at(w, 15, 6)]!).toBe(R.foot.highMm);
+    for (let k = 0; k < w.nx * w.ny; k++) expect(foot.top[k]!).toBeLessThanOrEqual(Math.max(w.top[k]!, low[k]!));
+  });
+
   it('a wall too low to hold anything is no place for a tie', () => {
     const s = plate(20, 8);
     box(s.top, s, 10, 1, 16, 6, 1);
