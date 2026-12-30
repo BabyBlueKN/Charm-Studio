@@ -6,8 +6,8 @@ import { deflateSync } from 'node:zlib';
 import type { Engine } from '../src/index';
 import { figureMesh } from './figure';
 
-/** Edge lengths in mm that give about 0.3, 1 and 2 million triangles. */
-export const BIG = { '0.3': 0.54, '1': 0.274, '2': 0.193 } as const;
+/** Edge lengths in mm that give about so many million triangles. */
+export const BIG = { '0.2': 0.74, '0.3': 0.54, '0.6': 0.363, '1': 0.274, '1.5': 0.213, '2': 0.193 } as const;
 const PX = 2048, CELLS = 4;
 
 /** A PNG with a square for each colour, not quite even, as a painted picture is. */
@@ -36,8 +36,10 @@ function picture(colours: readonly (readonly number[])[]): Uint8Array {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows, { level: 1 })), chunk('IEND', new Uint8Array())]);
 }
 
-export function bigFigure(engine: Engine, edgeMm: number): { glb: Uint8Array; triangles: number } {
-  const { points: p, colours, triangles: x } = figureMesh(engine, edgeMm, 'limbs');
+/** `broken`: with twenty holes of one triangle each, for measuring how long a repair takes. */
+export function bigFigure(engine: Engine, edgeMm: number, broken = false): { glb: Uint8Array; triangles: number } {
+  const { points: p, colours, triangles: all } = figureMesh(engine, edgeMm, 'limbs'), hole = Math.floor(all.length / 3 / 20);
+  const x = broken ? Uint32Array.from(all).filter((_, i) => Math.floor(i / 3) % hole !== 7) : all;
   const known: number[][] = [], names = new Map<string, number>(), of = colours.map((c) => {
     const name = c.join(' '), had = names.get(name);
     if (had !== undefined) return had;
