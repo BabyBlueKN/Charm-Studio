@@ -14,7 +14,7 @@ import { takeWorker, warmWorkers } from '../contours/warm';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
 import { startLines } from '../state/pictureLines';
-import { buildAhead, useBuildAhead, type SetOptions } from '../state/buildAhead';
+import { buildAhead, type SetOptions } from '../state/buildAhead';
 import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -432,7 +432,6 @@ function ImportArtworkBody() {
         },
         onStep: (x) => { if (active) setStep(x); },
         onTrial: (r) => { latest = r; },
-        onSized: (r) => { if (active && !targetSettings) buildAhead(setOf(s, r, 'Next', null)); },
       })
         .then((r) => {
           if (!active || !r) return;
@@ -542,9 +541,13 @@ function ImportArtworkBody() {
   const stillThin = s.use === 'detail' && !!result?.thin.length;
   const notes = simple && result && !busy ? plainNotes(issues, { of: 'picture', thickened: s.use === 'detail' && result.added.length > 0, stillThin, canRemoveThin: result.alternatives.some((a) => a.code === 'remove-thin') }) : [];
 
-  // The set is built while the preview is looked at.
+  // The set is built while the preview is looked at. After a moment: a change of the settings makes the result an old one.
   const next = !replacing && s.create !== 'outline' && !busy && !blocking && !preset?.autoAdd ? result : null;
-  useBuildAhead(next && setOf(s, next, 'Next', null), [next, s]);
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => buildAhead(setOf(s, next, 'Next', null)), 100);
+    return () => clearTimeout(timer);
+  }, [next, s]);
 
   // Auto-add (openImport with autoAdd): once, when the preview for that file is ready and nothing
   // blocks it, exactly as a click on Add would. Errors keep the page open, as with a click.

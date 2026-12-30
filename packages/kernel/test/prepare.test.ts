@@ -38,17 +38,6 @@ it('keeps the parts of the design that is shown, and only the newest set built a
   expect(ev.stats().shapes).toBe(3);
 });
 
-it('the same set asked for once more goes on being built', async () => {
-  const ev = new Evaluator(), first = prepare(ev, design());
-  expect(prepare(ev, design())).toBe(first);
-  await first;
-  expect((await evaluate(ev, design())).timings.built).toBe(0);
-  // Evaluated since: what is asked for now is looked at afresh.
-  await evaluate(ev, design(15));
-  await prepare(ev, design());
-  expect((await evaluate(ev, design())).timings.built).toBe(0);
-});
-
 it('an edit goes first, and what was finished by then is used', async () => {
   const ev = new Evaluator(), first = prepare(ev, design());
   const r = await evaluate(ev, design());

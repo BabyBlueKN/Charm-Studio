@@ -35,7 +35,6 @@ import { PhonePrinters } from '../printers/PrintersTab';
 import { usePrinters } from '../printers/printers';
 import './phone.css';
 import { EDITOR_NAME } from '../state/uiMode';
-import { useWarm } from '../state/warmUp';
 
 const preference = 'charm-studio:computer-layout';
 
@@ -83,8 +82,6 @@ export function Phone({ computer }: { computer: () => void }) {
   const [tool, setTool] = useState<EditTool | null>(null), [hint, setHint] = useState<string | null>(null), [word, setWord] = useState<string | null>(null), [home, setHome] = useState(false);
   const inventory = useInventory((s) => s.onPhone), printers = usePrintersOnPhone((s) => s.on), hasPrinters = usePrinters((s) => s.added);
   const [bar, setBar] = useState<HTMLElement | null>(null), [over, setOver] = useState<HTMLElement | null>(null);
-
-  useWarm(step === 'cookie' && way !== 'mine');
 
   const title = useRef<HTMLHeadingElement>(null), moved = useRef(false);
   const go = useCallback((next: Step) => { moved.current = true; setTool(null); setHint(null); setStep(next); }, []);

@@ -10,14 +10,12 @@ import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { cutterDefaults, cutterRevision, studioDefaults, setPartDefaults, handleSizes } from '@charm-studio/defaults';
 import { COOKIE_SHAPES, cookieShape, cookieShapeBox, type CookieShape, type Region } from '@charm-studio/contours';
 import { commands, defaultCutterSettings, outlinesMark, stampSettingsForMount } from '@charm-studio/document';
-import type { ContourClient, LoadedFile, ProcessResult } from '../contours/client';
-import { takeWorker } from '../contours/warm';
+import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
 import { docStore, kernel, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
 import { useBuildAhead, type SetOptions } from '../state/buildAhead';
 import { findShapes, libraryFile, libraryShape, loadedLoops, loadLoops, type LibraryShape } from '../state/cookieLibrary';
 import { useSimple } from '../state/uiMode';
-import { useWarm } from '../state/warmUp';
 import { MainButton } from './MainButton';
 import { initialSettings, mountOf, processArtwork, type ArtworkSettings } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
@@ -88,7 +86,7 @@ function useLibraryTrial(id: string | null, settings: ArtworkSettings, cutter: {
   useEffect(() => {
     if (!id) return;
     let live = true;
-    const client = takeWorker();
+    const client = new ContourClient();
     setError(null);
     void libraryFile(id).then((f) => client.load(f)).then((loaded) => { if (live) setSource({ id, client, kind: loaded.kind }); })
       .catch((e: unknown) => { if (live) setError(e instanceof Error ? e.message : String(e)); });
@@ -118,7 +116,6 @@ export function CookieStudio() {
   const L = useLengths();
   const open = useApp((s) => s.studioOpen);
   const simple = useSimple();
-  useWarm(open);
   const [pick, setPick] = useState<Pick>({ kind: 'shape', id: 'circle' });
   const { drawn, shown } = useDrawnCookie();
   const [query, setQuery] = useState('');

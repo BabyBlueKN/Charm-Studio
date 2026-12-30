@@ -2,9 +2,7 @@ import { mapRegions, type AreaEdit, type Region } from '@charm-studio/contours';
 import { setPartDefaults, stampDefaults } from '@charm-studio/defaults';
 import { defaultTextSpec, designFromOutlines, stampSettingsForMount, type StampSettings, type TextSpec } from '@charm-studio/document';
 import { designChecks } from '../state/artworkSources';
-import type { ProcessResult } from '../contours/client';
-import { takeWorker } from '../contours/warm';
-import { buildAhead } from '../state/buildAhead';
+import { ContourClient } from '../contours/client';
 import { kernel } from '../state/app';
 import { libraryFile, type LibraryShape } from '../state/cookieLibrary';
 import { solveSize } from '@charm-studio/kernel/browser';
@@ -35,15 +33,13 @@ export async function prepare({ shape, name, mm, picture, reading, edits = [], s
   if (picture || shape) {
     const file = await (picture ? picture() : libraryFile(shape!.id));
     if (!live()) return;
-    const client = takeWorker();
+    const client = new ContourClient();
     const dispose = () => client.dispose();
     signal.addEventListener('abort', dispose);
     try {
       const { kind } = await client.load(file);
       if (!live()) return;
-      const trial = await processArtwork({ client, signal, settings: { ...initialSettings(), longestMm: mm, ...reading }, edits, stampSettings: defaults, live, onQuick: (r) => onQuick?.({ detail: r.detail, silhouette: r.artwork.silhouette, settings: defaults }),
-        // A new cookie, as `makeCookie` adds it: its solids are begun while the lines are still checked.
-        ...(stamp ? {} : { onSized: (r: ProcessResult) => buildAhead({ name: 'Next', artwork: { detail: r.detail, silhouette: r.artwork.silhouette, source: null }, backing: { shape: defaults.backing.shape }, ...setPartDefaults }) }) });
+      const trial = await processArtwork({ client, signal, settings: { ...initialSettings(), longestMm: mm, ...reading }, edits, stampSettings: defaults, live, onQuick: (r) => onQuick?.({ detail: r.detail, silhouette: r.artwork.silhouette, settings: defaults }) });
       if (!trial?.size || !live()) return;
       const { detail, artwork, added, thin, issues, alternatives } = trial.result;
       const notes = plainNotes(issues, { of: 'picture', thickened: added.length > 0, stillThin: thin.length > 0, canRemoveThin: alternatives.some((a) => a.code === 'remove-thin') });
