@@ -122,7 +122,7 @@ export interface PartsViewEvents {
    * While putting dots: a dot is dragged, as the ray from the eye through the pointer to the part under it, in the part's own place;
    * `done` when let go. `id` is empty when it was let go off the part (or the drag was broken off): the dot stays where it last was.
    */
-  onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean, /** Alt is held: not to an edge. */ free: boolean): void;
+  onDotDrag?(index: number, id: string, from: Vec3, way: Vec3, done: boolean, /** Alt is held: not to an edge. */ free: boolean, /** It goes back to where it was, as if it had never been held. */ back?: boolean): void;
   /** While putting dots: a click on the line between dot `gap` and the next one, as a ray, for a dot there. */
   onSeamInsert?(gap: number, id: string, from: Vec3, way: Vec3): void;
   /** While putting dots: a click on the second edge number `k` of those shown beside the line. */
@@ -853,7 +853,7 @@ export class PartsView implements TurnedView {
     if (d) {
       cancelAnimationFrame(d.wait);
       this.dragging = null;
-      if (d.moved) this.dragTo(d.index, d.was, true, true);
+      if (d.moved) this.events.onDotDrag?.(d.index, '', [0, 0, 0], [0, 0, 1], true, true, true);
     }
     // The turning of the view never heard of the first finger.
     if (!h && !d && !off) return;

@@ -16,7 +16,7 @@ import { firstStep, goToStep, useSide, type SideStep } from './side';
 import { JoinWait, PaintWait, TileHead } from './TilePanel';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
-  closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
+  closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragBack, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   takeOther, aimDot,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
@@ -164,7 +164,7 @@ function View() {
         onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way) && !shiftHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
-        onDotDrag: (i, id, from, way, done, free) => dragDot(i, id, from, way, done, free),
+        onDotDrag: (i, id, from, way, done, free, back) => (back ? dragBack() : dragDot(i, id, from, way, done, free)),
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onSeamOther: takeOther,
         onSeamAim: aimDot,

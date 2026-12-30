@@ -1511,7 +1511,7 @@ export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): voi
  * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was. The line is worked out
  * when the dot rests or is let go.
  */
-interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3; free: boolean } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
+interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3; free: boolean } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number; /** Given up: the dot goes back. */ back?: true }
 let drag: Drag | null = null, resting: ReturnType<typeof setTimeout> | undefined;
 /** The dot rests this long, ms, before the line is worked out for where it is. */
 const REST_MS = 150;
@@ -1547,6 +1547,12 @@ export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done
   goDrag(drag);
 }
 const threes = (l: ArrayLike<number>): Vec3[] => Array.from({ length: l.length / 3 }, (_, i) => [l[3 * i]!, l[3 * i + 1]!, l[3 * i + 2]!] as Vec3);
+/** A second finger turns the view: the dot that the first one held is where it was, to the last digit, and nothing is there to be taken back. */
+export function dragBack(): void {
+  if (!drag || drag.done) return;
+  Object.assign(drag, { aim: null, done: true, back: true });
+  goDrag(drag);
+}
 /** Told when a dot was let go in another place (`seamDrag.ts`). */
 export const letGo: { now?: () => void } = {};
 /** A dot is held, or on its way to where it was let go. */
@@ -1601,6 +1607,10 @@ function endDrag(mine: Drag): void {
   const end = get().dots, i = end ? numberOf(end.points, mine.id) : -1;
   if (mine.me !== session || !end || i < 0 || !mine.before || same(mine.before, loopOf(end))) return;
   clearTimeout(resting);
+  if (mine.back) {
+    set({ dots: { ...end, ...mine.before }, dotEdit: { ...editNow(), of: mine.before.points } });
+    return redrawSeam();
+  }
   set({ dotEdit: { ...recorded(editNow(), mine.before), chosen: chosenIn(mine, i), of: end.points } });
   redrawSeam();
   letGo.now?.();

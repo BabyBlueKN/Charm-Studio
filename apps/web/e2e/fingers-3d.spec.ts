@@ -71,6 +71,19 @@ for (const [width, height] of [[390, 844], [820, 1180]] as const) test.describe(
     expect(await points(page), 'a dot under the first of two fingers').toEqual(before);
     expect((await seen(page)).mm, 'zoom from a dot').toBeLessThan(nearer);
 
+    // Also when that finger has moved the dot already: it goes back, and that is no step (the two at the end find their dots).
+    const held = await shown(1), second = add(held, -30 * unit, 0);
+    await h.down({ 1: held });
+    for (let k = 1; k <= 4; k++) { await h.move({ 1: add(held, -4 * k, 3 * k) }); await page.waitForTimeout(60); }
+    await expect.poll(() => points(page), 'the dot goes along').not.toEqual(before);
+    const there = add(held, -16, 12);
+    await h.down({ 1: there, 2: second });
+    for (let k = 1; k <= 6; k++) await h.move({ 1: add(there, 5 * k, 0), 2: add(second, -5 * k, 0) });
+    await h.up();
+    await expect.poll(() => points(page), 'a dot that was on its way').toEqual(before);
+    await page.waitForTimeout(400);
+    expect(await points(page)).toEqual(before);
+
     // One finger beside the figure turns the view, there and back again: no dot.
     const free: Dot = [box.x + box.width / 2, box.y + box.height * 0.5];
     await h.down({ 1: free });
