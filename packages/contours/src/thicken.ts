@@ -73,6 +73,8 @@ export interface ThickenResult {
 
 /** Margin by which protected space retreats from a detail's own edge, so growth and edge overlap (no hairline slivers). */
 const SEAM = 0.001;
+/** A pocket under one printed line is filled whatever the least gap is: a wall is two lines wide (mm). */
+const LINE = contourDefaults.minFeatureWidthMm / 2;
 /**
  * Arc tolerance for the morphology that only *finds* thin parts and protected space (0.01 mm, far
  * below the 1 mm feature scale). Added material itself is drawn at 0.005 mm, and the final width
@@ -335,7 +337,7 @@ function closesHole(r: Region[], f: Region): boolean {
  * The hairline pockets that growth sealed off: new holes with no room of `gap` anywhere. A new hole with
  * room in it stays open. An O drawn as a loop with a small slit is closed by growth, and must not become a blot.
  */
-const sealedPockets = (r: Region[], a: Region[], gap: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -Math.max(gap, SEAM) / 2, FIND_TOL).length);
+const sealedPockets = (r: Region[], a: Region[], gap: number): Region[] => extraHoles(r, a).filter((h) => !offset([h], -Math.max(gap, LINE) / 2, FIND_TOL).length);
 
 /** Holes of `r` that are not the (largest) remainder of one of `a`'s holes. */
 function extraHoles(r: Region[], a: Region[]): Region[] {
