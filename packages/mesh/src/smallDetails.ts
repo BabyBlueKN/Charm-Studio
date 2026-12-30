@@ -25,8 +25,8 @@ export interface DetailSizes {
    */
   own: number;
 }
-/** The colours as the file has them. `of`: what the patches are made by; `at`: the red, green and blue of a triangle. */
-export interface OwnColours { of: Uint8Array; near: Int32Array; at: (t: number) => ArrayLike<number> }
+/** The colours as the file has them. `of`: what the patches are made by; `at`: the red, green and blue of a triangle; null where the file has none, as on the face of a cut: that is not looked at. */
+export interface OwnColours { of: Uint8Array; near: Int32Array; at: (t: number) => ArrayLike<number> | null }
 
 /** For `withoutSpecks`: whether such a patch is meant. `colours`: of each value in `paint`; null for one that is not known, which counts as another. `least`: triangles. `corners`: what lies at the corners of a triangle (`metAtCorners`). `skin`: without it only the colours of the palette are looked at. */
 export function detailOn(colours: readonly (readonly [number, number, number] | null)[], z: DetailSizes, least = 1, corners?: (t: number) => readonly number[], skin?: OwnColours): (patch: SmallPatch) => boolean {
@@ -35,8 +35,10 @@ export function detailOn(colours: readonly (readonly [number, number, number] | 
   /** How far the mean of the patch is from that of the skin round it. */
   const standsOut = (list: readonly number[], is: number): boolean => {
     if (!skin) return true;
-    const within = [0, 0, 0, 0], round = [0, 0, 0, 0], add = (to: number[], t: number): void => { const c = skin.at(t); for (let k = 0; k < 3; k++) to[k]! += c[k]!; to[3]!++; };
+    const within = [0, 0, 0, 0], round = [0, 0, 0, 0], add = (to: number[], t: number): void => { const c = skin.at(t); if (!c) return; for (let k = 0; k < 3; k++) to[k]! += c[k]!; to[3]!++; };
     for (const t of list) { add(within, t); for (let k = 0; k < 3; k++) { const o = skin.near[3 * t + k]!; if (o >= 0 && skin.of[o] !== is && skin.of[o] !== 255) add(round, o); } }
+    // A bit of a cut face alone is no detail of the file.
+    if (!within[3]) return false;
     if (!round[3]) return true;
     const [a, b] = [within, round].map((c) => labOf(Uint8Array.from([0, 1, 2], (k) => Math.round(c[k]! / c[3]!)))) as [Float32Array, Float32Array];
     return Math.hypot(0.5 * (a[0]! - b[0]!), a[1]! - b[1]!, a[2]! - b[2]!) >= z.own;
