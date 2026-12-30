@@ -37,7 +37,8 @@ async function start(page: Page, theme: 'light' | 'dark' = 'light', joined = fal
   await page.addInitScript((w) => { if (!localStorage.getItem('charm-studio:workspace')) localStorage.setItem('charm-studio:workspace', JSON.stringify(w)); }, { theme, joined });
   await page.goto('/');
   await id(page, 'phone-menu').tap();
-  await page.getByRole('menu').getByText('3D Imagine', { exact: true }).tap();
+  await page.getByRole('menu').getByText('Computer layout', { exact: true }).tap();
+  await id(page, 'tab-editor').tap();
   await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
   await expect(id(page, 'welcome-open')).toBeVisible();
 }

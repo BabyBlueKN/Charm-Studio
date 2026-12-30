@@ -74,14 +74,19 @@
 .app.on-phone.with-tiles:has(> .flow-tiles) .modal-backdrop.page { top: calc(var(--bar-h) + var(--docs-h) + var(--tiles-row)); left: 0; }
 .on-phone .tile > .tile-warn { right: 4px; }
 
-/* The model above, over the whole width; its parts and the tools of the tile below, which scroll together. */
-.on-phone.with-tiles > .model-split:not(.tool-open) { grid-area: 5 / 1 / 6 / -1; grid-template: minmax(0, 50fr) auto minmax(0, 50fr) / minmax(0, 1fr); }
+/* The model above, over the whole width; its parts and the tools of the tile below, which scroll. However long the list of parts is, the model keeps
+   the height it has in every narrow window (ui/tiles.css), and the tools keep some: the list gets what is left. */
+.on-phone.with-tiles > .model-split:not(.tool-open) { --model-least: min(204px, 40dvh); --tools-least: 100px; grid-area: 5 / 1 / 6 / -1; grid-template: minmax(var(--model-least), 50fr) fit-content(calc(100% - var(--model-least) - var(--tools-least))) minmax(var(--tools-least), 50fr) / minmax(0, 1fr); }
 .on-phone .model-split .side-scroll { padding-bottom: var(--sp-4); }
 .on-phone .model-split .model-foot { inset: auto 76px 6px 6px; justify-content: flex-start; }
 /* The same tools are rows in the tile Split. */
 .on-phone .model-view > .tool-rail-3d { display: none; }
 .on-phone .model-side:not(.parts-side) .tile-head p { display: none; }
 .app.app.on-phone .parts-side > .model-parts { max-height: 148px; }
+@media (max-height: 700px) and (orientation: portrait) {
+  .on-phone .model-side.parts-side { overflow: hidden auto; }
+  .app.app.on-phone .parts-side > .model-parts { flex: none; max-height: none; overflow: visible; }
+}
 /* A line for each part; what can be done to it is under the one that is chosen. */
 .app.app.on-phone .parts-side .model-parts li { grid-template-columns: minmax(0, 1fr) repeat(5, 44px); grid-template-rows: 44px; }
 .app.app.on-phone .parts-side .model-parts li.on { grid-template-rows: 46px 44px; }
@@ -208,6 +213,8 @@
 /* A message has the whole width, so that it is low; under it the button that saves stays free. */
 .app.app.on-phone .toasts { right: 8px; bottom: calc(var(--status-h) + 68px); left: 8px; transform: none; }
 .on-phone .toast { max-width: 100%; }
+/* A newer one takes the place of what was only told, so that they do not pile up over the model; warnings and what has a button stay. */
+.on-phone .toast:is(.toast-info, .toast-success):not(:has(.toast-action), :last-child) { display: none; }
 
 /* An open tool has the whole window: what is at the bottom waits until it is closed. */
 .on-phone:has(> .tool-open) > .to-phone { visibility: hidden; }

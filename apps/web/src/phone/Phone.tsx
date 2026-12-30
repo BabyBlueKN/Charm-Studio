@@ -39,7 +39,6 @@ import { usePrinters } from '../printers/printers';
 import './phone.css';
 import './small.css';
 import { chooseLayout } from '../state/phoneLayout';
-import { EDITOR_NAME } from '../state/uiMode';
 
 /** The way back from the computer layout, on a small screen only, at the end of the tabs: to the page that makes a cookie in three steps. */
 export function ToPhone() {
@@ -115,7 +114,6 @@ export function Phone({ computer }: { computer: () => void }) {
         { label: 'Open a 3D model', hint: 'To split, color and print it', icon: Box, run: () => model.current?.click() },
         { label: 'Inventory', hint: 'What you have at home', icon: Package, run: openInventory },
         hasPrinters && { label: 'Printers', hint: 'How they are', icon: Activity, run: openPrinters },
-        { label: EDITOR_NAME, hint: 'For all 3D work', icon: Box, run: () => { computer(); goToTab('editor'); } },
         'separator',
         { label: 'Dark theme', icon: Moon, checked: theme === 'dark', run: () => setPrefs({ theme: theme === 'dark' ? 'light' : 'dark' }) },
         !onHomeScreen() && { label: 'Put on Home Screen', icon: SquarePlus, run: () => setHome(true) },
