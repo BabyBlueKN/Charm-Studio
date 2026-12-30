@@ -220,9 +220,8 @@ function painting(opened: Local, rgb: Uint8Array, mixed: Uint8Array | null, most
   let moved: { places: number[] } | null = null, creased: Uint8Array | null = null;
   const names = new Set<string>(), old = paint.slice();
   if (sizes.grooves) {
-    const grooves = groovesOf(opened, sizes.grooves), free = farFromDark(mesh, paint, near, shades.rgb, sizes.grooves);
+    const grooves = groovesOf(opened, sizes.grooves), free = farFromDark(mesh, paint, near, shades.rgb, sizes.grooves, kept);
     stays?.(mesh).forEach((v, t) => { if (v) free[t] = 0; });
-    kept?.forEach((v, t) => { if (v) free[t] = 0; });
     const deep = depthsOn(mesh, grooves.deep), { leastMm } = sizes.grooves;
     moved = linesToGrooves(mesh, paint, deep, near, free, sizes.grooves, NONE);
     creased = free.map((v, t) => (v && [0, 1, 2].some((k) => deep[mesh.indices[3 * t + k]!]! >= leastMm) ? 1 : 0));

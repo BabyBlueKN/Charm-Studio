@@ -52,6 +52,15 @@ describe('a small patch that is meant', () => {
     expect(paletteOf(wide, rgb, 2, undefined, whites, details).rare).toEqual([{ rgb: BLACK, mm2: expect.closeTo(0.24, 3) }]);
     expect(paletteOf(mesh, painted(mesh, (c) => (inside(c, 6, 6.6, 6, 6.6) ? BLACK : YELLOW)), most, undefined, whites, details).rare).toBeUndefined();
   }, 60_000);
+  it.each([1, 4])('a thin brown edge round red, with %d gaps in it, does not grow over the red up to the groove inside: a red lip came out brown', (gaps) => {
+    // The top is a red disc of 2.4 mm in skin, with an edge of 0.2 mm, and a groove 0.6 mm inside that.
+    const SKIN: Rgb = [251, 201, 189], BROWN: Rgb = [101, 44, 23], LIP: Rgb = [221, 46, 62], lip = plate(12, 12, 0.2), p = lip.positions, off = (x: number, y: number): number => Math.hypot(x - 6, y - 6);
+    for (let i = 0; i < p.length; i += 3) if (p[i + 2]! > 4.99) p[i + 2] = p[i + 2]! - 0.5 * Math.exp(-(((off(p[i]!, p[i + 1]!) - 1.8) / 0.45) ** 2));
+    const open = (c: Vec3): boolean => (((Math.atan2(c[1] - 6, c[0] - 6) / Math.PI + 1) * gaps) / 2) % 1 <= 0.05 * gaps;
+    const rgb = painted(lip, (c) => (c[2] < 4 || off(c[0], c[1]) > 2.6 ? SKIN : off(c[0], c[1]) <= 2.4 ? LIP : open(c) ? SKIN : BROWN)), made = colourLines(lip, rgb, null, most, D)?.mesh ?? lip;
+    expect(areaOf(lip, rgb, BROWN)).toBeGreaterThan(2.5);
+    for (const colour of [BROWN, LIP]) expect(Math.abs(areaOf(made, rgb, colour) - areaOf(lip, rgb, colour))).toBeLessThan(0.4);
+  });
   it('a step that was kept without these sizes comes out as it did', () => {
     const rgb = painted(mesh, (c) => (inside(c, 6, 6.6, 6, 6.6) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, before)!;
     expect(made.specks).toBe(1);
