@@ -76,6 +76,7 @@
 .doc-btn { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: none; border-radius: var(--radius-sm); background: none; color: var(--text-2); cursor: pointer; }
 .doc-btn:hover { background: var(--hover); color: var(--text); }
 .doc-btn .lucide { width: 14px; height: 14px; }
+@media (pointer: coarse) { .doc-btn { width: 32px; } }
 .doc-new { width: 26px; height: 24px; margin-bottom: 2px; }
 .doc-new .lucide { width: 17px; height: 17px; }
 
@@ -176,6 +177,12 @@
 
 /* ---------------------------------------------------------------- status bar */
 .statusbar { padding: 0 var(--sp-2); }
+/* On a phone what does not fit is a push of the finger away. */
+@media (max-width: 640px) {
+  .statusbar:not(.simple) { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  /* Only words here, nothing the keys could go to: they give way instead. */
+  .statusbar.simple .sb-item:not([class*='kernel-']) { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+}
 .statusbar.simple { gap: var(--sp-2); padding: 0 var(--sp-3); }
 .statusbar.simple .sb-item { border-right: none; padding: 0 var(--sp-1); }
 .statusbar .lucide { width: var(--icon-sm); height: var(--icon-sm); }

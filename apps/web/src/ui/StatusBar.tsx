@@ -91,7 +91,7 @@ function FullStatus() {
   // Exact measurements are shown only when they describe the current document state.
   const current = useApp((s) => s.resultsProject === s.project);
   const mesh = useApp(s => s.project.rootIds.some(id => s.project.nodes[id]?.kind === 'mesh'));
-  const errors = [...results.values()].filter((r) => r.error);
+  const errors = [...results.values()].filter((r) => r.error || r.issues?.some((i) => i.severity === 'error'));
   const boxes = current ? selection.map((id) => results.get(id)?.bounds).filter((b): b is NonNullable<typeof b> => !!b) : [];
   const size = boxes.length ? aabb.size(aabb.unionAll(boxes)) : null;
   const view = useShownView(), stamped = useHasStamp();

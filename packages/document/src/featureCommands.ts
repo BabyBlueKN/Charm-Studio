@@ -1,10 +1,12 @@
 import { newId } from '@charm-studio/core';
 import { featureDefaults } from '@charm-studio/defaults';
 import { emptySketch, type SketchData } from '@charm-studio/sketch';
-import { hasFixedPrintPart, nextColor, rootOf, uniqueName } from './project';
+import { hasFixedPrintPart, isEffectivelyLocked, nextColor, rootOf, uniqueName } from './project';
+import { mechName, validateMechanical, type MechanicalPart } from './mechParts';
+import { chosen, firstChoice } from './mechanical';
 import { OVERHANG_COOKIE, validateFeature, validateLoftSections, validateSketchData, validateSketchOperation, type Feature, type LoftSection, type SketchOperation } from './features';
 import type { DocumentStore } from './store';
-import type { LoftNode, NodeId, SceneNode, SketchNode, SweepNode, Transform } from './types';
+import type { LoftNode, MechanicalNode, NodeId, SceneNode, SketchNode, SweepNode, Transform } from './types';
 
 type NewFeature = Feature extends infer F ? (F extends Feature ? Omit<F, 'id' | 'suppressed'> & { suppressed?: boolean } : never) : never;
 
@@ -41,6 +43,8 @@ export function defaultFeature(kind: Feature['kind']): NewFeature {
       return { kind, ...featureDefaults.linearPattern, axis: 'x' };
     case 'circularPattern':
       return { kind, ...featureDefaults.circularPattern, centreX: 0, centreY: 0 };
+    case 'hardware':
+      return { kind, ...chosen(firstChoice('insert'), {}), own: false, point: [0, 0, 0], normal: [0, 0, 1], turnDeg: 0 };
   }
 }
 
@@ -102,6 +106,31 @@ export const featureCommands = {
     return n.id;
   },
 
+  /** A bolt, a nut and the like, on the plate. It is named by what it is. */
+  addMechanical(store: DocumentStore, opts: { part: MechanicalPart; transform: Transform }): NodeId {
+    check(validateMechanical(opts.part));
+    const n: MechanicalNode = { ...base(store, mechName(opts.part), opts.transform), kind: 'mechanical', part: structuredClone(opts.part) };
+    store.transact(`Add ${n.name}`, (d) => {
+      d.nodes[n.id] = n;
+      d.rootIds.push(n.id);
+    });
+    return n.id;
+  },
+
+  /** Other numbers for it. `key`: changes with the same one, close together, are one step back. A name of one's own stays. */
+  updateMechanical(store: DocumentStore, id: NodeId, part: MechanicalPart, key?: string): void {
+    const n = node(store, id);
+    if (n.kind !== 'mechanical') throw new Error('Not a mechanical part.');
+    if (isEffectivelyLocked(store.project, id)) throw new Error(`"${n.name}" is locked. Unlock it to change it.`);
+    check(validateMechanical(part));
+    const was = mechName(n.part), auto = n.name === was || (n.name.startsWith(`${was} `) && /^\d+$/.test(n.name.slice(was.length + 1))), next = mechName(part);
+    store.transact(`Change ${n.name}`, (d) => {
+      const m = d.nodes[id] as MechanicalNode;
+      m.part = structuredClone(part);
+      if (auto && next !== was) m.name = uniqueName(store.project, next);
+    }, key ? { coalesceKey: `mechanical:${id}:${key}` } : {});
+  },
+
   updateSweep(store: DocumentStore, id: NodeId, patch: { profile?: SketchData; path?: SketchData }, label = 'Edit sweep'): void {
     const n = node(store, id);
     if (n.kind !== 'sweep') throw new Error('Not a sweep.');
@@ -121,7 +150,7 @@ export const featureCommands = {
     check(validateFeature(feature));
     checkOverhang(store, id, feature);
     if ((n.features?.length ?? 0) >= 100) throw new Error('At most 100 features per object.');
-    store.transact(`Add ${feature.kind === 'linearPattern' || feature.kind === 'circularPattern' ? 'pattern' : feature.kind}`, (d) => {
+    store.transact(`Add ${feature.kind === 'linearPattern' || feature.kind === 'circularPattern' ? 'pattern' : feature.kind === 'hardware' ? 'hole' : feature.kind}`, (d) => {
       const m = d.nodes[id]!;
       m.features = [...(m.features ?? []), feature];
     });

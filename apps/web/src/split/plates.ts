@@ -4,7 +4,7 @@ import { plateGeometry, plateTypesFor, printerById, type BambuCatalog } from '@c
 import type { Vec3 } from '@charm-studio/core';
 import type { StrategyKind } from '@charm-studio/document';
 import { modelingDefaults, splitterDefaults } from '@charm-studio/defaults';
-import type { PieceShape } from '@charm-studio/bambu3mf';
+import { isUseful, type PieceShape, type UsefulShape } from '@charm-studio/bambu3mf';
 
 export interface PlateSize { name: string; widthMm: number; depthMm: number; heightMm: number }
 /** A part on a plate. `x`, `y`: its middle, from the middle of the plate. `quarter`: turned by 90 degrees to fit. */
@@ -55,7 +55,7 @@ export function arrange(parts: readonly { id: string; size: Vec3 }[], plate: Pla
 
 /* ------------------------------------------------------------------ the printer */
 
-const KEY = 'charm-studio:splitter-printer', ORDER = 'charm-studio:splitter-order', SHAPE = 'charm-studio:purge-shape';
+const KEY = 'charm-studio:splitter-printer', ORDER = 'charm-studio:splitter-order', SHAPE = 'charm-studio:purge-shape', TOWER = 'charm-studio:tower-use';
 const kept = (key: string): string | null => {
   try {
     return localStorage.getItem(key);
@@ -76,6 +76,15 @@ export function choosePieceShape(shape: PieceShape): void {
     localStorage.setItem(SHAPE, shape);
   } catch { /* kept until the page is closed */ }
 }
+/** What stands beside a whole figure in several colors in place of the prime tower, on a printer with several tools; null: the usual tower. A choice of this browser. */
+export const useTowerUse = create<{ use: UsefulShape | null }>(() => { const v = kept(TOWER) ?? undefined; return { use: isUseful(v) ? v : null }; });
+export function chooseTowerUse(use: UsefulShape | null): void {
+  useTowerUse.setState({ use });
+  try {
+    if (use) localStorage.setItem(TOWER, use);
+    else localStorage.removeItem(TOWER);
+  } catch { /* kept until the page is closed */ }
+}
 /** One after another: with a purge piece of this size and shape, or (`bare`) with none. */
 export const turnsOf = (order: Exclude<Order, 'layers' | 'plates'>, shape: PieceShape = usePieceShape.getState().shape): { inTurn: true; purgeMm3?: number; shape?: PieceShape; noPiece?: true } => ({ inTurn: true, ...(order === 'bare' ? { noPiece: true } : { purgeMm3: splitterDefaults.purge.sizes[order], ...(shape !== 'block' && { shape }) }) });
 export const useOrder = create<{ order: Order }>(() => { const v = kept(ORDER); return { order: isOrder(v) ? v : 'layers' }; });
@@ -93,7 +102,7 @@ export function choosePrinter(id: string | null): void {
   } catch { /* kept until the page is closed */ }
 }
 const PARTS_TOO = 'charm-studio:second-nozzle-parts';
-/** The printers whose second nozzle may print parts too. On all others it is kept for the contact of the support: small parts from it came out badly on a real printer. A choice of this browser. */
+/** The printers whose second nozzle may print parts too. On all others nothing goes there: small parts from it came out badly on a real printer. A choice of this browser. */
 export const useSecondNozzle = create<{ partsToo: readonly string[] }>(() => {
   try {
     const v: unknown = JSON.parse(kept(PARTS_TOO) ?? '[]');

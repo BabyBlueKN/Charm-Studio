@@ -10,6 +10,8 @@ import { commands, defaultCutterSettings, defaultTextSpec, stampSettingsForMount
 import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { useBuildAhead } from '../state/buildAhead';
+import { forgetKept, keep, keptValue, useKept } from '../state/kept';
 import { fonts, type FontEntry } from '../text/fonts';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -17,16 +19,19 @@ import { dialogFocus } from './dialogFocus';
 import { START_TITLE, StudioTabs } from './StudioTabs';
 import { SetParts, type SetPartsValue } from './SetParts';
 import { StampTypePicker } from './StampTypePicker';
-import { SeveralNames } from './SeveralNames';
+import { NAMES_LIST, NAMES_SPEC, SeveralNames } from './SeveralNames';
+import { readNames } from './nameList';
 import { HowMany, ShapePicker } from './TextParts';
 import { Section } from './Section';
 import { useMakesCookies } from '../state/shownView';
 import { useSimple } from '../state/uiMode';
+import { warmUp } from '../state/warmUp';
 import { mountOf } from './artworkImport';
 import { useCookieOutline } from './cookiePreview';
 import { plainNotes } from './plainIssues';
 import { CookieLegend, CookiePicture, HiddenSettings, LETTER_SIZES, MoreOptions, PlainNotes, SizePicker, YouGet, boundsOfRegions } from './StartParts';
 import { useLengths } from '../state/units';
+import { onMoreLines } from './moreLines';
 
 type Create = 'text' | StampMode;
 
@@ -40,6 +45,7 @@ interface Generated {
   heightMm: number;
   ms: number;
   thinnestMm: number | null;
+  grown: boolean;
   suggestCapHeightMm: number | null;
   /** 'layout' = shaped letters before stroke thickening; 'final' = what will be built. */
   stage: 'layout' | 'final';
@@ -159,23 +165,42 @@ function TextEditor({ id }: { id: string | null }) {
   const simple = useSimple();
   const node = id ? docStore.project.nodes[id] : undefined;
   const initial: TextSpec = node?.kind === 'text' ? node.text : node?.kind === 'stamp' && node.artwork.text ? node.artwork.text : defaultTextSpec(FIRST_WORDS);
-  const [t, setT] = useState<TextSpec>(() => structuredClone(initial));
+  // In the 3D Editor text is 3D letters, unless the design is a cookie.
+  const cookies = useMakesCookies();
+  // Words for something new stay while another page is open; those of a part are in the design.
+  const [page] = useState(id ? null : cookies ? 'text' : 'letters'), slot = (name: string) => page && `${page}.${name}`;
+  const [t, setT] = useKept<TextSpec>(slot('words'), () => {
+    const first = structuredClone(initial);
+    // The usual font has fine lines. For a new cookie they are made thicker at once, as on the phone: nobody has to put right what they did not choose.
+    if (page === 'text') first.thicken.enabled = true;
+    return first;
+  });
   const [list, setList] = useState<FontEntry[]>([]);
   const [g, setG] = useState<Generated | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // In the 3D Editor text is 3D letters, unless the design is a cookie.
-  const cookies = useMakesCookies();
-  const [create, setCreate] = useState<Create>(cookies ? 'deboss' : 'text');
-  const [extrudeMm, setExtrudeMm] = useState<number>(node?.kind === 'text' ? node.heightMm : stampDefaults.debossing.detailHeightMm);
-  const [shape, setShape] = useState<BackingSettings['shape']>('pill');
-  const [withCutter, setWithCutter] = useState(true);
-  const [withHole, setWithHole] = useState<boolean>(setPartDefaults.hole);
-  const [withHandle, setWithHandle] = useState<boolean>(setPartDefaults.handle);
-  const [withLock, setWithLock] = useState<boolean>(setPartDefaults.lock);
-  const [handleSize, setHandleSize] = useState<number>(handleSizes.standard);
-  const [several, setSeveral] = useState(false);
+  const [create, setCreate] = useKept<Create>(slot('create'), () => (cookies ? 'deboss' : 'text'));
+  const [extrudeMm, setExtrudeMm] = useKept<number>(slot('height'), () => (node?.kind === 'text' ? node.heightMm : stampDefaults.debossing.detailHeightMm));
+  const [shape, setShape] = useKept<BackingSettings['shape']>(slot('shape'), () => 'pill');
+  const [withCutter, setWithCutter] = useKept(slot('cutter'), () => true);
+  const [withHole, setWithHole] = useKept<boolean>(slot('hole'), () => setPartDefaults.hole);
+  const [withHandle, setWithHandle] = useKept<boolean>(slot('handle'), () => setPartDefaults.handle);
+  const [withLock, setWithLock] = useKept<boolean>(slot('lock'), () => setPartDefaults.lock);
+  const [handleSize, setHandleSize] = useKept<number>(slot('handleSize'), () => handleSizes.standard);
+  const [several, setSeveral] = useKept(slot('several'), () => false);
   const close = () => useApp.setState({ textEditor: null });
+  /** Made, or not wanted. */
+  const done = () => {
+    if (page) forgetKept(page);
+    close();
+  };
+  /** The word on this page comes first in the list; the other names typed there before are still in it. */
+  const toSeveral = () => {
+    const own = t.content === initial.content ? [] : readNames(t.content).names, before = readNames(keptValue<string>(NAMES_LIST) ?? '').names.slice(1);
+    keep(NAMES_LIST, [...new Set([...own, ...before])].join('\n'));
+    forgetKept(NAMES_SPEC);
+    setSeveral(true);
+  };
   const set = <K extends keyof TextSpec>(k: K, v: TextSpec[K]) => setT((o) => ({ ...o, [k]: v }));
   const addFont = (f: FontEntry) => {
     setList((l) => [...l.filter((x) => x.id !== f.id), f]);
@@ -186,6 +211,7 @@ function TextEditor({ id }: { id: string | null }) {
 
   useEffect(() => {
     void fonts().list().then(setList);
+    warmUp();
   }, []);
 
   // Regenerate (debounced) on every change; the worker answers only the latest request. A drawing of the text before can still come
@@ -220,6 +246,12 @@ function TextEditor({ id }: { id: string | null }) {
   const hasLetters = !!g && g.regions.length > 0;
   const blocking = !!g?.notes.some((n) => n.severity === 'error');
 
+  /** The set that the button adds. */
+  const setOf = (name: string, made: Generated) => ({ name, mode: create as StampMode, artwork: { detail: made.regions, silhouette: made.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, handleSizeMm: handleSize, backing: { shape } });
+  // Built while the words are looked at.
+  const next = !id && create !== 'text' && !busy && g?.stage === 'final' && hasLetters && !blocking ? g : null;
+  useBuildAhead(next && setOf('Next', next), [next, create, withCutter, withHole, withHandle, withLock, handleSize, shape]);
+
   const apply = () => {
     if (!g) return;
     const notes = g.notes.map((n) => ({ severity: n.severity, code: n.code, message: n.message }));
@@ -233,10 +265,10 @@ function TextEditor({ id }: { id: string | null }) {
       } else {
         const name = t.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
         A.roomForSet();
-        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, handleSizeMm: handleSize, backing: { shape } });
+        const ids = commands.addCookieSet(docStore, setOf(name, g));
         A.setSelection([ids.stampId]);
       }
-      close();
+      done();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     }
@@ -261,7 +293,9 @@ function TextEditor({ id }: { id: string | null }) {
   const plain = defaultTextSpec('');
   const hiddenChanged = t.boldMm !== 0 || t.italic || t.curve.mode !== 'none' || t.lineSpacing !== plain.lineSpacing || t.letterSpacingMm !== plain.letterSpacingMm || t.kerning !== plain.kerning
     || t.thicken.minStrokeMm !== plain.thicken.minStrokeMm || t.thicken.minGapMm !== plain.thicken.minGapMm || (!id && create === 'text');
-  const notes = g?.stage === 'final' ? plainNotes(g.notes, { of: 'text', thickened: t.thicken.enabled }) : [];
+  const notes = g?.stage === 'final' ? plainNotes(g.notes, { of: 'text', thickened: g.grown }) : [];
+  const wideMm = edge && !id ? edge.x1 - edge.x0 - gap : 0, large = !busy && wideMm > textDefaults.largeCookieMm;
+  const lines = large && c.mode === 'none' ? onMoreLines(t.content, (textDefaults.largeCookieMm / wideMm) * textDefaults.largeCookieRoom) : null;
   const sample = t.content.split('\n')[0]!.trim().slice(0, 24);
   const canList = !id && create !== 'text';
   const stage = () => (
@@ -273,12 +307,12 @@ function TextEditor({ id }: { id: string | null }) {
   );
   const words = () => (
     <>
-      {canList && <HowMany several={false} onOne={() => undefined} onSeveral={() => setSeveral(true)} />}
+      {canList && <HowMany several={false} onOne={() => undefined} onSeveral={toSeveral} />}
       <label className="stack-field big-text">
         <span>What should it say?</span>
         <textarea
           className="text-input text-content"
-          rows={1}
+          rows={Math.min(4, t.content.split('\n').length)}
           value={t.content}
           maxLength={textDefaults.limits.maxChars}
           onChange={(e) => set('content', e.target.value)}
@@ -303,7 +337,8 @@ function TextEditor({ id }: { id: string | null }) {
           {err && <div className="alert alert-error" role="alert" data-testid="text-error">These letters could not be made. Try another font or fewer letters.<details className="note-details"><summary>Details</summary>{err}</details></div>}
           <PlainNotes testId="text-notes" notes={notes} details={(g?.notes ?? []).map((n) => L.text(n.message))}
             action={() => <button type="button" className="btn" onClick={() => setThicken({ enabled: true })} data-testid="text-fix-thin">Make them thicker</button>} />
-          {t.thicken.enabled && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
+          {large && <p className="hint" data-testid="text-large">This cookie will be {L.len(wideMm, 0)} wide. {lines ? <button type="button" className="link-btn" onClick={() => set('content', lines)} data-testid="text-more-lines">Put the words on more lines</button> : 'Smaller letters make a smaller cookie.'}</p>}
+          {t.thicken.enabled && g?.grown && !busy && <p className="hint">Very fine letters may fill in a little. <button type="button" className="link-btn" onClick={() => setThicken({ enabled: false })} data-testid="text-unthicken">Use the letters as they were</button></p>}
         </div>
         <SizePicker label="Letter size" note={cookieSize ? <span data-testid="text-cookie-size">Cookie about {cookieSize}</span> : 'the cookie fits around it'} sizes={LETTER_SIZES} value={t.capHeightMm} min={0.5} max={500} step={0.5} onChange={(v) => set('capHeightMm', v)} testId="text-cap" />
       </div>
@@ -471,6 +506,7 @@ function TextEditor({ id }: { id: string | null }) {
         start={{ text: t, mode: create === 'emboss' ? 'emboss' : 'deboss', shape, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, sizeMm: handleSize }}
         first={t.content === initial.content ? '' : t.content}
         onClose={close}
+        onDone={done}
         onOne={(s) => {
           setT(s.text);
           setCreate(s.mode);
@@ -497,7 +533,7 @@ function TextEditor({ id }: { id: string | null }) {
         {simple ? simpleBody() : fullBody()}
         <div className="modal-actions">
           {simple && !id && create !== 'text' && <YouGet cutter={withCutter} hole={withHole} handle={withHandle} lock={withLock} />}
-          <button type="button" className="btn" onClick={close}>Cancel</button>
+          <button type="button" className="btn" onClick={done}>Cancel</button>
           <MainButton ready={!!g && !busy && g.stage === 'final' && !blocking && hasLetters} waiting={busy} onPress={apply} testId="text-apply">
             {simple
               ? id ? 'Save changes' : create === 'text' ? 'Make the letters' : withCutter ? 'Make my cookie cutter' : 'Make my stamp'

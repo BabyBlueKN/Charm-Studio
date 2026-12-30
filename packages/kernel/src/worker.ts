@@ -6,12 +6,13 @@ import { initOCCT } from './occt/init';
 import { measureSet, stampSpan, shapeTrial, sharedShapeSize } from './occt/sizing';
 import { outlineTrial } from './occt/sizing';
 import { Evaluator } from './occt/evaluator';
+import type { ExactWalls } from './occt/holeWalls';
 import { isWasmFault } from './occt/fault';
 import { readStep } from './occt/step';
 import { canMake, cookiePreviewRegions, widenedCookieShape, type CookiePreviewRegions } from './occt/stampNodes';
 import type { Region } from '@charm-studio/contours';
 import type { CutterSettings, SceneNode, StampNode } from '@charm-studio/document';
-import type { CutQuery, EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult } from './types';
+import type { CutQuery, EvalRequest, EvalResponse, ExactFaceHit, ExportMesh, ExportRequest, FaceQuery, PropertiesQuery, PropertiesResult, WallsQuery } from './types';
 
 const evaluator = new Evaluator();
 
@@ -66,6 +67,10 @@ const api = {
       other.reset();
     }
   },
+  /** Builds parts that will most likely be added next, and keeps them for that (evaluator.ts). */
+  prepare(req: Pick<EvalRequest, 'nodes' | 'rootIds' | 'quality'>): Promise<void> {
+    return guarded(() => evaluator.prepare(req));
+  },
   /** Lets a newer edit cancel the evaluation that is running now. */
   supersede(generation: number): void {
     evaluator.supersede(generation);
@@ -79,6 +84,9 @@ const api = {
   },
   properties(q: PropertiesQuery): Promise<PropertiesResult> {
     return guarded(() => evaluator.properties(q));
+  },
+  holeWalls(q: WallsQuery): Promise<ExactWalls[] | null> {
+    return guarded(() => evaluator.holeWalls(q));
   },
   canCut(q: CutQuery): Promise<boolean> {
     return guarded(() => evaluator.canCut(q));

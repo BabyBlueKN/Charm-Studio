@@ -26,6 +26,9 @@ const KINDS: [string, PegSizes, PegOptions][] = [
   ['round pins', sizes, { joints: () => ({ mode: 'pin', on: 0 }) }],
   ['a taper', sizes, { joints: () => ({ mode: 'taper', on: 1 }) }],
   ['a loose peg', loose, {}],
+  ['a loose half round peg', sizes, { joints: () => ({ shape: 'half' }) }],
+  ['round pins in halves', sizes, { joints: () => ({ mode: 'dowel' }) }],
+  ['pieces of filament', sizes, { joints: () => ({ mode: 'filament' }) }],
   ['a loose peg from an older split', loose, { layout: 4 }],
   ['a square peg that leans', sizes, { joints: () => ({ mode: 'on', on: 0, tiltDeg: 12, towardDeg: 30 }) }],
 ];
@@ -54,7 +57,7 @@ describe('a locked part keeps its connectors', () => {
     expect(made.joints.map((j) => [[...j.parts].sort().join(), count(j) > 0]).sort()).toEqual([['0,2', true], ['1,2', true]]);
 
     // Through the middle of it.
-    const [left, right] = cut(upper, 0, first.joints[0]!.pins ? first.joints[0]!.pins[0]!.at[0] : 0);
+    const [left, right] = cut(upper, 0, (first.joints[0]!.pins ?? first.joints[0]!.pegs)[0]?.at[0] ?? 0);
     const hurt = hurtJoints(engine, [upper], [left, right], using, [read]);
     expect(hurt.length).toBeGreaterThan(0);
     expect(hurt[0]).toMatchObject({ part: 0 });
@@ -82,6 +85,33 @@ describe('a locked part keeps its connectors', () => {
     const made = pegParts(engine, [lower], sizes, [], { kept: alone.joints, closed: alone.closed });
     expect(made.joints).toEqual([]);
     expect(unlike(made.parts[0]!, first.parts[0]!)).toBeLessThan(1e-3);
+  });
+
+  it.each([12, 30, 45])('finds the part that a loose peg leaning by %i degrees goes into', (tiltDeg) => {
+    // Short and wide: beside the slanted face nothing of its hole goes all the way across.
+    const [lower, upper] = cut(block(30, 30), 2, 0), first = pegParts(engine, [lower, upper], loose, [], { joints: () => ({ mode: 'on', widthMm: 6, depthMm: 3, tiltDeg }) }), whole = solidOf(upper).volume();
+    expect(first.joints[0]!.pegs).toHaveLength(1);
+    expect(first.joints[0]!.tilt!.deg).toBe(tiltDeg);
+    for (const mine of [0, 1]) {
+      const kept = JSON.parse(JSON.stringify(keepJoints(first.joints, [], mine, loose.gapMm))) as ReturnType<typeof keepJoints>, now = keptNow(engine, [lower, upper], loose, [{ ...kept, part: mine }]), made = pegParts(engine, [lower, upper], loose, [], { kept: now.joints, closed: now.closed });
+      expect([...now.joints[0]!.parts].sort(), `${mine}`).toEqual([0, 1]);
+      expect(whole - solidOf(made.parts[1]!).volume()).toBeGreaterThan(100);
+      made.parts.forEach((p, i) => expect(unlike(p, first.parts[i]!), `${mine} ${i}`).toBeLessThan(1e-3));
+      // A cut through its hole is told.
+      expect(hurtJoints(engine, [upper], cut(upper, 2, 2), loose, mine ? [] : [kept])).toHaveLength(mine ? 0 : 1);
+    }
+  });
+
+  it.each([['built in', sizes, 1], ['loose', loose, 1], ['built in and leaning', sizes, 0], ['loose and leaning', loose, 0], ['a wide one', sizes, 1, 12]] as [string, PegSizes, number, number?][])('a cut near the pointed end of the hole of a square peg is told: %s', (_, using, upright, widthMm = 6) => {
+    const lean = upright ? {} : { tiltDeg: 15, towardDeg: 30 }, [lower, upper] = cut(block(40, 40, 60), 2, 0), first = pegParts(engine, [lower, upper], using, [], { joints: () => ({ mode: 'on', on: 0, widthMm, depthMm: 5, ...lean }) }), kept = keepJoints(first.joints, [], 0, using.gapMm), { posts = [], pegs } = first.joints[0]!;
+    expect((posts[0] ?? pegs[0])!.pointed).toBe(true);
+    // How far up the hole goes: the highest place of the part that was not there before it was made.
+    const hole = solidOf(upper).subtract(solidOf(first.parts[1]!)).boundingBox().max[2], hurt = (at: number): number => hurtJoints(engine, [upper], cut(upper, 2, at), using, [kept]).length;
+    expect(hole).toBeGreaterThan(8);
+    // Through the point, and so near that less than two printed lines stay over it.
+    for (const at of [hole - 2, hole - 0.5, hole + 0.1, hole + 0.46, hole + 0.75]) expect(hurt(at), at.toFixed(2)).toBe(1);
+    // Two printed lines stay.
+    for (const at of [hole + 0.95, hole + 3]) expect(hurt(at), at.toFixed(2)).toBe(0);
   });
 
   it('makes a connector once where both of its parts are locked', () => {

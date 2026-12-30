@@ -8,6 +8,7 @@ import { sampleCode } from '../src/printing/layersSample';
 import { madeCode, type Body } from '../src/printing/madeCode';
 import { settle } from './axe';
 import { scan, unusable } from './phoneUse';
+import { more } from './places';
 
 test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -209,12 +210,12 @@ test('without Bambu Studio the step is as it was, with one short line, and nothi
   await id(page, 'phone-filament').tap();
   await expect(id(page, 'phone-spool')).toHaveText([/^Stamp/, /^Cookie cutter/, /^Handle/, /^All parts/]);
   await close(page);
-  await expect(id(page, 'phone-no-layers')).toContainText('No layers or print time here');
-  await expect(id(page, 'phone-not-looked')).toContainText('Not checked for parts that begin in the air');
+  await expect(id(page, 'phone-no-layers')).toContainText('Your computer shows how long it prints');
+  await expect(id(page, 'phone-not-looked')).toContainText('Does a part need support? See the Print page');
   await expect(id(page, 'layers-show')).toHaveCount(0);
   await fine(page);
   await scan(page);
-  await button(page, 'Where can I see the layers?').tap();
+  await button(page, 'Where can I see the print time?').tap();
   await expect(id(page, 'help-text')).toContainText('the computer that has Bambu Studio');
   await page.keyboard.press('Escape');
   await id(page, 'phone-save').tap();
@@ -228,8 +229,11 @@ test('what is not looked at says so, with the way to the Print page; with its la
   await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
   await id(page, 'phone-not-looked').getByRole('button').tap();
   await expect(id(page, 'print-save')).toBeVisible({ timeout: 30_000 });
+  // The name of the design is not cut off above.
+  expect((await page.locator('.print-from strong').boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator('.print-top').boundingBox())!.y);
+  if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/phone-print-way-back.png` });
   // Back on the phone the design is still there.
-  await button(page, 'Phone layout').tap();
+  await more(page, 'to-phone');
   await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
   await id(page, 'phone-next').tap();
   await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });

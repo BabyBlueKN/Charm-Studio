@@ -11,6 +11,7 @@ import { commands, defaultCutterSettings, handleRevision, mountRevision, stampSe
 import type { Region } from '@charm-studio/contours';
 import type { TextArtwork } from '@charm-studio/typography';
 import { docStore, kernel, toast } from '../state/app';
+import { useKept } from '../state/kept';
 import * as A from '../state/actions';
 import { useLengths } from '../state/units';
 import { fonts, type FontEntry } from '../text/fonts';
@@ -29,14 +30,17 @@ import { MAX_NAMES, MAX_NAME_LETTERS, readNames } from './nameList';
 
 export interface NamesStart { text: TextSpec; mode: StampMode; shape: BackingSettings['shape']; cutter: boolean; hole: boolean; handle: boolean; lock: boolean; sizeMm: number }
 
+/** Kept with the page for one name (`state/kept.ts`). */
+export const NAMES_LIST = 'text.names.list', NAMES_SPEC = 'text.names.spec';
+
 interface Ready { of: object; size: { widthMm: number; heightMm: number } | null; outlines: Region[][] }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function SeveralNames({ start, first, onOne, onClose }: { start: NamesStart; /** Words already typed on the page for one name. */ first: string; onOne: (s: NamesStart) => void; onClose: () => void }) {
+export function SeveralNames({ start, first, onOne, onClose, onDone }: { start: NamesStart; /** Words already typed on the page for one name. */ first: string; onOne: (s: NamesStart) => void; onClose: () => void; /** Made, or not wanted: nothing typed here is kept. */ onDone: () => void }) {
   const L = useLengths();
-  const [typed, setTyped] = useState(() => readNames(first).names.join('\n'));
-  const [spec, setSpec] = useState(start);
+  const [typed, setTyped] = useKept(NAMES_LIST, () => readNames(first).names.join('\n'));
+  const [spec, setSpec] = useKept(NAMES_SPEC, () => start);
   const [list, setList] = useState<FontEntry[]>([]);
   /** Finished letters by text settings, so changing one name draws only that name. */
   const drawn = useRef(new Map<string, TextArtwork>());
@@ -115,7 +119,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
   const made = ready?.of === round ? ready : null;
   const problem = failed && wanted.some((w) => w.key === failed.key) ? failed.why : sizeError?.of === round ? sizeError.why : null;
   const issues = allDrawn ? letters.flatMap((l) => l!.notes) : [];
-  const notes = plainNotes(issues, { of: 'text', thickened: spec.text.thicken.enabled });
+  const notes = plainNotes(issues, { of: 'text', thickened: letters.some((l) => l?.grown) });
   const details = allDrawn ? letters.flatMap((l, i) => l!.notes.map((n) => `${wanted[i]!.name}: ${L.text(n.message)}`)) : [];
   const blocking = issues.some((n) => n.severity === 'error') || blank.length > 0;
   const waiting = wanted.length > 0 && !made && !problem && !blocking;
@@ -133,7 +137,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
         return { name: w.name, mode: spec.mode, artwork: { detail: regions, silhouette: regions, source: null, text: w.text }, cutter: spec.cutter, hole: spec.hole, handle: spec.handle, lock: spec.lock, handleSizeMm: spec.sizeMm, backing, partNames: n > 1 ? { ...(sharedCutter ? { cutter: 'Cutter for all names' } : {}), ...(sharedHandle ? { handle: 'Handle for all names' } : {}) } : {} };
       }), { cutter: sharedCutter, handle: sharedHandle });
       A.setSelection([ids[0]!.stampId]);
-      onClose();
+      onDone();
     } catch (e) {
       toast(errorText(e), 'error');
     }
@@ -209,7 +213,7 @@ export function SeveralNames({ start, first, onOne, onClose }: { start: NamesSta
             {n > 0 && <span>You get {youGet}{spec.handle && n > 1 && sharedHandle ? ' that fits every stamp' : ''}. You can change everything later.</span>}
             {n > 0 && handleLine(spec) && <small>{handleLine(spec)}</small>}
           </p>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" onClick={onDone}>Cancel</button>
           <MainButton ready={!!made && !blocking} waiting={waiting} onPress={apply} testId="names-apply">{n > 1 ? `Make ${n} cookies` : 'Make my cookie'}</MainButton>
         </div>
       </div>

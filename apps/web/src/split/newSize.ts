@@ -3,7 +3,7 @@
  * made for the printer and for fingers stays in mm: gaps, pegs and pins, tapers, seats, walls, magnets, and the band in which a seam is made even.
  */
 import type { Vec3 } from '@charm-studio/core';
-import { TUNE_MOST, isMagnet, uncutSteps, type CutStep, type JointChoice, type PegChoice, type Plane, type Recipe, type Tune } from './recipe';
+import { TUNE_MOST, isHand, uncutSteps, type CutStep, type JointChoice, type PegChoice, type Plane, type Recipe, type Tune } from './recipe';
 import type { PlanItem, PlanState } from './model';
 
 const by = (v: readonly number[], k: number): Vec3 => [v[0]! * k, v[1]! * k, v[2]! * k];
@@ -23,6 +23,7 @@ export function stepAt(step: CutStep, k: number): CutStep {
   if ('loop' in s) return { ...s, loop: { ...s.loop, points: s.loop.points.map((q) => by(q, k)), ...(s.loop.foot && { foot: s.loop.foot.map((q) => by(q, k)) }), ...(s.loop.footStop && { footStop: plane(s.loop.footStop, k) }) } };
   if ('band' in s) return { ...s, band: { ...s.band, points: s.band.points.map((q) => by(q, k)) } };
   if ('outline' in s) return { ...s, outline: { ...s.outline, line: s.outline.line.map((q) => by(q, k)) } };
+  if ('taper' in s) return { ...s, taper: { ...s.taper, line: s.taper.line.map((q) => by(q, k)) } };
   if ('divide' in s) return { ...s, divide: { ...s.divide, line: s.divide.line.map((q) => by(q, k)) } };
   return s as CutStep;
 }
@@ -31,8 +32,8 @@ const upTo = (v: number, most: number): number => Math.max(-most, Math.min(most,
 /** Where a connector sits and how far two are from one another go with the figure, as far as can be stored (`TUNE_MOST`); how thick and deep it is, and its gap, do not. */
 const tuneAt = <T extends Tune>(t: T, k: number): T => ({ ...t, ...(t.at && { at: [upTo(t.at[0] * k, TUNE_MOST.atMm), upTo(t.at[1] * k, TUNE_MOST.atMm)] as const }), ...(t.betweenMm !== undefined && { betweenMm: upTo(t.betweenMm * k, TUNE_MOST.betweenMm) }) });
 /** The joints whose connectors cannot go as far out as `k` times the size asks for. */
-export const heldBack = (pegs: PegChoice | undefined, k: number): string[] => Object.entries(pegs?.joints ?? {}).flatMap(([key, c]) => (!isMagnet(c) && ((c.betweenMm ?? 0) * k > TUNE_MOST.betweenMm || c.at?.some((v) => Math.abs(v * k) > TUNE_MOST.atMm)) ? [key] : []));
-export const pegsAt = (pegs: PegChoice, k: number): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => [key, isMagnet(c) ? c : tuneAt(c, k)])) } : pegs);
+export const heldBack = (pegs: PegChoice | undefined, k: number): string[] => Object.entries(pegs?.joints ?? {}).flatMap(([key, c]) => (isHand(c) && ((c.betweenMm ?? 0) * k > TUNE_MOST.betweenMm || c.at?.some((v) => Math.abs(v * k) > TUNE_MOST.atMm)) ? [key] : []));
+export const pegsAt = (pegs: PegChoice, k: number): PegChoice => (pegs.joints ? { ...pegs, joints: Object.fromEntries(Object.entries(pegs.joints).map(([key, c]): [string, JointChoice] => [key, isHand(c) ? tuneAt(c, k) : c])) } : pegs);
 
 /** How tall the model is now: a size step makes it another height than it was opened at. */
 export const tallNow = (r: Pick<Recipe, 'tallMm' | 'cuts'>): number => r.cuts.reduce((mm, c) => ('size' in c ? mm * c.size.factor : mm), r.tallMm);
@@ -86,20 +87,21 @@ export function itemAt(i: PlanItem, k: number): PlanItem {
 }
 export function planAt(p: PlanState, k: number): PlanState {
   // How many parts there can be is worked out for the model at its old size, and so is what is lit up on it.
-  const { lit: _, chosenLit: _c, levels: _l, unsplit, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
+  const { lit: _, chosenLit: _c, between: _b, levels: _l, unsplit, ...rest } = p, all = (l: PlanItem[][] | undefined): PlanItem[][] | undefined => l?.map((q) => q.map((i) => itemAt(i, k)));
   return { ...rest, items: p.items.map((i) => itemAt(i, k)), after: null, edit: null, ...(unsplit && { unsplit: { ...(unsplit.was !== undefined && { was: unsplit.was }), before: unsplit.before.map((i) => itemAt(i, k)), made: unsplit.made, now: unsplit.now } }), ...(p.smoothedMm !== undefined && { smoothedMm: p.smoothedMm * k }), ...(p.back && { back: all(p.back)! }), ...(p.forth && { forth: all(p.forth)! }) };
 }
 
-interface Boxed { key: string; min: Vec3; max: Vec3 }
+interface Boxed { key: string; min: Vec3; max: Vec3; clean?: { connectors: readonly { kind: string; depthMm: number }[] } | null }
+const heldBy = (p: Boxed | undefined): { kind: string; depthMm: number } => p?.clean?.connectors[0] ?? { kind: 'none', depthMm: 0 };
 /**
  * The first part that is not what it was, at `k` times the size: another place or another size than its connectors can account for (`slackMm` on a side, they keep
- * their mm). Null: all are there, under the same names.
+ * their mm; where a part is held in another way now, such as a small one that lay in a flat seat and has a peg at the new size, also by how deep that seat or that peg goes). Null: all are there, under the same names.
  */
 export function otherPart(was: readonly Boxed[], is: readonly Boxed[], k: number, slackMm: number): string | null {
-  const now = new Map(is.map((p) => [p.key, p]));
+  const now = new Map(is.map((p) => [p.key, p])), most = slackMm + Math.max(0, ...was.map((p) => { const a = heldBy(p), b = heldBy(now.get(p.key)); return a.kind === b.kind ? 0 : Math.max(k * a.depthMm, b.depthMm); }));
   for (const p of was) {
     const q = now.get(p.key);
-    if (!q || [0, 1, 2].some((c) => Math.abs(q.min[c]! - k * p.min[c]!) > slackMm || Math.abs(q.max[c]! - k * p.max[c]!) > slackMm)) return p.key;
+    if (!q || [0, 1, 2].some((c) => Math.abs(q.min[c]! - k * p.min[c]!) > most || Math.abs(q.max[c]! - k * p.max[c]!) > most)) return p.key;
   }
   return is.find((p) => !was.some((w) => w.key === p.key))?.key ?? null;
 }

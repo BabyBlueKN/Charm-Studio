@@ -40,7 +40,7 @@ for (const asked of ['peg', 'none'] as const) test(`a cap comes off flat${asked 
     // Nothing was asked for: no joint is worked out until it is.
     await expect(joint).toHaveCount(0);
     await page.getByTestId('joints-holes').click();
-    await expect(joint).toContainText('flat, held by glue', { timeout: 30_000 });
+    await expect(joint).toContainText('Taper from the seam, then flat', { timeout: 30_000 });
   } else await expect(joint).toContainText('One loose square peg', { timeout: 30_000 });
   await joint.click();
   for (const [n, words] of [[1, 'One loose square peg'], [2, '2 loose square pegs'], [3, '3 loose square pegs'], [1, 'One loose square peg'], [0, 'None'], [3, '3 loose square pegs']] as const) {
@@ -48,7 +48,7 @@ for (const asked of ['peg', 'none'] as const) test(`a cap comes off flat${asked 
     await expect(page.getByTestId(`peg-holes-${n}`)).toHaveAttribute('aria-pressed', 'true');
     await expect(joint).toContainText(words, { timeout: 30_000 });
   }
-  // The three pegs in a file of their own.
+  // The three pegs and a spare in a file of their own.
   const [file] = await Promise.all([page.waitForEvent('download'), exportAs(page)]);
-  expect(Object.keys(unzipSync(readFileSync(await file.path()))).filter((k) => /pegs \(3\)/i.test(k))).toHaveLength(1);
+  expect(Object.keys(unzipSync(readFileSync(await file.path()))).filter((k) => /pegs \(3 and 1 spare\)/i.test(k))).toHaveLength(1);
 });

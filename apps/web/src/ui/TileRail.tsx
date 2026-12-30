@@ -13,6 +13,7 @@ import { modelInView, useModel } from '../split/model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from '../split/side';
 import { toPaint } from '../split/TilePanel';
 import { goToTab, showOpenModel } from './AppTabs';
+import { MeasureTile } from '../measure/MeasureTile';
 import './tiles.css';
 
 export type Tile = 'edit' | SideStep;
@@ -69,7 +70,7 @@ export function TileRail({ inert }: { inert: boolean }) {
   const open = useTile(), row = useRef<HTMLDivElement>(null), side = useWorkspaceId() === 'splitter';
   const mesh = useApp((s) => isModel(s.project)), empty = useApp((s) => s.project.rootIds.length === 0);
   // While exact shapes are on screen, only Edit, Split and Print have something to do with them.
-  const exact = useModel((s) => modelInView(s)) && side ? false : !empty && !mesh;
+  const model = useModel((s) => modelInView(s)) && side, exact = !model && !empty && !mesh;
   const wrong = useModel((s) => (s.pegProblem ? 'join' : s.wayProblem ? 'save' : null));
   const why = (id: Tile): string | null => (exact && id !== 'edit' && id !== 'cut' && id !== 'save' ? 'This is for a 3D model from a file. Open one first.' : null);
   useEffect(() => { row.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [open]);
@@ -91,6 +92,7 @@ export function TileRail({ inert }: { inert: boolean }) {
           </button>
         ))}
       </div>
+      <MeasureTile edit={() => goToTile('edit')} disabled={empty && !model} />
     </nav>
   );
 }

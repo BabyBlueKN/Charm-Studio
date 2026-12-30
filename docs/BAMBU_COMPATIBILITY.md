@@ -22,6 +22,9 @@ Status: Phase 7. The project export is checked by loading and slicing exported f
 3. When Studio adds mixed diameters for X2D, enable the native workflow behind a version check.
 The UI will state which one is used and why.
 
+### Bambu Lab H3C
+Nine tools, one at a time on the head, each fed by its own slot. What is known of it and from where: [H3C_FACTS.md](H3C_FACTS.md).
+
 ## 3MF project export (Phase 7)
 
 ### What the file contains

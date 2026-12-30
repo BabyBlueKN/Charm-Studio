@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { connect, cutAtPlane, loadEngine, volume, type Engine, type Magnet, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { connect, cutAtPlane, cutInlay, keepJoints, loadEngine, volume, type Engine, type Magnet, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PegWorkerApi } from './pegs.worker';
 
 let api!: PegWorkerApi;
@@ -46,6 +46,25 @@ describe('a split saved before there were magnets', () => {
       usual: '51245bd1541e0ca2 1,1,1,1,held,held,held,held 4', layout1: '7ae07544e85f2bfe 1,1,2,2,held,held,held,held 6', layout3: '51245bd1541e0ca2 1,1,1,1,held,held,held,held 4',
       byHand: 'c8b7914d4e350b2d off,1,1,1,seated,no-room,no-room,seated 3', hollow: '492afb8b4622b5ec 1,1,1,1,held,held,held,held 4', noPegs: '3d855bd4a4dd5d0e  0',
     });
+  }, 60_000);
+});
+
+describe('filament as the connector', () => {
+  const pegs = splitterDefaults.pegs, fil = pegs.loose.filament;
+  it('goes into every joint with room when it is chosen for all, and none of it is printed as a peg', async () => {
+    const r = await api.make(parts, pegs, solid(), [], { joints: [], all: 'filament' }), made = r.joints.filter((j) => j.pegs.length);
+    expect(made).toHaveLength(4);
+    for (const j of made) { expect(j.posts ?? j.pins ?? j.taper).toBeUndefined(); for (const p of j.pegs) expect(p).toMatchObject({ widthMm: fil.widthMm, filament: { holeMm: fil.holeMm } }); }
+    // One joint of its own beside others that stay as they were.
+    const one = await api.make(parts, pegs, solid(), [], { joints: [[0, 1, { mode: 'filament' }]] }), with_ = one.joints.filter((j) => j.pegs.some((p) => p.filament));
+    expect(with_.map((j) => [...j.parts].sort())).toEqual([[0, 1]]);
+  }, 60_000);
+  it('is known to fit or not before it is chosen, with what fits instead', async () => {
+    expect(await api.filament([parts[0]!, parts[1]!], pegs, {})).toEqual({ why: null, taper: false });
+    const rod = engine.Manifold.cube([3.6, 3.6, 40], true).getMesh(), whole = connect({ positions: Float32Array.from(rod.vertProperties), indices: rod.triVerts }), thin = cutAtPlane(engine, whole, { normal: [0, 0, 1], point: [0, 0, 3] }).parts.map((p) => p.mesh as Mesh);
+    expect(await api.filament([thin[0]!, thin[1]!], pegs, {})).toMatchObject({ why: 'no-room' });
+    // Two that do not meet.
+    expect(await api.filament([parts[2]!, parts[3]!], pegs, {})).toEqual({ why: 'off', taper: false });
   }, 60_000);
 });
 
@@ -91,5 +110,42 @@ describe('magnets in the parts', () => {
     expect(tries).toHaveLength(2);
     expect(tries.find((t) => t.parts.includes(1))).toMatchObject({ hold: 'two' });
     expect(tries.find((t) => t.parts.includes(2))).toMatchObject({ hold: null });
+  }, 60_000);
+});
+
+/** An eye as a ball in the head, and the head locked: what is cut beside it since must not change either of them. */
+describe('a ball eye in a locked head', () => {
+  const inlay = { ...splitterDefaults.inlay, gapMm: splitterDefaults.pegs.gapMm, ledgeMm: splitterDefaults.clean.sizes.ledgeMm }, eye = { mode: 'eye', eye: 'turn' } as const;
+  /** Body and head of a block with a ball on it, the eye in the front of the head, and the body cut once more. */
+  function figure(): { body: Mesh; halves: Mesh[]; head: Mesh; eye: Mesh } {
+    const M = engine.Manifold, g = M.union([M.cube([30, 24, 40], true), M.sphere(17, 96).translate([0, 0, 30]).refineToLength(0.8)]).getMesh(), whole = connect({ positions: Float32Array.from(g.vertProperties), indices: g.triVerts });
+    const split = (part: Mesh, z: number): Mesh[] => cutAtPlane(engine, part, { normal: [0, 0, 1], point: [0, 0, z] }).parts.map(({ mesh, side }) => { const m = mesh as Mesh; return { side, m: { ...m, source: m.source.map((q) => (q < 0 ? -1 : part.source[q]!)) } }; }).sort((a, b) => a.side - b.side).map((p) => p.m);
+    const [body, top] = split({ ...whole, source: Int32Array.from({ length: whole.indices.length / 3 }, (_, i) => i) }, 19) as [Mesh, Mesh];
+    const on = Uint8Array.from({ length: top.source.length }, (_, t) => { const at = (k: number): number => [0, 1, 2].reduce((sum, q) => sum + top.positions[3 * top.indices[3 * t + q]! + k]! / 3, 0); return Number(top.source[t]! >= 0 && at(1) < 0 && Math.hypot(at(0), at(2) - 32) < 4); });
+    const cut = cutInlay(engine, top, on, inlay, splitterDefaults.inlayPlug).parts;
+    return { body, halves: split(body, -5), head: cut[1]!.mesh as Mesh, eye: cut[0]!.mesh as Mesh };
+  }
+  it('takes no peg beside its ball, whatever is known of the seats of the cut', async () => {
+    const f = figure();
+    for (const seats of [[], [[1, 2]]] as [number, number][][]) {
+      const made = await api.make([f.body, f.head, f.eye], splitterDefaults.pegs, [null, null, null], [2], { joints: [[1, 2, eye]], layout: 11, seats }), joint = made.joints.filter((j) => j.parts.includes(2));
+      expect(made.eyes).toMatchObject([{ made: true }]);
+      expect(joint).toMatchObject([{ parts: [1, 2], pegs: [], why: 'seated' }]);
+      expect(joint[0]!.posts ?? joint[0]!.pins ?? joint[0]!.taper).toBeUndefined();
+    }
+  }, 120_000);
+  it('both stay the very same when the body below is cut', async () => {
+    const f = figure(), pegs = splitterDefaults.pegs, first = await api.make([f.body, f.head, f.eye], pegs, [null, null, null], [2], { joints: [[1, 2, eye]], layout: 8 });
+    expect(first.eyes).toMatchObject([{ made: true, eye: 2, parts: [1, 2] }]);
+    const kept = JSON.parse(JSON.stringify(keepJoints(first.joints, first.magnets, 1, pegs.gapMm, first.eyes))) as ReturnType<typeof keepJoints>;
+    // What holds the head on the body is kept. The ball is not one of those: it is made again from the same two parts.
+    expect(kept.joints).toHaveLength(1);
+
+    const [low, high] = f.halves as [Mesh, Mesh], next = await api.make([low, high, f.head, f.eye], pegs, [null, null, null, null], [3], { joints: [[2, 3, eye]], layout: 8, locked: [{ part: 2, ...kept }] });
+    expect(next.eyes).toMatchObject([{ made: true, eye: 3, parts: [2, 3], text: first.eyes[0]!.text }]);
+    expect(print([next.parts[2]!, next.parts[3]!])).toBe(print([first.parts[1]!, first.parts[2]!]));
+    // The upper half has the other end of the connector now.
+    expect(next.joints.find((j) => j.parts.includes(1) && j.parts.includes(2))).toBeDefined();
+    expect(volume(next.parts[1]!)).not.toBe(volume(high));
   }, 60_000);
 });

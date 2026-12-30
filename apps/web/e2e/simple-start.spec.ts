@@ -284,7 +284,7 @@ test('a photo: says where it goes, how long it takes and how many tries, then th
   await page.route('**/__charm_redraw', (r) => {
     const body = r.request().postDataJSON() as { action: string };
     if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'test' } }); }
-    return r.fulfill({ json: { state: 'done', failed: [], items: [{ name: 'goat', image: readFileSync(fixture('goat.png')).toString('base64'), angle: 0, saved: '', report: { rounds: 1, checked: true, pass: true, hard: [], soft: [] } }] } });
+    return r.fulfill({ json: { state: 'done', failed: [], items: [{ name: 'goat', image: readFileSync(fixture('goat.png')).toString('base64'), angle: 0, report: { rounds: 1, checked: true, pass: true, hard: [], soft: [] } }] } });
   });
   await page.addInitScript(() => localStorage.setItem('charm.mcp.pairing', 'pretend-pairing-code-for-this-test-only'));
   await start(page, 'simple', 'picture');
@@ -352,7 +352,7 @@ test('photo helpers remember the choice, disclose the recipient and use the only
     if (body.action === 'start') { sent = body; return r.fulfill({ json: { job: 'fake' } }); }
     if (body.action === 'finish') {
       finished = body;
-      return r.fulfill({ json: { saved: 'redraws/one.png', report: { rounds: 1, checked: false, measured: true, ...result } } });
+      return r.fulfill({ json: { name: '', image: '', angle: 0, report: { rounds: 1, checked: false, measured: true, ...result } } });
     }
     return r.fulfill({ json: { state: 'done', svg: 'Here it is\n<svg viewBox="0 0 100 100"><defs><clipPath id="c"><rect x="-50" y="-50" width="100" height="100"/></clipPath></defs><g clip-path="url(#c)" transform="translate(50 50)"><circle r="40" fill="none" stroke="black" stroke-width="2"/><path d="M0 0 L10 10" stroke="black"/></g></svg>' } });
   });
@@ -381,7 +381,6 @@ test('photo helpers remember the choice, disclose the recipient and use the only
   // The picture made here goes back to be kept and measured, and the page says what came of it.
   expect(finished).toMatchObject({ job: 'fake', image: expect.stringMatching(/^iVBORw0KGgo/) });
   await expect(page.getByTestId('redraw-report')).toContainText('Two lines are too close.');
-  await expect(page.getByTestId('redraw-item')).toContainText('Saved as redraws/one.png');
   expect(await img.evaluate(async el => {
     const image = el as HTMLImageElement;
     await image.decode();

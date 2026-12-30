@@ -7,7 +7,7 @@ vi.mock('../state/app', () => ({ toast }));
 // A stage callback goes to the worker as it is here.
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { cutFindings, waysApart, pegWayOf, inksFrom, HEIGHT_FIRST, sayHeight, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
 import { ownOf, setOwn, splitSubject } from '../printing/ownPrint';
 import { leaveOut, leftOutOf } from '../printing/printedAlready';
 import { piecesOf, putPiece } from '../printing/purgePlaces';
@@ -33,6 +33,31 @@ function worker(fails: number[]) {
   } as never);
   return asked;
 }
+
+it('keeps a clean cut quiet and shows the worst three cut findings at their parts', () => {
+  const at = { part: 0, look: [0, 0, 1] as [number, number, number], centre: [1, 2, 3] as [number, number, number], face: { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2) } };
+  const cutCheck: NonNullable<PartData['cutCheck']> = { keys: ['a', 'b'], groups: [0, 1], smoothed: false, fallbacks: [], max: { ...at, mm: 0.3 }, p95: null, off: null, patches: [], missingMm2: 0, missing: null, slivers: [] };
+  const parts = cutCheck.keys.map((key, i): ModelPart => ({ ...data(key), number: i, cutCheck, way: [0, 0, 0], shape: data(key).picture }));
+  const state = { names: { a: 'Face', b: 'Hair' }, now: { parts, cuts: [] } };
+  expect(cutFindings(state)).toEqual([]);
+  // One far place, short stretches, and how the cut was made are nothing anybody can act on.
+  cutCheck.max!.mm = 3;
+  cutCheck.p95 = { ...at, mm: 0.4 };
+  cutCheck.off = { ...at, mm: 3, lengthMm: 1 };
+  cutCheck.fallbacks.push('The edge kept its steps.');
+  expect(cutFindings(state)).toEqual([]);
+  cutCheck.p95.mm = 0.8;
+  expect(cutFindings(state).map((f) => f.message)).toEqual(['The cut strayed 0.8 mm from the line in several places.']);
+  cutCheck.off.lengthMm = 4;
+  cutCheck.patches.push({ ...at, from: 1, to: 0, widthMm: 1, mm2: 12 });
+  cutCheck.missingMm2 = 5;
+  cutCheck.missing = at;
+  const faults = cutFindings(state, 2);
+  expect(faults.map((f) => f.place.id)).toEqual([2, 3, 4]);
+  expect(faults[0]?.message).toBe('The cut strayed 3 mm from the line, over 4 mm of the seam.');
+  expect(faults[1]).toMatchObject({ message: 'A bit of Hair stayed on Face, 12 mm².', part: 'a', place: { centre: at.centre } });
+  expect(faults[2]?.message).toContain('5 mm²');
+});
 
 it('says how far a step moved the surface, from a hundredth of a mm on', () => {
   expect(movedWords(0.96)).toBe(', and the surface moved by up to 0.96 mm there');
@@ -309,6 +334,18 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(now().now.parts[0]!.way).toEqual([0, 0, 0]);
     expect(now().names).toEqual({ '0.1': 'Hair' });
   });
+  it('names a part whose seam left a patch on the wrong part', async () => {
+    open();
+    const sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
+    workerForTest({
+      planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys[0]!, isAll: async () => false, home: async () => null, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined, prepare: async () => undefined, pegs: () => new Promise(() => undefined), noPegs: async () => undefined,
+      cutOut: async (key: string) => ({ parts: [{ ...sized(`${key}.1`, 50, true), clean: { filled: false, connectors: [], why: null, supportMm3: null, torn: true } }, sized(`${key}.2`, 3000, false)], blocked: false }),
+    } as never);
+    useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Hair', object: 'Hair', plane: undefined, edge: undefined } as PlanItem] } });
+    await cutPlan();
+    expect(toast.mock.calls.at(-1)![0]).toContain('Look at the seam of Hair: a patch there ended on the wrong part.');
+    expect(toast.mock.calls.at(-1)![1]).toBe('warning');
+  });
   it('cuts a sleeve off the body also when the bare arm on it came off before, and leaves the arm its name (CX-68)', async () => {
     open();
     const cutOff: string[] = [], sized = (key: string, volumeMm3: number, chosen: boolean) => ({ ...data(key), volumeMm3, chosen });
@@ -381,6 +418,22 @@ describe('where the seam of a shell lies (CX-42)', () => {
     expect(await run(false)).toEqual({ asked: [undefined], looked: [['0.1', '0.2']], forgotten: [], parts: 2, kept: undefined });
     expect(await run(true)).toEqual({ asked: [undefined, true], looked: [['0.1', '0.2']], forgotten: [], parts: 3, kept: true });
   });
+  it('moves a part apart along the way it really comes off, where it catches along that of the cut', async () => {
+    const run = async (aside?: [number, number, number]): Promise<readonly number[]> => {
+      open();
+      const clean = { filled: false, connectors: [], why: 'apart', supportMm3: null, way: [0, 0, 1], ...(aside && { aside }) };
+      workerForTest({
+        planShow: async () => ({}), locate: async (_: string, keys: string[]) => keys.at(-1)!, isAll: async () => false, rough: async () => ({ places: [], triangles: [], roughMm: [] }), even: async () => ({ triangles: [], places: 0, stayed: 0 }), forget: async () => undefined, prepare: async () => undefined, holdParts: async () => undefined, letParts: async () => undefined,
+        cutOut: async (key: string) => ({ parts: [{ ...data(`${key}.1`), chosen: true, out: [0, 0, 1], clean }, { ...data(`${key}.2`), volumeMm3: 3000, chosen: false }], blocked: false }), noPegs: async () => undefined, locked: async () => false,
+      } as never);
+      useModel.setState({ plan: { ...now().plan!, items: [{ ...head, name: 'Neck', object: 'Neck', connector: 'auto', plane: undefined, edge: undefined } as PlanItem] } });
+      await cutPlan();
+      const { way } = now().now.parts.find((p) => p.key === '0.1')!, l = Math.hypot(...way);
+      return way.map((v) => +(v / l).toFixed(6));
+    };
+    expect(await run()).toEqual([0, 0, 1]);
+    expect(await run([0.6, 0, 0.8])).toEqual([0.6, 0, 0.8]);
+  });
   it('leaves a tiny part on that nothing can free, and does not cut it another way', async () => {
     const run = async (more: Partial<PlanItem>): Promise<unknown[]> => {
       open();
@@ -395,7 +448,7 @@ describe('where the seam of a shell lies (CX-42)', () => {
       return asked;
     };
     expect(await run({ why: 'colours' })).toEqual(['last']);
-    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as it is tiny and held in from all around: Dot.');
+    expect(toast.mock.calls.at(-1)![0]).toContain('Left on, as it cannot come off cleanly: Dot.');
     // What is a part of its own in its own right, or has its connector chosen, is cut as before.
     expect((await run({ why: 'natural' }))[0]).toBeUndefined();
     expect((await run({ why: 'colours', connector: 'peg' }))[0]).toBeUndefined();
@@ -470,6 +523,19 @@ describe('where the seam of a shell lies (CX-42)', () => {
     state.lay.on = true;
     state.ways = { now: s.now, joined, flat: false, parts: { b: { best: { down: [1, 0, 0] }, now: { down: [1, 0, 0] } } } } as never;
     expect(lyingJoint(state, 'a|b')).toBe(true);
+  });
+  it('keeps a planned loose peg gap on the flat joint after cutting', async () => {
+    open([], {
+      isAll: async () => false,
+      cutOut: async (key: string) => ({ parts: [
+        { ...data(`${key}.1`), chosen: true, clean: { filled: false, connectors: [], why: 'apart', supportMm3: null } },
+        { ...data(`${key}.2`), volumeMm3: 3000, chosen: false },
+      ], blocked: false }),
+    });
+    useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, connector: 'peg', plane: undefined, edge: undefined } as PlanItem] } });
+    setPlanGaps({ peg: 0.3 });
+    await cutPlan();
+    expect(now().pegs).toMatchObject({ on: true, gapMm: 0.15, joints: { '0.1|0.2': { mode: 'on', count: 1, gapMm: 0.3 } } });
   });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();
@@ -566,6 +632,18 @@ describe('check before printing', () => {
     expect(plannedWays(at, '0.2.2')).toEqual([[0, 0, 6], [0, -10, 0]]);
     expect(plannedWays(at, '0.2.1')).toEqual([[0, -10, 0]]);
     expect(plannedWays(at, '0.1')).toEqual([[3, 0, 0]]);
+  });
+  it('a part that catches straight off is shown apart along the way beside it, or along its loose pegs where these go another way', () => {
+    const aside: [number, number, number] = [0.8, 0, 0.6], flats = [{ cut: '0', way: [1, 0, 0] as [number, number, number], aside }];
+    const off = { ...part('0.1', [8, 0, 6]), flats }, now = { parts: [off, { ...part('0.2'), flats }], cuts: [] };
+    const held = (way: [number, number, number]) => ({ now, joints: [{ between: ['0.1', '0.2'], pegs: 1, made: { way } }] }) as unknown as Parameters<typeof waysApart>[1];
+    expect(waysApart(now, null).get('0.1')).toEqual([8, 0, 6]);
+    expect(waysApart(now, held([-0.8, 0, -0.6])).get('0.1')).toEqual([8, 0, 6]);
+    expect([pegWayOf(now, held([1, 0, 0]), off), pegWayOf(now, null, off)]).toEqual([[1, 0, 0], null]);
+    // As far apart as before, along the peg.
+    const led = waysApart(now, held([-1, 0, 0])), [x, y, z] = led.get('0.1')!.map((v, k) => v - led.get('0.2')![k]!) as [number, number, number];
+    expect(x).toBeCloseTo(12.5);
+    expect([y, z].every((v) => Math.abs(v) < 1e-9)).toBe(true);
   });
   it('asks for all parts with those ways, marks what was found, and turns to one on a click', async () => {
     const { asked } = checker(async () => [fault(0, '0.1.2'), fault(1, '0.2')]);
@@ -747,5 +825,35 @@ describe('a plan asked for before the rough places are found (CX-63)', () => {
   it('goes on without them when there are none, or when they could not be looked for', async () => {
     expect(await asks(true, async () => [])).toEqual(['plan 0']);
     expect(await asks(true, async () => { throw new Error('No room.'); })).toEqual(['plan 0']);
+  });
+});
+
+describe('the height that connectors go by', () => {
+  const said: string[] = [];
+  beforeEach(() => {
+    vi.stubGlobal('window', globalThis);
+    vi.useFakeTimers();
+    said.length = 0;
+    workerForTest({
+      settle: async (k: number) => { said.push(`settle ${k}`); return data('0'); },
+      cut: async () => ({ parts: null, places: [{ id: 0 }], at: null, movedMm: 0 }),
+      check: async () => ({ ready: true }), rough: async () => ({ places: [], triangles: [], roughMm: [] }),
+      cutOut: async (key: string, object: string, ...more: unknown[]) => { said.push(`cut ${object} ${(more[2] as { cleanup: number }).cleanup}`); if (object === 'fails') throw new Error('It is too thin.'); return { parts: [{ ...data(`${key}.1`), chosen: true, out: null }, { ...data(`${key}.2`), chosen: false, out: null }], blocked: false }; },
+      plan: async () => { said.push('plan'); return { items: [{ chosen: true, kind: 'colour', name: 'Eye', object: 'eye' }], straight: false }; },
+      forget: async () => undefined, prepare: async () => undefined,
+    } as never);
+    useModel.setState({ phase: 'open', inView: true, busy: null, problem: null, health: { ready: true } as never, plan: null, tallMm: 150, turns: 0, info: { size: [50, 50, 100], up: 'z', unitMm: 1 } as never, now: { parts: [{ ...(data('0') as never as ModelPart), way: [0, 0, 0], number: 1 }], cuts: [] }, past: [], future: [], rest: [], names: {}, heightSure: false, heightAsked: false });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); useModel.setState({ heightSure: true }); });
+
+  it('is asked for before parts are planned, and the plan goes on once it is known', async () => {
+    const plate = { widthMm: 200, depthMm: 200, heightMm: 200 } as never;
+    await planParts(8, plate);
+    expect(useModel.getState()).toMatchObject({ heightAsked: true, problem: HEIGHT_FIRST });
+    expect(said).toEqual([]);
+    await sayHeight(150);
+    expect(useModel.getState()).toMatchObject({ heightSure: true, heightAsked: false, problem: null });
+    await planParts(8, plate);
+    expect(said).toContain('plan');
   });
 });

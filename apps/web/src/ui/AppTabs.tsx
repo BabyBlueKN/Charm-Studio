@@ -56,8 +56,14 @@ export function goToTab(tab: AppTab): void {
   // A 3D model goes along between the tile Edit and the others of the 3D Editor, with where one looks from.
   const along = was === 'splitter' && space === 'editor' && modelInView(), bring = was === 'editor' && space === 'splitter' && isModel();
   const seen = along ? viewOfModel.view?.cameraView() ?? null : bring ? viewportRef.current?.cameraView() ?? null : null;
+  // With another design on screen, also in Cookie Cutter, it is still the model with what was done last in either: that can have been in its design.
+  const pair = !bring && was !== 'splitter' && space !== was && space !== 'cookie' && modelInView() ? tabOfModel() : null;
+  if (pair !== null && space === 'splitter') {
+    goToPlace(tab);
+    return void showTab(pair).then(() => { if (useTabs.getState().active === pair && useUiMode.getState().tab === tab && isModel()) void bringModel('splitter', null); });
+  }
   goToPlace(tab);
-  if (along) void bringModel('editor', seen);
+  if (along || (pair !== null && useTabs.getState().last.editor === pair)) void bringModel('editor', seen);
   else if (bring) void bringModel('splitter', seen);
   // A design of exact shapes is in all tiles of the 3D Editor alike. Those of Cookie Cutter are in another only when that was asked for ("Show all tools", "Open in the …").
   else if (was !== space) (space !== 'cookie' && !onlyCookie() ? enterWorkspace : ownWorkspace)(space);
@@ -74,9 +80,11 @@ function press(id: (typeof ALL_TABS)[number]['id']): void {
   goToTab(tab !== 'print' && isBeside(tab) && printing && (isJoined() || sameTab(id, from)) ? 'print' : id === 'editor' ? (isJoined() && workspaceOf(tab) === 'cookie' ? 'cookie' : editorPlace()) : id);
 }
 
-export function AppTabs() {
+/** `few`: there is no room for the tabs beside the work; those that are not open are under More (`MoreMenu`). */
+export function AppTabs({ few = false }: { few?: boolean }) {
   const joined = useJoined(), place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : joined || inEditor(workspace) ? 'editor' : workspace;
-  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), all = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
+  const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), every = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
+  const all = few ? every.filter((t) => !isBeside(t.id) || t.id === space) : every;
   useEffect(() => { void lookForPrinters(); }, []);
   // There are none any more, or not for this person: back to where one was, but not to Print, which would ask for them again.
   useEffect(() => { if (place === 'printers' && !printers) goToTab(workspaceOf(place)); }, [place, printers]);
@@ -85,7 +93,7 @@ export function AppTabs() {
     keepFocus = false;
   }, [space]);
   return (
-    <div className="app-tabs" role="tablist" aria-label="Workspaces" ref={host}
+    <div className="app-tabs" role="tablist" aria-label="Workspaces" data-count={every.length} ref={host}
       onKeyDown={(e) => {
         const i = all.findIndex((t) => t.id === space), n = all.length;
         const to = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;

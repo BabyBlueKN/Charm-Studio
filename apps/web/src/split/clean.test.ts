@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanWords, colourName, connectorLine, cutUnits, ownSeats, groupWords, holdsItself, skippedWords, unitsOf } from './clean';
+import { cleanWords, colourName, connectorLine, pullWords, cutUnits, ownSeats, groupWords, holdsItself, skippedWords, unitsOf, tapered } from './clean';
 import type { PartClean } from './worker';
 
 const plug: PartClean = { filled: true, connectors: [{ kind: 'plug', areaMm2: 200, depthMm: 5, holeMm: 5.4, share: 0.8 }], why: null, supportMm3: 0.2 };
@@ -25,6 +25,11 @@ describe('words for a clean split', () => {
     // Pegs put where the body has room: how many, and never that it stands on them.
     const peg = { kind: 'peg' as const, areaMm2: 65, depthMm: 4, holeMm: 4.4, share: 0.03 };
     expect(connectorLine({ filled: false, connectors: [], why: 'apart', supportMm3: null })).toBe('Flat face, no peg: glue it, or add holes for loose pegs under Connectors');
+    // One that catches straight off tells the way of the hand; not where a loose peg leads it another way, and not one that goes straight.
+    const flat = { filled: false, connectors: [], why: 'apart' as const, supportMm3: null, way: [0, 1, 0] as [number, number, number] }, aside = [0, 0.8, 0.6] as [number, number, number];
+    expect(pullWords({ ...flat, aside }, 'Hair')).toBe('Pull Hair off a little to the side, the way it moves apart here.');
+    expect(pullWords({ ...flat, aside }, 'Hair', [0, -0.8, -0.6])).not.toBeNull();
+    expect([pullWords({ ...flat, aside }, 'Hair', [0, 1, 0]), pullWords(flat, 'Hair'), pullWords(undefined, 'Hair')]).toEqual([null, null, null]);
     expect(connectorLine({ filled: true, connectors: [{ ...peg, placed: 2 }], why: null, supportMm3: null })).toBe('2 pegs to hold it in place · support not estimated');
     expect(connectorLine({ filled: true, connectors: [{ ...peg, placed: 1 }], why: null, supportMm3: null })).toBe('Peg to hold it in place · support not estimated');
     expect(cleanWords([{ filled: false, connectors: [{ ...peg, placed: 2 }], why: null, supportMm3: null }], true, true, 0, null)).toBe('Split off. The object got 2 pegs to hold it in place.');
@@ -32,10 +37,21 @@ describe('words for a clean split', () => {
     // On those, or in a tapered seat, it gets no loose peg as well; on a taper, or on a peg in the middle of its face, that is worked out from its shape.
     const by = (k: Partial<PartClean['connectors'][number]>): PartClean => ({ ...plug, connectors: [{ ...peg, ...k }] });
     expect([by({ placed: 2 }), by({ kind: 'seat' }), by({}), plug, bars, undefined].map(holdsItself)).toEqual([true, true, false, false, false, false]);
+    expect([by({ kind: 'seat' }), plug, bars, undefined].map(tapered)).toEqual([true, true, false, false]);
     // A flat seat is said after the rest, and only when one was made.
     expect(connectorLine({ ...plug, supportMm3: 0, seat: true })).toBe('Taper · stands on it with no support · flat seat');
     expect(connectorLine({ ...plug, supportMm3: 0, seat: false })).toBe('Taper · stands on it with no support');
     expect(connectorLine({ filled: false, connectors: [], why: 'no-room', supportMm3: 4, seat: true })).toBe('No connector: no room behind it · flat seat to lie on');
+  });
+  it('says that a small part got a flat back, and whether it sits in a seat', () => {
+    const flat = (how: 'seat' | 'glue' | 'deep', supportMm3: number, more: object = {}): Parameters<typeof connectorLine>[0] => ({ ...plug, supportMm3, connectors: [{ ...plug.connectors[0]!, kind: 'seat', flat: how, ...more }] });
+    expect(connectorLine(flat('deep', 0))).toBe('Deep flat back · stands on it with no support');
+    expect(connectorLine(flat('deep', 0, { leanDeg: 25 }))).toBe('Slanted back · stands on it with no support');
+    expect(connectorLine(flat('deep', 0, { short: true }))).toBe('Flat back, less deep as there is little room behind it · stands on it with no support');
+    expect(connectorLine(flat('seat', 0))).toBe('Flat back in a shallow seat · stands on it with no support');
+    expect(connectorLine(flat('glue', 2))).toBe('Flat back to glue on · needs next to no support, under 0.01 cm³');
+    expect(cleanWords([flat('seat', 0)], true, true, 0, null)).toBe('Split off. The small part got a flat back, so it lies flat to print.');
+    expect(holdsItself(flat('glue', 0))).toBe(true);
   });
   it('tells what happened after the split', () => {
     expect(cleanWords([plug], true, true, 0, null)).toBe('Split off. The hidden sides are filled and the object got a taper to stand on.');

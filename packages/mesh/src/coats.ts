@@ -45,8 +45,8 @@ const middle = (m: Local, t: number, out: Float64Array): void => {
 const SAME = 1e-4, GRID = 1e-3;
 const place = (x: number, y: number, z: number): number => { let h = Math.imul(Math.round(x / GRID), 73856093) ^ Math.imul(Math.round(y / GRID), 19349663) ^ Math.imul(Math.round(z / GRID), 83492791); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; };
 
-/** The coats of the parts that `to` was made from, on its skin: each triangle has that of the skin it lies on, up to `withinMm` away. Faces of cuts and new skin further off have none. */
-export function carryCoats(from: readonly { mesh: Local; of: Uint8Array }[], to: Local, withinMm: number): Uint8Array {
+/** The coats of the parts that `to` was made from, on its skin: each triangle has that of the skin it lies on, up to `withinMm` away. Faces of cuts and new skin further off have none. `same`: gets 1 for each triangle that was there just so before. */
+export function carryCoats(from: readonly { mesh: Local; of: Uint8Array }[], to: Local, withinMm: number, same?: Uint8Array): Uint8Array {
   const n = to.source.length, out = new Uint8Array(n), old = from.filter(({ of }) => of.some(Boolean));
   if (!old.length) return out;
   const one = old[0]!.of[0]!;
@@ -76,7 +76,7 @@ export function carryCoats(from: readonly { mesh: Local; of: Uint8Array }[], to:
       middle(from[w]!.mesh, g - start[w]!, r);
       if (Math.abs(r[0]! - q[0]!) < SAME && Math.abs(r[1]! - q[1]!) < SAME && Math.abs(r[2]! - q[2]!) < SAME) { found = g; break; }
     }
-    if (found >= 0) { const w = whose(found); out[t] = from[w]!.of[found - start[w]!]!; continue; }
+    if (found >= 0) { if (same) same[t] = 1; const w = whose(found); out[t] = from[w]!.of[found - start[w]!]!; continue; }
     // Divided, moved or smoothed skin: the nearest there was, looking the same way where two lie close to each other.
     trees ??= from.map(({ mesh }) => new TriTree(mesh.positions, mesh.indices));
     let best = withinMm;

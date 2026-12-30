@@ -9,7 +9,7 @@ import { checkMesh } from './check';
 import type { PaintedPicture } from './alongPicture';
 import { colourLines, unevenColours, type Along, type AlongSizes, type ColourLineSizes } from './colourLines';
 import type { Local } from './cut';
-import { enhance, facetDeg, type EnhanceSizes } from './enhance';
+import { creases, enhance, flatFaces, roundedMm, type Creases, type EnhanceSizes } from './enhance';
 import { isFatal, type Engine } from './engine';
 import { lighten, type LightenSizes, type LightenStage } from './lighten';
 import { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
@@ -20,7 +20,7 @@ import { evenOut, type EvenLimit } from './evenOut';
 import { smoothArea } from './repair';
 import { findRough } from './rough';
 import { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
-import { triangleArea } from './topology';
+import { triangleArea, volume } from './topology';
 import { TriTree } from './tree';
 import { likeOf, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
@@ -35,7 +35,7 @@ export interface ReadySizes {
   through?: ThroughSizes;
   loose: LooseSizes;
   /** Facets show when most edges turn by more than this, degrees, and there are so few triangles that they are large. */
-  facets: { fromDeg: number; mostTriangles: number };
+  facets: { fromDeg: number; mostTriangles: number; /** Missing in a step from before there was any: made round however far that moves the surface. */ limit?: RoundLimit };
   enhance: EnhanceSizes;
   colourLines: ColourLineSizes;
   /** Missing in a step from before there was any: the colours are fixed along the triangles then. */
@@ -46,6 +46,12 @@ export interface ReadySizes {
   /** A model with fewer triangles than this is light enough. */
   simplifyFrom: number;
 }
+/**
+ * How far facets may be made round. Points on a round surface with flat triangles between them hold less than that surface, so a round model
+ * gets larger, rightly; but the coarser it is, the less anyone can tell whether it is meant to be round. The surface may move by `share`
+ * of the size of the model (the longest side of its box), and never by more than `mostMm`. Faces with `corners` corners or more are flat on purpose and stay so.
+ */
+export interface RoundLimit { share: number; mostMm: number; corners: number }
 /** The colours of the model as it was opened: red, green and blue of each of its triangles, and 1 where several colours lie on one. */
 export interface ReadyPaint { rgb: Uint8Array; mixed: Uint8Array | null; /** The picture they are from, when there is one. */ picture?: PaintedPicture }
 /** What the colours are fixed along, when that is asked for and the model has a picture. */
@@ -62,6 +68,8 @@ export interface ReadyLook {
   /** So many places where it passes through itself cannot be repaired without harm, when there is nothing else of that kind to do. */
   stays?: number;
   loose?: { crumbs: number; hollows: number };
+  /** Flat facets that stay, as the model is too coarse: made round, its surface would move so far, mm. */
+  coarse?: { movedMm: number };
   smooth?: { places: number; facets: boolean };
   /** The colours are fixed along the picture of the model. */
   picture?: { stepMm: number };
@@ -77,7 +85,9 @@ export interface ReadyDone {
   through?: { places: number; joined: number; left: number };
   loose?: { crumbs: number; hollows: number };
   /** `stayed`: rough places that kept their skin, as smoothing would have taken part of the shape along. */
-  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number; stayed?: number };
+  smooth?: { places: number; /** Four triangles for one, so many times. */ levels: number; stayed?: number; /** With `levels`: how far the surface moved at most, and the volume before and after. */ round?: { movedMm: number; fromMm3: number; toMm3: number } };
+  /** Flat facets that stayed, as in `ReadyLook`. */
+  coarse?: { movedMm: number };
   /** So many triangles more, divided along the picture. */
   picture?: { triangles: number };
   colours?: { lines: number; specks: number; mm2: number; /** Lines brought into the groove beside them. */ grooves?: number; /** The lines stayed as they were, as each way of laying them folded the skin. */ unlaid?: true };
@@ -93,7 +103,26 @@ export function readyPlan(look: ReadyLook, done: readonly ReadyJob[] = []): Read
   return READY_JOBS.filter((j) => look[j] && !done.includes(j));
 }
 
-const facetsShow = (mesh: Local, { facets, enhance: { creaseDeg } }: ReadySizes): boolean => mesh.source.length <= facets.mostTriangles && facetDeg(mesh, creaseDeg) > facets.fromDeg;
+/** The creases of a model whose facets show; null when they do not. */
+function facetsShow(mesh: Local, { facets, enhance: { creaseDeg } }: ReadySizes): Creases | null {
+  if (mesh.source.length > facets.mostTriangles) return null;
+  const known = creases(mesh, creaseDeg);
+  return known.usualDeg > facets.fromDeg ? known : null;
+}
+/** The model with its facets made round, `mesh` null when it cannot be or that would move the surface further than it may. `levels`: exactly as it was made before. */
+function rounded(now: Local, known: Creases | undefined, { facets: { limit }, enhance: sizes }: ReadySizes, levels?: number): { mesh: Local | null; levels: number; movedMm: number; tooFar: boolean } {
+  const { mesh, levels: made } = enhance(now, { ...sizes, ...(levels && { levels }) }, { ...(known && { known }), ...(limit && { stay: flatFaces(now, limit.corners) }) });
+  if (!mesh) return { mesh, levels: 0, movedMm: 0, tooFar: false };
+  const movedMm = roundedMm(now, mesh), tooFar = !levels && !!limit && movedMm > Math.min(limit.mostMm, limit.share * longestSide(now));
+  return { mesh: tooFar ? null : mesh, levels: tooFar ? 0 : made, movedMm, tooFar };
+}
+const alike = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => { if (a === b) return true; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+const sameSurface = (a: TriMesh, b: TriMesh): boolean => alike(a.indices, b.indices) && alike(a.positions, b.positions);
+function longestSide({ positions: p }: TriMesh): number {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]!; if (v < lo[k]!) lo[k] = v; if (v > hi[k]!) hi[k] = v; }
+  return Math.max(...hi.map((v, k) => v - lo[k]!));
+}
 const counted = (bits: readonly LooseBit[]): { crumbs: number; hollows: number } => ({ crumbs: bits.filter((b) => !b.hidden).length, hollows: bits.filter((b) => b.hidden).length });
 
 /** Looks a model over without changing it. `health`: its check, when it was made already. */
@@ -113,7 +142,8 @@ export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, 
     out.faces = bits.map((b) => b.face);
     now = withoutBits(now, bits);
   }
-  const rough = findRough(now), facets = facetsShow(now, sizes);
+  const rough = findRough(now), known = facetsShow(now, sizes), round = known && sizes.facets.limit ? rounded(now, known, sizes) : null, facets = !!known && (!round || !!round.mesh);
+  if (round?.tooFar) out.coarse = { movedMm: round.movedMm };
   if (rough.length || facets) {
     out.smooth = { places: rough.length, facets };
     out.places.smooth = rough.map((r) => r.centre);
@@ -251,7 +281,8 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
   const kinds = (h: MeshHealth): Set<string> => new Set(h.issues.map((i) => i.kind));
   /** Takes a new surface when it is as sound as the one before it. */
   const take = (job: ReadyJob, next: Local | null): boolean => {
-    const h = next && checkMesh(engine, next), was = kinds(health);
+    // The check looks at where the surface is and not at its colours: a model that was only given other colours has the one it had.
+    const h = next && (sameSurface(next, now) ? health : checkMesh(engine, next)), was = kinds(health);
     if (!h?.ready || (health.ready && [...kinds(h)].some((k) => !was.has(k))) || (guard && !guard.heldBy(next!))) {
       if (!left.includes(job)) left.push(job);
       return false;
@@ -308,12 +339,14 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       else if (rough.length > 1) for (let i = 0, k = 0; i < rough.length; i++) { const next = findRough(now)[k]; if (!next) break; if (smooth(next.triangles)) places++; else k++; }
       if (places) left.splice(0, left.length, ...left.filter((j) => j !== 'smooth'));
       else if (stayed && !left.includes('smooth')) left.push('smooth');
-      let levels = 0;
-      if (again?.smooth ? again.smooth.levels > 0 : facetsShow(now, sizes)) {
-        const r = enhance(now, { ...sizes.enhance, ...(again?.smooth && { levels: again.smooth.levels }) });
-        if (take('smooth', r.mesh)) levels = r.levels;
+      let levels = 0, round: NonNullable<ReadyDone['smooth']>['round'];
+      const known = again?.smooth ? null : facetsShow(now, sizes);
+      if (again?.smooth ? again.smooth.levels > 0 : known) {
+        const from = now, r = rounded(now, known ?? undefined, sizes, again?.smooth?.levels);
+        if (r.tooFar) done.coarse = { movedMm: r.movedMm };
+        else if (take('smooth', r.mesh)) { levels = r.levels; round = { movedMm: r.movedMm, fromMm3: volume(from), toMm3: volume(now) }; }
       }
-      if (places || levels) done.smooth = { places, levels, ...(stayed && { stayed }) };
+      if (places || levels) done.smooth = { places, levels, ...(stayed && { stayed }), ...(round && sizes.facets.limit && { round }) };
     }
     before = now;
     let edged: Uint8Array | undefined;
@@ -345,7 +378,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
         now = r.mesh;
         const { before, after, movedMm, toleranceMm, print, frozen } = r;
         done.simplify = { before, after, movedMm, toleranceMm, print, frozen };
-        health = { ...health, triangles: after };
+        health = { ...health, ...r.health };
       } else if (r.reason === 'unsafe') left.push('simplify');
     }
   }

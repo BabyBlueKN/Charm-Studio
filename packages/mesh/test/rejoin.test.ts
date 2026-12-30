@@ -140,6 +140,17 @@ describe('rejoin', () => {
     expect(Math.abs(low - 20.0001)).toBeLessThan(0.002);
     expect(Math.abs(high - 20.1001)).toBeLessThan(0.002);
   });
+  it('keeps the thin edge over a pocket also where the skin at its rim counts as a face of the cut', () => {
+    // A pocket in the top of a block. On its left it runs on under the top, at 3 degrees. The top is called the cut's own, as where its colour was taken from beside it.
+    const block = box([-10, -10, 0], [20, 20, 20]), tree = new TriTree(block.positions, block.indices);
+    const side = new engine.CrossSection([[[-2, 18], [5, 18], [5, 21], [0, 21], [0, 20], [-2, 19.9]]]), room = side.extrude(8).rotate([90, 0, 0]).translate([0, 4, 0]), full = engine.Manifold.cube([20, 20, 20]).translate([-10, -10, 0]), solid = full.subtract(room), g = solid.getMesh(), m = connect({ positions: Float32Array.from(g.vertProperties), indices: Uint32Array.from(g.triVerts) });
+    const left: Local = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => { const q = [0, 1, 2].map((k) => Array.from(m.positions.subarray(3 * m.indices[3 * t + k]!, 3 * m.indices[3 * t + k]! + 3))); return [0, 1, 2].some((k) => q.every((c) => c[k] === q[0]![k]) && (k === 2 ? [0, 20] : [-10, 10]).includes(q[0]![k]!)) ? tree.nearestTriangle(...(([0, 1, 2].map((k) => (q[0]![k]! + q[1]![k]! + q[2]![k]!) / 3)) as [number, number, number])) : -1; }).map((w) => (w === 2 || w === 3 ? -2 - w : w)) };
+    const again = rejoin(engine, block, [{ before: block, left: [left] }]);
+    expect(volume(again)).toBeCloseTo(volume(left), 1);
+    // Refused when more than 0.002 mm of the edge is shaved off (`intact`).
+    expect(edges(again.indices).shells).toBe(1);
+    for (const o of [side, room, full, solid]) o.delete();
+  });
   it('keeps a real hollow inside a part', () => {
     const block = box([-10, -10, 0], [20, 20, 20]), hollow = together(block, box([-3, -3, 2], [6, 6, 6]), true), top = cut(hollow, 2, 14), side = cut(top.left, 0, 8), again = rejoin(engine, hollow, [{ before: top.left, left: [side.left] }]);
     expect(volume(hollow)).toBeCloseTo(8000 - 216, 2);

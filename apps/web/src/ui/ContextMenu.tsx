@@ -85,6 +85,9 @@ export function MenuButton({ label, title, menu, entries, testId, side = 'below'
   );
 }
 
+/** How wide the page is seen. On a phone `innerWidth` counts what sticks out at the side as well. */
+const wide = (): number => Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity);
+
 export function closeMenu(): void {
   if (useMenu.getState().at) useMenu.setState({ at: null, entries: [], owner: null });
 }
@@ -151,7 +154,7 @@ export function ContextMenu() {
   useLayoutEffect(() => {
     if (!at || !host.current) return setPos(null);
     const r = host.current.getBoundingClientRect();
-    setPos({ left: Math.max(4, Math.min(at.x, window.innerWidth - r.width - 4)), top: Math.max(4, Math.min(at.y, window.innerHeight - r.height - 4)) });
+    setPos({ left: Math.max(4, Math.min(at.x, wide() - r.width - 4)), top: Math.max(4, Math.min(at.y, window.innerHeight - r.height - 4)) });
   }, [at]);
   // Focus once the menu is placed and visible (a hidden element cannot take it).
   // With nothing enabled the menu itself takes it, so its keys (Escape) still work and none leak.
@@ -292,7 +295,7 @@ function Sub({ entry, off, body, open, setOpen }: { entry: SubMenu; off: boolean
     if (!open || !button.current || !menu.current) return setPos(null);
     const b = button.current.getBoundingClientRect(), m = menu.current.getBoundingClientRect();
     const right = b.right + 2;
-    setPos({ left: right + m.width > window.innerWidth - 4 ? Math.max(4, b.left - m.width - 2) : right, top: Math.max(4, Math.min(b.top - 6, window.innerHeight - m.height - 4)) });
+    setPos({ left: right + m.width > wide() - 4 ? Math.max(4, b.left - m.width - 2) : right, top: Math.max(4, Math.min(b.top - 6, window.innerHeight - m.height - 4)) });
   }, [open]);
   useLayoutEffect(() => {
     if (pos && byKey.current && menu.current) enabled(menu.current)[0]?.focus({ preventScroll: true });

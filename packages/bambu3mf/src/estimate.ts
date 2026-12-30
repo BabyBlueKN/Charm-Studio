@@ -5,7 +5,7 @@
  * (tools/bambu/estimate-check.ts). The slicer's own figures replace these as soon as there are any.
  */
 import { topsOfProfile } from './shapeLayers';
-import { printEstimateDefaults as E } from '@charm-studio/defaults';
+import { printEstimateDefaults as E, toolChangeDefaults as T } from '@charm-studio/defaults';
 import { gyroid, paced, piecesOf, stretch, type Piece } from './pace';
 import type { Config, Mesh, ObjectInput, PlateInput } from './writer';
 
@@ -48,8 +48,11 @@ export interface EstimateInput {
   settings: Readonly<Config>;
   filaments: readonly EstimateFilament[];
 }
+/** Each filament has a tool of its own, one of them at a time on the head (Bambu Lab H3C): nothing is cut, loaded or flushed at a change. */
+const hasTools = (settings: Readonly<Config>): boolean => first(settings.handle_hotend_as_extruder) === '1';
 /** From one filament to another as the file says it (`flush_volumes_matrix`), so that what is shown is what is printed; worked out from the colours where it says nothing, or 0. Each nozzle has amounts and a multiplier of its own. */
 function flushFrom(settings: Readonly<Config>, filaments: readonly EstimateFilament[], two: boolean): Flush {
+  if (hasTools(settings)) return () => 0;
   const n = filaments.length, matrix = [settings.flush_volumes_matrix ?? []].flat().map(Number), times = [settings.flush_multiplier ?? '1'].flat().map(Number);
   const said = n > 1 && matrix.length >= n * n && matrix.every(Number.isFinite), of = (a: number, b: number, nozzle: number): number | undefined => matrix[nozzle * n * n + (a - 1) * n + b - 1];
   // An A1 pulls the filament back before it cuts it, and what it pulled back goes in first: that much less comes out. With two nozzles it does not count so (read from the G-code of both).
@@ -88,6 +91,8 @@ interface Work {
   /** How much outline each filament has on each layer. */
   ink: Float64Array[];
   mm3: Float64Array;
+  /** Interior available to filling modifiers after walls and solid skin, per layer. */
+  sparseMm3: Float64Array;
   /** Of all layers, by filament. */
   byFilament: Float64Array;
   /** What support takes for the space under what has to be held up, and for its area seen from below, both mm³. */
@@ -316,7 +321,7 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
       heldAt[k0]! += held;
     }
   }
-  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
+  const seconds: Pair = [new Float64Array(n), new Float64Array(n)], starts: Pair = [new Float64Array(n), new Float64Array(n)], between = new Float64Array(n), long = new Float64Array(n), mm3 = new Float64Array(n), sparseMm3 = new Float64Array(n), byFilament = new Float64Array(count + 1);
   const left = joined.shares();
   const drawn = new Map<string, Piece[][]>(), arcs = layers[0]!.of('enable_arc_fitting', 1) !== 0, lost = new Map<string, number>();
   const waves = (full: number, line: number, wide: number) => (v: number, a: number): number => {
@@ -389,12 +394,13 @@ function workOf(mesh: Pick<Mesh, 'positions' | 'indices'> & { paint?: ArrayLike<
     }
     between[k] = strip ? E.strip.seconds : (way.inner + way.outer) * seen.roomy + way.thin * seen.thin + way.fill * Math.min(seen.pieces, seen.islands) + way.narrow * paths;
     long[k] = laid + slow[0]![k]! + slow[1]![k]! + slow[2]![k]!;
+    sparseMm3[k] = Math.max(0, inside - close) * h;
     mm3[k] = (outer + inner + close + rest) * h;
     // Level skin is all of its own colour, however short the outline of that colour is; everything else goes by the outline.
     const skin = inkFlat.reduce((n, i) => n + i[k]!, 0), level = Math.min(close, skin) * h;
     for (let f = 1; f <= count; f++) byFilament[f]! += (mm3[k]! - level) * (inkAround[f]![k]! / around[k]!) + (skin ? level * (inkFlat[f]![k]! / skin) : 0);
   }
-  return { tops, uses, seconds, starts, long, between, ink: inkAround, mm3, byFilament, supportMm3, supportMm2, heldAt, brimMm2: brimOf(layers[0]!.of, left[0]!) };
+  return { tops, uses, seconds, starts, long, between, ink: inkAround, mm3, sparseMm3, byFilament, supportMm3, supportMm2, heldAt, brimMm2: brimOf(layers[0]!.of, left[0]!) };
 }
 
 /** The filaments in a layer's bits. The 32nd, the last there can be, is in bit 0: 1 << 32 is 1. */
@@ -496,17 +502,34 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
     const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
-    for (const w of others.map((e) => of(e, auto))) { joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.brimMm2 += w.brimMm2; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; }); }
-    // Places with a filling of their own: what they take more or less, spread over their layers.
-    for (const { mesh: { positions: q }, fills, settings: s } of o.extra ?? []) {
+    // joinedColour puts each part's modifiers immediately after that part.
+    let sparse = part.sparseMm3;
+    for (const e of o.extra ?? []) {
+      if (e.own && !e.kind) {
+        const w = of(e, auto);
+        sparse = w.sparseMm3;
+        joinTo(part, w); w.uses.forEach((u, k) => { part.uses[k]! |= u; }); part.supportMm3 += w.supportMm3; part.supportMm2 += w.supportMm2; part.brimMm2 += w.brimMm2; w.heldAt.forEach((v, k) => { part.heldAt[k]! += v; });
+      }
+      const { mesh: { positions: q }, fills, settings: s } = e;
       if (!fills) continue;
       let lo = Infinity, hi = -Infinity;
       for (let i = 2; i < q.length; i += 3) { lo = Math.min(lo, q[i]!); hi = Math.max(hi, q[i]!); }
-      const more = (fills.mm3 * (num(s.sparse_infill_density, fills.over) - fills.over)) / 100, on = layers.flatMap((l, k) => (l.top > lo && l.top - l.h < hi ? [k] : [])), high = on.reduce((n, k) => n + layers[k]!.h, 0);
-      for (const k of on) {
-        const { h, of } = layers[k]!, mm3 = (more * h) / high;
+      if (hi <= lo) continue;
+      const change = (num(s.sparse_infill_density, fills.over) - fills.over) / 100;
+      for (const [k, { top, h, of }] of layers.entries()) {
+        const overlap = Math.min(top, hi) - Math.max(top - h, lo);
+        if (overlap <= 1e-6 || !sparse[k]) continue;
+        const volume = Math.min(fills.mm3 / (hi - lo), sparse[k]! / h) * overlap;
+        sparse[k]! -= volume;
+        const mm3 = volume * change;
         part.mm3[k]! += mm3; part.byFilament[o.filament]! += mm3;
-        part.seconds.forEach((list, nozzle) => { list[k]! += mm3 / Math.min(flowOf(filaments[o.filament - 1], nozzle), of('sparse_infill_line_width', 0.45) * h * of('sparse_infill_speed', 270, nozzle === 1)); });
+        part.seconds.forEach((list, nozzle) => {
+          const flow = flowOf(filaments[o.filament - 1], nozzle), w = of('sparse_infill_line_width', 0.45), r = fills.turnMm;
+          if (!r) { list[k]! += mm3 / Math.min(flow, w * h * of('sparse_infill_speed', 270, nozzle === 1)); return; }
+          // Small round walls: the printer slows down for every part of a turn, about as long as their radius.
+          const mm = Math.abs(mm3) / (w * h), v = Math.min(flow / (w * h), of('inner_wall_speed', 300, nozzle === 1)), a = Math.min(accel, of('default_acceleration', 6000, nozzle === 1));
+          list[k]! += mm / v + (mm / r) * Math.min(v / a, 2 * Math.sqrt(r / a));
+        });
       }
     }
     // Purge pieces are many small blocks; together they are one more part of the object.
@@ -542,7 +565,7 @@ export function outsideFilaments(plates: readonly PlateInput[], filaments: reado
 
 export function estimatePlates({ objects, plates, settings, filaments }: EstimateInput, works: Works = worksOf({ objects, settings, filaments })): PlateEstimate[] {
   const project = reader(settings), count = filaments.length, gram = (mm3: number, f: number): number => (mm3 / 1000) * (filaments[f - 1]?.gramsPerCm3 ?? 1.24);
-  const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0';
+  const load = project('machine_load_filament_time', 25) + project('machine_unload_filament_time', 29), swap = project('machine_switch_extruder_time', 5), two = Array.isArray(settings.nozzle_diameter) && settings.nozzle_diameter.length > 1, tower = first(settings.enable_prime_tower) !== '0', tools = hasTools(settings);
   return plates.map((plate): PlateEstimate => {
     const here = plate.objects.map((i) => works[i]!), shaped = plate.objects.map((i) => !!objects[i]?.layers), turns = plate.printSequence === 'by object';
     const each = filaments.map(() => 0), causes = new Map<string, ChangeCause>();
@@ -572,7 +595,10 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         if (start) continue;
         primes.push([f, (filaments[f - 1]?.primeMm3 ?? 30) * E.primeShare]);
         let took = over ? swap : 0;
-        if (from) {
+        if (tools) {
+          took = T.seconds;
+          swaps++;
+        } else if (from) {
           // A fine nozzle lets far less through, so flushing takes most of the time there.
           const flow = Math.min(E.flush.flow, E.flush.flowShare * flowOf(filaments[f - 1], nozzleOf[f] ?? 0));
           // Flushed though it was in there all the time: nothing is cut or loaded.
@@ -642,8 +668,8 @@ export function estimatePlates({ objects, plates, settings, filaments }: Estimat
         let more = 0;
         if (tower && several && k <= Math.max(last, 0)) {
           const primed = primes.reduce((sum, [, mm3]) => sum + mm3, 0), built = Math.max(primed, E.towerMm2[kind] * h);
-          more = built / Math.min(E.towerMm2S * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
-          if (n) { more += E.towerSeconds * n; changing += more; }
+          more = built / Math.min((tools ? T.towerMm2S : E.towerMm2S) * h, E.towerFlowShare * flowOf(filaments[nozzles.now - 1], nozzleOf[nozzles.now] ?? 0));
+          if (n) { more += tools ? 0 : E.towerSeconds * n; changing += more; }
           // Each filament primes for itself; what the tower needs beside that is laid by the last one.
           for (const [f, mm3] of [...primes, [nozzles.now || 1, built - primed] as const]) { add(gram(mm3, f), f); bin += gram(mm3, f); }
         }

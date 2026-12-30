@@ -1,7 +1,7 @@
 /** Get your model ready (CX-62): faults put right, loose bits, and the jobs in their order. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { checkMesh, connect, likeOf, loadEngine, lookOver, looseBits, makeReady, mend, READY_JOBS, readyPlan, standsFlat, volume, withoutBits, type Engine, type ReadyJob, type ReadyLook, type ReadySizes, type TriMesh } from '../src/index';
+import { checkMesh, connect, enhance as enhanceIt, likeOf, loadEngine, lookOver, looseBits, makeReady, mend, READY_JOBS, readyPlan, standsFlat, TriTree, volume, withoutBits, type Engine, type ReadyJob, type ReadyLook, type ReadySizes, type TriMesh } from '../src/index';
 import { box, invert, join, sphere } from './shapes';
 
 let engine: Engine;
@@ -37,7 +37,7 @@ describe('faults put right', () => {
   });
   it('fills the open end of a tube as a ring, and keeps the way through', () => {
     // A tall box with a square way through it, open at the top between its inner and outer wall.
-    const outer = box(20, 20, 30), inner = invert(box(10, 10, 30)), walls = join(outer, inner), open = without(walls, ...facing(walls, 2, 0), ...facing(walls, 2, 30));
+    const outer = box(20, 20, 30), inner = invert(box(10, 10, 30, 5, 5, 0)), walls = join(outer, inner), open = without(walls, ...facing(walls, 2, 0), ...facing(walls, 2, 30));
     const r = mended(open);
     expect(volume(r.mesh)).toBeCloseTo((400 - 100) * 30, 2);
   });
@@ -134,6 +134,68 @@ describe('the jobs a model needs', () => {
     expect(r.health.ready).toBe(true);
     expect(lookOver(engine, r.mesh!, null, SIZES).smooth).toBeUndefined();
     expect(makeReady(engine, connect(box(40, 40, 40)), null, ['smooth'], SIZES)).toMatchObject({ mesh: null, done: {} });
+  });
+  /** A ring as `n` by `m` flat faces of four corners, its points on the round one. */
+  const ring = (R: number, r: number, n: number, m: number): Local => {
+    const p: number[] = [], x: number[] = [], at = (i: number, j: number): number => (i % n) * m + (j % m);
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const a = (2 * Math.PI * i) / n, b = (2 * Math.PI * j) / m, l = R + r * Math.cos(b);
+      p.push(l * Math.cos(a), l * Math.sin(a), r * Math.sin(b));
+      x.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+    }
+    return connect({ positions: Float32Array.from(p), indices: Uint32Array.from(x) });
+  };
+  /** What lies around these points. */
+  const around = (points: [number, number, number][]): Local => {
+    const s = engine.Manifold.hull(points), m = s.getMesh(), out = connect({ positions: Float32Array.from(m.vertProperties), indices: Uint32Array.from(m.triVerts) });
+    s.delete();
+    return out;
+  };
+  const corners = (n: number, r: number, z: number): [number, number, number][] => Array.from({ length: n }, (_, i) => [r * Math.cos((2 * Math.PI * (i + 0.5)) / n), r * Math.sin((2 * Math.PI * (i + 0.5)) / n), z]);
+  it('leaves a clean coarse shape as it is, and says how far rounding it would move it', () => {
+    const plate = around([...corners(4, 70, 0), ...corners(4, 70, 8), ...corners(4, 50, 13), ...corners(4, 21, 16)]);
+    for (const m of [ring(35, 15, 12, 12), ring(35, 15, 16, 16), ring(3.5, 1.5, 12, 12), plate]) {
+      const l = lookOver(engine, m, null, SIZES), r = makeReady(engine, m, null, READY_JOBS, SIZES);
+      expect(l.smooth).toBeUndefined();
+      expect(l.coarse!.movedMm).toBeGreaterThan(0.1);
+      expect(readyPlan(l)).toEqual([]);
+      expect(r).toMatchObject({ mesh: null, done: { coarse: l.coarse } });
+    }
+  });
+  it('makes a really faceted model round within the limit, with its volume before and after, nearer to the round one', () => {
+    for (const [m, round] of [[ring(35, 15, 32, 32), 2 * Math.PI ** 2 * 35 * 225], [connect(sphere(50, 18)), (4 / 3) * Math.PI * 125000]] as const) {
+      const r = makeReady(engine, m, null, ['smooth'], SIZES), { movedMm, fromMm3, toMm3 } = r.done.smooth!.round!;
+      expect(movedMm).toBeGreaterThan(0.02);
+      expect(movedMm).toBeLessThanOrEqual(0.6);
+      const was = new TriTree(m.positions, m.indices), p = r.mesh!.positions;
+      let far = 0;
+      for (let i = 0; i < p.length; i += 3) far = Math.max(far, was.nearest(p[i]!, p[i + 1]!, p[i + 2]!));
+      expect(far).toBeLessThanOrEqual(movedMm + 1e-6);
+      expect([fromMm3, toMm3]).toEqual([volume(m), volume(r.mesh!)]);
+      expect(Math.abs(toMm3 - round)).toBeLessThan(Math.abs(fromMm3 - round) / 2);
+      const again = makeReady(engine, m, null, ['smooth'], SIZES, { again: r.done });
+      expect(again.mesh!.positions).toEqual(p);
+      expect(again.done).toEqual(r.done);
+    }
+  });
+  it('keeps faces flat that are flat on purpose while it rounds the rest', () => {
+    // A dish with a flat top of 24 corners, its rim coming down in small steps.
+    const steps = Array.from({ length: 9 }, (_, i) => (i * 70 * Math.PI) / 180 / 8), m = around(steps.flatMap((a) => corners(24, 30 + 20 * Math.sin(a), 20 * Math.cos(a))));
+    const r = makeReady(engine, m, null, ['smooth'], SIZES), p = r.mesh!.positions, x = r.mesh!.indices;
+    expect(r.done.smooth!.levels).toBeGreaterThan(0);
+    const high = (q: Float32Array): number => q.reduce((h, v, i) => (i % 3 === 2 ? Math.max(h, v) : h), 0);
+    expect(high(p)).toBeCloseTo(20, 4);
+    expect(high(makeReady(engine, m, null, ['smooth'], { ...SIZES, facets: { ...D.facets, limit: { ...D.facets.limit, corners: 999 } } }).mesh!.positions)).toBeGreaterThan(20.02);
+    let top = 0;
+    for (let t = 0; t < x.length / 3; t++) if ([0, 1, 2].every((k) => p[3 * x[3 * t + k]! + 2]! > 20 - 1e-4)) top += 1;
+    expect(top).toBe(22 * 4 ** r.done.smooth!.levels);
+    expect([...r.mesh!.source].every((s) => s >= 0 && s < m.source.length)).toBe(true);
+  });
+  it('makes a step from before the limit exactly as it was', () => {
+    const { limit: _, ...facets } = D.facets, old: ReadySizes = { ...SIZES, facets }, m = ring(35, 15, 12, 12), r = makeReady(engine, m, null, ['smooth'], old);
+    expect(r.done).toEqual({ smooth: { places: 0, levels: 2 } });
+    expect(r.mesh).toEqual(enhanceIt(m, enhance).mesh);
+    expect(makeReady(engine, m, null, ['smooth'], old, { again: r.done }).mesh).toEqual(r.mesh);
   });
   it('simplifies last, keeps the way back to the same result, and does not when told another model', () => {
     const fine = connect(sphere(20, 200)), r = makeReady(engine, fine, null, ['simplify'], SIZES), s = r.done.simplify!;

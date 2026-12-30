@@ -131,6 +131,17 @@ describe('magnets chosen for the joints of a model', () => {
     chooseMagnet(ab, small, 'one');
     expect(useModel.getState().past).toHaveLength(2);
   });
+  it('undoes the global gap separately from a three-hole choice', () => {
+    figure();
+    setPegJoint(ab, { mode: 'on', count: 3 });
+    const before = useModel.getState().pegs;
+    setPegs({ gapMm: 0.3 });
+    setPegs({ gapMm: 0.3 });
+    undoModel();
+    expect(useModel.getState().pegs).toBe(before);
+    redoModel();
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.3, joints: { [ab]: { count: 3 } } });
+  });
   it('taken back, all pegs are laid out as they were kept, also by a version from before', () => {
     figure();
     const old = { on: true, gapMm: 0.15, layout: 1 };
@@ -141,11 +152,28 @@ describe('magnets chosen for the joints of a model', () => {
     expect(useModel.getState().pegs).toBe(old);
     redoModel();
     expect(chosen()).toEqual({ [ab]: { mode: 'magnet', magnet: small } });
-    // Not when something else was chosen for the pegs since: that stays.
+    // Undo the room first, then the magnet and its layout upgrade.
     setPegs({ gapMm: 0.2 });
     undoModel();
-    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.2, layout: PEG_LAYOUT });
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.15, layout: PEG_LAYOUT, joints: { [ab]: { mode: 'magnet' } } });
+    undoModel();
+    expect(useModel.getState().pegs).toBe(old);
     expect(chosen()).toBeUndefined();
+  });
+  it('one connector for all joints, where magnets are one of them, takes those out too, as one step', () => {
+    figure();
+    const pegs = { on: true, gapMm: 0.15, layout: PEG_LAYOUT, joints: { [ab]: { mode: 'on' as const }, 'a|z': { mode: 'magnet' as const, magnet: small } } };
+    for (const kind of ['peg', 'pin', 'none'] as const) {
+      useModel.setState({ pegs, past: [], future: [] });
+      setAllJoints(kind, true);
+      expect(chosen()?.['a|z']).toBeUndefined();
+      expect(useModel.getState().pegs.on).toBe(kind !== 'none');
+      expect(useModel.getState().past).toHaveLength(1);
+      undoModel();
+      expect(useModel.getState().pegs).toBe(pegs);
+      redoModel();
+      expect(chosen()?.['a|z']).toBeUndefined();
+    }
   });
   it('one connector for all joints is a step, also when the room was changed since, and leaves joints with magnets (CX-57)', () => {
     figure();
@@ -155,10 +183,20 @@ describe('magnets chosen for the joints of a model', () => {
     expect(chosen()![ab]).toBeUndefined();
     setPegs({ gapMm: 0.2 });
     undoModel();
-    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.2, joints: { [ab]: { mode: 'off' } } });
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.15, all: 'pin' });
+    undoModel();
+    expect(useModel.getState().pegs).toMatchObject({ gapMm: 0.15, joints: { [ab]: { mode: 'off' } } });
     expect(useModel.getState().pegs.all).toBeUndefined();
     redoModel();
     expect(useModel.getState().pegs).toMatchObject({ all: 'pin' });
+    // Filament for all, and back.
+    setAllJoints('filament');
+    expect(useModel.getState().pegs).toMatchObject({ on: true, all: 'filament' });
+    undoModel();
+    expect(useModel.getState().pegs.all).toBe('pin');
+    redoModel();
+    expect(useModel.getState().pegs.all).toBe('filament');
+    undoModel();
     setAllJoints('none');
     expect(useModel.getState().pegs).toMatchObject({ on: false, all: 'pin' });
     undoModel();

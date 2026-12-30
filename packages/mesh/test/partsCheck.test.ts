@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkParts, lockedIn, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { checkParts, lockedIn, takenOff, connect, cutInlay, loadEngine, triangleArea, type CheckedJoint, type Engine, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { box, invert, join, sphere } from './shapes';
 
 const D = splitterDefaults, sizes: PartsCheckSizes = { ...D.partsCheck, thinMm: D.project.nozzleMm, thinReachMm: D.partsCheck.thinReachNozzles * D.project.nozzleMm };
@@ -175,6 +175,49 @@ describe('check before printing: parts that cannot be pushed into place', () => 
     expect(free([shell, sphere(8, 32)], 1)).toBe(false);
     // The lid goes first.
     expect(free([meshOf(holed()), meshOf(plug()), meshOf(block([-15, -15, 0], [15, 15, 5]))], 1)).toBe(true);
+  });
+  /**
+   * A lid on a body, with a tapered plug that lets it lean by 10 degrees at most. A tail hangs from the lid beside the body, and its end comes
+   * back under a nub there, by `under` mm. Turned, so that none of the ways tried all round happens to be the free one.
+   */
+  const tailed = (under: number): [TriMesh, TriMesh] => {
+    const turned = (m: Manifold): TriMesh => meshOf(m.rotate([0, 0, -60])), wall = Math.tan((10 * Math.PI) / 180);
+    const body = engine.Manifold.cylinder(20, 10, 10, 64).translate([0, 0, -20]).subtract(engine.Manifold.cylinder(8, 6 - 8 * wall, 6, 64).translate([0, 0, -8])).add(block([-11.2, -3, -9], [-9, 3, -7]));
+    const lid = engine.Manifold.cylinder(3, 10, 10, 64).add(engine.Manifold.cylinder(8, 6 - 8 * wall, 6, 64).translate([0, 0, -8])).add(block([-13, -3, 0], [0, 3, 3])).add(block([-13, -3, -15], [-11.6, 3, 1])).add(block([-12, -3, -15], [-11.2 + under, 3, -13]));
+    return [turned(body), turned(lid)];
+  };
+  const aside: PartsCheckSizes = { ...sizes, aside: D.asideWays }, given = (list: TriMesh[]): { mesh: TriMesh; ways: Vec3[] }[] => list.map((mesh, i) => ({ mesh, ways: i ? [[0, 0, 1]] : [] }));
+  it('a tail that comes back beside the body: led a little aside, the part comes off, and it is told which way', () => {
+    const both = given(tailed(1.05));
+    expect(takenOff(both, 1, sizes)).toBeNull();
+    const off = takenOff(both, 1, aside)!;
+    expect(lockedIn(both, 1, aside)).toBe(false);
+    expect(off.deg).toBeGreaterThan(2);
+    expect(off.deg).toBeLessThan(15.1);
+    // Away from the body, on the side of the tail.
+    expect(off.way![0] * Math.cos((120 * Math.PI) / 180) + off.way![1] * Math.sin((120 * Math.PI) / 180)).toBeGreaterThan(0.03);
+    // Asked of the other part it is the same way, turned round.
+    expect(takenOff(both, 0, aside)!.way!.map((v) => -v)).toEqual(off.way);
+    // The check of all parts knows it once it is told the way that was found.
+    const stuck = (ways: Vec3[]): number => find([both[0]!, { ...both[1]!, ways }]).filter((f) => f.kind === 'stuck').length;
+    expect([stuck([[0, 0, 1]]), stuck([[0, 0, 1], off.way!])]).toEqual([1, 0]);
+  });
+  it('the limits are the same aside of the way: a tail that reaches further under stays locked in, and one that is free goes straight', () => {
+    expect(takenOff(given(tailed(2)), 1, aside)).toBeNull();
+    expect(takenOff(given(tailed(-0.2)), 1, aside)).toMatchObject({ deg: 0 });
+  });
+  it('of the free ways the one that rubs clearly less is taken, and of those about the same the nearest', () => {
+    // 9 degrees is free here, but still rubs over 0.67 mm2 of the nub; at 12 nothing does.
+    const far = given(tailed(1.05)), only = (deg: number[]): PartsCheckSizes => ({ ...sizes, aside: { ...D.asideWays, deg } });
+    expect(takenOff(far, 1, only([3, 6, 9]))!.deg).toBeCloseTo(9, 1);
+    expect(takenOff(far, 1, aside)!.deg).toBeCloseTo(12, 1);
+    // Where even the nearest free one hardly rubs (0.13 mm2 at 6 degrees), the free ones further out are no better.
+    expect(takenOff(given(tailed(0.8)), 1, aside)!.deg).toBeCloseTo(6, 1);
+  });
+  it('a part on pegs comes off along the pegs only', () => {
+    const both = given(tailed(1.05)), way = takenOff(both, 1, aside)!.way!, stuck = (w: Vec3): number => find(both, [{ parts: [0, 1], pegs: [{ way: w, lengthMm: 6 }] }]).filter((f) => f.kind === 'stuck').length;
+    expect(stuck([0, 0, 1])).toBe(1);
+    expect(stuck(way)).toBe(0);
   });
   it('is content when the parts go together in some order: the plug first, then the lid on it', () => {
     const lid = block([-15, -15, 0], [15, 15, 5]);

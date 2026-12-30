@@ -6,6 +6,7 @@ export type { PrintLayers } from './photoSurface';
 export * from './detail';
 export { setGhost, type GhostShape } from './ghost';
 export { flatShape, setTextGhost, type TextGhost } from './textGhost';
+export { setHoleGhost, type HoleGhost } from './holeGhost';
 export { dimensionLines, dimensionGap, slideLabel, type ScreenBox, type DimensionLabel, type DimensionLines } from './dimensions';
 export { meshFace, vertexFaces, type FaceMeshSource, type MeshFace } from './meshFace';
 export * from './viewCube';
@@ -19,4 +20,4 @@ export { SEE_INSIDE, SeeInside, sectionOf, type Focus, type FocusShape, type Pla
 export { innermost, PartPictures, type PictureAsk, type PictureItem, type PicturePlace, type PictureSeen } from './partPictures';
 export { colourGap, paintPieces, piecePath, shares, type PieceMask, type PieceTint } from './pieceTint';
 export { type PrintedFilament, type PrintedFinish, type PrintedPaint } from './printedLook';
-export { insideDirection, type InsideRange, type InsideSettings } from './lookInside';
+export { insideDirection, seenSpan, type InsideRange, type InsideSettings } from './lookInside';

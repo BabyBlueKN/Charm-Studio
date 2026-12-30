@@ -12,12 +12,12 @@ import type { Sent } from './sameShape';
  * - `stays`: belongs to just these triangles, so a part that has it is never replaced.
  */
 export const FIELDS: Record<keyof MeshNode, 'made' | 'compared' | 'colours' | 'taken' | 'stays'> = {
-  id: 'made', kind: 'made', parentId: 'made', positions: 'made', indices: 'made',
+  id: 'made', kind: 'made', parentId: 'made', positions: 'made', indices: 'made', solid: 'made',
   name: 'compared', transform: 'compared', role: 'compared',
   color: 'colours', filamentId: 'colours', paint: 'colours',
   visible: 'taken', locked: 'taken', support: 'taken', brim: 'taken', seam: 'taken', ironing: 'taken',
-  // Extra shaping is not in the triangles that go along; the model without its letters belongs to just this shape; print settings of an opened file hold for its heights, places and painted triangles.
-  features: 'stays', filePrint: 'stays', texts: 'stays',
+  // Extra shaping is not in the triangles that go along; the model without its letters or its screw holes belongs to just this shape; print settings of an opened file hold for its heights, places and painted triangles.
+  features: 'stays', filePrint: 'stays', texts: 'stays', holes: 'stays',
 };
 const TAKEN = (Object.keys(FIELDS) as (keyof MeshNode)[]).filter((k) => FIELDS[k] === 'taken');
 /** Supports that were never set are off. */

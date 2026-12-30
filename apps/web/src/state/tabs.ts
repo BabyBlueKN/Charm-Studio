@@ -13,9 +13,10 @@ import { after, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/per
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
 import { fitWhenReady, setRenderMode } from './actions';
+import { textOf } from './longTexts';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
-import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
+import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, tellOlder, type KeptState } from './designs';
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
@@ -79,6 +80,52 @@ export function fileOfTab(key: number, projectId: string): FileSystemFileHandleL
   if (key === useTabs.getState().active) return docStore.project.id === projectId ? linkedFile() : null;
   const p = parked.get(key);
   return p && !('designId' in p) && p.doc.project.id === projectId ? p.file : null;
+}
+
+export const sameFile = async (a: FileSystemFileHandleLike, b: FileSystemFileHandleLike): Promise<boolean> => a === b || !!(await a.isSameEntry?.(b).catch(() => false));
+/** Another open design and its file. `letGo`: it has none any more. `putBack`: writes it into its file again; false when that fails, and then it has none any more either. */
+interface TheirFile { name: string; letGo: () => void; putBack: () => Promise<boolean> }
+/** The other open design whose file this is, if any (never the one of tab `key`). */
+export async function whoseFile(handle: FileSystemFileHandleLike, key: number): Promise<TheirFile | null> {
+  const { tabs, active } = useTabs.getState(), its = file, same = (other: FileSystemFileHandleLike): Promise<boolean> => sameFile(handle, other);
+  const found = (theirs: FileSystemFileHandleLike, p: Project): TheirFile => ({ name: designName(p), letGo: () => noFile(theirs), putBack: () => putBack(theirs, handle, p) });
+  if (key !== active && its?.epoch === docStore.loadEpoch && await same(its.handle)) return found(its.handle, docStore.project);
+  for (const t of tabs) {
+    const p = t.key === key ? undefined : parked.get(t.key);
+    if (p && !('designId' in p) && p.file) { const { file: theirs, doc } = p; if (await same(theirs)) return found(theirs, doc.project); }
+  }
+  return null;
+}
+/** Chrome empties a file as soon as it is chosen in the Save window. The design it belongs to is written into it again, as it is now, also when its tab was closed meanwhile (`last`). */
+async function putBack(theirs: FileSystemFileHandleLike, chosen: FileSystemFileHandleLike, last: Project): Promise<boolean> {
+  const key = file?.handle === theirs && linkedFile() ? useTabs.getState().active : [...parked].find(([, p]) => !('designId' in p) && p.file === theirs)?.[0], p = key === undefined ? undefined : parked.get(key);
+  const now = key === undefined ? last : p && !('designId' in p) ? p.doc.project : docStore.project;
+  // The one that was just chosen may be written for sure; the other may have to be asked for.
+  for (const handle of [chosen, theirs]) {
+    try {
+      const text = await textOf(now), w = await handle.createWritable();
+      await w.write(new Blob([text], { type: 'application/json' }));
+      await w.close();
+      if (key !== undefined) savedInTab(key, now, null, theirs.name);
+      return true;
+    } catch { /* the other one, or it is told */ }
+  }
+  noFile(theirs);
+  return false;
+}
+/** Its own file was chosen again and is empty: the design is not saved any more, and keeps the file. */
+export function notSavedInTab(key: number, project: Project): void {
+  const p = parked.get(key);
+  if (key === useTabs.getState().active) { if (docStore.project.id === project.id) markSaved(-1); } else if (p && !('designId' in p) && p.doc.project.id === project.id) p.dirty = true;
+}
+/** Another design is in this file now: whichever tab had it has no file any more, wherever that tab is by now. */
+function noFile(handle: FileSystemFileHandleLike): void {
+  if (file?.handle === handle) {
+    const shown = linkedFile() === handle;
+    linkFile(null);
+    if (shown) { markSaved(-1); useApp.setState({ fileName: null }); }
+  }
+  for (const p of parked.values()) if (!('designId' in p) && p.file === handle) { p.file = null; p.fileName = null; p.dirty = true; }
 }
 
 /** A design was written to a file after its tab was left (and perhaps shown again). */
@@ -169,6 +216,7 @@ export async function showTab(key: number): Promise<void> {
     show(key);
     docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
+    if (d.older) tellOlder(p.designId, d.older);
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
     bringDrawingBack();
@@ -277,6 +325,8 @@ export const unkept = (): { project: Project; link: KeptLink | null }[] => [...p
 
 /** The steps for Undo and Redo of a tab, also while it is set aside. */
 export const stepsOfTab = (key: number): Pick<ParkedDocument, 'undo' | 'redo'> | null => { const p = parked.get(key); return key === useTabs.getState().active ? docStore.steps() : p && !('designId' in p) ? p.doc : null; };
+/** The design of a tab with its steps, as it can be put back. */
+export const docOfTab = (key: number): ParkedDocument | null => { const p = parked.get(key); return key === useTabs.getState().active ? docStore.park() : p && !('designId' in p) ? p.doc : null; };
 /** The designs of all tabs that are in memory. */
 export const openProjects = (): Project[] => [docStore.project, ...[...parked.values()].flatMap((p) => ('designId' in p ? [] : [p.doc.project]))];
 

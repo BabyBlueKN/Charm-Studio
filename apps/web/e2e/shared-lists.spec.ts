@@ -156,7 +156,8 @@ const file = (...names: [string, number][]) => ({ name: 'shapes.json', mimeType:
 
 test('my shapes: added on either is on both, with its picture; removed on one is gone on the other', async ({ browser }) => {
   const pc = await openDevice(browser, false, errors, { size: PC });
-  await pc.getByRole('button', { name: /^See all/ }).click();
+  await id(pc, 'welcome-empty').click();
+  await id(pc, 'add-panel-open').click();
   const mine = id(pc, 'my-shapes');
   await mine.locator('input[type=file]').setInputFiles(file(['Door', 20], ['Wall', 40]));
   await expect.poll(shapes).toEqual(['Door', 'Wall']);

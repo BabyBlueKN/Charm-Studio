@@ -17,8 +17,8 @@ const RIM = 0.06;
 const DARKEST = 0.45;
 
 /** `way`: from where it is seen, away from it. `colour`: of each triangle, 0 to 255. One picture for each of `colours`. */
-export function partPictures(mesh: Local, triangles: readonly number[], way: Vec3, colours: readonly ((t: number) => ArrayLike<number>)[], width: number, height: number): SmallPicture[] {
-  const { positions: p, indices: x } = mesh, near = neighboursOf(x, p.length / 3), off = new Map<number, number>(triangles.map((t) => [t, 0])), list = [...off.keys()];
+export function partPictures(mesh: Local, triangles: readonly number[], way: Vec3, colours: readonly ((t: number) => ArrayLike<number>)[], width: number, height: number, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): SmallPicture[] {
+  const { positions: p, indices: x } = mesh, off = new Map<number, number>(triangles.map((t) => [t, 0])), list = [...off.keys()];
   const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a: ArrayLike<number>, b: Vec3): number => a[0]! * b[0] + a[1]! * b[1] + a[2]! * b[2];
   for (const t of list) for (let k = 0; k < 3; k++) {
     const o = near[3 * t + k]!;

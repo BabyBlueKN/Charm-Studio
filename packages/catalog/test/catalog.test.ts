@@ -31,6 +31,17 @@ describe('extracted Bambu catalog', () => {
     expect(x2d.presets.every((p) => p.extruderNozzlesMm.every((d) => d === p.nozzleMm))).toBe(true);
   });
 
+  it('has the H3C with its nine tools, one of them for thick TPU only', () => {
+    const h3c = printerById(cat, 'N10')!, preset = h3c.presets.find((p) => p.nozzleMm === 0.4)!;
+    expect([h3c.name, preset.settingId, h3c.bed.area[2], h3c.bed.heightMm]).toEqual(['Bambu Lab H3C', 'GM060', [330, 320], 325]);
+    expect(h3c.tools).toEqual({ count: 9, flexibleOnly: [8] });
+    // One extruder that takes them in turn: the setup has one nozzle size, as the profile has.
+    expect(checkSetup(cat, makeSetup(h3c, 0.4)).issues).toEqual([]);
+    expect(plateTypesFor(h3c)).not.toContain('Smooth PEI Plate / High Temp Plate');
+    // The others change the filament, not the tool.
+    expect([a1, x2d, printerById(cat, 'O1D')!].map((p) => p.tools)).toEqual([undefined, undefined, undefined]);
+  });
+
   it('lists every Bambu Lab material with official colours, and marks support materials', () => {
     const names = cat.filaments.map((f) => f.name);
     expect(names).toEqual(expect.arrayContaining(['Bambu PLA Basic', 'Bambu PLA Matte', 'Bambu PETG HF', 'Bambu PETG Basic']));

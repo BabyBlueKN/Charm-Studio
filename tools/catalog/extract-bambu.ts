@@ -108,6 +108,8 @@ for (const { name } of vendor.machine_model_list as { name: string }[]) {
     };
   });
   const print = info?.print;
+  // One extruder that takes several tools, each of which counts as a nozzle of its own.
+  const tools = types.length === 1 && String(ref.handle_hotend_as_extruder) === '1' ? nums(ref.extruder_max_nozzle_count)[0] ?? 1 : 1, kinds = Array.isArray(ref.default_nozzle_volume_type) ? (ref.default_nozzle_volume_type as string[]) : [];
   printers.push({
     id: modelId,
     name,
@@ -119,6 +121,7 @@ for (const { name } of vendor.machine_model_list as { name: string }[]) {
     bed: { area: bed, heightMm: num(ref.printable_height)!, excluded: points(ref.bed_exclude_area).length ? [points(ref.bed_exclude_area)] : [] },
     bedTypes: { default: String(model.default_bed_type ?? ''), unsupported: String(model.not_support_bed_type ?? '').split(';').filter(Boolean) },
     extruders,
+    ...(tools > 1 && { tools: { count: tools, flexibleOnly: kinds.flatMap((k, i) => (/^TPU/.test(k) ? [i + 1] : [])) } }),
     nozzleTempMaxC: Array.isArray(print?.nozzle_temp_range) ? (print!.nozzle_temp_range as number[])[1]! : null,
     bedTempMaxC: Array.isArray(print?.bed_temp_range) ? (print!.bed_temp_range as number[])[1]! : null,
     amsType: info?.use_ams_type === 'f1' ? 'AMS lite' : info?.use_ams_type ? 'AMS' : null,
