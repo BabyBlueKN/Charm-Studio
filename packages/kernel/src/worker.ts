@@ -67,6 +67,10 @@ const api = {
       other.reset();
     }
   },
+  /** Builds parts that will most likely be added next, and keeps them for that (evaluator.ts). */
+  prepare(req: Pick<EvalRequest, 'nodes' | 'rootIds' | 'quality'>): Promise<void> {
+    return guarded(() => evaluator.prepare(req));
+  },
   /** Lets a newer edit cancel the evaluation that is running now. */
   supersede(generation: number): void {
     evaluator.supersede(generation);
