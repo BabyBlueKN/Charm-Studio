@@ -63,7 +63,7 @@ import type { HadPart } from './shapeLevels';
 import { colourWord } from './figure';
 import type { ByColour } from './groupJob';
 import { lastId, planToSave, type SavedPlan } from './savedPlan';
-import type { PlanItemData, PlanOp, PlanShown, Seams } from './worker';
+import type { CutReport, PlanItemData, PlanOp, PlanShown, Seams } from './worker';
 import type { Body, CheckColors, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
 import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
@@ -79,6 +79,7 @@ import { bestDome, domeCost, domeFor, laidCost, listed, type Goal, type GoalCost
 import { EDITOR_NAME } from '../state/uiMode';
 
 export interface ModelPart {
+  cutCheck?: CutReport;
   key: string;
   shape: PartShape;
   volumeMm3: number;
@@ -279,7 +280,7 @@ export interface Quick { part: string; pieces: QuickPiece[]; masks: string[]; co
 export const PREVIEW_ONLY = 'This is only a quick preview. Press “Cut it” first, then the parts can be saved and printed.';
 /** `shown`: the finding that was turned to. */
 /** `colors`: pieces of another color were looked for, in the colors that `paint` and `tidy` give. */
-export interface Tried { now: Shown; joined: Joined | null; faults: PartsFault[]; shown: number | null; colors: boolean; paint: Paint; tidy: TidyColours }
+export interface Tried { cutOnly?: boolean; now: Shown; joined: Joined | null; faults: PartsFault[]; shown: number | null; colors: boolean; paint: Paint; tidy: TidyColours }
 /** The dots are those of a cut of the plan, put there to change it (CX-45b): the plan, which waits, and the dots as they were put. */
 /** `index` -1: a part of its own is being drawn. `edge`: which edge of an area, the longest first, and `edges` how many it has. */
 /** `drag`: the seam of a finished joint is dragged, which is cut again on letting go (`seamDrag.ts`). */
@@ -1169,7 +1170,7 @@ export const showModel = (): void => set({ inView: true });
 
 /* ------------------------------------------------------------------ the cut */
 
-const partOf = ({ key, volumeMm3, min, max, picture }: PartData, way: Vec3, number: number): ModelPart => ({ key, volumeMm3, min, max, shape: picture, way, number });
+const partOf = ({ key, volumeMm3, min, max, picture, cutCheck }: PartData, way: Vec3, number: number): ModelPart => ({ key, volumeMm3, min, max, shape: picture, way, number, ...(cutCheck && { cutCheck }) });
 /** What a part is called where it is handed on: the model's own name when it is all there is, unless it is what is left of a split and has a name. */
 export const calledAs = (s: Pick<ModelState, 'names' | 'now' | 'name'>, p: ModelPart): string => (s.now.parts.length > 1 || (s.names[p.key] && deletedOf(s.now.cuts).length) ? partNamed(s, p) : s.name);
 export const partNamed = (s: Pick<ModelState, 'names' | 'now'>, p: ModelPart): string => s.names[p.key] ?? (s.now.parts.length < 2 ? 'Whole model' : `Part ${p.number}`);
@@ -2388,8 +2389,44 @@ export function stopStep(): void {
 
 /* ------------------------------------------------------------------ check before printing */
 
+/** Keep only the three largest overruns across the current parts, including a plan made in several steps. */
+export function cutFindings(s: Pick<ModelState, 'now' | 'names'>, first = 0): PartsFault[] {
+  const { seamMm, runMm, spreadMm, patchMm2 } = splitterDefaults.cutCheck, all: PartsFault[] = [];
+  const reports = new Set(s.now.parts.map((p) => p.cutCheck));
+  for (const r of reports) {
+    if (!r) continue;
+    const current = (i: number) => s.now.parts.find((p) => p.cutCheck === r && (p.key === r.keys[i] || p.key.startsWith(r.keys[i] + '.')));
+    const add = (at: CutReport['missing'], score: number, message: string, areaMm2 = 0) => {
+      if (!at) return;
+      const p = current(at.part);
+      if (!p) return;
+      const { centre, look, face: { positions, indices } } = at;
+      let reachMm = Math.sqrt(areaMm2);
+      for (let i = 0; i < positions.length; i += 3) reachMm = Math.max(reachMm, Math.hypot(positions[i]! - centre[0], positions[i + 1]! - centre[1], positions[i + 2]! - centre[2]));
+      all.push({ kind: 'cut', message, part: p.key, on: p.key, look, mm: score,
+        place: { id: 0, positions, indices, centre, areaMm2, reachMm } });
+    };
+    // By a length of seam, never by its one farthest place. `fallbacks` says how the cut was made: nobody can act on that, so it stays in the report.
+    const said = (at: { mm: number }) => 'The cut strayed ' + Number(at.mm.toFixed(2)) + ' mm from the line';
+    if (r.off && r.off.lengthMm >= runMm) add(r.off, r.off.mm / seamMm, said(r.off) + ', over ' + Math.round(r.off.lengthMm) + ' mm of the seam.');
+    else if (r.p95 && r.p95.mm > spreadMm) add(r.p95, r.p95.mm / seamMm, said(r.p95) + ' in several places.');
+    for (const patch of r.patches) if (patch.mm2 >= patchMm2) {
+      const from = current(r.groups.indexOf(patch.from)), to = current(patch.part);
+      const what = from && to ? 'A bit of ' + partNamed(s, from) + ' stayed on ' + partNamed(s, to) : 'A bit stayed on the wrong part';
+      add(patch, patch.mm2 / patchMm2, what + ', ' + Number(patch.mm2.toFixed(1)) + ' mm².', patch.mm2);
+    }
+    if (r.missingMm2 >= patchMm2) add(r.missing, r.missingMm2 / patchMm2, Number(r.missingMm2.toFixed(1)) + ' mm² of skin is missing.', r.missingMm2);
+    for (const bit of r.slivers) add(bit, 1, 'A loose sliver may break off here.');
+  }
+  return all.sort((a, b) => b.mm - a.mm).slice(0, 3).map((f, i) => ({ ...f, place: { ...f.place, id: first + i } }));
+}
+function withCuts(s: ModelState, faults: PartsFault[]): PartsFault[] {
+  const cuts = cutFindings(s, faults.length);
+  return cuts.length ? [...faults, ...cuts] : faults;
+}
+
 /** What the last check before printing found, while the parts, their pegs and their rooms are still the ones it looked at. */
-export const triedNow = (s: ModelState): Tried | null => (s.tried?.now === s.now && s.tried.joined === s.joined ? s.tried : null);
+export const triedNow = (s: ModelState): Tried | null => (!s.tried?.cutOnly && s.tried?.now === s.now && s.tried.joined === s.joined ? s.tried : null);
 /**
  * The same findings once other colors were chosen. The shape is as it was, so what was found in it stays; nothing is known of pieces of
  * another color any more, and where such were found the parts have to be looked at again (null).
@@ -2436,6 +2473,7 @@ const pocketDirections = (s: ModelState): string => hasMagnets(s.joined?.magnets
 // A further cut copies the hollow settings even when nothing changed. Compare values when returning to a step.
 const checkSettings = (s: ModelState): string => JSON.stringify([s.pegs, s.hollow, pocketDirections(s)]);
 useModel.subscribe((s, was) => {
+  if (s.tried?.cutOnly && s.tried.now === s.now && s.tried.joined === s.joined) return;
   if (s.tried && s.tried !== was.tried && triedNow(s)) {
     checked.set(s.now, { settings: checkSettings(s), tried: s.tried });
     return;
@@ -2486,7 +2524,7 @@ function checkAfterPlan(added: number): void {
       // The pegs were made anew, or a part lies another way: that is looked at again.
       if (faults && (n.joined !== s.joined || pocketDirections(n) !== pocketDirections(s))) return follow(n);
       finish();
-      if (faults) set({ tried: inColors({ now: s.now, joined: s.joined, faults, shown: null, colors: !!colors, paint: s.paint, tidy: s.tidyColours }, n) });
+      if (faults) set({ tried: inColors({ now: s.now, joined: s.joined, faults: withCuts(s, faults), shown: null, colors: !!colors, paint: s.paint, tidy: s.tidyColours }, n) });
     }).catch(() => { if (running === mine) { running = null; finish(); } });
   };
   const unsubscribe = useModel.subscribe(follow);
@@ -2520,8 +2558,8 @@ export async function tryParts(): Promise<void> {
     if (me !== session) return;
     const faults = stopping === mine ? await ask((a) => a.checkParts(checkList(get()), pegs, Comlink.proxy((stage: PartsCheckStage | RoomStage) => { if (me === session && stopping === mine) set({ busy: checkStage(stage) }); }), ...roomAsk(get()), get().lay.on, ...(looks ? [colors] as const : []))) : null;
     if (me !== session) return;
-    const tried = faults && stopping === mine ? inColors({ now, joined, faults, shown: null, colors: !!colors, paint, tidy }, get()) : null;
-    set({ busy: null, ...(tried && { tried, ...(faults!.length > 0 && { marking: 'parts' as const, places: tried.faults.map((f) => f.place) }) }) });
+    const tried = faults && stopping === mine ? inColors({ now, joined, faults: withCuts(get(), faults), shown: null, colors: !!colors, paint, tidy }, get()) : null;
+    set({ busy: null, ...(tried && { tried, ...(tried.faults.length > 0 && { marking: 'parts' as const, places: tried.faults.map((f) => f.place) }) }) });
   } catch (e) {
     if (me !== session) return;
     if (stopping !== mine && !fatal(e)) set({ busy: null });
@@ -2533,9 +2571,9 @@ export async function tryParts(): Promise<void> {
   }
 }
 /** Marks the findings on the model; one of them in front, with its part chosen and in view. Null: no marks any more. */
-export function showFault(index: number | null): void {
+export function showFault(index: number | null, cuts?: PartsFault[]): void {
   if (correcting()) return;
-  const s = get(), t = triedNow(s), f = index === null ? undefined : t?.faults[index];
+  const s = get(), t = triedNow(s) ?? (cuts && { now: s.now, joined: s.joined, cutOnly: true, faults: cuts, colors: false, paint: s.paint, tidy: s.tidyColours }), f = index === null ? undefined : t?.faults[index];
   if (s.busy || !t) return;
   clearTimeout(looking);
   asked++;
@@ -2985,6 +3023,7 @@ async function makeStep(step: CutStep, of: number, onStage?: (stage: 'shaping' |
       return partOf(d, way, ++next);
     });
   }
+  if (made.length === 1 && old.cutCheck && !made[0]!.cutCheck && 'smooth' in step) made[0]!.cutCheck = old.cutCheck;
   // What stays where it was is the same part, with the connector it had.
   const { sits } = old;
   if (sits && !('rejoin' in step)) made = made.map((p) => (!p.sits && (made.length === 1 || p.way === old.way) ? { ...p, sits } : p));
