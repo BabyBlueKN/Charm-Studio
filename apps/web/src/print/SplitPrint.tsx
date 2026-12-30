@@ -274,7 +274,9 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   const contactNo = contact && to ? plates.given.indexOf(to.spools.length + 1) + 1 : 0, withContact = plates.shown?.plates.filter((p) => p.uses?.includes(contactNo)) ?? [];
   const stops = plates.shown && to && !tools ? rinseStops(plates.shown.plates, (n) => { const g = plates.given[n - 1]; return g === to.spools.length + 1 ? contact?.type : to.spools[(g ?? 0) - 1]?.type; }) : null;
   // Where the contact is printed the layers stay even, for the prime tower.
-  const evenOn = contactNo && withContact.length ? (withContact.length === plates.shown!.plates.length ? 'With contact layers all layers stay even.' : 'On plates with contact layers all layers stay even.') : null;
+  // One figure alone may have fine layers from a height up all the same.
+  const ownOne = toPrint.length === 1 ? own.parts[toPrint[0]!.key] : undefined, fineOne = ownOne?.fine_from !== undefined;
+  const evenOn = contactNo && withContact.length && fineOne ? ((ownOne.follow_layers ?? own.all.follow_layers ?? '0') !== '0' ? 'With contact layers the layers do not follow the shape.' : null) : contactNo && withContact.length ? (withContact.length === plates.shown!.plates.length ? 'With contact layers all layers stay even.' : 'On plates with contact layers all layers stay even.') : null;
   /** Under the figures of a sliced plate, whether the parts are in one file or two. */
   const contactSaid = (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => {
     const at = (sharing.on ? sharing.shown : plates.shown)?.plates[all.indexOf(plate)], given = sharing.on ? sharing.now?.[at?.key.startsWith('1 ') ? 1 : 0]?.given : plates.given, here = !old && contact && to && given ? contactOn(at, given, to.spools.length + 1) : null;

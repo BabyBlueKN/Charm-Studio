@@ -27,6 +27,21 @@ export function thickAt(list: readonly number[], z: number): number {
   const wide = list[i + 2]! - list[i]!;
   return wide > 0 ? list[i + 1]! + ((z - list[i]!) / wide) * (list[i + 3]! - list[i + 1]!) : list[i + 3]!;
 }
+/** The same list, from a height up no thicker than this. */
+export function thinAbove(profile: string, fromMm: number, mm: number): string {
+  const list = profile.split(';').map(Number), high = list.at(-2)!, out: number[] = [];
+  const above = Number((fromMm + layerEndDefaults.justAboveMm).toFixed(6));
+  if (above >= high) return profile;
+  let turned = false;
+  for (let i = 0; i < list.length; i += 2) {
+    const z = list[i]!, h = list[i + 1]!;
+    if (!turned && z > above) { const here = Number(thickAt(list, fromMm).toFixed(4)); out.push(Number(fromMm.toFixed(6)), here, above, Math.min(here, mm)); turned = true; }
+    out.push(z, turned ? Math.min(h, mm) : h);
+  }
+  return out.join(';');
+}
+/** How far from flat a face must be, in degrees, so that each layer lies on enough of the one below: for thinner layers less. */
+export const leansFrom = (layerMm: number, nozzleMm: number, reach: number): number => (Math.atan(layerMm / (reach * nozzleMm)) * 180) / Math.PI;
 /** The top of every layer of such a list. */
 export function topsOfProfile(profile: string, firstMm: number, heightMm: number): number[] {
   const list = profile.split(';').map(Number), tops = [firstMm];
