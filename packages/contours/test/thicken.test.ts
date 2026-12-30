@@ -139,6 +139,24 @@ describe('intelligent thickening', () => {
     }
   });
 
+  it('a loop with a small opening, as in the O and the 0 of a script font, is closed but never filled', () => {
+    // 0.3 mm lines, 8 mm across inside; the opening is 0.5 mm, less than the least gap.
+    const loop = difference([annulus(0, 0, 4, 4.3)], [rect(3.5, -0.25, 5, 0.25)]);
+    expect(countHoles(loop)).toBe(0);
+    const r = thicken(loop, opts);
+    expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    // The room inside stays: a circle of 7 mm at least is free of material.
+    expect(area(difference([{ outer: annulus(0, 0, 1, 3.5).outer, holes: [] }], r.regions))).toBeCloseTo(area([{ outer: annulus(0, 0, 1, 3.5).outer, holes: [] }]), 3);
+  });
+
+  it('a pocket narrower than the least gap is still filled', () => {
+    // The same loop, 0.7 mm across inside: grown lines leave less than 0.6 mm.
+    const loop = difference([annulus(0, 0, 0.35, 0.65)], [rect(0, -0.05, 1, 0.05)]);
+    const r = thicken(loop, opts);
+    expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    expect(countHoles(r.regions)).toBe(0);
+  });
+
   it('reports when growth at the outer edge makes the design larger than drawn (review finding)', () => {
     const a = [rect(0, 0, 10, 0.4)]; // a 0.4 mm strip: its width is the design's outer dimension
     const r = thicken(a, opts);
