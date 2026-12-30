@@ -15,7 +15,7 @@ import { useAssistant } from './assistant';
 import { CheckTable, type Asked } from './CheckTable';
 import { Draft, Fields, GramsLeft, Rolls } from './Fields';
 import { decodeText } from './csv';
-import { FILAMENTS, gramsLeft, NEW_FILAMENT, withLeft, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, usableGrams, NEW_FILAMENT, enteredLeft, type Filament } from './filaments';
 import { FromPicture, picturesIn } from './FromPicture';
 import { readGiven, type Given, type Reading } from './given';
 import { canChoose, rowOf, type Ref } from './known';
@@ -23,7 +23,7 @@ import { tell, useInventory, type View } from './open';
 import { kilos, spoken, StockName, words } from './parts';
 import { forgetAdded, noteAdded } from './readBefore';
 import { Done, putBack, WaitingAll } from './SavedPrints';
-import { keyOfSpool, plannedFor, setLow, useLow, useWaiting } from './waiting';
+import { plannedByRow, plannedFor, setLow, useLow, useWaiting } from './waiting';
 import { addRows, removeRow, setLefts, setRow, takeList, useStock, type Change, type Row } from './stock';
 import { writeTable } from './table';
 import { WithAssistant } from './WithAssistant';
@@ -75,7 +75,7 @@ export function FilamentsPage() {
       why: `${words(r.changed.size, 'filament')} changed on your list meanwhile. Look at the marked ones again. Nothing was changed yet.`,
       again: new Map(rows.flatMap((g): [number, Partial<Given>][] => {
         const now = g.left && r.changed.get(g.left.key);
-        return now === undefined ? [] : [[g.id, { on: false, left: { key: g.left!.key, was: now }, ...(now ? { item: withLeft(now, gramsLeft(g.item)), unsure: ['It was changed meanwhile. Are these grams still right?'] } : { unsure: ['It is not on your list any more.'] }) }]];
+        return now === undefined ? [] : [[g.id, { on: false, left: { key: g.left!.key, was: now }, ...(now ? { item: enteredLeft(now, gramsLeft(g.item)), unsure: ['It was changed meanwhile. Are these grams still right?'] } : { unsure: ['It is not on your list any more.'] }) }]];
       })),
     };
     if (r.why) return { why: r.why };
@@ -129,9 +129,9 @@ export function FilamentsPage() {
 
 function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
   const rows = useStock((s) => s.rows), refs = useStock((s) => s.refs), offered = useLists((s) => s.offered), bad = useLists((s) => s.file.bad);
-  const planned = usePlanned(), lowGrams = useLow((s) => s.grams), [onlyLow, setOnlyLow] = useState(false);
+  const planned = usePlanned(rows), lowGrams = useLow((s) => s.grams), [onlyLow, setOnlyLow] = useState(false);
   /** What is used up is no longer running low. */
-  const low = rows.filter((r) => r.item.rolls > 0 && gramsLeft(r.item) - planned(r) < lowGrams), some = onlyLow && low.length > 0 ? low : rows;
+  const low = rows.filter((r) => usableGrams(r.item) > 0 && usableGrams(r.item) - planned(r) < lowGrams), some = onlyLow && low.length > 0 ? low : rows;
   const [text, setText] = useState(''), [open, setOpen] = useState<string | null>(null), file = useRef<HTMLInputElement>(null), order = useRef<string[]>([]);
   const shown = useMemo(() => {
     const want = fold(text).split(/\s+/).filter(Boolean), hex = (r: Row): string => (refs.get(r.key)?.spool.hex ?? r.item.hex).join(' ');
@@ -209,9 +209,9 @@ function List({ onOpen }: { onOpen: (f: File | undefined) => void }) {
 }
 
 /** What is planned for each row, g: what saved prints that wait still take of it. */
-function usePlanned(): (r: Row) => number {
+function usePlanned(rows: readonly Row[]): (r: Row) => number {
   const jobs = useWaiting((s) => s.jobs), cat = usePrinting((s) => s.catalog), refs = useStock((s) => s.refs);
-  return useMemo(() => { const all = plannedFor(jobs, cat); return (r) => { const at = refs.get(r.key); return (at && all.get(keyOfSpool(at))) ?? 0; }; }, [jobs, cat, refs]);
+  return useMemo(() => { const byRow = plannedByRow(rows, refs, plannedFor(jobs, cat)); return (r) => byRow.get(r.key) ?? 0; }, [rows, jobs, cat, refs]);
 }
 
 /** Which filaments are running low, and from how many grams on. */
@@ -230,14 +230,14 @@ function Low({ low, only, setOnly }: { low: readonly Row[]; only: boolean; setOn
 function Line({ r, planned, low, at, open, onOpen, set, remove }: { r: Row; planned: number; low: boolean; at: Ref | undefined; open: boolean; onOpen: () => void; set: (f: Filament, step?: number) => string | null; remove: () => void }) {
   const f = r.item, name = spoken(f);
   return (
-    <li className={`stock-row${f.rolls ? '' : ' used'}${open ? ' open' : ''}`} data-testid="stock-row">
+    <li className={`stock-row${usableGrams(f) ? '' : ' used'}${open ? ' open' : ''}`} data-testid="stock-row">
       <div className="stock-line">
         <StockName item={f} at={at} planned={planned} low={low} />
         <Rolls item={f} set={set} name={name} />
         <GramsLeft item={f} set={set} name={name} />
         <button type="button" className="icon-btn stock-open" aria-expanded={open} aria-label={`More about ${name}`} title="More about it" data-testid="stock-open" onClick={onOpen}><ChevronDown aria-hidden /></button>
       </div>
-      {!f.rolls && <p className="stock-note">Used up. It is not offered for printing.</p>}
+      {!usableGrams(f) && <p className="stock-note">Used up. It is not offered for printing.</p>}
       {open && (
         <div className="stock-more">
           {at?.guessed && <p className="stock-note warn">Its colour is a guess from the name. Pick the right one beside Hex.</p>}

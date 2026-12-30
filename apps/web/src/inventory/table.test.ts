@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Fields } from './Fields';
 import { describe, expect, it } from 'vitest';
 import { csvLine, decodeText, parseCsv, unguard } from './csv';
-import { FILAMENTS, gramsLeft, gramsOf, NEW_FILAMENT, withLeft, withRolls, type Filament } from './filaments';
+import { FILAMENTS, capacityWarning, gramsLeft, gramsOf, NEW_FILAMENT, withLeft, withRolls, type Filament } from './filaments';
 import { badLines, join, keyed, live, newer, readSent, readTable, seenInFile, toSend, writeTable, type Entries, type Entry, type Table } from './table';
 
 const row = (over: Partial<Filament> = {}): Filament => ({ ...NEW_FILAMENT, more: {}, brand: 'Acme', product: 'PLA Glow', material: 'PLA', colour: 'Plum', hex: ['#7A3E9D'], ...over });
@@ -127,4 +130,20 @@ describe('rolls and grams left', () => {
     expect(withLeft(two, 2000)).toMatchObject({ rolls: 2, left: null });
     expect(gramsLeft(withRolls(two, 0))).toBe(0);
   });
+});
+
+it('retains excess grams in app CSV and flags the capacity until corrected', () => {
+  const original = entry({ rolls: 1, grams: 250, left: 900 });
+  const imported = live(byHand(list(original), (text) => text))[0]!.item;
+  expect(imported).toEqual(original.item);
+  expect(capacityWarning(imported)).toContain('250 g');
+  expect(capacityWarning({ ...imported, rolls: 4 })).toBeNull();
+});
+
+it('shows the capacity beside entered grams and leaves unreadable draft weights empty', () => {
+  const fields = (item: Filament) => renderToStaticMarkup(createElement(Fields, { item, set: () => null }));
+  const over = fields(row({ grams: 250, left: 900 }));
+  expect(over).toContain('value="900"');
+  expect(over).toContain('250 g');
+  expect(fields(row({ grams: 0 }))).toMatch(/data-testid="stock-grams"[^>]*value=""/);
 });

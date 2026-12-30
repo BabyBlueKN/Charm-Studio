@@ -56,17 +56,23 @@ export function loadsOf(plates: readonly PlateLoad[], slots: number): LoadRow[][
   });
 }
 export interface LoadList { /** Counted from 0. */ plates: number[]; rows: (LoadRow & { /** Only for these of the plates. */ on?: number[] })[] }
-/** As few lists as there can be: one for all plates when the AMS has room for all their filaments at once, else one for each different set. */
+/** As few lists as there can be: one for all plates when all rolls fit at once, else one for each different set. */
 export function loadLists(plates: readonly PlateLoad[], slots: number): LoadList[] {
   const loads = loadsOf(plates, slots), out: LoadList[] = [], place = (r: LoadRow): number => r.slot ?? (r.over ? slots + 1 : slots + 2);
-  if (!loads.flat().some((r) => r.slot !== null && r.fresh) && !loads.flat().some((r) => r.over)) {
+  const outside = new Set(plates.flatMap((p) => p.outside ?? []));
+  if (outside.size <= 1 && !loads.flat().some((r) => r.over || (r.slot !== null && r.fresh))) {
     const rows = new Map<string, LoadList['rows'][number]>();
     loads.forEach((l, k) => l.forEach(({ filament, slot }) => { const key = `${filament} ${slot}`, r = rows.get(key) ?? { filament, slot, on: [] }; r.on!.push(k); rows.set(key, r); }));
     // One that is not in the same place on all plates that use it is said with its plates.
-    const several = [...rows.values()].filter((r) => r.slot === null).length > 1, moves = (f: number): boolean => [...rows.values()].filter((r) => r.filament === f).length > 1;
-    return [{ plates: plates.map((_, k) => k), rows: [...rows.values()].sort((a, b) => place(a) - place(b) || a.on![0]! - b.on![0]!).map(({ on, ...r }) => ((several && r.slot === null) || moves(r.filament) ? { ...r, on: on! } : r)) }];
+    const moves = (f: number): boolean => [...rows.values()].filter((r) => r.filament === f).length > 1;
+    return [{ plates: plates.map((_, k) => k), rows: [...rows.values()].sort((a, b) => place(a) - place(b) || a.on![0]! - b.on![0]!).map(({ on, ...r }) => (moves(r.filament) ? { ...r, on: on! } : r)) }];
   }
   const of = (rows: readonly LoadRow[]): string => rows.map((r) => `${r.filament} ${r.slot}`).join();
-  loads.forEach((rows, k) => { const same = out.find((o) => of(o.rows) === of(rows)); if (same) same.plates.push(k); else out.push({ plates: [k], rows }); });
+  loads.forEach((rows, k) => {
+    // A returning outside roll needs a new confirmation after a swap.
+    const same = outside.size > 1 ? out.at(-1) : out.find((o) => of(o.rows) === of(rows));
+    if (same && of(same.rows) === of(rows)) same.plates.push(k);
+    else out.push({ plates: [k], rows });
+  });
   return out;
 }
