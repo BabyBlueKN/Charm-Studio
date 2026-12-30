@@ -34,6 +34,8 @@ for (const [width, height] of [[390, 844], [820, 1180]] as const) test.describe(
 
   test('Draw around it: taps put dots, two fingers turn and zoom and leave them, one finger moves a dot, and Undo takes it back', async ({ page }) => {
     await openToy(page, 3);
+    // On a phone the tools are in the tile alone, not over the figure.
+    await side(page, 'cut');
     await id(page, 'tool-draw').tap();
     await id(page, 'cube-front').tap();
     await page.waitForTimeout(700);
@@ -200,7 +202,8 @@ for (const [width, height] of [[390, 844], [820, 1180]] as const) test.describe(
     const lines = page.locator('.sheet-line'), plates = id(page, 'print-plate'), laid = async () => { await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 }); await expect(id(page, 'print-stage-note')).toBeHidden({ timeout: 90_000 }); };
     await expect(lines).toHaveCount(9, { timeout: 60_000 });
     await laid();
-    const h = await hand(page), list = page.locator('.print-choices'), middle = async (n: number): Promise<Dot> => { const b = (await lines.nth(n).locator('.sheet-name').boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
+    // On a phone the page scrolls as one, else the list beside the plate.
+    const h = await hand(page), list = page.locator((await page.locator('.on-phone').count()) ? '.print-tab' : '.print-choices'), middle = async (n: number): Promise<Dot> => { const b = (await lines.nth(n).locator('.sheet-name').boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
     await lines.nth(4).scrollIntoViewIfNeeded();
     const was = await list.evaluate((e) => e.scrollTop), on = await middle(4), before = await lines.allInnerTexts();
     await h.down({ 1: on });
@@ -218,11 +221,20 @@ for (const [width, height] of [[390, 844], [820, 1180]] as const) test.describe(
     await laid();
     await expect(lines.first()).toContainText('plate 2');
     await lines.first().scrollIntoViewIfNeeded();
-    const from = await middle(0), to = (await plates.first().boundingBox())!, end: Dot = [to.x + to.width / 2, to.y + to.height / 2];
+    const from = await middle(0), to = plates.first(), frame = (await list.boundingBox())!;
+    const over = async (): Promise<Dot> => { const b = (await to.boundingBox())!; return [b.x + b.width / 2, Math.max(b.y + b.height / 2, frame.y + 6)]; }, end = await over();
     await h.down({ 1: from });
     await page.waitForTimeout(600);
     await expect(page.locator('.finger-drag')).toHaveText('Block 1');
     for (let k = 1; k <= 8; k++) await h.move({ 1: [from[0] + ((end[0] - from[0]) * k) / 8, from[1] + ((end[1] - from[1]) * k) / 8] });
+    // Where the plates have scrolled away, the page comes along at its upper edge until they are there and at rest.
+    let last = NaN;
+    await expect.poll(async () => {
+      await h.move({ 1: add(await over(), 0, Math.random()) });
+      const { y } = (await to.boundingBox())!, rests = y === last;
+      last = y;
+      return rests && to.evaluate((e) => e.classList.contains('onto'));
+    }, { timeout: 15_000 }).toBe(true);
     await shot(page, `name-${width}`);
     await h.up();
     await expect(plates).toHaveCount(1, { timeout: 60_000 });
@@ -264,6 +276,7 @@ test('The words say Tap to a finger and Click to a mouse, by what was used last'
 test('A cutting tool on a narrow screen: the figure has room, and nothing lies over anything else', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openToy(page, 3);
+  await side(page, 'cut');
   await id(page, 'tool-draw').tap();
   for (const [width, height] of [[390, 844], [320, 568], [640, 900], [844, 390], [820, 1180]] as const) {
     await page.setViewportSize({ width, height });

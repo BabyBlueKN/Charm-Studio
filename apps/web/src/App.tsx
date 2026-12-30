@@ -57,8 +57,8 @@ import { keepFocus } from './ui/keepFocus';
 import * as P from './printing/printing';
 import { LearnPanel } from './lessons/LearnPanel';
 import { LessonCard } from './lessons/LessonCard';
-import { Phone } from './phone/Phone';
-import { chooseLayout, usePhone } from './state/phoneLayout';
+import { Phone, ToPhone } from './phone/Phone';
+import { chooseLayout, useOnPhone, usePhone } from './state/phoneLayout';
 import './state/printPhotos';
 
 /** How wide the tiles are (`tiles.css`). */
@@ -148,7 +148,11 @@ export function App() {
     Object.assign((window.__charmStudio ??= {}), { docStore, kernel, actions: A, useApp, commands, storage, printing: P, pages: { openImport } });
   }, []);
 
-  if (usePhone()) return <Phone computer={() => chooseLayout('computer')} />;
+  const phone = usePhone(), onPhone = useOnPhone();
+  // The page for a phone and the tabs have a 3D view each: the new one shows the whole design, not what lies in the middle of an empty plate.
+  const wasPhone = useRef(phone);
+  useEffect(() => { if (wasPhone.current && !phone) void A.fitWhenReady(); wasPhone.current = phone; }, [phone]);
+  if (phone) return <Phone computer={() => chooseLayout('computer')} />;
 
   return (
     <div
@@ -158,10 +162,11 @@ export function App() {
           startButton.current = e.target.closest<HTMLElement>('.welcome button')?.dataset['testid'] ?? null;
         }
       }}
-      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${flowOpen ? '' : ' flow-closed'}`}
+      className={`app tab-${tab}${cookie ? ' simple' : ''}${page ? ' page-open' : ''}${docked ? ' add-docked' : ''}${tiles ? ' with-tiles' : ''}${flowOpen ? '' : ' flow-closed'}${onPhone ? ' on-phone' : ''}`}
       style={{ '--left-w': `${leftWidth}px`, '--right-w': `${rightWidth}px`, '--rail-w': tools3d && !toolNames ? '52px' : `max(${railWidth}px, var(--fs-xs) * ${tools3d ? 11.6 : 4.6})` } as React.CSSProperties}
     >
       <Toolbar />
+      {onPhone && <ToPhone />}
       {(print || !beside) && <DocTabs />}
       {flowOpen && <FlowBar />}
       {cookieTiles ? <FlowBar tiles inert={opened === 'draw'} /> : tiles && <TileRail inert={page} />}

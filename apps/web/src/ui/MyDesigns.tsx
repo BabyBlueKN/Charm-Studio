@@ -12,7 +12,8 @@ import { toast, useApp } from '../state/app';
 import type { ListedDesign } from '../state/designList';
 import { allKept, designs, keepDesign, openDesignId, readDesign, tellOlder } from '../state/designs';
 import { closePages } from '../state/pages';
-import { allDesigns, copyDesigns, deleteDesign, onPhone, useShared } from '../state/sharedDesigns';
+import { allDesigns, copyDesigns, deleteDesign, useShared } from '../state/sharedDesigns';
+import { onPhone, thisDevice } from '../state/thisDevice';
 import { tabOfDesign, useTabs } from '../state/tabs';
 import { plural, withDetails } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
@@ -32,6 +33,8 @@ export function whenKept(iso: string, now = new Date()): string {
   return d.toLocaleDateString([], { day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
+/** Where a file goes that is opened. Designs are copied to the folder on the computer when there is one (`sharedDesigns.ts`); a kept 3D model is not. */
+export const useStays = (): string => useShared((s) => s.offered) && onPhone() ? 'It stays on this phone. Designs are also kept on your computer.' : `It stays on ${thisDevice()}.`;
 /** Under a design that is not in the folder yet. */
 export const onlyHere = (): string => (onPhone() ? 'Only on this phone' : 'Only in this browser');
 
@@ -110,7 +113,7 @@ function MyDesigns() {
         </div>
         <div className="designs-body">
           <div className="designs-top">
-            <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : shared ? `Your designs are the same on your phone and your computer. ${away ? 'The folder on your computer cannot be reached now; it is tried again by itself.' : cards?.some((c) => c.waiting) ? `One marked “${onlyHere()}” is still being copied.` : ''}` : 'Your designs are kept here by themselves, in this browser on this computer. Use Save to also keep one as a file.'}</p>
+            <p>{chosen ? 'Choose the designs you want to print together. Their stamps go on some plates and their cutters on others. The designs themselves stay as they are.' : shared ? `Your designs are the same on your phone and your computer. ${away ? 'The folder on your computer cannot be reached now; it is tried again by itself.' : cards?.some((c) => c.waiting) ? `One marked “${onlyHere()}” is still being copied.` : ''}` : `Your designs are kept here by themselves, in this browser on ${thisDevice()}. Use Save to also keep one as a file.`}</p>
             {(cards?.length ?? 0) >= SEARCH_FROM && <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a design" aria-label="Find a design by its name" data-testid="designs-find" />}
             {!chosen && (cards?.length ?? 0) > 1 && <button type="button" className="btn" onClick={() => setChosen([])} data-testid="designs-choose"><LayoutGrid aria-hidden /> Print several together</button>}
             <button type="button" className="btn" onClick={openFile} disabled={busy} data-testid="designs-open-file"><FolderOpen aria-hidden /> Open a file</button>

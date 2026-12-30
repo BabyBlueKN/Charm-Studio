@@ -29,26 +29,28 @@ function useChatArea() {
       let left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
       const props = document.querySelector<HTMLElement>('.props-window')?.getBoundingClientRect();
       // Only where it lies over the view.
-      if (target.matches('main.center') && props) right = Math.min(right, props.left);
-      let top = box.top, bottom = Math.min(innerHeight, box.bottom), atLeft = false;
+      if (target.matches('main.center') && props && props.top < box.bottom - 1) right = Math.min(right, props.left);
+      // On a phone the button is at the left, away from the cube and from what is at the right edge below it, and with a model at the lower right (phone/small.css).
+      const phone = target.matches('.on-phone *');
+      let top = box.top, bottom = Math.min(innerHeight, box.bottom), atLeft = phone && target.matches('main.center');
       const size = el.querySelector<HTMLElement>('.chat-bubble')?.offsetHeight ?? 0;
       const bar = target.querySelector('.art-bar')?.getBoundingClientRect();
       if (bar?.height) top = Math.max(top, bar.bottom);
-      if (!target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
+      if (!atLeft && !target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
         if (right - left > 470) {
           if (cube.left > (right + left) / 2) right = cube.left - 6;
           else left = cube.right + 6;
         } else if (cube.top < (top + bottom) / 2) {
-          // On a phone the view of a model can be too low for a button under the cube: there it would lie over the tools.
+          // In a narrow window the view of a model can be too low for a button under the cube: there it would lie over the tools.
           const tools = [...target.querySelectorAll('.model-foot > *, .tool-rail-3d')].map((x) => x.getBoundingClientRect()).filter((r) => r.height);
-          atLeft = Math.min(...tools.map((r) => r.top)) < cube.bottom + size + 14;
+          atLeft = !phone && Math.min(...tools.map((r) => r.top)) < cube.bottom + size + 14;
           if (!atLeft) top = cube.bottom + 6;
         }
         else bottom = cube.top - 6;
       }
       // The bar over a chosen stamp is in the middle: in a narrow window it reaches to where the button is.
       const tools = target.querySelector('.picture-bar')?.getBoundingClientRect(), button = el.querySelector<HTMLElement>('.chat-bubble')?.offsetWidth ?? 0;
-      if (tools?.width && tools.right + 6 > right - 8 - button) top = Math.max(top, tools.bottom);
+      if (tools?.width && (atLeft ? tools.left < left + 8 + button : tools.right + 6 > right - 8 - button)) top = Math.max(top, tools.bottom);
       // Nor over what says what the app is doing, with its Cancel.
       const says = right - left <= 470 ? target.querySelector('.model-note')?.getBoundingClientRect() : undefined;
       if (says?.height) top = Math.max(top, says.bottom);

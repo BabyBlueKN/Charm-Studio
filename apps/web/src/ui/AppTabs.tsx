@@ -1,5 +1,6 @@
 /** The workspaces at the top left (owner, 2026-12-16): Cookie Cutter and 3D Editor (with the splitting in it, W-82), each with its own row of open designs (`DocTabs`), the Inventory (W-71), and the Printers where there are some (W-85). Print is in both workspaces (`PrintPlace`). */
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { Box, Cookie, Package, Printer, type LucideIcon } from 'lucide-react';
 import { fileInUse, isUnchanged } from '@charm-studio/printopt';
 import type { CameraView } from '@charm-studio/render';
 import { leaveDrawing } from '../state/drawings';
@@ -9,6 +10,7 @@ import { chosenFromEdit, chosenToEdit } from '../state/chosenParts';
 import { arrived, designOfModel, isModel, onlySplitParts, onTheWay, tabOfModel, toEditor, toSplitter } from '../state/sharedModel';
 import { enterWorkspace, goToPlace, ownWorkspace, showTab, useTabs } from '../state/tabs';
 import { useJoined } from '../state/joined';
+import { useOnPhone } from '../state/phoneLayout';
 import { modelInView, showModel, useModel, viewOfModel } from '../split/model';
 import { goToStep, useSide } from '../split/side';
 import { designSubject, ownOf } from '../printing/ownPrint';
@@ -115,17 +117,19 @@ let keepFocus = false;
 const ALL_TABS = [...APP_TABS.filter((t) => t.id !== 'splitter'), INVENTORY_TAB, PRINTERS_TAB];
 /** With one tab for all work: cookie cutters are in it too. */
 const JOINED = ALL_TABS.filter((t) => t.id !== 'cookie').map((t) => (t.id === 'editor' ? { ...t, hint: 'Make cookie cutters, and build, split and print 3D models' } : t));
+/** Shown on a phone, where the workspaces are at the bottom (phone/small.css). */
+const SIGNS: Partial<Record<(typeof ALL_TABS)[number]['id'], LucideIcon>> = { cookie: Cookie, editor: Box, inventory: Package, printers: Printer };
 /** The tab 3D Editor leads back to the tile that was open, and from the inventory and the printers both lead back to their Print when that was open. */
 function press(id: (typeof ALL_TABS)[number]['id']): void {
   const { tab, from, printing } = useUiMode.getState();
   goToTab(tab !== 'print' && isBeside(tab) && printing && (isJoined() || sameTab(id, from)) ? 'print' : id === 'editor' ? (isJoined() && workspaceOf(tab) === 'cookie' ? 'cookie' : editorPlace()) : id);
 }
 
-/** `few`: there is no room for the tabs beside the work; those that are not open are under More (`MoreMenu`). */
+/** `few`: there is no room for the tabs beside the work; those that are not open are under More (`MoreMenu`). On a phone all are at the bottom. */
 export function AppTabs({ few = false }: { few?: boolean }) {
-  const joined = useJoined(), place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : joined || inEditor(workspace) ? 'editor' : workspace;
+  const phone = useOnPhone(), joined = useJoined(), place = useAppTab(), workspace = useWorkspaceId(), space = place !== 'print' && isBeside(place) ? place : joined || inEditor(workspace) ? 'editor' : workspace;
   const host = useRef<HTMLDivElement>(null), printers = usePrinters((s) => s.added), every = (joined ? JOINED : ALL_TABS).filter((t) => t.id !== PRINTERS_TAB.id || printers);
-  const all = few ? every.filter((t) => !isBeside(t.id) || t.id === space) : every;
+  const all = few && !phone ? every.filter((t) => !isBeside(t.id) || t.id === space) : every;
   useEffect(() => { void lookForPrinters(); }, []);
   // There are none any more, or not for this person: back to where one was, but not to Print, which would ask for them again.
   useEffect(() => { if (place === 'printers' && !printers) goToTab(workspaceOf(place)); }, [place, printers]);
@@ -145,11 +149,11 @@ export function AppTabs({ few = false }: { few?: boolean }) {
         keepFocus = all[to]!.id !== space;
         press(all[to]!.id);
       }}>
-      {all.map((t) => (
+      {all.map((t) => { const Sign = SIGNS[t.id]; return (
         <button key={t.id} type="button" role="tab" aria-selected={space === t.id} tabIndex={space === t.id ? 0 : -1} className="app-tab" title={t.hint} data-testid={`tab-${t.id}`} onClick={() => { keepFocus = t.id !== space; if (t.id !== space || (t.id === 'editor' ? place !== 'print' : t.id === 'cookie')) press(t.id); }}>
-          {t.label}
+          {Sign && <Sign aria-hidden />}{t.label}
         </button>
-      ))}
+      ); })}
     </div>
   );
 }
