@@ -185,6 +185,9 @@
 .joint-drawing .joint-lower { fill: var(--text-2); opacity: 0.35; }
 .joint-drawing .joint-seam { fill: none; stroke: var(--text); stroke-width: 2.5; }
 .connector-pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 8px; }
+.connector-pictures.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.connector-pictures .turns { fill: none; stroke: var(--sec, var(--accent)); stroke-width: 2; stroke-linecap: round; }
+.eye-choice { display: grid; gap: 4px; padding-bottom: 6px; }
 .connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
 .connector-pictures button:disabled { opacity: 0.6; cursor: default; }
@@ -214,8 +217,8 @@
 .ready-job small { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
 .ready-job:disabled small { color: inherit; }
 /* Side by side as long as their words fit. */
-.ready-both { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.ready-both .btn { flex: 1 1 90px; justify-content: center; }
+.ready-both, .ready-near { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ready-both .btn, .ready-near .btn { flex: 1 1 90px; justify-content: center; }
 .ready-report { display: grid; gap: var(--sp-2); }
 .ready-report li { display: flex; gap: 8px; font-size: var(--fs-md); line-height: 1.35; }
 .ready-report .check-ok { flex: none; margin-top: 2px; }
@@ -340,6 +343,8 @@
 .plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
 .plan-group .btn { min-height: 32px; white-space: nowrap; }
 .plan-group .hint { margin: 0; }
+.plan-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plan-offer > [role='status'] { flex: 1 1 160px; min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .plan-splits { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .plan-splits .btn { min-width: 0; padding-inline: 6px; justify-content: flex-start; font-size: var(--fs-sm); }
 .plan-stays { list-style: none; margin: 0; padding: 0; }

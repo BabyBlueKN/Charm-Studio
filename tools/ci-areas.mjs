@@ -6,7 +6,7 @@
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
 const SPLIT = ['cut-tools', 'group-parts', 'look-inside', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
-const COOKIE = ['cookie', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
+const COOKIE = ['cookie', 'cookie-way', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
 
 export const AREAS = {
   checks: { files: [/^\.github\//, /^tools\/ci-/, /^apps\/web\/playwright/], specs: ['copy-set', 'view-cube', 'shared-folder'] },
@@ -18,12 +18,12 @@ export const AREAS = {
     specs: ['artwork', 'import', 'picture-tools', 'ungroup', 'piece-view', 'printability', 'sticker-border', 'viewport-edit', 'artwork.perf', 'menu'] },
   handles: { files: [/ui\/(Handle|handle|Lock|lockPlate|Placement|FitTest)/, /[hH]andle|[dD]uoLock|[lL]ock[A-Z.]/], specs: ['handles', 'locks', 'cookie-handles', 'fit-test'] },
   text: { files: [/^packages\/typography\//, /src\/text\//, /ui\/(Text|ModelText|textOnModel)/, /state\/(textEdit|modelText|face)/, /\/public\/fonts\//], specs: ['text', 'text-on-model', 'names'] },
-  shapes: { files: [/\/public\/library\//, /src\/library\//, /ui\/(Library|MyShapes|OpenShapes|Cookie(Library|Hover))/, /state\/(shape|cookieLibrary|readShapes|sameShape)/, /^tools\/library\//], specs: ['shapes', 'my-shapes', 'simple-start', 'open-shapes', 'create.perf'] },
+  shapes: { files: [/\/public\/library\//, /src\/library\//, /ui\/(Library|MyShapes|OpenShapes|Cookie(Library|Hover))/, /state\/(shape|cookieLibrary|readShapes|sameShape)/, /^tools\/library\//], specs: ['shapes', 'my-shapes', 'simple-start', 'open-shapes', 'files-read', 'create.perf'] },
   sketch: { files: [/^packages\/sketch\//, /src\/sketch\//, /ui\/(Sketch|sketch)/, /state\/(drawings|sketchSnap)/], specs: ['sketch', 'draw-page', 'draw-curves', 'draw-rules', 'draw-keys', 'draw-hand', 'remembers', 'advanced'] },
   modelling: { files: [/^packages\/(kernel|document|core|io)\//, /state\/(app|actions|design|model)\.ts$/, /ui\/(Inspector|FeatureInspector|SceneTree|Toolbar|NumberField|expr|PartTools|DocTabs|Overlays|MeasurePanel|Rulers|rulerScale|MainButton|SnapSettings|ToolPanel|ToolSize)/],
-    specs: ['app', 'inspector', 'advanced', 'export', 'cookie', 'detail', 'open-step', 'hardening', 'smoke', 'perf', 'edit-work.perf'] },
-  editor: { files: [/ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|chosenParts|oneUndo|stepsAhead|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
-    specs: ['one-undo', 'one-bar', 'one-editor', 'editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'shared-safe', 'menu'] },
+    specs: ['app', 'inspector', 'advanced', 'export', 'cookie', 'detail', 'open-step', 'files-read', 'hardening', 'smoke', 'perf', 'edit-work.perf'] },
+  editor: { files: [/src\/measure\//, /ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|chosenParts|oneUndo|stepsAhead|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
+    specs: ['measure-tile', 'one-undo', 'one-bar', 'one-editor', 'editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'files-read', 'shared-safe', 'menu'] },
   view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel|LookInside|lookInside)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'look-inside', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitLocks: { files: [/split\/(LockUi|lockParts)/], specs: ['lock-parts'] },
@@ -31,8 +31,8 @@ export const AREAS = {
   splitCompared: { files: [/split\/(CompareSplits|compareSplits|splitsKept)|plainSeams/], specs: ['compare-splits'] },
   splitSeamMoved: { files: [/split\/([sS]eam(Drag|Move|Plan|Panel)|recut)/], specs: ['drag-seam'] },
   splitKeptCut: { files: [/split\/([kK]eepCut|recut)/], specs: ['keep-cut'] },
-  splitTools: { files: [/split\/(Free|free|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|lookBehind|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'curve-edges', 'curve-behind', 'curve-over', 'free', 'clips', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
-  splitJoints: { files: [/split\/(Connectors|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room)/i], specs: ['join-sliders', 'magnets', 'fit-test'] },
+  splitTools: { files: [/split\/(Free|free|Shift|shift|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|lookBehind|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'curve-edges', 'curve-behind', 'curve-over', 'free', 'shift', 'clips', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
+  splitJoints: { files: [/split\/(Connectors|EyeSection|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room|ballEye)/i], specs: ['join-sliders', 'magnets', 'ball-eyes', 'fit-test'] },
   splitPaint: { files: [/split\/(Paint|paint|PartColours|part(Colour|Paint)|Touch|touch|Sculpt|sculpt|clean|ink|Filaments|asPrinted|BuyList)/, /mesh\/src\/(paint|colour|clean|touch|sculpt)/i], specs: ['clean-colors', 'touch', 'one-colour', 'sculpt', 'paint-filaments', 'stripe'] },
   splitReady: { files: [/split\/(Ready|ready|Rebuild|rebuilt|CheckParts|quick|kept|Kept|lighten|newSize|PlanSize|sizesView|shapeWork|plan|still|Still)/, /mesh\/src\/(repair|fill|check|lighten|simplif|rebuild|smooth)/i], specs: ['ready', 'parts-check', 'self-check', 'quick-preview', 'new-size', 'quick-reopen', 'quick-reopen-faults', 'quick-reopen.perf'] },
   print: { files: [/src\/(print|printing)\//, /split\/(PrintSection|sheet|plates|layWords|beforePrint|onlyPart|apart)/, /ui\/(Print|print|Optimise|Plate|SimplePrinting|ToPrint)/, /^packages\/(bambu3mf|printopt)\//, /^tools\/(bambu|slicer|printopt)/, /state\/(lastPrinter|print|layouts)/, /export\//],
@@ -43,9 +43,9 @@ export const AREAS = {
     specs: ['inventory', 'filament-picker', 'my-filaments', 'inventory-counter', 'inventory-assistant', 'order-pictures', 'photo-colour'] },
   learning: { files: [/^packages\/learning\//, /state\/(learn|printPhotos)/, /ui\/[lL]earned/, /inventory\/HowItCameOut/, /printing\/fitResults/, /print\/(byPrints|ByPrintsLine|BeforeHints)/, /split\/(printFacts|fileFacts|GapFromPrints)/], specs: ['learning', 'learned-prints', 'after-print'] },
   lessons: { files: [/src\/lessons\//], specs: ['lessons'] },
-  phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'phone-print', 'shared-folder'] },
-  designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
-  settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
+  phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'cookie-way', 'phone-print', 'shared-folder'] },
+  designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['projects-safe', 'designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
+  settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'panel-heights', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
   assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'simple-start', 'inventory-assistant'] },
   generate: { files: [/src\/generate\//, /generateServer|image-to-3d|defaults\/src\/generate/], specs: ['generate'] },
   stickers: { files: [/src\/stickers\//, /^tools\/sticker/], specs: ['stickers', 'sticker-border'] },

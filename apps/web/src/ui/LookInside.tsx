@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Eye, ScanEye, X } from 'lucide-react';
 import { create } from 'zustand';
 import { insideDirection, type InsideRange, type InsideSettings, type PartsView, type Viewport } from '@charm-studio/render';
@@ -30,6 +30,7 @@ export function InsidePanel({ view }: { view: { current: View | null } }) {
 function Controls({ view }: { view: { current: View | null } }) {
   const [settings, set] = useState<InsideSettings>({ axis: 'y', reverse: false, share: 0.5 });
   const [range, report] = useState<InsideRange | null>(null);
+  const stays = useRef(false);
   const { axis, reverse, share } = settings, L = useLengths(), at = range && `${L.fixed(range.mm, 2).replace(/^-(?=0\.0*$)/, '')} ${L.unit}`;
   useEffect(() => {
     const v = view.current;
@@ -46,7 +47,7 @@ function Controls({ view }: { view: { current: View | null } }) {
     return () => {
       window.removeEventListener('keydown', escape, true);
       v.inside.set(null, () => {});
-      if (stillMounted()) v.setCameraView(before);
+      if (stillMounted() && !stays.current) v.setCameraView(before);
     };
   }, [view]);
   useEffect(() => {
@@ -55,8 +56,10 @@ function Controls({ view }: { view: { current: View | null } }) {
     view.current?.lookTo(axis === 'z' ? [0, -0.001, z] : [x, y, z], false);
   }, [view, axis, reverse]);
   useEffect(() => {
-    view.current?.inside.set(settings, (next, tool) => {
-      if (tool) toast('Look inside is off while you draw around a place.');
+    view.current?.inside.set(settings, (next, stopped) => {
+      if (stopped) toast(stopped === 'around' ? 'Look inside is off while you draw around a place.' : 'Look inside is off while you look behind something.');
+      // What to look behind is there on the screen now.
+      if (stopped === 'behind') stays.current = true;
       if (!next) return close();
       report((old) => old?.mm === next.mm && old.min === next.min && old.max === next.max ? old : next);
     });

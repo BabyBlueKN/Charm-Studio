@@ -63,7 +63,7 @@ export interface Sharing {
 /** `lookKey`: the parts as the export worker holds them, in the order of `parts`; `stamp`: what tells one state of all choices from another. */
 export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, parts, held, pegs, fineFirst, places, hand, printers, nozzleMm }: { /** All parts that are held, by their keys. */ held: readonly string[]; /** The loose pegs are printed too. */ pegs: boolean; /** The tiny parts have a file of their own unless that is turned off. */ fineFirst: boolean; /** The nozzle that is chosen. */ nozzleMm: number; /** What was put on other plates by hand. Not in `stamp`: the plates from before are shown until those with it are there. */ hand: unknown; catalog: BambuCatalog | null; plan: readonly InkPlan[] | null; printer: string | null; subject: string; lookKey: string | null; stamp: readonly unknown[]; parts: readonly Part[]; places: PiecePlaces; printers: readonly { id: string; name: string }[] }): Sharing {
   const s = useShare(), usual = PAIR.find((p) => p !== printer)!, other = s.other && s.other !== printer ? s.other : usual, mine = s.subject === subject, moved = mine ? s.moved : NONE, fine = ((mine ? s.fine : null) ?? (fineFirst && !(s.on && mine))) && !!catalog && canFine(catalog, printer, parts, nozzleMm), on = ((s.on && mine && parts.length > 1) || fine) && !!catalog && !!plan && !!printer, pair = [printer ?? '', fine ? printer ?? '' : other] as const;
-  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, contactOnly: true as const }), ...(fine ? { file: k as 0 | 1, set: k ? 'tiny' as const : 'large' as const } : k === 1 && { set: null }) });
+  const onSide = (k: number): OtherWay => ({ printerId: pair[k]!, ...(fine && k === 1 && { nozzleMm: tinyFileDefaults.nozzleMm, order: 'layers' as const, mainNozzle: true as const }), ...(fine ? { file: k as 0 | 1, set: k ? 'tiny' as const : 'large' as const } : k === 1 && { set: null }) });
   const [known, setKnown] = useState<Known | null>(null), [side, setSide] = useState<Side | null>(null), [problem, setProblem] = useState<{ of: string; says: string } | null>(null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const state = useMemo(() => String(++states), [...stamp, printer, other, fine, lookKey, catalog]), label = (k: number): string => fine ? `${k ? tinyFileDefaults.nozzleMm : nozzleMm} mm nozzle` : (printers.find((p) => p.id === pair[k])?.name ?? 'Printer').replace(/^Bambu Lab /, ''), keys = held;
@@ -123,7 +123,8 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
   };
 }
 
-export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[], more?: readonly MoreFilament[]) => Loaded[]; /** A roll for the contact of the support is chosen. */ contact: boolean; disabled: boolean }) {
+export function TwoPrinters({ sharing: s, parts, printers, loadedOf, disabled }: { sharing: Sharing; parts: readonly Part[]; printers: readonly { id: string; name: string }[]; loadedOf: (given: readonly number[], more?: readonly MoreFilament[]) => Loaded[]; disabled: boolean }) {
+  const partsToo = useSecondNozzle((n) => n.partsToo);
   if (parts.length < 2) return null;
   const { at, known, label, moved } = s;
   return (
@@ -146,7 +147,7 @@ export function TwoPrinters({ sharing: s, parts, printers, loadedOf, contact, di
                     <li key={p.key} data-testid="two-part"><span>{p.name}</span><button type="button" className="link-btn" disabled={disabled || !fits} data-testid="two-move" onClick={() => s.choose({ moved: { ...moved, [p.key]: (1 - k) as 0 | 1 } })} aria-label={`Move to ${label(1 - k)}: ${p.name}`}>{fits ? `Move to ${label(1 - k)}` : `Too large for ${label(1 - k)}`}</button></li>
                   ); })}
                 </ul>
-                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given, share.more)} outside={share.outside} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} contact={contact} disabled={disabled} />}</GoesWhere>}
+                {share && !('problem' in share.cost) && <GoesWhere printer={label(k)} plates={share.plates} filaments={loadedOf(share.given, share.more)} outside={share.outside} mainNozzle={!partsToo.includes(s.pair[k]!)} disabled={disabled} inside>{share.outside && <SecondNozzle printerId={s.pair[k]!} disabled={disabled} />}</GoesWhere>}
               </section>
             );
           })}
