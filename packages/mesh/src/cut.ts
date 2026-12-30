@@ -429,14 +429,15 @@ function matchFaces(pieces: readonly Piece[]): { face: TriMesh; pieces: [Piece, 
   return above.map(({ face, piece }, i) => ({ face, pieces: [piece, match.get(i)!] }));
 }
 
-/** Triangles of a solid, with the model triangle each one lies on, or -1 on a cut face. */
-export function read(solid: Manifold, originalId: number): Local {
+/** Triangles of a solid, with the model triangle each one lies on, or -1 on a cut face. `puts`: numbers of what was put there, whose faces have -2. */
+export function read(solid: Manifold, originalId: number, puts?: ReadonlySet<number>): Local {
   const m = solid.getMesh64();
   if (m.numProp !== 3) throw new MeshError('cut-failed', 'Unexpected vertex data from the cutting library.');
   const source = new Int32Array(m.triVerts.length / 3).fill(-1);
   for (let r = 0; r < m.runOriginalID.length; r++) {
-    if (m.runOriginalID[r] !== originalId) continue;
-    for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) source[t] = m.faceID[t]!;
+    const put = puts?.has(m.runOriginalID[r]!);
+    if (m.runOriginalID[r] !== originalId && !put) continue;
+    for (let t = m.runIndex[r]! / 3; t < m.runIndex[r + 1]! / 3; t++) source[t] = put ? -2 : m.faceID[t]!;
   }
   // Rounding to 32 bits can bring two corners together; joining them drops the triangles that vanish.
   return connect({ positions: Float32Array.from(m.vertProperties), indices: m.triVerts, source });

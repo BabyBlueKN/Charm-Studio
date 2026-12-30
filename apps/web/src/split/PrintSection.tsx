@@ -188,7 +188,10 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
       <PlanGaps on={!!plan.gaps} usual={usual} kinds={[...new Set(items.filter((i) => i.on).map((i) => planJoin(i, all)))]} disabled={blocked} />
       {plan.straight && <p className="hint">The model is also too big for the printer. After these, use Cut straight to fit the printer.</p>}
       {locks > 0 && <button type="button" className="btn" disabled={blocked} data-testid="plan-again" title="Locked parts stay exactly as they are" onClick={() => void planAgain()}><Lock aria-hidden /> Plan again, but keep {locks === 1 ? 'the locked part' : `${locks} locked parts`}</button>}
-      <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on || plan.asked !== undefined} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut it</button>
+      {/* It stays in view over the list. A click just above it, on a row that is half under it, does nothing: it never cuts. */}
+      <div className="main-foot" data-testid="plan-foot">
+        <button type="button" className="btn btn-primary btn-main" disabled={blocked || !on || plan.asked !== undefined} data-testid="plan-cut" onClick={() => void onCut()}><Scissors aria-hidden /> Cut it</button>
+      </div>
       <button type="button" className="btn" disabled={blocked} data-testid="plan-cancel" onClick={dropPlan}>Cancel</button>
     </>
   );

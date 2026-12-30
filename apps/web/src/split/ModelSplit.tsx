@@ -598,7 +598,7 @@ function ObjectSection({ most }: { most: number }) {
             <label className="check"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours <HelpMark what="a smooth seam">The parts meet along a smooth line where two colours touch, not along the small steps of the model’s triangles.</HelpMark></label>
           </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button>
+          <div className="main-foot"><button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button></div>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (

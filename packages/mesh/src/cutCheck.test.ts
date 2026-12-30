@@ -153,6 +153,19 @@ it('leaves out what was filled behind a part with a flat back, and tells the sam
   expect(check(left, [0, 0, -1]).missingMm2).toBe(4);
   expect(check(right, [0, 0, 1])).toMatchObject({ missingMm2: 4, off: { mm: expect.any(Number) } });
 });
+it('a thicker wall may cover skin of its own part, and not that of the rest', () => {
+  // Skin of 12 by 6 mm, the left half is chosen. A block of the chosen part covers 2 by 2 mm of it, on either half.
+  const m = sheet(12, 6), n = m.positions.length / 3, on = m.source.map((t) => Number(t % 24 < 12)), check = (from: number, covered?: true) => {
+    const under = (t: number) => t % 24 >= 2 * from && t % 24 < 2 * from + 4 && t >= 48 && t < 96, wall = box(2, 2, 2, from, 2, -1);
+    const parts = [0, 1].map((group) => {
+      const mine = { ...m, source: m.source.map((s, t) => (on[t] === group && !under(t) ? s : -1)) };
+      return { group, mesh: group ? { positions: Float32Array.from([...mine.positions, ...wall.positions]), indices: Uint32Array.from([...mine.indices, ...Array.from(wall.indices, (v) => v + n)]), source: Int32Array.from([...mine.source, ...new Array<number>(wall.indices.length / 3).fill(-1)]) } : mine };
+    });
+    return cutCheck(m, parts, { areas: [{ mesh: m, on, group: 1 }], ...(covered && { covered }) }, limits).missingMm2;
+  };
+  expect([check(2), check(2, true)]).toEqual([4, 0]);
+  expect([check(8), check(8, true)]).toEqual([4, 4]);
+});
 it('keeps quiet about a sliver that no nozzle can print', () => {
   const m = join(box(10, 10, 10), box(0.2, 0.2, 0.14, 12)), mesh = { ...m, source: Int32Array.from({ length: m.indices.length / 3 }, (_, t) => t) };
   expect(cutCheck(mesh, [{ mesh, group: 1 }], {}, limits).slivers).toEqual([]);

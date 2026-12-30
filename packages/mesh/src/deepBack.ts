@@ -25,6 +25,8 @@ export interface DeepSizes {
   edgeShare: number;
   /** More than this of its layers hanging out past 45 degrees needs support, mm2. */
   hangsMm2?: number;
+  /** What is filled under it may lie in the open, outside the model, by this share of the part and no more: a lash has a sliver of air under it, an arm a gap that is seen. */
+  openShare?: number;
   /** Its back leans (cleanup 27), as far as the seen face gains by it: only when that is asked for. */
   lean?: LeanSizes;
 }
@@ -79,6 +81,10 @@ export function openUnder(engine: Engine, part: Manifold, floor: number, s: Deep
   if (!slabs.length) return null;
   const all = stacked(engine, slabs, 0, own, keep), open = own(all.subtract(part));
   return open.volume() > 0.01 ? all : null;
+}
+/** Whether that filling would stand in the open, outside the model as it was, by more than a sliver: then it is seen, as a block between an arm and the body. */
+export function standsOpen(open: Manifold, part: Manifold, model: Manifold, s: DeepSizes, own: Own): boolean {
+  return s.openShare !== undefined && own(own(open.subtract(part)).subtract(model)).volume() > s.openShare * part.volume();
 }
 /** How much of its layers hangs out past the one below by more than the layer is high (45 degrees), mm2: its walls go in by tiny steps, which are no overhang to a printer. */
 export function hangsOut(part: Manifold, keep: Keep, layerMm = 0.2): number {
