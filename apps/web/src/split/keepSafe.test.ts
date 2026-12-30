@@ -70,6 +70,13 @@ describe('closed while the last change is still being kept', () => {
     try { await cut(w, 0.5, () => w.model.openModelFile(file('Other.stl', 30))); } finally { room(); }
     expect([asked.length, model(w).name, model(w).now.cuts.length, model(w).unsaved]).toEqual([1, 'Toy', 2, true]);
   });
+  it('opens the file that is chosen right after closing', async () => {
+    const w = await start(), id = model(w).id!;
+    await cut(w, 0.3);
+    await cut(w, 0.5, () => { void w.model.closeModel(); return w.model.openModelFile(file('Other.stl', 30)); });
+    await rest(w);
+    expect([asked, model(w).phase, model(w).name, await steps(w, id)]).toEqual([[], 'open', 'Other', 2]);
+  });
   it('asks when the file itself finds no room and was cut meanwhile', async () => {
     const w = await openWindow(), lib = w.model.modelLibrary;
     let fails = (): void => undefined;

@@ -12,5 +12,5 @@
 
 ### 2026-12-29 A split that is kept
 
-- Ten tests in a whole window without a browser (`keepSafe.test.ts`): closing while a write fails, while it goes through, while it never ends, with another file opened, and with the file itself not stored; a list of other steps and one that cannot be read; the connector for all. On the code before, closing asked nothing, opening another file left none of the two cuts, the list was gone and the choice was gone.
+- Eleven tests in a whole window without a browser (`keepSafe.test.ts`): closing while a write fails, while it goes through, while it never ends, with another file opened, also right after closing, and with the file itself not stored; a list of other steps and one that cannot be read; the connector for all. On the code before, closing asked nothing, opening another file left none of the two cuts, the list was gone and the choice was gone.
 - `keep-safe.spec.ts` does the same by real clicks in the browser's own store: closing while a write waits and then fails, and closing and opening again.

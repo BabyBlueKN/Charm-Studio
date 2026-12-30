@@ -557,7 +557,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   await adding;
   clearTimeout(note);
   // What was done last may still turn out not to be kept: known before anything takes its place.
-  if (!get().busy && !(await beenKept())) return;
+  if (!get().busy) await beenKept();
   const open = get();
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
