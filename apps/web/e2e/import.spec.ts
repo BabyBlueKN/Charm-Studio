@@ -404,3 +404,22 @@ for (const [when, sign] of [['while only the outline is there', 'import-outline'
     expect(await page.evaluate(() => Object.keys((window as unknown as W).__charmStudio.docStore.project.nodes).length)).toBe(0);
   });
 }
+
+test('the set is built while the picture is looked at, and is no part of the design before the button is pressed', async ({ page }) => {
+  await open(page, 'goat.png');
+  const now = () => page.evaluate(async () => {
+    const cs = (window as unknown as { __charmStudio: { docStore: { project: { nodes: object } }; kernel: { stats: () => Promise<{ shapes: number }> }; useApp: { getState: () => { lastEvalMs: number; results: Map<string, unknown>; resultsProject: unknown } } } }).__charmStudio;
+    const { lastEvalMs, results, resultsProject } = cs.useApp.getState();
+    return { nodes: Object.keys(cs.docStore.project.nodes).length, built: (await cs.kernel.stats()).shapes, shown: resultsProject === cs.docStore.project ? results.size : -1, lastEvalMs };
+  });
+  await expect.poll(async () => (await now()).built, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  const before = await now();
+  expect(before).toMatchObject({ nodes: 0, shown: 0 });
+  await page.getByTestId('import-add').click();
+  await expect.poll(async () => (await now()).shown, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
+  const after = await now();
+  expect(after.built).toBe(before.built);
+  expect(after.nodes).toBe(before.built);
+  // Building it takes seconds; finding it does not.
+  expect(after.lastEvalMs).toBeLessThan(500);
+});
