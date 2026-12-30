@@ -1,4 +1,5 @@
-/** The random orders of neverLost.test.ts, in a process of their own for the memory they take. */
-Object.assign(globalThis, { neverLostOrders: true });
-await import('./neverLost.test');
+/** Work is never lost without a word: whole windows in sixty random orders of steps. */
+process.env.NEVER_LOST = 'orders';
+await import('./neverLost.testing');
+
 export {};
