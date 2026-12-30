@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type PartsFinding, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, checkParts, cleanSplit, cutInlay, cutInlayAlong, cutObject, freeWay, loadEngine, MeshError, triangleArea, TriTree, wayOf, type Engine, type InlayCut, type PartsCheckSizes, type PartsFinding, type TriMesh, type Vec3 } from '../src';
 import { inMouth, inPocket, middleOf, modelOf, mouthHead, onLip, onRidge, onTooth, pickOn, pocketHead, type Whole } from './mouth';
 
 const D = splitterDefaults, before = { ...D.inlay, gapMm: D.pegs.gapMm, ledgeMm: D.clean.sizes.ledgeMm }, sizes = { ...before, mostAstray: D.inlayAstray }, P = D.inlayPlug, W = D.inlayWay;
@@ -22,9 +22,10 @@ function inTheWay(cut: InlayCut, way: Vec3): number {
   const [part, body] = both(cut).map(solidOf) as [Manifold, Manifold];
   return Math.max(...[0, 0.5, 1, 2, 3, 5, 8, 12, 18, 30].map((s) => part.translate([s * way[0], s * way[1], s * way[2]]).intersect(body).volume()));
 }
+const { thinReachNozzles, ...looks } = D.partsCheck, CHECK = { ...looks, thinMm: D.project.nozzleMm, thinReachMm: thinReachNozzles * D.project.nozzleMm };
 /** What the check before printing finds: it reads the finished parts alone. */
 function findings(parts: readonly Whole[], way: Vec3): PartsFinding[] {
-  const { thinReachNozzles, ...check } = D.partsCheck, { nozzleMm } = D.project, work = checkParts(parts.map((mesh, i) => ({ mesh, ways: i ? [] : [way] })), [], { ...check, thinMm: nozzleMm, thinReachMm: thinReachNozzles * nozzleMm });
+  const work = checkParts(parts.map((mesh, i) => ({ mesh, ways: i ? [] : [way] })), [], CHECK);
   for (let r = work.next(); ; r = work.next()) if (r.done) return r.value;
 }
 /** All there is to a cut, as one number: every point and triangle of its parts, and what is told about it. */
@@ -123,6 +124,19 @@ describe('an inlay cut along the way it comes out', () => {
       if (!('behind' in pocket.pocket)) expect(skin(part, (f) => !on(f))).toBeLessThan(0.5);
       expect(skin(part, on)).toBeLessThan(all);
     }
+  });
+
+  it('its walls are made thicker only where the check before printing finds one too thin, and then none of it is lost', () => {
+    const m = modelOf(pocketHead(engine, 14)), mouth = pickOn(m, inPocket), [pocket] = D.inlayPocket, { leastWall: _, ...plain } = pocket!.pocket;
+    const cut = (look: Partial<typeof W> & { check?: PartsCheckSizes }, walls = true): InlayCut => cutInlayAlong(engine, m, mouth, sizes, { ...W, ...pocket, ...(!walls && { pocket: plain }), ...look }), size = (c: InlayCut): number => c.parts.find((q) => q.chosen)!.volumeMm3;
+    const bare = cut({}, false), thick = cut({ check: CHECK });
+    expect(findings([both(bare)[0]], bare.way).some((f) => f.kind === 'thin')).toBe(true);
+    expect(findings(both(thick), thick.way)).toEqual([]);
+    // Thicker, by walls of one line: nothing was taken away.
+    expect(size(thick)).toBeGreaterThan(size(bare) + 1);
+    expect(size(thick)).toBeLessThan(1.25 * size(bare));
+    // With a check that finds nothing it stays as it was.
+    expect(size(cut({ check: { ...CHECK, thinMm: 0.05 } }))).toBeCloseTo(size(bare), 6);
   });
 
   it('a lip in the colour of the mouth comes out in one piece with it, the hollow behind it filled, and looks the same from in front', () => {

@@ -855,8 +855,8 @@ export const splitterDefaults = {
    * none is kept clear besides at first, and it is looked at from nearer places, `spaceMm`: a mouth is 5 mm wide, and a rim of it left on the
    * face would show. A lip in the colour of the mouth with a hollow behind it would come
    * loose as a piece of its own: then, with `behind`, that hollow is filled, and all that is seen comes out in one piece, with `pastMm` round it.
-   * Where that cannot be cut either, with `ownInWay`, the lip stays on the face, and less of the opening comes out. Walls end where they are
-   * narrower than one line (`leastWall`, seen in layers of `layerMm`). NOT TESTED in print.
+   * Where that cannot be cut either, with `ownInWay`, the lip stays on the face, and less of the opening comes out. Where the check
+   * before printing finds a wall too thin, those along the edge become one line wide, inward, and others end there (`leastWall`, seen in layers of `layerMm`). NOT TESTED in print.
    */
   inlayPocket: [
     { pocket: { openShare: 0.75, ownInWay: false, leastWall: POCKET_WALL }, clearsMm: [0, 0.1] as readonly number[], spaceMm: 0.2, mostTiltDeg: 15 },

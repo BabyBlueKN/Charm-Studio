@@ -5,7 +5,7 @@
 - **The inside of a wide open mouth is a part with a seat of its own**, put in from the front, before the face is cut. It is a pocket with walls all round, and so it was taken for something that cannot come out: it was cut last, out of the face, and could be held there. Now it comes out through its opening, and what lies behind the lips stays on the face, where it is not seen from in front.
 - **A lip in the colour of the mouth with a hollow behind it comes along with it as one piece.** The hollow behind the lip is filled, where it is not seen from in front, so that the lip does not come loose. The list of parts says so in one line. All that is seen of the lip comes along, with 0.2 mm round its edge.
 - Where that hollow cannot be filled, the lip stays on the face, and **the list says how much of the mouth stayed there in its colour**, from 5 % of what is seen of it.
-- Walls of such a part end where they are narrower than one line of the nozzle (0.4 mm), so no edge runs out thinner than it can be printed. What is told of its hole now counts the room at its end.
+- Where the check before printing finds a wall of such a part thinner than one line of the nozzle (0.4 mm), the walls along its edge are made that thick, inward, so that they print and nothing of the red is lost. Where it finds none, the part stays as it is. What is told of its hole now counts the room at its end.
 - Splits kept before are made again as they were (cleanup 29; 26 to 28 are used by other changes under way).
 
 ## Test results

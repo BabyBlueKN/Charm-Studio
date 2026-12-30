@@ -52,8 +52,11 @@ export interface InlaySizes {
   mostLeft?: number;
   /** A piece of it that would come loose, as a lip with a hollow behind it, comes along: that hollow is filled, straight back from what is seen of the piece. Only along another way than it faces. */
   behind?: boolean;
-  /** Walls of it that a print has no line for end where they are `mm` wide, seen layer by layer from its back up: an edge that runs out thinner than that may go on for `highMm`. */
-  leastWall?: { mm: number; highMm: number; layerMm: number };
+  /**
+   * Walls of it that a print has no line for become `mm` wide where they lie along the edge of the shape, and end there elsewhere, seen layer by layer from
+   * its back up: an edge that runs out thinner than that may go on for `highMm`. Only where `thin` finds the part too thin; missing: always.
+   */
+  leastWall?: { mm: number; highMm: number; layerMm: number; thin?: (part: TriMesh) => boolean };
   /** Cut along all that is seen of it from in front, its thin ends as well, and not along its own edge (cleanup 16, an eye with its lashes): see `silhouette`. */
   whole?: SilhouetteSizes;
 }
@@ -252,10 +255,11 @@ export function outlineOf({ positions: p, indices: x }: TriMesh, chosen: Uint8Ar
 /**
  * A plug as it prints, from its back up, looked at layer by layer. With `behind` all that lies under something of it is filled, so that a lip with a
  * hollow behind it hangs on to the rest: seen along the way out nothing changes. With `leastWall`, what is narrower than `mm` in a layer goes, unless
- * something wide enough lies under it within `highMm`, as under a rounded edge. `turned`: across, across and out as places of the model. Null when
+ * something wide enough lies under it within `highMm`, as under a rounded edge. But a wall along the edge of the shape, as the roof of a mouth under the
+ * lip that hides its edge, becomes `mm` thick, inward: it shows, and without it there would be a gap. `turned`: across, across and out as places of the model. Null when
  * more than crumbs would come loose.
  */
-function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: Manifold, turned: Parameters<Manifold['transform']>[0], floor: number, top: number, { behind, leastWall }: Pick<InlaySizes, 'behind' | 'leastWall'>): Manifold | null {
+function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: Manifold, turned: Parameters<Manifold['transform']>[0], floor: number, top: number, { behind, leastWall }: { behind?: boolean | undefined; leastWall?: InlaySizes['leastWall'] }): Manifold | null {
   const t = turned, stood = solids.map((m) => own(m.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]))), high = leastWall?.layerMm ?? LAYER_MM, count = Math.ceil((top - floor) / high), sections: CrossSection[] = [], keep = (c: CrossSection): CrossSection => (sections.push(c), c);
   const slab = (c: CrossSection, from: number, to: number): Manifold => own(own(c.extrude(to - from)).translate([0, 0, from])), one = (all: Manifold[]): Manifold => own(own(engine.Manifold.union(all)).transform(turned));
   try {
@@ -266,16 +270,19 @@ function layered(engine: Engine, own: Own, solids: readonly Manifold[], shape: M
       if (hollow.area() > SPECK_MM2) adds.push(slab(keep(keep(hollow.offset(high, 'Miter', 2)).intersect(over)), floor + k * high, floor + (k + 1.5) * high));
       layers[k] = over = keep(keep(layers[k]!.add(over)).simplify(FINE_MM));
     }
-    const whole = adds.length || solids.length > 1 ? own(engine.Manifold.union([...solids, ...(adds.length ? [own(one(adds).intersect(shape))] : [])])) : solids[0]!, goes: Manifold[] = [];
+    const whole = adds.length || solids.length > 1 ? own(engine.Manifold.union([...solids, ...(adds.length ? [own(one(adds).intersect(shape))] : [])])) : solids[0]!, goes: Manifold[] = [], walls: Manifold[] = [];
     if (leastWall) {
-      const { mm, highMm } = leastWall, wide = layers.map((c) => keep(keep(c.offset(-mm / 2, 'Miter', 2)).offset(mm / 2 + PAST_MM, 'Miter', 2))), below = Math.round(highMm / high);
+      const { mm, highMm } = leastWall, wide = layers.map((c) => keep(keep(c.offset(-mm / 2, 'Miter', 2)).offset(mm / 2 + PAST_MM, 'Miter', 2))), below = Math.round(highMm / high), room = own(shape.transform([t[0], t[4], t[8], 0, t[1], t[5], t[9], 0, t[2], t[6], t[10], 0, 0, 0, 0, 1]));
       layers.forEach((layer, k) => {
         const stays = wide.slice(Math.max(0, k - below), k + 1).reduce((a, c) => keep(a.add(c))), thin = keep(layer.subtract(stays)).decompose().map(keep).filter((c) => c.area() > SPECK_MM2);
         // A slanted wall reaches further within its layer than in the middle of it: all beside what stays goes, so that no thread of it is left.
         for (const part of thin) goes.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).subtract(keep(stays.offset(-PAST_MM, 'Miter', 2)))), floor + k * high, floor + (k + 1) * high + 1e-3));
+        if (!thin.length) return;
+        const edge = keep(room.slice(floor + (k + 0.5) * high)), rim = keep(edge.subtract(keep(edge.offset(-mm - PAST_MM, 'Miter', 2))));
+        for (const part of thin) if (keep(part.intersect(rim)).area() > part.area() / 2) walls.push(slab(keep(keep(part.offset(mm, 'Miter', 2)).intersect(rim)), floor + k * high, floor + (k + 1) * high + 1e-3));
       });
     }
-    const left = (goes.length ? own(whole.subtract(one(goes))) : whole).decompose().map(own).sort((a, b) => b.volume() - a.volume());
+    const cut = goes.length ? own(whole.subtract(one(goes))) : whole, left = (walls.length ? own(cut.add(own(one(walls).intersect(shape)))) : cut).decompose().map(own).sort((a, b) => b.volume() - a.volume());
     return left.slice(1).some((q) => q.volume() > CRUMB_MM3) ? null : left[0] ?? null;
   } finally {
     for (const c of sections) c.delete();
@@ -451,12 +458,14 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         exact[1] = { mesh: concat([body, ...others]), chosen: false };
         let areaMm2 = 0, behindMm3 = 0;
         if (seen && (sizes.behind || sizes.leastWall)) {
-          const made = layered(engine, own, [piece.solid, ...loose.map((q) => q.solid)], shape, turned, floor, top, sizes), one = made && read(made, originalId);
+          const all = [piece.solid, ...loose.map((q) => q.solid)], wall = sizes.leastWall, filled = sizes.behind ? layered(engine, own, all, shape, turned, floor, top, { behind: true }) : piece.solid;
+          let made = filled, one = made && read(made, originalId);
+          if (one && wall && (wall.thin?.(one) ?? true)) one = (made = layered(engine, own, all, shape, turned, floor, top, { behind: sizes.behind, leastWall: wall })) && read(made, originalId);
           if (!one || !checkMesh(engine, one).ready) {
             last = new MeshError('cut-failed', 'What is thick enough of it to print is not one piece.');
             return null;
           }
-          behindMm3 = sizes.behind ? made!.volume() - piece.solid.volume() - loose.reduce((a, q) => a + q.solid.volume(), 0) : 0;
+          behindMm3 = sizes.behind ? filled!.volume() - piece.solid.volume() - loose.reduce((a, q) => a + q.solid.volume(), 0) : 0;
           exact[0] = { mesh: one, chosen: true };
         }
         const q = exact[0]!.mesh;
@@ -464,7 +473,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const source = mesh.source;
         return {
           parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, areaMm2, ...(behindMm3 > 0 && { behindMm3 }), ...more, share: areaMm2 / faceMm2,
+          gates, blocked: false, way: w, areaMm2, ...(behindMm3 > CRUMB_MM3 && { behindMm3 }), ...more, share: areaMm2 / faceMm2,
         };
       });
       if (shapes) {
