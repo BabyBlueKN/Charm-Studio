@@ -33,12 +33,13 @@ export function straySpotsHome(mesh: TriMesh, areas: readonly Uint8Array[], rgb:
     if (!skin) return;
     // The middle one by skin, not the mean: a few spots do not move it.
     const own = [0, 1, 2].map((k) => {
-      const sorted = Float64Array.from(all, (t) => lab[3 * t + k]!).map((v, i) => Math.round(v * 8) * 2 ** 24 + i).sort();
+      // In order by eighths, those of one eighth as they come.
+      const eighth = Int32Array.from(all, (t) => Math.round(lab[3 * t + k]! * 8)), least = eighth.reduce((a, b) => Math.min(a, b), Infinity), starts = new Uint32Array(eighth.reduce((a, b) => Math.max(a, b), -Infinity) - least + 2), sorted = new Uint32Array(all.length);
+      for (const v of eighth) starts[v - least + 1]!++;
+      for (let v = 1; v < starts.length; v++) starts[v]! += starts[v - 1]!;
+      eighth.forEach((v, i) => { sorted[starts[v - least]!++] = i; });
       let sum = 0;
-      for (const v of sorted) {
-        const i = v - Math.floor(v / 2 ** 24) * 2 ** 24;
-        if ((sum += mm2[all[i]!]!) >= skin / 2) return lab[3 * all[i]! + k]!;
-      }
+      for (const i of sorted) if ((sum += mm2[all[i]!]!) >= skin / 2) return lab[3 * all[i]! + k]!;
       return 0;
     });
     const far = (t: number): boolean => Math.hypot(lab[3 * t]! - own[0]!, lab[3 * t + 1]! - own[1]!, lab[3 * t + 2]! - own[2]!) >= sizes.contrast;
