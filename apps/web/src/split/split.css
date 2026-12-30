@@ -282,6 +282,7 @@
 .model-side .peg-joint { min-height: 32px; padding: 2px 8px; align-content: center; }
 .model-side .peg-joint span { font-size: var(--fs-sm); }
 .model-side .peg-panel { gap: 2px; padding: 0 8px 6px; }
+.model-side .peg-panel :is(.peg-choice, .peg-choice .segmented, .peg-way .segmented) { margin: 0; }
 .model-side .taper-sliders { display: grid; gap: 0; }
 .model-side .taper-row { gap: 2px; }
 .model-side .taper-row .icon-btn { width: 28px; height: 28px; }
