@@ -7,7 +7,7 @@ import type { Vec3 } from '@charm-studio/core';
 import type { CleanSizes } from './freeColours';
 import { eyeDefaults, magnetDefaults, slitDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { BrushSizes, BrushStroke, EyeAsk, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SlitSizes, SmallGapSizes } from '@charm-studio/mesh';
-import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type EdgeTaperShape, type EdgeTaperSizes, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
+import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type EdgeTaperShape, type EdgeTaperSizes, type Peg, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
 import type { Pieces } from '@charm-studio/mesh';
@@ -180,13 +180,25 @@ export interface FlatCut { cut: string; way: Vec3 | null }
 export const flatBetween = (parts: readonly { key: string; flats?: readonly FlatCut[] }[], between: readonly [string, string]): boolean => { const at = partedAt(...between); return parts.some((p) => between.includes(p.key) && p.flats?.some((f) => f.cut === at)); };
 /** The most that can be stored of a connector set by hand: how far two pins stand apart, and how far one sits from the middle of its joint. */
 export const TUNE_MOST = { betweenMm: 100, atMm: 200 } as const;
+/** A loose peg inherited from a joint before a further cut. */
+function sharedPeg(p: Peg): boolean {
+  const vec = (v: Vec3): boolean => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  const unit = (v: Vec3): boolean => vec(v) && Math.abs(Math.hypot(...v) - 1) < 1e-5;
+  const size = (n: number): boolean => Number.isFinite(n) && n > 0 && n <= 2 * TUNE_MOST.betweenMm;
+  return !!p && vec(p.at) && unit(p.way) && unit(p.side) && Math.abs(dot(p.way, p.side)) < 1e-5
+    && size(p.widthMm) && size(p.lengthMm) && (p.shape === undefined || PEG_SHAPES.includes(p.shape))
+    && (p.pointed === undefined || p.pointed === true)
+    && (p.apartMm === undefined || (size(p.apartMm) && p.apartMm < p.lengthMm))
+    && (p.roofMm === undefined || (Number.isFinite(p.roofMm) && p.roofMm >= 0 && p.roofMm <= p.lengthMm / 2));
+}
 /** What was chosen by hand for a joint, if it can be understood. */
 export function readOverride(o: unknown): JointChoice | null {
   if ((o as JointChoice | null)?.mode === 'magnet') return readMagnet(o);
   if ((o as JointChoice | null)?.mode === 'eye') return readEye(o);
   const r = o as HandChoice | null, size = (v: unknown): boolean => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= TUNE_MOST.betweenMm);
   if (!r || typeof r !== 'object' || !(r.mode === undefined || MODES.includes(r.mode)) || !(r.on === undefined || typeof r.on === 'string') || !(r.taper === undefined || (!!r.taper && typeof r.taper === 'object' && TAPER_KEYS.every((k) => { const v = r.taper![k]; return v === undefined || (typeof v === 'number' && v >= TAPER_RANGE[k][0] && v <= TAPER_RANGE[k][1]); }))) || !(r.shape === undefined || PEG_SHAPES.includes(r.shape)) || !size(r.widthMm) || !size(r.depthMm) || !size(r.betweenMm) || !tuned(r)) return null;
-  return { ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
+  if (r.shared !== undefined && (r.mode !== 'on' || !Array.isArray(r.shared) || r.shared.length > 3 || !r.shared.every(sharedPeg))) return null;
+  return { ...(r.shared && { shared: r.shared }), ...(r.mode && { mode: r.mode }), ...(r.shape && { shape: r.shape }), ...(r.widthMm !== undefined && { widthMm: r.widthMm }), ...(r.depthMm !== undefined && { depthMm: r.depthMm }), ...(r.on !== undefined && { on: r.on }), ...(r.gapMm !== undefined && { gapMm: r.gapMm }), ...(r.turnDeg !== undefined && { turnDeg: r.turnDeg }), ...(r.count !== undefined && { count: r.count }), ...(r.betweenMm !== undefined && { betweenMm: r.betweenMm }), ...(r.at && { at: [r.at[0], r.at[1]] as const }), ...(r.tiltDeg !== undefined && { tiltDeg: r.tiltDeg }), ...(r.towardDeg !== undefined && { towardDeg: r.towardDeg }), ...(r.taper && { taper: Object.fromEntries(TAPER_KEYS.flatMap((k) => (r.taper![k] === undefined ? [] : [[k, r.taper![k]]]))) }) };
 }
 const MODES: readonly unknown[] = ['on', 'off', 'pin', 'taper'], TAPER_KEYS = ['heightMm', 'taperDeg', 'coverShare', 'gapMm'] as const;
 /** The gap, turn, count and place of a connector: each missing, or one its sliders can set. */

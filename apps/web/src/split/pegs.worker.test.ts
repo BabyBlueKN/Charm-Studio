@@ -7,6 +7,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
 import { connect, cutAtPlane, cutInlay, keepJoints, loadEngine, volume, type Engine, type Magnet, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import type { PegWorkerApi } from './pegs.worker';
+import { goOn } from './magnets';
+import { isHand, jointKey, readOverride } from './recipe';
 
 let api!: PegWorkerApi;
 vi.mock('comlink', () => ({ expose: (a: PegWorkerApi) => { api = a; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v }));
@@ -29,6 +31,56 @@ beforeAll(async () => {
 
 const print = (list: readonly Mesh[]): string => { const h = createHash('sha256'); for (const p of list) h.update(Buffer.from(p.positions.slice().buffer)).update(Buffer.from(p.indices.slice().buffer)).update(Buffer.from(p.source.slice().buffer)); return h.digest('hex').slice(0, 16); };
 const solid = (): null[] => parts.map(() => null);
+
+describe('loose pegs across a second cut', () => {
+  const sizes = splitterDefaults.pegs, choice = { mode: 'on', count: 3, widthMm: 5, depthMm: 4, gapMm: 0.22 } as const;
+  const split = (part: Mesh, normal: Vec3, point: Vec3): Mesh[] => cutAtPlane(engine, part, { normal, point }).parts.map(({ mesh }) => {
+    const m = mesh as Mesh;
+    return { ...m, source: m.source.map((s) => s < 0 ? -1 : part.source[s]!) };
+  });
+  async function fixture() {
+    const box = engine.Manifold.cube([90, 60, 40], true), g = box.getMesh();
+    const whole = connect({ positions: Float32Array.from(g.vertProperties), indices: g.triVerts });
+    box.delete();
+    const [a, b] = split({ ...whole, source: Int32Array.from({ length: whole.indices.length / 3 }, (_, i) => i) }, [0, 0, 1], [0, 0, 0]);
+    const before = await api.make([a!, b!], sizes, [null, null], [], { joints: [[0, 1, choice]] });
+    const original = before.joints[0]!.pegs;
+    expect(original).toHaveLength(3);
+    const next = ['0.1.1', '0.1.2'], key = '0.1|0.2';
+    const after = goOn({ on: true, gapMm: sizes.gapMm, joints: { [key]: choice } }, new Map([['0.1', next]]), new Set(['0.1', '0.2']), new Map([[key, original]]));
+    const cut = async (x: number, legacy = false) => {
+      const children = split(a!, [1, 0, 0], [x, 0, 0]);
+      const inherited = (i: number) => {
+        if (legacy) return choice;
+        const hand = readOverride(JSON.parse(JSON.stringify(after.joints![jointKey(next[i]!, '0.2')])));
+        if (!isHand(hand)) throw new Error('The shared joint did not reopen.');
+        const { on: _, ...settings } = hand;
+        expect(settings.count).toBeUndefined();
+        return settings;
+      };
+      return api.make([...children, b!], sizes, [null, null, null], [], { layout: 11, joints: [[0, 1, { mode: 'off' }], [0, 2, inherited(0)], [1, 2, inherited(1)]] });
+    };
+    return { original, cut };
+  }
+  it('keeps three positions across both children while old independent choices still make six pegs', async () => {
+    const { original, cut } = await fixture(), made = await cut(0);
+    expect((await cut(0, true)).shapes).toHaveLength(6);
+    expect(made.shapes).toHaveLength(3);
+    expect(made.joints.flatMap((j) => j.pegs.map((p) => p.at))).toEqual(expect.arrayContaining(original.map((p) => p.at)));
+    expect(made.holes).toHaveLength(6);
+    expect(made.holes.filter((h) => h.into === 2)).toHaveLength(3);
+    made.joints.forEach((j, i) => {
+      for (const part of j.parts) expect(made.holes.filter((h) => h.joint === i && h.into === part)).toHaveLength(j.pegs.length);
+    });
+  });
+  it('drops intersected holes on both sides', async () => {
+    const { original, cut } = await fixture(), x = original[0]!.at[0], made = await cut(x);
+    const keep = original.filter((p) => Math.abs(p.at[0] - x) > 5);
+    expect(made.shapes).toHaveLength(keep.length);
+    expect(made.holes).toHaveLength(2 * keep.length);
+    expect(made.joints.flatMap((j) => j.pegs.map((p) => p.at))).toEqual(expect.arrayContaining(keep.map((p) => p.at)));
+  });
+});
 
 describe('a split saved before there were magnets', () => {
   it('is finished exactly as before', async () => {
