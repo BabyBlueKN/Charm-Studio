@@ -6,13 +6,13 @@
  * The solid is cut level at a few heights. From every wall a straight line goes through the
  * material (thickness) or through the air (slot) to the wall across.
  */
-import { bladeCheckDefaults, cutterDefaults, cutterTightLengthMm } from '@charm-studio/defaults';
+import { bladeCheckDefaults, cutterDefaults, cutterTightLengthMm, cutterTightSearch } from '@charm-studio/defaults';
 import type { CutterParams } from './cutter';
 import type { PolyFace } from './stamp';
 import type { Issue, Vec2 } from './types';
 
-/** One place: the middle of it, how long it runs and the least that was measured there (mm). */
-export interface TightPlace { at: Vec2; lengthMm: number; leastMm: number }
+/** One place: a point in it, how long it runs and the least that was measured there (mm). */
+export interface TightPlace { at: Vec2; lengthMm: number; leastMm: number; /** Half of the place is thinner than this: a wall that runs out to a point has a least of nothing. */ halfMm: number }
 
 /** A piece of wall at one height; the material lies on its left. `bore`: it is a side of the opening the cookie sits in. */
 interface Wall { a: Vec2; b: Vec2; bore: boolean }
@@ -87,24 +87,32 @@ function gather(points: { at: Vec2; mm: number }[], nearMm: number): TightPlace[
         for (const j of cells.get(`${x},${y}`) ?? []) if (!taken[j] && Math.hypot(points[j]!.at[0] - p[0], points[j]!.at[1] - p[1]) <= nearMm) { taken[j] = 1; group.push(j); }
     }
     // The longest way across the group: from the point farthest from any one, to the one farthest from that.
-    const far = (from: Vec2) => group.reduce((b, j) => { const d = Math.hypot(points[j]!.at[0] - from[0], points[j]!.at[1] - from[1]); return d > b.d ? { d, j } : b; }, { d: -1, j: first });
-    const lengthMm = far(points[far(points[first]!.at).j]!.at).d;
+    const across = (of: number[]) => {
+      const far = (from: Vec2) => of.reduce((b, j) => { const d = Math.hypot(points[j]!.at[0] - from[0], points[j]!.at[1] - from[1]); return d > b.d ? { d, j } : b; }, { d: 0, j: of[0]! });
+      return of.length ? far(points[far(points[of[0]!]!.at).j]!.at).d : 0;
+    };
+    const lengthMm = across(group), hair = 2 * cutterTightSearch.hairMm;
     if (lengthMm <= cutterTightLengthMm) return;
-    const least = group.reduce((b, j) => (points[j]!.mm < points[b]!.mm ? j : b), first);
-    out.push({ at: points[least]!.at, lengthMm, leastMm: points[least]!.mm });
+    // The pointed end of an inside corner stays, as in the making of the outlines, which measures it without its last hair:
+    // between two round sides that hair is a good part of the whole. A place that is a hair wide in the middle, or for long, is none.
+    const wide = across(group.filter((j) => points[j]!.mm >= hair)), narrow = across(group.filter((j) => points[j]!.mm < hair));
+    if (wide <= cutterTightLengthMm && narrow <= wide * bladeCheckDefaults.pointShare) return;
+    const sorted = group.sort((a, b) => points[a]!.mm - points[b]!.mm), half = points[sorted[sorted.length >> 1]!]!;
+    out.push({ at: half.at, lengthMm, leastMm: points[sorted[0]!]!.mm, halfMm: half.mm });
   });
-  return out.sort((a, b) => a.leastMm - b.leastMm);
+  return out.sort((a, b) => a.halfMm - b.halfMm);
 }
 
 export interface BladeMeasure { /** The cutting edge, where it is thinner than asked for. */ blade: TightPlace[]; /** Slots between two walls or lips, narrower than the least gap. */ slots: TightPlace[] }
 
 /** The finished cutter at its cutting edge, at the foot of its walls and at its lip. */
 export function measureBlade(solids: readonly { faces: readonly PolyFace[] }[], p: Pick<CutterParams, 'heightMm' | 'cuttingEdgeMm' | 'lipHeightMm' | 'lipFlangeMm'>): BladeMeasure {
-  const { belowMm, toleranceMm } = bladeCheckDefaults, H = p.heightMm;
-  const levels = [H - belowMm, p.lipHeightMm + belowMm, p.lipFlangeMm - belowMm].map((z) => wallsAt(solids, z, H));
+  const { belowMm, footMm, toleranceMm } = bladeCheckDefaults, H = p.heightMm;
+  // Right under the foot of the walls: over a slot that was closed there two slopes meet in a valley, which is no slot.
+  const levels = [H - belowMm, p.lipHeightMm - footMm, p.lipFlangeMm - belowMm].map((z) => wallsAt(solids, z, H));
   const slots: TightPlace[] = [];
   // The same slot goes on below: the narrowest height tells of it.
-  for (const s of levels.flatMap((w) => tight(w, cutterDefaults.minBladeGapMm - toleranceMm, 'air')).sort((a, b) => a.leastMm - b.leastMm))
+  for (const s of levels.flatMap((w) => tight(w, cutterDefaults.minBladeGapMm - toleranceMm, 'air')).sort((a, b) => a.halfMm - b.halfMm))
     if (!slots.some((o) => Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]) < Math.max(o.lengthMm, s.lengthMm))) slots.push(s);
   return { blade: tight(levels[0]!, p.cuttingEdgeMm - toleranceMm, 'material'), slots };
 }
@@ -115,8 +123,8 @@ const mm = (v: number) => (v < 0.095 ? v.toFixed(2) : v.toFixed(1));
 export function bladeIssues({ blade, slots }: BladeMeasure, edgeMm: number, blocks: boolean): Issue[] {
   const severity = blocks ? 'error' as const : 'warning' as const, out: Issue[] = [];
   if (blade.length) out.push({ severity, code: 'cutter-blade-thin', at: blade.map((x) => x.at),
-    message: `The wall of the cutter is only ${mm(blade[0]!.leastMm)} mm thick at its cutting edge in ${blade.length === 1 ? 'one place' : `${blade.length} places`}, and it has to be ${edgeMm} mm. Two sides of the cookie are too close together there. Make the cookie a little bigger or smaller, or change the outline there.` });
+    message: `The wall of the cutter is only about ${mm(blade[0]!.halfMm)} mm thick at its cutting edge in ${blade.length === 1 ? 'one place' : `${blade.length} places`}, and it has to be ${edgeMm} mm. Two sides of the cookie are too close together there. Make the cookie a little bigger or smaller, or change the outline there.` });
   if (slots.length) out.push({ severity, code: 'cutter-slot-narrow', at: slots.map((x) => x.at),
-    message: `There is a slot only ${mm(slots[0]!.leastMm)} mm wide between two walls of the cutter in ${slots.length === 1 ? 'one place' : `${slots.length} places`}, and it has to be ${cutterDefaults.minBladeGapMm} mm. Two sides of the cookie are too close together there. Make the cookie a little bigger or smaller, or change the outline there.` });
+    message: `There is a slot only about ${mm(slots[0]!.halfMm)} mm wide between two walls of the cutter in ${slots.length === 1 ? 'one place' : `${slots.length} places`}, and it has to be ${cutterDefaults.minBladeGapMm} mm. Two sides of the cookie are too close together there. Make the cookie a little bigger or smaller, or change the outline there.` });
   return out;
 }

@@ -12,7 +12,7 @@ vi.stubGlobal('Worker', class { postMessage(): void { /* nothing runs */ } addEv
 let app: typeof import('./app'), printing: typeof import('../printing/printing');
 beforeAll(async () => { app = await import('./app'); printing = await import('../printing/printing'); }, 60_000);
 
-const THIN = 'The wall of the cutter is only 0.02 mm thick at its cutting edge in one place, and it has to be 0.5 mm.';
+const THIN = 'The wall of the cutter is only about 0.02 mm thick at its cutting edge in one place, and it has to be 0.5 mm.';
 /** A set that was made, with a cutter that is too thin in one place. */
 function set(severity: 'error' | 'warning' = 'error') {
   const s = new DocumentStore(createProject('Set')), tough = filamentById(cat, 'GFA10')!;

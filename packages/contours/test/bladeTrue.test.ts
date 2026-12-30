@@ -35,6 +35,16 @@ describe('the finished cutter is measured', () => {
     const heart = normalize([rect(-14, -14, 14, 14), { outer: Array.from({ length: 90 }, (_, i): Vec2 => [14 + 14 * Math.cos(i * Math.PI / 45), 14 * Math.sin(i * Math.PI / 45)]), holes: [] }, { outer: Array.from({ length: 90 }, (_, i): Vec2 => [14 * Math.cos(i * Math.PI / 45), 14 + 14 * Math.sin(i * Math.PI / 45)]), holes: [] }]);
     for (const stamp of [[rect(-20, -20, 20, 20)], heart, slit(cuttingEdgeMm + 0.05), slit(2 * cuttingEdgeMm + cutterDefaults.minBladeGapMm + 0.05), slit(14)]) expect(measure(stamp)).toEqual({ blade: [], slots: [] });
   });
+  it('leaves the pointed end of an inside corner alone, also between two round sides, and not a place that is a hair wide in the middle', () => {
+    /** Two round lobes on a block, `mm` apart where they are nearest; their centres lie at the height of the block's edge or above it. */
+    const lobes = (mm: number, up: number) => normalize([rect(-20, -20, 20, 0), ...[-1, 1].map((s): Region => ({ outer: Array.from({ length: 180 }, (_, i): Vec2 => [s * (8 + clearanceMm + mm / 2) + 8 * Math.cos((i * Math.PI) / 90), up + 8 * Math.sin((i * Math.PI) / 90)]), holes: [] }))]);
+    expect(measure(lobes(-0.6, 9)).blade).toEqual([]);
+    expect(measure(lobes(0.03, 9)).blade).toHaveLength(1);
+  });
+  it('a valley over a slot that was closed at the foot of the walls is no slot', () => {
+    const { slots } = measure(slit(2 * baseWallMm + 0.3));
+    expect(slots).toEqual([]);
+  });
   it('allows no more than the set tolerance', () => {
     const old = { ...settings, standard: 'R23.3-P1' as const };
     expect(measure(slit(cuttingEdgeMm - bladeCheckDefaults.toleranceMm - 0.01), old).blade).toHaveLength(1);
@@ -43,7 +53,7 @@ describe('the finished cutter is measured', () => {
   it('stops a set of the current standard, and warns about one that is older', () => {
     const found = measure(slit(0.0212));
     expect(bladeIssues(found, cuttingEdgeMm, true)).toMatchObject([{ severity: 'error', code: 'cutter-blade-thin', at: [found.blade[0]!.at] }]);
-    expect(bladeIssues(found, cuttingEdgeMm, true)[0]!.message).toContain('only 0.02 mm thick');
+    expect(bladeIssues(found, cuttingEdgeMm, true)[0]!.message).toContain('only about 0.02 mm thick');
     expect(bladeIssues(found, cuttingEdgeMm, false)[0]!.severity).toBe('warning');
   });
 });

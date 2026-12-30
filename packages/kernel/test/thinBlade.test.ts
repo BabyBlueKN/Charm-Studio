@@ -30,11 +30,11 @@ it('a wall of 0.02 mm at the cutting edge is an error of the finished cutter, wi
 
 it('no STL or STEP file is made of it, also inside a group; the 3D view and the measuring still get their shape', async () => {
   const engine = new Evaluator(), { project, id } = set(0.0212), only = { nodes: project.nodes, rootIds: project.rootIds, only: [id] };
-  await expect(engine.exportStl(only)).rejects.toThrow('has a geometry problem: The wall of the cutter is only 0.02 mm thick');
-  await expect(engine.exportStep(only)).rejects.toThrow('only 0.02 mm thick');
+  await expect(engine.exportStl(only)).rejects.toThrow('has a geometry problem: The wall of the cutter is only about 0.02 mm thick');
+  await expect(engine.exportStep(only)).rejects.toThrow('only about 0.02 mm thick');
   expect((await engine.exportMeshes(only))[0]!.indices.length).toBeGreaterThan(0);
   const store = new DocumentStore(project), group = commands.group(store, [id]);
-  await expect(engine.exportStl({ nodes: store.project.nodes, rootIds: store.project.rootIds, only: [group] })).rejects.toThrow('only 0.02 mm thick');
+  await expect(engine.exportStl({ nodes: store.project.nodes, rootIds: store.project.rootIds, only: [group] })).rejects.toThrow('only about 0.02 mm thick');
   const wide = set(8);
   expect((await engine.exportStl({ nodes: wide.project.nodes, rootIds: wide.project.rootIds, only: [wide.id] })).objects).toBe(1);
 }, 120_000);
