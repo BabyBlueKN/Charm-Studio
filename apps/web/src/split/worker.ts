@@ -6,7 +6,7 @@ import { coloursOf, bitmapOf, decode } from '../state/modelColours';
  */
 import * as Comlink from 'comlink';
 import { zipSync } from 'fflate';
-import { contactTestDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
+import { contactTestDefaults, eyeDefaults, looseHoldDefaults, magnetDefaults, propDefaults, shellWayDefaults, splitterDefaults, standDefaults } from '@charm-studio/defaults';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { readModel, safeFileName, writeBinaryStl, type ModelFile } from '@charm-studio/io';
 import type { ByHand, Disc, PegWorkerApi } from './pegs.worker';
@@ -21,7 +21,7 @@ import type { Found } from './readyJob';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
 import type { Goal, GoalCost } from './goals';
 import type { LightenWorkerApi } from './lighten.worker';
-import { type FlatFirst, touchSizes, HELD, partedAt, STAYS, WAITS, type MayWait, isMagnet, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor, ROUND, THIN } from './recipe';
+import { type FlatFirst, touchSizes, HELD, partedAt, STAYS, WAITS, type MayWait, jointKey, type DivideSizes, type DrawnArea, type JointChoice, type LightenStep, type ReadyStep, testGapsFor, ROUND, THIN, isHand } from './recipe';
 import { quickPieces, skinOfPiece, type QuickHeld, type QuickRef } from './quickPieces';
 import { PLAN_TINTS, planShape, type PlanShown as ShownPlan, maskOf, near } from './planShape';
 import { areaFacts, colourWord, frontFromEyes, limbName, nameAreas, nameParts, type Frame } from './figure';
@@ -34,18 +34,19 @@ import { colourFault, type ColourFault } from './colourCut';
 import { piecesOf } from './pieces';
 import { seenPast, type CutAway } from '@charm-studio/mesh';
 import { hurtJoints, keepJoints, plainSeams, type KeptJoints } from '@charm-studio/mesh';
-import { checkPockets, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
+import { checkPockets, eyeTestPiece, type EyeJoint, magnetName, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type PocketFinding } from '@charm-studio/mesh';
 import { acrossOf, axisOf, joinFace, joinShow, joinStart, reachOf, taperFace, withMiddle, type JoinAsk, type JoinFace, type JoinMade, type JoinShown, type PegShape } from '@charm-studio/mesh';
 import { evenOut, type EvenLimit, furthestMoved, placeDots, type PlacedDots, type Protection, type RepairResult, samePaint, looseHold, type LineBy } from '@charm-studio/mesh';
 import { closedSeam, edgeLeg, edgeMarks, facing, hitOn, labOf, placeOnSkin, SEAM_SIZES, seamSkin, seamThrough, snapLine, snapPlace, withoutSlips, type EdgeMarks, type KnownLegs, type SeamSkin, climbsOver, liesOnEdge, raggedOf } from '@charm-studio/mesh';
 import { BAND_CUT_SIZES, cutBand, CURVE_CUT_SIZES, cutAlongLoop, edgeLoop, limbLoop, smoothOutline, wayOffLoop, type CurveCutSizes } from '@charm-studio/mesh';
-import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat } from './rooms';
+import { addRooms, noRooms, pairsNow, seatsOf, TOUCHING_MM, upperGoes, wayBetween, type RoomPart, type Rooms, type Seat, type Pair } from './rooms';
 import { insideFirst, type InsideFirst, pegBoxes, roomsIn, type KeptBox, CLEANUP, closedParts, crumbsIn, cuffsIn, cutCrumbs, type CutCrumbSizes, cutLargeSeat, cleanIn, evenIn, oneColour, tidyIn, evenSeam, hideSeam, keepFeet, MeshError, onSkin, ownColours, type CutChoice, type HiddenSeam, type ObjectCut, lostSkin } from '@charm-studio/mesh';
 import { carryChoice, liesOn, liesUpon, type ReadyDone, type ReadyJob, type ReadyPaint, mirrored, pairsOf } from '@charm-studio/mesh';
 import { FIT_KINDS, fitPiece, lyingFitPiece, cutInlay, cutInlayAlong, isFatal, wayOf, type InlayCut, type PlugSizes, contactPiece, letGoPiece, type LetGoSample } from '@charm-studio/mesh';
 import { KeptDesk, type Spared } from './keptDesk';
 import { evenDesk } from './evenDesk';
 import { sculptDesk } from './sculptDesk';
+import { shiftDesk } from './shiftDesk';
 import { foldedFor, kindOf, staysFor } from './shapeWork';
 import { findOneColour, type OneColourSizes, partPictures, type SmallPicture, type FoldSizes, type FaultSizes, faultMark, findFaults, asFixed, type Fault, middleAt, paintOnly, trianglesAt, type RebuildSizes, fill, fillFind, staying, onShape, inPattern, sizesFor, shapesOf, fitted, finer, brushWithin, fillTurns, groovesOf, heal, healFind, healPaint, platesOf, TriTree, type Grooves, type HealFound, type HealMark, type HealPaint, type HealSizes, type HealWhy, type Plates, strayPatches, type StraySizes } from '@charm-studio/mesh';
 import { nearestTo, carryCoats, coatsOn, packCoats, plateAt, strokeInside, stripesFrom, under, type Palette } from '@charm-studio/mesh';
@@ -158,7 +159,7 @@ export interface Ink { hex: string; share: number; parts: Record<string, number>
 export interface BaseData { part: PartData; addedMm3: number; removedMm3: number }
 /** `parts` are those with holes, `shapes` the pegs in the order of the joints, where they sit. `roomsMm3`: how much of each part is hollow. */
 /** `magnets`, `discs` and `pulls`: as `Finished` in pegs.worker.ts has them. */
-export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[] }
+export interface PegData { parts: PartData[]; joints: PegJoint[]; shapes: TriMesh[]; built: { joint: number; on: number; shape: TriMesh }[]; holes: { joint: number; into: number; shape: TriMesh }[]; made: (JoinMade & { props?: true })[]; roomsMm3: (number | null)[]; magnets: MagnetJoint[]; discs: Disc[]; pulls: number[]; eyes: EyeJoint[] }
 /** The face of a cut for the sliders of a connector: which ways are right and up on it, and how far it reaches. */
 export interface FaceShown { face: JoinFace; right: Vec3; up: Vec3; reach: [[number, number], [number, number]] }
 const hexOf = (rgb: readonly number[]): string => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
@@ -187,7 +188,7 @@ const byIndex = (keys: string[], { shape, joints = {}, layout, roomMm, all, loos
   ...(layout !== undefined && { layout }),
   ...(roomMm !== undefined && { roomMm }),
   joints: keys.flatMap((a, i) => keys.slice(i + 1).flatMap((b, k): ByHand['joints'] => { const o = joints[jointKey(a, b)];
-    if (!o || isMagnet(o)) return o ? [[i, i + 1 + k, o]] : [];
+    if (!isHand(o)) return o ? [[i, i + 1 + k, o]] : [];
     // The part that was chosen for the pins, or what was cut from it later.
     const { on, ...rest } = o, at = on === undefined ? -1 : [a, b].findIndex((q) => q === on || q.startsWith(`${on}.`));
     return [[i, i + 1 + k, { ...rest, ...(at >= 0 && { on: at ? i + 1 + k : i }) }]];
@@ -242,6 +243,11 @@ let rooming: { end(): void } | null = null;
 const ROOM_LANES = (({ hardwareConcurrency: n = 1, deviceMemory: gb = 8 }: { hardwareConcurrency?: number; deviceMemory?: number }) => (gb < 8 || n < 6 ? 1 : 2))(globalThis.navigator ?? {});
 /** The part as it was cut, when it was finished since. */
 const plainOf = (key: string, mesh: Mesh): Mesh | null => { const plain = part(key); return plain === mesh ? null : plain; };
+/** The joints of cuts, but for those that a ball eye took the place of: its socket has the room it needs. */
+const pairsHere = (keys: readonly string[], seats: readonly Seat[]): Pair[] => { const at = [...(pegged?.parts.keys() ?? [])], balls = (pegged?.eyes ?? []).filter((e) => e.made && e.ballMm).map((e) => e.parts.map((i) => at[i]!)); return pairsNow(keys, seats).filter((p) => !balls.some((two) => two.includes(keys[p.goes]!) && two.includes(keys[p.stays]!))); };
+/** An eye that became a ball: the way it comes out, straight away from its socket. */
+const ballWay = (key: string): Vec3 | undefined => { const at = [...(pegged?.parts.keys() ?? [])]; return (pegged?.eyes ?? []).find((e) => e.made && !!e.ballMm && at[e.eye] === key)?.way; };
+const isBall = (key: string): boolean => !!ballWay(key);
 const shapeOf = (key: string, finished: boolean): Mesh => (finished && pegged?.parts.get(key)) || part(key);
 /** The clean colours of the parts (`partPaint.ts`): asked for with whatever shows or saves them, and never put into the parts. */
 const partPaint = new PartPaint((key) => part(key), async () => { const rgb = await (triangleColours ??= coloursByTriangle()); return rgb && { rgb, mixed: mixedTriangles }; });
@@ -500,7 +506,7 @@ async function inksIn(most: number, to: readonly number[], colours: readonly str
   const hexes = palette.colours.map((c) => hexOf(c.rgb)), place = (h: string): number => { const i = colours.indexOf(h); return i < 0 ? 0 : to[i]!; }, filamentOf = hexes.map(place), handTo = put.map(({ id }) => place(id));
   if (filamentOf.includes(undefined as never) || handTo.includes(undefined as never) || !colours.every((h) => hexes.includes(h) || put.some((i) => i.id === h))) throw new Error('The colours have changed. Try again.');
   return (key, from, was) => {
-    const c = coated(key, hand), held = coatsAsSaved(from, coatsOnFinished(part(key), c, from), was.base ?? was.mesh), on = was.base ? coatsOnRoomy(was.base, held, was.mesh) : held, of = was.of && on ? Uint8Array.from(was.of, (t) => (t < 0 ? 0 : on[t]!)) : on;
+    const c = coated(key, hand), held = coatsAsSaved(from, coatsOnFinished(part(key), c, from, from !== part(key) && isBall(key)), was.base ?? was.mesh), on = was.base ? coatsOnRoomy(was.base, held, was.mesh) : held, of = was.of && on ? Uint8Array.from(was.of, (t) => (t < 0 ? 0 : on[t]!)) : on;
     return { palette, filamentOf, coat: c && of && { of, to: placesOf(c.coats, put).map((i) => handTo[i] ?? 0) } };
   };
 }
@@ -1851,13 +1857,13 @@ const api = {
     if (checking !== mine) return null;
     // Tiny patches stay: the cleanup of a saved project (`filamentsOn`) would erase the evidence.
     const inkOf = (key: string): Uint8Array | null => { if (!palette) return null; const w = was(key), saved = shown(key, w.mesh); return inkOn(saved, inks ? inks(key, shapeOf(key, pegs), w) : { palette, filamentOf: palette.colours.map((_, i) => i + 1) }); };
-    const work = checkParts(list.map(({ key, ways }) => { const printed = inkOf(key); return { mesh: lies(key), ways, ...(printed && { printed }) }; }), joints, checkSizes());
+    const work = checkParts(list.map(({ key, ways }) => { const printed = inkOf(key), out = pegs ? ballWay(key) : undefined; return { mesh: lies(key), ways: out ? [out] : ways, ...(printed && { printed }) }; }), joints, checkSizes());
     for (let r = work.next(), since = performance.now(); ; r = work.next()) {
       if (r.done) {
         // Then the pockets for magnets: what is round and over them, on the finished parts.
         const deeper = made?.magnets.length ? checkPockets(keys.map((k, i) => ({ mesh: made.parts.get(k)!, down: list[at(i)]?.down ?? [0, 0, -1] })), made.magnets, magnetDefaults).filter((f) => at(f.part) >= 0 && at(f.other) >= 0) : [];
         // Then whether each seam closes before what lies behind it touches.
-        const ahead = insideFirst(list.map(({ key }) => ({ mesh: lies(key) })), wayBetween(pairsNow(list.map(({ key }) => key), seats)), splitterDefaults.jointRoom);
+        const ahead = insideFirst(list.map(({ key }) => ({ mesh: lies(key) })), wayBetween(pairsHere(list.map(({ key }) => key), seats)), splitterDefaults.jointRoom);
         let first = ahead.next();
         for (; !first.done; first = ahead.next()) {
           if (performance.now() - since < CHECK_TURN_MS) continue;
@@ -1889,7 +1895,7 @@ const api = {
    */
   async rooms(list: ToRoom[], seats: Seat[], gapMm: number | null, finished: boolean, onStage?: (stage: RoomStage) => void): Promise<Rooms | null> {
     rooming?.end();
-    const keys = list.map((l) => l.key), pairs = pairsNow(keys, seats).filter((p) => p.seat.room);
+    const keys = list.map((l) => l.key), pairs = pairsHere(keys, seats).filter((p) => p.seat.room);
     if (!pairs.length) { roomed = new Map(); return noRooms(); }
     let stop!: () => void, fails!: (e: Error) => void;
     const workers: Worker[] = [], stopped = new Promise<null>((resolve, reject) => { stop = () => resolve(null); fails = reject; }), mine = (rooming = { end: () => { stop(); workers.forEach((w) => w.terminate()); } });
@@ -2330,6 +2336,12 @@ const api = {
     keep: (key, mesh, was) => { if (fixed.has(part(key))) fixed.add(mesh); setBrushed(key, mesh, was); parts.set(`${key}.1`, mesh); return dataOf(`${key}.1`); },
     sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },
   }),
+  /** Part of the model moved with a soft edge. */
+  ...shiftDesk({
+    part, picture: (mesh, key) => partPicture(mesh, placed!, look, lookPlaces(key)), buffers: buffersOf, against: (from, made) => (keptDesk.holds(from, made) ? null : KEPT_WOULD_CHANGE),
+    keep: (key, mesh, was) => { if (fixed.has(part(key))) fixed.add(mesh); setBrushed(key, mesh, was); parts.set(`${key}.1`, mesh); return dataOf(`${key}.1`); },
+    sound: async (made, before) => { dropCutter(); return soundAs(await ready(), made, before); },
+  }),
   /** Wide surfaces made even. */
   ...evenDesk({
     part, paint: () => paintToTouch(touchSizes()), picture: (mesh, key) => partPicture(mesh, placed!, look, lookPlaces(key)), buffers: buffersOf, kept: keptDesk,
@@ -2369,9 +2381,9 @@ const api = {
       const r = await Promise.race([Comlink.wrap<PegWorkerApi>(worker)
         .make(list, gapMm === null ? null : { ...splitterDefaults.pegs, gapMm }, hollow.map((h) => h && { ...splitterDefaults.hollow, ...h }), seated.map((k) => keys.indexOf(k)).filter((i) => i >= 0), byIndex(keys, hand)), stopped]);
       if (!r || pegging !== mine) return null;
-      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, holed: r.holed };
-      const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
-      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
+      pegged = { parts: new Map(keys.map((k, i) => [k, r.parts[i]!])), joints: r.joints, magnets: r.magnets, eyes: r.eyes, holed: r.holed };
+      const changed = new Set([...r.joints.filter((j) => j.pegs.length || j.posts || j.pins || j.taper), ...r.magnets.filter((m) => m.pairs.length), ...r.eyes.filter((e) => e.made)].flatMap((j) => j.parts)), made = [...changed].map((i) => dataOf(keys[i]!, r.holed[i]!));
+      return Comlink.transfer({ parts: made, joints: r.joints, shapes: r.shapes, built: r.built, holes: r.holes, made: r.made, roomsMm3: r.roomsMm3, magnets: r.magnets, discs: r.discs, pulls: r.pulls, eyes: r.eyes }, [...made.flatMap(buffersOf), ...[...r.shapes, ...[...r.built, ...r.holes].map((b) => b.shape), ...r.discs.flatMap((d) => (d.mark ? [d.shape, d.mark] : [d.shape]))].flatMap((s) => [s.positions.buffer as ArrayBuffer, s.indices.buffer as ArrayBuffer])]);
     } finally {
       worker.terminate();
       if (pegging === mine) pegging = null;
@@ -2381,7 +2393,7 @@ const api = {
   /** What a part keeps when it is locked: its connectors as they are, and the colors it shows (`lockParts.ts`). */
   async lockOf(key: string, gapMm: number, clean: ColourAsk | null): Promise<PartLock> {
     const i = pegged ? [...pegged.parts.keys()].indexOf(key) : -1, look = await partPaint.lookNow(clean, key);
-    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm)), ...(look && { look }) };
+    return { ...(i < 0 ? { joints: [] } : keepJoints(pegged!.joints, pegged!.magnets, i, gapMm, pegged!.eyes)), ...(look && { look }) };
   },
   /** The locked parts with a connector that this step goes through: `before`, the parts that it changed, had the material round it, and none of `after` has all of it. */
   async hurts(before: string[], after: string[], locks: Record<string, KeptJoints>, gapMm: number): Promise<string[]> {
@@ -2400,6 +2412,11 @@ const api = {
   async magnetTest(magnet: Magnet): Promise<{ name: string; bytes: Uint8Array }> {
     const bytes = writeBinaryStl([magnetTestPiece(await ready(), magnet, magnetDefaults.testRoomsMm, magnetDefaults)]);
     return Comlink.transfer({ name: `Magnet test piece ${magnetName(magnet).replace('×', 'x')}.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
+  },
+  /** A plate with a socket for each tightness of a ball eye, and its balls. */
+  async eyeTest(ballMm: number, eye: 'fixed' | 'turn'): Promise<{ name: string; bytes: Uint8Array }> {
+    const bytes = writeBinaryStl([eyeTestPiece(await ready(), ballMm, eye, eyeDefaults).mesh]);
+    return Comlink.transfer({ name: `Eye test plate ${ballMm.toFixed(1)} mm ${eye === 'fixed' ? 'fixed' : 'can be turned'}.stl`, bytes }, [bytes.buffer as ArrayBuffer]);
   },
   /** The fit test piece (W-70b): the block with the holes, then what goes into them, in the order of `FIT_KINDS`. */
   async fitPiece(lying = false): Promise<{ positions: Float32Array; indices: Uint32Array }[]> {

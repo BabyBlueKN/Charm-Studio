@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coatWhole, packCoats, type Palette, type TriMesh } from '@charm-studio/mesh';
 import type { FilamentCoat } from './handPaint';
-import { areaAt, coatsAsSaved, coatsOfPart, coatsOnRoomy, coatsOnto, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
+import { areaAt, coatsAsSaved, coatsOfPart, coatsOnFinished, coatsOnRoomy, coatsOnto, filamentsOn, placesOf, putOn, sharesOf } from './paintWork';
 
 const red: FilamentCoat = { productId: 'p', colour: 'Red', hex: '#cc0000' }, blue: FilamentCoat = { productId: 'p', colour: 'Blue', hex: '#0000cc' };
 /** A strip of 40 squares of 2 mm, two triangles each: the left half has the first colour, the right half the second. */
@@ -14,6 +14,14 @@ const palette = { of: Uint8Array.from({ length: 2 * n }, (_, t) => (t < n ? 0 : 
 const some = (test: (t: number) => boolean): Uint8Array => Uint8Array.from({ length: 2 * n }, (_, t) => (test(t) ? 1 : 0));
 
 describe('the filament of every triangle', () => {
+  it('stays with the picture of an eye that became a ball, however far its front lies from where the eye was', () => {
+    const eye = strip(true), ball = strip(), coated = { of: some((t) => t < 10), coats: [red], lost: false };
+    // Another shape, 3 mm higher, its triangles the other way round: each looks like one of the eye, the last ones like nothing.
+    ball.positions = ball.positions.map((v, i) => (i % 3 === 2 ? v + 3 : v));
+    ball.source = Int32Array.from({ length: 2 * n }, (_, t) => (t >= 2 * n - 4 ? -1 : -2 - (2 * n - 5 - t)));
+    expect([...coatsOnFinished(eye, coated, ball, true)!].flatMap((c, t) => (c ? [t] : []))).toEqual(Array.from({ length: 10 }, (_, i) => 2 * n - 14 + i));
+    expect(coatsOnFinished(eye, { ...coated }, ball)!.some(Boolean)).toBe(false);
+  });
   it('is that of its colour, and over it what was put on by hand', () => {
     const r = filamentsOn(strip(), { palette, filamentOf: [1, 2], coat: { of: some((t) => t < 10), to: [3] } }, true, 0);
     expect([...r.paint!]).toEqual(Array.from({ length: 2 * n }, (_, t) => (t < 10 ? 3 : t < n ? 1 : 2)));
