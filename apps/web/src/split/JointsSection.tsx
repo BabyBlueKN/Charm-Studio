@@ -52,11 +52,11 @@ function kindOfAll(s: ModelState, joints: readonly Joint[], /** Magnets were cho
 }
 /** Why it is held like this, by its real size, for behind the "?". */
 function whyWords(j: Joint, len: (v: number, d?: number) => string, parts: ModelState['now']['parts']): string | null {
-  return whyHeld(j, len, j.why !== 'seated' ? null : flatWords(j, parts) ? 'flat' : 'taper');
+  return whyHeld(j, len, j.why !== 'seated' ? null : j.eye?.made && j.eye.ballMm ? 'ball' : flatWords(j, parts) ? 'flat' : 'taper');
 }
-/** A deep flat back that needs support: the part, and whether its cut can be made again with a slanted one. A back never leans by itself (owner, 2026-12-27). */
+/** A deep flat back that needs support: the part, and whether its cut can be made again with a slanted one. A back never leans by itself (owner, 2026-12-27). Not where an eye was made of it. */
 function mayLean(s: Pick<ModelState, 'now' | 'rest'>, j: Joint): { key: string; can: boolean } | null {
-  const p = j.why === 'seated' ? s.now.parts.find((q) => j.between.includes(q.key) && q.clean?.connectors.some((c) => c.flat === 'deep' && !c.leanDeg)) : undefined;
+  const p = j.why === 'seated' && !j.eye ? s.now.parts.find((q) => j.between.includes(q.key) && q.clean?.connectors.some((c) => c.flat === 'deep' && !c.leanDeg)) : undefined;
   return p && (p.clean!.supportMm3 ?? 0) > D_FLAT.littleMm3 ? { key: p.key, can: !s.rest.length && !!slantedCuts(s.now.cuts, p.key) } : null;
 }
 /** The flat back that a small part got with its cut, in words; null for any other seat. */
