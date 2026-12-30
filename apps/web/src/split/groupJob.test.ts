@@ -4,7 +4,7 @@ import { figureParts, loadEngine, neighboursOf, ownersOf, packChoice, paletteOf,
 import { splitterDefaults as D } from '@charm-studio/defaults';
 import { makeDoll, type Doll } from '../../../../packages/mesh/test/doll';
 import { everyColour } from './everyColour';
-import { acrossObjects, Apart, byColour, groupObjects, scrapsTo, ungroupObjects, type GroupSizes } from './groupJob';
+import { acrossObjects, Apart, asOne, byColour, groupObjects, scrapsTo, ungroupObjects, type GroupSizes } from './groupJob';
 import { knowRows, planAt, planFurther, type HadPart, type ShapeItem, type ShapePlan } from './shapeLevels';
 import { shapeFigure } from './shapePlan';
 
@@ -208,4 +208,8 @@ it('keeps scraps that lie side by side together', () => {
   // Two that touch each other the most go where one of them touches a part the furthest; a chain follows its end; one that touches nothing goes to the part itself.
   expect([...scrapsTo([2, 3], touch({ 2: { 3: 9, 0: 1 }, 3: { 2: 9, 1: 2 } }), 0)].sort()).toEqual([[2, 1], [3, 1]]);
   expect([...scrapsTo([2, 3, 4, 5], touch({ 2: { 3: 1 }, 3: { 2: 1, 4: 2 }, 4: { 3: 2, 1: 5 } }), 0)].sort()).toEqual([[2, 1], [3, 1], [4, 1], [5, 0]]);
+});
+it('tells spots of one colour that stay on for one reason in one line', () => {
+  const small = { on: 2, why: 'small' as const, rgb: [172, 122, 92] as Rgb, mm2: 1, sizeMm: 1.5, pieces: [4] }, other = { ...small, why: 'thin' as const, pieces: [9] };
+  expect(asOne([small, other, { ...small, mm2: 2, sizeMm: 2.5, pieces: [4, 7] }])).toEqual([{ ...small, mm2: 3, sizeMm: 2.5, pieces: [4, 7] }, other]);
 });
