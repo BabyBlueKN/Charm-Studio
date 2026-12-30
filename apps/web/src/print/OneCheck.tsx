@@ -1,4 +1,4 @@
-/** "Check before saving" by the button that saves (brief 72): the eight questions in one line, the ones that need a look by name, and one button for each thing that can be put right. */
+/** "Check before saving" by the button that saves (brief 72): the eight questions in one line, all of them when asked for, and one button for each thing that can be put right. */
 import { useContext, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react';
 import { HelpMark, helpLines } from '../ui/HelpMark';
@@ -21,7 +21,7 @@ export function OneCheck({ answers, children, idOf, onFix, disabled, subject, po
   onFix: (fix: CheckFix, parts: readonly string[]) => void; disabled: boolean;
   /** As in `useLookFixes`. */ subject: string; post?: PostFix | undefined; keyOf?: ((part: string) => string | undefined) | undefined;
 }) {
-  const show = useContext(ShowPart), [open, setOpen] = useState(false), fixes = useLookFixes(subject, post, keyOf), all = inOrder(answers), light = lightOfAll(all), Icon = ICON[light], bad = all.filter((a) => a.light === 'stop' || a.light === 'look'), rows = bad.flatMap((a) => a.rows);
+  const show = useContext(ShowPart), [open, setOpen] = useState(false), fixes = useLookFixes(subject, post, keyOf), all = inOrder(answers), light = lightOfAll(all), Icon = ICON[light], rows = all.flatMap((a) => a.rows);
   const button = (r: CheckRow) => {
     const known = r.seen && fixes(r.seen.row, r.seen.plate);
     if (known) return 'run' in known ? <button type="button" className="btn" disabled={disabled} data-testid="check-fix" onClick={known.run}>{known.label}</button> : known.none;
@@ -39,7 +39,6 @@ export function OneCheck({ answers, children, idOf, onFix, disabled, subject, po
           'All of this is worked out. Only the limit for parts on a tip comes from prints that failed; the rest are careful guesses.',
         )}</HelpMark>
       </div>
-      {!open && bad.length > 0 && <p className="one-check-names" data-testid="check-names">{bad.map((a) => NAMES[a.id]).join(', ')}</p>}
       {open && <ul className="one-check-list" data-testid="check-list">{all.map((a) => { const Mark = ICON[a.light]; return <li key={a.id} data-check={a.id} data-light={a.light}><Mark role="img" aria-label={WORD[a.light]} /><span>{NAMES[a.id]}</span><em>{a.says}</em></li>; })}</ul>}
       {children}
       {rows.slice(0, FEW).map((r) => (

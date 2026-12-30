@@ -21,7 +21,7 @@ describe('the one check before saving', () => {
   it('asks the same eight questions each time, and says which only the layers answer', () => {
     expect(answersOf(ask()).map((q) => q.id)).toEqual(CHECKS);
     expect(lights(ask())).toEqual({ cool: 'later' });
-    expect(allWords(answersOf(ask()))).toBe('7 of 8 checks good, the layers show the rest');
+    expect(allWords(answersOf(ask()))).toBe('7 of 8 checks good so far');
     const sliced = answersOf(ask({ layers: { seen: [], whole: true } }));
     expect([allWords(sliced), lightOfAll(sliced)]).toEqual(['All 8 checks good', 'good']);
   });
@@ -35,12 +35,13 @@ describe('the one check before saving', () => {
     const a = part('a', { fine: false }), b = part('b', { fine: false }), all = ask({ parts: [a, b], risky: [shaky(a, 'top')], moved: ['b'] });
     expect([of(all, 'stands').says, of(all, 'held').says]).toEqual(['1 part may fall over', '1 part may come off']);
     expect(of(all, 'held').rows).toEqual([]);
+    expect([ask({ parts: [part('a'), b], risky: [shaky(b, 'tip')] }), ask({ parts: [b], risky: [shaky(b, 'tip')] }), ask()].map((q) => of(q, 'held').says)).toEqual(['The others hold', 'Not before it stands', 'All do']);
   });
   it('offers another side first for what begins in the air, then the slicer’s support, and nothing where that is on', () => {
     const parts = [part('a', { leg: LEG }), part('b')], air = (more: Partial<Asked>) => { const { light, says, rows } = of(ask({ parts, ...more }), 'air'); return [light, says, ...rows.map((r) => [r.line, r.fix, r.parts])]; };
-    expect(air({})).toEqual(['look', '1 part does', ['Part a begins in the air 12 mm up.', 'lay', ['a']]]);
-    expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['Part a begins in the air 12 mm up.', 'support', ['a']]]);
-    expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['Part a begins in the air 12 mm up, where our support does not reach.', undefined, ['a']]]);
+    expect(air({})).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'lay', ['a']]]);
+    expect(air({ laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up.', 'support', ['a']]]);
+    expect(air({ support: 'own', laid: () => true })).toEqual(['look', '1 part does', ['A piece of Part a begins in the air, 12 mm up, where our support does not reach.', undefined, ['a']]]);
     expect(air({ support: 'studio' })).toEqual(['good', '1 part begins on support']);
     expect(air({ support: 'studio', parts: [part('a', { leg: { ...LEG, slim: 6 } })] })).toEqual(['look', '1 part does', ['Part a: a thin piece stands on support alone for up to 10 mm. It may be knocked over.', 'lay', ['a']]]);
   });

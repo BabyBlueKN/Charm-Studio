@@ -28,7 +28,7 @@ export interface Answer { id: CheckId; light: Light; says: string; rows: readonl
 export interface Seen { row: LookRow; plate: ShownPlate; key: string }
 
 export const NAMES: Readonly<Record<CheckId, string>> = {
-  stands: 'Stands by itself', held: 'Held to the last layer', air: 'Nothing begins in the air', thin: 'No thin places', first: 'First layer wide enough', brim: 'Brim touches', room: 'Room for the print head', cool: 'Small layers can cool',
+  stands: 'Stands by itself', held: 'Holds on the plate', air: 'Starts in the air', thin: 'Thin places', first: 'First layer', brim: 'Brim', room: 'Room for the print head', cool: 'Time to cool',
 };
 export const CHECKS = Object.keys(NAMES) as readonly CheckId[];
 /** Which question a finding in the sliced layers belongs to. What only marks the skin or wastes filament is no question of whether it prints. */
@@ -72,9 +72,9 @@ export function answersOf(a: Asked): Answer[] {
   const cool = layers('cool');
   return [
     stop ? { ...stands, light: 'stop' } : stands,
-    answer('held', layers('held'), a.parts.length > 1 ? 'All hold on the plate' : 'It holds on the plate', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
+    answer('held', layers('held'), falls.size === a.parts.length ? 'Not before it stands' : falls.size ? 'The others hold' : a.parts.length > 1 ? 'All do' : 'It does', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
     answer('air', [
-      ...row('air', bare, `${names(bare)} ${one(bare) ? `begins in the air ${high(bare[0]!.stand!.leg!.atMm)} up` : 'begin in the air'}${a.support === 'own' ? ', where our support does not reach' : ''}.`, fix),
+      ...row('air', bare, `${one(bare) ? `A piece of ${names(bare)} begins in the air, ${high(bare[0]!.stand!.leg!.atMm)} up` : `Pieces of ${names(bare)} begin in the air`}${a.support === 'own' ? ', where our support does not reach' : ''}.`, fix),
       ...row('slim', slim, `${names(slim)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...slim.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`, slim.every((p) => a.laid(p.key)) ? undefined : 'lay'),
       ...layers('air'),
     ], air.length ? `${some(air.length, 'part begins', 'parts begin')} on support` : 'Nothing does', bare.length || slim.length ? some(bare.length || slim.length, 'part does', 'parts do') : null),
@@ -95,5 +95,5 @@ export const lightOfAll = (all: readonly Answer[]): Exclude<Light, 'later'> => (
 /** All of it in one line. */
 export function allWords(all: readonly Answer[]): string {
   const bad = all.filter((a) => a.light === 'stop' || a.light === 'look').length, good = all.filter((a) => a.light === 'good').length;
-  return bad ? `${bad} of ${all.length} checks need${bad === 1 ? 's' : ''} a look` : good < all.length ? `${good} of ${all.length} checks good, the layers show the rest` : `All ${all.length} checks good`;
+  return bad ? `${bad} of ${all.length} checks need${bad === 1 ? 's' : ''} a look` : good < all.length ? `${good} of ${all.length} checks good so far` : `All ${all.length} checks good`;
 }
