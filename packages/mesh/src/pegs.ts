@@ -798,7 +798,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (!placedHere) for (const f of faces.slice(0, want.count ? 1 : 3)) joint.pegs.push(...pegsIn(f, main.way, [a, b].map((i) => ({ part: parts[i]!, other: tree(i === a ? b : a), taken: holes[i]!.map((h) => h.peg) })), grown, fits, drop, !!big && f.flat >= big.flat, want, touchMm, plain, !!comes && pulled(a, b)));
       // From layout 5 on a peg is part of one of the two, but beside a magnet, where the parts come apart again.
       const merge = layout >= 5 && !lies && !drill && !(over?.count && over.count > 1) && !!sizes.post && want.shape === 'square' && !magnets;
-      const on = placedHere ? carries : !merge ? null : over?.on ?? carrier(a, b, main.way);
+      const on = placedHere ? (sizes.post ? carries : null) : !merge ? null : over?.on ?? carrier(a, b, main.way);
       let tight = false, snug = false;
       /** The parts of the joint near its face, once. */
       let cropped: Map<number, Manifold> | null = null;
