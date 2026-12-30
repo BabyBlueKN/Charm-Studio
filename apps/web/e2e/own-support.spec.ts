@@ -116,8 +116,8 @@ for (const theme of ['light', 'dark'] as const) {
     await side(page, 'save', 'model-before-print');
     await page.getByTestId('before-print-go').click();
     await expect(page.getByTestId('before-print-verdict')).toBeVisible({ timeout: 120_000 });
-    // The cut leaves a thin edge on the body beside its neck, and its seam doubles back there by about 1 mm on both parts: the check names both. Nothing else, so our support is not one.
-    const other = page.locator('[data-testid="before-print-fault"]:not([data-kind="ragged"])');
+    // The cut leaves a thin edge on the body beside its neck, and its seam doubles back there by about 1 mm on both parts: the check names both, and what the cut itself did there (`cut`). Nothing else, so our support is not one.
+    const other = page.locator('[data-testid="before-print-fault"]:not([data-kind="ragged"]):not([data-kind="cut"])');
     await expect(other.filter({ hasText: 'Shell' })).toHaveCount(0);
     await expect(other.and(page.locator(':not(:has-text("Thin edge"))'))).toHaveCount(0);
     expect(Object.keys(await saved(page, 'save-parts'))).toContain('Shell (own support).stl');

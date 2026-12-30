@@ -22,6 +22,8 @@ import { MeshError, type TriMesh, type Vec3 } from './types';
 /** `mesh.shown`: only after a smooth seam (see `TriMesh`). */
 export interface ObjectPart { mesh: Local; volumeMm3: number; /** Belongs to what was chosen. */ chosen: boolean }
 export interface ObjectCut {
+  smoothed?: boolean;
+  fallbacks?: string[];
   /** What was chosen first, then the rest, each largest first. */
   parts: ObjectPart[];
   gates: GateReport;
@@ -58,6 +60,7 @@ export function cutObject(engine: Engine, mesh: TriMesh, chosen: Uint8Array, onS
     try {
       return withSolids((own) => {
         const shapes: Shapes = new Map(), cut = (room: boolean): ObjectCut => attempt(engine, model, mine, hollow, shift, own, mesh.source, mesh.shown, (stage) => onStage(stage, Math.max(1, i + 4 - tries.length)), shapes, deeper, room, smooth), r = cut(true);
+        if (smoothSeam && !r.smoothed) (r.fallbacks ??= []).push(smooth ? 'Some edges kept their steps.' : 'The smooth cut failed. The original edge was used.');
         if (!deeper) return r;
         // Cut twice, each time checked: the rest with room for the object, and the object as it is.
         return { ...r, parts: [...cut(false).parts.filter((p) => p.chosen), ...r.parts.filter((p) => !p.chosen)], blocked: [...shapes.values()].some((c) => c.shafts.some((h) => h.blocked)) };
@@ -154,7 +157,13 @@ function cutPullWith(keep: Own, engine: Engine, mesh: TriMesh, chosen: Uint8Arra
         const both: PullCut = { ...r, ...(gone.size && { along: [...gone] }), parts: [...r.parts.filter((p) => p.chosen), ...rest].map((p) => ({ ...p, mesh: withoutStrays(unpinched(p.mesh)) })), way, at: i, wrongMm2: pull.wrongMm2, pegs: pull.pegs, ...(pull.flat && { flat: true as const }) };
         return !fits || fits(both) ? both : null;
       });
-      const sized = (last: boolean): PullCut | number | null => { const cut = made(last, sizes); return cut === 'narrow' ? (made(last || finishing, plain) as PullCut | number | null) : cut; }, cut = sized(false);
+      const sized = (last: boolean): PullCut | number | null => {
+        const cut = made(last, sizes);
+        if (cut !== 'narrow') return cut;
+        const plainCut = made(last || finishing, plain) as PullCut | number | null;
+        if (plainCut && typeof plainCut !== 'number') (plainCut.fallbacks ??= []).push('The joint was too narrow for a wide fit. A regular joint was used.');
+        return plainCut;
+      }, cut = sized(false);
       if (cut === null) {
         // Not good enough for who asked: the next way may be, and so may this one once loose pieces go along with the part.
         last = unfit();
@@ -542,7 +551,7 @@ function withHidden({ positions, indices }: TriMesh, mine: Uint8Array, seen: Uin
 interface Shaft { room: Manifold; plug: Manifold; blocked: boolean }
 /** What cuts each body, worked out once. */
 /** `stepped`: triangles of the model around which the seam kept its steps, though a smooth one was asked for. */
-type Shapes = Map<number, { cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** The same, of loose pieces that the cut itself sent along. */ went?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold; /** What of the rest gives way for the part, and the triangles of the model on it. */ gives?: Manifold; gave?: number[]; /** What hangs on the part, would catch, and is left out of both. */ drops?: Manifold; scraped?: number[]; /** The part without its gap, mm3: both times what goes along is measured by the same. */ partMm3?: number }>;
+type Shapes = Map<number, { notes?: string[]; cutter: Manifold; shafts: Shaft[]; stepped: number[]; /** Triangles of the model on pieces of the rest that go along with the part. */ along?: number[]; /** The same, of loose pieces that the cut itself sent along. */ went?: number[]; /** Of a cut that comes straight off: what cuts the rest. */ rest?: Manifold; /** What of the rest gives way for the part, and the triangles of the model on it. */ gives?: Manifold; gave?: number[]; /** What hangs on the part, would catch, and is left out of both. */ drops?: Manifold; scraped?: number[]; /** The part without its gap, mm3: both times what goes along is measured by the same. */ partMm3?: number }>;
 
 /** Straight back from every object that the cutter takes off a body. */
 function shaftsOf(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, originalId: number, { depthMm, gapMm }: Deeper): Shaft[] {
@@ -634,8 +643,9 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     }
     if (!shape) {
       const outer = part.source.filter((t) => !hollow[t]), stepped: number[] = [];
-      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); })));
-      shapes.set(body, shape = { cutter: natural, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
+      const notes: string[] = [];
+      const natural = own(cutterFor(engine, outside(part, hollow), on.filter((_, t) => !hollow[part.source[t]!]), shift, smooth, (steps) => outer.forEach((t, i) => { if (!steps || steps[i]) stepped.push(t); }), undefined, notes));
+      shapes.set(body, shape = { cutter: natural, notes, shafts: deeper ? shaftsOf(engine, own, whole, natural, originalId, deeper) : [], stepped });
     }
     // Their skin is on another part than its colour says, which is what was asked for.
     for (const s of [...(shape.along ?? []), ...((room ? shape.gave : shape.scraped) ?? [])]) skin.sure[s] = 0;
@@ -780,6 +790,8 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   // `shown` from a cut before hands it on.
   const lies = (s: number): number => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!), looks = (s: number): number => (s < 0 ? -1 : colour ? colour[model.source[s]!]! : lies(s));
   return {
+    ...(smooth && { smoothed: shapes.size > 0 && !stepped.includes(1) }),
+    ...([...shapes.values()].some((s) => s.notes?.length) && { fallbacks: [...shapes.values()].flatMap((s) => s.notes ?? []) }),
     parts: (dropped.size ? made(dropped) : done)
       .map(({ mesh, chosen }, i) => {
         const as = shown?.[i] ?? mesh.source;
@@ -1096,7 +1108,7 @@ function seamNear(part: TriMesh, on: Uint8Array, reach: number): (v: Vec3) => nu
 }
 
 /** `pull`: the way out is the third axis, and the inside is cut along one sheet across it (`sheetOf`), `roomMm` lower away from the seam. */
-function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void, pull?: Pull & { roomMm: number }): Manifold {
+function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number, smooth: boolean, kept?: (steps: Uint8Array | null) => void, pull?: Pull & { roomMm: number }, notes?: string[]): Manifold {
   const { positions: p, indices: x } = part, lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   on.forEach((yes, t) => {
     if (yes) for (let i = 0; i < 9; i++) {
@@ -1162,6 +1174,7 @@ function cutterFor(engine: Engine, part: TriMesh, on: Uint8Array, shift: number,
       field[i]! += by;
       change = Math.max(change, Math.abs(by));
     }
+    if (round === 599 && change > 1e-3) notes?.push('The inside shape was still changing when the calculation stopped.');
   }
 
   const beside = pull ? seamNear(part, on, pull.sizes.bandMm + pull.sheetMm) : null, sharp = pull?.sizes.sharpMm;
