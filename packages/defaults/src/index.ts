@@ -129,6 +129,11 @@ export const splitterDefaults = {
    */
   check: { colour: '#e02424', aroundMm: 1.5, printMm: 0.1 },
   /**
+   * A part that a cut left with nothing built in and that would catch along the way of the cut is tried aside of it as well: in rings of `deg` degrees round
+   * that way, the nearest first, in steps of `apartDeg`, with the limits of `partsCheck`. Only from cleanup 26. Found on one real figure (6 degrees). NOT TESTED in print.
+   */
+  asideWays: { deg: [3, 6, 9, 12, 15] as readonly number[], apartDeg: 3 },
+  /**
    * Check before printing (CX-49), over the parts of a split figure. A wall is too thin under the width of the nozzle
    * (`project.nozzleMm`), but only where it goes on for `thinReachNozzles` nozzles around a point: the sharp edge of a tapered seam
    * is narrower than that. A flake is thinner than `flakeNozzles` nozzles (0.1 mm: under what a slicer makes a line of) for
