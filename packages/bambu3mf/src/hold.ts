@@ -165,9 +165,9 @@ const insideBy = (hull: readonly (readonly [number, number])[], x: number, y: nu
 /**
  * How easily the nozzle tips it over, at the worst moment of the print: the height reached, against the narrow width of what it stands on, measured through the middle of its weight
  * (twice the way from there to the nearest side; an upright block has height by width). Pieces that join only further up count each by itself until then, as two arms that meet in
- * the hands. What begins in the air counts from where it joins something that stands.
+ * the hands. What begins in the air counts from where it joins something that stands. `heavy`: so many of them weigh, the others are nearly hollow.
  */
-function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readonly number[], hi: readonly number[], r: Pick<HoldRules, 'atMm' | 'lever'>, supported: boolean): number {
+function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readonly number[], hi: readonly number[], r: Pick<HoldRules, 'atMm' | 'lever'>, supported: boolean, heavy: number): number {
   const { cellMm: cell, stepMm: step, mostCells, leastMm } = r.lever, wide = Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!), g = gridOf(lo, hi, cell, Math.max(cell, wide / mostCells)), high = hi[2]! - lo[2]!;
   interface Body { sum: number; x: number; y: number; base: [number, number][]; hull: [number, number][] | null }
   const up: number[] = [], bodies: Body[] = [], root = (k: number): number => { let i = k; while (up[i] !== i) i = up[i]!; return i; };
@@ -186,13 +186,13 @@ function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readon
   for (let k = 0; ; k++) {
     const z = k ? (k + 0.5) * step : Math.min(r.atMm, high / 2);
     if (z > high) break;
-    const { of, count } = placesIn(sectionAt(all.map((m, i) => ({ positions: m.positions, indices: cuts[i]![k]! })), lo[2]! + z, g), g), first = up.length;
+    const here = all.map((m, i) => ({ positions: m.positions, indices: cuts[i]![k]! })), { of, count } = placesIn(sectionAt(here, lo[2]! + z, g), g), weighs = heavy < all.length ? sectionAt(here.slice(0, heavy), lo[2]! + z, g) : of, first = up.length;
     for (let c = 0; c < count; c++) { up.push(first + c); bodies.push({ sum: 0, x: 0, y: 0, base: [], hull: null }); }
     const reach = Math.max(1, Math.round((k > 1 ? step : 1.5 * step) / g.cell)), near = (was: Int32Array, i: number): boolean => { const x = i % g.w, y = Math.floor(i / g.w); for (let b = Math.max(0, y - reach); b <= Math.min(g.h - 1, y + reach); b++) for (let a = Math.max(0, x - reach); a <= Math.min(g.w - 1, x + reach); a++) if (was[b * g.w + a]) return true; return false; };
     for (let i = 0; i < of.length; i++) {
       if (!of[i]) continue;
       const me = first + of[i]! - 1, x = g.x0 + ((i % g.w) + 0.5) * g.cell, y = g.y0 + (Math.floor(i / g.w) + 0.5) * g.cell, b = bodies[me]!;
-      b.sum++; b.x += x; b.y += y; all0++;
+      if (weighs[i]) { b.sum++; b.x += x; b.y += y; all0++; }
       // On the plate, or on the slicer's support: what starts here, or leans out further than it is high.
       if (!k || (supported && !near(before!, i))) for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) b.base.push([x + (dx * g.cell) / 2, y + (dy * g.cell) / 2]);
     }
@@ -207,7 +207,7 @@ function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readon
     }
     for (const a of new Set(Array.from({ length: count }, (_, c) => root(first + c)))) {
       const b = bodies[a]!;
-      if (!b.base.length) continue;
+      if (!b.base.length || !b.sum) continue;
       b.hull ??= hullOf(b.base);
       seen.push([Math.min(high, z + step / 2) / (2 * Math.max(leastMm, insideBy(b.hull, b.x / b.sum, b.y / b.sum))), b.sum]);
     }
@@ -218,16 +218,16 @@ function leverOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], lo: readon
 }
 /** The same part with another brim or foot. */
 export const holdWith = (h: Omit<Hold, 'has' | 'fine'>, has: Hold['has']): Hold => ({ ...h, has, fine: h.need === 'ok' || (h.need === 'brim' ? has.brimMm > 0 || has.foot : has.foot) });
-/** `all`: the part and what is printed with it as one, such as its own support. */
-export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has: Hold['has'], r: HoldRules, supported = false): Hold {
+/** `all`: the part and what is printed with it as one, such as its own support. `heavy`: only the first so many of them weigh. */
+export function holdOf(all: readonly Pick<Mesh, 'positions' | 'indices'>[], has: Hold['has'], r: HoldRules, supported = false, heavy = all.length): Hold {
   const { lo, hi } = boundsOf(all), heightMm = hi[2]! - lo[2]!, g = gridOf(lo, hi, r.cellMm, r.cellMm), on = sectionAt(all, lo[2]! + Math.min(r.atMm, heightMm / 2), g), areaMm2 = on.reduce((n, v) => n + v, 0) * r.cellMm ** 2;
-  const lever = leverOf(all, lo, hi, r, supported), need: HoldNeed = lever < r.lever.brimFrom ? 'ok' : lever < r.lever.footFrom || heightMm <= r.lowMm ? 'brim' : 'foot';
+  const lever = leverOf(all, lo, hi, r, supported, heavy), need: HoldNeed = lever < r.lever.brimFrom ? 'ok' : lever < r.lever.footFrom || heightMm <= r.lowMm ? 'brim' : 'foot';
   return holdWith({ areaMm2, heightMm, places: placesIn(on, g).count, lever, need }, has);
 }
 
 export interface JoinedFoot { part: PartInput; /** With the foot. */ x0: number; y0: number; x1: number; y1: number; areaMm2: number }
 /** The joined foot round a part as it lies, in its coordinates; null when there is nothing on the plate. `thickMm`: another thickness, as under a support of our own. */
-export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>): JoinedFoot | null {
+export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thickMm: number = r.foot.thickMm, /** Something else that stands or hangs there and that it stays clear of. */ avoid?: Pick<Mesh, 'positions' | 'indices'>, /** Where it may not lie, but for what stands there already. */ barred?: (x: number, y: number) => boolean): JoinedFoot | null {
   const F = r.foot, { lo, hi } = boundsOf([part]), z0 = lo[2]!, g = gridOf(lo, hi, F.outMm + 3 * r.cellMm, r.cellMm), { w, h, cell } = g, on = sectionAt([part], z0 + r.atMm, g), { of, count } = placesIn(on, g);
   if (!count) return null;
   // What stands over the sheet without standing on the plate: a belly that curves up, the arch of a foot.
@@ -252,7 +252,7 @@ export function joinedFoot(part: Mesh & { filament: number }, r: HoldRules, thic
   // Above 0 inside the sheet, 0 on its edge: the edge is then drawn between the squares, not along them.
   const f = Float64Array.from({ length: w * h }, (_, i) => {
     const wide = out[i]! < F.outMm ? F.outMm - out[i]! : Math.max(F.outMm - out[i]!, F.barMm - inStrip(...at(i))), under = on[i] ? F.intoMm - into[i]! : Infinity, free = away[i]! >= 1e5 ? Infinity : away[i]! - F.clearMm;
-    const v = Math.min(wide, under, on[i] ? Infinity : free);
+    const v = Math.min(wide, under, on[i] ? Infinity : free, !on[i] && barred?.(...at(i)) ? -cell : Infinity);
     return Math.abs(v) < 1e-6 ? 1e-6 : v;
   });
   const mesh = sheetOf(f, g, z0, thickMm);

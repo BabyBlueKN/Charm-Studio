@@ -18,7 +18,7 @@ import type { CrossSection, Manifold } from 'manifold-3d';
 import { findBodies } from './bodies';
 import { checkMesh } from './check';
 import { cachedMeasure, concat, prepare, read, type Local, type Own } from './cut';
-import { deepThick, leansOf, standing, type Seen, goDown, openUnder, stacked, startsInAir, hangsOut, type DeepSizes } from './deepBack';
+import { deepThick, leansOf, standing, type Seen, goDown, openUnder, standsOpen, stacked, startsInAir, hangsOut, type DeepSizes } from './deepBack';
 import { isFatal, withSolids, type Engine } from './engine';
 import { checkCut, refusal } from './gates';
 import type { ObjectCut } from './object';
@@ -659,6 +659,10 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
             return [own(own(own(engine.Manifold.union(beside)).intersect(lowered())).transform(turned))];
           }, floor, { depthMm: low - floor, deep: made }, (piece) => {
             const mine = own(piece.transform(back0)), open = openUnder(engine, mine, floor, deep, own, keep), all = open ? own(mine.add(open)) : mine;
+            if (open && standsOpen(open, mine, here, deep.openShare, own)) {
+              last = new MeshError('cut-failed', 'Its back would stand in the open beside the body.');
+              return null;
+            }
             if (startsInAir(all, keep).length) {
               inAir = true;
               last = new MeshError('cut-failed', 'Something of it would begin in the air.');

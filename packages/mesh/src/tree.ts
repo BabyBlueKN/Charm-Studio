@@ -94,11 +94,6 @@ export class TriTree {
     this.n = n.slice(0, nodes);
   }
 
-  /** The triangles leaf by leaf, those of one leaf beside each other: a view of the tree's own list, not to be changed. */
-  *leaves(): Generator<Uint32Array> {
-    for (let i = 0; i < this.n.length; i++) if (this.n[i]) yield this.order.subarray(this.a[i]!, this.a[i]! + this.n[i]!);
-  }
-
   /** Calls `hit` for every triangle in a leaf whose box touches the given box. */
   query(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, hit: (triangle: number) => void): void {
     if (!this.order.length) return;

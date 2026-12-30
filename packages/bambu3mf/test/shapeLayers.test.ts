@@ -4,7 +4,7 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as cat } from '@charm-studio/catalog/bambu';
 import { bambuPresets } from '@charm-studio/catalog/presets';
 import { shapeLayerDefaults as R, shapeLayerEnds } from '@charm-studio/defaults';
-import { buildFigureProject, evenProfile, finestOf, rulesAt, shapeLayers, thickAt, topsOfProfile, type FigureInput, type FigurePart } from '../src';
+import { buildFigureProject, evenProfile, finestOf, leansFrom, rulesAt, shapeLayers, thickAt, thinAbove, topsOfProfile, type FigureInput, type FigurePart } from '../src';
 import { fitsHeight } from '../src/finalJob';
 
 /** A ball of 20 mm on a cylinder of 20 mm, both open below: only its slopes count. */
@@ -100,6 +100,28 @@ describe('one list of heights for several parts', () => {
   });
 });
 
+describe('fine layers from a height up', () => {
+  const steps = (profile: string, high: number): number[] => { const tops = topsOfProfile(profile, 0.2, high); return tops.map((z, i) => Math.round((z - (tops[i - 1] ?? 0)) * 1000) / 1000); };
+  it('leave what is below as it was, and nothing above is thicker', () => {
+    const even = thinAbove(evenProfile(0.2, 0.2, 60), 40, 0.08), s = steps(even, 60);
+    expect(s.filter((v) => v === 0.2)).toHaveLength(200);
+    expect(s.slice(200).every((v) => v === 0.08)).toBe(true);
+    expect(fitsHeight(even, 60)).toBe(true);
+    // Along the shape: each height as before or thinner.
+    const { profile } = of(), was = profile.split(';').map(Number), list = thinAbove(profile, 30, 0.1).split(';').map(Number), high = was.at(-2)!;
+    for (let z = 1; z < high; z += 0.37) expect(thickAt(list, z)).toBeCloseTo(z <= 30 ? thickAt(was, z) : Math.min(0.1, thickAt(was, z)), 2);
+    // From above its top: nothing.
+    expect(thinAbove(profile, 500, 0.08)).toBe(profile);
+    // As a person would write it: a fifth of the nozzle is 0.08000000000000002.
+    expect(thinAbove(evenProfile(0.2, 0.2, 60), 40, 0.2 * 0.4)).toMatch(/;0\.08$/);
+  });
+  it('count for all that is one object, from the same height', () => {
+    const one = finestOf([thinAbove(evenProfile(0.2, 0.2, 60), 40, 0.08), evenProfile(0.2, 0.2, 50)]).split(';').map(Number);
+    expect([39.9, 40.1, 59].map((z) => thickAt(one, z))).toEqual([0.2, 0.08, 0.08]);
+  });
+  it('carry a flatter face', () => expect([0.2, 0.12, 0.08].map((mm) => Math.round(leansFrom(mm, 0.4, 0.525)))).toEqual([44, 30, 21]));
+});
+
 describe('a figure whose layers follow the shape', () => {
   const basic = cat.filaments.find((f) => f.name === 'Bambu PLA Basic')!, d = dome(), part = (name: string, filament: number, second?: number): FigurePart => ({ name, filament, ...d, support: false, ...(second && { paint: d.indices.filter((_, i) => i % 3 === 0).map((_, t) => (t === 0 ? second : 0)) }) });
   const at = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments: basic.colours.slice(0, 3).map((c) => slotFor(basic, c)), parts, estimate: true, own: { follow_layers: '1' }, ...more }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return { r, list: more.layoutOnly ? [] : strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean) }; };
@@ -113,6 +135,20 @@ describe('a figure whose layers follow the shape', () => {
     const two = [part('One', 1, 2), part('Two', 1, 2)];
     expect(at(two).list).toEqual([]);
     expect(at(two, { inTurn: true, noPiece: true }).list).toHaveLength(2);
+  });
+  it('has fine layers from a height up in one part, and beside a contact filament only when it is alone', () => {
+    const own = { fine_from: '22' }, fine = (): FigurePart => ({ ...part('One', 1), own }), held = (name: string, more: Partial<FigurePart> = {}): FigurePart => ({ name, filament: 1, ...d, ...more }), thick = (l: string) => (z: number): number => thickAt(l.split('|')[1]!.split(';').map(Number), z), { r, list } = at([fine(), part('Two', 1)], { own: {} });
+    expect(list.map((l) => l.split('|')[0])).toEqual(['object_id=1']);
+    expect([21, 23, 29].map((z) => Math.round(1000 * thick(list[0]!)(z)) / 1000)).toEqual([0.2, 0.08, 0.08]);
+    expect(r.estimate!.reduce((n, p) => n + p.seconds, 0)).toBeGreaterThan(at([part('One', 1), part('Two', 1)], { own: {} }).r.estimate!.reduce((n, p) => n + p.seconds, 0));
+    // Together with layers along the shape: as thin as the thinner of both.
+    const both = thick(at([fine()], { own: { follow_layers: '1' } }).list[0]!), along = thick(at([part('One', 1)]).list[0]!);
+    expect([10, 21, 24, 29].map((z) => Math.abs(both(z) - (z < 22 ? along(z) : Math.min(0.08, along(z)))) < 0.005)).toEqual([true, true, true, true]);
+    const petg = slotFor(cat.filaments.find((f) => f.name === 'Bambu PETG HF')!, cat.filaments.find((f) => f.name === 'Bambu PETG HF')!.colours[0]!), touch = { own: {}, touch: 2, filaments: [slotFor(basic, basic.colours[0]!), petg] };
+    expect(at([held('One', { own })], touch).list).toHaveLength(1);
+    expect(at([held('One', { own })], { ...touch, own: { follow_layers: '1' } }).list[0]).toBe(at([held('One', { own })], touch).list[0]);
+    expect(at([held('One', { own }), held('Two')], touch).list).toEqual([]);
+    expect(at([held('One', { own }), held('Two')], { ...touch, layoutOnly: true }).r.even).toEqual([0]);
   });
   it('can be chosen for one part alone, finer or faster than the others', () => {
     const chosen = (own: FigurePart['own']) => [{ ...part('One', 1), ...(own && { own }) }, part('Two', 1)], off = at(chosen({ follow_layers: '1' }), { own: {} });

@@ -486,7 +486,7 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
   const other = [cuts[0]!.made![0]! * 1.5, cuts[0]!.made![1]! * 0.5];
   await kept(other);
   await again();
-  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut or undoing removes it.');
+  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut removes it.');
   await expect(parts).toHaveCount(2);
   await page.waitForTimeout(500);
   const after = await kept(null);

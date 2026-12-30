@@ -23,6 +23,13 @@ function look(on: (c: Vec3) => Rgb | null, mesh: Local = connect(sphere(R, 80)))
 const A = spot(1, 0.6), round = (q: Vec3, r: number, rgb: Rgb) => (c: Vec3): Rgb | null => (from(c, q) < r ? rgb : null);
 
 describe('patches that look out of place', () => {
+  it('leaves a low dome, the round centre of a flower: it has more skin than a flat patch with the same edge', () => {
+    // Rises softly over 3 mm, so that no crease gives it away.
+    const dome = (high: number): Local => { const ball = connect(sphere(R, 110)), p = ball.positions.slice(); for (let v = 0; v < p.length; v += 3) { const d = from([p[v]!, p[v + 1]!, p[v + 2]!], A), s = 1 + (d < 3 ? (high / R) * Math.cos((Math.PI / 2) * (d / 3)) ** 2 : 0); for (let k = 0; k < 3; k++) p[v + k]! *= s; } return { ...ball, positions: p }; };
+    const sizes = { ...D.strays, bendDeg: 60 }, named = (high: number, of = sizes): number => { const { mesh, paint } = look(round(A, 3, YELLOW), dome(high)); return strayPatches(mesh, paint, of).length; };
+    expect(named(0)).toBe(1);
+    expect(named(4)).toBe(0);
+  });
   it('names yellow spilled on the brown, says where it is, and no longer once it is healed', () => {
     const { mesh, paint, found } = look(round(A, 2.5, YELLOW));
     expect(found).toHaveLength(1);
@@ -43,6 +50,7 @@ describe('patches that look out of place', () => {
   it.each([
     ['a colour that is nowhere else, as an eye has', round(A, 2.5, BLUE)],
     ['painted shade of the same hue', round(A, 2.5, DARK)],
+    ['a pattern of several alike', (c: Vec3): Rgb | null => { for (let i = 0; i < 5; i++) { const q = round(spot(1.1 * i, i % 2 ? 0.2 : 0.75), 2 + 0.15 * (i % 3), YELLOW)(c); if (q) return q; } return null; }],
     ['two alike at one height, as buttons and brows are', (c: Vec3) => round(A, 2.5, YELLOW)(c) ?? round(spot(2.2, 0.6), 2.5, YELLOW)(c)],
     ['a line', (c: Vec3): Rgb | null => (Math.abs(c[2] - A[2]) < 0.5 && from(c, A) < 7 ? YELLOW : null)],
     ['a large area, or what is left of it', round(A, 7, YELLOW)],

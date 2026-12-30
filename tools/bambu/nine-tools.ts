@@ -16,7 +16,7 @@ import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigurePart } from '@charm-studio/bambu3mf';
 import { LINE_KINDS } from '@charm-studio/bambu3mf/layers';
-import { readGcode } from './figures';
+import { lathe, readGcode } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N10'), out = resolve('tools/bambu/out/nine-tools', printerId), only = arg('--only', ''), again = args.includes('--again'), dry = args.includes('--write');
@@ -35,7 +35,15 @@ function block(name: string, inks: readonly number[], high: number, wide = 12): 
   return { name, filament: inks[0]!, positions, indices, paint: Uint8Array.from(paint) };
 }
 const upTo = (n: number): number[] => Array.from({ length: n }, (_, k) => k + 1), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!, slots = basic.colours.slice(0, 16).map((c) => slotFor(basic, c));
-interface Case { count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string> }
+const only1 = (name: string): ReturnType<typeof slotFor> => { const f = catalog.filaments.find((p) => p.name === name)!; return slotFor(f, f.colours[0]!); };
+interface Case { /** Its last filament is this one, and only touches: the layers of the support that the part lies on. */ touch?: string; count: number; parts: FigurePart[]; inTurn?: boolean; byColour?: boolean; nozzle?: number; own?: Record<string, string> }
+/** A skirt, a neck and a head with a chin, tilted back by so many degrees and on the plate. */
+function tilted(deg: number): FigurePart {
+  const part = lathe('tilted', [[24, 0], [14, 22], [6, 45], [5, 52], [14, 56], [14, 74], [4, 80]], () => 0), p = Float64Array.from(part.positions), s = Math.sin((deg * Math.PI) / 180), c = Math.cos((deg * Math.PI) / 180);
+  let low = Infinity;
+  for (let i = 0; i < p.length; i += 3) { [p[i + 1], p[i + 2]] = [c * p[i + 1]! + s * p[i + 2]!, c * p[i + 2]! - s * p[i + 1]!]; low = Math.min(low, p[i + 2]!); }
+  return { ...part, positions: Array.from(p, (v, i) => (i % 3 === 2 ? v - low : v)), own: { tilt_foot: '1' } };
+}
 const cases: Record<string, Case> = {
   one: { count: 1, parts: [block('one', [1], 20)] },
   two: { count: 2, parts: [block('two', upTo(2), 20)] },
@@ -48,13 +56,23 @@ const cases: Record<string, Case> = {
   // One filament each, one color after another on one plate: a single change to each, and no tower.
   colors: { count: 4, byColour: true, parts: upTo(4).map((f) => block(`color ${f}`, [f], f === 4 ? 60 : 20, 20)) },
   fine: { count: 2, nozzle: 0.2, parts: [block('fine', upTo(2), 6)] },
+  // A top on a leg, held by support of the slicer whose top layers are made to come off.
+  letgo: { count: 2, touch: 'Bambu Support For PLA', parts: [lathe('table', [[7, 0], [7, 14], [20, 14.01], [20, 20]], () => 0)] },
+  pva: { count: 2, touch: 'Bambu PVA', parts: [lathe('table', [[7, 0], [7, 14], [20, 14.01], [20, 20]], () => 0)] },
+  // Fine layers from a height up: alone, painted in two colors, and beside contact layers.
+  above: { count: 1, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], () => 0), support: false, own: { fine_from: '8' } }] },
+  'above-two': { count: 2, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], (_, turn) => (turn < 0.5 ? 2 : 0)), support: false, own: { fine_from: '8' } }] },
+  'above-letgo': { count: 2, touch: 'Bambu Support For PLA', parts: [{ ...lathe('above', [[7, 0], [7, 14], [20, 14.01], [20, 24]], () => 0), own: { fine_from: '12' } }] },
+  // A figure tilted back, on the foot of our own under the face it stood on: alone, and with contact layers that must stay away from that face.
+  tilted: { count: 1, parts: [tilted(25)] },
+  'tilted-letgo': { count: 2, touch: 'Bambu Support For PLA', parts: [tilted(25)] },
   // As wide as the plate takes it.
   wide: { count: 1, parts: [block('wide', [1], 1, 320)] },
 };
 const model = printerById(catalog, printerId)!;
 for (const [name, c] of Object.entries(cases)) {
   if (only && !only.split(',').includes(name)) continue;
-  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: slots.slice(0, c.count), parts: c.parts, estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.byColour && { byColour: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
+  const r = buildFigureProject({ title: name, catalog, presets, printerId, filaments: c.touch ? [...slots.slice(0, c.count - 1), only1(c.touch)] : slots.slice(0, c.count), parts: c.parts, ...(c.touch && { touch: c.count }), estimate: true, ...(c.inTurn && { inTurn: true }), ...(c.byColour && { byColour: true }), ...(c.nozzle && { nozzleMm: c.nozzle }), ...(c.own && { own: c.own }) });
   if (!r.ok) { console.log(`${model.name}, ${name}: not written. ${r.issues.map((i) => i.message).join(' ')}`); continue; }
   const dir = join(out, name), code = join(dir, 'plate_1.gcode'), order = /<plate>[\s\S]*?key="print_sequence" value="([^"]+)"/.exec(strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!))?.[1] ?? 'by layer';
   console.log(`${model.name}, ${name}: written, ${r.estimate!.length} ${r.estimate!.length === 1 ? 'plate' : 'plates'}, ${order}`);
@@ -69,6 +87,28 @@ for (const [name, c] of Object.entries(cases)) {
   if (!existsSync(code)) { console.log(`${model.name}, ${name}: NOT SLICED, ${said ? `${said.return_code} ${said.error_string ?? ''}` : 'no answer'}`); continue; }
   const p = readGcode(code), text = readFileSync(code, 'utf8'), sum = (list: readonly number[]): number => list.reduce((s, v) => s + v, 0), est = r.estimate![0]!, round = (v: number): number => Math.round(v * 10) / 10;
   const by = (v: readonly number[]): string => LINE_KINDS.flatMap((n, i) => (v[i]! > 0.05 ? [`${n} ${round(v[i]!)}`] : [])).join(', ');
+  const from = Number(c.parts[0]!.own?.fine_from ?? 0);
+  if (from) {
+    const tops = [...new Set([...text.matchAll(/^; Z_HEIGHT: ([0-9.]+)/gm)].map((m) => Number(m[1])))].sort((a, b) => a - b), thick = (up: boolean): string => { const n = new Map<string, number>(); tops.forEach((z, i) => { const mm = (z - (tops[i - 1] ?? 0)).toFixed(2); if (z > from + 0.05 === up) n.set(mm, (n.get(mm) ?? 0) + 1); }); return [...n].map(([mm, k]) => `${k} of ${mm} mm`).join(', '); };
+    console.log(`  layers up to ${from} mm: ${thick(false)}; above: ${thick(true)}`);
+  }
+  if (c.touch) {
+    // Which filament draws the support and its top layers, and how much is left between those and the part.
+    let tool = 0, feature = '', z = 0, top = 0, under = Infinity;
+    const grams = new Map<string, number>(), density = [slots[0]!, only1(c.touch)].map((s) => catalog.filaments.find((f) => f.id === s.productId)?.densityGcm3 ?? 1.24);
+    for (const l of text.split('\n')) {
+      const t = /^T(\d+)\b/.exec(l), e = /^G[123] .*\bE([-0-9.]+)/.exec(l);
+      if (t && Number(t[1]) < c.count) tool = Number(t[1]);
+      else if (l.startsWith('; FEATURE:')) feature = l.slice(10).trim();
+      else if (l.startsWith('; Z_HEIGHT:')) z = Number(l.slice(11));
+      else if (e && Number(e[1]) > 0 && / [XY]/.test(l)) {
+        const support = /^Support/i.test(feature);
+        if (support) { const key = `${feature} of filament ${tool + 1}`; grams.set(key, (grams.get(key) ?? 0) + (Number(e[1]) * Math.PI * 0.875 ** 2 * density[tool]!) / 1000); if (/interface/i.test(feature)) top = Math.max(top, z); }
+        else if (/bottom|bridge|overhang/i.test(feature) && z > 5) under = Math.min(under, z);
+      }
+    }
+    console.log(`  ${[...grams].map(([k, v]) => `${k}: ${v.toFixed(2)} g`).join(', ')}; its top at ${top} mm, the first layer that hangs ends at ${under} mm`);
+  }
   const line = (key: string): string => new RegExp(`^; ${key} = (.*)$`, 'm').exec(text)?.[1] ?? '-';
   console.log(`${model.name}, ${name}: sliced${said?.return_code ? ` WITH ${said.return_code} ${said.error_string}` : ''}
   minutes ${round(p.seconds / 60)}, we say ${round(est.seconds / 60)}; ready after ${round(p.readySeconds / 60)}; grams ${round(p.slicerGrams)}, we say ${round(est.grams)}

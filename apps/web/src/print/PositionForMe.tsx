@@ -7,24 +7,31 @@ import { useLengths } from '../state/units';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import { listed, ShowPart } from './HoldCheck';
-import { layAll, layBack, saidNow, stopLaying, useLayAll, type LaidPart } from './layAll';
-import { doneWords, lieWords, lightOf, troubleWords, type Helped } from './layWords';
+import type { TiltLayers } from '../export/tilted';
+import { layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll, type LaidPart } from './layAll';
+import { doneWords, lieWords, lightOf, tiltWords, troubleWords, wantsContact, type Helped } from './layWords';
 import type { WaysOut } from './StandCheck';
 
 const WORST = ['falls', 'held', 'foot', 'stands'] as const;
 
-export function PositionForMe({ parts, picked, idOf, ways, helped, disabled }: {
+export function PositionForMe({ parts, picked, idOf, ways, helped, contact, tilting, onTilt, disabled }: {
   /** Those that are printed. */ parts: readonly string[];
   /** The one that was clicked on the plate. */ picked: string | null;
   /** Its id on the plates, to show it there. */ idOf: (key: string) => string;
-  ways: Pick<WaysOut, 'foot' | 'ours' | 'cut'>; helped: (key: string) => Helped; disabled: boolean;
+  ways: Pick<WaysOut, 'foot' | 'ours' | 'cut'>; helped: (key: string) => Helped; /** Layers under it that are made to come off, of that roll. Null: none at home, or not for this printer. */ contact: { name: string; use: () => void } | null; /** The layers of a figure that is printed whole, for which a tilt is offered; null for parts. */ tilting: TiltLayers | null; /** Its wide foot comes and goes with the tilt. */ onTilt: (key: string, on: boolean) => void; disabled: boolean;
 }) {
   const s = useModel(), L = useLengths(), state = useLayAll(), show = useContext(ShowPart), [open, setOpen] = useState(false), { busy } = state, said = saidNow(state, s), nameOf = (key: string): string => { const p = s.now.parts.find((q) => q.key === key); return p ? partNamed(s, p) : 'A part'; };
   useEffect(() => stopLaying, []);
-  const one = picked !== null && parts.length > 1 && parts.includes(picked) ? picked : null, lay = (keys: readonly string[], whole: boolean, also = false): void => { show?.(null); void layAll({ keys, whole, also }); };
+  const one = picked !== null && parts.length > 1 && parts.includes(picked) ? picked : null, lay = (keys: readonly string[], whole: boolean, also = false): void => { show?.(null); void layAll({ keys, whole, also, tilting }); };
   const list = said ? [...said.parts].sort((a, b) => WORST.indexOf(a.lies.stands) - WORST.indexOf(b.lies.stands)) : [], isGood = (p: LaidPart): boolean => lightOf(p.lies, helped(p.key)).light === 'green', good = list.filter(isGood), look = list.filter((p) => !isGood(p)), turned = list.some((p) => p.turned);
   const row = (p: LaidPart) => {
-    const { light, word } = lightOf(p.lies, helped(p.key)), why = light === 'green' ? null : troubleWords(p.lies, L.len, p.cleaner), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key);
+    const { light, word } = lightOf(p.lies, helped(p.key)), wants = wantsContact(p.lies) && !p.cleaner, onIt = wants && helped(p.key) === 'contact', why = light === 'green' ? null : onIt ? `What hangs lies on layers of ${contact?.name ?? 'another filament'}. Not proven by a print.` : troubleWords(p.lies, L.len, p.cleaner), { stands } = p.lies, ours = stands === 'held' || stands === 'falls' ? ways.ours(p.key) : null, name = nameOf(p.key), { tilt } = p, tilts = (on: boolean) => () => { onTilt(p.key, on); tiltIt(p.key, on); };
+    if (tilt?.on) return (
+      <li key={p.key} data-testid="pose-part" data-light="yellow" data-stands="tilted">
+        <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>Tilted</em><span>{tiltWords(tilt).now}</span></button>
+        <p className="pose-why">{tiltWords(tilt).stands} <button type="button" className="link-btn" disabled={disabled} data-testid="pose-upright" onClick={tilts(false)}>Stand it up again</button></p>
+      </li>
+    );
     return (
       <li key={p.key} data-testid="pose-part" data-light={light} data-stands={stands}>
         <button type="button" className="pose-line" title={`Show ${name}`} disabled={!show} onClick={() => show?.(idOf(p.key))}><i aria-hidden /><strong>{name}</strong><em>{word}</em><span>{lieWords(p.lies, (mm) => L.len(mm, 0))}</span></button>
@@ -32,10 +39,12 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, disabled }: {
           <p className="pose-why">{why}{' '}
             {stands === 'foot' && ways.foot && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-foot" onClick={() => ways.foot!(p.key)}>Add a joined foot</button>}{p.cleaner && ' '}
             {p.cleaner && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-back" onClick={() => layBack(p.key)}>Lay it back</button>}
+            {wants && !onIt && contact && <><button type="button" className="link-btn" disabled={disabled} data-testid="pose-contact" onClick={contact.use}>Hold it with {contact.name}</button>{' '}</>}
             {ours && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-ours" onClick={ours}>Our support</button>}{ours && ways.cut && ' '}
             {(stands === 'held' || stands === 'falls') && helped(p.key) !== 'ours' && ways.cut && <button type="button" className="link-btn" disabled={disabled} data-testid="pose-cut" onClick={() => ways.cut!(p.key)}>Cut it</button>}
           </p>
         )}
+        {tilt && <p className="pose-why" data-testid="pose-tilt-words">{tiltWords(tilt).offer} <button type="button" className="link-btn" disabled={disabled} data-testid="pose-tilt" onClick={tilts(true)}>Tilt {tilt.way} {tilt.deg}°</button></p>}
       </li>
     );
   };
@@ -49,8 +58,9 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, disabled }: {
           'First: a part has to print by itself. It stands on no tip and no thin neck, is not too tall for its foot, nothing of it begins in the air, and no wide ceiling hangs over nothing.',
           'Then: what you see should come out smooth, so nothing of it hangs where another side does without.',
           'Then: little hangs at all, and the part is low.',
-          'The support of Bambu Studio is not counted and not switched on.',
+          contact ? 'The support of Bambu Studio is not counted, and never switched on by itself. Where no side helps, support with top layers that are made to come off is offered.' : 'The support of Bambu Studio is not counted and not switched on.',
           'Parts that you laid by hand stay as they are.',
+          ...(tilting ? ['A whole figure may do better tilted, as its chin then leans out less. That is only offered, and only where it stands on a wide foot that is made with it.'] : []),
           `Good: nothing speaks against it. Needs a foot: a brim and a thin sheet round it hold it. Rough below: it prints, but what you see hangs over nothing in places. Needs support: something of it hangs for more than ${positionDefaults.airMm} mm. May fall over: on no side does it stand.`,
           'All of this is worked out, not proven by a print.',
         )}</HelpMark>
@@ -59,7 +69,7 @@ export function PositionForMe({ parts, picked, idOf, ways, helped, disabled }: {
       {state.problem && <Problem severity="warning" message={state.problem} testId="pose-problem" />}
       {said && (
         <>
-          <p className="print-cost" role="status" data-testid="pose-said">{doneWords(said.parts)}{turned && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={() => void undoModel()}>Undo</button></>}</p>
+          <p className="print-cost" role="status" data-testid="pose-said">{said.parts.some((p) => p.tilt?.on) ? 'Tilted.' : doneWords(said.parts)}{turned && <> <button type="button" className="link-btn" disabled={disabled} data-testid="pose-undo" onClick={() => void undoModel()}>Undo</button></>}</p>
           {said.byHand.length > 0 && <p className="print-hint" data-testid="pose-by-hand">{listed(said.byHand.map(nameOf))} {said.byHand.length === 1 ? 'stays as you laid it' : 'stay as you laid them'}. <button type="button" className="link-btn" disabled={disabled} data-testid="pose-also" onClick={() => lay(parts, true, true)}>{said.byHand.length === 1 ? 'Lay it too' : 'Lay them too'}</button></p>}
           {look.length > 0 && <ul className="pose-list" data-testid="pose-look">{look.map(row)}</ul>}
           {good.length > 0 && (said.parts.length === 1 ? <ul className="pose-list">{good.map(row)}</ul> : <details className="pose-more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}><summary data-testid="pose-good">{good.length === said.parts.length ? 'Show how each lies' : `${good.length} good ${good.length === 1 ? 'part' : 'parts'}`}</summary>{open && <ul className="pose-list">{good.map(row)}</ul>}</details>)}

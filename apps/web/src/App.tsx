@@ -15,6 +15,7 @@ import { EditorStart, SplitStart } from './ui/EditorStart';
 import { CompareSplits } from './split/CompareSplits';
 import { FitTestDialog } from './split/FitTestDialog';
 import { LetGoTestDialog } from './print/LetGoTestDialog';
+import { RuleTestDialog } from './print/RuleTestDialog';
 import { ModelSplit } from './split/ModelSplit';
 import { modelInView, useModel } from './split/model';
 import { InventoryTab } from './inventory/InventoryTab';
@@ -208,6 +209,7 @@ export function App() {
       <FitTestDialog />
       <CompareSplits />
       <LetGoTestDialog />
+      <RuleTestDialog />
       <ShapeNameDialog />
       <RecoveryDialog />
     </div>

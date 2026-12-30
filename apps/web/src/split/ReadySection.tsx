@@ -17,20 +17,20 @@ import { useEven } from './even';
 import { EvenPanel, EvenStart } from './EvenPanel';
 import { useSculpt } from './sculpt';
 import { SculptPanel, SculptStart } from './SculptPanel';
-import { canTouch, useTouch } from './touch';
+import { canTouch, lookAtTaken, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
 import { canFree, useFree } from './free';
 import { ShiftPanel, ShiftStart } from './ShiftPanel';
 import { useShift } from './shift';
 import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
 import type { Found } from './readyJob';
-import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, type ReadyButton } from './readyWords';
+import { buttonState, CANNOT_WORDS, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
 
 const two = (v: number): number => Math.round(v * 100) / 100;
 const ICONS: Record<ReadyButton, LucideIcon> = { smooth: Eraser, colours: Palette, loose: Trash2, simplify: Feather };
 const HINTS: Record<ReadyButton, string> = {
   smooth: 'Fills holes, joins pieces that run into each other, repairs places where the surface goes through itself, and smooths rough places and flat facets. Sharp edges and colours stay.',
-  colours: 'Makes every line where two colours meet even, and cleans specks. Corners, thin stripes and small dots stay.',
+  colours: 'Makes every line where two colours meet even, and cleans specks and soft shadows in folds. Corners, thin stripes and small dots stay.',
   loose: 'Takes away tiny crumbs beside the model and small closed hollows inside it.',
   simplify: 'Fewer triangles, so everything after it is quicker. It looks the same: edges and colours stay. It is done once.',
 };
@@ -82,6 +82,7 @@ export function ReadySection() {
       {report && (
         <div className="ready-report" role="status" data-testid="ready-report">
           <ul>{report.done.map((l, i) => <li key={i}><CircleCheck aria-hidden className="check-ok" /> <span>{l}</span></li>)}</ul>
+          {canTouch(s) && shadowsTaken(now.cuts).length > 0 && <div className="simple-line"><button type="button" className="btn" disabled={!!busy} data-testid="ready-shadows" onClick={lookAtTaken}><Eye aria-hidden /> Look at the shadows</button><HelpMark what="Look at the shadows">AI models have light and shade painted on. Soft dark lines in folds took the colour around them. If one was meant, put it back there, one by one or all.</HelpMark></div>}
           {report.not && <p className="hint">{report.not}</p>}
           {report.left && <p className="hint">{report.left}</p>}
         </div>
