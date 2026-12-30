@@ -3,10 +3,11 @@
  * use, resolves the printer, process and filament presets, and writes the zipped 3MF.
  */
 import * as Comlink from 'comlink';
-import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
+import { printerById, resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Project } from '@charm-studio/document';
 import { withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
+import { slotsOf } from '@charm-studio/bambu3mf/load';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
@@ -84,7 +85,7 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
   const items = given.map(({ stay, ...i }): SheetItem => (stay && hasFile(stay.file ?? 0, { ...(other && { other }), ...(fine && { fine }) }) ? { ...i, stay } : i));
   // The parts after the wait: a height that is changed meanwhile must not be kept under what comes after it.
   const profiles = await profilesFor(job.catalog), parts = sheetParts({ items, filamentOf, ...(bare && { bare }), ...(hows && { hows }) }), { catalog: _, ...same } = job, key = JSON.stringify([items, filamentOf, bare, hows, other, fine, sent, same]);
-  const before = known.get(key) ?? (new Map() as Kept), ask: RunsAsk = { arrange, ...(other && { other }), ...(fine && { fine }), ...(sent && { sent }), kept: Object.fromEntries(items.flatMap((i, k) => (parts[k]!.stay ? [[k, i.stay!.file ?? 0]] : []))) };
+  const before = known.get(key) ?? (new Map() as Kept), ask: RunsAsk = { arrange, ...(other && { other, slots: [job.printerId, other.printerId].map((id) => slotsOf(printerById(job.catalog, id)).length) as [number, number] }), ...(fine && { fine }), ...(sent && { sent }), kept: Object.fromEntries(items.flatMap((i, k) => (parts[k]!.stay ? [[k, i.stay!.file ?? 0]] : []))) };
   known.delete(key);
   known.set(key, before);
   for (const k of known.keys()) if (known.size > 8) known.delete(k);

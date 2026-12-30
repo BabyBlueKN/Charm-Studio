@@ -3,9 +3,20 @@
  * On a printer whose second nozzle is fed from outside (X2D) the AMS feeds the main nozzle, so one filament can be there without any flushing.
  */
 import type { PrinterModel } from '@charm-studio/catalog';
+import { splitterDefaults } from '@charm-studio/defaults';
 
 /** The nozzle that a roll outside feeds, counted from 0; null: the printer has none, or an AMS feeds both. */
 export const outsideNozzle = (model: Pick<PrinterModel, 'extruders'> | undefined): number | null => { const k = model?.extruders.findIndex((e) => e.name === 'Auxiliary') ?? -1; return k > 0 ? k : null; };
+
+/**
+ * The slots that can hold the filaments of a print, by their numbers on the printer: those of one AMS, or on a printer with a tool for each slot (H3C) all of its own but those whose
+ * tool takes only thick flexible filament. There nothing is flushed as long as each filament has a tool.
+ */
+export const slotsOf = (model: Pick<PrinterModel, 'tools'> | null | undefined): number[] => Array.from({ length: model?.tools?.count ?? splitterDefaults.project.amsSlots }, (_, k) => k + 1).filter((s) => !model?.tools?.flexibleOnly.includes(s));
+
+/** So many from 1 on, or these. */
+export type Slots = number | readonly number[];
+export const slotList = (slots: Slots): readonly number[] => (typeof slots === 'number' ? Array.from({ length: slots }, (_, k) => k + 1) : slots);
 
 export interface PlateLoad {
   /** The numbers of the filaments in the file, counted from 1. */
@@ -23,12 +34,12 @@ export interface LoadRow {
   fresh?: true;
 }
 /** In the order of the slots, the roll outside last. A filament keeps its slot from plate to plate, and its slot is its number in the file as long as that is one of the AMS. */
-export function loadsOf(plates: readonly PlateLoad[], slots: number): LoadRow[][] {
-  const inside = [...new Set(plates.flatMap((p) => p.filaments.filter((f) => f !== p.outside)))].sort((a, b) => a - b), all = Array.from({ length: slots }, (_, k) => k + 1);
+export function loadsOf(plates: readonly PlateLoad[], slots: Slots): LoadRow[][] {
+  const inside = [...new Set(plates.flatMap((p) => p.filaments.filter((f) => f !== p.outside)))].sort((a, b) => a - b), all = slotList(slots);
   /** With one place for each there is nothing to change between plates. */
   const kept = new Map<number, number>();
-  if (inside.length <= slots) {
-    for (const f of inside) if (f <= slots) kept.set(f, f);
+  if (inside.length <= all.length) {
+    for (const f of inside) if (all.includes(f)) kept.set(f, f);
     for (const f of inside) if (!kept.has(f)) kept.set(f, all.find((s) => ![...kept.values()].includes(s))!);
   }
   let has = new Map<number, number>(), out: number | null = null;
@@ -57,8 +68,8 @@ export function loadsOf(plates: readonly PlateLoad[], slots: number): LoadRow[][
 }
 export interface LoadList { /** Counted from 0. */ plates: number[]; rows: (LoadRow & { /** Only for these of the plates. */ on?: number[] })[] }
 /** As few lists as there can be: one for all plates when the AMS has room for all their filaments at once, else one for each different set. */
-export function loadLists(plates: readonly PlateLoad[], slots: number): LoadList[] {
-  const loads = loadsOf(plates, slots), out: LoadList[] = [], place = (r: LoadRow): number => r.slot ?? (r.over ? slots + 1 : slots + 2);
+export function loadLists(plates: readonly PlateLoad[], slots: Slots): LoadList[] {
+  const loads = loadsOf(plates, slots), out: LoadList[] = [], last = Math.max(0, ...slotList(slots)), place = (r: LoadRow): number => r.slot ?? (r.over ? last + 1 : last + 2);
   if (!loads.flat().some((r) => r.slot !== null && r.fresh) && !loads.flat().some((r) => r.over)) {
     const rows = new Map<string, LoadList['rows'][number]>();
     loads.forEach((l, k) => l.forEach(({ filament, slot }) => { const key = `${filament} ${slot}`, r = rows.get(key) ?? { filament, slot, on: [] }; r.on!.push(k); rows.set(key, r); }));

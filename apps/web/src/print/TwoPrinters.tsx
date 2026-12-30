@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { create } from 'zustand';
 import { printerById, type BambuCatalog } from '@charm-studio/catalog';
-import { shareDefaults, splitterDefaults, tinyFileDefaults } from '@charm-studio/defaults';
-import { outsideNozzle } from '@charm-studio/bambu3mf/load';
+import { shareDefaults, tinyFileDefaults } from '@charm-studio/defaults';
+import { outsideNozzle, slotsOf } from '@charm-studio/bambu3mf/load';
 import { shareParts } from '@charm-studio/bambu3mf/share';
 import { figureColoursInWorker, figureShareInWorker } from '../export/client';
 import type { FigureShare, MoreFilament, PrintCost } from '../export/shownPart';
@@ -82,7 +82,7 @@ export function useSharing({ catalog, plan, printer, subject, lookKey, stamp, pa
           for (const k of [0, 1]) { const r = await ask(k, [parts[i]!.index]); if (gone || !r) return; both.push('problem' in r.cost ? Infinity : r.cost.seconds); }
           seconds.push([both[0]!, both[1]!]);
         }
-        const room = [0, 1].map((k) => splitterDefaults.project.amsSlots + (outsideNozzle(printerById(catalog!, pair[k]!)) === null || !useSecondNozzle.getState().partsToo.includes(pair[k]!) ? 0 : 1)) as [number, number];
+        const room = [0, 1].map((k) => slotsOf(printerById(catalog!, pair[k]!)).length + (outsideNozzle(printerById(catalog!, pair[k]!)) === null || !useSecondNozzle.getState().partsToo.includes(pair[k]!) ? 0 : 1)) as [number, number];
         setKnown({ of: state, at: shareParts(seconds.map((v, i) => ({ seconds: v, colours: colours[i]! })), room, shareDefaults), pegs: some, seconds });
       } catch (e) { if (!gone) wrong(e); }
     })();
