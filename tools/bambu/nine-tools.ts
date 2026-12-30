@@ -52,6 +52,10 @@ const cases: Record<string, Case> = {
   // A top on a leg, held by support of the slicer whose top layers are made to come off.
   letgo: { count: 2, touch: 'Bambu Support For PLA', parts: [lathe('table', [[7, 0], [7, 14], [20, 14.01], [20, 20]], () => 0)] },
   pva: { count: 2, touch: 'Bambu PVA', parts: [lathe('table', [[7, 0], [7, 14], [20, 14.01], [20, 20]], () => 0)] },
+  // Fine layers from a height up: alone, painted in two colors, and beside contact layers.
+  above: { count: 1, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], () => 0), support: false, own: { fine_from: '8' } }] },
+  'above-two': { count: 2, parts: [{ ...lathe('above', [[10, 0], [10, 10], [20, 14], [20, 24]], (_, turn) => (turn < 0.5 ? 2 : 0)), support: false, own: { fine_from: '8' } }] },
+  'above-letgo': { count: 2, touch: 'Bambu Support For PLA', parts: [{ ...lathe('above', [[7, 0], [7, 14], [20, 14.01], [20, 24]], () => 0), own: { fine_from: '12' } }] },
   // As wide as the plate takes it.
   wide: { count: 1, parts: [block('wide', [1], 1, 320)] },
 };
@@ -73,6 +77,11 @@ for (const [name, c] of Object.entries(cases)) {
   if (!existsSync(code)) { console.log(`${model.name}, ${name}: NOT SLICED, ${said ? `${said.return_code} ${said.error_string ?? ''}` : 'no answer'}`); continue; }
   const p = readGcode(code), text = readFileSync(code, 'utf8'), sum = (list: readonly number[]): number => list.reduce((s, v) => s + v, 0), est = r.estimate![0]!, round = (v: number): number => Math.round(v * 10) / 10;
   const by = (v: readonly number[]): string => LINE_KINDS.flatMap((n, i) => (v[i]! > 0.05 ? [`${n} ${round(v[i]!)}`] : [])).join(', ');
+  const from = Number(c.parts[0]!.own?.fine_from ?? 0);
+  if (from) {
+    const tops = [...new Set([...text.matchAll(/^; Z_HEIGHT: ([0-9.]+)/gm)].map((m) => Number(m[1])))].sort((a, b) => a - b), thick = (up: boolean): string => { const n = new Map<string, number>(); tops.forEach((z, i) => { const mm = (z - (tops[i - 1] ?? 0)).toFixed(2); if (z > from + 0.05 === up) n.set(mm, (n.get(mm) ?? 0) + 1); }); return [...n].map(([mm, k]) => `${k} of ${mm} mm`).join(', '); };
+    console.log(`  layers up to ${from} mm: ${thick(false)}; above: ${thick(true)}`);
+  }
   if (c.touch) {
     // Which filament draws the support and its top layers, and how much is left between those and the part.
     let tool = 0, feature = '', z = 0, top = 0, under = Infinity;
