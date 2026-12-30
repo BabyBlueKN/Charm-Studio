@@ -425,9 +425,9 @@
 .pose-line em { font-style: normal; font-weight: 600; color: var(--ok); white-space: nowrap; }
 .pose-line span { grid-column: 2 / -1; color: var(--text-2); }
 .pose-list [data-light='yellow'] i { background: var(--warn); border-radius: 2px; }
-.pose-list [data-light='yellow'] em { color: var(--warn); }
+.pose-list [data-light='yellow'] em { color: var(--warn-text); }
 .pose-list [data-light='red'] i { background: var(--error); border-radius: 0; transform: rotate(45deg); }
-.pose-list [data-light='red'] em { color: var(--error); }
+.pose-list [data-light='red'] em { color: var(--error-text); }
 .pose-why { margin: 0; padding: 0 2px 4px 22px; font-size: var(--fs-sm); }
 .pose-more { font-size: var(--fs-sm); }
 .pose-more summary { padding: 4px 0; cursor: pointer; }
