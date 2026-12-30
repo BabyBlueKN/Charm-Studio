@@ -1,5 +1,6 @@
 /** Saving, closing and opening again, with real files of the browser (brief 73): a large design, two designs and one file, and a copy that does not open. */
 import { expect, test, type Page } from '@playwright/test';
+import { toSplit } from './places';
 
 test.setTimeout(240_000);
 /** More than the 256 million characters that could not be opened again before. LARGE_MB: another size, to look for the limit of a browser. */
@@ -10,7 +11,7 @@ type Project = { id: string; name: string; rootIds: string[]; nodes: Record<stri
 type Cs = {
   docStore: { project: Project; load(p: Project): void };
   kernel: { whenIdle(): Promise<unknown> };
-  storage: { unsaved: boolean; error: string | null };
+  storage: { unsaved: boolean; error: string | null; saveNow(p: Project): Promise<string | null> };
   actions: { renameProject(n: string): void; saveProject(): Promise<void>; newProject(): void; openProjectFile(f: File): Promise<void> };
   commands: { addPrimitive(s: unknown, kind: string, o: object): string };
 };
@@ -72,6 +73,25 @@ test('a design of more than 256 MB is saved, opens again from its file, and is t
   });
   await expect(toasts(page).filter({ hasText: 'Opened large.wcad' })).toBeVisible();
   expect(await same()).toEqual({ parts: 4, long: true, same: true });
+  // Keeping and saving it again does not hold the page up. How long that would be: writing the same design as one text here.
+  const { held, one } = await page.evaluate(async () => {
+    const { docStore, storage, actions } = (window as unknown as W).__charmStudio, p = docStore.project;
+    await storage.saveNow(p);
+    let last = performance.now(), most = 0;
+    const beat = setInterval(() => { most = Math.max(most, performance.now() - last); last = performance.now(); }, 5);
+    await new Promise((r) => setTimeout(r, 200));
+    most = 0;
+    await storage.saveNow(p);
+    (window as unknown as W).picks.push('large.wcad');
+    await actions.saveProject();
+    await new Promise((r) => setTimeout(r, 50));
+    clearInterval(beat);
+    const t = performance.now();
+    const text = JSON.stringify(p, null, 2);
+    return { held: Math.round(most), one: text.length ? Math.round(performance.now() - t) : 0 };
+  });
+  console.log(`held up for ${held} ms; as one text ${one} ms`);
+  expect(held).toBeLessThan(one / 2);
   // Changed after it was opened, so that this state is only what the browser keeps by itself.
   await page.evaluate(() => (window as unknown as W).__charmStudio.actions.renameProject('Large 2'));
   await expect.poll(() => page.evaluate(() => { const { storage } = (window as unknown as W).__charmStudio; return [storage.unsaved, storage.error]; }), { timeout: 90_000 }).toEqual([false, null]);
@@ -131,4 +151,55 @@ test('a kept copy that does not open is told, and can be saved as a file', async
   await ready(page);
   await page.waitForTimeout(3000);
   await expect(told).toHaveCount(0);
+});
+
+/** Chooses a model file of 160 MB: a small box, with as many remarks beside it as that takes. */
+const giveLarge = (page: Page, into: string): Promise<number> => page.evaluate((into) => {
+  const at = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `v ${i & 1 ? 20 : 0} ${i & 4 ? 40 : 0} ${i & 2 ? 0 : 20}`), box = `${at.join('\n')}\nf 1 3 4 2\nf 5 6 8 7\nf 1 2 6 5\nf 3 7 8 4\nf 1 5 7 3\nf 2 4 8 6\n`;
+  const line = `# ${'remark '.repeat(9000)}\n`, file = new File([box, line.repeat(Math.ceil((160 * 2 ** 20) / line.length))], 'large.obj'), give = new DataTransfer(), input = document.querySelector<HTMLInputElement>(`[data-testid="${into}"]`)!;
+  give.items.add(file);
+  input.files = give.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return file.size;
+}, into);
+
+test('a model file of more than 127 MB is still there after a reload, the same to the last byte', async ({ page }) => {
+  const problems = await start(page);
+  await toSplit(page);
+  const bytes = await giveLarge(page, 'model-input');
+  expect(bytes).toBeGreaterThan(160 * 2 ** 20);
+  await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });
+  await page.reload();
+  await toSplit(page);
+  await page.getByTestId('kept-model').click();
+  await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });
+  expect(await page.evaluate(async () => {
+    const at = '/src/split/model.ts', { modelLibrary } = await import(/* @vite-ignore */ at) as typeof import('../src/split/model'), [card] = await modelLibrary.list(), kept = (await modelLibrary.open(card!.id))!, text = new TextDecoder().decode(kept.data.slice(-20));
+    return [card!.bytes, kept.data.byteLength, text];
+  })).toEqual([bytes, bytes, expect.stringMatching(/remark \n$/)]);
+  // What a step made of it is only a shortcut: too large for one value it is not kept, and the page goes on.
+  expect(await page.evaluate(async () => {
+    const at = '/src/split/splitResults.ts', { splitResults } = await import(/* @vite-ignore */ at) as typeof import('../src/split/splitResults'), of = (mb: number) => splitResults.put(`${mb}`, 'file', 'cut', { positions: new Float32Array(mb * 2 ** 18) });
+    return [await of(119), await of(140)];
+  })).toEqual([true, false]);
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('model-kept')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('the Generate tab brings a model file of more than 127 MB to its size, and the page goes on', async ({ page }) => {
+  const problems = await start(page);
+  await toSplit(page);
+  await page.getByTestId('generate-open').first().click();
+  await page.getByTestId('generate-way-own-file').click();
+  const bytes = await giveLarge(page, 'generate-input-model');
+  await page.getByTestId('generate-propose').uncheck();
+  await page.getByTestId('generate-start').click();
+  await expect(page.getByTestId('generate-page')).toHaveCount(0, { timeout: 90_000 });
+  await expect(page.getByTestId('model-kept')).toBeVisible({ timeout: 90_000 });
+  expect(await page.evaluate(async () => {
+    const at = '/src/split/model.ts', { modelLibrary } = await import(/* @vite-ignore */ at) as typeof import('../src/split/model');
+    return (await modelLibrary.list()).map((c) => c.bytes);
+  })).toEqual([bytes]);
+  expect(problems).toEqual([]);
 });

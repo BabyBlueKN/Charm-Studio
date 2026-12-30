@@ -8,7 +8,7 @@ import { parseProject } from '@charm-studio/document';
 import type { DesignCard } from '@charm-studio/persistence';
 import { toast } from './app';
 import { apartName, mergeDesigns, type ListedDesign } from './designList';
-import { designs, inTurn, outside, same } from './designs';
+import { designs, inTurn, outside, same, type Older } from './designs';
 import { ask, Told } from './sharedAsk';
 import { shareLists } from './sharedLists';
 import { movedApart, tabOfDesign } from './tabs';
@@ -75,23 +75,33 @@ let once = false;
 
 /** Versions the folder will never take: too big, or not readable there. Tried again after a reload. */
 const refused = new Set<string>();
+/** Versions there was no room for. Tried again in the next whole round, and told once until something is taken again. */
+const noRoom = new Set<string>();
+let fullTold = false;
 
 /** True when the folder had another version, so that it is now beside this one. */
 async function copyOne(id: string, again = false): Promise<boolean> {
   const d = await designs.read(id);
-  if (!d || refused.has(d.card.version)) return false;
+  if (!d || refused.has(d.card.version) || noRoom.has(d.card.version)) return false;
   const { copied, was: _, ...card } = d.card;
   const never = (why: string) => {
     refused.add(card.version);
     toast(`“${card.name}” ${why}. Save it as a file to have it elsewhere.`, 'warning', 9000);
     return false;
   };
-  if (d.text.length > most) return never('is too big for the folder on your computer');
+  const mb = (n: number): number => Math.ceil(n / 2 ** 20), tooBig = `is too big for the folder on your computer: ${mb(d.text.length)} MB, and the most is ${mb(most)} MB`;
+  if (d.text.length > most) return never(tooBig);
   try {
     await ask('/save', { card, from: copied ?? null, design: d.text });
   } catch (e) {
     if (!(e instanceof Told)) throw e;
-    if (e.code === 413) return never('is too big for the folder on your computer');
+    if (e.code === 413) return never(tooBig);
+    if (e.code === 507) {
+      noRoom.add(card.version);
+      if (!fullTold) toast(`The folder on your computer is full, so “${card.name}” was not copied. Make room there, or save it as a file to have it elsewhere.`, 'warning', 9000);
+      fullTold = true;
+      return false;
+    }
     if (e.code === 422) return never('could not be copied to your computer');
     if (e.code !== 409) throw e;
     // The same design under another version, for instance deleted here and brought back: one is enough.
@@ -119,12 +129,14 @@ async function copyOne(id: string, again = false): Promise<boolean> {
     // Deleted here while it was on its way.
     if (setLeaving(id, card.version)) once = true; else await tellDeleted(id, card.version);
   }
+  fullTold = false;
   await designs.setCopied(id, card.version);
   inFolder({ ...card, copied: card.version }, id);
   return false;
 }
 
 async function round(full: boolean): Promise<void> {
+  if (full) noRoom.clear();
   const fresh = full || !useShared.getState().folder, folder = fresh ? await look() : useShared.getState().folder!;
   for (const [id, version] of Object.entries(leaving())) {
     await tellDeleted(id, version);
@@ -165,8 +177,8 @@ export function copyDesigns(full = true): Promise<void> {
   return running;
 }
 
-/** Before a design is opened: the one in the folder, when it is not here or newer there. */
-async function bring(id: string): Promise<void> {
+/** Before a design is opened: the one in the folder, when it is not here or newer there. Tells when an earlier one is all there is here. */
+async function bring(id: string): Promise<Older | void> {
   const { offered, folder } = useShared.getState();
   if (!offered) return;
   const here = (await designs.read(id))?.card;
@@ -181,9 +193,10 @@ async function bring(id: string): Promise<void> {
     const going = leaving()[id] !== undefined, there = await look().catch(() => null);
     if (going || (there && !there.has(id))) await designs.removeCopied(id);
   } catch (e) {
-    // The earlier copy that is here opens. Changes to it are kept beside the newer one.
-    if (here) return;
+    // Deleted on the other device meanwhile: there is no newer one.
     if (e instanceof Told && e.code === 404) return;
+    // The earlier copy that is here opens, and it is said that it is one. Changes to it are kept beside the newer one.
+    if (here) return { name: here.name, savedAt: here.savedAt, why: e instanceof TypeError || (e instanceof Error && /did not answer/.test(e.message)) ? null : e };
     throw new Error('It is on your computer, which cannot be reached now. Try again later.', { cause: e });
   }
 }
@@ -230,7 +243,7 @@ export function startSharing(): () => void {
   outside.refresh = async (id) => {
     if (!(await offers)) return;
     if (!useShared.getState().folder) await look();
-    await bring(id);
+    return bring(id);
   };
   void fetch('/__charm_status', { redirect: 'error', cache: 'no-store', signal }).then((r) => (r.ok ? r.json() : null)).then((s: { designs?: unknown; lists?: unknown } | null) => {
     if (signal.aborted || s?.designs !== true) return known(false);

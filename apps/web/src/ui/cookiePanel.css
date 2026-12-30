@@ -44,7 +44,7 @@
 :is(.one-panel .inspector, .props .inspector, .model-side) .field.has-slider { grid-template-columns: max-content minmax(20px, 1fr) calc(var(--fs-sm) * 3.9 + 28px); column-gap: 6px; }
 .one-panel .inspector .words-fields .field:not(.has-slider), .one-panel .inspector .section-body > .field:not(.has-slider, .inside-row) { grid-template-columns: minmax(0, 1fr) calc(var(--fs-sm) * 3.9 + 28px); }
 .one-panel .inspector .words-fields .field:not(.has-slider):has(select), .one-panel .inspector .words-text { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; }
-.one-panel .words-text textarea { min-height: 28px; height: auto; padding-block: 4px; }
+.one-panel .words-text textarea { min-height: 28px; max-height: 120px; height: auto; field-sizing: content; padding-block: 4px; }
 .one-panel .inspector .words-fields { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
 .words-fields > :not(.words-more, .field:not(.has-slider, :has(select))) { grid-column: 1 / -1; }
 .one-panel .inspector .words-more { align-self: center; }
