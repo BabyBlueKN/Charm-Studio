@@ -122,7 +122,7 @@
 .set-section + .set-section { margin-top: var(--sp-5); }
 .set-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-5); margin: var(--sp-1) 0 0; padding: 0; list-style: none; }
 .set-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-1) var(--sp-4); min-height: 44px; padding: 3px 0; border-top: 1px solid var(--border); }
-.set-row[data-testid^='option-show-'] { grid-column: auto; min-height: 38px; }
+.set-row:is([data-testid^='option-show-'], [data-testid='option-joined']) { grid-column: auto; min-height: 38px; }
 .set-row > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
 .set-row > div:first-child > p { flex: 1 1 100%; }
 .set-row strong { font-size: var(--fs-md); font-weight: 600; }
