@@ -6,7 +6,7 @@
 - 3D Imagine: the model has the whole width, the tiles are in one row above it and the tools below it. The settings of a part are under the view and no longer over the part. An open tool leaves half of the window to the model.
 - The list of parts shows what can be done with a part under the one that is chosen.
 - Print is one page from top to bottom with the plate over the whole width. The button that saves is always in sight. It opens from its tile or from the steps of a cookie, which stay above it.
-- With one tab for everything, the steps of a cookie are one row above the model. On the narrowest phones the row of tiles slides, so that Measure is in it too.
+- With one tab for everything, the steps of a cookie are one row above the model, and the start page is under them. On the narrowest phones the row of tiles slides, so that Measure is in it too.
 - The tools for a model are in the tile Split alone, not also over the figure. An open tool covers what is at the bottom.
 - A message has the whole width and is no longer nine lines high. A newer one takes the place of one that was only told.
 - The start pages, Settings and Help fit. Help says what fingers do, not the mouse and the keys.

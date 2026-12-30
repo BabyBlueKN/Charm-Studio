@@ -40,6 +40,15 @@ async function start(page: Page, theme: 'light' | 'dark' = 'light', joined = fal
   await page.getByRole('menu').getByText('Computer layout', { exact: true }).tap();
   await id(page, 'tab-editor').tap();
   await expect(id(page, 'tab-editor')).toHaveAttribute('aria-selected', 'true');
+  if (joined) {
+    // One tab for everything begins with the question what it will be, under the steps of a cookie.
+    const upright = page.viewportSize()!;
+    await good(page, 'start joined');
+    await page.setViewportSize(SIDE);
+    await good(page, 'start joined');
+    await page.setViewportSize(upright);
+    await id(page, 'kind-editor').tap();
+  }
   await expect(id(page, 'welcome-open')).toBeVisible();
 }
 async function open(page: Page) {
