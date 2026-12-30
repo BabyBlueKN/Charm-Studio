@@ -5,7 +5,7 @@ import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commands, createProject, DocumentStore, parseProject, serializeProject } from '@charm-studio/document';
+import { commands, createProject, DocumentStore, makePrimitiveNode, packed, parseProject, serializeProject } from '@charm-studio/document';
 import { DESIGNS_PATH as AT, DesignFolder, designRequests, designSettings, LIMITS, LISTS, listsSetting, type Limits } from './designFolder';
 import { FILAMENTS, NEW_FILAMENT, type Filament } from '../apps/web/src/inventory/filaments';
 import { jobOf, JOBS, type Job } from '../apps/web/src/inventory/jobs';
@@ -144,6 +144,17 @@ describe('the folder', () => {
     await expect(f.save(card(), null, design())).rejects.toEqual(word('full'));
     await expect((await tight({ designs: 2 })).save(card(), null, design())).rejects.toEqual(word('full'));
     expect(files()).toEqual([`${B}.wcad`]);
+  });
+
+  it('D: a design with a large model goes there and back (more than the 32 MB that was the limit)', { timeout: 60_000 }, async () => {
+    const { ask, good, writes } = await serve(), p = createProject('Large'), box = makePrimitiveNode('box', 'Model', '#abcdef');
+    const mesh = { ...box, kind: 'mesh' as const, positions: packed(new Float32Array(6_600_000).fill(1)), indices: packed(Uint32Array.of(0, 1, 2)) };
+    p.nodes[box.id] = mesh; p.rootIds.push(box.id);
+    const text = serializeProject(p);
+    expect(text.length).toBeGreaterThan(33_554_433);
+    expect((await ask('POST', `${AT}/save`, writes, JSON.stringify({ card: card(), from: null, design: text }))).code).toBe(200);
+    const back = JSON.parse((await ask('GET', `${AT}/${A}`, good)).body) as { design: string };
+    expect(serializeProject(parseProject(back.design)) === text).toBe(true);
   });
 
   it('E: what a crash left half written is not a design, and goes at the next start', async () => {

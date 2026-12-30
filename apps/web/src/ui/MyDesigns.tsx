@@ -10,7 +10,7 @@ import type { DesignCard } from '@charm-studio/persistence';
 import * as A from '../state/actions';
 import { toast, useApp } from '../state/app';
 import type { ListedDesign } from '../state/designList';
-import { allKept, designs, keepDesign, openDesignId, readDesign } from '../state/designs';
+import { allKept, designs, keepDesign, openDesignId, readDesign, tellOlder } from '../state/designs';
 import { closePages } from '../state/pages';
 import { allDesigns, copyDesigns, deleteDesign, onPhone, useShared } from '../state/sharedDesigns';
 import { tabOfDesign, useTabs } from '../state/tabs';
@@ -128,7 +128,7 @@ function MyDesigns() {
                   {shared && c.waiting && <span className="design-waiting">{onlyHere()}</span>}
                 </button>
                 {chosen ? <span className="design-tick" aria-hidden>{chosen.includes(c.id) && <Check size={16} />}</span> : <div className="design-tools">
-                  <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', async () => { await readDesign(c.id); await designs.copy(c.id, `${c.name} copy`); void copyDesigns(false); })}><Copy size={16} /></button>
+                  <button type="button" className="icon-btn" title="Make a copy" aria-label={`Make a copy of ${c.name}`} disabled={busy} onClick={() => void act('The copy was not made.', async () => { const d = await readDesign(c.id); if (d?.older) tellOlder(c.id, d.older); await designs.copy(c.id, `${c.name} copy`); void copyDesigns(false); })}><Copy size={16} /></button>
                   {tabOfDesign(c.id) === null && <button type="button" className="icon-btn" title="Delete" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => remove(c)}><Trash2 size={16} /></button>}
                 </div>}
               </li>

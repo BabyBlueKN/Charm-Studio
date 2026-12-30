@@ -8,23 +8,24 @@ import { chromium, expect } from '@playwright/test';
 const token = randomBytes(32).toString('hex');
 const pair = randomBytes(32).toString('hex');
 // A stand-in for Codex in the redraw test: checks it got the house style and the photo, then
-// "redraws" with a fixture and reports a rotation. Kept results go to a temporary profile.
+// "redraws" with a fixture and reports a rotation. It keeps its picture where Codex does, by the
+// number of the run, and saves nothing itself. Kept results go to a temporary profile.
 const { mkdtempSync, writeFileSync, readdirSync, rmSync } = await import('node:fs');
 const { tmpdir } = await import('node:os');
 const { join, resolve } = await import('node:path');
 const scratch = mkdtempSync(join(tmpdir(), 'charm-mcp-test-'));
 const fakeCodex = join(scratch, 'codex.js');
-writeFileSync(fakeCodex, `const fs = require('node:fs');
+writeFileSync(fakeCodex, `const fs = require('node:fs'), path = require('node:path');
 let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () => {
   const a = process.argv, i = a.indexOf('-i');
   if (!input.includes('ignore the bag') || !fs.existsSync(a[i + 1])) process.exit(3);
-  // Planning (read-only, items schema): one cookie.
+  // Planning (items schema): one cookie.
   if (a.includes('items-schema.json')) {
     fs.writeFileSync(a[a.indexOf('-o') + 1], JSON.stringify({ items: [{ name: 'Jumpsuit', request: 'the jumpsuit, ignore the bag' }] }));
     return;
   }
-  // The check (read-only): the first finds a hard problem, the second passes.
-  if (a.includes('read-only')) {
+  // The check (a schema too): the first finds a hard problem, the second passes.
+  if (a.includes('--output-schema')) {
     const n = (globalThis.n = fs.existsSync('checks') ? Number(fs.readFileSync('checks', 'utf8')) + 1 : 1);
     fs.writeFileSync('checks', String(n));
     const hard = n === 1 ? ['The left arm is missing'] : [];
@@ -32,10 +33,14 @@ let input = ''; process.stdin.on('data', (d) => { input += d; }).on('end', () =>
     return;
   }
   if (!input.includes('Never thinner than 0.5 mm')) process.exit(3);
-  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/goat.png'))}, 'redraw.png');
-  fs.writeFileSync('angle.txt', '-10');
+  const id = '01a2c4db-04fa-78e0-8263-' + String(process.pid).padStart(12, '0'), folder = path.join(process.env.CODEX_HOME, 'generated_images', id);
+  console.log(JSON.stringify({ type: 'thread.started', thread_id: id }));
+  fs.mkdirSync(folder, { recursive: true });
+  fs.copyFileSync(${JSON.stringify(resolve('fixtures/artwork/goat.png'))}, path.join(folder, 'exec-1.png'));
+  fs.writeFileSync(a[a.indexOf('-o') + 1], '-10');
 });`);
-Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_CHAT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_HOME: scratch });
+// No Claude here: the page would choose the real one first, and the photo must reach the stand-in only.
+Object.assign(process.env, { CHARM_ASSISTANT: '1', CHARM_CHAT: '1', CHARM_MCP_TOKEN: token, CHARM_PAIRING_CODE: pair, CHARM_CODEX: fakeCodex, CHARM_CLAUDE: join(scratch, 'no-claude.js'), CODEX_HOME: join(scratch, 'codex-home'), CHARM_HOME: scratch });
 const server = await preview({ root: 'apps/web', preview: { host: '127.0.0.1', port: 4173, strictPort: true } });
 const child = spawn(process.execPath, ['tools/charm-mcp.mjs'], { env: { CHARM_MCP_TOKEN: token, SystemRoot: process.env.SystemRoot }, stdio: ['pipe', 'pipe', 'inherit'] });
 const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -71,12 +76,12 @@ try {
   assert.equal(capabilities.mcp, true);
   assert.equal(capabilities.chat, true);
   assert.deepEqual(capabilities.providers, []);
-  assert.deepEqual(Object.keys(capabilities).sort(), ['chat', 'mcp', 'providers', 'redraw']);
+  assert.deepEqual(Object.keys(capabilities).sort(), ['chat', 'generate', 'mcp', 'providers', 'redraw', 'redrawProviders']);
   assert.equal((await post(token, {})).status, 403);
   assert.equal((await post(pair, {}, 'https://example.com')).status, 403);
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   assert.equal((await rpc('server/discover', { _meta: meta })).result.resultType, 'complete');
-  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 8);
+  assert.equal((await rpc('tools/list', { _meta: meta })).result.tools.length, 10);
   // Without these Codex ends the connection and has no tools.
   for (const method of ['server/discover', 'tools/list']) {
     const { ttlMs, cacheScope } = (await rpc(method, { _meta: meta })).result;
@@ -137,8 +142,20 @@ try {
     const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'chrome' });
     try {
       const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-      // A first visit shows the simple cookie tab; these checks use the tools of the 3D Editor tab.
+      // The whole modeller, as in apps/web/e2e: a picture is chosen in the Cookie Cutter, and the stamp's numbers are in the 3D Editor.
       await page.addInitScript(() => localStorage.setItem('charm-studio:mode', 'full'));
+      const pictureOfCookie = async () => {
+        await page.getByTestId('tab-cookie').click();
+        await page.getByTestId('new-menu').click();
+        await page.getByTestId('create-picture').click();
+      };
+      const makeAndShow = async () => {
+        await page.getByTestId('import-add').click();
+        await page.getByTestId('import-add').waitFor({ state: 'hidden' });
+        await page.locator('.doc-tab.on').click({ button: 'right' });
+        await page.getByTestId('doc-menu-editor').click();
+        await page.locator('.parts-window .tree-row', { hasText: / stamp/ }).last().locator('.tree-label').click();
+      };
       await page.goto('http://127.0.0.1:4173/');
       await page.getByTestId('open-settings').click();
       await page.getByTestId('settings-assistant').click();
@@ -146,11 +163,9 @@ try {
       assert.equal(await page.evaluate(() => localStorage.getItem('charm.mcp.pairing')), null);
       await page.reload();
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
-      await page.getByTestId('new-menu').click();
-      await page.getByTestId('open-studio').click();
-      await page.getByTestId('studio-picture').click();
+      await pictureOfCookie();
       await page.getByTestId('import-file').setInputFiles('fixtures/artwork/goat.svg');
-      await page.getByTestId('import-add').click();
+      await makeAndShow();
       const info = page.getByTestId('stamp-info');
       await expect(info).toContainText('× 7 mm', { timeout: 60000 });
       await page.getByTestId('open-assistant').click();
@@ -173,7 +188,8 @@ try {
       // Stay connected: editable pieces, one pairing, then two edits in a row with no clicks in
       // between; the second reads the design as the first left it. Auto-apply, one undo step each.
       await page.getByTestId('design-make-pieces').click();
-      const list = page.getByTestId('design-pieces').locator('li');
+      await page.getByTestId(/^tree-pieces-toggle-/).first().click();
+      const list = page.locator('.piece-row');
       await expect(list.first()).toBeVisible({ timeout: 60000 });
       const count = await list.count();
       await page.getByTestId('open-settings').click();
@@ -214,10 +230,8 @@ try {
       // reported angle, previewed in the picture import at the chosen size, then built.
       await page.goto('http://127.0.0.1:4173/');
       await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60000 });
-      await page.getByTestId('new-menu').click();
-      await page.getByTestId('open-studio').click();
-      await page.getByTestId('studio-picture').click();
-      await page.getByTestId('redraw-disclosure').locator('summary').click();
+      await pictureOfCookie();
+      await page.getByTestId('redraw-disclosure').locator('summary').first().click();
       await page.getByTestId('redraw-photo').setInputFiles('fixtures/artwork/jumpsuit.jpg');
       await page.getByTestId('redraw-request').fill('the jumpsuit, ignore the bag');
       await page.getByTestId('redraw-size').fill('70');
@@ -230,15 +244,16 @@ try {
       await expect(page.getByTestId('redraw-report')).toContainText(/Style notes \(3\)/);
       await expect(page.getByTestId('redraw-angle')).toHaveValue('-10');
       assert.equal(readdirSync(join(scratch, 'redraws')).length, 1);
+      assert.deepEqual(readdirSync(join(scratch, 'codex-home', 'generated_images')), []); // taken, and nothing stays
       await page.getByTestId('redraw-use').click();
       await expect(page.getByTestId('redraw-disclosure')).toHaveCount(0);
-      await expect(page.getByTestId('import-summary')).toContainText('Stamp footprint 70.00 mm', { timeout: 60000 });
+      await expect(page.getByTestId('import-summary')).toContainText('70 mm long', { timeout: 60000 });
       await expect(page.getByTestId('import-summary')).not.toContainText('updating', { timeout: 60000 });
-      await page.getByTestId('import-add').click();
+      await makeAndShow();
       await expect(page.getByTestId('stamp-info')).toContainText('× 7 mm', { timeout: 60000 });
       // Footprint 70 mm on its longest side (mesh bounds: a curve's extreme may read a few µm short).
-      const dims = (await page.getByTestId('stamp-info').innerText()).match(/Stamp ([\d.]+) × ([\d.]+) × 7 mm/);
-      assert.ok(dims && Math.abs(Math.max(Number(dims[1]), Number(dims[2])) - 70) < 0.01, 'stamp footprint ' + dims?.[0]);
+      const dims = (await page.getByTestId('stamp-info').innerText()).match(/([\d.]+) × ([\d.]+) × 7 mm/);
+      assert.ok(dims && Math.abs(Math.max(Number(dims[1]), Number(dims[2])) - 70) < 0.01, 'stamp footprint ' + (dims?.[0] ?? 'not shown'));
       console.log('Redraw with ChatGPT: planned, redrawn, checked and measured, fixed in round 2, straightened, previewed at 70 mm and built');
     } finally {
       await browser.close();
