@@ -26,9 +26,13 @@ const listed = (words: readonly string[]) => (words.length < 2 ? words[0] ?? '' 
 /** `made`: the very file whose layers were looked at, when there is one. */
 async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
   await wordsSettled();
-  let saved: string[] | null = null;
+  let saved: string[] | null = null, project = docStore.project;
   const files = await collectFiles(async () => {
-    if (kind === 'print') saved = made ? await saveMade(made) : await exportBambu();
+    if (kind === 'print') {
+      const got = made ? { files: await saveMade(made), of: made.of ?? project } : await exportBambu();
+      // As it was when the file was made: what was changed since is not in it.
+      if (got) ({ files: saved, of: project } = got);
+    }
     else if (kind === 'stl') await A.exportStl(false);
     // Not named JSON: a phone may put that at the end of the file's name.
     else downloadBytes(new TextEncoder().encode(serializeProject(docStore.project)), safeFileName(fileNameFor(docStore.project), FILE_EXTENSION));
@@ -36,7 +40,7 @@ async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
   // Those messages say that it is saved. Here that comes next.
   useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success' && t.kind !== 'info') }));
   if (!files.length || (kind === 'print' && !saved)) return null;
-  const project = docStore.project, names = files.map((f) => f.name);
+  const names = files.map((f) => f.name);
   const steps = kind === 'print'
     ? nextSteps(listed(names), { ...(project.printing.apart && !savesHandles(project) ? { apart: names } : {}), shapesOnly: savesShapesOnly(project), handlesOnly: savesHandles(project), ...glueStep(project) })
     : kind === 'stl'

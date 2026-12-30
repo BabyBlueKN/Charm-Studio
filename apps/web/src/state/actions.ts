@@ -51,7 +51,7 @@ import * as Comlink from 'comlink';
 import type { WayUpApi } from './wayUp.worker';
 import { lengths } from './units';
 import { keepLines } from './pictureLines';
-import { wordsSettled } from './textEdit';
+import { takeTyped, wordsSettled } from './textEdit';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -668,6 +668,7 @@ export async function fitWhenReady(): Promise<void> {
 
 export function saveProject(saveAs = false): Promise<void> {
   // The design that is on screen now, also when an earlier save is still running and another one is shown by then.
+  takeTyped();
   const asked = toSave();
   const next = saveQueue.then(() => saveNow(saveAs, docStore.loadEpoch === asked.epoch ? toSave() : asked));
   saveQueue = next.catch(() => undefined);
@@ -676,8 +677,9 @@ export function saveProject(saveAs = false): Promise<void> {
 
 const toSave = () => ({ epoch: docStore.loadEpoch, p: project(), revision: docStore.revision, tab: useTabs.getState().active, fileName: useApp.getState().fileName });
 
-async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: ReturnType<typeof toSave>): Promise<void> {
-  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION), own = fileOfTab(tab, p.id);
+async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promise<void> {
+  let { p, revision } = asked;
+  const { epoch, tab } = asked, name = safeFileName(asked.fileName ?? fileNameFor(p), FILE_EXTENSION), own = fileOfTab(tab, p.id);
   let chosen: FileSystemFileHandleLike | null = null, theirs: Awaited<ReturnType<typeof whoseFile>> = null;
   /** A file that was chosen is empty from then on. What was in it of an open design may not be lost, nor count as saved. */
   const undo = async (): Promise<string | null> => {
@@ -688,7 +690,7 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
   };
   try {
     // Before a file is chosen or touched: a design that could not be opened again is not saved.
-    const text = serializeProject(p);
+    let text = serializeProject(p);
     let handle = own;
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
@@ -697,8 +699,15 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
       });
       chosen = handle;
     }
+    // Whose file it is comes before anything that can fail, so that what was in it can be put back.
+    if (handle) theirs = await whoseFile(handle, tab);
+    // Asked for the place first: a browser opens that window only right after the click. Then words that were just typed are drawn.
+    await wordsSettled();
+    if (docStore.loadEpoch === epoch) {
+      ({ p, revision } = toSave());
+      text = serializeProject(p);
+    }
     if (handle) {
-      theirs = await whoseFile(handle, tab);
       if (theirs && !confirm(`“${handle.name}” is the file of “${theirs.name}”, which is open in another tab. Save “${designName(p)}” over it?`)) {
         const lost = await undo();
         if (lost) toast(`Nothing was saved. ${lost}`, 'error', 15_000); else toast('Nothing was saved. Save again and choose another name.', 'info', 7000);

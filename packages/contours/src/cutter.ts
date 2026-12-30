@@ -108,6 +108,9 @@ export function cutterBore(stamp: Region[], { clearanceMm, cuttingEdgeMm, standa
     /** Open space of the cookie that a closed neck cut off: it is not cut out. */ closed, behindMm2: area(closed) };
 }
 
+/** Said when the cookie has openings, in the stamp or only in its picture. */
+export const outerOnlyIssue = (): Issue => ({ severity: 'info', code: 'cutter-outer-only', message: 'The cutter follows the outside of the stamp only. Openings inside the stamp outline get no inner cutter.' });
+
 /** Said when a large open space of the cookie is lost behind a narrow neck. `pressed`: the outline has it, but the cutter is solid over it at its cutting edge. */
 export const spaceClosedIssue = (mm2: number, edgeMm: number, pressed = false): Issue => ({
   severity: mm2 >= closedSpaceAdvice.warnMm2 ? 'warning' : 'info',
@@ -221,8 +224,7 @@ export function silhouetteCutter(stamp: Region[], p: CutterParams): CutterResult
   });
 
   const b = bounds(lip)!;
-  if (holesDropped)
-    issues.push({ severity: 'info', code: 'cutter-outer-only', message: 'The cutter follows the outside of the stamp only. Openings inside the stamp outline get no inner cutter.' });
+  if (holesDropped) issues.push(outerOnlyIssue());
   // A neck closed by rounding alone is told as before while the space behind it is small.
   const space = behindMm2 >= (joined ? closedSpaceAdvice.sayMm2 : closedSpaceAdvice.warnMm2), pressed = !space && pressedMm2 >= closedSpaceAdvice.warnMm2;
   if (space) issues.push(spaceClosedIssue(behindMm2, p.cuttingEdgeMm));
