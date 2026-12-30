@@ -70,7 +70,7 @@ import type { PlanFix, PlanFixed } from './planFixJob';
 import { cm2, HARDLY_MM2 } from './layWords';
 import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
-import { doneLines, readyDone, readySizes, readyStage, simplified, type ReadyButton } from './readyWords';
+import { doneLines, readyDone, readySizes, readyStage, simplified, type NearShells, type ReadyButton } from './readyWords';
 import type { Found } from './readyJob';
 import { takeOffWords, tooSmallForOurs } from './holdWords';
 import type { GoalLaid, Goals, Steady, Tilted } from './holding';
@@ -2273,8 +2273,8 @@ export async function enhanceModel(): Promise<void> {
 export const uncut = (s: { now: { parts: ModelPart[]; cuts: CutStep[] } }): boolean => s.now.parts.length === 1 && !s.now.parts[0]!.shape.cut.indices.length && uncutSteps(s.now.cuts.filter((c) => !('lighten' in c)));
 /** What the whole model needs before it is cut (CX-62). Null when the look at it was stopped. */
 export const lookModel = (key: string): Promise<Found | null> => ask((a) => a.readyLook(key, readySizes()));
-/** Makes the whole model ready before any cut (CX-62): these jobs, each only where it is needed. One step to undo. `all`: by the button for all of it. */
-export async function readyModel(asks: readonly ReadyJob[] | Promise<readonly ReadyJob[]>, all: boolean): Promise<void> {
+/** Makes the whole model ready before any cut (CX-62): these jobs, each only where it is needed. One step to undo. `all`: by the button for all of it. `shells`: what was chosen for two surfaces that nearly touch. */
+export async function readyModel(asks: readonly ReadyJob[] | Promise<readonly ReadyJob[]>, all: boolean, shells?: NearShells): Promise<void> {
   if (correcting()) return;
   const s = get(), me = session, key = s.now.parts[0]?.key;
   if (!key || s.busy || !uncut(s)) return;
@@ -2295,7 +2295,7 @@ export async function readyModel(asks: readonly ReadyJob[] | Promise<readonly Re
     const kept = await ask((a) => a.keptOn(key));
     if (me !== session) return;
     if (stopping !== mine) throw new Stopped();
-    await make({ part: key, ready: { ...protectOf(kept), jobs, sizes: readySizes(), ...(all && { all }), from: s.now.parts[0]!.shape.indices.length / 3 } }, 0);
+    await make({ part: key, ready: { ...protectOf(kept), jobs, sizes: readySizes(shells), ...(all && { all }), from: s.now.parts[0]!.shape.indices.length / 3 } }, 0);
     if (me === session) done(key);
   } catch (e) {
     if (me === session) {
