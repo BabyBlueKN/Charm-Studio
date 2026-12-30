@@ -94,12 +94,15 @@ async function saved(page: Page): Promise<number[]> {
   }).sort((a, b) => a - b);
 }
 
+/** The line of a single large eye as it was cut: it has a flat back of its own. */
+const CUT = 'Deep flat back, prints without support';
+
 test('a round eye becomes a ball that is fixed', async ({ page }) => {
   await cutEye(page, 5, 5);
   const line = id(page, 'peg-joint'), words = id(page, 'own-seat');
   // As it was cut, until something else is chosen.
   await expect(id(page, 'eye-flat')).toHaveAttribute('aria-checked', 'true');
-  await expect(line).toContainText('Its own taper, made with the cut');
+  await expect(line).toContainText(CUT);
   await expect(id(page, 'eye-test')).toHaveCount(0);
   const flat = await saved(page);
 
@@ -112,8 +115,8 @@ test('a round eye becomes a ball that is fixed', async ({ page }) => {
   await fits(page);
   await shot(page, 'fixed');
   const fixed = await saved(page);
-  // The ball is far more than the plug was, and what the head lost is a little more than that: its room.
-  expect(fixed[0]!).toBeGreaterThan(1.5 * flat[0]!);
+  // The ball is more than the eye with its deep flat back was, and what the head lost is a little more than that: its room.
+  expect(fixed[0]!).toBeGreaterThan(1.1 * flat[0]!);
   expect(fixed[1]!).toBeLessThan(flat[1]!);
 });
 
@@ -155,7 +158,7 @@ test('a ball made flat again is as it was, the edge alone can be rounded, and Un
   await expect(line).toContainText(/Ball, can be turned, 1\d\.\d mm/);
   await id(page, 'eye-flat').click();
   await ready(page);
-  await expect(line).toContainText('Its own taper, made with the cut');
+  await expect(line).toContainText(CUT);
   expect(await saved(page)).toEqual(flat);
   await id(page, 'eye-rim').check();
   await ready(page);
@@ -166,7 +169,7 @@ test('a ball made flat again is as it was, the edge alone can be rounded, and Un
   expect(rounded[0]!).toBeGreaterThan(flat[0]!);
   await page.keyboard.press('Control+z');
   await ready(page);
-  await expect(line).toContainText('Its own taper, made with the cut');
+  await expect(line).toContainText(CUT);
 });
 
 test('one button gives the other eye the same, and Undo takes it back', async ({ page }) => {

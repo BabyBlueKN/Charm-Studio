@@ -17,3 +17,4 @@
 - Kept splits, compared by hand with the code before: 264 joints of layouts 6 to 14, 94 of them leaning, with pegs, pins, tapers, filament and magnets, have the same values. Five kinds in layouts 6 to 11 are kept as a test.
 - NOT TESTED: no print, no slicing, no real figure. Independent review pending.
 - The panel of one joint is 44 px lower (760 px on a computer): the two rows for a loose peg stand as close as the others, and the line about loose pegs is short, with the rest behind its "?".
+- An eye made into a ball is called a ball in the list of joints again, not by the flat back that its cut gave it.

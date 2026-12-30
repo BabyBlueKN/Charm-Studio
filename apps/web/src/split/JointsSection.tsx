@@ -65,7 +65,8 @@ function flatWords(j: Joint, parts: ModelState['now']['parts']): string | null {
   return back && `${back}, ${(clean!.supportMm3 ?? 0) <= D_FLAT.littleMm3 ? 'prints without support' : 'needs little support'}`;
 }
 function lineOf(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string, parts: ModelState['now']['parts']): string {
-  const said = baseLine(j, len, name), flat = flatWords(j, parts);
+  // What was made of an eye comes before the back that its cut gave it.
+  const said = baseLine(j, len, name), flat = j.eye ? null : flatWords(j, parts);
   return flat ?? (j.why === 'small' ? (j.prints ? 'Glued on flat, no support under it' : 'Small, so it is glued on without a peg') : j.prints && (j.built || j.peg) ? `${said}, ${PRINTS[j.prints]}` : said);
 }
 function baseLine(j: Joint, len: (v: number, d?: number) => string, name: (key: string) => string): string {
