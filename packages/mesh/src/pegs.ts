@@ -654,9 +654,26 @@ function connectorSolids(engine: Engine, own: Own, c: Post | Pin | Taper, sizes:
   return { add: { on: c.on, solid: lies(own(postSolid(engine, p, root, edge)), c.at) }, holes: [{ into: c.into, solid: lies(over(own(postHole(engine, p, sizes)), c.at, -0.5), c.at) }], free: [{ part: c.on, solid: lies(over(round(foot, wall), c.at, off, -1), c.at) }, { part: c.into, solid: lies(over(round(room, wall + gapMm), c.at, far + off), c.at) }] };
 }
 
-/** Every connector of a joint by itself, as it is made, with what has to be free for it and `wallMm` round it. `peg`: about where it is, for what is laid out beside it. */
-export interface KeptSolid extends Leaning { peg: Peg }
-export function keptSolids(engine: Engine, own: Own, { parts, pegs, posts = [], pins = [], taper, gapMm, tilt }: PegJoint, given: PegSizes, wallMm: number): KeptSolid[] {
+/**
+ * The pointed end of the hole of a square peg with `wall` round it, which `free` leaves out: `whole`, and its `tip` by itself, where a thin wall is
+ * hardly anything beside all of it. `mid`: half way between the ends of the hole. Null: it has none.
+ */
+function pointOf(engine: Engine, own: Own, mid: Peg, { gapMm, endGapMm, edge }: PegSizes, wall: number): ((sign: 1 | -1) => { whole: Manifold; tip: Manifold }) | null {
+  if (!mid.pointed || (mid.shape && mid.shape !== 'square')) return null;
+  // Its sides lean at 45 degrees: with a wall as thick, they end this much further along.
+  const { widthMm, lengthMm, at, way } = mid, all = own(prism(engine, mid, gapMm + wall, endGapMm + wall * (Math.SQRT2 - 1), 0, edge)), end = lengthMm / 2 + endGapMm + widthMm / 2 + gapMm - 0.01;
+  return (sign) => {
+    const w = sign > 0 ? way : back(way), from = dot(at, w), whole = own(own(all.trimByPlane(w, from + lengthMm / 2)).trimByPlane(back(w), -(from + end + wall)));
+    return { whole, tip: own(whole.trimByPlane(w, from + end - Math.max(wall, 0.5))) };
+  };
+}
+/**
+ * Every connector of a joint by itself, as it is made, with what has to be free for it and `wallMm` round it. `peg`: about where it is, for what is laid out beside it.
+ * `round`: what has to be material round it once it is made, in groups that each count by themselves: from the face of the joint on, also where it leans so far that `free` has
+ * nothing, and with the pointed end of its hole. `free` stays what it was, as new connectors are laid out by it.
+ */
+export interface KeptSolid extends Leaning { peg: Peg; round: { part: number; solid: Manifold }[][] }
+export function keptSolids(engine: Engine, own: Own, { parts, pegs, posts = [], pins = [], taper, gapMm, tilt, square }: PegJoint, given: PegSizes, wallMm: number): KeptSolid[] {
   const gap = gapMm ?? given.gapMm, sizes = { ...given, gapMm: gap, endGapMm: Math.max(given.endGapMm, gap) };
   const about = (c: { at: Vec3; way: Vec3; widthMm: number; lengthMm: number }): Peg => ({ at: along(c.at, c.way, c.lengthMm / 2), way: c.way, side: sideOf(c.way), widthMm: c.widthMm, lengthMm: c.lengthMm, shape: 'round' });
   /** One that stands upright is made just as it was the first time; `connectorSolids` cuts the foot of its hole off, which is for one that leans. */
@@ -665,10 +682,18 @@ export function keptSolids(engine: Engine, own: Own, { parts, pegs, posts = [], 
     const { add, hole } = 'side' in c ? { add: own(postSolid(engine, c, sizes.post!.rootMm, sizes.edge)), hole: own(postHole(engine, c, sizes)) } : pinSolids(engine, own, c, sizes.pin!, sizes);
     return { ...made, add: { on: c.on, solid: add }, holes: [{ into: c.into, solid: hole }] };
   };
+  const pointed = (part: number, ends: { whole: Manifold; tip: Manifold } | undefined, lies = (m: Manifold): Manifold => m): KeptSolid['round'] => (ends ? [[{ part, solid: lies(ends.whole) }], [{ part, solid: lies(ends.tip) }]] : []);
+  const roundPost = (c: Post): KeptSolid['round'] => { const far = c.apartMm / cosOf(c.tilt); return pointed(c.into, pointOf(engine, own, { at: along(c.at, c.way, far / 2), way: c.way, side: c.side, widthMm: c.widthMm, lengthMm: 2 * c.lengthMm + far, ...(c.pointed && { pointed: true as const }) }, sizes, wallMm)?.(1), (m) => leaned(own, m, c.at, c.way, c.tilt)); };
+  /** Of a loose peg, on both sides of the face, whichever way it goes through that. */
+  const roundLoose = (p: Peg): KeptSolid['round'] => {
+    const n = tilt?.deg && square ? square : p.way, from = ((p.apartMm ?? 0) / 2) * dot(n, p.way) + SKIN_MM, { pointed: _, ...flat } = p, room = own(prism(engine, flat, sizes.gapMm + wallMm, sizes.endGapMm + wallMm, 0, sizes.edge)), ends = pointOf(engine, own, p, sizes, wallMm);
+    const beyond = (m: Manifold, way: Vec3): Manifold => own(m.trimByPlane(way, dot(p.at, way) + from));
+    return ([[parts[1], n, 1], [parts[0], back(n), -1]] as const).flatMap(([part, way, sign]) => [[{ part, solid: beyond(room, way) }], ...pointed(part, ends?.(sign), (m) => beyond(m, way))]);
+  };
   return [
-    ...[...posts, ...pins].map((c): KeptSolid => ({ ...plain(c, connectorSolids(engine, own, c, sizes, wallMm)!), peg: about({ ...c, lengthMm: c.apartMm + c.lengthMm }) })),
-    ...(taper ? [connectorSolids(engine, own, taper, sizes, wallMm)].flatMap((made): KeptSolid[] => (made ? [{ ...made, peg: about({ at: taper.face.at, way: taper.way, widthMm: 2 * Math.sqrt(taper.areaMm2 / Math.PI), lengthMm: taper.shape.heightMm }) }] : [])) : []),
-    ...pegs.map((p): KeptSolid => ({ ...looseSolids(engine, own, p, sizes, parts, wallMm, tilt), peg: p })),
+    ...[...posts.map((c) => ({ c, more: roundPost(c) })), ...pins.map((c) => ({ c, more: [] }))].map(({ c, more }: { c: Post | Pin; more: KeptSolid['round'] }): KeptSolid => { const made = plain(c, connectorSolids(engine, own, c, sizes, wallMm)!); return { ...made, round: [made.free, ...more], peg: about({ ...c, lengthMm: c.apartMm + c.lengthMm }) }; }),
+    ...(taper ? [connectorSolids(engine, own, taper, sizes, wallMm)].flatMap((made): KeptSolid[] => (made ? [{ ...made, round: [made.free], peg: about({ at: taper.face.at, way: taper.way, widthMm: 2 * Math.sqrt(taper.areaMm2 / Math.PI), lengthMm: taper.shape.heightMm }) }] : [])) : []),
+    ...pegs.map((p): KeptSolid => ({ ...looseSolids(engine, own, p, sizes, parts, wallMm, tilt), round: roundLoose(p), peg: p })),
   ];
 }
 /** The way a joint comes off part `from`, by any of its connectors. */
