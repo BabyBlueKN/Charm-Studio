@@ -5,6 +5,7 @@ import { changed, ProjectStorage, setStep, stepOf, type RecoveryInfo } from '@ch
 import { parseDetail, type DetailFlags, type GizmoMode, type RenderMode, type Viewport } from '@charm-studio/render';
 import { modelingDefaults } from '@charm-studio/defaults';
 import { keepDesign } from './designs';
+import { writeBeside } from './longTexts';
 import { splitResults } from '../split/splitResults';
 import { emptyDesign } from './lastPrinter';
 
@@ -114,6 +115,7 @@ export const docStore = new DocumentStore(emptyDesign());
 /** Revision of the empty document this page starts with; startup loads never replace later edits. */
 export const initialRevision = docStore.revision;
 export const kernel = new KernelClient();
+writeBeside();
 export const storage = new ProjectStorage({ results: splitResults });
 export const viewportRef: { current: Viewport | null } = { current: null };
 
@@ -182,6 +184,8 @@ const UNSAVED = -1;
 /** Says that the last changes are stored nowhere, until they are. Closed by the person, it is back when that happens with a later change. */
 export function tellUnsaved(on: boolean): void {
   const { toasts } = useApp.getState(), there = toasts.some((t) => t.id === UNSAVED);
+  // A file would be refused as well.
+  if (on && !there && storage.tooLarge) return useApp.setState({ toasts: [...toasts, { id: UNSAVED, kind: 'error', text: storage.tooLarge }] });
   if (on && !there) useApp.setState({ toasts: [...toasts, { id: UNSAVED, kind: 'error', text: storage.full ? `This ${globalThis.matchMedia?.('(pointer: coarse)').matches ? 'phone' : 'computer'}’s storage for the app is full. Your last changes are not saved. Save a file now.` : 'This browser could not store your last changes. They are not saved. Save a file now.', action: { label: 'Save a file', run: () => void import('./actions').then((a) => a.saveProject()).catch(() => undefined).then(() => tellUnsaved(storage.unsaved && useApp.getState().dirty)) } }] });
   if (!on && there) useApp.setState({ toasts: toasts.filter((t) => t.id !== UNSAVED) });
 }

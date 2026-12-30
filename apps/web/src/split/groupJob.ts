@@ -166,6 +166,15 @@ function listOf(every: ShapePlan): { items: ShapeItem[]; theirs: Int32Array } {
   if (!l) { const { items } = planAt(every, every.figure.natural); everyList.set(every, (l = { items, theirs: ownersOf(items.map((i) => maskOf(every.shown, i.object)), every.shown.source.length) })); }
   return l;
 }
+/** Areas of one colour that stay on for one reason are told once: as spots, all of them together. */
+export function asOne(areas: readonly MixedArea[]): MixedArea[] {
+  const told = new Map<string, MixedArea>();
+  for (const a of areas) {
+    const key = `${a.on} ${a.why} ${a.rgb.join()}`, had = told.get(key);
+    told.set(key, had ? { ...had, mm2: had.mm2 + a.mm2, sizeMm: Math.max(had.sizeMm, a.sizeMm), pieces: [...new Set([...had.pieces, ...a.pieces])] } : a);
+  }
+  return [...told.values()];
+}
 /** One part of the list with every colour of it its own part; what cannot be printed by itself stays on. `every`: the plan of the figure by every colour. The first of the list is cut first. */
 export function byColour(every: ShapePlan, had: readonly HadPart[], index: number, { leastMm2, scrapMm2, narrowMm }: GroupSizes): ByColour {
   const { shown } = every, n = shown.source.length, masks = had.map((h) => (h.object && !h.off ? maskOf(shown, h.object) : null)), owner = ownersOf(masks, n), { items, theirs: seen } = listOf(every);
@@ -196,7 +205,7 @@ export function byColour(every: ShapePlan, had: readonly HadPart[], index: numbe
   }
   const told = new Set(small.flatMap((s) => s.pieces));
   for (let t = 0; t < n; t++) if (owner[t] === index && !off.includes(theirs[t]!) && of[t]! >= 0 && !told.has(of[t]!)) add(pieces, of[t]!, triangleArea(shown.positions, shown.indices, t));
-  const stays = mixedOf(every.figure, pieces, every.sizes.every.speckMm2).map(({ colour, ...a }): MixedArea => ({ on: index, ...a, rgb: [...(every.colours[colour] ?? [200, 200, 200])] as [number, number, number] })).concat(small);
+  const stays = asOne(mixedOf(every.figure, pieces, every.sizes.every.speckMm2).map(({ colour, ...a }): MixedArea => ({ on: index, ...a, rgb: [...(every.colours[colour] ?? [200, 200, 200])] as [number, number, number] })).concat(small));
   if (!off.length || main === undefined) return { items: [], stays, narrow: null };
   // Those that come off lie on the part: it keeps the skin under them, and is cut after them.
   const list = off.map((k): ShapeItem => { const on = maskOf(shown, items[k]!.object); return { ...items[k]!, object: packed(shown, Uint8Array.from(on, (v, t) => Number(owner[t] === index ? (scraps.includes(seen[t]!) ? theirs[t] === k : !!v) : !!v && owner[t]! >= 0 && (index < 0 || owner[t]! < index))), items[k]!.object) }; });

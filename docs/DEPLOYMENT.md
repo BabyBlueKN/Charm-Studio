@@ -85,6 +85,16 @@ started with.
 Designs stay in the browser of each device, and separately for each address: a design made at `127.0.0.1` is not at the `ts.net` address.
 Save the design as a file to move it, or switch on the folder below.
 
+**Every program that runs on this PC as you is trusted.** This holds for the designs and the lists, for slicing and for the printers below. The server hears only
+this PC and believes the name that Tailscale puts on a request. From the network, and from another website, nobody can write that name. A program
+on this PC can: one that knows your login and the address of the app can read, change and delete designs and lists, have projects
+sliced and see the printers. A program that runs as you could open those files without the server anyway. Another account on this PC could do it too if it can read
+your settings, so keep the settings and the folder of the app where only you can read and change them, and do not switch these parts on where you share the PC with somebody who
+may not see your designs. The access code of a printer is never given out this way.
+
+The same is true of the helper that `npm run mcp` and `npm run dev` start: the page introduces itself to it without asking you for a code, and another program on this
+PC could do the same while it runs. It could then use up your ChatGPT or Claude allowance or have a rented graphics computer removed; it cannot rent one.
+
 ### One folder for the designs of the phone and the computer
 
 **Off by default.** Switch it on only after the security review in [PHONE_AND_COMPUTER.md](design/PHONE_AND_COMPUTER.md). Set all three before `npm run host`:

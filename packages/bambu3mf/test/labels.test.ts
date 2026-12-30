@@ -15,6 +15,10 @@ describe('the names a label in the file goes by', () => {
   it('a name with & in it, as it was typed', () => {
     expect(readLabels(settings(object(2, 'Salt &amp; Pepper'), instance(2, 1003))).get(1003)).toEqual(['Salt & Pepper']);
   });
+  it('whatever the order of what is said in a tag, and with a number that is no sign', () => {
+    const said = `<config><object extruder="1" id="2"><metadata value="Caf&#233; &#x1F600;" key="name"/><part subtype='normal_part' id='1'><metadata value='Ear &#x110000;' key='name'/></part></object><plate><model_instance><metadata value="2" key="object_id"/><metadata value="1004" key="identify_id"/></model_instance></plate></config>`;
+    expect(readLabels(said)).toEqual(new Map([[1004, ['Café 😀', 'Ear &#x110000;']]]));
+  });
   it('an object that is not on a plate has no label', () => {
     expect(readLabels(settings(object(2, 'Mouth'), ''))).toEqual(new Map());
   });

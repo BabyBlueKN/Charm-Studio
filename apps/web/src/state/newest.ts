@@ -4,12 +4,13 @@
  * says so; only which of the two is on screen then goes by time. Nothing is ever written over a state that was not looked at.
  */
 import { modelingDefaults } from '@charm-studio/defaults';
-import { parseProject, type Project } from '@charm-studio/document';
-import { hasMore, recordKey, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
+import { FILE_EXTENSION, parseProject, type Project } from '@charm-studio/document';
+import { downloadBytes, safeFileName } from '@charm-studio/io';
+import { hasMore, recordKey, type KeptLink, type RecoveryInfo, type RefusedCopy } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast, useApp } from './app';
-import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
-import { turnedSince, type Saved } from './tabs';
+import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same, tellOlder } from './designs';
+import { showTab, tabOfDesign, turnedSince, type Saved } from './tabs';
 import { withDetails } from './wording';
 
 /** `safe`: My designs has it just so. `gone`: it had, and it was deleted there since. It can still be shown, but does not go back by itself. */
@@ -77,6 +78,28 @@ export async function keepLeftovers(): Promise<void> {
     if (recovery && recordKey(recovery) === recordKey(s)) continue;
     if (!(await keepSafe(s)) && !useApp.getState().recovery) useApp.setState({ recovery: s });
   }
+  tellRefused();
+}
+
+/** Copies that were told since the app started. */
+const toldNow = new Set<string>();
+/** A copy that does not open is not passed over: it is said, with why, and can be had as the file it is. */
+function tellRefused(): void {
+  for (const s of storage.refused()) {
+    if (toldNow.has(recordKey(s))) continue;
+    toldNow.add(recordKey(s));
+    toast(withDetails(`A copy of “${s.name}” that was not saved before could not be opened. It is still in this browser.`, new Error(s.why)), 'warning', 60_000, { label: 'Save it as a file', run: () => void saveRefused(s) });
+  }
+}
+async function saveRefused(s: RefusedCopy): Promise<void> {
+  try {
+    const text = await storage.textOf(s);
+    if (text === null) throw new Error('It is not there any more.');
+    downloadBytes(new TextEncoder().encode(text), safeFileName(s.name, FILE_EXTENSION), 'application/json');
+    await storage.toldOf(s);
+  } catch (e) {
+    toast(withDetails('The copy was not saved as a file.', e), 'error', 8000);
+  }
 }
 
 /** The design that was on screen as it is in My designs, for when its last state could not be stored. */
@@ -110,7 +133,7 @@ export async function onScreenBefore(own: RecoveryInfo | null, row: Saved | null
 /** What another device did with a design is known, or cannot be known soon (then false). When the answer comes later, it is offered. */
 async function freshened(id: string): Promise<boolean> {
   let late = false, known = false, wait: ReturnType<typeof setTimeout> | undefined;
-  const asked = outside.refresh(id).then(() => { known = true; return late ? offerNewer(id) : undefined; }).catch(() => undefined);
+  const asked = outside.refresh(id).then((older) => { known = true; if (older) return tellOlder(id, older); return late ? offerNewer(id) : undefined; }).catch(() => undefined);
   await Promise.race([asked, new Promise<void>((done) => { wait = setTimeout(() => { late = true; done(); }, modelingDefaults.otherDeviceWaitMs); })]);
   clearTimeout(wait);
   return known;
@@ -119,6 +142,26 @@ async function offerNewer(id: string): Promise<void> {
   const link = openDesignId() === id ? keptState().link : null, card = link && (await designs.read(id))?.card;
   if (!link || !card || card.version === link.version || openDesignId() !== id) return;
   toast(`“${card.name}” is newer on your other device. What you see here is the earlier one.`, 'info', 60_000, { label: 'Open the newer one', run: () => void openNewer(id) });
+}
+/** Asked for again by hand: the newer one of the folder takes the place of the earlier one, also on screen. */
+export async function tryNewer(id: string): Promise<void> {
+  try {
+    const older = await outside.bring(id);
+    if (older) return tellOlder(id, older);
+    const key = tabOfDesign(id);
+    if (key !== null) await showTab(key);
+    const card = (await designs.read(id))?.card, link = openDesignId() === id ? keptState().link : null;
+    if (card && card.version !== card.copied) {
+      // Changed here since: then nothing was asked for. The next round puts both in My designs.
+      outside.kept();
+      return toast(`“${card.name}” was changed here, so it stays as it is. The newer one comes beside it in My designs once your computer can be reached.`, 'info', 9000);
+    }
+    // Only another version is loaded: the same one again would take the steps for Undo away.
+    if (card && link && card.version !== link.version) return await openNewer(id);
+    toast(card ? `“${card.name}” is the newest one now, in My designs.` : 'This design was deleted from My designs.', 'info', 7000);
+  } catch (e) {
+    toast(withDetails('This design did not open.', e), 'error', 8000);
+  }
 }
 async function openNewer(id: string): Promise<void> {
   if (openDesignId() !== id) return;

@@ -14,6 +14,8 @@ import { useSimple } from '../state/uiMode';
 import { ART_SHAPE_MIME, ART_TEXT_MIME } from './ArtworkView';
 import { setArtDrag, shapeDrag } from '../state/artDrag';
 import { artItem, clickToCarry } from '../state/carry';
+import { useKept } from '../state/kept';
+import { ART_WORDS, forgetArtWords } from '../state/artWords';
 
 /** The shapes people ask for first; the rest are one click away in simple mode. */
 const FIRST: readonly CookieShape[] = ['heart', 'star', 'circle', 'cloud', 'egg', 'gingerbread'];
@@ -29,7 +31,8 @@ function ShapeIcon({ id, size = 22 }: { id: CookieShape; size?: number }) {
 
 export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   const stamp = useApp((s) => activeStamp(s.project, s.selection));
-  const [text, setText] = useState('');
+  // Typed and not on the stamp yet: still here when the window was closed in between.
+  const [text, setText] = useKept(ART_WORDS, () => '');
   const simple = useSimple();
   const [all, setAll] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -37,7 +40,7 @@ export function ArtworkPalette({ onAdded }: { onAdded?: () => void } = {}) {
   const pictureClick = useRef(0);
   const add = (what: ArtworkPayload) => {
     if (!stamp) return toast('Select a stamp first, or drag the artwork onto one.', 'info');
-    void addArtwork(stamp.id, what, artworkCentre(stamp));
+    void addArtwork(stamp.id, what, artworkCentre(stamp)).then((there) => { if (there && what.kind === 'text') forgetArtWords(what.text); });
     onAdded?.();
   };
   const list = !simple ? COOKIE_SHAPES : all ? SIMPLE_ORDER : SIMPLE_ORDER.slice(0, FIRST.length);
