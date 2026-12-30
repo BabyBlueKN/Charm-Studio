@@ -866,7 +866,7 @@ async function otherStand(from: 'past' | 'future', to: Sized): Promise<void> {
     old.state = { ...old.state, past };
     resizing = null;
     shelves.add(old);
-    set({ rest: [], spared: to.spared, splits: get().splits.map(({ live: __, ...k }) => k), ...asItStood(to) });
+    set({ rest: [], spared: to.spared, splits: was.splits.map(({ live: __, ...k }) => (splitAway(k, was) ? k : atHeight(k, was))), ...asItStood(to) });
     if (!(await sparedAgain(0))) return;
     keep();
     placeSoon();
@@ -952,8 +952,8 @@ function otherSize(from: 'past' | 'future', to: Shelf): void {
   moveRecord(session, to.session);
   shelves.delete(to);
   shelves.add(mine);
-  const { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow } = s;
-  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }],
+  const { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow } = s, splits = keptAt(to);
+  fromShelf(to, { id, unsaved, keeping, names, apart, byPart, seeInside, comparing, hollow, splits, cutPlans: s.cutPlans + 1, [other]: [...to.state[other], { ...to.state.now, shelf: mine }],
     // The steps before the first cut are the same on both sides, and were perhaps taken again since.
     ...(to.stand && { past: from === 'past' ? s.past.slice(0, -1) : [...s.past, { ...to.state.now, shelf: mine }] }) });
   keep();
@@ -3344,6 +3344,24 @@ function atHeight(k: KeptSplit, stood: Stands): KeptSplit {
   if (turns !== stood.turns || JSON.stringify(pose ?? null) !== JSON.stringify(stood.pose ?? null) || tallMm === stood.tallMm) return k;
   const { recipe } = recipeAt(k.recipe, tallMm / stood.tallMm);
   return recipe.tallMm === k.recipe.tallMm ? k : { ...k, recipe: { ...recipe, tallMm } };
+}
+/** Rounded, as going to another size and back leaves the last digits of a number behind. */
+const roundly = (r: SplitRecipe): SplitRecipe => JSON.parse(JSON.stringify(r, (_, v: unknown) => (typeof v === 'number' ? +v.toPrecision(9) : v))) as SplitRecipe;
+/**
+ * The splits that are kept now, for the model at the size it goes to with Undo or Redo. Only the person deletes one, so the list of then does not count:
+ * what was kept, named or deleted since stays so. One that was there then has its parts and its exact steps of then.
+ */
+function keptAt(to: Shelf): KeptSplit[] {
+  const s = get(), k = tallShown(to.state) / tallShown(s), turned = to.state.turns !== s.turns || JSON.stringify(to.state.pose ?? null) !== JSON.stringify(s.pose ?? null), { splits: _, left: __, ...then } = recipeNow(to.state, to.session);
+  return s.splits.map(({ live: ___, ...q }) => {
+    const was = to.state.splits.find((x) => x.id === q.id);
+    if (was) return was.name === q.name ? was : { ...was, name: q.name };
+    // Cut while the model stood another way than now or then: it waits as it is.
+    if (Math.abs(k - 1) < 1e-9 || (to.stand && (splitAway(q, s) || turned))) return q;
+    const { recipe } = recipeAt(q.recipe, k), tallMm = Math.abs(recipe.tallMm - then.tallMm) < 1e-6 ? then.tallMm : recipe.tallMm;
+    if (to.stand && recipe.tallMm === q.recipe.tallMm) return q;
+    return { ...q, recipe: sameSplit(roundly(recipe), roundly(then)) ? { ...then, names: recipe.names } : { ...recipe, tallMm } };
+  });
 }
 /** Whether this kept split is what is in view. */
 export const isNow = (k: KeptSplit): boolean => sameSplit(k.recipe, stepsAlone());
