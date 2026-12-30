@@ -10,6 +10,7 @@ import { commands, defaultCutterSettings, defaultTextSpec, stampSettingsForMount
 import type { Issue, Region } from '@charm-studio/contours';
 import { docStore, toast, useApp } from '../state/app';
 import * as A from '../state/actions';
+import { useBuildAhead } from '../state/buildAhead';
 import { fonts, type FontEntry } from '../text/fonts';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -220,6 +221,12 @@ function TextEditor({ id }: { id: string | null }) {
   const hasLetters = !!g && g.regions.length > 0;
   const blocking = !!g?.notes.some((n) => n.severity === 'error');
 
+  /** The set that the button adds. */
+  const setOf = (name: string, made: Generated) => ({ name, mode: create as StampMode, artwork: { detail: made.regions, silhouette: made.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, handleSizeMm: handleSize, backing: { shape } });
+  // Built while the words are looked at.
+  const next = !id && create !== 'text' && !busy && g?.stage === 'final' && hasLetters && !blocking ? g : null;
+  useBuildAhead(next && setOf('Next', next), [next, create, withCutter, withHole, withHandle, withLock, handleSize, shape]);
+
   const apply = () => {
     if (!g) return;
     const notes = g.notes.map((n) => ({ severity: n.severity, code: n.code, message: n.message }));
@@ -233,7 +240,7 @@ function TextEditor({ id }: { id: string | null }) {
       } else {
         const name = t.content.split('\n')[0]!.trim().slice(0, 40) || 'Text';
         A.roomForSet();
-        const ids = commands.addCookieSet(docStore, { name, mode: create, artwork: { detail: g.regions, silhouette: g.regions, source: null, text: t }, cutter: withCutter, hole: withHole, handle: withHandle, lock: withLock, handleSizeMm: handleSize, backing: { shape } });
+        const ids = commands.addCookieSet(docStore, setOf(name, g));
         A.setSelection([ids.stampId]);
       }
       close();
