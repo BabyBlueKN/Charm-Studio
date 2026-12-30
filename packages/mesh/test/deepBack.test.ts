@@ -54,6 +54,19 @@ describe('the deep flat back of an eye', () => {
     expect(shows).toBeLessThan(0.02);
   });
 
+  it('is not made where that filling would stand in the open, as between an arm and the body it hangs off', () => {
+    // An eye with a tongue on a short post, 0.5 to 1.8 mm off the ball.
+    const post = engine.Manifold.cylinder(3.5, 1.5, 1.5, 32).translate([0, 0, 18]), whole = engine.Manifold.sphere(20, 96).add(post).add(engine.Manifold.cube([7, 1.6, 1]).translate([0, -0.8, 20.5])), model = partOf(whole.refineToLength(0.5));
+    const chosen = Uint8Array.from(model.source, (t) => { const q = cornersOf(model, t), [x, y, z] = [0, 1, 2].map((k) => (q[0]![k]! + q[1]![k]! + q[2]![k]!) / 3) as Vec3; return Number(z > 0 && (Math.hypot(x, y) < 4 || Math.hypot(x, y, z) > 20.05)); });
+    const inOpen = (made: ReturnType<typeof cut>): number => solidOf(made.parts[0]!.mesh).subtract(whole).volume();
+    const filled = cut(model, chosen, { deep: { ...S, openShare: undefined } }), made = cut(model, chosen);
+    expect(filled.deep).toBeDefined();
+    expect(inOpen(filled)).toBeGreaterThan(3);
+    expect(made.deep).toBeUndefined();
+    expect(inOpen(made)).toBeLessThan(0.05);
+    for (const p of made.parts) expect(checkMesh(engine, p.mesh)).toMatchObject({ ready: true, shells: 1 });
+  });
+
   it('has the room of its own number behind the seen edge, and none at the edge', () => {
     const model = partOf(engine.Manifold.sphere(20, 96).refineToLength(0.5)), chosen = eyeOn(model, 4), made = cut(model, chosen), eye = solidOf(made.parts[0]!.mesh), rest = solidOf(made.parts[1]!.mesh);
     const deep = 17.5, a = eye.slice(deep), hole = solidOf(model).slice(deep).subtract(rest.slice(deep)), wide = (s: CrossSection): number => Math.sqrt(s.area() / Math.PI);
