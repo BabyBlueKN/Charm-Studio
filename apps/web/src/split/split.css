@@ -185,6 +185,9 @@
 .joint-drawing .joint-lower { fill: var(--text-2); opacity: 0.35; }
 .joint-drawing .joint-seam { fill: none; stroke: var(--text); stroke-width: 2.5; }
 .connector-pictures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 4px 0 8px; }
+.connector-pictures.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.connector-pictures .turns { fill: none; stroke: var(--sec, var(--accent)); stroke-width: 2; stroke-linecap: round; }
+.eye-choice { display: grid; gap: 4px; padding-bottom: 6px; }
 .connector-pictures button { display: grid; align-content: center; justify-items: center; gap: 2px; min-height: 68px; padding: 6px 2px; border: 1px solid var(--sec-line, var(--border)); border-radius: var(--radius-sm); background: var(--panel); color: var(--text); font: inherit; font-size: var(--fs-md); cursor: pointer; }
 .connector-pictures button.on { border-color: var(--sec, var(--accent)); box-shadow: inset 0 0 0 1px var(--sec, var(--accent)); font-weight: 600; }
 .connector-pictures button:disabled { opacity: 0.6; cursor: default; }
@@ -214,8 +217,8 @@
 .ready-job small { color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; }
 .ready-job:disabled small { color: inherit; }
 /* Side by side as long as their words fit. */
-.ready-both { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.ready-both .btn { flex: 1 1 90px; justify-content: center; }
+.ready-both, .ready-near { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ready-both .btn, .ready-near .btn { flex: 1 1 90px; justify-content: center; }
 .ready-report { display: grid; gap: var(--sp-2); }
 .ready-report li { display: flex; gap: 8px; font-size: var(--fs-md); line-height: 1.35; }
 .ready-report .check-ok { flex: none; margin-top: 2px; }
@@ -302,10 +305,13 @@
 .model-side .ready-job > span { display: flex; justify-content: space-between; gap: 8px; }
 .model-side .ready-job small { font-size: var(--fs-xs); }
 .model-side .ready-first { margin: 0; padding: 4px 8px; font-size: var(--fs-xs); }
-.model-side .plan-list li { min-height: 40px; gap: 4px; }
+.model-side .plan-list li { min-height: 40px; gap: 2px; }
+.model-side .plan-list .plan-take { margin-right: 4px; }
+.model-side .plan-list .btn.plan-join { padding-inline: 7px; gap: 3px; }
 .model-side .plan-list .plan-name { height: 22px; padding: 0 2px; }
 .model-side .plan-list small { display: block; padding-left: 3px; }
-.model-side .plan-list .plan-take .swatch { width: 18px; height: 18px; }
+.model-side .plan-list small { letter-spacing: -0.02em; }
+.model-side .plan-list .plan-pick .swatch { width: 18px; height: 18px; }
 .model-side .plan-list .icon-btn { width: 28px; height: 28px; }
 .model-side .plan-list li > .help { flex: none; }
 .model-side .taper-row .help { margin-block: -2px; }
@@ -330,6 +336,30 @@
 .touch-colour.on { border-color: var(--accent); }
 .touch-colour:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
+.plan-count { flex-wrap: nowrap; white-space: nowrap; }
+.plan-count output { min-width: 2ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.plan-group-head { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.plan-group-head > [role='status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.plan-group .btn { min-height: 32px; white-space: nowrap; }
+.plan-group .hint { margin: 0; }
+.plan-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plan-offer > [role='status'] { flex: 1 1 160px; min-width: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.plan-splits { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.plan-splits .btn { min-width: 0; padding-inline: 6px; justify-content: flex-start; font-size: var(--fs-sm); }
+.plan-stays { list-style: none; margin: 0; padding: 0; }
+.plan-stays li { display: flex; align-items: center; gap: 6px; }
+.plan-list .plan-pick { display: inline-flex; margin: 0 -3px; padding: 1px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; }
+.plan-list .plan-pick[aria-pressed='true'] { border-color: var(--accent); }
+.plan-list li.chosen { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.plan-list .plan-body .swatch { background: rgb(70, 84, 120); }
+.which-parts .segmented { flex: 1; min-width: 0; margin: 0; }
+.which-parts .segmented button { flex: 1 1 auto; height: auto; min-height: 32px; padding: 0 6px; white-space: normal; overflow: visible; }
+.plan-colours ul { list-style: none; margin: 0; padding: 0; }
+.plan-colours li { margin: 0 0 8px; }
+.plan-mixed-area { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.plan-mixed-area .swatch { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--border); }
+.plan-mixed-area small { flex: 1; min-width: 0; }
 .strays ul { list-style: none; margin: 0 0 6px; padding: 0; max-height: 290px; overflow-y: auto; }
 .strays li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 36px; }
 .strays .stray-show { flex: 1; justify-content: flex-start; }
@@ -342,7 +372,7 @@
 .strays .stray-part > .btn[data-testid='stray-fix'] { flex: 1; }
 .touch-area { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
 .touch-area small { color: var(--text-2); font-size: 12px; }
-.touch-area input { flex: 1; min-width: 60px; }
+.touch-area input { flex: 1; min-width: 60px; min-height: 24px; }
 
 /* Paint with filaments. */
 .side-steps-body[hidden] { display: none; }
@@ -446,6 +476,10 @@
 .size-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .size-ask .hint { flex: 1 0 100%; margin: 0; }
 
+/* Look behind: the button, and beside it what to do. */
+.look-behind { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.look-behind .hint { flex: 1 1 160px; margin: 0; }
+.look-behind .hint:empty { display: none; }
 /* On a phone in the computer layout: the model above, the tools in one row under it, what is chosen below. */
 @media (max-width: 640px) {
   .model-split { grid-template: minmax(0, 2fr) minmax(0, 3fr) / minmax(0, 1fr); }
@@ -461,3 +495,11 @@
   /* Saving is in the step Print too. */
   .app.tab-splitter .toolbar :is([data-testid='help'], .tb-main) { display: none; }
 }
+/* Move a seam: the parts to choose from, and the points of the one that was chosen. */
+.seam-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.seam-list li:has(small) { flex-basis: 100%; }
+.seam-list .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.seam-list .btn.on { border-color: var(--sec); font-weight: 600; }
+.seam-list small { display: block; color: var(--text-2); }
+.seam-points > .hint:empty { min-height: 1.4em; }
+.seam-points > .hint:focus { outline: none; }

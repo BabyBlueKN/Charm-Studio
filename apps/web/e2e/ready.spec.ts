@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { side } from './side';
-import { sphere } from '../../../packages/mesh/test/shapes';
+import { box, join, sphere } from '../../../packages/mesh/test/shapes';
 import { fingerThroughLeg } from '../../../packages/mesh/test/throughShapes';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
@@ -168,6 +168,31 @@ test('a surface that goes through itself: found, repaired in one step, seen befo
   await expect(report).toHaveCount(0);
   await expect(undo).toBeDisabled();
   await expect(smooth).toContainText('Goes through itself in 1 place', { timeout: 60_000 });
+});
+
+test('two open surfaces that nearly touch: asked whether they are one, shown where, joined or kept apart as one step', async ({ page }) => {
+  // Two boxes open towards each other, 0.015 mm apart.
+  const lower = box(20, 20, 10), upper = box(20, 20, 10, 0, 0, 10.015), { positions: p, indices: x } = join({ ...lower, indices: Uint32Array.from([...lower.indices.slice(0, 6), ...lower.indices.slice(12)]) }, { ...upper, indices: upper.indices.slice(6) });
+  const obj = [...Array.from({ length: p.length / 3 }, (_, i) => `v ${p[3 * i]} ${p[3 * i + 2]} ${-p[3 * i + 1]!}`), ...Array.from({ length: x.length / 3 }, (_, t) => `f ${[0, 1, 2].map((k) => x[3 * t + k]! + 1).join(' ')}`)].join('\n');
+  await start(page, 'light');
+  await open(page, 'two.obj', Buffer.from(obj));
+  const why = page.getByTestId('ready-cannot'), join1 = page.getByTestId('ready-near-join'), apart = page.getByTestId('ready-near-apart'), show = page.getByTestId('ready-why-show'), busy = page.getByTestId('model-busy');
+  await expect(why).toContainText('Are they one surface with a crack, or two pieces?', { timeout: 60_000 });
+  await expect(page.getByTestId('model-faults')).toContainText('say whether the two surfaces that nearly touch are one');
+  await show.click();
+  await expect(page.getByTestId('check-shown')).toContainText('Shown in red on the model');
+  await fits(page);
+  expect(await cutOff(page)).toEqual([]);
+  await shot(page, 'near');
+  for (const button of [join1, apart]) {
+    await button.click();
+    await expect(page.getByTestId('ready-report')).toBeVisible({ timeout: 60_000 });
+    await expect(busy).toHaveCount(0);
+    await expect(page.getByTestId('model-faults')).toHaveCount(0);
+    await expect(why).toHaveCount(0);
+    await page.getByTestId('undo').click();
+    await expect(why).toBeVisible({ timeout: 60_000 });
+  }
 });
 
 test('each button does its own job, as one step', async ({ page }) => {

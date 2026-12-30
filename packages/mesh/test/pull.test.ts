@@ -5,8 +5,9 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
-import { frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
+import { checkMesh, connect, cutPull, loadEngine, MeshError, pegParts, sealed, triangleArea, wrongSkin, type Engine, type PegJoint, type PegOptions, type PullCut, type TriMesh, type Vec3 } from '../src';
+import { lockedIn } from '../src/partsCheck';
+import { columnsOf, frameOf, planAlong, planPulls, pullWays, sheetOf } from '../src/pull';
 import { seenFrom } from '../src/unseen';
 import { withSolids } from '../src/engine';
 import { depthOf, hangsOver, looseWithRoom, lumpOf, restOver, shadeOf } from '../src/object';
@@ -169,6 +170,21 @@ describe('a part that comes straight off', () => {
     expect(less[loses]).toBeGreaterThan(1);
     expect(less[loses]).toBeLessThan(40);
   });
+  it('another way out is taken where the first one still catches, and the first one stays when none is free', () => {
+    const m = sphere(20, 40), on = pick(m, (c) => c[2] > 8 && c[0] > 2), first = cutPull(engine, m, on, sizes), ways: Vec3[] = [], P = splitterDefaults.partsCheck, check = { ...P, thinMm: 0.4, thinReachMm: 1.5, flakeMm: 0.1, flakeReachMm: 0.6 };
+    // It is free: the same comes out, whether it is looked at or not.
+    expect(cutPull(engine, m, on, { ...sizes, comesOff: check }).parts.map((p) => p.volumeMm3)).toEqual(first.parts.map((p) => p.volumeMm3));
+    // Nothing may touch at all: no way is good enough, all are tried, and the first one is what comes out.
+    const strict = cutPull(engine, m, on, { ...sizes, comesOff: { ...check, snagMm: 0.001, snagLeastMm2: 0 } }, (stage, way) => { if (stage === 'shaping' && way > ways.length) ways.push(first.way); });
+    expect(ways.length).toBeGreaterThan(1);
+    expect(strict.way).toEqual(first.way);
+    const catches = (cut: PullCut): boolean => lockedIn(cut.parts.map((p) => ({ mesh: p.mesh, ways: p.chosen ? [cut.way] : [] })), 0, check);
+    expect(catches(first)).toBe(false);
+    // A hook under an ear, with nothing taken off for it: the first way catches there, aside of it the part comes off.
+    const h = hooked(0.3, 0.8), lid = pick(h, ([x, , z]) => z > 0.01 || x > 21.9 || (x > 20.4 && z < -8.9) || (x > 20.01 && z > -0.01)), [was, now] = [sizes, { ...sizes, comesOff: check }].map((s) => cutPull(engine, h, lid, { ...s, givesMm3: 0 })) as [PullCut, PullCut];
+    expect([catches(was), catches(now)]).toEqual([true, false]);
+    sound(now);
+  }, 240_000);
   it('the tip of a lock that comes loose on the wrong side of the cut goes back to the part when that is asked for', () => {
     // The hook reaches so far in under two ears that its tip lies on the side of the block, where it hangs on nothing. Arms on the other sides keep the lid from going aside.
     const m = joinedBoxes([[[-20, -15, -20], [20, 15, 0]], [[-24, -19, 0], [30, 19, 4]], [[26, -3, -13], [30, 3, 1]], [[20.5, -3, -13], [27, 3, -9]], [[19, -4, -8], [24.5, 4, -6.5]], [[19, -4, -5], [24.5, 4, -3.5]], [[-24, -3, -13], [-21, 3, 1]], [[-3, 16, -13], [3, 19, 1]], [[-3, -19, -13], [3, -16, 1]]]);
@@ -203,6 +219,16 @@ describe('a part that comes straight off', () => {
     sound(cut);
     expect(astray(m, on, cut)).toBeLessThan(0.05);
   });
+  it('a large loose piece of which little shows stays on the part it hung on, and that comes off with it', () => {
+    // A lump in a box, held by the lid alone; a slot in the front wall lets a little of it be seen.
+    const m = joinedBoxes([[[-20, -20, -22], [20, 20, -20]], [[-20, 18, -20], [20, 20, 0]], [[-20, -20, -20], [-18, 18, 0]], [[18, -20, -20], [20, 18, 0]], [[-18, -20, -20], [18, -18, -3]], [[-20, -20, 0], [20, 20, 8]], [[-8, -8, -16], [8, 8, 0]]], 1.5);
+    const on = pick(m, ([x, y, z]) => z > 0.01 || (z > -0.01 && Math.abs(x) < 17.9 && Math.abs(y) < 17.9)), [cut, before] = [sizes, { ...sizes, join: undefined! }].map((s) => cutPull(engine, m, on, { ...s, own: true }, undefined, true, new Set())) as [PullCut, PullCut];
+    expect(before.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false]);
+    sound(cut);
+    expect(cut.parts[0]!.volumeMm3).toBeGreaterThan(before.parts[0]!.volumeMm3 + 3500);
+    expect(inTheWay(cut)).toBeLessThan(0.1);
+  }, 240_000);
   it('what was taken off just now and hangs on nothing is left out as well', () => {
     const m = joinedBoxes([[[-30, -10, -30], [-10, 10, 0]], [[10, -12, -30], [30, 12, 0]], [[-30, -8, 0], [30, 8, 6]], [[14, 8, 1], [22, 11, 3]], [[12, 11.5, 0], [26, 12, 6]], [[14, 9.5, 4.5], [22, 12, 6]]]);
     const on = pick(m, ([x, y, z]) => (z > 0.01 || (z > -0.01 && Math.abs(x) < 9.99)) && y < 11.2 && !(y > 8.05 && z > 3.2 && x > 11));
@@ -458,4 +484,68 @@ describe('the edges of what stays behind, found between the points of the cutter
     expect(earOn(cut.parts[0]!.mesh)).toBeLessThan(0.03 * earOn(cut.parts[1]!.mesh));
     expect(inTheWay(cut)).toBeLessThan(0.1);
   }, 240_000);
+});
+
+describe('a whole part taken off by hand, weighed against other ways', () => {
+  it('has squares of a size in mm under it, however long it is, and no more of them than there is room for', () => {
+    // A cap on a rod 140 mm long: counted over its length, the squares are as wide as the teeth they leave.
+    const { Manifold: M } = engine, q = M.cube([140, 12, 12], true).refineToLength(2).getMesh(), m = connect({ positions: Float32Array.from(q.vertProperties), indices: q.triVerts }), on = pick(m, ([, , z]) => z > 2);
+    const frame = frameOf([0, 0, 1]), { fineCells, rootMm } = sizes, { squareMm } = splitterDefaults.byHand, step = (finest?: number): number => columnsOf(m, on, frame, fineCells, rootMm, false, finest).grid.step;
+    expect(step()).toBeGreaterThan(1.5 * squareMm);
+    expect(step(squareMm)).toBeCloseTo(squareMm, 6);
+    // A short part has finer squares than that already, and keeps them.
+    const s = M.cube([30, 12, 12], true).refineToLength(2).getMesh(), small = connect({ positions: Float32Array.from(s.vertProperties), indices: s.triVerts }), of = pick(small, ([, , z]) => z > 2);
+    expect(columnsOf(small, of, frame, fineCells, rootMm, false, squareMm).grid.step).toBe(columnsOf(small, of, frame, fineCells, rootMm).grid.step);
+    // What would take more squares than there is room for gets wider ones, but none wider than without the size.
+    const b = M.cube([400, 300, 300], true).refineToLength(40).getMesh(), big = connect({ positions: Float32Array.from(b.vertProperties), indices: b.triVerts }), top = pick(big, ([, , z]) => z > 100), wide = columnsOf(big, top, frame, fineCells, rootMm, false, squareMm).grid;
+    expect(wide.step).toBeGreaterThan(squareMm);
+    expect(wide.step).toBeLessThan(columnsOf(big, top, frame, fineCells, rootMm).grid.step);
+    expect(wide.n[0] * wide.n[1] * wide.n[2]).toBeLessThan(5e7);
+  });
+
+  it('is cut along the one way that is asked for, or along any but those that are known, and says which way it took', () => {
+    const m = connect(sphere(15, 48)), cap = pick(m, ([x, y, z]) => z > 3 + 2 * Math.sin(3 * Math.atan2(y, x))), flat = { ...sizes, flat: splitterDefaults.pullFlat }, first = cutPull(engine, m, cap, flat);
+    expect(first.at).toBe(0);
+    // The same way once more: the same cut.
+    const again = cutPull(engine, m, cap, { ...flat, onlyWay: first.at });
+    expect(again.at).toBe(first.at);
+    expect(again.way).toEqual(first.way);
+    expect(solidOf(again.parts[0]!.mesh).volume()).toBeCloseTo(solidOf(first.parts[0]!.mesh).volume(), 6);
+    // Without it: another way, or none at all, never the same.
+    let other: PullCut | null = null;
+    try { other = cutPull(engine, m, cap, { ...flat, notWays: [first.at] }); } catch (e) { expect((e as MeshError).code).toBe('cut-failed'); }
+    if (other) { expect(other.at).not.toBe(first.at); expect(other.way).not.toEqual(first.way); sound(other); }
+    // No way is left: nothing is cut.
+    expect(() => cutPull(engine, m, cap, { ...flat, onlyWay: 0, notWays: [0] })).toThrow(MeshError);
+  }, 600_000);
+});
+
+describe('a large piece of the rest that comes loose and shows little', () => {
+  // A lid reaches out over the side of a block; under the reach hangs a box, on the lid alone. Faces of earlier cuts are all round the box,
+  // as of a piece inside a figure: only a patch under it shows.
+  const scene = (): { m: TriMesh; on: Uint8Array; source: Int32Array } => {
+    const m = joinedBoxes([[[-20, -20, -20], [20, 20, 0]], [[-20, -20, 0], [46, 20, 8]], [[22, -11, -20], [44, 11, 0]]], 1.5), on = pick(m, ([x, , z]) => z > 0.01 || (x > 20 && z > -0.01));
+    return { m, on, source: Int32Array.from(on, (_, t) => { const [x, y, z] = middle(m, t); return x > 21.99 && z < -0.01 && !(z < -19.99 && Math.abs(x - 33) < 8.5 && Math.abs(y) < 8.5) ? -1 : t; }) };
+  };
+  it('goes with the part it lies on and is no reason against the way, and the cut says which skin went along', () => {
+    const { m, on, source } = scene(), hidden = { ...m, source }, cut = (more: object): PullCut => cutPull(engine, hidden, on, { ...sizes, own: true, ...more }, undefined, true, new Set());
+    // As ever: the patch counts as skin on the wrong part, and there is no way.
+    expect(codeOf(() => cut({}))).toBe('cut-failed');
+    const made = cut({ looseAlong: true });
+    expect(made.parts.map((p) => p.chosen)).toEqual([true, false]);
+    sound(made);
+    // The lid, 66 x 40 x 8 mm, has the box of 22 x 22 x 20 with it, and the block of 40 x 40 x 20 has nothing of it.
+    expect(made.parts[0]!.volumeMm3).toBeGreaterThan(21120 + 0.9 * 9680);
+    expect(made.parts[1]!.volumeMm3).toBeLessThan(32000 + 0.1 * 9680);
+    // The patch is skin of the rest on the part. Told as gone along, it is not skin on the wrong side.
+    const patch = [...source.keys()].filter((t) => source[t]! >= 0 && middle(m, t)[0] > 21.99 && middle(m, t)[2] < -19.99);
+    expect([...made.along!].sort((a, b) => a - b)).toEqual(patch);
+    expect(wrongSkin(hidden, on, made.parts)).toBeGreaterThan(250);
+    expect(wrongSkin(hidden, on, made.parts, null, made.along)).toBeLessThan(60);
+  }, 600_000);
+  it('is a part of its own all the same when enough of it shows', () => {
+    const { m, on } = scene(), cut = cutPull(engine, m, on, { ...sizes, own: true, looseAlong: true }, undefined, true, new Set());
+    expect(cut.parts.map((p) => p.chosen)).toEqual([true, false, false]);
+    expect(cut.along).toBeUndefined();
+  }, 600_000);
 });

@@ -48,7 +48,7 @@ const told = (r: Roll): boolean => !!(r.line || r.type);
 /** The same filament as far as the printer can tell: by its line, and by the very name whatever its material is. One that says only its material can be any line of it, so it counts for the plain one alone. The colours have to look the same. */
 export function sameRoll(want: Wanted, r: Roll): boolean {
   if (!r.filled || !told(r) || !r.hex || !/^#[0-9a-f]{6}/i.test(want.hex)) return false;
-  return (r.line === want.name || (!r.type ? false : r.line ? ` ${plain(want.name)} `.includes(` ${plain(r.line)} `) : isPlain(want.name) && alike(want, r))) && nearness(colourDistance(want.hex.slice(0, 7), r.hex)) === 'very close';
+  return (r.line === want.name || (!!r.line && plain(r.line) === plain(want.name)) || (!r.type ? false : r.line ? alike(want, r) && ` ${plain(want.name)} `.includes(` ${plain(r.line)} `) : isPlain(want.name) && alike(want, r))) && nearness(colourDistance(want.hex.slice(0, 7), r.hex)) === 'very close';
 }
 
 /** One list of what goes where, with the printer's own slots. A roll that this list needs stays where it is; the others go into an empty slot first, then into their own number, then into any other. `later`: what is needed after it, and is taken out last. */

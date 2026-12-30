@@ -11,7 +11,9 @@ import { flatHandle, handlePrintDefaults, isGluedMount, printOptDefaults } from 
 import { fineStampProblem, stampsOf } from '@charm-studio/bambu3mf/fine-stamp-rules';
 import { useApp } from '../state/app';
 import * as A from '../state/actions';
+import { faultSaid, faultyParts } from '../state/faults';
 import { flowIssues } from '../state/flow';
+import { useThinLines } from '../state/thinLines';
 import { openPage } from '../state/pages';
 import { showAllTools } from '../state/tabs';
 import { useLengths } from '../state/units';
@@ -32,7 +34,7 @@ import { designSubject } from '../printing/ownPrint';
 import { PrintOrder } from './PrintOrder';
 import { PrinterPicture } from './PrinterPicture';
 import { printerShape } from './printerChoice';
-import { EDITOR_NAME } from '../state/uiMode';
+import { allToolsWords, useJoined } from '../state/joined';
 
 const KIND: Partial<Record<SceneNode['kind'], string>> = { stamp: 'Stamp', cutter: 'Cookie cutter', handle: 'Handle', lockPart: 'Lock part', text: 'Text', group: 'Group' };
 
@@ -76,13 +78,14 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const results = useApp((s) => s.results);
   const meshes = useApp((s) => s.meshes);
   const current = useApp((s) => s.resultsProject === s.project);
-  const cat = usePrinting((s) => s.catalog);
+  const cat = usePrinting((s) => s.catalog), all = allToolsWords(useJoined());
   const catalogError = usePrinting((s) => s.catalogError);
   const exporting = usePrinting((s) => s.exporting);
   /** The file saved from this page, for the design as it was then. */
   const [saved, setSaved] = useState<{ files: string[]; project: typeof project } | null>(null);
   const quality = usePrinting((s) => s.exportQuality);
   const shapesOnly = savesShapesOnly(project, quality);
+  const thin = useThinLines();
   /** Cookie parts: the user picks shapes only or a quality of print settings. */
   const picksQuality = requiresGeometryOnly(project) && !savesHandles(project);
   /** Handles alone are saved with their print settings. */
@@ -92,7 +95,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
   const parts = project.rootIds.map((id) => project.nodes[id]!).filter((n) => n.visible && n.role === 'solid');
   // Helper shapes of an opened file are hidden and saved with their part all the same.
   const hidden = project.rootIds.filter((id) => !project.nodes[id]!.visible && !(fileInUse(project) && project.nodes[id]!.filePrint?.helper)).length;
-  const failed = current ? parts.filter((n) => results.get(n.id)?.error) : [];
+  const failed = current ? faultyParts(project, results) : [];
   // The same conditions as the all-tools page.
   const ready = shapesOnly ? current && !failed.length && parts.length > 0 && parts.length === rep.parts : rep.ready;
   const waiting = !current || !cat;
@@ -101,7 +104,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
     ? []
     : rep.issues.filter((i) => i.severity !== 'info' && !check?.placement.some((p) => p.message === i.message) && !failed.some((n) => i.message.startsWith(`"${n.name}" has a geometry problem`)));
   const blocking = failed.length + other.filter((i) => i.severity === 'error').length + (shapesOnly ? 0 : (check?.placement.length ?? 0));
-  const notes = current ? flowIssues(project, results, parts.map((n) => n.id)).filter((i) => i.severity === 'warning') : [];
+  const notes = current ? flowIssues(project, results, parts.map((n) => n.id), thin).filter((i) => i.severity === 'warning') : [];
   const isSet = parts.some((n) => n.kind === 'stamp' || n.kind === 'cutter');
   const what = isSet ? 'cookie set' : 'design';
   const files = saved && saved.project === project ? saved.files : null;
@@ -125,11 +128,11 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               : 'Getting your parts ready…';
 
   const save = async (only?: PrintSide) => {
-    const files = await exportBambu(only);
-    // Nothing may have changed while the file was written: the steps describe that file.
-    if (!files) return;
+    const done = await exportBambu(only);
+    // What was changed while the file was written is not in it: then this page does not say that the design is saved.
+    if (!done) return;
     // Saving one of them again keeps the list of all.
-    setSaved((s) => ({ files: only && s ? s.files : files, project: useApp.getState().project }));
+    setSaved((s) => ({ files: only && s?.project === done.of ? s.files : done.files, project: done.of }));
     // This page now says the same and more; the short message would only cover it.
     useApp.setState((s) => ({ toasts: s.toasts.filter((t) => t.kind !== 'success') }));
   };
@@ -188,7 +191,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
             <div className="finish-problems" data-testid="export-report">
               {catalogError && <Problem severity="error" message={`The list of printers did not load. Reload the page to try again.\nDetails: ${catalogError}`} />}
               {failed.map((n) => (
-                <Problem key={n.id} severity="error" message={`"${n.name}" has a geometry problem: ${results.get(n.id)!.error}`}>
+                <Problem key={n.id} severity="error" message={faultSaid(n)}>
                   <button type="button" className="btn" onClick={() => showPart(n.id)}>Show me</button>
                 </Problem>
               ))}
@@ -245,8 +248,8 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
                   <button type="button" className="btn" disabled={!ready} onClick={() => void A.exportStep(false)} data-testid="simple-step">Save STEP</button>
                 </div>
                 <div className="more-row">
-                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>In the tab {EDITOR_NAME}. Your design stays the same.</span></span>
-                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">Open {EDITOR_NAME}</button>
+                  <span className="more-text"><strong>Filaments, plates and print quality</strong><span>{all.where} Your design stays the same.</span></span>
+                  <button type="button" className="btn" onClick={allTools} data-testid="export-all-tools">{all.open}</button>
                 </div>
               </details>
             )}
@@ -269,7 +272,7 @@ export function SimpleExport({ rep, close }: { rep: ExportReport; close: () => v
               {chosen.length > 0 && (
                 <p className="hint" data-testid="export-hidden-values">
                   {shapesOnly ? `Not in this file: your ${list(chosen)}.` : `Also in this file: ${list(chosen)}.`}{' '}
-                  <button type="button" className="link-btn" onClick={allTools}>Open {EDITOR_NAME}</button>
+                  <button type="button" className="link-btn" onClick={allTools}>{all.open}</button>
                 </p>
               )}
             </section>

@@ -9,7 +9,7 @@ import { OWNED_KEY, useOwned } from '../printing/ownedFilaments';
 import { same, type OwnedFilament } from '../printing/ownedList';
 import { loadCatalog, loadVendorCatalog, usePrinting } from '../printing/printing';
 import { ROLLS_MAX } from '../printing/ownedLimits';
-import { FILAMENTS, gramsLeft, nameWith, samePurchase, withLeft, withRolls, withSign, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, usableGrams, nameWith, samePurchase, enteredLeft, withRolls, withSign, type Filament } from './filaments';
 import { plainCatalogue, canChoose, resolve, rowOf, withOwn, type Known, type Ref } from './known';
 import { called, inRoom, lookAgain, NotDone, overOf, roomShown, shownRoom, StockRefused, type Room } from './room';
 import { freeKey, join, live, sameItem, type Entries, type Entry } from './table';
@@ -126,7 +126,7 @@ export async function setLefts(list: readonly Left[]): Promise<Change & { change
   const done = await change((all) => {
     const next = items(all);
     changed = new Map(list.map((l) => [l.key, next.get(l.key) ?? null] as const).filter(([, now], i) => !sameItem(FILAMENTS, now, list[i]!.was)));
-    if (!changed.size) for (const l of list) next.set(l.key, withLeft(next.get(l.key)!, l.grams));
+    if (!changed.size) for (const l of list) next.set(l.key, enteredLeft(next.get(l.key)!, l.grams));
     return next;
   });
   return changed.size ? { kept: false, why: done.why, undo: NOTHING, changed } : { ...done, changed };
@@ -174,7 +174,7 @@ function withMore(was: Filament, item: Filament): Filament {
   out.price = withSign(out.price, item.price);
   // Nothing is left of the purchase before.
   if (!was.rolls) for (const id of ['price', 'bought', 'shop'] as const) out[id] = item[id];
-  return full ? { ...out, left: null, hex: was.hex.length ? was.hex : item.hex } : withLeft({ ...out, hex: was.hex.length ? was.hex : item.hex }, left);
+  return { ...out, left: full || left === rolls * out.grams ? null : left, hex: was.hex.length ? was.hex : item.hex };
 }
 /** Put filaments on the list: one that is there gets more rolls. `apart`: each of them is a purchase of its own, so none is added to another of them. */
 export async function addRows(list: readonly Filament[], apart = false): Promise<Added> {
@@ -196,7 +196,7 @@ export async function addRows(list: readonly Filament[], apart = false): Promise
 }
 /** The number of rolls of a filament of the catalogue; 0 takes it off, more on a list without it puts it there. */
 export async function setRolls(k: Known, n: number): Promise<Change> {
-  const of = (rows: readonly Row[], refs: ReadonlyMap<string, Ref>): Row[] => rows.filter((r) => { const o = refs.get(r.key); return o && same(o, k); }), sum = (l: readonly Row[]): number => l.reduce((s, r) => s + r.item.rolls, 0);
+  const of = (rows: readonly Row[], refs: ReadonlyMap<string, Ref>): Row[] => rows.filter((r) => { const o = refs.get(r.key); return o && same(o, k); }), sum = (l: readonly Row[]): number => l.reduce((s, r) => s + (usableGrams(r.item) ? r.item.rolls : 0), 0);
   const seen = useStock.getState(), mine = of(seen.rows, seen.refs);
   if (!mine.length) {
     const p = usePrinting.getState().catalog?.filaments.find((f) => f.id === k.productId), c = p?.colours.find((x) => x.name === k.colour);
@@ -210,7 +210,11 @@ export async function setRolls(k: Known, n: number): Promise<Change> {
     if (rows.length !== mine.length || rows.some((r) => r.item.rolls !== before(r)?.item.rolls || gramsLeft(r.item) !== gramsLeft(before(r)!.item))) throw new StockRefused(`${called(mine[0]!.item)} was changed in another window meanwhile. Look at it again. Nothing was changed.`);
     if (n < 1) { for (const r of rows) next.delete(r.key); return next; }
     // Each purchase keeps its row and its price, also when none of its rolls is left. More rolls go to one that is in use.
-    for (const { key, item } of more > 0 ? [...rows.filter((r) => r.item.rolls), ...rows.filter((r) => !r.item.rolls)] : rows) {
+    const active = rows.filter((r) => usableGrams(r.item));
+    const empty = rows.filter((r) => !usableGrams(r.item));
+    for (const { key, item: was } of more > 0 ? [...active, ...empty] : active) {
+      if (!more) break;
+      const item = usableGrams(was) ? was : { ...was, rolls: 0, left: null };
       const by = more > 0 ? Math.min(more, Math.max(0, ROLLS_MAX - item.rolls)) : -Math.min(-more, item.rolls);
       if (by) next.set(key, withRolls(item, item.rolls + by));
       more -= by;
@@ -248,8 +252,9 @@ function follow(): void {
   for (const { key, item } of rows) {
     const { productId, colour, product } = r.refs.get(key)!, had = list.find((o) => same(o, { productId, colour }));
     // Used up, or a material nobody has settings for: on the list, but nothing to print with.
+    if (!usableGrams(item)) continue;
     if (had) had.rolls += item.rolls;
-    else if (item.rolls && canChoose(product)) list.push({ productId, colour, rolls: item.rolls });
+    else if (canChoose(product)) list.push({ productId, colour, rolls: item.rolls });
   }
   const now = JSON.stringify(r.products);
   if (now !== shown || cat.filaments.some((f) => f.own) !== r.products.length > 0) {

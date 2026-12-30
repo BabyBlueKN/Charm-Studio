@@ -12,6 +12,10 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 // The skin of the ball is as rough as sand. These tests are about cutting again, so all of it is made smooth, however far that moves it; what may stay rough has tests of its own (evenOut).
 Object.assign(splitterDefaults.even, { overMm: 5, mostMm: 5 });
+/** Leaving a model waits until its last change is kept, for a while. Here that has passed, and the question that comes then is answered with yes. */
+const { keepWaitMs } = splitterDefaults;
+const noLongerWaits = (): void => { Object.assign(splitterDefaults, { keepWaitMs: 0 }); vi.stubGlobal('confirm', () => true); };
+afterEach(() => { Object.assign(splitterDefaults, { keepWaitMs }); });
 const { chooseJoints, closeModel, cutPlan, cutPlanOf, dropPlan, editPlanItem, finishedBox, fixPlan, jointKey, lockAsked, lockPart, unlockParts, lockPlanItem, modelLibrary, openModelFile, partsOf, pauseCorrecting, planFixed, planParts, recutPlan, redoModel, renamePart, reopenPlan, resizeModel, setPlanItem, stepPlan, undoModel, useModel, whileGoingOver, setPlane, showOnPlate, startDots, toRecut, workerForTest, holdsBeforeCut, openKeptModel, partNamed, shownObjects, stopSplitting } = await import('./model');
 const { inOneColour } = await import('./partColour');
 const { cleanAsk, readRecipe, seamsOf } = await import('./recipe');
@@ -191,7 +195,8 @@ describe('the first cut of a plan', () => {
     while (s().past.length) undoModel();
     await planParts(8, plate);
     let held = false;
-    instead.cutOut = (own, ...a) => { held = holdsBeforeCut(); useModel.setState({ unsaved: false }); closeModel(); return own(...a); };
+    noLongerWaits();
+    instead.cutOut = async (own, ...a) => { held = holdsBeforeCut(); useModel.setState({ unsaved: false }); await closeModel(); return own(...a); };
     await cutPlan();
     expect(held).toBe(true);
     expect(s().phase).toBe('none');
@@ -234,7 +239,8 @@ describe('a model that is put away or opened again', () => {
     // One without a name is called by its number.
     renamePart(s().now.parts.find((p) => s().names[p.key]?.startsWith('Knob'))!.key, '');
     const tell = (): string[] => { const tints = partTints(s().now.parts); return s().now.parts.map((p) => `${p.key} ${partNamed(s(), p)} ${p.number} ${tints.get(p.key)}`); };
-    const steps = (): string[][] => { const all = [tell()]; while (s().past.length) { undoModel(); all.push(tell()); } while (s().future.length) redoModel(); return all; };
+    // Undo shows the plan of a cut again, but not after the model was opened again: that step is left out.
+    const steps = (): string[][] => { const all = [tell()]; while (s().past.length) { undoModel(); if (!s().plan) all.push(tell()); } while (s().future.length) redoModel(); return all; };
     const was = steps();
     await vi.waitFor(() => expect(s().keeping).toBe(false));
     const recipe = stored.at(-1)!;
@@ -257,7 +263,8 @@ describe('a model that is put away or opened again', () => {
     reopenPlan();
     await wider(one!);
     // Closed while the parts are cut again.
-    instead.cutOut = (own, ...a) => { closeModel(); return own(...a); };
+    noLongerWaits();
+    instead.cutOut = async (own, ...a) => { await closeModel(); return own(...a); };
     await recutPlan();
     expect(s().phase).toBe('none');
     const kept = () => vi.mocked(modelLibrary.keep).mock.calls.filter(([id]) => id === 'later');
@@ -274,6 +281,7 @@ describe('a model that is put away or opened again', () => {
     made.desk = jobs();
     await openModelFile(new File([ballObj()], 'ball.obj'));
     await vi.waitFor(() => expect(s()).toMatchObject({ id: 'first', keeping: false }), { timeout: 20_000 });
+    noLongerWaits();
     for (const works of [true, false]) {
       let end!: () => void;
       vi.mocked(modelLibrary.keep).mockImplementationOnce(() => new Promise((yes, no) => { end = () => (works ? yes(true) : no(new Error('No room.'))); }));

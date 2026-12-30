@@ -9,6 +9,7 @@
  * lies above a sheet comes straight off what lies below it. Last a square peg goes where both have solid material behind the sheet
  * (`pegsOn`).
  */
+import type { PartsCheckSizes } from './partsCheck';
 import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 import type { UnseenSizes } from './unseen';
@@ -90,6 +91,17 @@ export interface PullSizes {
   cells: number;
   /** The same for the sheet it is cut along in the end. */
   fineCells: number;
+  /**
+   * A large piece of the rest (`looseMm3`) that comes loose and shows too little for a part of its own (`looseSkin`) goes with the piece it has
+   * the largest cut face in common with, and its skin is never a reason against a way. Missing: it goes with the piece it shares the most points
+   * with, and what shows of it counts as skin on the wrong part.
+   */
+  looseAlong?: boolean;
+  /** Only this one of the ways is tried, counted from the first (`at` of a cut), or all but these: for a cut made once more along the way it took, and for the next best ways. */
+  onlyWay?: number;
+  notWays?: readonly number[];
+  /** And no step of that sheet is wider than this, mm, however long the part is: a head of hair with a long braid is cut along squares as small as one without. Missing: counted over its longest side only. */
+  squareMm?: number;
   /** So many ways are tried in all, when the rest would fall apart along the first. A loose piece of the rest with less skin than this share of its surface goes with the part. */
   tries: number;
   looseSkin: number;
@@ -107,6 +119,10 @@ export interface PullSizes {
   ownMm3: number;
   /** Then what is as large as this beside the part, a share, may go along with it, when no more than `ownSeenMm2` of it shows: the inside of a head between the cut of the hair and that of the face. */
   ownTakeShare: number; ownSeenMm2: number;
+  /** From cleanup 25 one goes along too that is as large as this beside the part, a share, when no more than `seenShare` of its surface shows: the inside of a head that hung on the bodice by the neck alone. */
+  join?: { share: number; seenShare: number };
+  /** From cleanup 25 what was cut is looked at as the check of the parts does (`lockedIn`): where it still catches, another way out is taken when that one is free. */
+  comesOff?: PartsCheckSizes;
   /** Whether that is allowed. */
   own?: boolean;
   /** What comes loose of the rest and has so much of its skin, a share, from what was chosen goes back to the part: the tip of a lock on the wrong side of the cut. */
@@ -637,13 +653,15 @@ export function seamOf({ positions: p, indices: x }: TriMesh, on: Uint8Array): n
 }
 /** Points beside the part that its grid has as well, in steps. */
 const BESIDE = 6;
-/** The part, turned so that the way out is up, on a grid: along every upright line, which skin it goes through. The whole model counts, not only what lies near. `belowMm`: so much of the rest under the part is on it at least, for a peg to stand in. */
-export function columnsOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], most: number, belowMm: number, whole = false): { grid: Columns; from: Vec3 } {
+/** A grid whose steps are given in mm has no more places than this in the box of the part: its steps grow with a part too large for that. */
+const FINE_MOST = 4e7;
+/** The part, turned so that the way out is up, on a grid: along every upright line, which skin it goes through. The whole model counts, not only what lies near. `belowMm`: so much of the rest under the part is on it at least, for a peg to stand in. `finest`: no step is wider than this, mm, while the grid stays small enough. */
+export function columnsOf({ positions: p, indices: x }: TriMesh, on: Uint8Array, [u, v, w]: [Vec3, Vec3, Vec3], most: number, belowMm: number, whole = false, finest = Infinity): { grid: Columns; from: Vec3 } {
   const q = new Float32Array(p.length), lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < p.length; i += 3) for (const [k, a] of [u, v, w].entries()) q[i + k] = p[i]! * a[0] + p[i + 1]! * a[1] + p[i + 2]! * a[2];
   on.forEach((yes, t) => { if (yes || whole) for (let i = 0; i < 9; i++) { const k = i % 3, a = q[3 * x[3 * t + Math.floor(i / 3)]! + k]!; lo[k] = Math.min(lo[k]!, a); hi[k] = Math.max(hi[k]!, a); } });
   // A little aside, so that a line hardly ever runs along an edge.
-  const size = Math.max(...hi.map((a, k) => a - lo[k]!)), step = Math.max(0.12, size / most), from = lo.map((a, k) => a - (Math.max(BESIDE, k === 2 ? Math.ceil(belowMm / step) + 1 : 0) + 0.37) * step) as Vec3, n = hi.map((a, k) => Math.ceil((a - from[k]!) / step) + BESIDE + 1) as Vec3, many = n[0] * n[1];
+  const size = Math.max(...hi.map((a, k) => a - lo[k]!)), step = Math.max(0.12, Math.min(size / most, Math.max(finest, Math.cbrt(hi.reduce((s, a, k) => s * (a - lo[k]!), 1) / FINE_MOST)))), from = lo.map((a, k) => a - (Math.max(BESIDE, k === 2 ? Math.ceil(belowMm / step) + 1 : 0) + 0.37) * step) as Vec3, n = hi.map((a, k) => Math.ceil((a - from[k]!) / step) + BESIDE + 1) as Vec3, many = n[0] * n[1];
   const lines: number[][] = Array.from({ length: many }, () => []);
   for (let t = 0; t < x.length; t += 3) {
     const a = 3 * x[t]!, b = 3 * x[t + 1]!, c = 3 * x[t + 2]!, ax = (q[a]! - from[0]) / step, ay = (q[a + 1]! - from[1]) / step, bx = (q[b]! - q[a]!) / step, by = (q[b + 1]! - q[a + 1]!) / step, cx = (q[c]! - q[a]!) / step, cy = (q[c + 1]! - q[a + 1]!) / step, d = bx * cy - by * cx;
@@ -758,7 +776,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
     }
     pieces.push(piece);
   }
-  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? sizes.ownTakeShare : sizes.takeShare) * part);
+  const most = pieces.reduce((m, q) => Math.max(m, q.cells), 0), part = along ? of.reduce((m, v) => m + Number(v === 1), 0) : 0, loose = pieces.filter((q) => q.cells < most && q.cells * step ** 3 > sizes.looseMm3 && q.cells > (sizes.own ? Math.max(sizes.ownTakeShare, sizes.join?.share ?? 0) : sizes.takeShare) * part);
   const bad = sizes.own ? loose.filter((q) => q.cells * step ** 3 < sizes.ownMm3) : loose;
   if (!bad.length) return false;
   // Which piece a triangle that shows lies on: the one just under it.
@@ -782,7 +800,7 @@ function fallsApart(mesh: TriMesh, on: Uint8Array, { n, step, from, solid, joine
 }
 /** The plan for one way out. */
 export function planAlong(mesh: TriMesh, on: Uint8Array, frame: [Vec3, Vec3, Vec3], wrongMm2: number, sizes: PullSizes, swells: boolean): PullPlan {
-  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm), told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
+  const { grid, from } = columnsOf(mesh, on, frame, sizes.fineCells, sizes.rootMm, false, sizes.squareMm), told: SheetTold = {}, sheet = sheetOf(grid, sizes, swells, told), { n: [X, Y, Z], step } = grid, pegs = told.flat ? [] : pegsOn(grid, sheet, sizes);
   const above = (a: number, b: number, c: number): number => {
     const u = Math.max(0, Math.min(X - 1.001, (a - from[0]) / step)), v = Math.max(0, Math.min(Y - 1.001, (b - from[1]) / step)), i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, o = j * X + i;
     const p = sheet[o]!, q = sheet[o + 1]!, r = sheet[o + X]!, z = sheet[o + X + 1]!, du = (1 - t) * (q - p) + t * (z - r), dv = (1 - s) * (r - p) + s * (z - q);

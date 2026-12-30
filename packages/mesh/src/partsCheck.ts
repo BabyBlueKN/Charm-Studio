@@ -150,7 +150,7 @@ function pieces({ positions: p, indices: x }: TriMesh, t: number, step: number, 
 }
 
 function pointsOf(mesh: TriMesh, step: number): Points {
-  let room = Math.max(1024, mesh.indices.length / 2), n = 0;
+  let room = Math.max(1024, Math.ceil(mesh.indices.length / 2)), n = 0; // whole also for a piece of a surface, with an odd number of triangles
   let at = new Float32Array(3 * room), face = new Float32Array(3 * room), area = new Float32Array(room), tri = new Int32Array(room), piece = new Int32Array(room);
   const more = <T extends Float32Array | Int32Array>(a: T, size: number): T => { const b = new (a.constructor as new (n: number) => T)(size); b.set(a); return b; };
   for (let t = 0; t < mesh.indices.length / 3; t++) {
@@ -323,7 +323,7 @@ function* placesOf(part: Part, thick: Map<number, number>, thinMm: number, thinR
   return out.sort((a, b) => b.areaMm2 - a.areaMm2);
 }
 /** The value that half of the weight lies under, or another share of it. */
-function middle(list: [number, number][], share = 0.5): number {
+export function middle(list: [number, number][], share = 0.5): number {
   const all = list.reduce((s, [, w]) => s + w, 0);
   let sum = 0;
   for (const [v, w] of list.sort((a, b) => a[0] - b[0])) if ((sum += w) >= share * all) return v;
@@ -596,6 +596,13 @@ function wholePlace({ points, box }: Part, q: Points, size: number, list: readon
     if (some?.some((f) => dot(f, faceAt(points, i)) > 0.5)) out.push(i);
   }
   return out;
+}
+
+/** Whether one part cannot be taken off the others, in whatever order they go: only that of all `checkParts` looks for. Pegs that are not made yet are not known. */
+export function lockedIn(given: readonly CheckedPart[], one: number, sizes: PartsCheckSizes): boolean {
+  const stage: PartsCheckStage = { what: 'stuck', done: 0, of: 1 }, parts = given.map(({ mesh }) => { const g = prepare(mesh, sizes.stepMm, stage); for (let r = g.next(); ; r = g.next()) if (r.done) return r.value; });
+  const g = stuckIn(new Assembly(parts, given.map((q) => q.ways), [], sizes), parts.map((_, i) => i), () => stage);
+  for (let r = g.next(); ; r = g.next()) if (r.done) return r.value.some((set) => set.includes(one));
 }
 
 /**

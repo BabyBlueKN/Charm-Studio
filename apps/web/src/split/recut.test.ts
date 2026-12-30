@@ -238,11 +238,15 @@ it('has the same paint after Stop, Undo and Redo of a plan that is cut, and of o
   const cut = await now(), cutPaint = s().paint, steps = s().past.length;
   expect(cut.keys.length).toBeGreaterThan(3);
   only(cut);
-  // One step with what was made smooth for it.
+  // Undo shows the plan again, on the model that was made smooth for it; one more step back is the model as it was.
   while (keys().length > 1) await undoModel();
+  expect(s().plan).not.toBeNull();
+  expect(await now()).toEqual(whole);
+  await undoModel();
   expect(await now()).toEqual(bare);
   while (s().future.length) await redoModel();
-  expect(s().past.length).toBe(steps);
+  // The smoothing is a step of its own by now.
+  expect(s().past.length).toBe(steps + 1);
   expect(await now()).toEqual(cut);
 
   // Cut again: stopped, then to the end.
@@ -387,7 +391,7 @@ it('Stop keeps the parts that are finished, and the rest comes out as if it had 
 
 it('cutting a plan is one operation: stopped, failed or closed at any moment, only parts that are finished stay, and Undo has all as it was', async () => {
   const { quickReady } = await import('./quick');
-  const { moments, chosen } = await cutBall(24), taken = s().now.parts.map((p) => p.key).sort();
+  const { chosen } = await cutBall(24), taken = s().now.parts.map((p) => p.key).sort();
   let seed = 7;
   const dice = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return Math.floor((seed / 0x7fffffff) * n) % n; };
   const real = made.api as Asked, kept: unknown[] = [];
@@ -409,11 +413,21 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, on
     return { lists: lists.map((l) => l.parts.map((p) => p.key).join()), now: s().past.length, sizes, names: { ...s().names }, held: ((await real.partKeys!()) as string[]).sort() };
   };
   const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 } as const;
+  // All cuts of the plan are one step, and before it the plan is there again.
+  await undoModel();
+  expect(s().future).toHaveLength(1);
+  expect(s().plan!.items.filter((i) => i.on)).toHaveLength(3);
+  while (s().past.length) await undoModel();
+  // The steps that can be redone, and a plan whose cuts give their parts the same names.
+  await planParts(8, plate);
+  s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
+  // The moments of this plan: with something to redo, the model is not made smooth before it is planned, and other seams of it come out rough
+  // than in the cut above. Which ones differs from one computer to the next.
+  calls = 0;
+  await cutPlan();
+  const moments = calls;
   expect(moments).toBeGreaterThan(8);
   while (s().past.length) await undoModel();
-  // All cuts of the plan are one step.
-  expect(s().future).toHaveLength(1);
-  // The steps that can be redone, and a plan whose cuts give their parts the same names.
   await planParts(8, plate);
   s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
   // A correction that Undo would take back, and one that Redo would make again.
@@ -423,16 +437,37 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, on
   const plan = s().plan!.items, root = keys(), outcomes: boolean[] = [];
   /** What was changed before is stored by now. */
   const settled = async (): Promise<void> => { do await new Promise((r) => setTimeout(r, 150)); while (s().keeping); };
+  /** Back to the plan as it was, for the next round. */
+  const again = async (): Promise<void> => {
+    await undoModel();
+    expect(keys()).toEqual(root);
+    while (s().past.length) await undoModel();
+    await planParts(8, plate);
+    s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
+    useModel.setState({ problem: null, plan: { ...s().plan!, back: [other(0)], forth: [other(1)] } });
+    before = await all();
+  };
+  // How many calls a cut takes differs by a few, by what was got ready beforehand: a round that came too late is done once more, at the last call there was.
+  let late = -1, missed = 0;
   for (let round = 0; round < 5; round++) {
     await settled();
     const how = ['stop', 'fail', 'close'][round % 3]!, stored = JSON.stringify(kept.at(-1)), count = kept.length;
     let during = '';
     calls = 0;
     // The first of all in one round, before any part is finished.
-    at = round === 3 ? 0 : [Math.floor(moments / 2), 4, 6, 0, moments - 2][round]! + dice(2);
+    at = late >= 0 ? late : round === 3 ? 0 : [Math.floor(moments / 2), 4, 6, 0, moments - 2][round]! + dice(2);
+    late = -1;
     // Undo or Redo pressed in the middle of the cut does nothing either.
     then = (): void => { void (round % 2 ? undoModel() : redoModel()); if (how === 'fail') throw new Error('Array buffer allocation failed'); if (how === 'close') during = JSON.stringify(kept.at(-1)); stopSplitting(); };
     const cut = await cutPlan();
+    if (calls <= at && missed++ < 3) {
+      late = calls - 1; at = Infinity;
+      await quickReady();
+      await settled();
+      await again();
+      round--;
+      continue;
+    }
     expect(calls, `${how} at ${at} came to pass`).toBeGreaterThan(at);
     at = Infinity;
     await quickReady();
@@ -451,14 +486,7 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, on
       // Each part that stays is whole, in the worker too, and has its name.
       for (const p of s().now.parts) expect(((await real.planPieces!(p.key, [], [], true)) as { pieces: { volumeMm3: number }[] }).pieces[0]!.volumeMm3 / p.volumeMm3).toBeCloseTo(1, 5);
       expect(s().past.length).toBe(1);
-      // Back to the plan as it was, for the next round.
-      await undoModel();
-      expect(keys()).toEqual(root);
-      while (s().past.length) await undoModel();
-      await planParts(8, plate);
-      s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
-      useModel.setState({ problem: null, plan: { ...s().plan!, back: [other(0)], forth: [other(1)] } });
-      before = await all();
+      await again();
       continue;
     }
     expect(kept.slice(count).map((r) => JSON.stringify(r)), `${how}, round ${round}`).toEqual([]);

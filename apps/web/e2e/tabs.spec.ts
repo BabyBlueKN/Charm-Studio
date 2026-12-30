@@ -2,12 +2,12 @@
 import { openIn } from './openIn';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from './axe';
-import { toEdit, toSplit } from './places';
+import { toEdit, toPrint, toSplit } from './places';
 import { openTools, openView, ribbonTool } from './ribbon';
 
-const tab = (page: Page, id: 'cookie' | 'editor' | 'print' | 'inventory') => page.getByTestId(`tab-${id}`);
-/** A tab, or a tile of the 3D Editor for its two places. */
-const goTo = (page: Page, id: 'cookie' | 'splitter' | 'editor' | 'print' | 'inventory') => (id === 'splitter' ? toSplit(page) : id === 'editor' ? toEdit(page) : tab(page, id).click());
+const tab = (page: Page, id: 'cookie' | 'editor' | 'inventory') => page.getByTestId(`tab-${id}`);
+/** A tab, or a tile of the 3D Editor for its places. */
+const goTo = (page: Page, id: 'cookie' | 'splitter' | 'editor' | 'print' | 'inventory') => (id === 'splitter' ? toSplit(page) : id === 'editor' ? toEdit(page) : id === 'print' ? toPrint(page) : tab(page, id).click());
 const design = (page: Page) => page.evaluate(() => JSON.stringify(window.__charmStudio!.docStore!.project));
 const addShape = (page: Page, kind: string) => page.getByTestId(`rb-${kind}`).press('Enter');
 /** The bars cut nothing off, and neighbours in the top bar do not touch. */
@@ -57,11 +57,9 @@ test('going to another workspace or place changes nothing in the design; the las
   await expect(tab(page, 'cookie')).toBeFocused();
   await expect(tab(page, 'cookie')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('welcome')).toHaveCount(0);
-  // Round to the last ones, Inventory and Print, and on to the one before them.
+  // Round to the last one, the Inventory, and on to the one before it.
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'inventory')).toBeFocused();
-  await page.keyboard.press('ArrowLeft');
-  await expect(tab(page, 'print')).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(tab(page, 'editor')).toBeFocused();
   await expect(page.getByTestId('welcome')).toHaveCount(0);

@@ -24,7 +24,7 @@ import type { Given, SharedApi } from './shared.worker';
 import { takeOver, takesOf, type Takes } from './ownSettings';
 import { stepsAhead, backTo } from './stepsAhead';
 import { closeTab, onlyIn, openProjects, ownTab, ownWorkspace, roomForDesign, showTab, stepsOfTab, tabOfProject, useTabs } from './tabs';
-import { useUiMode } from './uiMode';
+import { placeNow, useUiMode } from './uiMode';
 import { withDetails } from './wording';
 
 /** What is shared, said while it takes a moment; and the question when a split would be lost. `cut`: the model has steps; else only its size was changed. */
@@ -97,7 +97,7 @@ export async function closeWithModel(key: number): Promise<void> {
   const pair = tabOfModel();
   await closeTab(key);
   const { tabs, active } = useTabs.getState();
-  if (key === pair && (!tabs.some((t) => t.key === key) || (active === key && !docStore.project.rootIds.length))) closeModel();
+  if (key === pair && (!tabs.some((t) => t.key === key) || (active === key && !docStore.project.rootIds.length))) await closeModel();
 }
 /** The parts of the model that is open and of a design, each with its name on both sides. Null when they do not belong together. */
 export const partsOnBoth = (project: string): readonly { key: string; id: string }[] | null => links.find((l) => l.parts && l.opening === openingNow() && l.project === project)?.sent ?? null;
@@ -232,7 +232,7 @@ async function inWorker<T>(job: (api: Comlink.Remote<SharedApi>) => Promise<T>):
     worker.terminate();
   }
 }
-const inTab = (tab: 'editor' | 'splitter'): boolean => useUiMode.getState().tab === tab;
+const inTab = (tab: 'editor' | 'splitter'): boolean => placeNow() === tab;
 const notBusy = (tab: 'editor' | 'splitter'): Promise<boolean> => new Promise((done) => {
   const look = (): boolean => {
     const s = useModel.getState(), gone = s.phase === 'none' || !inTab(tab);

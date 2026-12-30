@@ -1,14 +1,13 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import type { ChildProcess } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import type { IncomingMessage } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connect } from 'vite';
 import { generateDefaults } from '@charm-studio/defaults/generate';
-import { countedRental, dropRental, endRental, forgetJob, giveRental, overRentals, readRentals, type Rental } from '../../tools/image-to-3d.mjs';
+import { askRental, Busy, countedRental, dropRental, endRental, forgetJob, giveRental, locked, overRentals, readRentals, wantRental, withdrawAsks, type Rental } from '../../tools/image-to-3d.mjs';
 import { readJson } from './mcpBridge.ts';
-import { codexCommand } from './redrawServer.ts';
+import { codexCommand } from './codexCommand.ts';
+import { askCodex, clearLeft, dropFolder, workFolder, type PictureRun } from './pictureHelper.ts';
 import { rentedFor, secondsLeft, spentUsd } from './src/generate/money.ts';
 import { drawWishes, figureSchema, lookFirst, modelCheck, modelSchema, readFigure, readWishes, SIDES, wishesCheck, wishesSchema, type Side } from './src/generate/wishes.ts';
 
@@ -17,7 +16,6 @@ import { drawWishes, figureSchema, lookFirst, modelCheck, modelSchema, readFigur
  * own Codex. The page never sees the address or the token of the graphics computer. Nothing here can start one: that is done over the
  * owner's MCP connection, after the price was approved. What can be done here is use it, keep its limit and have it removed.
  */
-const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JOB = /^[a-f0-9]{32}$/;
 /** Nobody's job: asking for it is answered by our worker alone, and does not count as use. */
 const NO_JOB = '0'.repeat(32);
@@ -62,92 +60,70 @@ interface Drawing { child: ChildProcess | null; stopped: boolean; began: number;
 
 export function generateBridge(secret: string, local: (req: IncomingMessage) => boolean): Connect.NextHandleFunction {
   const drawings = new Map<string, Drawing>();
+  void clearLeft();
 
-  function codex(d: Drawing, dir: string, args: string[], prompt: string): Promise<{ code: number | null; err: string }> {
+  async function codex(d: Drawing, dir: string, images: string[], prompt: string, schema?: object): Promise<PictureRun> {
     const cli = codexCommand();
     if (!cli) throw new Say('Codex is not installed on this computer.', 503);
-    if (d.stopped) return Promise.resolve({ code: -1, err: '' });
-    return new Promise((done) => {
-      const child = spawn(cli.command, [...cli.args, 'exec', '--skip-git-repo-check', '-C', dir, ...args, '-'], { cwd: dir, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
-      let err = '';
-      d.child = child;
-      child.stderr!.on('data', (x) => { err = (err + x).slice(-2000); });
-      const timer = setTimeout(() => child.kill(), generateDefaults.wishStepMinutes * 60_000), end = (code: number | null) => { clearTimeout(timer); d.child = null; done({ code, err }); };
-      child.on('close', end);
-      child.on('error', () => end(-1));
-      child.stdin!.on('error', () => undefined);
-      child.stdin!.end(prompt);
-    });
+    if (schema) await writeFile(join(dir, 'schema.json'), JSON.stringify(schema));
+    if (d.stopped) return { code: -1, err: '', said: '', picture: null };
+    return askCodex(cli, { dir, images, prompt, timeoutMs: generateDefaults.wishStepMinutes * 60_000, running: (child) => { d.child = child; }, ...(schema && { schema: 'schema.json' }) });
+  }
+  /** Does the work in a folder of its own, which goes at the end, and says what went wrong in words of ours. */
+  async function inFolder(d: Drawing, otherwise: string, work: (dir: string) => Promise<void>): Promise<void> {
+    let dir = '';
+    try {
+      dir = await workFolder('generate');
+      await work(dir);
+    } catch (e) {
+      d.error = e instanceof Say ? e.message : otherwise;
+    } finally {
+      d.ended = Date.now();
+      if (dir) await dropFolder(dir);
+    }
   }
   /** Each picture is drawn again with the wishes, then all are looked at beside the ones they came from. One that does not fit is left out, and all of them when the front does not. */
-  async function draw(d: Drawing, given: Given, wishes: string[]): Promise<void> {
-    const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
-    try {
-      const sides = SIDES.filter((s) => given[s]), names: string[] = [], made: Pictures = {};
-      for (const s of sides) { const name = `${s}.${given[s]!.kind}`; names.push(name); await writeFile(join(dir, name), given[s]!.data); }
-      for (const [i, s] of sides.entries()) {
-        const r = await codex(d, dir, ['-s', 'workspace-write', '-i', names[i]!, ...(i && made.front ? ['-i', 'new-front.png'] : [])], drawWishes(s, wishes, !!i));
-        if (d.stopped) return;
-        const file = join(dir, `new-${s}.png`), png = existsSync(file) ? await readFile(file) : null;
-        if (r.code !== 0 || !png || !PNG.every((b, k) => png[k] === b)) {
-          if (s === 'front') throw new Say(whyNot(r.err) ?? 'The pictures could not be changed.');
-          continue;
-        }
-        made[s] = png;
-      }
-      const now = sides.filter((s) => made[s]);
-      await writeFile(join(dir, 'schema.json'), JSON.stringify(wishesSchema));
-      await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...now.flatMap((s) => ['-i', names[sides.indexOf(s)]!, '-i', `new-${s}.png`])], wishesCheck(now, wishes));
+  const draw = (d: Drawing, given: Given, wishes: string[]): Promise<void> => inFolder(d, 'The pictures could not be changed.', async (dir) => {
+    const sides = SIDES.filter((s) => given[s]), names: string[] = [], made: Pictures = {};
+    for (const s of sides) { const name = `${s}.${given[s]!.kind}`; names.push(name); await writeFile(join(dir, name), given[s]!.data); }
+    for (const [i, s] of sides.entries()) {
+      const r = await codex(d, dir, [names[i]!, ...(i && made.front ? ['new-front.png'] : [])], drawWishes(s, wishes, !!i));
       if (d.stopped) return;
-      const found = readWishes(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), now, wishes.length), fits = found?.fits.includes('front') ? found.fits : [];
-      d.done = { pictures: Object.fromEntries(fits.map((s) => [s, made[s]!.toString('base64')])), wishes: wishes.map((_, i) => !!fits.length && !!found?.done[i]), unsure: found?.unsure ?? [] };
-    } catch (e) {
-      d.error = e instanceof Say ? e.message : 'The pictures could not be changed.';
-    } finally {
-      d.ended = Date.now();
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      if (r.code !== 0 || !r.picture) {
+        if (s === 'front') throw new Say(whyNot(r.err) ?? 'The pictures could not be changed.');
+        continue;
+      }
+      made[s] = r.picture;
+      await writeFile(join(dir, `new-${s}.png`), r.picture);
     }
-  }
+    const now = sides.filter((s) => made[s]);
+    const { said } = await codex(d, dir, now.flatMap((s) => [names[sides.indexOf(s)]!, `new-${s}.png`]), wishesCheck(now, wishes), wishesSchema);
+    if (d.stopped) return;
+    const found = readWishes(said, now, wishes.length), fits = found?.fits.includes('front') ? found.fits : [];
+    d.done = { pictures: Object.fromEntries(fits.map((s) => [s, made[s]!.toString('base64')])), wishes: wishes.map((_, i) => !!fits.length && !!found?.done[i]), unsure: found?.unsure ?? [] };
+  });
 
   /** The pictures are looked at before anything is rented. Nothing is drawn. */
-  async function describe(d: Drawing, given: Given): Promise<void> {
-    const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
-    try {
-      const sides = SIDES.filter((s) => given[s]), names = sides.map((s) => `${s}.${given[s]!.kind}`);
-      for (const [i, s] of sides.entries()) await writeFile(join(dir, names[i]!), given[s]!.data);
-      await writeFile(join(dir, 'schema.json'), JSON.stringify(figureSchema));
-      const { err } = await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...names.flatMap((n) => ['-i', n])], lookFirst(sides));
-      if (d.stopped) return;
-      const figure = readFigure(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), sides);
-      if (!figure) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about them.');
-      d.done = { figure };
-    } catch (e) {
-      d.error = e instanceof Say ? e.message : 'They could not be looked at.';
-    } finally {
-      d.ended = Date.now();
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    }
-  }
+  const describe = (d: Drawing, given: Given): Promise<void> => inFolder(d, 'They could not be looked at.', async (dir) => {
+    const sides = SIDES.filter((s) => given[s]), names = sides.map((s) => `${s}.${given[s]!.kind}`);
+    for (const [i, s] of sides.entries()) await writeFile(join(dir, names[i]!), given[s]!.data);
+    const { err, said } = await codex(d, dir, names, lookFirst(sides), figureSchema);
+    if (d.stopped) return;
+    const figure = readFigure(said, sides);
+    if (!figure) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about them.');
+    d.done = { figure };
+  });
 
   /** The finished model is looked at beside the pictures it was made from. Nothing is drawn. */
-  async function lookAt(d: Drawing, given: Given, model: Given, wishes: string[], parts: string[]): Promise<void> {
-    const dir = await mkdtemp(join(tmpdir(), 'charm-generate-'));
-    try {
-      const names: string[] = [];
-      for (const [of, all] of [['', given], ['model-', model]] as const) for (const s of SIDES) if (all[s]) { names.push(`${of}${s}.${all[s].kind}`); await writeFile(join(dir, names.at(-1)!), all[s].data); }
-      await writeFile(join(dir, 'schema.json'), JSON.stringify(modelSchema));
-      const { err } = await codex(d, dir, ['-s', 'read-only', '--output-schema', 'schema.json', '-o', 'check.json', ...names.flatMap((n) => ['-i', n])], modelCheck(SIDES.filter((s) => given[s]), SIDES.filter((s) => model[s]), wishes, parts));
-      if (d.stopped) return;
-      const found = readWishes(await readFile(join(dir, 'check.json'), 'utf8').catch(() => ''), [], wishes.length, parts.length);
-      if (!found) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about the model.');
-      d.done = { wishes: found.done, unsure: found.unsure, ...(found.parts && { parts: found.parts }) };
-    } catch (e) {
-      d.error = e instanceof Say ? e.message : 'The model could not be looked at.';
-    } finally {
-      d.ended = Date.now();
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    }
-  }
+  const lookAt = (d: Drawing, given: Given, model: Given, wishes: string[], parts: string[]): Promise<void> => inFolder(d, 'The model could not be looked at.', async (dir) => {
+    const names: string[] = [];
+    for (const [of, all] of [['', given], ['model-', model]] as const) for (const s of SIDES) if (all[s]) { names.push(`${of}${s}.${all[s].kind}`); await writeFile(join(dir, names.at(-1)!), all[s].data); }
+    const { err, said } = await codex(d, dir, names, modelCheck(SIDES.filter((s) => given[s]), SIDES.filter((s) => model[s]), wishes, parts), modelSchema);
+    if (d.stopped) return;
+    const found = readWishes(said, [], wishes.length, parts.length);
+    if (!found) throw new Say(whyNot(err) ?? 'ChatGPT could not say anything about the model.');
+    d.done = { wishes: found.done, unsure: found.unsure, ...(found.parts && { parts: found.parts }) };
+  });
   /** Checks what is asked of Codex and begins it, one at a time. The page gives its number, so that it can stop it before this was answered; asked again with the same one it is begun once. */
   function begin(given: unknown, work: (d: Drawing) => Promise<void>): { drawing: string } {
     const id = String(given);
@@ -182,6 +158,8 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     /** With a run: the computer of that run, and `other`: one that was rented for another one. `unsure`: there may be one, but its record cannot be read. */
     async status({ run }) {
       const told = async (c: Rental | null) => c && { ...facts(c), ...(await healthOf(c)) }, own = run ? meant({ run }) : connected();
+      // Its run waits for it: taken up again it is wanted again.
+      if (run && own) wantRental(own, true);
       return { wishes: !!codexCommand(), ...past(run), computer: await told(own), other: run && !own ? await told(connected()) : null };
     },
     /**
@@ -196,6 +174,15 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       const told = seconds >= 0 && await tell(c, seconds, more).then((u) => u.ok, () => false);
       return { computer: { ...facts(c), state: ours ? 'on' : r?.status === 401 ? 'refused' : 'away', told }, ...past(run) };
     },
+    /** The number of the request for a computer for this run, for the owner to say yes to. It can be used once (tools/image-to-3d.mjs). Null: there is one already. */
+    async request({ run, limitUsd }) {
+      return { approval: askRental(String(run), Number(limitUsd)) };
+    },
+    /** The run is taken off the list: a yes to what it asked for does not count any more. */
+    async withdraw({ run }) {
+      locked(() => withdrawAsks([String(run)]));
+      return {};
+    },
     /** The run has it on its receipt: nothing has to be left for it any more. */
     async counted({ id, run }) {
       countedRental(String(id), String(run));
@@ -204,7 +191,10 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
     /** The records of the computers that were rented for the runs `from` name the run `to` instead, on the word of the device that has all of them. */
     async give({ from, to }) {
       const of = Array.isArray(from) ? from : [];
-      for (const c of readRentals().rentals) if (c.run && of.includes(c.run)) giveRental(c, String(to));
+      locked(() => {
+        withdrawAsks(of.map(String));
+        for (const c of readRentals().rentals) if (c.run && of.includes(c.run)) giveRental(c, String(to));
+      });
       return {};
     },
     /** Tells the computer when its money is used up, before anything is sent to it. */
@@ -253,7 +243,20 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
      * Only its own record goes: another one may have been connected while this one was asked.
      */
     async remove(which) {
-      const c = meant(which);
+      // By a run: what it had asked for does not count any more, before it is looked whether there is one.
+      let c = meant(which);
+      if (which['run']) try {
+        c = locked(() => {
+          withdrawAsks([String(which['run'])]);
+          const now = meant(which);
+          // One that is only being started cannot be asked yet: who starts it is told.
+          if (now && !now.url) wantRental(now, false);
+          return now;
+        });
+      } catch (e) {
+        // That there is none has to be sure; one that is there goes in any case.
+        if (!(e instanceof Busy) || !c?.url) throw e;
+      }
       if (!c) { const { unsure, ...over } = past(which['run']); return { gone: !unsure, computer: null, ...over }; }
       const gone = await ask(c, '/remove', {}, 90_000).then(async (r) => r.ok && (await r.json()).removed === true).catch(() => false), computer = facts(c);
       // Its own run counts it with this answer; for the run of another device a word is left.
@@ -307,7 +310,7 @@ export function generateBridge(secret: string, local: (req: IncomingMessage) => 
       res.setHeader('Content-Type', 'application/octet-stream');
       res.end(out);
     } catch (e) {
-      end(e instanceof Say ? e.code : 502, { error: e instanceof Say ? e.message : 'The graphics computer did not answer.' });
+      end(e instanceof Say ? e.code : 502, { error: e instanceof Say || e instanceof Busy ? e.message : 'The graphics computer did not answer.' });
     }
   };
 }

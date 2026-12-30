@@ -5,7 +5,7 @@ vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: vi.fn() }));
 
-import { holdAsked, makeProject, partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
+import { holdAsked, makeProject, orderOf, partsToPrint, saveParts, setProps, tiltNow, undoModel, useModel, workerForTest, type ModelPart, type PrintJob } from './model';
 
 const now = () => useModel.getState(), lay = { turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], move: [0, 0, 0], size: [10, 10, 10] };
 const part = (key: string): ModelPart => ({ key, shape: {} as ModelPart['shape'], volumeMm3: 1000, min: [0, 0, 0], max: [10, 10, 10], way: [0, 0, 0], number: Number(key.slice(2)) });
@@ -153,4 +153,37 @@ it('takes only the parts for one of two printers, and the loose pegs with one of
   expect(await names(undefined)).toEqual(['0.1', '0.2', 'Pegs']);
   expect(await names({ keys: ['0.2'], pegs: false, tag: 'A1' })).toEqual(['0.2']);
   expect(await names({ keys: ['0.1'], pegs: true, tag: 'X2D' })).toEqual(['0.1', 'Pegs']);
+});
+it('keeps the print order that was chosen for the parts of one of two printers, and asks for it only where there is room', async () => {
+  const shared = { ...job, way: { parts: { '0.1': { print_turn: '2', wall_loops: '4' } } }, only: { keys: ['0.1'], pegs: false, tag: 'A1' } } as unknown as PrintJob, plates = partsToPrint(shared);
+  await later();
+  ways();
+  for (const key of ['0.1', '0.2']) { await later(1000); stands[key]?.(); }
+  await later(1000);
+  expect((await plates)!.parts.map((p) => p.own)).toEqual([{ print_turn: '2', wall_loops: '4' }]);
+  expect([orderOf(shared).turnsWhereFree, orderOf(job).turnsWhereFree]).toEqual([true, undefined]);
+});
+
+it('two choices soon after one another: ending the first does not end the second', async () => {
+  // As the worker does it: only one at a time makes room, `noRooms` ends whichever that is, and it answers late.
+  const late = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 900));
+  let running: { end: () => void; done: () => void } | null = null, asked = 0;
+  workerForTest({
+    rooms: () => { asked++; running?.end(); return new Promise((r) => { let over = false; running = { end: () => { over = true; void late(null).then(r); }, done: () => { if (!over) r({ made: 1 }); } }; }); },
+    noRooms: async () => running?.end(),
+    twins: async () => [], links: async () => [], noHolding: async () => undefined,
+    painted: async (list: { key: string }[]) => list.map((l) => ({ name: l.key })),
+  } as never);
+  useModel.setState({ lay: { on: false, stay: [] }, now: { ...now().now, seats: [{ room: true }] } as never });
+  const first = open();
+  await later();
+  first.page.left = true;
+  const second = open();
+  await later(1000);
+  expect(asked).toBe(2);
+  running!.done();
+  await later(1000);
+  expect(await first.plates).toBeNull();
+  expect(await second.plates).not.toBeNull();
+  ways = () => undefined;
 });

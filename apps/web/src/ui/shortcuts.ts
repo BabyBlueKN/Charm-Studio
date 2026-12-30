@@ -19,8 +19,9 @@ import { actionOf, baseKey, eventOf, keysFor, resolveKey, type AppActionId, type
 import { chooseGizmo } from '../state/split';
 import { clearFace } from '../state/face';
 import { redoOne, undoOne } from '../state/oneUndo';
-import { cancelModel, modelInView, redoModel, undoModel } from '../split/model';
-import { isBeside, useUiMode, workspaceOf } from '../state/uiMode';
+import { filesShown, undoFiles } from './filesShown';
+import { cancelModel, modelInView } from '../split/model';
+import { inEditor, isBeside, useUiMode, workspaceOf } from '../state/uiMode';
 
 function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
@@ -207,8 +208,8 @@ export function useShortcuts(): void {
         if (isTextEntry(e.target)) return;
         // The inventory and the printers have nothing to do with the design, so no step of that is taken back unseen.
         if (useUiMode.getState().tab !== 'print') { if (r.id === 'help') useApp.setState({ helpOpen: true }); if (['help', 'save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault(); return; }
-        const split = workspaceOf('print') === 'splitter' && modelInView();
-        const there: Partial<Record<string, () => void>> = { undo: split ? undoModel : A.undo, redo: split ? redoModel : A.redo, help: () => useApp.setState({ helpOpen: true }) };
+        const in3d = inEditor(workspaceOf('print')), files = filesShown();
+        const there: Partial<Record<string, () => void>> = { undo: files ? undoFiles : in3d ? undoOne : A.undo, redo: files ? () => {} : in3d ? redoOne : A.redo, help: () => useApp.setState({ helpOpen: true }) };
         there[r.id]?.();
         if (there[r.id] || ['save', 'saveAs', 'export', 'open', 'newProject'].includes(r.id)) e.preventDefault();
         return;

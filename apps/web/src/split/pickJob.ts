@@ -1,13 +1,21 @@
 /** What a person points at on a part (CX-56): `pickModel` and `pickPart` of packages/mesh for the tool Click a part, without the worker round them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, straySpotsHome, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { type CutAway, choiceShape, figureParts, packChoice, paletteOf, withoutSpecks, neighboursOf, pickModel, pickPart, rayHit, thingAt, type PickedArea, type PickModel, type PickReason, type PickSizes, type TriMesh, type Vec3, areaAt, brushed, giveTo, handOf, ownersOf, settleStroke, sizesAt, takeFrom, TriTree, withHand, type AreaSizes, type Hand, type Picked, straySpotsHome } from '@charm-studio/mesh';
 import { frontFromEyes, nameParts } from './figure';
+import type { Box } from './partSize';
+import { maskOf } from './planShape';
 
 /** What lights up, in the part's own place. */
 export interface PickShape { positions: Float32Array; indices: Uint32Array; edge: Float32Array }
 /** A thing with a name, to choose without pointing at it, and a triangle in it. */
 export interface PickName { name: string; triangle: number }
 export interface PickTouch { triangle: number; at: Vec3 }
+/** A click on the model. `size`: which of the areas round it was chosen instead of the one it takes by itself. */
+export interface PickClick { triangle: number; out: boolean; size?: number }
+/** What the area is made of: clicks, and what each stroke of the brush did (`stroke`). */
+export interface PickAsk { points: readonly PickClick[]; strokes: readonly Hand[] }
+/** A stroke of the brush as it was drawn. `settle`: its edge goes to the groove or the colour line beside it. */
+export interface PickStroke { eye: Vec3; ways: Vec3[]; radiusMm: number; add: boolean; settle: boolean; /** What Look inside cuts away: it goes through that. */ cut?: CutAway | undefined }
 /** What was chosen, without its triangles. `loops`: how many closed edges it has; a cut goes along the longest. */
 export interface PickArea { kind: PickedArea['kind']; side: PickedArea['side']; name: string | null; areaMm2: number; loops: number; way: Vec3; /** A place on its skin, about in the middle: which piece it became. */ at: Vec3 }
 export interface PickShown {
@@ -20,6 +28,10 @@ export interface PickShown {
   loop: Vec3[] | null;
   /** All that was chosen, as the text it is kept with (`packChoice`): for a cut along the whole edge of it, however many places it has. */
   text: string | null;
+  /** How large the largest area is, by its skin. */
+  box: Box | null;
+  /** Which of the areas round the last click that adds it has, from small to large, and how many there are. */
+  size: { at: number; of: number } | null;
 }
 
 const D = splitterDefaults;
@@ -35,6 +47,7 @@ function namedParts(mesh: TriMesh, rgb: Uint8Array): { triangles: Uint8Array; na
   return nameParts(mesh, found.parts, list, { front }).map((name, i) => ({ triangles: own[i]!, name: name || 'Body' }));
 }
 
+type Sourced = TriMesh & { source: Int32Array };
 export class PickJob {
   readonly model: PickModel;
   private readonly near: Int32Array;
@@ -52,9 +65,10 @@ export class PickJob {
       const had = (n: string): boolean => list.some((q) => q.name === n) || (n !== g.name && this.model.things.some((o) => o.name === n));
       let name = g.name;
       for (let k = 2; had(name); k++) name = `${g.name} ${k}`;
-      // One that a click on takes this very thing.
-      const own = g.triangles.find((t) => thingAt(this.model, t) === this.model.things.indexOf(g));
-      if (own !== undefined) list.push({ name, triangle: own });
+      // One that a click on takes this very thing: of its skin, never of the flat face that a cut left in it, which lies first in a part. What
+      // cannot be taken off, a loose piece, has no name to choose.
+      const at = this.model.things.indexOf(g), own = g.triangles.find((t) => this.mesh.source?.[t] !== -1 && thingAt(this.model, t) === at);
+      if (own !== undefined && !pickPart(this.model, { add: [own] }).reason) list.push({ name, triangle: own });
     });
     return list.sort((a, b) => Number(a.name.includes(',')) - Number(b.name.includes(',')) || a.name.localeCompare(b.name));
   }
@@ -85,12 +99,72 @@ export class PickJob {
     for (const t of triangles) { const q = of(t), d = Math.hypot(q[0] - all[0], q[1] - all[1], q[2] - all[2]); if (d < far) { far = d; best = q; } }
     return best;
   }
-  pick(points: readonly { triangle: number; out: boolean }[]): PickShown {
-    const r = pickPart(this.model, { add: points.filter((p) => !p.out).map((p) => p.triangle), out: points.filter((p) => p.out).map((p) => p.triangle) });
+  /** Only the skin of one part of a plan can be taken from now on: the one that is clicked first. Null: no plan. */
+  inPlan(objects: readonly string[] | null): void {
+    this.owner = objects && ownersOf(objects.map((o) => (o ? maskOf(this.mesh as Sourced, o) : null)), this.on.length);
+    this.sizes.clear();
+    this.areas.clear();
+  }
+  pick(ask: PickAsk): PickShown {
+    const r = this.found(ask), { mesh } = this, largest = r.areas[0], add = ask.points.filter((p) => !p.out).at(-1), all = add && this.sizesOf(add.triangle, this.within(ask));
+    const shape = r.areas.length ? choiceShape(mesh, this.near, r.on) : null, min: Vec3 = [Infinity, Infinity, Infinity], max: Vec3 = [-Infinity, -Infinity, -Infinity];
+    // The edge as it will be cut, not from triangle to triangle.
+    if (shape && r.areas.every((a) => a.edges.length)) shape.edge = Float32Array.from(r.areas.flatMap((a) => a.edges.flatMap(({ points: q }) => q.flatMap((v, i) => [...v, ...q[(i + 1) % q.length]!]))));
+    if (largest) for (const t of largest.triangles) for (let k = 0; k < 9; k++) { const c = k % 3, v = mesh.positions[3 * mesh.indices[3 * t + (k - c) / 3]! + c]!; if (v < min[c]!) min[c] = v; if (v > max[c]!) max[c] = v; }
     return {
-      shape: r.areas.length ? choiceShape(this.mesh, this.near, r.on) : null, reason: r.reason, missed: r.missed,
-      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way, triangles }) => ({ kind, side, name, areaMm2, loops: edges.length, way, at: this.middle(triangles) })), loop: r.areas[0]?.edges[0]?.points ?? null,
-      text: r.areas.length ? packChoice(this.mesh as Parameters<typeof packChoice>[0], r.on) : null,
+      shape, reason: r.reason, missed: r.missed,
+      areas: r.areas.map(({ kind, side, name, areaMm2, edges, way, triangles }) => ({ kind, side, name, areaMm2, loops: edges.length, way, at: this.middle(triangles) })), loop: largest?.edges[0]?.points ?? null,
+      box: largest ? { min, max } : null, size: add && all && all.of.length > 1 && !r.missed.length ? { at: add.size ?? all.start, of: all.of.length } : null,
+      text: r.areas.length ? packChoice(mesh as Parameters<typeof packChoice>[0], r.on) : null,
     };
+  }
+  /** What a stroke of the brush over what is chosen does to it, for `pick`; null when it met nothing, or nothing would be left. */
+  stroke(ask: PickAsk, { eye, ways, radiusMm, add, settle, cut }: PickStroke): Hand | null {
+    const { mesh, near } = this, tree = this.model.inner?.tree, under = tree && brushed(mesh, near, (this.tree ??= new TriTree(mesh.positions, mesh.indices)), eye, ways, radiusMm, undefined, cut);
+    if (!tree || !under) return null;
+    if (mesh.source) for (let t = 0; t < under.length; t++) if (mesh.source[t] === -1) under[t] = 0;
+    if (!under.includes(1)) return null;
+    const before = this.found(ask, true).on, was = [before], painted = add ? giveTo(near, was, under, 0) : takeFrom(mesh, near, was, under, 0), left = painted[0]!;
+    // Nothing would be left of it: that is Undo, or another click.
+    if (!add && !left.includes(1)) return null;
+    const after = (settle ? settleStroke(mesh, tree, was, painted, under, 0, D.planFix.settle, radiusMm) : painted)[0]!, had = new Uint8Array(before.length);
+    for (const { more, less } of ask.strokes) for (const list of [more, less]) for (const t of list) had[t] = 1;
+    return handOf(before, after, under, add, had);
+  }
+  /** What is chosen as the plan keeps it. */
+  object(ask: PickAsk): string { return packChoice(this.mesh as Sourced, this.found(ask, true).on); }
+
+  private owner: Int32Array | null = null;
+  private tree: TriTree | null = null;
+  private readonly sizes = new Map<number, AreaSizes>();
+  private readonly areas = new Map<string, Uint32Array>();
+  /** Where the area may lie: on the part of the plan that the first click is on. */
+  private within({ points }: PickAsk): Uint8Array | null {
+    const { owner } = this, first = points.find((p) => !p.out);
+    if (!owner || !first) return null;
+    const on = new Uint8Array(owner.length), of = owner[first.triangle]!;
+    for (let t = 0; t < on.length; t++) if (owner[t] === of) on[t] = 1;
+    return on;
+  }
+  private sizesOf(triangle: number, within: Uint8Array | null): AreaSizes {
+    let s = this.sizes.get(triangle);
+    if (!s) this.sizes.set(triangle, (s = sizesAt(this.model, triangle, within)));
+    return s;
+  }
+  private found({ points, strokes }: PickAsk, light = false): Picked {
+    const adds = points.filter((p) => !p.out), outs = points.filter((p) => p.out).map((p) => p.triangle), { model } = this, within = this.within({ points, strokes });
+    const sized = adds.map(({ triangle, size }): Uint32Array | null => {
+      const own = thingAt(model, triangle);
+      // On the body itself nothing stands out, and that is said.
+      if (size === undefined && !within && own < 0) return null;
+      const { of, start } = this.sizesOf(triangle, within), at = Math.max(0, Math.min(of.length - 1, size ?? start));
+      if (!of.length || (size === undefined && of[at] === -1 - own && !within)) return null;
+      const key = `${triangle} ${of[at]}`;
+      let list = this.areas.get(key);
+      if (!list) this.areas.set(key, (list = areaAt(model, of[at]!, triangle, within)));
+      return list;
+    });
+    const r = pickPart(model, { add: adds.map((p) => p.triangle), out: outs, sized, light: light || !!strokes.length });
+    return withHand(model, r, strokes, within, outs, light);
   }
 }

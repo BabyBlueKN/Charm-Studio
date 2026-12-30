@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { commands, createProject, CURRENT_SCHEMA_VERSION, defaultTextSpec, DocumentStore, meshSize, packed, parseProject, plainMesh, putTexts, partAndInside, serializeProject, takeTextsOff, textsOf, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
+import { askedSize, commands, createProject, CURRENT_SCHEMA_VERSION, defaultTextSpec, DocumentStore, meshSize, packed, parseProject, plainMesh, putTexts, partAndInside, serializeProject, takeTextsOff, textsOf, triangles, type MeshNode, type WantedText } from '@charm-studio/document';
 import { readFileSync } from 'node:fs';
 import { defaultContourOptions, importSvgArtwork } from '@charm-studio/contours';
 import { checkMesh, loadEngine, textSurface } from '@charm-studio/mesh';
 import { readBinaryStl, writeBinaryStl } from '@charm-studio/io';
 import { importedDisplay } from '../../../../packages/kernel/src/occt/importedDisplay';
 import { paintMeshes } from '../export/paintMeshes';
-import { textPart } from './onModel';
+import { inSize, textPart } from './onModel';
 
 const BLUE = { hex: '#0000ff', filamentId: null }, RED = { hex: '#ff0000', filamentId: null };
 /** A box of 40 x 20 x 30 with its middle at 0, 0 and its base at 0, in `n` by `n` squares a side. */
@@ -220,6 +220,71 @@ describe('text kept on a part', () => {
     expect(areaOf(t.node(), '0') + areaOf(t.node(), '1')).toBeCloseTo(2 * (800 + 600 + 1200) + 2 * 20, 1);
     const { positions: p, indices: x } = triangles(t.node());
     [...t.node().paint!.of].forEach((c, k) => { if ([0, 1, 2].some((j) => p[3 * x[3 * k + j]! + 1]! < -10.5)) expect(c).toBe('0'); });
+  });
+
+  // Hunt of 2026-12-29: the sides of the letters had a vote too, so higher letters came out in the other colour.
+  it('has the colour of the model that is most under it, however high it stands', () => {
+    // Red left of the middle of the front, blue right of it: 4 x 4 mm over red, 1 x 10 mm over blue.
+    const regions: WantedText['regions'] = [{ outer: [[-7, -2], [-3, -2], [-3, 2], [-7, 2]], holes: [] }, { outer: [[4, -5], [5, -5], [5, 5], [4, 5]], holes: [] }];
+    for (const raised of [true, false]) for (const depthMm of [0.2, 0.6, 2]) {
+      const t = store(true);
+      t.s.transact('halves', (d) => { const n = d.nodes[t.id] as MeshNode, { positions: p, indices: x } = triangles(n); n.paint = { of: Array.from({ length: x.length / 3 }, (_, k) => ([0, 1, 2].reduce((a, j) => a + p[3 * x[3 * k + j]!]!, 0) < 0 ? '0' : '1')).join(''), colours: [RED, BLUE] }; });
+      const plain = plainMesh(t.node())!, made = textPart(textSurface(plain), plain, [wanted({ regions, raised, depthMm })], BLUE).texted!, n = { ...t.node(), ...made } as MeshNode, { positions: p, indices: x } = triangles(n), y = raised ? -10 - depthMm : -10 + depthMm, seen = new Set<string>();
+      for (let k = 0; k < x.length / 3; k++) if ([0, 1, 2].every((j) => Math.abs(p[3 * x[3 * k + j]! + 1]! - y) < 1e-3)) seen.add(n.paint!.of[k]!);
+      expect([...seen], `${raised ? 'raised' : 'sunken'} ${depthMm}`).toEqual(['0']);
+    }
+  });
+
+  // Hunt of 2026-12-29: letters keep their own height when one side is stretched, so the part came out smaller than the size that was typed in.
+  it('has the size that was asked for, letters and all, when they are made again', () => {
+    const again = (t: ReturnType<typeof store>, wantedSize: [number, number, number]) => {
+      const was = meshSize(t.node());
+      commands.resize(t.s, t.id, wantedSize.map((v, d) => v / was[d]!) as [number, number, number]);
+      expect(t.node().texts!.stretched).toBe(true);
+      const plain = plainMesh(t.node())!, made = textPart(textSurface(plain), plain, textsOf(t.node()), BLUE).texted!;
+      putTexts(t.s, t.id, made, 'Make the text again', { amendLast: true });
+      return meshSize(t.node());
+    };
+    // On the front it stands 1 mm out: 21 mm deep; 42 are the box at 41 and the same letters.
+    const front = store();
+    put(front, [wanted()]);
+    again(front, [40, 42, 30]).forEach((v, d) => expect(v).toBeCloseTo([40, 42, 30][d]!, 3));
+    again(front, [80, 11, 30]).forEach((v, d) => expect(v).toBeCloseTo([80, 11, 30][d]!, 3));
+    // On the front and on the back, of two heights, and one on the top.
+    const all = store();
+    put(all, [wanted(), wanted({ id: 't2', point: [0, 10, 15], normal: [0, 1, 0], depthMm: 0.4 }), wanted({ id: 't3', point: [0, 0, 30], normal: [0, 0, 1], depthMm: 2 })]);
+    again(all, [44, 60, 25]).forEach((v, d) => expect(v).toBeCloseTo([44, 60, 25][d]!, 3));
+    again(all, [44, 60, 50]).forEach((v, d) => expect(v).toBeCloseTo([44, 60, 50][d]!, 3));
+    // Too large for the letters to grow with it: they stay as they are, and the size is right all the same.
+    const large = store();
+    put(large, [{ ...wanted(), text: { ...wanted().text, letterSpacingMm: 20 } }]);
+    again(large, [440, 231, 330]).forEach((v, d) => expect(v).toBeCloseTo([440, 231, 330][d]!, 2));
+    // Sunken letters add nothing, and a size that is less than the letters themselves cannot be.
+    const sunken = store();
+    put(sunken, [wanted({ raised: false })]);
+    again(sunken, [40, 37, 30]).forEach((v, d) => expect(v).toBeCloseTo([40, 37, 30][d]!, 3));
+    expect(() => commands.resize(front.s, front.id, [1, 0.05, 1])).toThrow('letters');
+  });
+  it('has the size that was asked for on a round part and a slope too', () => {
+    for (const slope of [false, true]) {
+      const s = new DocumentStore(createProject('Text')), mesh = box(16), p = mesh.positions;
+      // A pillow, or a wedge that is thinner at the top.
+      for (let v = 0; v < p.length; v += 3) if (p[v + 1]! < 0) p[v + 1] = slope ? -10 + p[v + 2]! / 6 : -4 - 6 * Math.cos((p[v]! / 20) * 1.2) * Math.cos(((p[v + 2]! - 15) / 15) * 1.2);
+      s.transact('add', (d) => { d.nodes.m = { id: 'm', kind: 'mesh', name: 'Round', parentId: null, transform: { position: [0, 0, 0], rotation: [0, 0, 0], mirror: [false, false, false] }, visible: true, locked: false, role: 'solid', color: '#0000ff', positions: packed(p), indices: packed(mesh.indices) } as MeshNode; d.rootIds.push('m'); });
+      const t = { s, id: 'm', node: () => s.project.nodes.m as MeshNode };
+      put(t, [wanted({ point: slope ? [0, -9, 6] : [0, -10, 15], normal: slope ? [0, -Math.cos(Math.atan(1 / 6)), -Math.sin(Math.atan(1 / 6))] : [0, -1, 0] })]);
+      const was = meshSize(t.node());
+      for (const want of [2, 0.6]) {
+        const each = new DocumentStore(s.project);
+        commands.resize(each, 'm', [1, want, 1]);
+        const n = each.project.nodes.m as MeshNode, plain = plainMesh(n)!, made = inSize(textSurface(plain), plain, textsOf(n), BLUE, askedSize(n.texts)), about = `${slope ? 'slope' : 'pillow'} ${want}`;
+        expect(Math.abs(meshSize({ ...n, ...made.texted! } as MeshNode)[1] - want * was[1]), about).toBeLessThan(0.0021);
+        // The letters are as high as before on the model as it is now, and take themselves off again.
+        const after = { ...n, ...made.texted! } as MeshNode;
+        expect(textsOf(after)[0]!.depthMm, about).toBe(1);
+        expect(plainMesh(after)!.positions, about).toEqual((made.more?.plain ?? plain).positions);
+      }
+    }
   });
 
   // Found on a real figure, 2026-12-27: with sixteen colours on the model no text could have one of its own, not even one of those.

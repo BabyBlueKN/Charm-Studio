@@ -82,6 +82,8 @@ export interface PlugSizes {
   skinMm?: number;
 }
 export interface InlayCut extends ObjectCut {
+  /** What it was cut along on purpose, seen along `way`, where that is not its own edge: all that is seen of a thing with lashes from in front, before that is made calm, or what is seen of it along another way than it faces. */
+  outline?: Vec3[];
   /** How far its plug goes straight back, mm; missing when it has the slanted edge instead. */
   plugMm?: number;
   /** The way out of the body: the plug prints with this up. */
@@ -347,7 +349,8 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
       const home = bodies.map((b, i) => ({ i, n: has(b.part) })).sort((a, b) => b.n - a.n)[0]!.i, whole = bodies[home]!.solid();
       let last: MeshError = new MeshError('too-deep', 'The body has no room behind what was chosen for a plug.');
       /** The two parts for a shape to take out, and the room its hole has beside it; null when that does not come out sound. */
-      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number }): InlayCut | null => {
+      // Each try frees what it made: on a large figure 15 of them together were more than the library has room for.
+      const settle = (shape: Manifold, roomBeside: () => (Manifold | null)[], floor: number, more: { depthMm: number; plugMm?: number }): InlayCut | null => withSolids((own) => {
         const taken = own(whole.intersect(shape)).decompose().map(own).map((solid) => ({ solid, mesh: read(solid, originalId) })).sort((a, b) => has(b.mesh) - has(a.mesh));
         if (!taken.length || !has(taken[0]!.mesh)) return null;
         // It has to be what was chosen, and no more: a narrow plug goes deep, and its shape can come out through skin beside it, the jaw
@@ -411,9 +414,9 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
         const source = mesh.source;
         return {
           parts: (seen ? exact.slice(0, 2) : exact).map(({ mesh: m, chosen: yes }) => ({ mesh: { ...m, source: m.source.map((s) => (s < 0 ? -1 : source ? source[model.source[s]!]! : model.source[s]!)) }, volumeMm3: volume(m), chosen: yes })),
-          gates, blocked: false, way: w, areaMm2, ...more, share: areaMm2 / faceMm2,
+          gates, blocked: false, way: w, ...(entire && { outline: entire.edge.map(([a, b]) => world(a, b, low)) }), areaMm2, ...more, share: areaMm2 / faceMm2,
         };
-      };
+      });
       if (shapes) {
         const keep = (s: CrossSection): CrossSection => { sections.push(s); return s; };
         for (const { solid, rooms, floor, plugMm } of shapes({ engine, own, keep, edge: flat, low, top, whole, gap, end, block, swept })) {
@@ -476,7 +479,11 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
               return start[i]! - from[i]! > OUT_MM ? [[OUT_MM, foot], [0, foot], [-gap, Math.min(above, foot + (gap * (from[i]! - neckAt)) / square[i]!)], [-gap, above], [0, start[i]!], [OUT_MM, start[i]!]] : [];
             }, into) : null,
           ], floor, { depthMm: low - floor, plugMm });
-          if (cut) return cut;
+          if (cut) return { ...cut, fallbacks: [
+            ...(plug!.skinMm && !skinMm ? ['The plug only fit without the extra skin thickness.'] : []),
+            ...(share !== plug!.shares[0] ? ['A wider plug was needed.'] : []),
+            ...(plugMm !== plug!.deepsMm[0] ? ['A shallower plug was needed.'] : []),
+          ] };
         }
       }
       for (const depthMm of sizes.depthsMm) {
@@ -498,7 +505,7 @@ export function cutInlay(engine: Engine, mesh: TriMesh, chosen: Uint8Array, size
           const middle = inner && !inner.isEmpty() ? block(under, floor + 0.01, inner) : null;
           return [beside, lower, middle];
         }, floor, { depthMm });
-        if (cut) return cut;
+        if (cut) return plug ? { ...cut, fallbacks: ['The plug did not fit. A tapered back was used.'] } : cut;
       }
       throw last;
     } finally {
