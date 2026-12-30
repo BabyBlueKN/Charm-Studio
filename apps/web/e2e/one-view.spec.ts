@@ -54,6 +54,8 @@ test('the same cube and the same six sides, at the same place, in the 3D Splitte
   await expect.poll(async () => (await inSplitter(page)).mm).toBeLessThan(flat.mm);
 
   await toEdit(page);
+  // The model brings the view of the other tiles along: it is there before the view is turned here.
+  await expect(page.getByTestId('shared-busy')).toHaveCount(0, { timeout: 60_000 });
   await page.evaluate(() => { const cs = (window as unknown as { __charmStudio: { docStore: { project: { rootIds: string[] } } } }).__charmStudio; return cs.docStore.project.rootIds.length; });
   await page.waitForTimeout(500);
   await shot(page, 'editor-first');

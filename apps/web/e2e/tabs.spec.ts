@@ -33,10 +33,10 @@ test('going to another workspace or place changes nothing in the design; the las
   // The stored "full" mode of earlier versions is the 3D Editor.
   await expect(tab(page, 'editor')).toHaveAttribute('aria-selected', 'true');
   await addShape(page, 'box');
+  // The first is there before the second is put beside it, or that is a step of its own.
+  await page.evaluate(() => (window.__charmStudio as unknown as { kernel: { whenIdle: () => Promise<unknown> } }).kernel.whenIdle());
   await addShape(page, 'cylinder');
   await expect.poll(() => page.evaluate(() => window.__charmStudio!.docStore!.project.rootIds.length)).toBe(2);
-  // The second shape is put beside the first a moment after it is there.
-  await expect.poll(() => page.evaluate(() => Object.values(window.__charmStudio!.docStore!.project.nodes).some((n) => (n as { transform: { position: number[] } }).transform.position.some((v) => v !== 0)))).toBe(true);
   const before = await design(page);
 
   await page.getByTestId('tab-sketch').click();

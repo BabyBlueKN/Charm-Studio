@@ -121,6 +121,9 @@
 .model-side .ready-hand .simple-line { gap: 2px; min-width: 0; }
 .model-side .ready-hand .btn { flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; height: auto; min-height: 36px; margin: 0; padding: 3px 6px; line-height: 1.2; text-align: left; white-space: normal; }
 .ready-hand > :not(.simple-line) { grid-column: 1 / -1; }
+/* One joint: its rows close together, so that most of them are in view above the next step. */
+.model-side .peg-panel :is(.field, .segmented) { margin-block: 2px; }
+.model-side .peg-panel .taper-row.taper-row .field { margin-block: 0; }
 .model-side .ready-jobs, .model-side .ready-jobs li { min-width: 0; }
 .model-side .ready-job { flex: 1 1 0; }
 .model-side .ready-job.ready-job :is(span, small) { min-width: 0; white-space: normal; }
