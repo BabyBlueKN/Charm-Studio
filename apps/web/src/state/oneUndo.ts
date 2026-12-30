@@ -11,7 +11,7 @@ import * as A from './actions';
 import { docStore, useApp, viewportRef } from './app';
 import { closePages } from './pages';
 import { broughtSteps, designOfModel, designsBeside, handingOver, keptApart, linkedNow, nothingAhead, onTheWay, pairWith, personsSteps, redoCounts, toEditor, toSplitter, stepTime, useShared } from './sharedModel';
-import { showTab, stepsOfTab, useTabs } from './tabs';
+import { docOfTab, showTab, stepsOfTab, useTabs } from './tabs';
 import { placeNow, useUiMode } from './uiMode';
 
 type Way = 'undo' | 'redo';
@@ -30,6 +30,7 @@ const at = (step: object | undefined): number => (step ? when.get(step) ?? 0 : -
 
 stepTime.now = () => count;
 stepTime.at = (step) => when.get(step) ?? 0;
+stepTime.lives = (step) => at(step) > lastNew();
 useModel.subscribe((s, was) => {
   const top = s.past.at(-1), side = top?.sized ?? top?.shelf;
   // Opened again: these are as old as they were then, not newer than what was done in Edit since.
@@ -119,12 +120,7 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
   await showTab(to.tab);
   if (useTabs.getState().active !== to.tab) return;
   for (let i = 0; i < to.many; i++) docStore[way]();
-  if (way === 'redo') return toSplitter(seen, way);
-  // Once more back in the model, and then to Edit: that is a step there, which ends what the design could do again.
-  const doc = docStore.park();
-  await toSplitter(seen, way);
-  const link = linkedNow(doc.project.id), { past, now } = useModel.getState();
-  if (link) before = [...before.slice(-19), { opening: openingNow(), steps: past.length, now, doc, link }];
+  return toSplitter(seen, way);
 }
 
 /** After Redo of the last step that was taken back in Edit: the design is as it was before that, with what could be done again there. Null when there was nothing. */
@@ -147,6 +143,13 @@ async function restOfIt(tab: number, back: () => void): Promise<void> {
   return toSplitter(seen, 'redo');
 }
 
+/** Before a step of the model is taken back in Split: with the model as it is then, Edit gets a step of its own, which ends what the design could do again. */
+function setAside(): void {
+  const pair = designOfModel(), doc = pair && pair.tab !== null ? docOfTab(pair.tab) : null, link = doc && linkedNow(doc.project.id), opening = openingNow(), { past, now } = useModel.getState();
+  // It belongs to the model as it is now, not to those before it.
+  if (!doc?.redo.length || !link || inDesign(doc, 'redo').at < lastNew() || before.some((b) => b.opening === opening && b.doc.redo.at(-1) === doc.redo.at(-1))) return;
+  before = [...before.slice(-19), { opening, steps: past.length, now, doc, link }];
+}
 /** Undo or Redo of the model alone: taking its last step back or doing it again is no new step, which would end what waits on the other side. */
 function alone(way: Way): void {
   working = true;
@@ -160,6 +163,7 @@ function go(way: Way): void {
   if (!to) return placeNow() === 'splitter' && modelInView() ? alone(way) : A[way]();
   if (to.side === 'design' && inEdit && to.tab === useTabs.getState().active) { for (let i = 0; i < to.many; i++) A[way](); return; }
   if (to.side === 'model' && !inEdit) {
+    if (way === 'undo') setAside();
     alone(way);
     if (way === 'redo') void stood().then(() => {
       const back = working ? null : designOfThen((doc) => inDesign(doc, 'redo').at >= lastNew());

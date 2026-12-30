@@ -5,8 +5,8 @@
 import { recipeOf, sizesOf, sizeNow, stepModel, stepOver, stepsNow, useModel, type Sized } from '../split/model';
 import type { Recipe } from '../split/recipe';
 
-/** The count of the steps on both sides, when a step was made (`oneUndo.ts`), and of when the steps are that are being opened again. */
-export const stepTime: { now: () => number; at: (step: object) => number; of: number | null } = { now: () => 0, at: () => 0, of: null };
+/** The count of the steps on both sides, when a step was made (`oneUndo.ts`), of when the steps are that are being opened again, and whether Redo may still do one: a later change ends it. */
+export const stepTime: { now: () => number; at: (step: object) => number; of: number | null; lives: (step: object) => boolean } = { now: () => 0, at: () => 0, of: null, lives: () => true };
 /** All steps of a model: `steps` make it as it is, `sizes` are those before them. */
 export interface Line { steps: Recipe; sizes: Sized[] }
 export const sizesNow = (): Sized[] => sizesOf(useModel.getState().past, stepTime.at);
@@ -19,7 +19,7 @@ export function stepsAhead(): Line | null {
   let many = 0;
   for (;;) {
     const { future } = useModel.getState(), next = future.at(-1);
-    if (!next || next.sized || next.shelf || next.gone !== undefined) break;
+    if (!next || next.sized || next.shelf || next.gone !== undefined || !stepTime.lives(next)) break;
     stepModel('future');
     if (useModel.getState().future.length >= future.length) break;
     many++;
@@ -28,11 +28,12 @@ export function stepsAhead(): Line | null {
   let steps = here, stood: Sized | null = sizeNow();
   // Another size takes a moment to make, so those that wait are only read. A split made at another size is a model of its own.
   for (const q of future.slice().reverse()) {
+    if (!stepTime.lives(q)) break;
     const to = q.sized ?? (q.shelf?.stand ? q.shelf.state : null);
     if (to) sizes.push({ ...stood, at: stepTime.at(q), ...((q.sized ?? q.shelf)!.brought && { brought: true }) });
     if (q.sized) { steps = stands(steps, q.sized); stood = q.sized; }
     else if (q.shelf?.stand) {
-      const { state, session } = q.shelf, end = state.future.find((f) => !f.shelf && !f.split && !f.sized && f.gone === undefined);
+      const { state, session } = q.shelf, end = state.future.find((f) => !f.shelf && !f.split && !f.sized && f.gone === undefined && stepTime.lives(f));
       const all = recipeOf(state, session);
       steps = end ? { ...all, cuts: end.cuts } : all;
       break;
