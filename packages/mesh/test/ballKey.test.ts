@@ -132,6 +132,23 @@ describe('the test plate', () => {
     expect(bodies).toHaveLength(1 + arms.length + pieces.length);
     for (const b of bodies) expect(b.boundingBox().min[2]).toBeCloseTo(0, 5);
   });
+  it('has a word on every arm and the size at every socket, clear of the numbers and of the edges', () => {
+    const { mesh, sockets, arms } = ballKeyTestPiece(engine, test, sizes), all = solidOf(mesh), W = test.word;
+    /** What stands on the top of a box from (x0, y0) to (x1, y1), as so many outlines and how wide and high they are together. */
+    const onTop = (x0: number, x1: number, y0: number, y1: number, z: number) => { const q = all.slice(z).intersect(new engine.CrossSection([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]])), { min, max } = q.bounds(); return { letters: q.decompose().length, min, max }; };
+    expect(test.words).toHaveLength(test.tights.length);
+    for (const a of arms) {
+      const box = all.decompose().map((b) => b.boundingBox()).find(({ min, max }) => min[0] < 1 && a.at[1] > min[1] && a.at[1] < max[1])!, word = test.words[([...test.tights] as number[]).indexOf(a.tight)]!;
+      const { letters, min, max } = onTop(0, test.armMm - 4.4, box.min[1], box.max[1], box.max[2] - 0.3);
+      expect(letters).toBe(word.length);
+      expect(max[1] - min[1]).toBeCloseTo(W.tallMm, 2);
+      expect(Math.min(min[0], min[1] - box.min[1], box.max[1] - max[1])).toBeGreaterThan(0.6);
+      // The number stands well apart from it.
+      expect(test.armMm - 4 - max[0]).toBeGreaterThan(1.2);
+    }
+    const top = Math.max(...all.decompose().map((b) => b.boundingBox().max[2]));
+    for (const s of sockets) expect(onTop(s.at[0] - 9, s.at[0] + 9, s.at[1] + s.ballMm / 2 + 3, s.at[1] + 40, top - 0.3).letters).toBe(String(s.ballMm).length + 2);
+  });
   it('each piece fits its socket and the hole of its arm, and its number tells which one it is', () => {
     const { mesh, sockets, pieces, arms } = ballKeyTestPiece(engine, test, sizes), bodies = solidOf(mesh).decompose(), all = solidOf(mesh);
     const at = ([x, y, z]: Vec3): Manifold => bodies.find((b) => { const { min, max } = b.boundingBox(); return x > min[0] && x < max[0] && y > min[1] && y < max[1] && z <= max[2]; })!, block = bodies.reduce((a, b) => (b.volume() > a.volume() ? b : a));

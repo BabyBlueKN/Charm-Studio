@@ -2348,7 +2348,7 @@ export const ballKeyDefaults = {
    */
   printAs: { wall_loops: '10', sparse_infill_density: '100%', wall_generator: 'arachne' },
   /** The test plate: a socket for each of three balls, and for each ball the pieces of three widths, one spare of each, with an arm to glue it into. All have a number (`digit`). */
-  test: { ballsMm: [6, 8, 10], tights: [0, 1, 2], spares: 1, armMm: 20, leastArmMm: 7, digit: { wideShare: 0.72, tallMm: 4.2, lineShare: 0.24, lineMm: 0.6, deepMm: 0.6, underMm: 0.5, edgeMm: 0.6 } },
+  test: { ballsMm: [6, 8, 10], tights: [0, 1, 2], spares: 1, armMm: 20, leastArmMm: 7, words: ['LOOSE', 'MID', 'TIGHT'], word: { wideMm: 2.1, tallMm: 4.4, lineMm: 0.6, apartMm: 0.7 }, digit: { wideShare: 0.72, tallMm: 4.2, lineShare: 0.24, lineMm: 0.6, deepMm: 0.6, underMm: 0.5, edgeMm: 0.6 } },
 } as const;
 
 /**

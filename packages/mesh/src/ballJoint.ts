@@ -1078,6 +1078,24 @@ export function ballTestPiece(engine: Engine, f: BallFilament, test: { ballMm: n
     return { mesh: concat(all), sockets, ball };
   });
 }
+/** Letters and figures as lines through a square, drawn without lifting the pen where a list goes on; `M` is wider and `I` has no width. */
+const LETTERS: Record<string, readonly (readonly (readonly [number, number])[])[]> = {
+  0: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]], 1: [[[0, 0], [0, 1]]], 6: [[[1, 1], [0, 1], [0, 0], [1, 0], [1, 0.5], [0, 0.5]]], 8: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]], [[0, 0.5], [1, 0.5]]],
+  D: [[[0, 0], [0, 1], [0.55, 1], [1, 0.75], [1, 0.25], [0.55, 0], [0, 0]]], E: [[[1, 1], [0, 1], [0, 0], [1, 0]], [[0, 0.5], [0.8, 0.5]]], G: [[[1, 1], [0, 1], [0, 0], [1, 0], [1, 0.45], [0.6, 0.45]]], H: [[[0, 0], [0, 1]], [[1, 0], [1, 1]], [[0, 0.5], [1, 0.5]]],
+  I: [[[0, 0], [0, 1]]], L: [[[0, 1], [0, 0], [1, 0]]], M: [[[0, 0], [0, 1], [0.5, 0.45], [1, 1], [1, 0]]], O: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]], S: [[[1, 1], [0, 1], [0, 0.5], [1, 0.5], [1, 0], [0, 0]]], T: [[[0, 1], [1, 1]], [[0.5, 1], [0.5, 0]]],
+};
+export interface WordSizes { wideMm: number; tallMm: number; lineMm: number; apartMm: number }
+/** A short word in raised lines, its middle at (x, 0) and its foot on y. */
+export function wordSolids(engine: Engine, own: Own, text: string, x: number, y: number, z: number, high: number, { wideMm, tallMm, lineMm, apartMm }: WordSizes): Manifold[] {
+  const M = engine.Manifold, wide = (c: string): number => (c === ' ' ? apartMm : c === 'I' || c === '1' ? lineMm : c === 'M' ? 1.5 * wideMm : wideMm), out: Manifold[] = [];
+  let at = x - ([...text].reduce((n, c) => n + wide(c) + apartMm, 0) - apartMm) / 2;
+  for (const c of text) {
+    const dot = ([u, v]: readonly [number, number]): Manifold => own(own(M.cube([lineMm, lineMm, high])).translate([at + u * (wide(c) - lineMm), y + v * (tallMm - lineMm), z]));
+    for (const line of LETTERS[c] ?? []) line.slice(1).forEach((p, i) => out.push(own(M.hull([dot(line[i]!), dot(p)]))));
+    at += wide(c) + apartMm;
+  }
+  return out;
+}
 export interface BallKeyTest {
   ballsMm: readonly number[];
   /** Which of the widths (`tightsMm`), and how many of each piece there are besides the one for its arm. */
@@ -1087,6 +1105,9 @@ export interface BallKeyTest {
   armMm: number;
   leastArmMm: number;
   /** The number pressed into the flat side of a peg: its width, a share of that side; its height; its lines, a share of its width but at least so wide; how deep; and the room to the line under a 6 or a 9, and at both ends. */
+  /** The word on each arm, one for each of `tights`, and the size behind each socket. */
+  words: readonly string[];
+  word: WordSizes;
   digit: { wideShare: number; tallMm: number; lineShare: number; lineMm: number; deepMm: number; underMm: number; edgeMm: number };
 }
 /** `at`: the middle of its ball. `mark`: the number it bears. */
@@ -1096,26 +1117,27 @@ const TURNS = [6, 9];
 /**
  * For joints with a loose piece, all of it lying: a block with a socket for each ball; and a row for each ball and each width: a small arm with
  * a hole for the peg, the piece that is glued into it, and its spares. Every piece has a number, since it looks like the next one: 1 for the
- * smallest and loosest, and so on. An arm and what goes into it have the same, and in front of a socket stand those that go into it. `arms`:
+ * smallest and loosest, and so on. An arm and what goes into it have the same, and in front of a socket stand those that go into it. On an arm
+ * stands how tight it sits, too, and behind a socket the size of its ball: a 6 is not a ball of 6 mm. `arms`:
  * where the middle of the ball is once the piece sits in the arm.
  */
 export function ballKeyTestPiece(engine: Engine, test: BallKeyTest, sizes: BallSizes): { mesh: TriMesh; /** The same in two: what can be printed as usual, and the loose pieces, which have to be solid. */ base: TriMesh; loose: TriMesh; sockets: { ballMm: number; marks: number[]; at: Vec3 }[]; pieces: BallKeyPiece[]; arms: BallKeyPiece[] } {
-  const k = sizes.key!, D = test.digit, many = test.tights.length, front = 9, gap = 3, side = Math.max(...test.ballsMm) + 2 * sizes.lipMm + 4;
+  const k = sizes.key!, D = test.digit, W = test.word, many = test.tights.length, front = 9, behind = W.tallMm + 2, gap = 3, side = Math.max(...test.ballsMm) + 2 * sizes.lipMm + 4;
   const shapes = test.ballsMm.map((ballMm) => shapeOf(ballMm, keySpring(ballMm, (sizes.neck * ballMm) / 2, k), 0, 0, sizes)), high = Math.max(...shapes.map((s) => s.deep + s.top)) + 1.2;
   return withSolids((own) => {
     const M = engine.Manifold, solids: Manifold[] = [], keys: Manifold[] = [], sockets: { ballMm: number; marks: number[]; at: Vec3 }[] = [], pieces: BallKeyPiece[] = [], arms: BallKeyPiece[] = [];
     /** Raised, 5 mm high from y on, with its line under it. */
     const raised = (mark: number, x: number, y: number, z: number): Manifold[] => [...numberSolids(engine, own, String(mark), x, y, z, 0.8), ...(TURNS.includes(mark) ? [own(own(M.cube([3, 0.9, 0.8])).translate([x - 1.5, y - 1.5, z]))] : [])];
-    let block = own(M.cube([side * shapes.length, front + side, high]));
+    let block = own(M.cube([side * shapes.length, front + side + behind, high]));
     shapes.forEach((s, i) => {
       const at: Vec3 = [(i + 0.5) * side, front + side / 2, high - s.top], pit = own(own(roundSolid(engine, s.pit, -s.deep, s.top + 1)).translate(at));
       block = own(own(block.subtract(pit)).add(own(cupSolid(engine, own, s, sizes, 0.5).translate(at))));
       const marks = test.tights.map((_, n) => i * many + n + 1);
-      block = own(M.union([block, ...marks.flatMap((mark, n) => raised(mark, at[0] + ((n + 0.5) / many - 0.5) * (side - 1), 2.4, high - 0.2))]));
+      block = own(M.union([block, ...marks.flatMap((mark, n) => raised(mark, at[0] + ((n + 0.5) / many - 0.5) * (side - 1), 2.4, high - 0.2)), ...wordSolids(engine, own, `${test.ballsMm[i]} MM`, at[0], front + side, high - 0.2, 0.8, W)]));
       sockets.push({ ballMm: test.ballsMm[i]!, marks, at });
     });
     solids.push(block);
-    let y = front + side + 2 * gap;
+    let y = front + side + behind + 2 * gap;
     shapes.forEach((s, i) => {
       const ballMm = test.ballsMm[i]!, { slitTo } = keySpring(2 * s.r, s.neck, k), face = slitTo + 0.5, flat = k.flat * s.neck, digit = D.wideShare * 2 * Math.sqrt(s.neck ** 2 - flat ** 2), line = Math.max(D.lineMm, D.lineShare * digit), row = 2 * D.edgeMm + D.tallMm + D.underMm + line;
       for (const [n, tight] of test.tights.entries()) {
@@ -1127,7 +1149,7 @@ export function ballKeyTestPiece(engine: Engine, test: BallKeyTest, sizes: BallS
         const pressed = (x: number): Manifold[] => [...strokes(String(mark), { wideMm: digit, tallMm: D.tallMm, lineMm: line, apartMm: line, deepMm: D.deepMm }).map(([u, v, w, t]) => [x + D.tallMm / 2 - v - t, u, t, w] as const), ...(TURNS.includes(mark) ? [[x + D.tallMm + D.underMm, -digit / 2, line, digit] as const] : [])]
           .map(([from, side, long, wide]) => own(own(M.cube([long, wide, D.deepMm + 1])).translate([from, mid + side, 2 * key.flatMm - D.deepMm])));
         const arm = own(own(own(M.cube([test.armMm, across, thick])).translate([0, mid - across / 2, 0])).subtract(lying(keyHole(engine, own, key, k), -face, thick / 2)));
-        solids.push(own(M.union([arm, ...raised(mark, test.armMm - 4, mid - (TURNS.includes(mark) ? 1.75 : 2.5), thick - 0.2)])));
+        solids.push(own(M.union([arm, ...raised(mark, test.armMm - 2.5, mid - (TURNS.includes(mark) ? 1.75 : 2.5), thick - 0.2), ...wordSolids(engine, own, test.words[n] ?? '', (test.armMm - 4) / 2 - 0.3, mid - W.tallMm / 2, thick - 0.2, 0.8, W)])));
         arms.push({ ballMm, tight, mark, at: [-face, mid, thick / 2] });
         const { long } = keyBox(key);
         for (let spare = 0; spare <= test.spares; spare++) {
