@@ -6,7 +6,7 @@
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
 const SPLIT = ['cut-tools', 'group-parts', 'look-inside', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
-const COOKIE = ['cookie', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
+const COOKIE = ['cookie', 'cookie-way', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
 
 export const AREAS = {
   checks: { files: [/^\.github\//, /^tools\/ci-/, /^apps\/web\/playwright/], specs: ['copy-set', 'view-cube', 'shared-folder'] },
@@ -43,8 +43,8 @@ export const AREAS = {
     specs: ['inventory', 'filament-picker', 'my-filaments', 'inventory-counter', 'inventory-assistant', 'order-pictures', 'photo-colour'] },
   learning: { files: [/^packages\/learning\//, /state\/(learn|printPhotos)/, /ui\/[lL]earned/, /inventory\/HowItCameOut/, /printing\/fitResults/, /print\/(byPrints|ByPrintsLine|BeforeHints)/, /split\/(printFacts|fileFacts|GapFromPrints)/], specs: ['learning', 'learned-prints', 'after-print'] },
   lessons: { files: [/src\/lessons\//], specs: ['lessons'] },
-  phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'phone-print', 'shared-folder'] },
-  designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
+  phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'cookie-way', 'phone-print', 'shared-folder'] },
+  designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['projects-safe', 'designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers'] },
   settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'panel-heights', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
   assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'simple-start', 'inventory-assistant'] },
   generate: { files: [/src\/generate\//, /generateServer|image-to-3d|defaults\/src\/generate/], specs: ['generate'] },

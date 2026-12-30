@@ -4,7 +4,7 @@ import type { ReadyJob } from '@charm-studio/mesh';
 import { lookModel, readyModel, showReady, uncut, useModel, type ModelPart, type ModelState } from './model';
 import type { Found } from './readyJob';
 import { useTouch } from './touch';
-import { READY_BUTTONS, readyToDo, type ReadyButton } from './readyWords';
+import { READY_BUTTONS, readyToDo, type NearShells, type ReadyButton } from './readyWords';
 
 /** `of`: the model the look is of. `failed`: it could not be looked over. `was`: the model before is shown in place of the one now. */
 interface ReadyState { of: ModelPart | null; look: Found | null; failed: boolean; was: boolean }
@@ -60,6 +60,10 @@ export async function readyAll(): Promise<void> {
 /** Does the job of one button, as one step. */
 export async function readyOne(id: ReadyButton): Promise<void> {
   await readyModel([...READY_BUTTONS.find((b) => b.id === id)!.jobs], false);
+}
+/** Two surfaces that nearly touch: one, or each closed by itself. The rest of what the model needs is looked for after it. */
+export async function readyNear(shells: NearShells): Promise<void> {
+  await readyModel(['repair', 'through'], false, shells);
 }
 /** Shows in red where a job would work, or hides it again. */
 export function showWhere(id: ReadyButton): void {
