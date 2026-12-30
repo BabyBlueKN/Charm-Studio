@@ -1,13 +1,15 @@
 /** Get your model ready (CX-62): its settings, its buttons, and what it did, in words. Plain functions, without the app around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
 import { READY_JOBS, readyPlan, type LightenStage, type MeshIssueKind, type ReadyDone, type ReadyJob, type ReadySizes, type ThroughStage } from '@charm-studio/mesh';
-import type { Found } from './readyJob';
+import type { Found, Repaired } from './readyJob';
 import type { CutStep, ReadyStep } from './recipe';
 
+/** What was chosen for two surfaces that nearly touch: that they are one, or that each is closed by itself. */
+export type NearShells = 'join' | 'apart';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
-export function readySizes(): ReadySizes {
-  const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten: { moveMm, colour, mostLeft }, filaments } = splitterDefaults;
-  return { mend: { ...mend }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { moveMm, colour, mostLeft }, simplifyFrom };
+export function readySizes(shells?: NearShells): ReadySizes {
+  const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten, filaments } = splitterDefaults;
+  return { mend: { ...mend, thin: { ...mend.thin }, ...(shells && { shells }) }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { ...lighten }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */
@@ -44,6 +46,8 @@ export function doneLines({ repair, through, loose, smooth, coarse, colours, sim
     if (repair.turned) out.push('Turned surface that was inside out');
     if (repair.joined) out.push(`Joined ${count(repair.joined + 1, 'piece')} that ran into each other`);
     if (!(repair.holes || repair.doubled || repair.turned || repair.joined)) out.push('Closed small gaps in the surface');
+    const { thin }: Repaired = repair;
+    if (thin) out.push(`${count(thin, 'very thin triangle')} had to stay where a hole was filled`);
   }
   if (through) {
     if (through.places) out.push(`${count(through.places, 'place')} where the surface went through itself: repaired`);
@@ -121,6 +125,12 @@ export function readyFirst(look: Found | null, cuts: readonly CutStep[]): string
 const STAGES: Record<ReadyJob, string> = { repair: 'Repairing the surface…', through: 'Repairing where the surface goes through itself…', loose: 'Removing loose bits…', smooth: 'Making rough places smooth…', picture: 'Making the colour lines even…', colours: 'Making the colour lines even…', simplify: 'Simplifying…' };
 const THROUGH: Record<ThroughStage, string> = { looking: 'finding the places', cutting: 'cutting along the line', checking: 'checking the result' };
 export const readyStage = (job: ReadyJob, pass?: number, stage?: LightenStage | ThroughStage): string => (job === 'through' && stage ? `Repairing where the surface goes through itself: ${THROUGH[stage as ThroughStage]}…` : stage ? `Simplifying, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage as LightenStage]}…` : STAGES[job]);
+
+/** Why a model was not repaired. */
+export const CANNOT_WORDS = {
+  'near-shells': 'Two open surfaces nearly touch here. Are they one surface with a crack, or two pieces?',
+  other: 'This model could not be repaired here.',
+} as const satisfies Record<NonNullable<Found['finding']> | 'other', string>;
 
 /** What each fault is, for someone who does not know the words, and whether the app gets past it. */
 export const FAULT_WORDS: Record<MeshIssueKind, { what: string; blocks: boolean }> = {

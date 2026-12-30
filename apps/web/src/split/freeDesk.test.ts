@@ -19,7 +19,7 @@ beforeEach(() => {
   kept = new KeptDesk(() => 1);
   // Only the highest points move.
   const top = Math.max(...Array.from(mesh.positions).filter((_, i) => i % 3 === 2));
-  made.it = { mesh: { ...mesh, positions: mesh.positions.map((v, i) => (i % 3 === 2 && v === top ? v + 0.4 : v)) }, health: { ready: true, issues: [] }, results: [null] };
+  made.it = { mesh: { ...mesh, positions: mesh.positions.map((v, i) => (i % 3 === 2 && v === top ? v + 0.4 : v)) }, health: { ready: true, issues: [] }, results: [null], slits: [null] };
 });
 const facing = (up: number): number[] => Array.from(mesh.source, (t) => Number([0, 1, 2].every((k) => { const zs = Array.from(mesh.positions).filter((_, i) => i % 3 === 2); return mesh.positions[3 * mesh.indices[3 * t + k]! + 2] === (up > 0 ? Math.max(...zs) : Math.min(...zs)); })));
 

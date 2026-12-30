@@ -5,14 +5,14 @@
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { toast } from '../state/app';
-import { splitterDefaults } from '@charm-studio/defaults';
+import { slitDefaults, smallGapDefaults, splitterDefaults } from '@charm-studio/defaults';
 import type { LitShape, PartShape } from '@charm-studio/render';
 import './cutTool';
 import './touch';
 import type { Touching } from './freeJob';
 import { askModel, beforeGoing, clearWork, correcting, endTouch, freeModel, overModel, stopStep, tryAside, uncut, tallShown, useModel } from './model';
 import { showBefore } from './ready';
-import { freeSizes, type FreeStep } from './recipe';
+import { cameFree, freeSizes, type FreeStep } from './recipe';
 
 /** One thing in the list. `at`: where a click said it stays joined. `why`: why it did not come free the last time. */
 export interface FreeItem extends Touching { on: boolean; at: Vec3 | null; why: string | null }
@@ -30,7 +30,7 @@ interface FreeState {
   /** What a click where the pointer is would take. */
   hover: LitShape | null;
   /** The model as it would be, to look at. `count`: how many came free. */
-  tried: { step: FreeStep['free']; shape: PartShape; before: boolean; /** The surface goes through itself somewhere, as it did before. */ older: boolean } | null;
+  tried: { step: FreeStep['free']; shape: PartShape; before: boolean; /** The surface goes through itself somewhere, as it did before. */ older: boolean; /** Where little is left behind the gap: of what, and how much, mm. */ thin: { name: string; mm: number }[] } | null;
   problem: string | null;
 }
 const D = splitterDefaults.free;
@@ -151,7 +151,7 @@ export async function freeNow(): Promise<void> {
   const { items, gapMm, working, finding } = get(), key = keyNow(), picked = items.filter((i) => i.on), mine = turn;
   // Never on a guess that nobody has seen and confirmed.
   if (!key || !picked.length || working || finding || picked.some((i) => !i.sure)) return;
-  const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm, tallShown(useModel.getState())) }, n = picked.length;
+  const step: FreeStep['free'] = { things: picked.map(({ name, object, joined }) => ({ name, object, joined })), sizes: freeSizes(gapMm, tallShown(useModel.getState())), slit: slitDefaults }, n = picked.length;
   const says = (i: number): string => `Freeing ${picked[i]!.name}${n > 1 ? `, ${i + 1} of ${n}` : ''}…`;
   set({ working: true, problem: null, joining: null, hover: null, items: items.map((i) => ({ ...i, why: null })) });
   const r = await tryAside(says(0), async (a, say) => a.freeTry(key, step, (await import('comlink')).proxy((i: number) => say(says(i)))));
@@ -161,10 +161,16 @@ export async function freeNow(): Promise<void> {
   const why = new Map(picked.map((p, i) => [p.object, r.results[i] ?? null]));
   set((s) => ({
     working: false, items: s.items.map((i) => ({ ...i, why: why.get(i.object) ?? null })),
-    tried: r.part && { step: { ...step, things: step.things.filter((_, i) => r.results[i] === null) }, shape: r.part.picture, before: false, older: r.older },
+    tried: r.part && {
+      step: cameFree(step, r.results, r.slits), shape: r.part.picture, before: false, older: r.older,
+      thin: picked.flatMap(({ name }, i) => { const mm = r.results[i] === null ? r.slits[i]?.leftMm : undefined; return mm !== undefined && mm < smallGapDefaults.wallMm ? [{ name, mm }] : []; }),
+    },
     problem: r.part ? null : 'Nothing came free, so nothing was changed.',
   }));
 }
+/** What is said where little of the figure is left beside the gap; under one printed line there is nothing a printer could lay. */
+export const thinWords = ({ name, mm }: { name: string; mm: number }): string =>
+  mm < splitterDefaults.project.nozzleMm ? `${name}: too thin to print here. Try a smaller gap.` : `${name}: only ${mm.toFixed(1)} mm of the figure is left beside the gap. It may break there.`;
 export const lookBefore = (before: boolean): void => set((s) => ({ tried: s.tried && { ...s.tried, before } }));
 /** Keeps what was tried, as one step to undo. */
 export async function keepFree(): Promise<void> {
