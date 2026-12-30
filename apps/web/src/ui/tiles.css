@@ -122,7 +122,7 @@
 .model-side .ready-hand .btn { flex: 1; justify-content: flex-start; gap: 6px; min-width: 0; height: auto; min-height: 36px; margin: 0; padding: 3px 6px; line-height: 1.2; text-align: left; white-space: normal; }
 .ready-hand > :not(.simple-line) { grid-column: 1 / -1; }
 .model-side .ready-jobs, .model-side .ready-jobs li { min-width: 0; }
-.model-side .ready-job { flex: 1 1 0; }
+.model-side .ready-job { flex: 1 1 0; white-space: normal; }
 .start-step { justify-self: stretch; margin: 0; padding: 8px 12px; border-radius: var(--radius); background: var(--panel-2); }
 
 .model-side .ready-job > span { flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
@@ -173,8 +173,19 @@
   .with-tiles .model-split:not(.tool-open) > .model-side:not(.parts-side) { grid-row: 3; border-right: 0; }
   .with-tiles .viewport > .six-views { display: none; }
   .with-tiles .print-choices { padding-left: var(--sp-2); }
-  /* The button to the phone page keeps the foot of the panel to itself. */
-  .app:has(> .to-phone) .next-step { padding-bottom: 50px; }
+  /* The button to the phone page has a row of its own, above the line at the bottom: floating, it would cover the main button. */
+  .app.app.with-tiles:not(.tab-print):has(> .to-phone) { --status-h: 78px; }
+  .with-tiles:not(.tab-print):has(> .to-phone) > .statusbar { align-items: flex-end; padding-bottom: 5px; }
+  .with-tiles:not(.tab-print) > .to-phone { bottom: 30px; box-shadow: none; }
+  /* What is being worked on stands under "Ask AI", beside the cube. */
+  .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { top: 56px; }
+  /* Nothing slides sideways when a control at the edge is reached. */
+  .app.with-tiles { overflow: clip; }
+  /* A message is as wide as the window. */
+  body:has(.with-tiles) .toasts { width: calc(100vw - 2 * var(--sp-3)); }
+  /* The start card needs the room of the cube. */
+  .with-tiles:has(.editor-start) .view-cube-corner { display: none; }
+  .with-tiles .welcome-card.editor-start { max-height: calc(100% - 60px); margin-top: 22px; }
   /* Edit: the plate above, the tools below it, and under them the list with what is chosen. */
   .app.app.with-tiles.named-tools { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 4fr) minmax(0, 3fr) minmax(0, 3fr) var(--status-h); grid-template-columns: var(--tiles-w) minmax(0, 1fr); grid-template-areas: 'top top' 'docs docs' 'flow flow' 'tiles center' 'tiles rail' 'tiles parts' 'status status'; }
   .app.app.with-tiles.named-tools:has(.parts-window.folded) { grid-template-rows: var(--bar-h) var(--docs-h) 0 minmax(0, 2fr) minmax(0, 3fr) auto var(--status-h); }
@@ -190,9 +201,13 @@
 .with-tiles .tree:not(.simple) .tree-row > .icon-btn.tiny svg { width: 15px; height: 15px; }
 @media (max-width: 900px) { .with-tiles:not(:has(.editor-start)) .viewport:has(> .six-views) > .plate-bar { right: calc(12px + var(--over, 0px)); bottom: 172px; } }
 /* ...and to that beside the button of the assistant. */
-.with-tiles .quick-note { justify-self: start; flex-wrap: wrap; max-width: calc(100% - 262px); margin-left: var(--sp-3); border-radius: var(--radius); }
+.with-tiles .quick-note { flex-wrap: wrap; max-width: 100%; margin: 0; border-radius: var(--radius); }
+/* What is being worked on, with its Cancel, keeps to the room beside "Ask AI" and the cube. */
+.with-tiles .model-split:not(.tool-open) > .model-view > .model-note { right: 254px; left: var(--sp-3); }
+.with-tiles .model-split:not(.tool-open) > .model-view[data-cube$='-left'] > .model-note { right: 124px; left: 124px; }
+@media (max-width: 1000px) { .with-tiles .model-split:not(.tool-open) > .model-view > .model-note { right: 124px; left: var(--sp-2); justify-items: start; } }
 /* The word about the quick preview keeps to the room beside the view cube, which the tiles made narrower. */
-@media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, calc(100% - 158px)); margin-left: 0; } }
+@media (max-width: 1000px) { .with-tiles .quick-note { max-width: min(200px, 100%); } }
 
 /* The row of open designs is the same in every tile. */
 .with-tiles .doc-tab { height: 33px; }

@@ -102,6 +102,8 @@ test('Sketch: each tool opens, and what was drawn is shown in the 3D Editor', as
 });
 
 test('3D tools: they work, say why when they cannot be used, fold, and a hidden group is one button', async ({ page }) => {
+  // First the slim column, where the tools of a group come up beside it.
+  await page.getByTestId('rb-names').click();
   await openTools(page, 'combine', 'rb-hole');
   await expect(page.getByTestId('rb-hole')).toBeDisabled();
   await expect(page.getByTestId('rb-hole')).toHaveAttribute('title', /Select an object first/);

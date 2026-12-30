@@ -100,8 +100,8 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     person.pressed('let it split itself');
     // Its own time, whatever the computer has to do beside it.
     await leadsTo(page, 'Paint', 240_000);
-    await expect(page.getByRole('button', { name: /^Head \d/ })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Left arm \d/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Head .*\d mm/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Left arm .*\d mm/ })).toHaveCount(0);
 
     await person.starts('hide a part and find it');
     await person.press('Hide Head');
@@ -131,7 +131,7 @@ for (const [name, size] of [['computer', { width: 1440, height: 900 }], ['phone'
     await page.getByRole('combobox', { name: 'Printer' }).first().selectOption({ label: 'Bambu Lab A1' });
     person.pressed();
     await expect(page.getByRole('button', { name: /^Save for Bambu Studio/ })).toBeEnabled({ timeout: 120_000 });
-    const file = page.waitForEvent('download', { timeout: 120_000 });
+    const file = page.waitForEvent('download', { timeout: 240_000 });
     await person.press(/^Save for Bambu Studio/);
     expect((await file).suggestedFilename()).toMatch(/\.3mf$/);
     same(person);

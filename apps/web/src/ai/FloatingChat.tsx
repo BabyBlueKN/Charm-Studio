@@ -34,7 +34,8 @@ function useChatArea() {
       const bar = target.querySelector('.art-bar')?.getBoundingClientRect();
       if (bar?.height) top = Math.max(top, bar.bottom);
       if (!target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
-        if (right - left > 470) {
+        // In a low view, as on a phone, there is no room under the cube either.
+        if (right - left > 470 || bottom - cube.bottom < 120) {
           if (cube.left > (right + left) / 2) right = cube.left - 6;
           else left = cube.right + 6;
         } else if (cube.top < (top + bottom) / 2) top = cube.bottom + 6;

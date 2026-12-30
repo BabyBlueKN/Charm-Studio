@@ -8,14 +8,17 @@ test.setTimeout(180_000);
 const id = (page: Page, name: string) => page.getByTestId(name);
 const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
 const plays = (page: Page, name: string) => expect.poll(() => id(page, `clip-${name}`).evaluate((v: HTMLVideoElement) => v.readyState >= 2 && v.currentTime > 0 && v.muted && v.videoWidth === 480 && !v.error)).toBe(true);
-/** It lies in the view of the model, close to the tools: on none of them, not on the model and not on the panel. */
+/**
+ * It lies in the view of the model, close to the tools: on none of them, not on the model and not on the panel. Where a wide model leaves less room
+ * beside it than the smallest clip needs, it may lie on the panel, but still on none of the tools.
+ */
 async function clear(page: Page, button: string) {
   const over = await page.evaluate(async (button) => {
     const at = '/src/clips/ClipPop.tsx', { modelPlace } = (await import(at)) as { modelPlace: { of: () => DOMRect } };
     const box = (e: Element) => e.getBoundingClientRect(), one = document.querySelector(`[data-testid="${button}"]`)!, view = box(document.querySelector('.model-view')!), pop = box(document.querySelector('[data-testid="clip-pop"]')!), tools = box(one.closest('[role="group"], [role="tablist"]') ?? one);
     const hits = (b: DOMRect) => Math.min(pop.right, b.right) > Math.max(pop.left, b.left) && Math.min(pop.bottom, b.bottom) > Math.max(pop.top, b.top);
     const rail = document.querySelector('.model-view > .tool-rail-3d');
-    return { tools: hits(tools) || (!!rail && hits(box(rail))), model: hits(modelPlace.of()), near: pop.left - Math.max(tools.right, view.left) < 20, out: pop.left < view.left || pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom };
+    return { tools: hits(tools) || (!!rail && hits(box(rail))), model: hits(modelPlace.of()), near: pop.left - Math.max(tools.right, view.left) < 20, out: modelPlace.of().left - Math.max(view.left, tools.right) >= 176 + 24 && (pop.left < view.left || pop.right > view.right || pop.top < view.top || pop.bottom > view.bottom) };
   }, button);
   expect(over).toEqual({ tools: false, model: false, near: true, out: false });
 }
@@ -61,14 +64,13 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   await expect(id(page, 'clip-pop')).toHaveCount(0);
   await shot(page, 'card-click');
   await id(page, 'tool-back').click();
-  // Off: the small drawings, as before; in the panel there are only the words.
-  await id(page, 'tile-prepare').click();
+  // Off: in the panel there are only the words, and the window of a tool has its small drawing.
   await id(page, 'clips-ask').click();
   await plays(page, 'split');
   await id(page, 'clips-on').uncheck();
   await id(page, 'clips-close').click();
   await id(page, 'tool-draw').hover();
-  await expect(page.locator('.tool-choice:has([data-testid="tool-draw"]) .tool-picture')).toBeVisible();
+  await expect(page.locator('.tool-choice:has([data-testid="tool-draw"]) .tool-about')).toBeVisible();
   await page.waitForTimeout(600);
   await expect(id(page, 'clip-pop')).toHaveCount(0);
   await id(page, 'tool-draw').click();
