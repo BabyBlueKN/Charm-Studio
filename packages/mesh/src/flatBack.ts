@@ -15,6 +15,7 @@ import { read, type Own } from './cut';
 import { withSolids, type Engine } from './engine';
 import { howHeld, widest, type HoldSizes } from './howHeld';
 import { alongLine, evenly, onward } from './inlay';
+import { standsOpen } from './deepBack';
 import { MeshError, type Vec3 } from './types';
 
 export interface FlatBackSizes {
@@ -37,6 +38,8 @@ export interface FlatBackSizes {
   fillMm: number;
   /** Or this share of the part's width, where that is more: the hollow under a flower grows with it. */
   fillShare: number;
+  /** On a part wider than the owner's small one (`smallMm`), such as a glove that hangs off the body, what is filled may lie in the open, outside the model, by this share of it and no more. Under a petal it lies behind the flower. */
+  openShare?: number;
   /**
    * Under the edge of a petal the wall goes in by this much for each mm down, so that it lies in the shadow from the side: the first that
    * leaves a back of `slopeShare` of the straight one. 1 is 45 degrees, the flattest that prints without support; 0 is straight down.
@@ -259,6 +262,7 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
       if (own(beside.intersect(column)).decompose().map(own).some((q) => q.volume() > 0.05 && reachOf(q, w) > high + 0.1)) throw new MeshError('too-deep', 'Something of the rest lies over it.');
       const sunk = seatMm ? own(own(plug.trimByPlane(w, floor)).trimByPlane([-w[0], -w[1], -w[2]], -foot)) : null, sits = sunk ? own(sunk.intersect(near)).volume() / sunk.volume() : 0;
       const clean = own(plug.trimByPlane(w, floor)), fill = own(clean.intersect(shadow(floor)));
+      if (acrossMm > small.smallMm && standsOpen(fill, piece, near, s.openShare, own)) { why = 'Its back would stand in the open beside the rest.'; continue; }
       const hidden = [...new Set(read(own(beside.intersect(room)), originalId).source)].filter((t) => t >= 0);
       return { plug, room, floor, under: floor - end, fill: fill.volume() > 1e-3 ? fill : null, hidden, made: { way: w, frame: [u, v, w], seatMm, sits, slope, backMm2, footMm2 } };
     }
