@@ -11,7 +11,7 @@ import { withSolids, type Engine } from './engine';
 import { roundOf, sideOf, SKIN_MM } from './jointFace';
 import type { MagnetJoint, MagnetPair } from './magnets';
 import { keptSolids, type PegJoint, type PegSizes } from './pegs';
-import type { Vec3 } from './types';
+import { MeshError, type Vec3 } from './types';
 
 /** What a part had when it was locked. In the joints part 0 is that part, and 1 the other one. */
 export interface KeptJoints { joints: PegJoint[]; magnets?: MagnetJoint[]; /** Eyes made as balls, or with a rounded edge. */ balls?: KeptBall[] }
@@ -53,11 +53,17 @@ function atomsOf(kept: readonly { joints: readonly PegJoint[]; magnets?: readonl
   ]);
 }
 type Own = <T extends Manifold>(m: T) => T;
-/** What has to be material round a connector, in the locked part and in the other one. */
-function needs(engine: Engine, own: Own, atom: Atom, sizes: PegSizes, wallMm: number): [Manifold[], Manifold[]] {
-  const list = atom.joint ? keptSolids(engine, own, atom.joint, sizes, wallMm).flatMap((k) => k.free)
-    : atom.magnet!.pairs.flatMap((p) => p.pockets.map((q) => ({ part: q.part, solid: own(roundOf(engine, q.at, q.way, sideOf(q.way), q.diameterMm / 2 + wallMm, wallMm + SKIN_MM, q.depthMm + wallMm)) })));
-  return [list.filter((f) => f.part === 0).map((f) => f.solid), list.filter((f) => f.part === 1).map((f) => f.solid)];
+/** What has to be material round a connector in the part on the other side, in groups that each count by themselves. */
+function needs(engine: Engine, own: Own, atom: Atom, sizes: PegSizes, wallMm: number): Manifold[][] {
+  const other = (l: readonly { part: number; solid: Manifold }[]): Manifold[] => l.filter((f) => f.part === 1 && f.solid.volume() > 1e-6).map((f) => f.solid);
+  if (atom.joint) return keptSolids(engine, own, atom.joint, sizes, wallMm).flatMap((k) => k.round).map(other).filter((l) => l.length);
+  return [other(atom.magnet!.pairs.flatMap((p) => p.pockets.map((q) => ({ part: q.part, solid: own(roundOf(engine, q.at, q.way, sideOf(q.way), q.diameterMm / 2 + wallMm, wallMm + SKIN_MM, q.depthMm + wallMm)) }))))];
+}
+/** The same to find that part by. Where a peg leans so far that nothing beside the face counts, all of its hole on that side does: with nothing to look for no part would be found, and the hole be filled in. */
+function findBy(engine: Engine, own: Own, atom: Atom, sizes: PegSizes): Manifold[] {
+  const free = atom.joint ? keptSolids(engine, own, atom.joint, sizes, 0).flatMap((k) => k.free).filter((f) => f.part === 1 && f.solid.volume() > 1e-6).map((f) => f.solid) : [], found = free.length ? free : needs(engine, own, atom, sizes, 0)[0] ?? [];
+  if (!found.length) throw new MeshError('cut-failed', 'A connector of a locked part could not be found again. Nothing was changed. Unlock the part and lock it again.');
+  return found;
 }
 /** How much of these solids each part has, from 0 to 1. Only parts that reach there are taken apart. */
 function sharesIn(engine: Engine, own: Own, parts: readonly Local[]): (solids: readonly Manifold[]) => (i: number) => number {
@@ -77,7 +83,7 @@ export function keptNow(engine: Engine, parts: readonly Local[], sizes: PegSizes
   return withSolids((own) => {
     const shares = sharesIn(engine, own, parts), closed = kept.map((k) => k.part), joints = new Map<string, PegJoint>(), magnets = new Map<string, MagnetJoint>(), seen: { at: Vec3; parts: string }[] = [];
     for (const atom of atomsOf(kept)) {
-      const mine = closed[atom.of]!, share = shares(needs(engine, own, atom, sizes, 0)[1]);
+      const mine = closed[atom.of]!, share = shares(findBy(engine, own, atom, sizes));
       let other = -1, most = HOLDS;
       parts.forEach((_, i) => { if (i === mine) return; const s = share(i); if (s >= most) { most = s; other = i; } });
       // Kept by both parts, where both are locked.
@@ -105,12 +111,14 @@ export function hurtJoints(engine: Engine, before: readonly Local[], after: read
   return withSolids((own) => {
     const was = sharesIn(engine, own, before), now = sharesIn(engine, own, after);
     // Without the part on the other side a peg keeps its half (`keptNow`); a ball and its socket are made from both parts.
-    const all = [...(after.length ? atomsOf(kept) : []).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, solids: () => needs(engine, own, atom, sizes, WALL_MM)[1] })), ...kept.flatMap(({ balls = [] }, of) => balls.map((b) => ({ of, at: b.at, least: BALL_LEAST, solids: () => b.round.map((q) => own(roundOf(engine, q.at, q.way, sideOf(q.way), q.radiusMm, q.fromMm, q.toMm))) })))];
-    return all.flatMap((atom): Hurt[] => {
-      const solids = atom.solids(), had = was(solids), has = now(solids), most = before.reduce((m, _, i) => Math.max(m, had(i)), 0);
-      // It was not in any of these: the step did not touch the part that has it.
-      if (most < atom.least) return [];
-      return after.some((_, i) => has(i) >= most - LOST) ? [] : [{ part: atom.of, at: atom.at }];
+    const all: { of: number; at: Vec3; least: number; groups: () => Manifold[][] }[] = [
+      ...(after.length ? atomsOf(kept) : []).map((atom) => ({ of: atom.of, at: atom.at, least: 0.5, groups: () => needs(engine, own, atom, sizes, WALL_MM) })),
+      ...kept.flatMap(({ balls = [] }, of) => balls.map((b) => ({ of, at: b.at, least: BALL_LEAST, groups: () => [b.round.map((q) => own(roundOf(engine, q.at, q.way, sideOf(q.way), q.radiusMm, q.fromMm, q.toMm)))] }))),
+    ];
+    return all.flatMap((c): Hurt[] => {
+      // What was not in any of these is not looked at: the step did not touch the part that has it.
+      const groups = c.groups().map((solids) => { const had = was(solids); return { has: now(solids), most: before.reduce((m, _, i) => Math.max(m, had(i)), 0) }; }).filter((g) => g.most >= c.least);
+      return !groups.length || after.some((_, i) => groups.every((g) => g.has(i) >= g.most - LOST)) ? [] : [{ part: c.of, at: c.at }];
     });
   });
 }
