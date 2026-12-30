@@ -164,6 +164,32 @@ describe('where the seam of a shell lies (CX-42)', () => {
   beforeEach(() => { vi.stubGlobal('window', globalThis); vi.useFakeTimers(); toast.mockClear(); });
   afterEach(() => { useModel.setState({ plan: null }); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  it.each([
+    ['keeps the other line of the plan when the seam lies better along it', { mm: 2.5, lengthMm: 11 }, { mm: 1, lengthMm: 2 }, 2, 'back'],
+    ['goes back to the planned line when that is no better', { mm: 2.5, lengthMm: 11 }, { mm: 3, lengthMm: 14 }, 3, 'planned'],
+    ['goes back to the planned line when the cut along the other could not be measured', { mm: 2.5, lengthMm: 11 }, 'unmeasured', 3, 'planned'],
+    ['goes back to the planned line when the other cannot be cut', { mm: 2.5, lengthMm: 11 }, null, 3, 'planned'],
+    ['cuts once when the seam lies in its groove', { mm: 0.5, lengthMm: 11 }, null, 1, 'planned'],
+    ['cuts along the other line when the planned one cannot be cut', null, { mm: 1, lengthMm: 2 }, 2, 'back'],
+  ] as const)('%s', async (_, first, second, times, kept) => {
+    const back: Line = [[2.5, 0, 0]], lines: Line[] = [], off = (at: { mm: number; lengthMm: number }) => ({ off: { ...at, part: 0, centre: [0, 0, 0], look: [0, 0, 1], face: { positions: new Float32Array(9), indices: Uint32Array.of(0, 1, 2) } }, max: null, p95: null, patches: [], missingMm2: 0, missing: null, slivers: [], smoothed: false, fallbacks: [], keys: ['0.1', '0.2'], groups: [-1, 1] });
+    open([], {
+      loopCut: async (key: string, points: Line) => {
+        lines.push(points);
+        const said = points === back ? second : first;
+        if (!said) throw new Error('The cut cannot follow this loop.');
+        return { parts: [data(`${key}.1`), data(`${key}.2`)].map((p, i) => ({ ...p, side: i ? 1 : -1, ...(said !== 'unmeasured' && { cutCheck: off(said) }) })), places: [], at: null, movedMm: 0, piece: `${key}.2`, plane: flat, down: [0, 0, -1], floorMm2: 100, depthMm: 5, seamOffMm: 0 };
+      },
+    });
+    const { plan } = now();
+    useModel.setState({ plan: { ...plan!, items: [{ ...item, edge: { ...item.edge!, others: [back] } }, plan!.items[1]!] } });
+    await cutPlan();
+    expect(lines).toEqual([groove, back, groove].slice(0, times));
+    const { cuts, parts } = now().now as unknown as { cuts: { loop?: { points: Line } }[]; parts: unknown[] };
+    expect(cuts.map((c) => c.loop?.points)).toEqual([kept === 'back' ? back : groove]);
+    expect(parts).toHaveLength(2);
+  });
+
   function plannedCheck(checkParts: () => Promise<PartsFault[]>) {
     const noCheck = vi.fn(async () => undefined);
     open([], { checkParts, noCheck, links: async () => [], pegs: async () => ({ parts: [], shapes: [], built: [], holes: [], magnets: [], discs: [], joints: [] }) });

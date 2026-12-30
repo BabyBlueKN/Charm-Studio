@@ -3,7 +3,7 @@ import { LookInside, seenOf, seenSpan } from './lookInside';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { beforeMoving, depthOf, depthToTurn, turnRoundDepth } from './steadyView';
-import { distanceFor, halfHeightAt } from './flatView';
+import { distanceFor, halfHeightAt, stepBack } from './flatView';
 import { cubeAngles, cubeTurn, orbitOffset, turnOffset, type CubeTurn } from './viewCube';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
 import { MeshBVH, type SerializedBVH, acceleratedRaycast, computeBoundsTree, disposeBoundsTree } from 'three-mesh-bvh';
@@ -2078,6 +2078,8 @@ export class Viewport {
     const dist = (radius / Math.sin(THREE.MathUtils.degToRad(FOV_DEG / 2))) * 1.1;
     this.controls.target.copy(c);
     this.frame(dir, halfHeightAt(dist, FOV_DEG));
+    if (!box) return;
+    stepBack(this.camera, b, (by) => this.frame(dir, this.halfHeight() * by));
   }
 
   /**

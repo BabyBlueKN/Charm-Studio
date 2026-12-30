@@ -114,6 +114,8 @@ for (const theme of ['light', 'dark'] as const) {
       // Opened again: the recipe, its sizes and the thickness are there.
       await page.reload();
       await expect(id(page, 'kernel-status')).toContainText('Ready', { timeout: 60_000 });
+      // The design comes back a moment after "Ready". Without it this fails.
+      await expect.poll(() => page.evaluate(() => Object.values((window as unknown as W).__charmStudio.docStore.project.nodes).filter((n) => n.kind === 'stamp').length), { timeout: 30_000 }).toBe(1);
       await stampMm(page);
       await choose(page, 'cutter');
       await expect(id(page, 'dough-thick')).toHaveAttribute('aria-checked', 'true');

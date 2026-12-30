@@ -8,7 +8,6 @@ import { sampleCode } from '../src/printing/layersSample';
 import { madeCode, type Body } from '../src/printing/madeCode';
 import { settle } from './axe';
 import { scan, unusable } from './phoneUse';
-import { more } from './places';
 
 test.use({ viewport: { width: 390, height: 664 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } });
 test.setTimeout(240_000);
@@ -233,7 +232,7 @@ test('what is not looked at says so, with the way to the Print page; with its la
   expect((await page.locator('.print-from strong').boundingBox())!.y).toBeGreaterThanOrEqual((await page.locator('.print-top').boundingBox())!.y);
   if (process.env['SHOTS']) await page.screenshot({ path: `${process.env['SHOTS']}/phone-print-way-back.png` });
   // Back on the phone the design is still there.
-  await more(page, 'to-phone');
+  await id(page, 'to-phone').tap();
   await expect(id(page, 'phone-next')).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
   await id(page, 'phone-next').tap();
   await expect(id(page, 'layers-show')).toBeEnabled({ timeout: 90_000 });
