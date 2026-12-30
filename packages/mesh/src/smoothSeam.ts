@@ -12,6 +12,9 @@
  * so does what has a colour of its own, such as the rim of an eye. And so does what the seam does not run along the edge of: skin that was
  * chosen to come off but that the cut left behind, the inside of a lip, and what hangs on a patch where two colours meet across the seam.
  */
+import { roundingOf } from './bodies';
+import { sealed } from './cleanSplit';
+import { crossings } from './crossings';
 import type { Local } from './cut';
 import { neighboursOf } from './regions';
 import { triangleArea } from './topology';
@@ -341,6 +344,8 @@ const HALVES = 3, LOOKS = 40;
  * the one beside it.
  */
 const EASE = 3, SPAN = 0.5, SPIKE = 0.03;
+/** A point comes no further from where it was than this many times `mostMm`: sideways once, and back onto the skin from within twice that. */
+const REACH = 3;
 
 /** The point of a triangle that is nearest to a point. */
 function onTriangle(q: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
@@ -366,7 +371,8 @@ function onTriangle(q: Vec3, a: Vec3, b: Vec3, c: Vec3): Vec3 {
  * gets an even line of its own, and its points go sideways onto that line, none further than `mostMm`. What lies beside the seam within
  * `bandMm` goes along, less the further off it is, so that the small triangles there are carried and not turned over; skin stays on the
  * skin (`skin`, the model before the cut). The part keeps its triangles and stays closed: only points move. Where that would turn a
- * triangle over, or leave a point standing out from the seam more than before, the seam there goes less far, or stays. Corners of the
+ * triangle over, leave a point standing out from the seam more than before, or make two triangles pass through each other that did not
+ * before (or deeper than they did), the seam there goes less far, or stays. Corners of the
  * seam stay corners, and so does a place where more than two stretches meet. `stays`: triangles of the part that stay as they are with all
  * their points, the faces of cuts made before: the part that was cut off there has the same edge.
  */
@@ -494,12 +500,27 @@ export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree 
     return far(here, [from[0] + f * d[0], from[1] + f * d[1], from[2] + f * d[2]]);
   };
   const stood = chains.map(({ at }, c) => at.map((v, i) => out(p0, v, at[spans[c]![i]![0]]!, at[spans[c]![i]![1]]!)));
-  // No triangle may be turned over by it, no point of the seam may stand out more, and no two points that were apart may come to lie at one
-  // place, where the part would touch itself (a triangle without size, two on each other): there the seam goes half as far, and in the end stays.
+  // No triangle may be turned over by it, no point of the seam may stand out more, no two points that were apart may come to lie at one
+  // place, where the part would touch itself (a triangle without size, two on each other), and no two triangles may come to pass through
+  // each other that did not before, or deeper than they did: there the seam goes half as far, and in the end stays.
   const touched = [...new Set(band.flatMap((u) => [...round.subarray(starts[u]!, starts[u + 1]!)]))], halved = new Uint8Array(count);
   const before = touched.map((t) => face(p0, t)), sized = before.map((b) => Math.hypot(...b));
   const placeOf = (q: ArrayLike<number>, v: number): string => `${q[3 * v]},${q[3 * v + 1]},${q[3 * v + 2]}`, moving = new Set(band), still = new Map<string, number>();
   for (let v = 0; v < count; v++) if (one[v] === v && !moving.has(v)) still.set(placeOf(p0, v), v);
+  // What can be met: the triangles that move, and those that lie as near as a point can come. Splinters count here as all others do.
+  const joined = Uint32Array.from(x, (v) => one[v]!), whole = new TriTree(p0, joined), listed = new Int32Array(x.length / 3).fill(-1), near = [...touched], reach = REACH * sizes.mostMm;
+  touched.forEach((t, j) => { listed[t] = j; });
+  for (const t of touched) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let c = 3 * t; c < 3 * t + 3; c++) for (let k = 0; k < 3; k++) { const q = p0[3 * joined[c]! + k]!; lo[k] = Math.min(lo[k]!, q); hi[k] = Math.max(hi[k]!, q); }
+    whole.query(lo[0]! - reach, lo[1]! - reach, lo[2]! - reach, hi[0]! + reach, hi[1]! + reach, hi[2]! + reach, (u) => { if (listed[u]! < 0) { listed[u] = near.length; near.push(u); } });
+  }
+  const met = new Uint32Array(3 * near.length), deep = 4 * roundingOf(p0), pair = (a: number, b: number): number => (a < b ? a * near.length + b : b * near.length + a);
+  near.forEach((t, j) => met.set(joined.subarray(3 * t, 3 * t + 3), 3 * j));
+  const through = new Map<number, number>();
+  for (const c of crossings(p0, met, (j) => j < touched.length)) through.set(pair(c.a, c.b), c.depthMm);
+  // Looked at: all that moves the first time, after that what was put elsewhere since.
+  let moved: Uint8Array | null = null;
   for (let look = 0; ; look++) {
     const less = new Set<number>();
     touched.forEach((t, j) => {
@@ -511,11 +532,17 @@ export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree 
       const [a, b] = spans[c]![i]!;
       if (a !== b && out(p, v, at[a]!, at[b]!) > stood[c]![i]! + SPIKE) for (const o of [v, at[a]!, at[b]!]) less.add(o);
     }));
-    const met = new Map<string, number>();
+    const places = new Map<string, number>();
     for (const u of band) {
-      const key = placeOf(p, u), other = still.get(key) ?? met.get(key);
-      if (other === undefined) { met.set(key, u); continue; }
+      const key = placeOf(p, u), other = still.get(key) ?? places.get(key);
+      if (other === undefined) { places.set(key, u); continue; }
       for (const o of [u, other]) if (from[o]! >= 0) { less.add(from[o]!); if (mate[o]! >= 0) less.add(mate[o]!); }
+    }
+    const asked = moved;
+    for (const c of crossings(p, met, asked ? (j) => !!asked[j] : (j) => j < touched.length)) {
+      // As deep as before at most, or no deeper than points are rounded, which the mesh check does not count.
+      if (c.depthMm <= Math.max(deep, through.get(pair(c.a, c.b)) ?? 0)) continue;
+      for (const j of [c.a, c.b]) for (let k = 0; k < 3; k++) { const u = met[3 * j + k]!; if (from[u]! >= 0) { less.add(from[u]!); if (mate[u]! >= 0) less.add(mate[u]!); } }
     }
     const changed = new Set<number>();
     for (const v of less) if (hold[v]! > 0 && aim.has(v)) { hold[v] = halved[v]!++ < HALVES ? hold[v]! / 2 : 0; changed.add(v); }
@@ -532,7 +559,11 @@ export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree 
         if (closed) ease(n - 1, 0, along[n]! - along[n - 1]!);
       }
     });
-    for (const u of new Set([...changed].flatMap((v) => follows.get(v) ?? []))) place(u);
+    moved = new Uint8Array(near.length);
+    for (const u of new Set([...changed].flatMap((v) => follows.get(v) ?? []))) {
+      place(u);
+      for (let j = starts[u]!; j < starts[u + 1]!; j++) moved[listed[round[j]!]!] = 1;
+    }
   }
   let movedMm = 0, points = 0;
   for (const u of band) { const d = far([p[3 * u]!, p[3 * u + 1]!, p[3 * u + 2]!], was(u)); movedMm = Math.max(movedMm, d); if (!far0[u] && d >= ON_MM) points++; }
@@ -556,7 +587,8 @@ export function trueSeams<P extends { mesh: Local }>(parts: readonly P[], skin: 
       return on >= 0 && off < ON_FACE && old![on] === -1;
     };
     const mesh = trueSeam(part.mesh, skin, sizes, tree, old ? before : undefined).mesh;
-    return mesh === part.mesh ? part : { ...part, mesh };
+    // Looked at once more as it will be saved: a part that was a closed solid is one after this too, or it stays as it was cut.
+    return mesh === part.mesh || (!sealed(mesh) && sealed(part.mesh)) ? part : { ...part, mesh };
   });
 }
 

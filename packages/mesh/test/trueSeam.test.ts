@@ -1,7 +1,7 @@
 // The seam of a finished part made even after the cut (`trueSeam`): its teeth pressed into the line, the part still closed, its skin still on the skin.
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { connect, cutPull, loadEngine, sealed, trueSeam, trueSeams, type TriMesh } from '../src/index';
+import { connect, crossings, cutPull, loadEngine, roundingOf, sealed, trueSeam, trueSeams, type TriMesh } from '../src/index';
 import { sphere } from './shapes';
 
 const sizes = { stepMm: 0.1, evenMm: 1, mostMm: 0.35, cornerDeg: 50, cornerMm: 1.5, bandMm: 1 };
@@ -44,6 +44,29 @@ describe('the seam of a part made even after the cut', () => {
     expect(volume(mesh)).toBeCloseTo(volume(part), 1);
     expect(mesh.indices).toBe(part.indices);
     expect(mesh.source).toBe(part.source);
+  });
+  it('carries no wall through what stands beside it: the seam there goes less far, and the teeth are still pressed in', () => {
+    // A small closed box in one notch of the toothed side, under the skin and clear of the slab. Pressed into the line, the wall of that notch
+    // would go through the box (second reader, 2026-12-30: no pair of triangles through each other as cut, ten after the step, 0.024 mm deep).
+    const part = slab(0.12), n = part.positions.length / 3, lo = [2.41, 2.92, -0.7], hi = [2.49, 2.97, -0.04];
+    const corners = Array.from({ length: 8 }, (_, i) => [(i & 1 ? hi : lo)[0]!, (i & 2 ? hi : lo)[1]!, (i & 4 ? hi : lo)[2]!]).flat();
+    const faces = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5];
+    const boxed = { positions: Float32Array.of(...part.positions, ...corners), indices: Uint32Array.of(...part.indices, ...faces.map((v) => n + v)), source: Int32Array.of(...part.source, ...faces.slice(0, 12).map(() => -1)) };
+    expect(sealed(boxed)).toBe(true);
+    expect(through(boxed)).toBe(0);
+    const { mesh, points } = trueSeam(boxed, sheet, sizes);
+    expect(through(mesh)).toBe(0);
+    expect(sealed(mesh)).toBe(true);
+    expect(mesh.source).toBe(boxed.source);
+    // The box is where it was, and so is the volume.
+    expect([...mesh.positions.subarray(3 * n)]).toEqual([...boxed.positions.subarray(3 * n)]);
+    expect(volume(mesh)).toBeCloseTo(volume(boxed), 1);
+    // The seam still moved at most of its points: no tooth is larger than it was, but for a hundredth of a mm, and on the whole they are pressed in by a third or more.
+    // Not as far as on the slab alone: beside a place that is held the seam goes less far too, so that no point comes to stand out.
+    const off = (p: ArrayLike<number>): number[] => Array.from({ length: nx - 1 }, (_, i) => Math.abs(p[3 * (ny * (nx + 1) + i + 1) + 1]! - far)), mean = (list: number[]): number => list.reduce((sum, v) => sum + v, 0) / list.length;
+    expect(Math.max(...off(mesh.positions))).toBeLessThan(0.13);
+    expect(mean(off(mesh.positions))).toBeLessThan((2 / 3) * mean(off(boxed.positions)));
+    expect(points).toBeGreaterThan(40);
   });
   it('keeps the skin on the skin, and leaves alone what lies further from the seam than the band', () => {
     const part = slab(0.12), { mesh } = trueSeam(part, sheet, sizes), top = (nx + 1) * (ny + 1);
@@ -119,10 +142,16 @@ function seamLong({ positions: p, indices: x, source }: { positions: Float32Arra
   return long;
 }
 
+/** How many pairs of triangles pass through each other, counted as the mesh check counts them: points at one place are one, and what rounding alone makes is none. */
+function through(mesh: TriMesh): number {
+  const { positions, indices } = connect(mesh), least = 4 * roundingOf(positions);
+  return crossings(positions, indices).filter((c) => c.depthMm > least).length;
+}
+
 // Lead, 2026-12-28: a plain ball with a cap whose edge goes up and down, cut straight off, has a row of small teeth along the skin edge,
 // about one per triangle of the ball. Here the ball is smaller so that the cut takes less than a minute.
 describe('a cap cut straight off a ball, with a flat face behind it', () => {
-  it('has the teeth along its edge pressed in on both parts, which stay closed', async () => {
+  it('has the teeth along its edge pressed in on both parts, which stay closed and get no triangles that pass through each other', async () => {
     const engine = await loadEngine(), ball = connect(sphere(15, 48)), middle = (t: number, k: number): number => [0, 1, 2].reduce((s, c) => s + ball.positions[3 * ball.indices[3 * t + c]! + k]! / 3, 0);
     const cap = Uint8Array.from({ length: ball.indices.length / 3 }, (_, t) => Number(middle(t, 2) > 3 + 2 * Math.sin(3 * Math.atan2(middle(t, 1), middle(t, 0)))));
     const { parts } = cutPull(engine, ball, cap, { ...splitterDefaults.pull, pegGapMm: splitterDefaults.pegs.gapMm, flat: splitterDefaults.pullFlat }), even = trueSeams(parts, ball, splitterDefaults.byHand.seamAfter);
@@ -133,6 +162,10 @@ describe('a cap cut straight off a ball, with a flat face behind it', () => {
       expect(before).toBeGreaterThan(97);
       expect(before - after).toBeGreaterThan(2);
       expect(sealed(even[k]!.mesh)).toBe(true);
+      // The cut leaves splinters a hundredth of a mm wide along the seam, cut face under skin. Carried sideways with the seam while the skin
+      // beside them is laid back onto the ball, they came to stand through it by a hair: 119 and 130 pairs here, none as cut.
+      expect(through(part.mesh)).toBe(0);
+      expect(through(even[k]!.mesh)).toBe(0);
     });
   }, 300_000);
 });
