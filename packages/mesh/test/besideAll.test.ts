@@ -101,4 +101,13 @@ describe('connectors of every kind beside each other in one part', () => {
     // Kept splits stay as they were.
     expect(gap(16, 'peg', 14)).toMatchObject({ widthMm: 5, mm: expect.closeTo(1.34, 1) as number });
   }, 120_000);
+  it('come out as they were in splits kept with layouts 6 to 11', () => {
+    // The two parts of a block, mm3, as the version before these layouts made them, leaning by 40 degrees toward 30.
+    const block = cutAtPlane(engine, meshOf(engine.Manifold.cube([50, 40, 60], true)), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local).sort((a, b) => middle(a, 2) - middle(b, 2));
+    const were: [PegOverride, boolean, number[]][] = [[{ mode: 'on', on: 0, widthMm: 5, depthMm: 5 }, false, [60117.2, 59829.3]], [{ mode: 'on', count: 2, widthMm: 5, depthMm: 5 }, true, [59658.6, 59658.6]], [{ mode: 'on', shape: 'round', widthMm: 4, depthMm: 5 }, true, [59919.6, 59919.6]], [{ mode: 'pin', on: 0, widthMm: 5 }, false, [60222.2, 59728.9]], [{ mode: 'taper', on: 0 }, false, [62653.2, 57024.5]]];
+    for (const layout of [6, 7, 8, 9, 10, 11]) for (const [o, loose, volumes] of were) {
+      const { parts } = connectParts(engine, block, sizes, magnetDefaults, () => undefined, [], { joints: () => ({ ...o, tiltDeg: 40, towardDeg: 30 }), loose: () => loose, down: () => [0, 0, -1], layout });
+      expect(parts.map((p) => +solidOf(p).volume().toFixed(1)), `${o.mode} layout ${layout}`).toEqual(volumes);
+    }
+  }, 300_000);
 });
