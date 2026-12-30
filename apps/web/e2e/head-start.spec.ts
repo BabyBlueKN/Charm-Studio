@@ -18,15 +18,15 @@ const now = (page: Page) => page.evaluate(async () => {
   };
 });
 
-/** Three parts are ready, none of them in the design; then the button puts exactly those there. */
+/** The stamp and the cutter (a handle is a choice) are ready, none of them in the design; then the button puts exactly those there. */
 async function readyBefore(page: Page, button: string): Promise<void> {
   await expect(page.getByTestId(button)).toHaveAttribute('aria-disabled', 'false', { timeout: 60_000 });
-  await expect.poll(async () => (await now(page)).built, { timeout: 60_000 }).toBe(3);
+  await expect.poll(async () => (await now(page)).built, { timeout: 60_000 }).toBe(2);
   expect(await now(page)).toMatchObject({ nodes: 0, shown: 0 });
   await page.getByTestId(button).click();
-  await expect.poll(async () => (await now(page)).shown, { timeout: 60_000 }).toBe(3);
+  await expect.poll(async () => (await now(page)).shown, { timeout: 60_000 }).toBe(2);
   const after = await now(page);
-  expect(after).toMatchObject({ nodes: 3, built: 3, errors: 0 });
+  expect(after).toMatchObject({ nodes: 2, built: 2, errors: 0 });
   // Building them takes seconds; finding them does not.
   expect(after.lastEvalMs).toBeLessThan(500);
 }
