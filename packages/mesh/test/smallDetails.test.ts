@@ -43,12 +43,13 @@ describe('a small patch that is meant', () => {
     expect(shows(made.mesh, rgb, spot)).toBe(YELLOW.join());
     expect(made.specks).toBeGreaterThan(0);
   });
-  it('a button whose colour is nowhere else on a large model stays, and the list of filaments tells of it', () => {
+  it('a button whose colour is nowhere else on a large model stays, and is in the list of filaments; with no place left there it is told', () => {
     const wide = plate(30, 40, 0.2), rgb = painted(wide, (c) => (inside(c, 6, 6.4, 6, 6.6) ? BLACK : c[0] < 15 ? YELLOW : RED)), { whites, details } = splitterDefaults.filaments.paint, made = colourLines(wide, rgb, null, most, D);
     expect(areaOf(made?.mesh ?? wide, rgb, BLACK)).toBeCloseTo(0.24, 3);
     const all = paletteOf(wide, rgb, most, undefined, whites, details);
-    expect(all.colours).toHaveLength(2);
-    expect(all.rare).toEqual([{ rgb: BLACK, mm2: expect.closeTo(0.24, 3) }]);
+    expect(all.colours.map((c) => c.rgb)).toContainEqual(BLACK);
+    expect([all.colours.length, all.rare]).toEqual([3, undefined]);
+    expect(paletteOf(wide, rgb, 2, undefined, whites, details).rare).toEqual([{ rgb: BLACK, mm2: expect.closeTo(0.24, 3) }]);
     expect(paletteOf(mesh, painted(mesh, (c) => (inside(c, 6, 6.6, 6, 6.6) ? BLACK : YELLOW)), most, undefined, whites, details).rare).toBeUndefined();
   }, 60_000);
   it('a step that was kept without these sizes comes out as it did', () => {
