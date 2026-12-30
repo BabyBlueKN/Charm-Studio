@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, offset, strokePolylines, thicken, thinParts, totalArea, union, validateRegions, type Region } from '../src/index';
+import { analyzeWidths, countHoles, difference, narrowGaps, normalize, rect, offset, strokePolylines, thicken, thinLines, thinParts, totalArea, union, validateRegions, type Region } from '../src/index';
 import { contourDefaults } from '@charm-studio/defaults';
 import { withoutFolds } from '../src/thicken';
 
@@ -145,6 +145,8 @@ describe('intelligent thickening', () => {
     expect(countHoles(loop)).toBe(0);
     const r = thicken(loop, opts);
     expect(r.issues.filter((i) => i.severity === 'error')).toEqual([]);
+    // The bridge over the opening is as wide as every other line.
+    expect(thinLines(r.regions, opts.minFeatureWidthMm)).toEqual([]);
     // The room inside stays: a circle of 7 mm at least is free of material.
     expect(area(difference([{ outer: annulus(0, 0, 1, 3.5).outer, holes: [] }], r.regions))).toBeCloseTo(area([{ outer: annulus(0, 0, 1, 3.5).outer, holes: [] }]), 3);
   });

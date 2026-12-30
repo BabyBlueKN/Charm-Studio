@@ -21,6 +21,10 @@ export type StoredBytes = ArrayBuffer | Blob;
 export const bytesToStore = (data: ArrayBuffer): StoredBytes => (data.byteLength > LONGEST_TEXT ? new Blob([data]) : data);
 /** Never within a transaction either. */
 export const bytesIn = async (s: StoredBytes): Promise<ArrayBuffer> => (s instanceof Blob ? s.arrayBuffer() : s);
+/** And for bytes that may be a part of a larger buffer: only that part goes into the Blob. */
+export type StoredView = Uint8Array | Blob;
+export const viewToStore = (data: Uint8Array): StoredView => (data.byteLength > LONGEST_TEXT ? new Blob([data as Uint8Array<ArrayBuffer>]) : data);
+export const viewIn = async (s: StoredView): Promise<Uint8Array> => (s instanceof Blob ? new Uint8Array(await s.arrayBuffer()) : s);
 
 /** `JSON.stringify` of a text as a Blob. The app gives it a worker; without one it is made here. */
 export const longText: { write: (text: string) => Promise<Blob> } = { write: (text) => Promise.resolve(new Blob([JSON.stringify(text)])) };
