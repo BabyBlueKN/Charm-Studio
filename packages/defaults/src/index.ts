@@ -717,7 +717,9 @@ export const splitterDefaults = {
    * the way the skin faces within this of the line. Measured on five lines round three private figures, 176 to 292 mm long, through pleats and
    * what stands on a skirt: of the edge 33 to 59 % lay within 0.1 mm of the line with an even line of its own, 91.5 to 100 % with the line given,
    * and 95.5 to 100 % with the curtain of 1 mm too (0.5 mm: 94.7 to 100 %; 2 mm: 91 % on the worst). What stays off the line are a few places of
-   * 2 to 4 mm each where something stands on the skin. NOT TESTED in the app on a line drawn by hand, nor on prints.
+   * 2 to 4 mm each where something stands on the skin. Through the app's own path (the area inside the line, the edge made even by the worker) on
+   * three of them: 33, 51 and 36 % within 0.1 mm before, 100, 99.8 and 95.4 % now. NOT TESTED with a line drawn by hand in the browser, the cut
+   * after it was not made, and nothing was printed.
    */
   evenGiven: { givenMm: 2, keptMm: 0.01, curtainMm: 1 },
   /**
