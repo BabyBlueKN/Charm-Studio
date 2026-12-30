@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { planCut, side } from './side';
 import { openToy } from './toy';
-import { exportAs, toSplit } from './places';
+import { exportAs, toSplit, toPrint } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 720 } });
 test.setTimeout(400_000);
@@ -209,7 +209,7 @@ for (const [patch, name] of (['Right arm', 'Tail'] as const).entries()) {
 test('on the Print page: the test, and a word about pins that stand up in a filament that is weak across its layers', async ({ page }) => {
   await start(page, { [KEPT]: testOf({ pin: 0.18 }), 'charm-studio:splitter-printer': 'N2S' });
   await two(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
   const note = id(page, 'print-filament-note'), rows = id(page, 'print-filament');
   for (let k = 0; k < (await rows.count()); k++) {
@@ -230,7 +230,7 @@ test('on the Print page: the test, and a word about pins that stand up in a fila
   await expect(id(page, 'fit-save')).toBeEnabled();
   // The test there is, is for another filament: not offered, and the gap is the usual one.
   await page.keyboard.press('Escape');
-  await id(page, 'tab-editor').click();
+  await side(page, 'join', 'model-pegs');
   await expect(id(page, 'gap-which')).toContainText('There is a test for PLA Tough+ on A1');
   await expect(id(page, 'gap-test')).toHaveCount(0);
   await expect(id(page, 'fit-mine')).toHaveCount(0);

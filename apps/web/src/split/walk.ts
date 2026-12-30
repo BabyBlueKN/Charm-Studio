@@ -2,6 +2,7 @@
  * Go over the parts: the plan of Split it for me looked at part by part, places that may be wrong first, and put right on the model at once. What the
  * tools do to the plan is in `model.ts` (`fixPlan`), what they do to the skin in packages/mesh/src/planFix.ts. This is only the screen.
  */
+import type { CutAway } from '@charm-studio/mesh';
 import { create } from 'zustand';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
@@ -163,13 +164,13 @@ export function sizeClick(size: number): void {
   set({ click: { ...click, size } });
   void run(fixPlan({ kind: 'click', part: itemAt({ ...w.plan, items: click.from }, w.plan.walk), add, at: { triangle: click.triangle }, size }, click.from, () => mine === sizing));
 }
-export function walkStroke(eye: Vec3, ways: Vec3[], on?: string): boolean {
+export function walkStroke(eye: Vec3, ways: Vec3[], on?: string, cut?: CutAway): boolean {
   if (!open()) return false;
   const w = here(), { add, brushMm, settle } = get();
   // `waiting` changes also when nothing was painted, so that the stroke is taken off the model.
   if (!w) { set((s) => ({ waiting: s.waiting + 1 })); set((s) => ({ waiting: s.waiting - 1 })); return true; }
   set({ click: null, edge: null });
-  void run(fixPlan({ kind: 'brush', part: w.part, add, eye, ways, radiusMm: brushMm / 2, ...(on && { on }), ...(settle && { settle: splitterDefaults.planFix.settle }) }));
+  void run(fixPlan({ kind: 'brush', part: w.part, add, eye, ways, cut, radiusMm: brushMm / 2, ...(on && { on }), ...(settle && { settle: splitterDefaults.planFix.settle }) }));
   return true;
 }
 /** The whole edge out or in, from where it was before the slider was touched. While the slider goes only the newest place is worked out. */

@@ -5,13 +5,13 @@
  * ci-plan.test.ts checks that every name in the table is a browser test, that every row still has files, and that every source of the app leads
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
-const SPLIT = ['cut-tools', 'group-parts', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
-const COOKIE = ['cookie', 'simple-start', 'flow', 'first-set'];
+const SPLIT = ['cut-tools', 'group-parts', 'look-inside', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
+const COOKIE = ['cookie', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
 
 export const AREAS = {
   checks: { files: [/^\.github\//, /^tools\/ci-/, /^apps\/web\/playwright/], specs: ['copy-set', 'view-cube', 'shared-folder'] },
-  start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|TileRail|tiles|openFiles|EditorBar|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|workspace|uiMode|pages|ribbon)/],
-    specs: ['tabs', 'one-editor', 'one-bar', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
+  start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|TileRail|FlowBar|DocTabs|PrintPlace|tiles|openFiles|EditorBar|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|joined|workspace|uiMode|pages|ribbon)/],
+    specs: ['tabs', 'print-tile', 'cookie-tiles', 'one-editor', 'one-bar', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
   cookie: { files: [/ui\/(Cookie|cookie|SetCard|SetParts|setParts|StampType|stampActions|useStamp|FlowBar|FromPictures|SeveralNames|MoreSizes|PieceSliders|PartHead|Simple[EI]|simpleParts|properties|finish|WayOut)/, /ai\/makeCookie/, /state\/(cookie|wayOut|flow|setSizes|setScale|carryPlan)/, /packages\/kernel\/src\/.*(cutter|stamp|cookie)/i],
     specs: [...COOKIE, 'way-out', 'separate-cookies', 'copy-set', 'simple-properties', 'simple-finish', 'sizes', 'names', 'jumpsuit', 'will-it-cut', 'cookie-edit.perf', 'create.perf'] },
   picture: { files: [/^packages\/contours\//, /src\/contours\//, /ui\/(Artwork|artwork|ImportArtwork|EarlyOutline|importEdits|PieceRows|DesignPieces|DetailPanel|picturePaths|besidePicture|PictureLooks|pieceLook|pieceView|lineControls|LineGhost|ArrangePieces|GroupButtons|plainIssues|ImportedSize)/, /state\/(art|line|thinLines|ungroup|pictureLines|marks)/, /^fixtures\/artwork/],
@@ -24,7 +24,7 @@ export const AREAS = {
     specs: ['app', 'inspector', 'advanced', 'export', 'cookie', 'detail', 'open-step', 'hardening', 'smoke', 'perf', 'edit-work.perf'] },
   editor: { files: [/ui\/(MeshPicture|MeshSize|JoinModel|WayUpPanel|FacePanel|CarryLayer|ContextMenu|objectMenu|CutPanel|PartPicture|partMenus|partNotices|ModelText|SharedModel|SharedLine|sharedModel)/, /state\/(carry|chosenParts|oneUndo|stepsAhead|mesh|join|wayUp|part|modelColours|ghostMesh|placement|shared|read3mf|newest|snapping)/, /src\/ai\/(model|design|split)/],
     specs: ['one-undo', 'one-bar', 'one-editor', 'editor-tab', 'shared-model', 'carry', 'join-model', 'mesh-paint', 'mesh-size', 'way-up', 'quick-moves', 'snapping', 'together', 'open-model-file', 'shared-safe', 'menu'] },
-  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
+  view: { files: [/^packages\/render\//, /ui\/(View|view|SixViews|PhotorealPanel|LookInside|lookInside)/, /state\/(shownView)/], specs: ['view-cube', 'dark-view', 'view-moves', 'one-view', 'six-views', 'look-inside', 'render', 'viewport-edit', 'photo-colour', 'detail', 'perf'] },
   split: { files: [/^packages\/mesh\//, /src\/split\//, /apps\/web\/split(Code|terBridge)\.ts$/, /state\/split/], specs: SPLIT },
   splitLocks: { files: [/split\/(LockUi|lockParts)/], specs: ['lock-parts'] },
   clips: { files: [/src\/clips\//, /^apps\/web\/clips\//], specs: ['clips', 'cut-tools'] },
@@ -36,7 +36,7 @@ export const AREAS = {
   splitPaint: { files: [/split\/(Paint|paint|PartColours|part(Colour|Paint)|Touch|touch|Sculpt|sculpt|clean|ink|Filaments|asPrinted|BuyList)/, /mesh\/src\/(paint|colour|clean|touch|sculpt)/i], specs: ['clean-colors', 'touch', 'one-colour', 'sculpt', 'paint-filaments', 'stripe'] },
   splitReady: { files: [/split\/(Ready|ready|Rebuild|rebuilt|CheckParts|quick|kept|Kept|lighten|newSize|PlanSize|sizesView|shapeWork|plan|still|Still)/, /mesh\/src\/(repair|fill|check|lighten|simplif|rebuild|smooth)/i], specs: ['ready', 'parts-check', 'self-check', 'quick-preview', 'new-size', 'quick-reopen', 'quick-reopen-faults', 'quick-reopen.perf'] },
   print: { files: [/src\/(print|printing)\//, /split\/(PrintSection|sheet|plates|layWords|beforePrint|onlyPart|apart)/, /ui\/(Print|print|Optimise|Plate|SimplePrinting|ToPrint)/, /^packages\/(bambu3mf|printopt)\//, /^tools\/(bambu|slicer|printopt)/, /state\/(lastPrinter|print|layouts)/, /export\//],
-    specs: ['print-tab', 'print-files', 'print-ready', 'printing', 'print-layers', 'print-how', 'print-settings', 'print-order', 'print-orders', 'print-less', 'print-where', 'print-ways', 'print-by-colour', 'print-look', 'print-check', 'print-post', 'print-contact', 'print-even', 'own-support', 'purge-shape', 'export'] },
+    specs: ['print-tile', 'print-tab', 'print-files', 'print-hand-plates', 'print-ready', 'printing', 'print-layers', 'print-how', 'print-settings', 'print-order', 'print-orders', 'print-less', 'print-waste', 'print-where', 'print-ways', 'print-by-colour', 'print-look', 'print-check', 'print-post', 'print-contact', 'print-even', 'own-support', 'purge-shape', 'export'] },
   printers: { files: [/src\/printers\//, /^tools\/(printers|mqttListen|camera|pretendPrinter|add-printer)\./], specs: ['printer-link', 'print-tab'] },
   save: { files: [/ui\/(save\/|ExportDialog|FileSettings)/, /printing\/(exportQuality|fileSettings|fileReferee|fromFile|madeFiles|madeCode)/, /src\/export\//, /bambu3mf\/src\/(write|settings|fine|layers)/i], specs: ['export', 'export-quality', 'file-settings', 'save-extras', 'simple-finish', 'print-files'] },
   filaments: { files: [/^packages\/catalog\//, /^tools\/catalog\//, /src\/inventory\//, /ui\/(Filament|filament|MyFilaments|Colour|colour|LearnedEntries)/, /printing\/(filament|owned|spools|readList)/, /defaults\/src\/inventory/],

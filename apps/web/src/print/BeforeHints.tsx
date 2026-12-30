@@ -4,11 +4,15 @@ import { cameOffBefore, hardSupportBefore, movedInPrint, type SupportKind } from
 import { HOLDERS, holderOf } from '@charm-studio/learning';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
-import { HoldCheck, listed, type HeldPart, type Stricter } from './HoldCheck';
-import { StandCheck, type WaysOut } from './StandCheck';
-import type { ShakyPart } from './standWords';
+import { HoldCheck, listed, weakOf, type HeldPart, type Stricter } from './HoldCheck';
+import { InOrder } from './InOrder';
+import type { WaysOut } from './StandCheck';
+import { worstFirst, type ShakyPart } from './standWords';
 
-interface Here { printer?: string; material?: string }
+export interface Here { printer?: string; material?: string }
+/** Shared over two printers, each part is printed on its own one. */
+export type HereOf = Here | ((key: string) => Here);
+const hereFor = (here: HereOf, key: string): Here => (typeof here === 'function' ? here(key) : here);
 const HELD_BY = { brim: 'a brim', foot: 'a joined foot' } as const;
 const KINDS: Readonly<Record<string, string>> = { studio: 'Bambu Studio’s', contact: 'A contact filament', own: 'Ours' };
 const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
@@ -16,8 +20,8 @@ const times = (n: number): string => (n === 1 ? 'once' : n === 2 ? 'twice' : `${
 const DID = { shifted: 'shifted near the top', 'off-support': 'came loose from its support', both: 'moved while it printed' } as const;
 export interface MovedHint { names: string[]; keys: string[]; prints: number; how: 'off-support' | 'shifted' | 'both' }
 /** The parts like one that moved while it printed. */
-export function movedHint(parts: readonly HeldPart[], here: Here, supportOf: (key: string) => SupportKind): MovedHint | null {
-  const all = parts.flatMap((p) => { const said = movedInPrint({ ...here, lever: p.hold.lever, heightMm: p.hold.heightMm, support: supportOf(p.key) }); return said ? [{ p, said }] : []; });
+export function movedHint(parts: readonly HeldPart[], here: HereOf, supportOf: (key: string) => SupportKind): MovedHint | null {
+  const all = parts.flatMap((p) => { const said = movedInPrint({ ...hereFor(here, p.key), lever: p.hold.lever, heightMm: p.hold.heightMm, support: supportOf(p.key) }); return said ? [{ p, said }] : []; });
   if (!all.length) return null;
   const hows = new Set(all.map(({ said }) => said.how));
   return { names: all.map(({ p }) => p.name), keys: all.map(({ p }) => p.key), prints: Math.max(...all.map(({ said }) => said.prints)), how: hows.size > 1 ? 'both' : all[0]!.said.how };
@@ -43,13 +47,13 @@ export function MovedBeforeWarning({ hint, lower, disabled, onLower }: { hint: M
 
 export interface CameOffHint { names: string[]; prints: number; helped: 'brim' | 'foot' | null; keys: string[] }
 /** One line for the parts that one of these prints is like; those that are warned of anyway are left out, as they have their button already. */
-export function cameOffHint(parts: readonly HeldPart[], here: Here): CameOffHint | null {
-  const all = parts.flatMap((p) => { const said = p.hold.fine ? cameOffBefore({ ...here, lever: p.hold.lever, holder: holderOf({ brim: p.hold.has.brimMm > 0, foot: p.hold.has.foot }) }) : null; return said ? [{ p, said }] : []; });
+export function cameOffHint(parts: readonly HeldPart[], here: HereOf): CameOffHint | null {
+  const all = parts.flatMap((p) => { const said = p.hold.fine ? cameOffBefore({ ...hereFor(here, p.key), lever: p.hold.lever, holder: holderOf({ brim: p.hold.has.brimMm > 0, foot: p.hold.has.foot }) }) : null; return said ? [{ p, said }] : []; });
   if (!all.length) return null;
   const helps = all.map(({ said }) => said.helped), most = helps.every((h) => h) ? (['foot', 'brim'] as const).find((h) => helps.includes(h)) ?? null : null;
   return { names: all.map(({ p }) => p.name), keys: all.map(({ p }) => p.key), prints: Math.max(...all.map(({ said }) => said.prints)), helped: most };
 }
-export function CameOffBefore({ parts, here, disabled, onHelp }: { parts: readonly HeldPart[]; here: Here; disabled: boolean; /** Gives these parts what helped. */ onHelp: (keys: readonly string[], by: 'brim' | 'foot') => void }) {
+export function CameOffBefore({ parts, here, disabled, onHelp }: { parts: readonly HeldPart[]; here: HereOf; disabled: boolean; /** Gives these parts what helped. */ onHelp: (keys: readonly string[], by: 'brim' | 'foot') => void }) {
   useLearning((s) => `${s.on} ${s.rev}`);
   const hint = cameOffHint(parts, here);
   if (!hint) return null;
@@ -72,12 +76,11 @@ export function HardSupportBefore({ here, support }: { here: Here; support: Excl
 }
 
 /** All that is said of how the parts stand, by the button that saves. What cannot stand is named there only, with what became of parts like it. One like a part that moved higher up is still warned of when it may come off the plate; only the hint about earlier prints that came off, which offers a brim or foot too, leaves it out. */
-export function HoldSays({ parts: all, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { parts: readonly HeldPart[]; shaky: readonly ShakyPart[]; ways: WaysOut; /** Of the others. */ moved: MovedHint | null; stricter: Stricter | null; here: Here; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
-  const parts = all.filter((p) => !shaky.some((q) => q.key === p.key));
+export function HoldSays({ parts, shaky, ways, moved, lower, here, stricter, disabled, onLower, onHelp, onFix, onRemove }: { parts: readonly HeldPart[]; shaky: readonly ShakyPart[]; ways: WaysOut; /** Of the others. */ moved: MovedHint | null; stricter: Stricter | null; here: HereOf; onHelp: Parameters<typeof CameOffBefore>[0]['onHelp'] } & Omit<Parameters<typeof MovedBeforeWarning>[0], 'hint'> & Pick<Parameters<typeof HoldCheck>[0], 'onFix' | 'onRemove'>) {
+  const own = parts.filter((p) => !shaky.some((q) => q.key === p.key)), plate = [...worstFirst(weakOf(own)), ...own.filter((p) => p.hold.fine)];
   return <>
-    <StandCheck parts={shaky} ways={ways} disabled={disabled} />
     {moved && <MovedBeforeWarning hint={moved} lower={lower} disabled={disabled} onLower={onLower} />}
-    <CameOffBefore parts={parts.filter((p) => !moved?.keys.includes(p.key))} here={here} disabled={disabled} onHelp={onHelp} />
-    <HoldCheck parts={parts} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />
+    <CameOffBefore parts={own.filter((p) => !moved?.keys.includes(p.key))} here={here} disabled={disabled} onHelp={onHelp} />
+    <InOrder shaky={shaky} weak={weakOf(plate)} ways={ways} disabled={disabled}>{(named) => <HoldCheck parts={plate} named={named} stricter={stricter} disabled={disabled} onFix={onFix} onRemove={onRemove} />}</InOrder>
   </>;
 }

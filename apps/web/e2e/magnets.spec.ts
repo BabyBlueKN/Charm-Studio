@@ -193,6 +193,11 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   await page.getByTestId('join-all-magnet').click();
   await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 5 × 2 mm\./, { timeout: 60_000 });
   await expect(page.getByTestId('join-all-magnet')).toHaveAttribute('aria-checked', 'true');
+  // Print unmounts the splitter: what was open under Join is closed when it returns.
+  const openMagnets = async () => {
+    const summary = page.getByTestId('magnets-more');
+    if (!(await summary.evaluate((el) => el.closest('details')!.open))) await summary.click();
+  };
   await page.locator('[data-testid=magnets-size][data-size="4x2"]').click();
   await expect(page.getByTestId('magnets-said')).toContainText(/Magnets in \d joints?: 4 × 2 mm\./, { timeout: 60_000 });
   await page.getByTestId('magnets-panel').evaluate((e) => e.scrollIntoView({ block: 'start' }));
@@ -211,13 +216,14 @@ test('magnets in all joints at once: what to buy, the danger, the test piece, an
   // No room more than asked for: the pockets follow the room round a magnet.
   const before = volume(await save(page));
   await side(page, 'join', 'model-pegs');
-  await page.getByTestId('magnets-more').click();
+  await openMagnets();
   await page.getByTestId('magnets-room').fill('0.3');
   await page.getByTestId('magnets-room').press('Enter');
   await side(page, 'save', 'model-magnets');
   await expect(page.getByTestId('magnets-buy')).toBeVisible({ timeout: 60_000 });
   expect(volume(await save(page))).toBeLessThan(before);
   await side(page, 'join', 'model-pegs');
+  await openMagnets();
   const [piece] = await Promise.all([page.waitForEvent('download'), page.getByTestId('magnets-test').click()]);
   expect(piece.suggestedFilename()).toBe('Magnet test piece 4 x 2 mm.stl');
   expect(stlVolume(readFileSync(await piece.path()))).toBeGreaterThan(1000);

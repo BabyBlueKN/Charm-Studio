@@ -38,6 +38,14 @@ describe('a figure whose print order was chosen', () => {
   const names = (parts: FigurePart[]): string[] => { const r = make(parts); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return [...strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).matchAll(/<object [^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => m[1]!); };
   const turn = (n: number) => ({ print_turn: String(n) });
 
+  it('keeps the order that was chosen where the printer has room for it, and says where it does not', () => {
+    const of = (r: ReturnType<typeof make>) => { if (!r.ok) throw new Error(r.issues[0]!.message); return [r.objects!.map((o) => o.parts[0]), r.usualOrder]; };
+    const free = [block('High', 1, 9, turn(1)), block('Low', 2, 4, turn(2))], hit = [block('High', 1, 12, turn(1)), block('Low', 2, 4, turn(2))], low = { presets: limits({ extruder_clearance_height_to_lid: '10.15' }) };
+    expect(of(make(free, { layoutOnly: true, turnsWhereFree: true }))).toEqual([[0, 1], undefined]);
+    expect(make(hit, low).ok).toBe(false);
+    expect(of(make(hit, { ...low, layoutOnly: true, turnsWhereFree: true }))).toEqual([[1, 0], [0]]);
+    expect(make(hit, { ...low, turnsWhereFree: true }).ok).toBe(true);
+  });
   const limits = (values: Record<string, string>) => ({
     ...bambuPresets, machine: Object.fromEntries(Object.entries(bambuPresets.machine).map(([k, v]) => [k, { ...v, ...values }])),
   });
