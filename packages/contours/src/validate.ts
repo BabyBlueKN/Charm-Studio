@@ -69,6 +69,8 @@ export interface ValidationReport {
   valid: boolean;
   crossings: number;
   touchings: number;
+  /** Where two edges really cross; edges that run over each other have no such place. */
+  crossed: Vec2[];
   issues: Issue[];
 }
 
@@ -121,6 +123,7 @@ function validateEdges(rings: Ring[], issues: Issue[], closed: boolean): Validat
     }
   });
   let crossings = 0, touchings = 0;
+  const crossed: Vec2[] = [];
   if (segs.length) {
     const cell = Math.max((total / segs.length) * 2, (Math.max(maxX - minX, maxY - minY) || 1) / 2048);
     const nx = Math.max(1, Math.ceil((maxX - minX) / cell) + 1);
@@ -151,12 +154,16 @@ function validateEdges(rings: Ring[], issues: Issue[], closed: boolean): Validat
           if (seen.has(key)) continue;
           seen.add(key);
           const c = classify(s, t);
-          if (c === 2) crossings++;
+          if (c === 2) {
+            crossings++;
+            const sx = s.bx - s.ax, sy = s.by - s.ay, tx = t.bx - t.ax, ty = t.by - t.ay, turn = sx * ty - sy * tx;
+            if (turn !== 0) { const k = ((t.ax - s.ax) * ty - (t.ay - s.ay) * tx) / turn; crossed.push([s.ax + sx * k, s.ay + sy * k]); }
+          }
           else if (c === 1) touchings++;
         }
     }
   }
   if (crossings) issues.push({ severity: 'error', code: 'self-intersection', message: `${crossings} edge crossing${crossings === 1 ? '' : 's'} or overlap${crossings === 1 ? '' : 's'} found.` });
   if (touchings) issues.push({ severity: 'warning', code: 'touching', message: `${touchings} place${touchings === 1 ? ' where' : 's where'} boundaries touch at a single point.` });
-  return { valid: !issues.some((i) => i.severity === 'error'), crossings, touchings, issues };
+  return { valid: !issues.some((i) => i.severity === 'error'), crossings, touchings, crossed, issues };
 }

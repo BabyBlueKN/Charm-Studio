@@ -10,7 +10,7 @@ import {
   FILE_EXTENSION,
   matrixToTransform,
   parseProject,
-  MAX_PROJECT_BYTES,
+  MAX_PROJECT_CHARS,
   primitiveDefs,
   profileSize,
   rootOf,
@@ -40,17 +40,18 @@ import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browse
 import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
-import { keepBeforeLeaving, openedDesign, readDesign } from './designs';
+import { designName, keepBeforeLeaving, openedDesign, readDesign } from './designs';
 import { keepLeftovers, newest, type Opened } from './newest';
-import { clearWhenKept, fileOfTab, linkFile, loadEmpty, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, savedInTab, saveTabs, showDesign, useTabs, withOwnId } from './tabs';
+import { clearWhenKept, fileOfTab, linkFile, loadEmpty, notSavedInTab, restoreTabs, goToPlace, onlyIn, roomForDesign, rowOf, sameFile, savedInTab, saveTabs, showDesign, useTabs, whoseFile, withOwnId } from './tabs';
 import { isJoined, useUiMode } from './uiMode';
 import { boundsOf, DETAIL_STORAGE_KEY, docStore, kernel, localBoundsOf, markSaved, onShownSide, resultsAreCurrent, staysHere, storage, tessellationFor, toast, useApp, viewportRef, type Tool } from './app';
-import { didNotWork, partsNotReady, plural, withDetails } from './wording';
+import { didNotWork, partsNotReady, plural, tooLargeWords, withDetails } from './wording';
 import type { WayGoal } from '@charm-studio/mesh';
 import * as Comlink from 'comlink';
 import type { WayUpApi } from './wayUp.worker';
 import { lengths } from './units';
 import { keepLines } from './pictureLines';
+import { takeTyped, wordsSettled } from './textEdit';
 
 const sel = () => useApp.getState().selection;
 const project = () => docStore.project;
@@ -667,6 +668,7 @@ export async function fitWhenReady(): Promise<void> {
 
 export function saveProject(saveAs = false): Promise<void> {
   // The design that is on screen now, also when an earlier save is still running and another one is shown by then.
+  takeTyped();
   const asked = toSave();
   const next = saveQueue.then(() => saveNow(saveAs, docStore.loadEpoch === asked.epoch ? toSave() : asked));
   saveQueue = next.catch(() => undefined);
@@ -675,21 +677,48 @@ export function saveProject(saveAs = false): Promise<void> {
 
 const toSave = () => ({ epoch: docStore.loadEpoch, p: project(), revision: docStore.revision, tab: useTabs.getState().active, fileName: useApp.getState().fileName });
 
-async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: ReturnType<typeof toSave>): Promise<void> {
-  const text = serializeProject(p);
-  const name = safeFileName(fileName ?? fileNameFor(p), FILE_EXTENSION);
+async function saveNow(saveAs: boolean, asked: ReturnType<typeof toSave>): Promise<void> {
+  let { p, revision } = asked;
+  const { epoch, tab } = asked, name = safeFileName(asked.fileName ?? fileNameFor(p), FILE_EXTENSION), own = fileOfTab(tab, p.id);
+  let chosen: FileSystemFileHandleLike | null = null, theirs: Awaited<ReturnType<typeof whoseFile>> = null;
+  /** A file that was chosen is empty from then on. What was in it of an open design may not be lost, nor count as saved. */
+  const undo = async (): Promise<string | null> => {
+    if (!chosen) return null;
+    if (theirs) return await theirs.putBack() ? null : `“${chosen.name}” is empty now, and “${theirs.name}” could not be written back into it. Save “${theirs.name}” again.`;
+    if (own && await sameFile(chosen, own)) notSavedInTab(tab, p);
+    return null;
+  };
   try {
-    let handle = fileOfTab(tab, p.id);
+    // Before a file is chosen or touched: a design that could not be opened again is not saved.
+    let text = serializeProject(p);
+    let handle = own;
     if (window.showSaveFilePicker && (saveAs || !handle)) {
       handle = await window.showSaveFilePicker({
         suggestedName: name,
         types: [{ description: 'Charm Studio project', accept: { 'application/json': [FILE_EXTENSION] } }],
       });
+      chosen = handle;
+    }
+    // Whose file it is comes before anything that can fail, so that what was in it can be put back.
+    if (handle) theirs = await whoseFile(handle, tab);
+    // Asked for the place first: a browser opens that window only right after the click. Then words that were just typed are drawn.
+    await wordsSettled();
+    if (docStore.loadEpoch === epoch) {
+      ({ p, revision } = toSave());
+      text = serializeProject(p);
     }
     if (handle) {
+      if (theirs && !confirm(`“${handle.name}” is the file of “${theirs.name}”, which is open in another tab. Save “${designName(p)}” over it?`)) {
+        const lost = await undo();
+        if (lost) toast(`Nothing was saved. ${lost}`, 'error', 15_000); else toast('Nothing was saved. Save again and choose another name.', 'info', 7000);
+        return;
+      }
       const w = await handle.createWritable();
       await w.write(new Blob([text], { type: 'application/json' }));
       await w.close();
+      // The next save of the other design must not take it back.
+      theirs?.letGo();
+      chosen = null;
     } else {
       downloadBytes(new TextEncoder().encode(text), name, 'application/json');
     }
@@ -708,7 +737,9 @@ async function saveNow(saveAs: boolean, { epoch, p, revision, tab, fileName }: R
     toast('Your project is saved.', 'success');
   } catch (e) {
     if ((e as { name?: string }).name === 'AbortError') return;
-    toast(withDetails('Your project was not saved. Try again, or save it under another name.', e), 'error', 8000);
+    const large = tooLargeWords(e);
+    const lost = await undo(), words = large ?? withDetails('Your project was not saved. Try again, or save it under another name.', e);
+    toast(lost ? `${lost} ${words}` : words, 'error', large || lost ? 15_000 : 8000);
   }
 }
 
@@ -757,7 +788,8 @@ export async function openProjectFile(file: File): Promise<void> {
   const epoch = docStore.loadEpoch;
   try {
     // Refuse oversized files before reading them (the parser checks the exact limit).
-    if (file.size > MAX_PROJECT_BYTES * 2) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_BYTES / 2 ** 20)} MB.`);
+    // Letters with accents take more than one byte, and up to here every file still fits in one text.
+    if (file.size > MAX_PROJECT_CHARS * 1.02) throw new Error(`This file is too big to open: ${(file.size / 2 ** 20).toFixed(0)} MB, and the most is ${Math.round(MAX_PROJECT_CHARS / 2 ** 20)} MB.`);
     const p = file.size > 4 * 1024 * 1024 ? await readLargeProject(file) : parseProject(await file.text());
     // Validate first, then protect edits made while the file was being read.
     if (docStore.loadEpoch !== epoch) return;
@@ -819,6 +851,7 @@ async function saveEach(files: { bytes: Uint8Array; name: string }[], type: stri
 }
 
 export async function exportStl(onlySelection: boolean): Promise<void> {
+  await wordsSettled();
   const p = project();
   try {
     const files = shapeFiles(p, onlySelection);
@@ -839,6 +872,7 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
 }
 
 export async function exportStep(onlySelection: boolean): Promise<void> {
+  await wordsSettled();
   const p = project();
   try {
     const files = shapeFiles(p, onlySelection);

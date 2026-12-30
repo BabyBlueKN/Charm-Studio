@@ -102,7 +102,7 @@ export function choosePrinter(id: string | null): void {
   } catch { /* kept until the page is closed */ }
 }
 const PARTS_TOO = 'charm-studio:second-nozzle-parts';
-/** The printers whose second nozzle may print parts too. On all others it is kept for the contact of the support: small parts from it came out badly on a real printer. A choice of this browser. */
+/** The printers whose second nozzle may print parts too. On all others nothing goes there: small parts from it came out badly on a real printer. A choice of this browser. */
 export const useSecondNozzle = create<{ partsToo: readonly string[] }>(() => {
   try {
     const v: unknown = JSON.parse(kept(PARTS_TOO) ?? '[]');

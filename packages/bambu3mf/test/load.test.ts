@@ -21,9 +21,14 @@ describe('what goes where', () => {
   it('says when a plate has more filaments than there are slots', () => {
     expect(show(loadsOf([{ filaments: [1, 2, 3, 4, 5], outside: null }], 4))).toEqual(['1:1 2:2 3:3 4:4 none:5']);
   });
-  it('needs one list for all plates when all filaments have room at once, with the rolls outside by plate', () => {
+  it('splits loading steps when the outside roll changes even with spare slots', () => {
     const list = loadLists([{ filaments: [1, 2, 3, 5], outside: 5 }, { filaments: [2, 4, 6], outside: 6 }], 4);
-    expect(list).toEqual([{ plates: [0, 1], rows: [{ filament: 1, slot: 1 }, { filament: 2, slot: 2 }, { filament: 3, slot: 3 }, { filament: 4, slot: 4 }, { filament: 5, slot: null, on: [0] }, { filament: 6, slot: null, on: [1] }] }]);
+    expect(list.map((l) => l.plates)).toEqual([[0], [1]]);
+    expect(show(list.map((l) => l.rows))).toEqual(['1:1 2:2 3:3 roll:5', '2:2 4:4 roll:6*']);
+  });
+  it('keeps outside roll changes in plate order even when a roll returns', () => {
+    const plates = [2, 3, 2].map((outside) => ({ filaments: [1, outside], outside }));
+    expect(loadLists(plates, 4).map((l) => l.plates)).toEqual([[0], [1], [2]]);
   });
   it('else needs one for each different set of rolls', () => {
     const one = { filaments: [1, 2, 3], outside: null };

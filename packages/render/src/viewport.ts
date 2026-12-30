@@ -959,6 +959,7 @@ export class Viewport {
   /**
    * Edit marks drawn over the model (always on top): polylines and points in world space, for an
    * edit in progress such as the part of an artwork line a cut will remove. Empty clears them.
+   * Points in a colour of their `own` point something out and are larger.
    */
   setMarks(lines: readonly (readonly Vec3[])[], points: readonly Vec3[] = [], own?: string): void {
     const colour = own ?? this.colours.marks;
@@ -984,7 +985,7 @@ export class Viewport {
       if (points.length) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points.flat()), 3));
-        const dots = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: 9, sizeAttenuation: false })));
+        const dots = new THREE.Points(geo, overlayMaterial(new THREE.PointsMaterial({ color: colour, size: own ? 15 : 9, sizeAttenuation: false })));
         dots.renderOrder = 12;
         g.add(dots);
       }

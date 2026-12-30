@@ -21,6 +21,7 @@ import { InsideMenu, useInside } from './LookInside';
 import { MenuButton } from './ContextMenu';
 import { closeAddPanel, openAddPanel } from './Library';
 import { EditorBar } from './EditorBar';
+import { undoFiles, useFilesShown, useFilesUndo } from './filesShown';
 import { createEntries } from './partMenus';
 import { useSystemDark } from './theme';
 import { hasHandlesToResize } from '../state/partSnap';
@@ -127,7 +128,7 @@ function SimpleToolbar() {
 function PrintToolbar() {
   const print = useAppTab() === 'print';
   const { tip } = useKeyLabels();
-  const canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
+  const files = useFilesShown(), arranged = useFilesUndo(), canUndo = useApp((s) => s.canUndo), canRedo = useApp((s) => s.canRedo);
   // View comes once a model is on the plate: the bar then has to fit anew.
   const inside = useInside((s) => s.ready);
   const [ref, step] = useFit<HTMLElement>(6, `print ${print && inside}`);
@@ -137,8 +138,8 @@ function PrintToolbar() {
       <AppTabs />
       {print && <InsideMenu />}
       {print && <div className="tb-group">
-        <Btn title={tip('Undo the last change', 'undo')} onClick={A.undo} disabled={!canUndo} testId="undo"><Undo2 /></Btn>
-        <Btn title={tip('Redo it', 'redo')} onClick={A.redo} disabled={!canRedo} testId="redo"><Redo2 /></Btn>
+        <Btn title={tip(files ? 'Arrange them as before' : 'Undo the last change', 'undo')} onClick={files ? undoFiles : A.undo} disabled={files ? !arranged : !canUndo} testId="undo"><Undo2 /></Btn>
+        <Btn title={tip('Redo it', 'redo')} onClick={A.redo} disabled={files || !canRedo} testId="redo"><Redo2 /></Btn>
       </div>}
       <div className="tb-spacer" />
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>

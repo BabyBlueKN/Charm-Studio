@@ -16,7 +16,7 @@ function preferred(): Provider {
 }
 type Report = { rounds: number; checked: boolean; measured?: boolean; pass: boolean; hard: string[]; soft: string[] };
 /** One redrawn cookie. */
-type Item = { name: string; raw: Blob; angle: number; saved: string; report: Report | null };
+type Item = { name: string; raw: Blob; angle: number; report: Report | null };
 type Busy = { since: number; item: number; items: number; round: number; rounds: number; stage: 'planning' | 'drawing' | 'checking' };
 type State = { kind: 'idle' } | ({ kind: 'busy' } & Busy) | { kind: 'done'; items: Item[]; failed: string[]; photoName: string; longestMm: number; basis: 'stamp' | 'bore' }
   | { kind: 'error'; message: string };
@@ -35,7 +35,7 @@ async function finishDrawing(job: string, raw: Blob, signal: AbortSignal): Promi
   const unchecked: Report = { rounds: 1, checked: false, pass: false, hard: [], soft: [] };
   const kept = await toBase64(raw).then((image) => post({ action: 'finish', job, image }, signal)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   signal.throwIfAborted();
-  return { name: '', raw, angle: 0, saved: typeof kept?.saved === 'string' ? kept.saved : '', report: kept?.report ?? unchecked };
+  return { name: '', raw, angle: 0, report: kept?.report ?? unchecked };
 }
 const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
@@ -134,9 +134,9 @@ export function RedrawPhoto() {
           return;
         }
         if (s.state === 'error' || !Array.isArray(s.items)) throw new Error(s.reason || 'The redraw failed.');
-        const items: Item[] = s.items.map((it: { name: string; image: string; angle: number; saved: string; report: Report }) => ({
+        const items: Item[] = s.items.map((it: { name: string; image: string; angle: number; report: Report }) => ({
           name: it.name, raw: new Blob([Uint8Array.from(atob(it.image), (c) => c.charCodeAt(0))], { type: 'image/png' }),
-          angle: Number.isFinite(it.angle) ? it.angle : 0, saved: it.saved ?? '', report: it.report ?? null,
+          angle: Number.isFinite(it.angle) ? it.angle : 0, report: it.report ?? null,
         }));
         setState({ kind: 'done', items, failed: s.failed ?? [], photoName: photo.name.replace(/\.[^.]+$/, '') || 'redraw', longestMm, basis });
         return;
@@ -240,7 +240,6 @@ function RedrawResult({ item, index, several, onAngle, onUse }: { item: Item; in
             : <><p role="alert">Still not right after {r.rounds} rounds:</p><ul>{r.hard.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
         {r.soft.length > 0 && <details><summary>Style notes ({r.soft.length})</summary><ul>{r.soft.map((h, i) => <li key={i}>{h}</li>)}</ul></details>}
       </div>}
-      {item.saved && <p className="hint">Saved as {item.saved}</p>}
       <button type="button" className="btn btn-primary" data-testid={id('redraw-use')} disabled={!view} onClick={() => view && onUse(view.blob)}>Use {several && item.name ? item.name : 'this drawing'}</button>
     </div>
   );
