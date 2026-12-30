@@ -4,7 +4,7 @@
  * where the shape folds between two things of one colour. What a piece is (hair, an eye, a skirt) says how much its folds count. Plain functions,
  * without the worker around them.
  */
-import { faceParts, goesOn, type GoesOnSizes, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
+import { type WholeFigure, faceParts, goesOn, type GoesOnSizes, grooveDepths, settleSeams, shapeSplit, strayBits, TriTree, twoTones, type ColourPart, type FaceSizes, type ManyColourSizes, type ShapeSizes, triangleArea, type TriMesh, type Vec3, type UndersideSizes } from '@charm-studio/mesh';
 import { nameParts, type PartFacts } from './figure';
 
 const NONE = new Uint8Array();
@@ -76,6 +76,8 @@ export interface ShapeFigure {
   mm2: number;
   mm: number;
   paint: Uint8Array;
+  /** The figure this is one part of, for its names. */
+  cut?: WholeFigure | null;
   /** Every colour its own part (`everyColour.ts`). */
   every?: true;
 }
@@ -173,9 +175,9 @@ function widen({ positions: p, indices: x }: TriMesh, near: Int32Array, of: Int3
   for (const t of list) of[t] = id;
 }
 
-/** `fine`: what `figureParts` found, `front`: the way the figure faces. */
-export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: readonly ColourPart[]; paint: Uint8Array }, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, front: Vec3, sizes: ShapePlanSizes, many: ManyColourSizes): ShapeFigure {
-  const { positions: p } = mesh, { paint } = fine, n = near.length / 3, of = new Int32Array(n).fill(-1), names = nameParts(mesh, fine.parts, colours, { front }), left: Vec3 = [-front[1], front[0], 0];
+/** `fine`: what `figureParts` found, `front`: the way the figure faces, `figure`: the figure this is one part of. */
+export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: readonly ColourPart[]; paint: Uint8Array }, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, front: Vec3, sizes: ShapePlanSizes, many: ManyColourSizes, figure: WholeFigure | null = null): ShapeFigure {
+  const { positions: p } = mesh, { paint } = fine, n = near.length / 3, of = new Int32Array(n).fill(-1), names = nameParts(mesh, fine.parts, colours, { front, cut: figure }), left: Vec3 = [-front[1], front[0], 0];
   let lo = Infinity, hi = -Infinity;
   for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); }
   const mm = Math.max(1e-6, (hi - lo) / 150), groove = grooveDepths(mesh, near, many.groove, mm), eyes = [names.indexOf('Left eye'), names.indexOf('Right eye')], face = names.findIndex((v) => /^Face/.test(v));
@@ -276,7 +278,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
 
   const live = pieces.map((_, i) => i).filter((i) => pieces[i]!.mm2 > 0), joins = joined(pieces);
   const natural = live.filter((i) => !i || pieces[i]!.worth >= sizes.natural).length;
-  return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint };
+  return { of: split.of, pieces, joins, body: 0, most: live.length, natural: Math.max(LEAST_PARTS, natural), front, mm2: all, mm, paint, ...(figure && { cut: figure }) };
 }
 
 /**
@@ -326,7 +328,7 @@ export function partsOf(mesh: TriMesh, f: ShapeFigure, roots: readonly number[],
   }).sort((a, b) => Number(b.id === main) - Number(a.id === main) || b.areaMm2 - a.areaMm2);
   const at = new Map(parts.map((q, i) => [q.id, i]));
   parts.forEach((q, i) => { for (const k of q.pieces) for (const [o, l] of f.pieces[k]!.beside) { const j = at.get(roots[o]!); if (j !== undefined && j !== i) q.beside.set(j, (q.beside.get(j) ?? 0) + l); } });
-  const names = nameParts(mesh, parts, colours, { front: f.front }, { facts: parts.map((q) => q.facts), sure: parts.map((q, i) => (i ? q.sure : '')) });
+  const names = nameParts(mesh, parts, colours, { front: f.front, cut: f.cut ?? null }, { facts: parts.map((q) => q.facts), sure: parts.map((q, i) => (i ? q.sure : '')) });
   // Small things first, sleeves after the arms, then the smallest first; but nothing that something else hangs on.
   const left = parts.map((_, i) => i).slice(1).sort((a, b) => Number(parts[b]!.kind === 'small') - Number(parts[a]!.kind === 'small') || parts[a]!.areaMm2 - parts[b]!.areaMm2), order = [0];
   left.splice(0, left.length, ...sleevesLast(left, names));
