@@ -178,6 +178,8 @@ export const splitterDefaults = {
     endGapMm: 0.4,
     /** Material that stays around a hole. */
     wallMm: 1.2,
+    /** And between two holes in one part, where a connector leans. NOT TESTED in print. */
+    betweenMm: 2,
     /** The mouth of a hole is this much wider on each side, as the first layer spreads a little. */
     mouthMm: 0.4,
     /** Colour of the pegs in the view. */
@@ -267,9 +269,10 @@ export const splitterDefaults = {
     pin: { widthsMm: [6, 5, 4, 3] as readonly number[], longMm: [6, 5, 4, 3] as readonly number[], tipMm: 1, rootMm: 1, wallMm: 2, spareMm: 4, apart: 2.5, offLine: 2, flatMm: 0.2, nearMm: 0.45 },
     /**
      * A taper on a flat face of parts that are cut already: the outline of the cut, narrower and leaning in. The same numbers to begin with as
-     * `loopPlug`, which makes one together with the cut (a test keeps them equal). What does not fit is made `less` wide and high. NOT TESTED in print.
+     * `loopPlug`, which makes one together with the cut (a test keeps them equal). What does not fit is made `less` wide and high. Its end is `endMm` wide
+     * at least (two lines of a 0.4 mm nozzle); where its walls would meet sooner it is lower, and under `leastHighMm` there is none. NOT TESTED in print.
      */
-    taper: { heightMm: 4, taperDeg: 8, coverShare: 0.45, less: [1, 0.75, 0.5] as readonly number[], wallMm: 1.2, roundMm: 1, leastMm: 3 },
+    taper: { heightMm: 4, taperDeg: 8, coverShare: 0.45, less: [1, 0.75, 0.5] as readonly number[], wallMm: 1.2, roundMm: 1, leastMm: 3, endMm: 0.8, leastHighMm: 1.5, stepMm: 0.01 },
     /**
      * Pegs chosen by hand, joint by joint (owner, 2026-12-21: "manual control similar to KitCut to resize the peg or choose different
      * shapes"): the width and the depth into each part the sliders offer, mm. Typing can go past them; what does not fit is made the

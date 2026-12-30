@@ -26,7 +26,7 @@ import { whyHeld } from './heldWords';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
-const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on', locked: 'one of the two is locked', plain: 'flat' } as const;
+const NONE_HERE = { 'no-room': 'there is too little room for one, so glue it', around: 'one lies around the other', held: 'other parts hold them already', lock: 'with one here the parts could not be put together', seated: 'it has a taper of its own', off: 'you chose none', small: 'it is small, so it is glued on', locked: 'one of the two is locked', sharp: 'leaning in this much, a taper comes to a point too soon. Choose less Taper or a larger Size', caught: 'a taper would catch on the other part when it is pulled out. Loose pegs or glue work here', plain: 'flat' } as const;
 /** Why this connector, by what it does to the printing of the two parts. */
 const PRINTS = { flat: 'flat, no support under it', up: 'points up, needs no support', side: 'at the side, needs little support', loose: 'parts lie flat', lifts: 'needs support' } as const;
 /** Some shapes come from splits made before; they are kept, and not offered any more. */
@@ -39,7 +39,7 @@ const mmOf = (v: number): string => v.toFixed(1).replace(/\.0$/, '');
 function kindNow(s: Pick<ModelState, 'pegs'>, j: Joint): JoinKind | 'magnet' {
   const chosen = s.pegs.joints?.[jointKey(...j.between)];
   if (isMagnet(chosen)) return 'magnet';
-  return j.built?.kind ?? (hasFilament(j) ? 'filament' : hasDrill(j) ? 'dowel' : j.pegs ? 'peg' : kindOf(chosen) ?? (j.why === 'seated' || j.why === 'plain' ? 'taper' : 'none'));
+  return j.built?.kind ?? (hasFilament(j) ? 'filament' : hasDrill(j) ? 'dowel' : j.pegs ? 'peg' : kindOf(chosen) ?? (j.why === 'seated' || j.why === 'plain' || j.why === 'sharp' ? 'taper' : 'none'));
 }
 /** The one that all joints have, or null. Those that need none of their own do not count. */
 function kindOfAll(s: ModelState, joints: readonly Joint[], /** Magnets were chosen for all, and nothing since. */ magnets: boolean): JoinKind | 'magnet' | null {
@@ -196,8 +196,8 @@ function JointPanel({ joint: j, jointKey: key, magnet, ready, name }: { joint: J
   };
   const all = s.now?.parts ?? [], cutOut = (k: string): boolean => all.some((p) => k.split('|').includes(p.key) && tapered(p.clean)), eye = j.why === 'seated' || isEye(chosen) || cutOut(key);
   const beside = eye ? otherEye((s.joined?.joints ?? []).filter((o) => o.why === 'seated' || cutOut(jointKey(...o.between))), all, key) : null, other = beside && JSON.stringify(pegs.joints?.[beside]) !== JSON.stringify(chosen) ? beside : null;
-  // Nothing is measured with magnets, nor where nothing fits.
-  const sliders = kind && kind !== 'none' && kind !== 'filament' && !own && (!ready || (!!made && isOf(made, kind))) ? kind : null, fit = made && kind !== 'filament' && kind !== 'dowel' && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
+  // Nothing is measured with magnets, nor where nothing fits; but a taper that is too sharp is put right with its sliders.
+  const sliders = kind && kind !== 'none' && kind !== 'filament' && !own && (!ready || (!!made && isOf(made, kind)) || j.why === 'sharp') ? kind : null, fit = made && kind !== 'filament' && kind !== 'dowel' && (made.kind === 'peg' || made.kind === 'pin') ? { kind: made.kind, widthMm: Math.round(10 * made.widthMm) / 10, gapMm: made.gapMm } : null;
   return (
     <div className="peg-panel" data-testid="peg-panel">
       <ConnectorPictures value={magnetic ? 'magnet' : kind} disabled={blocked} label="Connector for these two parts" testId="join-one" onMagnet={() => chooseMagnet(key, size)} off={noFilament ? { filament: noFilament } : undefined} onChoose={choose} />

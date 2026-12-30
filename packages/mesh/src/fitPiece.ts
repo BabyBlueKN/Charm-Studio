@@ -1,12 +1,12 @@
 /**
  * The piece that shows which gap fits (W-70b, docs/design/SPLIT_SIZES.md): a peg, a round pin and a taper, each on a small foot to hold it by,
  * and a block with a row of holes for each, one hole for every gap. Every connector and every hole is made by the very code that makes
- * those of a split (`postSolid`, `pinSolids`, `taperSolids`). It prints without support, so the pegs stand up and the holes open to the plate,
+ * those of a split (`postSolid`, `pinSolids`, `evenSolids`). It prints without support, so the pegs stand up and the holes open to the plate,
  * where the first layer narrows their mouths. In figures more joints lie on their side than so (docs/design/SPLIT_SIZES.md); the app says it. The gaps are written beside the holes, to be read from
  * the side they are tried from. Its outer sizes are whole numbers, so that it also takes the place of the piece for calipers.
  */
 import type { Manifold } from 'manifold-3d';
-import { pinSolids, taperSolids, withSections, type Pin } from './builtIn';
+import { evenSolids, pinSolids, withSections, type Pin } from './builtIn';
 import { withSolids, type Engine } from './engine';
 import { postHole, postSolid, type PegSizes, type Post } from './pegs';
 import type { TriMesh, Vec3 } from './types';
@@ -69,7 +69,7 @@ export function fitPiece(engine: Engine, gapsMm: readonly number[], sizes: PegSi
   const pinAt = (at: Vec3): Pin => ({ on: 0, into: 1, at, way: UP, widthMm: F.pin.widthMm, lengthMm: F.pin.lengthMm, apartMm: 0 });
   return withSolids((own) => withSections((keep) => {
     const [a, b] = F.taper.sizeMm, r = F.taper.roundMm, outline = keep(keep(engine.CrossSection.square([a - 2 * r, b - 2 * r], true)).offset(r, 'Round'));
-    const taperOf = (gapMm: number) => taperSolids(own, outline, { heightMm: taper.heightMm, taperDeg: taper.taperDeg, coverShare: taper.coverShare, gapMm }, 0, Math.max(sizes.endGapMm, gapMm), keep);
+    const taperOf = (gapMm: number) => evenSolids(engine, own, outline, { heightMm: taper.heightMm, taperDeg: taper.taperDeg, coverShare: taper.coverShare, gapMm }, 0, Math.max(sizes.endGapMm, gapMm), taper, keep);
     const holeOf = ({ kind, gapMm, at }: FitPiece['holes'][number]): Manifold => {
       const room = { gapMm, endGapMm: Math.max(sizes.endGapMm, gapMm), mouthMm: sizes.mouthMm };
       return kind === 'peg' ? own(postHole(engine, postAt(at), { ...sizes, ...room })) : kind === 'pin' ? pinSolids(engine, own, pinAt(at), pin, room).hole : own(taperOf(gapMm).hole.translate(at));

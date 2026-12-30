@@ -277,7 +277,7 @@ export function connectParts(engine: Engine, parts: readonly Local[], pegs: PegS
     const j = of(made.joints, a, b);
     return j?.pairs.length ? j.peg ?? { mode: 'off' } : options.joints?.(a, b);
   };
-  const done = pegParts(engine, made.parts, pegs, seated, { ...options, joints: over, held: [...(options.held ?? []), ...made.joints.filter((j) => j.pairs.length).map((j) => j.parts)] });
+  const done = pegParts(engine, made.parts, pegs, seated, { ...options, joints: over, pockets: made.joints.flatMap((j) => j.pairs.flatMap((p) => p.pockets)), held: [...(options.held ?? []), ...made.joints.filter((j) => j.pairs.length).map((j) => j.parts)] });
   return {
     ...done,
     // The peg has its own checks: one that would lock the parts, or finds no room after all, is not made.

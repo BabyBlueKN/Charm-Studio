@@ -170,7 +170,7 @@ export const isHand = (o: JointChoice | null | undefined): o is HandChoice => !!
 /** The newest layout of the pockets: `MAGNET_LAYOUT` of packages/mesh, named here as `PEG_LAYOUT` is. */
 export const MAGNET_LAYOUT = 1;
 /** The newest peg layout: `PEG_LAYOUT` of packages/mesh, named here for the same reason as `CLEANUP` (a test holds the two together). */
-export const PEG_LAYOUT = 14;
+export const PEG_LAYOUT = 16;
 /** The layout from which pegs are loose unless one prints well as part of a part, and stand where the cuts found room. */
 export const LOOSE_LAYOUT = 13;
 /** Layouts of other work that is not in this version: a file with one of them is refused, as one from a newer version is, rather than given other pegs. */
