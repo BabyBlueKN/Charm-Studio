@@ -89,19 +89,15 @@ function byLower(indices: Uint32Array, points: number, place?: Uint32Array): { l
   return { low, high, start, by };
 }
 
-export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
-  const { positions: p, indices } = mesh;
+/** Points at one place as one: for each its number, counted as they first come, and the first point of each number. */
+export function placesOf(p: Float32Array): { of: Uint32Array; first: Uint32Array } {
   const n = p.length / 3;
   let size = 16;
   while (size < n * 2) size *= 2;
-  const table = new Int32Array(size).fill(-1);
-  const remap = new Uint32Array(n);
-  const out = new Float32Array(p.length);
-  const bits = new Int32Array(p.length);
+  const table = new Int32Array(size).fill(-1), of = new Uint32Array(n), first = new Uint32Array(n), bits = new Int32Array(p.length);
   new Float32Array(bits.buffer).set(p);
   for (let i = 0; i < bits.length; i++) if (bits[i] === -2147483648) bits[i] = 0; // -0 equals 0
   let count = 0;
-  const first = new Uint32Array(n);
   for (let i = 0; i < n; i++) {
     const x = bits[3 * i]!, y = bits[3 * i + 1]!, z = bits[3 * i + 2]!;
     let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
@@ -112,18 +108,28 @@ export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
       if (v < 0) {
         table[h] = count;
         first[count] = i;
-        out.set(p.subarray(3 * i, 3 * i + 3), 3 * count);
-        remap[i] = count++;
+        of[i] = count++;
         break;
       }
       const o = 3 * first[v]!;
       if (bits[o] === x && bits[o + 1] === y && bits[o + 2] === z) {
-        remap[i] = v;
+        of[i] = v;
         break;
       }
       h = (h + 1) & (size - 1);
     }
   }
+  return { of, first: first.slice(0, count) };
+}
+/** Those points themselves. */
+export function pointsAt(p: Float32Array, first: Uint32Array): Float32Array {
+  const out = new Float32Array(3 * first.length);
+  first.forEach((i, v) => { out[3 * v] = p[3 * i]!; out[3 * v + 1] = p[3 * i + 1]!; out[3 * v + 2] = p[3 * i + 2]!; });
+  return out;
+}
+
+export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
+  const { positions: p, indices } = mesh, { of: remap, first } = placesOf(p);
   const tri = new Uint32Array(indices.length);
   const source = new Int32Array(indices.length / 3);
   let t = 0;
@@ -135,7 +141,7 @@ export function weld(mesh: TriMesh): TriMesh & { source: Int32Array } {
     tri[3 * t + 2] = c;
     source[t++] = mesh.source ? mesh.source[f]! : f;
   }
-  return { positions: out.slice(0, count * 3), indices: tri.slice(0, t * 3), source: source.slice(0, t) };
+  return { positions: pointsAt(p, first), indices: tri.slice(0, t * 3), source: source.slice(0, t) };
 }
 
 /**

@@ -103,7 +103,7 @@ it('5 preserves strict rejection, open input fallback and repaired outputs', () 
 it('8 compacts surviving triangles in order, retaining negative source ids', () => {
   const x = Array.from(big.indices), from = Array.from(big.source, (s) => s % 7 ? s : -1);
   const alive = from.map((_, t) => t % 1000 !== 0);
-  const old = () => {
+  const old = (): Local => {
     const keep = from.flatMap((_, t) => alive[t] ? [t] : []);
     return { positions: big.positions, indices: Uint32Array.from(keep.flatMap((t) => x.slice(3 * t, 3 * t + 3))), source: Int32Array.from(keep, (t) => from[t]!) };
   };
