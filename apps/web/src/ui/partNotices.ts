@@ -16,9 +16,11 @@ export interface PlainNotice {
   fix?: NoticeFix;
   /** Open space of the cookie is not cut out; a larger cookie may bring it back. */
   opens?: true;
+  /** It was made, but not well enough to print; another size of the cookie may solve it. */
+  resize?: true;
 }
 
-const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true }> = {
+const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true; resize?: true }> = {
   'backing-grown-for-recess': { text: 'The stamp was made a little wider so the handle fits.' },
   'backing-bridged': { text: 'Separate parts of the picture were joined into one stamp.' },
   'separate-cookies': { text: 'This picture has more than one cookie, and they were joined into one. You can also give each its own stamp and cutter. They keep their size. The drawing behind the picture and a handle you placed by hand go away then; Undo brings them back.', fix: 'apart' },
@@ -28,6 +30,10 @@ const PLAIN: Record<string, { text: string; fix?: NoticeFix; opens?: true }> = {
   'cutter-gap-joined': { text: 'Two sides of this cookie are so close together that no wall fits between them, so the cookie stays in one piece there. A bigger cookie gives them more room.' },
   'cutter-space-closed': { text: 'Two sides of this cookie are so close together that no wall fits between them. The open space behind it is not cut out, so the cookie is solid there. A bigger cookie gives them more room.', opens: true },
   'cutter-space-pressed': { text: 'An open space in this cookie has a neck that is too narrow for the walls of the cutter. The cutter is solid over that space and presses the dough flat there, so it is not cut out cleanly. A bigger cookie gives it more room.', opens: true },
+  'cutter-blade-thin': { text: 'The wall of the cutter is much too thin in one place and would break. It is red on the cutter. Two sides of the cookie are too close together there. Make the cookie a little bigger, or change its edge there.', resize: true },
+  'cutter-slot-narrow': { text: 'There is a gap between two walls of the cutter that is too narrow to print. It is red on the cutter. Two sides of the cookie are too close together there. Make the cookie a little bigger, or change its edge there.', resize: true },
+  'detail-lost': { text: 'A small piece of the picture is left out of the stamp, because a piece of another depth lies too close to it. Choose the stamp to see the place in red. Move the pieces apart, or give them the same depth.', fix: 'same-depth' },
+  'outline-crosses': { text: 'A line of the picture crosses itself, and everything it goes round is raised. Choose the stamp to see the place in red, and look whether the picture is as you want it.' },
   'cutter-edge-corners': { text: 'In tight inside corners the cutting edge is a little thicker. The cookie shape has not changed.' },
   'thin-dough': { text: 'Part of this cookie is very thin, and the dough may tear there. It is red on the cookie beside the cutter. Make it wider, or make the cookie bigger.', fix: 'widen' },
   'delicate-engraving': { text: 'The picture has very fine lines, and dough can stick in them. Press one test cookie first, or make the picture less deep.' },
@@ -59,9 +65,9 @@ export function plainNotice(i: { severity: Severity; code: string; message: stri
   return p ? { severity: i.severity, ...p, detail: i.message } : { severity: i.severity, text: i.message };
 }
 
-/** The part cannot be made, or a large open space of the cookie is not cut out, and a small change of the picture may solve it: the panel looks for one (`state/wayOut.ts`). */
+/** The part cannot be made or is too thin to print, or a large open space of the cookie is not cut out, and a small change of the picture may solve it: the panel looks for one (`state/wayOut.ts`). */
 export const mayHaveWayOut = (n: PlainNotice): WayOutGoal | null =>
-  n.severity === 'error' && (n.fix === 'undo' || n.fix === 'no-lock' || n.fix === 'no-handle') ? 'made' : n.severity === 'warning' && n.opens ? 'opens' : null;
+  n.severity === 'error' && (n.resize || n.fix === 'undo' || n.fix === 'no-lock' || n.fix === 'no-handle') ? 'made' : n.severity === 'warning' && n.opens ? 'opens' : null;
 
 const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
 

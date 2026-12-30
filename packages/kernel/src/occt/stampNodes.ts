@@ -290,12 +290,12 @@ export function buildCutterNode(n: CutterNode, nodes: Record<string, SceneNode>)
   };
 }
 
-/** Whether every stamp and cutter among these parts can be made; nothing is kept. */
+/** Whether every stamp and cutter among these parts can be made, as well as its standard asks; nothing is kept. */
 export function canMake(nodes: Record<string, SceneNode>): boolean {
   try {
     for (const n of Object.values(nodes)) {
       if (n.kind === 'stamp') buildStampNode(n, true);
-      else if (n.kind === 'cutter') buildCutterNode(n, nodes);
+      else if (n.kind === 'cutter' && buildCutterNode(n, nodes).issues.some((i) => i.severity === 'error')) return false;
     }
     return true;
   } catch (e) {
