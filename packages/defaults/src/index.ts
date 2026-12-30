@@ -1893,27 +1893,38 @@ export const printOptDefaults = {
 } as const;
 
 /**
- * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. Fitted to 20
- * sliced files of made-up shapes with tools/bambu/numbers-check.ts (2026-12-29: time 9 % off at most, weight 4 %, changes 2); on 42 sliced plates of figures
- * that were not fitted, nine of ten were within 20 % of the time and 13 % of the weight. Every figure made with it is shown as an estimate. NOT TESTED in print.
- * `layerSeconds`, `partSeconds`, `pieceSeconds`, `moveSecondsPerMm`: for a layer, a part on it, each further piece of that part that stands by itself (thin ribs of support, 90 on a layer) and the moves by their length; of the moves `movesInLeast` counts for the least time
- * of a layer. `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet.
- * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
- * `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
+ * How long a print takes and what it weighs, before it is sliced (packages/bambu3mf/src/estimate.ts): what no profile of Bambu Studio says. The lines and their bends are reckoned from the
+ * outline and the profile (pace.ts). Read move by move from the G-code of six figures on an A1 and an X2D, with even and with variable layers, and of twelve plates that were printed
+ * (tools/bambu/where-time.ts, 2026-12-29). Against the slicer then: the 24 sliced figures 9 % off at most, 20 files of made-up shapes 8 % (numbers-check.ts). Before, the figures were up to a quarter too short.
+ * Every figure made with it is shown as an estimate. NOT TESTED in print. s and mm where nothing else is said.
+ *
  * `readySeconds`: before the first layer, on a printer with one nozzle and with two (some 90 sliced plates).
+ * `sliverMm`: outlines thinner than this are left out: Bambu Studio closes gaps to twice its `slice_closing_radius` of 0.049 and lays no line that thin.
+ * `narrowMm`: a solid strip narrower than this follows the wall. Bambu Studio's NARROW_INFILL_AREA_THRESHOLD, 3 mm to each side.
+ * `turnMm`: the outline is looked at in steps this long to count how often it turns half round; such a strip is in about as many pieces (0.96 to 1.14 of them on five figures, 1.1 and 2.1 on plain shapes), each at least `leastPathMm`.
+ * `fillFitMm`: how far the lines of a filling may be off when they are made simpler. Bambu Studio's SPARSE_INFILL_RESOLUTION; a gyroid then loses what the slicer says within 2 %.
+ * `way`: from one line to the next with pulling back, lifting and wiping, on a printer with one nozzle and with two, which lifts slower (500 mm/s2 for 1500): `inner` and `outer` to the walls of an outline,
+ * `thin` to one with a single wall, `fill` to the filling of a piece, `narrow` to each piece of a narrow strip and the short solid lines and gaps that come with it. Means of the G-code.
+ * `photoSeconds`: an A1 goes aside at 50 mm/s for a picture of every layer when all parts print together. The slicer always counts that, also when no pictures are taken.
+ * `movesInLeast`: so much of the moves counts for the least time of a layer, as the slicer counts them without speeding up. `coolestMmS`: no line is slowed down below this, as in all profiles (`slow_down_min_speed`).
+ * `slowerRamps`: what is lost getting up to speed goes down with this power of the speed, as only some lines of a layer are slowed down.
+ * `slopeWalls`, `fillIntoWalls`, `meetShare`: solid under slopes, filling that runs into the walls, and walls where two colors meet. `overlap`: how many layers are looked at, and how close, for shells that reach into each other.
+ * `changeSeconds`: beside loading and flushing, less than nothing on two nozzles, where the slicer counts less than the profile says. `towerSeconds`: to the tower and back.
  * `flush`: what goes out of the nozzle at a change, mm3, by how much lighter the new colour is and how far its hue is, with one nozzle and with two.
  * `support`: a `share` of the space under what is held up and so many `mm` of its area. `level`: under faces within `levelDeg` of level, for which the slicer builds wide and
  * nearly empty support: seven sliced plates of plain shapes, 4 to 27 % off; `touching`: the same with a filament that touches the part, three layers without gaps.
- * `curved`: all other faces, fitted to 86 sliced plates of figures. `flow`: mm3/s with all the short moves between its lines.
+ * `curved`: all other faces, fitted to 86 sliced plates of figures. `mmPerS`: along its lines with all the short moves between them, on the plates above that have support (22 to 41 s for each m).
+ * `ownLayers`: with variable layers the slicer gives support layers of its own beside those of the part, so its lines are so many times as long (1.2 to 1.4 on two figures).
  * `gloss`: the extra time for even gloss was so many times what it says, on the same two figures (tools/bambu/even-check.ts): 1.35 in one colour each,
  * 1.3 to 2 painted, since the prime tower and the purge pieces have outside walls too.
  * `strip`: a strip of a pot or a card stand needs few moves, and strips that only carry share their walls. What the shape takes more than the block, on two
  * figures with two sizes: at most 13 minutes of 95 and 3 g of 52 off the slicer; without it up to 100 minutes and 13 g.
+ * `seconds`: from one strip to the next, read from the G-code of a pot and a stand beside a block (2026-12-29): the pot 0 minutes for the slicer's -9, the stand 54 for 52, of 12 hours.
  * `post`: the same for a thin post, on three plates of plain shapes: 0.5 to 0.55 of the time, 0.7 of the weight.
  */
 export const printEstimateDefaults = {
-  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29. */
-  version: 3,
+  /** Which way of working it out this is: one more with every change of the numbers, as what real prints said of one is wrong for another (W-72c). 1 until 2026-12-26, 2 until 2026-12-29, 3 only on that day. */
+  version: 4,
   /** From so much on, as the estimate counts it, a plate is said to have support, mm³. */
   leastSupportMm3: 50,
   /**
@@ -1923,12 +1934,12 @@ export const printEstimateDefaults = {
    * All 230 amounts of more than 0.3 g are within these. Fitted on the same plates; not weighed.
    */
   off: { one: { share: 0.2, more: 3 }, several: { share: 0.4, more: 16 } },
-  readySeconds: { one: 422, two: 326 }, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, curveMm: 40, airShare: 0.6, layerSeconds: { one: 1.26, two: 0.44 }, partSeconds: 0.55, pieceSeconds: 0.12, moveSecondsPerMm: 0.0131, movesInLeast: 0.9, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
+  readySeconds: { one: 422, two: 326 }, sliverMm: 0.1, narrowMm: 6, fillFitMm: 0.04, slopeWalls: 0.25, fillIntoWalls: 0.14, meetShare: 0.75, airShare: 0.6, photoSeconds: 2.2, way: { one: { inner: 0.25, outer: 0.08, thin: 0.166, fill: 0.13, narrow: 0.15 }, two: { inner: 0.28, outer: 0.1, thin: 0.19, fill: 0.17, narrow: 0.2 } }, slowerRamps: 0.75, turnMm: 2, leastPathMm: 3, coolestMmS: 20, movesInLeast: 0.45, overlap: { layers: 12, rowMm: 0.5 }, leastMm: 0.6, leastMm2: 0.65, changeSeconds: { one: 22, two: -5 }, swapSeconds: 3.3, towerSeconds: 7,
   flush: { one: { least: 98, lighter: 655, hue: 155 }, two: { least: 132, lighter: 654, hue: 195 }, flow: 12.3, flowShare: 0.93, inItShare: 2 },
-  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, flow: 2.45 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
+  support: { levelDeg: 10, level: { share: 0.115, mm: 0.2 }, touching: { share: 0.24, mm: 0.6 }, curved: { share: 0.26, mm: 0.5 }, mmPerS: { one: 28, two: 36 }, ownLayers: 1.3 }, towerMm2: { one: 205, two: 275 }, primeShare: 1.3, towerMm2S: 30, towerFlowShare: 0.72,
   gloss: { plain: 1.35, painted: 1.6 },
   post: { seconds: 0.55, grams: 0.7 },
-  strip: { movesMm: 60, walls: 0.5 },
+  strip: { walls: 0.5, seconds: 0.9 },
 } as const;
 
 /**
