@@ -6,14 +6,14 @@
  * to a row. A new browser test: add its name to the rows it looks at. Until then it belongs to every change of the app, after the others.
  */
 const SPLIT = ['cut-tools', 'group-parts', 'look-inside', 'split-walk', 'shape-parts', 'clean-split', 'quick-preview', 'join-sliders', 'every-colour', 'many-colours', 'model-split'];
-const COOKIE = ['cookie', 'cookie-way', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
+const COOKIE = ['cookie', 'cookie-way', 'cookie-walk', 'simple-start', 'flow', 'cookie-tiles', 'first-set'];
 
 export const AREAS = {
   checks: { files: [/^\.github\//, /^tools\/ci-/, /^apps\/web\/playwright/], specs: ['copy-set', 'view-cube', 'shared-folder'] },
   start: { files: [/src\/(App|main)\.tsx$/, /apps\/web\/(index\.html|vite\.config\.ts)$/, /\/public\/(manifest|icons)/, /src\/(styles|workspace)\.css$/, /ui\/(AppTabs|TileRail|FlowBar|DocTabs|PrintPlace|tiles|openFiles|EditorBar|Welcome|Workspace|welcome|StudioTabs|StartParts|SplitStart|theme|visual|studio)/, /state\/(startUp|tabs|joined|workspace|uiMode|pages|ribbon)/],
     specs: ['tabs', 'print-tile', 'cookie-tiles', 'one-editor', 'one-bar', 'app', 'simple-welcome', 'workspaces', 'visual', 'a11y', 'keyboard', 'small-windows', 'screen-leftovers', 'panel-heights'] },
-  cookie: { files: [/ui\/(Cookie|cookie|SetCard|SetParts|setParts|StampType|stampActions|useStamp|FlowBar|FromPictures|SeveralNames|MoreSizes|PieceSliders|PartHead|Simple[EI]|simpleParts|properties|finish|WayOut)/, /ai\/makeCookie/, /state\/(cookie|wayOut|flow|setSizes|setScale|carryPlan)/, /packages\/kernel\/src\/.*(cutter|stamp|cookie)/i],
-    specs: [...COOKIE, 'way-out', 'separate-cookies', 'copy-set', 'simple-properties', 'simple-finish', 'sizes', 'names', 'jumpsuit', 'will-it-cut', 'cookie-edit.perf', 'create.perf'] },
+  cookie: { files: [/ui\/(Cookie|cookie|SetCard|SetParts|setParts|StampType|stampActions|useStamp|FlowBar|FromPictures|SeveralNames|MoreSizes|PieceSliders|PartHead|Simple[EI]|simpleParts|properties|finish|WayOut)/, /ai\/makeCookie/, /state\/(cookie|wayOut|flow|setSizes|setScale|carryPlan|buildAhead|warmUp)/, /packages\/kernel\/src\/.*(cutter|stamp|cookie)/i],
+    specs: [...COOKIE, 'way-out', 'thin-blade', 'separate-cookies', 'copy-set', 'simple-properties', 'simple-finish', 'sizes', 'names', 'jumpsuit', 'will-it-cut', 'cookie-edit.perf', 'create.perf', 'head-start'] },
   picture: { files: [/^packages\/contours\//, /src\/contours\//, /ui\/(Artwork|artwork|ImportArtwork|EarlyOutline|importEdits|PieceRows|DesignPieces|DetailPanel|picturePaths|besidePicture|PictureLooks|pieceLook|pieceView|lineControls|LineGhost|ArrangePieces|GroupButtons|plainIssues|ImportedSize)/, /state\/(art|line|thinLines|ungroup|pictureLines|marks)/, /^fixtures\/artwork/],
     specs: ['artwork', 'import', 'picture-tools', 'ungroup', 'piece-view', 'printability', 'sticker-border', 'viewport-edit', 'artwork.perf', 'menu', 'fingers'] },
   handles: { files: [/ui\/(Handle|handle|Lock|lockPlate|Placement|FitTest)/, /[hH]andle|[dD]uoLock|[lL]ock[A-Z.]/], specs: ['handles', 'locks', 'cookie-handles', 'fit-test'] },
@@ -31,6 +31,7 @@ export const AREAS = {
   splitCompared: { files: [/split\/(CompareSplits|compareSplits|splitsKept)|plainSeams/], specs: ['compare-splits'] },
   splitSeamMoved: { files: [/split\/([sS]eam(Drag|Move|Plan|Panel)|recut)/], specs: ['drag-seam'] },
   splitKeptCut: { files: [/split\/([kK]eepCut|recut)/], specs: ['keep-cut'] },
+  splitKept: { files: [/split\/(OpenModel|savedPlan|recipe)/, /persistence\/src\/models/], specs: ['keep-safe'] },
   splitTools: { files: [/split\/(Free|free|Shift|shift|Hand|hand|Dots|dot|ToolFrame|Tool|tool|cutTool|walk|WalkPanel|lookBehind|pick|recipe|colourAsk|figure)/], specs: ['cut-tools', 'curve-edges', 'curve-behind', 'curve-over', 'free', 'shift', 'clips', 'split-walk', 'stripe', 'split-memory', 'keyboard'] },
   splitJoints: { files: [/split\/(Connectors|EyeSection|Joint|joint|join|Magnet|magnet|peg|FitTest|fitTest|TestGap|hold|HoldWords|goals|shell|rooms|restEngine)/, /mesh\/src\/(peg|join|built|seat|gap|fit|magnet|room|ballEye)/i], specs: ['join-sliders', 'magnets', 'ball-eyes', 'fit-test'] },
   splitPaint: { files: [/split\/(Paint|paint|PartColours|part(Colour|Paint)|Touch|touch|Sculpt|sculpt|clean|ink|Filaments|asPrinted|BuyList)/, /mesh\/src\/(paint|colour|clean|touch|sculpt)/i], specs: ['clean-colors', 'touch', 'one-colour', 'sculpt', 'paint-filaments', 'stripe'] },
@@ -43,7 +44,7 @@ export const AREAS = {
     specs: ['inventory', 'filament-picker', 'my-filaments', 'inventory-counter', 'inventory-assistant', 'order-pictures', 'photo-colour'] },
   learning: { files: [/^packages\/learning\//, /state\/(learn|printPhotos)/, /ui\/[lL]earned/, /inventory\/HowItCameOut/, /printing\/fitResults/, /print\/(byPrints|ByPrintsLine|BeforeHints)/, /split\/(printFacts|fileFacts|GapFromPrints)/], specs: ['learning', 'learned-prints', 'after-print'] },
   lessons: { files: [/src\/lessons\//], specs: ['lessons'] },
-  phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'cookie-way', 'phone-print', 'shared-folder', 'fingers'] },
+  phone: { files: [/src\/phone\//, /ui\/useNarrow/], specs: ['phone', 'cookie-way', 'cookie-walk', 'phone-print', 'shared-folder', 'fingers'] },
   designs: { files: [/^packages\/persistence\//, /state\/(design[A-Z]|sharedDesigns|sharedLists|joinLists|projectFile|outstanding|fileKinds)/, /ui\/(MyDesigns|openPanel|nameList)/, /^tools\/(host|designFolder|ownerOnly)/i], specs: ['projects-safe', 'designs', 'shared-lists', 'shared-folder', 'first-set', 'remembers', 'fingers'] },
   settings: { files: [/ui\/(Settings|settings|Shortcuts|shortcuts|pageKeys|HelpMark|HelperNote|LayoutMenu|BarControls|StatusBar|Section|dialogFocus|keepFocus|Problem|icons|viewRoom|useFit|panelFor)/, /state\/(settings|shortcut|keyBindings|units|presets|ownSettings)/], specs: ['settings', 'panel-heights', 'shortcuts', 'presets', 'help-mark', 'a11y', 'a11y-flow', 'keyboard'] },
   assistant: { files: [/src\/ai\//, /apps\/web\/(assistantServer|chatServer|mcpBridge|redraw)/, /ui\/RedrawPhoto/, /^tools\/(charm-mcp|start-charm-mcp|mcp-secrets)/, /docs\/ARTWORK_STYLE/], specs: ['assistant', 'simple-start', 'inventory-assistant'] },

@@ -54,8 +54,8 @@ export function DocTabs() {
     void showTab(key).then(() => { if (space === 'splitter' && !printing && useTabs.getState().active === key && isModel()) void bringModel('splitter', null); });
   };
   /** Both go, or the other one would come up in its place. */
-  const closeModelToo = () => {
-    closeModel();
+  const closeModelToo = async () => {
+    await closeModel();
     if (pair !== null && useModel.getState().phase === 'none') void closeTab(pair);
   };
   const rename = (key: number) => {
@@ -84,7 +84,7 @@ export function DocTabs() {
     showMenu(e.clientX, e.clientY, modelName, [
       space === 'splitter' && { label: 'Change its shape in Edit', testId: 'model-menu-editor', run: () => { closePages(); showModel(); goToTab('editor'); } },
       space === 'splitter' && 'separator',
-      { label: 'Close', hint: 'It stays in Your 3D models', icon: X, testId: 'model-menu-close', run: closeModelToo },
+      { label: 'Close', hint: 'It stays in Your 3D models', icon: X, testId: 'model-menu-close', run: () => void closeModelToo() },
     ]);
   };
 
@@ -118,9 +118,9 @@ export function DocTabs() {
           );
         })}
         {model && (
-          <li className={`doc-tab${modelOn && !files ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); closeModelToo(); } }}>
+          <li className={`doc-tab${modelOn && !files ? ' on' : ''}`} data-testid="model-tab" onContextMenu={modelMenu} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); void closeModelToo(); } }}>
             <button type="button" className="doc-name" aria-current={modelOn && !files ? 'page' : undefined} title={`${modelName} (3D model)`} onClick={() => { hideFiles(); if (space === 'cookie') goToTab('splitter'); if (!printing) void showOpenModel(); else if (!modelOn) modelToPrint(); }}>{modelName}</button>
-            <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={closeModelToo}><X aria-hidden /></button>
+            <button type="button" className="doc-btn" aria-label={`Close ${modelName}`} title="Close. It stays in Your 3D models" data-testid="model-close" onClick={() => void closeModelToo()}><X aria-hidden /></button>
           </li>
         )}
         {printing && (files || someFiles) && (

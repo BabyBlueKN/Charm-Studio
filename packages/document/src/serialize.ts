@@ -1,7 +1,7 @@
 import { validateImported } from './imported';
 import { triangles } from './mesh';
 import { validateMeshTexts } from './modelText';
-import { CadError } from '@charm-studio/core';
+import { CadError, newId } from '@charm-studio/core';
 import { primitiveDefs, validatePrimitiveParams } from './primitives';
 import { validateProfile } from './profile';
 import { fitCoupon, fitTestSteps, isLockPart, stampDefaults } from '@charm-studio/defaults';
@@ -10,7 +10,7 @@ import { CURRENT_SCHEMA_VERSION, hasFixedPrintPart, rootOf } from './project';
 import { keepSoundMemories, withMemories } from './remembers';
 import { schema4BackingSettings, validateTextNotes, validateTextSpec } from './text';
 import { defaultOptimisation, defaultPrintingSettings, validateFilePart, validatePrintingSettings, type PrintingSettings } from './printing';
-import { brimFixed, fixedPrintPart, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
+import { brimFixed, fixedPrintPart, type MeshNode, type NodeId, type PrimitiveKind, type Project, type SceneNode } from './types';
 import { hasOverhangChamfer, validateFeatures, validateLoftSections, validateSketchData, validateSketchOperation } from './features';
 
 export const FILE_FORMAT = 'charm-studio-project';
@@ -23,13 +23,19 @@ export const FILE_EXTENSION = '.wcad';
  */
 export const MAX_PROJECT_CHARS = 500 * 1024 * 1024;
 const megabytes = (chars: number): number => Math.round(chars / 2 ** 20);
-const tooLargeToSave = (chars: number): CadError => new CadError(
+export const tooLargeToSave = (chars: number): CadError => new CadError(
   `This design is too large to save: about ${Math.max(megabytes(chars), megabytes(MAX_PROJECT_CHARS) + 1)} MB, and the most is ${megabytes(MAX_PROJECT_CHARS)} MB. Take out parts that you do not need, or use a model with less detail, then save again. What was saved before is still there.`, 'project/too-large');
 /** The long texts alone: known without writing anything, so a design that is far too large is refused at once. */
-function longTexts(p: Project): number {
+export function longTexts(p: Project): number {
   let sum = 0;
   for (const n of Object.values(p.nodes)) if (n.kind === 'mesh') sum += n.positions.length + n.indices.length + (n.paint?.of.length ?? 0);
   return sum;
+}
+/** Throws the words for it when a design is surely too large to save. Takes no time. */
+export function checkLength(p: Project): number {
+  const long = longTexts(p);
+  if (long > MAX_PROJECT_CHARS) throw tooLargeToSave(long);
+  return long;
 }
 
 export interface ProjectFile {
@@ -49,18 +55,20 @@ function leastVersion(p: Project, memories: boolean): number {
   return nodes.some((n) => n.kind === 'mesh' && n.texts) ? 30 : memories ? 29 : 28;
 }
 
-/** Throws a CadError with a readable message when it is more than `parseProject` opens. Call it before anything that was kept is replaced. */
-export function serializeProject(project: Project, appVersion = '0.1.0'): string {
-  const long = longTexts(project);
-  if (long > MAX_PROJECT_CHARS) throw tooLargeToSave(long);
+function fileOf(project: Project, appVersion: string): ProjectFile {
   const { project: now, any } = withMemories(project);
   const schemaVersion = project.schemaVersion === CURRENT_SCHEMA_VERSION ? leastVersion(project, any) : project.schemaVersion;
-  const file: ProjectFile = {
+  return {
     format: FILE_FORMAT,
     schemaVersion,
     app: { name: 'Charm Studio', version: appVersion },
     project: { ...now, schemaVersion },
   };
+}
+
+/** Throws a CadError with a readable message when it is more than `parseProject` opens. Call it before anything that was kept is replaced. */
+export function serializeProject(project: Project, appVersion = '0.1.0'): string {
+  const long = checkLength(project), file = fileOf(project, appVersion);
   let text: string;
   try {
     text = JSON.stringify(file, null, 2);
@@ -71,6 +79,27 @@ export function serializeProject(project: Project, appVersion = '0.1.0'): string
   }
   if (text.length > MAX_PROJECT_CHARS) throw tooLargeToSave(text.length);
   return text;
+}
+
+/** One long text of a model in a design. Its node stands for it: what is known about the text can be kept beside that. */
+export interface LongText { node: MeshNode; field: 'positions' | 'indices' | 'paint'; text: string }
+export const longTextOf = (node: MeshNode, field: LongText['field']): string => (field === 'paint' ? node.paint?.of ?? '' : node[field]);
+/**
+ * What `serializeProject` writes, in pieces, with the long texts of models apart (those from `longer` characters on). Put together, each long
+ * one as `JSON.stringify` of its text, it is the same to the last character. So a large design is written without going through all of it.
+ */
+export function projectPieces(project: Project, longer = 1_000_000, appVersion = '0.1.0'): (string | LongText)[] {
+  checkLength(project);
+  const file = fileOf(project, appVersion), long: LongText[] = [], nodes = { ...file.project.nodes }, sign = `${newId()}${newId()}`;
+  const apart = (node: MeshNode, field: LongText['field']): string => {
+    const text = longTextOf(node, field);
+    return text.length < longer ? text : `${sign}${long.push({ node, field, text }) - 1}.`;
+  };
+  for (const [id, n] of Object.entries(nodes)) {
+    if (n.kind === 'mesh') nodes[id] = { ...n, positions: apart(n, 'positions'), indices: apart(n, 'indices'), ...(n.paint && { paint: { ...n.paint, of: apart(n, 'paint') } }) };
+  }
+  // Every second one is the number of a long text.
+  return JSON.stringify({ ...file, project: { ...file.project, nodes } }, null, 2).split(new RegExp(`"${sign}(\\d+)\\."`)).map((s, i) => (i % 2 ? long[Number(s)]! : s));
 }
 
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;

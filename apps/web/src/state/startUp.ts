@@ -2,10 +2,12 @@
 import type { RecoveryInfo } from '@charm-studio/persistence';
 import { fitWhenReady, restoreSnapshot } from './actions';
 import { docStore, initialRevision, storage, toast, useApp } from './app';
+import './closedPlates';
 import { keptState } from './designs';
 import { keepLeftovers, keepSafe, onScreenBefore } from './newest';
 import { flushes, outstanding } from './outstanding';
 import { leaveTabs, notNoted, restoreTabs, rowWithDrawing, savedTabs, turnedSince, unkept } from './tabs';
+import { takeWordsLeft } from './textEdit';
 
 /** `stopped`: the page that asked is not there any more. */
 export async function startUp(stopped: () => boolean = () => false): Promise<void> {
@@ -18,6 +20,7 @@ export async function startUp(stopped: () => boolean = () => false): Promise<voi
   }
   if (stopped()) return;
   storage.restored();
+  takeWordsLeft();
   void keepLeftovers();
 }
 

@@ -209,6 +209,8 @@ export interface ModelState {
   spared: Recipe['kept'] | null;
   /** Places whose colour is right as it is (`touch.ts`): saved with the design. */
   leftAlone: LeftPlace[];
+  /** A kept list of parts that cannot be shown: stored again as it was, until there is another. */
+  planAside: NonNullable<Recipe['planAside']> | null;
   /** While a line is drawn across the selected part to divide it in two (CX-36): the connector the smaller piece gets. */
   dividing: { kind: JoinKind; /** The last line drawn did not cross the part. */ missed?: boolean } | null;
   /** Where the check found one kind of fault, shown on the model: they are the `places`. `parts`: the findings of `tried`. */
@@ -386,7 +388,7 @@ const IDLE = { plan: null, plane: null, places: null, kept: [], drawing: false, 
 const NOTHING: ModelState = {
   ...IDLE,
   phase: 'none', inView: false, id: null, name: '', info: null, tallMm: 0, turns: 0, pose: null, health: null, rough: null, busy: null, stoppable: false, askHold: null, unsaved: false, keeping: false, cutPlans: 0, now: { parts: [], cuts: [] }, past: [], future: [], rest: [],
-  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, paint: NO_PAINT, joined: null, locks: {}, splits: [], lockAsk: null, tidyColours: { on: false, one: [] }, leftAlone: [], lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, cameWithOurs: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, handSteps: null, tried: null, staged: null, stagedSpared: null, spared: null, quick: null, cutSoFar: null,
+  names: {}, hidden: [], selected: null, apart: 0, byPart: false, seeInside: false, pegs: { on: false, gapMm: splitterDefaults.pegs.gapMm, layout: PEG_LAYOUT }, hollow: {}, paint: NO_PAINT, joined: null, locks: {}, splits: [], lockAsk: null, tidyColours: { on: false, one: [] }, leftAlone: [], planAside: null, lay: { on: false, stay: [] }, ways: null, wayProblem: null, holds: null, comparing: false, cameWithOurs: false, holding: [], splitting: null, links: [], pegProblem: null, pegPick: null, spotMm: splitterDefaults.spot.radiusMm, spotStops: true, handSteps: null, tried: null, staged: null, stagedSpared: null, spared: null, quick: null, cutSoFar: null,
 };
 export const useModel = create<ModelState>(() => NOTHING);
 export const modelLibrary = new ModelLibrary(undefined, splitResults);
@@ -557,6 +559,8 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
   const note = setTimeout(() => toast('One moment: the model before is still being kept in the browser.'), 400);
   await adding;
   clearTimeout(note);
+  // What was done last may still turn out not to be kept: known before anything takes its place.
+  if (!get().busy) await beenKept();
   const open = get();
   if (open.phase === 'open') {
     if (open.busy) return toast(`Wait until “${open.name}” is ready, or close it first.`, 'warning');
@@ -583,7 +587,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     const recipe = typeof known === 'function' ? known(info) : known, r = recipe ?? defaultRecipe(info);
     if (r.pose) info.size = await ask((a) => a.sizeWith(r.pose!));
     if (!mine()) return;
-    set({ info, pose: r.pose ?? null, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, paint: r.paint ?? NO_PAINT, locks: r.locks ?? {}, splits: r.splits ?? [], leftAlone: r.left ?? [], tidyColours: r.clean ?? (r.cuts.length ? { on: false, one: [] } : usualTidy()), ...(r.lay && { lay: r.lay, cameWithOurs: r.lay.props === true || (r.lay.props !== 'steady' && r.lay.props !== 'large' && Object.values(r.lay.tilt ?? {}).some(Boolean)) }), spared: r.kept ?? null });
+    set({ info, pose: r.pose ?? null, names: r.names, rest: r.cuts, ...(r.pegs && { pegs: { layout: 1, ...r.pegs } }), hollow: r.hollow ?? {}, paint: r.paint ?? NO_PAINT, locks: r.locks ?? {}, splits: r.splits ?? [], leftAlone: r.left ?? [], planAside: r.planAside ?? null, tidyColours: r.clean ?? (r.cuts.length ? { on: false, one: [] } : usualTidy()), ...(r.lay && { lay: r.lay, cameWithOurs: r.lay.props === true || (r.lay.props !== 'steady' && r.lay.props !== 'large' && Object.values(r.lay.tilt ?? {}).some(Boolean)) }), spared: r.kept ?? null });
     // From here on nothing is asked of what is protected until it is put back (`setSpared`).
     remaking = me;
     if (!(await settle(r.tallMm, r.turns))) return;
@@ -602,6 +606,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     // A recipe from before is kept once all of it is made again, with what each step made: so it is judged by that from then on.
     let keepAfter = !!id && r.cuts.length > 0 && (!checkedBefore || r.cuts.some((c) => !c.made && !('drop' in c)));
     if (r.plan) planWaits = { session: me, plan: r.plan };
+    else if (r.planAside) toast(`The list of parts kept with this model ${r.planAside.steps ? 'cannot be read here, perhaps because a newer version made it' : 'does not fit its cuts any more'}, so it is not shown. It stays stored with the model until you make a new one.`, 'warning', 10_000);
     const too = r.plan ? ' The list of parts that was not cut yet waits with them.' : '';
     for (const [i, step] of r.cuts.entries()) {
       set({ busy: `Making cut ${i + 1} of ${r.cuts.length} again…` });
@@ -1122,9 +1127,22 @@ export async function fileNow(): Promise<{ fileName: string; data: ArrayBuffer }
 const changed = (s: ModelState, of: number, good: Good | null): boolean => JSON.stringify(good?.recipe ?? recipeNow(s, of)) !== JSON.stringify(stored.get(of));
 /** Work that is only here is not thrown away without a question. */
 const mayLose = (): boolean => {
-  const s = resizing?.state ?? get(), of = resizing?.session ?? session;
-  return !s.unsaved || !changed(s, of, goodOf(of)) || confirm(`Close “${s.name}”? Its last changes could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
+  const s = resizing?.state ?? get(), of = resizing?.session ?? session, still = beingKept();
+  return !(s.unsaved || still) || !changed(s, of, goodOf(of)) || confirm(still ? `Close “${s.name}”? Its last changes are not kept in this browser yet, so they may be lost.` : `Close “${s.name}”? Its last changes could not be kept in this browser, so they will be lost. Save the parts first to keep them.`);
 };
+/** Whether the last change of the model in view, or its file, is still on its way to the store: nobody knows yet that it gets there. */
+const beingKept = (): boolean => { const s = get(); return !resizing && s.phase === 'open' && (s.keeping || (!s.id && !s.unsaved)) && changed(s, session, goodOf(session)); };
+/** Waits for that, but not for ever. False when another model is in view by then. */
+async function beenKept(): Promise<boolean> {
+  const me = session;
+  if (!beingKept()) return true;
+  const late = performance.now() + splitterDefaults.keepWaitMs, note = setTimeout(() => toast('One moment: the last change is still being kept in the browser.'), 400);
+  while (me === session && beingKept() && performance.now() < late) await new Promise<void>((next) => {
+    const done = (): void => { stop(); clearTimeout(end); next(); }, stop = useModel.subscribe(done), end = setTimeout(done, late - performance.now());
+  });
+  clearTimeout(note);
+  return me === session;
+}
 /** Of the model in view, and of the one that waits while another is opened: what is kept in no store yet. */
 const unkeptWork = (s: ModelState, of: number, good: Good | null): boolean => s.phase === 'open' && (!!s.handSteps?.back || (of === session && cuttingPlan()) || ((s.keeping || s.unsaved || !s.id) && changed(s, of, good)));
 outstanding.push(() => unkeptWork(get(), session, goodOf(session)) || (!!before && unkeptWork(before.state, before.session, before.good)));
@@ -1161,9 +1179,17 @@ function giveUp(): void {
   // Nor for the line through the dots: the one shown may be for dots as they were before.
   if (back?.state.dots && !seamFits(back.state.dots)) redrawSeam();
 }
-export function closeModel(): void {
+let closing: Promise<void> | null = null;
+/** Closes the model in view, at once unless its last change is still being kept: when that fails, it is asked first. */
+export async function closeModel(): Promise<void> {
+  if (beingKept()) return (closing ??= beenKept().then((same) => { if (same) closeNow(); }).finally(() => { closing = null; }));
+  closeNow();
+}
+function closeNow(): void {
   if (get().phase !== 'open' || mayLose()) giveUp();
 }
+/** Closes it because it is deleted from the list: there is nothing left to ask about. */
+export const closeDeleted = (): void => giveUp();
 /** Puts a design in view. The model stays open in its tab. */
 export const leaveModel = (): void => set({ inView: false });
 export const showModel = (): void => set({ inView: true });
@@ -4203,7 +4229,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
   });
   const spared = s.staged ? s.stagedSpared : s.spared, lay = layKept(s.lay);
   const planned = (waiting || s.staged ? undefined : planToSave(s.plan ?? s.dots?.plan?.state ?? overModel.plan?.(), cuts.length)) ?? (s.staged ? undefined : keptPlan(cuts.length + s.rest.length));
-  return { version: recipeVersion(s.pegs, s.pose, s.locks), ...(planned && { plan: planned }), ...(s.splits.length > 0 && { splits: s.splits.map(({ id, name, recipe }) => ({ id, name, recipe })) }), ...(Object.keys(s.locks).length > 0 && { locks: s.locks }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
+  return { version: recipeVersion(s.pegs, s.pose, s.locks), ...(planned ? { plan: planned } : s.planAside && { planAside: s.planAside }), ...(s.splits.length > 0 && { splits: s.splits.map(({ id, name, recipe }) => ({ id, name, recipe })) }), ...(Object.keys(s.locks).length > 0 && { locks: s.locks }), ...((!waiting || checkedBefore) && { checked: 1 }), tallMm: s.tallMm, turns: s.turns, ...(s.pose && { pose: s.pose }), cuts: [...cuts, ...s.rest], names: s.names, ...(s.leftAlone.length > 0 && { left: s.leftAlone }), ...((s.tidyColours.on || s.tidyColours.one.length > 0 || s.tidyColours.places || !(cuts.length + s.rest.length)) && { clean: s.tidyColours }), ...(spared && spared.cuts <= cuts.length + s.rest.length && { kept: spared }), ...((s.pegs.on || s.pegs.gapMm !== splitterDefaults.pegs.gapMm || s.pegs.shape || s.pegs.all || s.pegs.joints || s.pegs.magnets) && { pegs: s.pegs }), ...(Object.keys(s.hollow).length > 0 && { hollow: s.hollow }), ...(!isBare(s.paint) && { paint: s.paint }), ...(lay && { lay }) };
 };
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };

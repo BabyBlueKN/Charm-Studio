@@ -16,7 +16,7 @@ type Bounds = { min: number[]; max: number[] };
 type W = { __charmStudio: {
   docStore: { project: { rootIds: string[]; nodes: Record<string, { id: string; kind: string; visible: boolean; artwork?: { text?: { content: string } | null; design?: { entities: { name: string }[] } } }> } };
   kernel: { whenIdle(): Promise<boolean> };
-  actions: { setSelection(ids: string[]): void };
+  actions: { setSelection(ids: string[]): void; saveProject(): Promise<void>; renameProject(name: string): void };
   commands: { addCookieSet(s: unknown, o: unknown): { stampId: string } };
   useApp: { getState(): { project: unknown; resultsProject: unknown; results: Map<string, { bounds?: Bounds; error?: string }> } };
 } };
@@ -74,6 +74,12 @@ async function sameInFile(page: Page, file: Download) {
   expect(had.length).toBe(want.length);
   want.forEach((w, i) => w.forEach((mm, k) => expect(had[i]![k], `part ${i + 1} of the file`).toBeCloseTo(mm, 1)));
 }
+/** A set with a line of 0.3 mm that has no room to be made thicker. */
+const thinBar = (page: Page) => page.evaluate(() => {
+  const cs = (window as unknown as W).__charmStudio;
+  const box = (x0: number, x1: number, y = 6) => ({ outer: [[x0, -y], [x1, -y], [x1, y], [x0, y]], holes: [] });
+  cs.actions.setSelection([cs.commands.addCookieSet(cs.docStore, { name: 'Bars', artwork: { detail: [box(-12, -0.6), box(-0.15, 0.15), box(0.6, 12)], silhouette: [box(-16, 16, 10)], source: null } }).stampId]);
+});
 /** Letters take this long to draw, as on a slow computer. */
 const slowLetters = (page: Page, ms: number) => page.evaluate(async (wait) => {
   const path = '/src/text/fonts.ts', { fonts } = (await import(/* @vite-ignore */ path)) as { fonts(): { outlines(...a: unknown[]): Promise<unknown> } };
@@ -218,13 +224,85 @@ test.describe('on the computer', () => {
     await sameInFile(page, saved);
   });
 
+  test('words that are still being typed are in the saved design, and come back after a reload', async ({ page }) => {
+    await page.addInitScript(() => { delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker; });
+    await open(page);
+    await START.words!(page);
+    await settled(page, 2);
+    await slowLetters(page, 2000);
+    await page.getByTestId('words-content').fill('Annabelle');
+    // As with the keys: the box is not left first.
+    const file = page.waitForEvent('download');
+    await page.evaluate(() => { void (window as unknown as W).__charmStudio.actions.saveProject(); });
+    const saved = JSON.parse(readFileSync(await (await file).path(), 'utf8')) as { nodes?: object };
+    expect(JSON.stringify(saved)).toContain('"content":"Annabelle"');
+    await settled(page, 2);
+    // Reloaded in the pause before the letters are made, and while they are drawn.
+    for (const [text, wait] of [['Mia', 0], ['Bánh quy', 900]] as const) {
+      await slowLetters(page, 2000);
+      await page.getByTestId('words-content').fill(text);
+      await page.waitForTimeout(wait);
+      await page.reload();
+      await page.waitForFunction(() => !!(window as unknown as Partial<W>).__charmStudio?.kernel);
+      await expect.poll(() => words(page), { timeout: 60_000 }).toEqual([text]);
+      await settled(page, 2);
+      // Nothing is chosen after a reload.
+      await page.locator('.tree-row').filter({ hasText: / stamp/ }).first().locator('.tree-label').click();
+    }
+  });
+
+  test('a change made while the file is written does not count as saved', async ({ page }) => {
+    await open(page);
+    await START['a library shape']!(page);
+    await settled(page, 2);
+    await page.getByTestId('flow-export').click();
+    await page.getByTestId('export-quality-shapes').click();
+    await page.evaluate(async () => {
+      const path = '/src/printing/printing.ts', { usePrinting } = (await import(/* @vite-ignore */ path)) as { usePrinting: { subscribe(f: (s: { exporting: boolean }) => void): () => void } };
+      const cs = (window as unknown as W).__charmStudio, stop = usePrinting.subscribe((s) => {
+        if (!s.exporting) return;
+        stop();
+        cs.actions.renameProject('Changed meanwhile');
+      });
+    });
+    const file = page.waitForEvent('download');
+    await page.getByTestId('export-3mf').click();
+    await file;
+    await expect(page.getByTestId('export-3mf')).toBeEnabled();
+    await expect(page.getByTestId('export-title')).toContainText('ready to save');
+    // Without a change it is said.
+    const again = page.waitForEvent('download');
+    await page.getByTestId('export-3mf').click();
+    await again;
+    await expect(page.getByTestId('export-title')).toContainText('Saved!');
+  });
+
+  test('words typed in the Add window are still there after it was closed', async ({ page }) => {
+    await open(page);
+    await START['a library shape']!(page);
+    await settled(page, 2);
+    await page.locator('.tree-row').filter({ hasText: / stamp/ }).first().locator('.tree-label').click();
+    const box = page.getByTestId('art-text'), panel = (there: boolean) => page.evaluate(async (on) => {
+      const path = '/src/ui/Library.tsx', L = (await import(/* @vite-ignore */ path)) as { openAddPanel(): void; closeAddPanel(): void };
+      if (on) L.openAddPanel(); else L.closeAddPanel();
+    }, there);
+    await panel(true);
+    await box.fill('For Emma');
+    await panel(false);
+    await expect(box).toBeHidden();
+    await panel(true);
+    await expect(box).toHaveValue('For Emma');
+    // On the stamp they are used up.
+    await box.press('Enter');
+    await expect.poll(() => words(page), { timeout: 60_000 }).toContainEqual(expect.stringContaining('For Emma'));
+    await panel(false);
+    await panel(true);
+    await expect(box).toHaveValue('');
+  });
+
   test('the page for saving names what the check found', async ({ page }) => {
     await open(page);
-    await page.evaluate(() => {
-      const cs = (window as unknown as W).__charmStudio;
-      const box = (x0: number, x1: number, y = 6) => ({ outer: [[x0, -y], [x1, -y], [x1, y], [x0, y]], holes: [] });
-      cs.actions.setSelection([cs.commands.addCookieSet(cs.docStore, { name: 'Bars', artwork: { detail: [box(-12, -0.6), box(-0.15, 0.15), box(0.6, 12)], silhouette: [box(-16, 16, 10)], source: null } }).stampId]);
-    });
+    await thinBar(page);
     await expect(page.getByTestId('flow-check')).toContainText('1 thing to look at', { timeout: 60_000 });
     await page.getByTestId('flow-export').click();
     await expect(page.getByTestId('export-notes')).toContainText('1 thing to look at before printing');
@@ -312,6 +390,19 @@ test.describe('with a finger, 390 px wide', () => {
     await expect(page.getByTestId('phone-words')).toHaveValue('');
     await button(page, 'Undo').tap();
     expect(await settled(page, 2) === before).toBe(true);
+  });
+
+  test('the Save step tells of lines that are too thin', async ({ page }) => {
+    await open(page);
+    await thinBar(page);
+    await settled(page, 2);
+    await page.reload();
+    await expect(next(page)).toHaveAttribute('aria-disabled', 'false', { timeout: 90_000 });
+    await settled(page, 2);
+    await next(page).tap();
+    await expect(page.getByTestId('phone-notes')).toContainText('to look at', { timeout: 30_000 });
+    await page.getByTestId('phone-notes').locator('summary').tap();
+    await expect(page.getByTestId('phone-notes')).toContainText('too thin to print');
   });
 
   test('a name that is typed stays while looking at the shapes', async ({ page }) => {
