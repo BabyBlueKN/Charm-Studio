@@ -47,6 +47,11 @@ export interface EvenSeamSizes {
    * with loops and slivers.
    */
   curtainMm?: number;
+  /**
+   * A line that is given with the choice (`given` of `evenSeam`), one drawn by hand, is the line of an edge that lies within this of it all the
+   * way round, mm, in place of an even line made from the edge. None: a given line counts for nothing.
+   */
+  givenMm?: number;
 }
 export interface SeamColourSizes {
   /** A sliver of the other side's colour is recoloured when it lies within this of the seam, mm. */
@@ -77,7 +82,7 @@ export interface SeamColourSizes {
 }
 
 /** One stretch of the edge that was made even: closed, or between two places where it meets a face made by an earlier cut. */
-export interface EvenLine { points: Vec3[]; closed: boolean; /** Points that stayed corners. */ corners: number[]; /** How far it lies from the edge it was made from, at most, mm. */ offMm: number }
+export interface EvenLine { points: Vec3[]; closed: boolean; /** Points that stayed corners. */ corners: number[]; /** How far it lies from the edge it was made from, at most, mm. */ offMm: number; /** It was given with the choice, not made from the edge. */ given?: true }
 /** Where a colour goes on beyond what is chosen, it ends at a plane instead of at an edge of colour. */
 export interface SeamEnd { /** What is chosen lies on the side its normal points away from. */ normal: Vec3; point: Vec3; /** Whether a triangle has the colour of what is chosen. */ same: (triangle: number) => boolean }
 export interface EvenSeam {
@@ -206,6 +211,29 @@ function offLine(q: Vec3, line: readonly Vec3[], closed: boolean, i: number, rea
     least = Math.min(least, far(q, [a[0] + f * d[0], a[1] + f * d[1], a[2] + f * d[2]]));
   }
   return least;
+}
+
+/** So many points of an edge are asked which way round a given line runs. */
+const GIVEN_ASKED = 24;
+/**
+ * The line that is given for a closed edge: the one of `given` that all of the edge lies within `givenMm` of, the nearest of those, in even steps
+ * and running the way the edge does. Null when there is none: then the edge gets an even line of its own.
+ */
+function givenLine(edge: readonly Vec3[], given: readonly (readonly Vec3[])[], sizes: EvenSeamSizes): EvenLine | null {
+  const most = sizes.givenMm!;
+  let best: { line: readonly Vec3[]; off: number } | null = null;
+  for (const line of given) {
+    if (line.length < 3) continue;
+    let off = 0;
+    for (const q of edge) { off = Math.max(off, offLine(q, line, true, 0, line.length)); if (off > most) break; }
+    if (off <= most && (!best || off < best.off)) best = { line, off };
+  }
+  if (!best) return null;
+  const { line } = best, m = line.length, asks = Math.min(GIVEN_ASKED, edge.length);
+  const where = (q: Vec3): number => { let at = 0, least = Infinity; for (let j = 0; j < m; j++) { const d = offLine(q, line, true, j, 0); if (d < least) { least = d; at = j; } } return at; };
+  const asked = Array.from({ length: asks }, (_, k) => where(edge[Math.floor((k * edge.length) / asks)]!));
+  const onward = asked.filter((at, k) => { const step = (asked[(k + 1) % asks]! - at + m) % m; return step > 0 && step < m / 2; }).length;
+  return { points: inSteps(2 * onward >= asks ? line : [...line].reverse(), true, sizes.stepMm), closed: true, corners: [], offMm: best.off, given: true };
 }
 
 /** One even line through one edge. */
@@ -584,14 +612,15 @@ function facing(lines: readonly EvenLine[], p: Float32Array, normal: Float64Arra
  * The edge of a choice made even, and the surface divided on it (see the top of this file). Null when there is nothing to make even
  * (no edge on the skin), or when the line could not be laid without changing what is chosen elsewhere: then the choice stays as it is.
  * Where the choice ends at a face made by an earlier cut (source -1), its edge is that of the cut and stays. `end`: there it ends
- * exactly on a plane. `which`: only these stretches of the edge, given by their points; the others stay as they are.
+ * exactly on a plane. `which`: only these stretches of the edge, given by their points; the others stay as they are. `given`: closed lines
+ * on the skin, as drawn by hand: an edge that follows one of them (`givenMm`) is divided on that line itself.
  */
-export function evenSeam(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, end: SeamEnd | null = null, which?: (corners: readonly number[]) => boolean): EvenSeam | null {
+export function evenSeam(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, end: SeamEnd | null = null, which?: (corners: readonly number[]) => boolean, given?: readonly (readonly Vec3[])[]): EvenSeam | null {
   if (end) return endedAt(mesh, chosen, sizes, end);
   const near = neighboursOf(mesh.indices, mesh.positions.length / 3);
   const whole = sizes.speckMm2 ? withoutPinholes(mesh, chosen, sizes.speckMm2, near) : chosen;
   for (const by of [1, 0.6, 0.35]) {
-    const made = attempt(mesh, whole, { ...sizes, evenMm: by * sizes.evenMm }, near, which);
+    const made = attempt(mesh, whole, { ...sizes, evenMm: by * sizes.evenMm }, near, which, given);
     if (made !== 'no') return made;
   }
   return null;
@@ -695,7 +724,7 @@ export function divided({ positions: p, indices: x }: TriMesh, f: Float64Array, 
   return { mesh: { positions: Float32Array.from([...p, ...more]), indices: Uint32Array.from(tris), source: Int32Array.from(from) }, on: Uint8Array.from(on) };
 }
 
-function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: Int32Array, which?: (corners: readonly number[]) => boolean): EvenSeam | null | 'no' {
+function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: Int32Array, which?: (corners: readonly number[]) => boolean, given?: readonly (readonly Vec3[])[]): EvenSeam | null | 'no' {
   const { positions: p, indices: x, source } = mesh, n = x.length / 3, points = p.length / 3, corner = (v: number): Vec3 => [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!];
   const all = edgesOf(mesh, chosen, near), edges = which ? all.filter((e) => which(e.corners)) : all, stays = new Set<number>();
   if (!edges.length) return null;
@@ -717,7 +746,9 @@ function attempt(mesh: Local, chosen: Uint8Array, sizes: EvenSeamSizes, near: In
     }
     return dot(unit(sides[0]), unit(middles[1])) + dot(unit(sides[1]), unit(middles[0])) > 0 && dot(unit(sides[0]), unit(sides[1])) < Math.cos((sizes.foldDeg * Math.PI) / 180) && Math.hypot(...sides[0]) > 0 && Math.hypot(...sides[1]) > 0;
   };
-  const lines = edges.map(({ corners, closed }) => evenLine(corners.map(corner), closed, sizes, corners.map(folds))), reach = sizes.mostMm + BAND_MM;
+  // A line drawn by hand that the edge follows is the line; it may lie further from the edge than an even one, as far as the triangles are long.
+  const lines = edges.map(({ corners, closed }) => { const edge = corners.map(corner); return (closed && given?.length && sizes.givenMm ? givenLine(edge, given, sizes) : null) ?? evenLine(edge, closed, sizes, corners.map(folds)); });
+  const reach = Math.max(sizes.mostMm, ...lines.map((l) => (l.given ? l.offMm : 0))) + BAND_MM;
   // The skin around the edge: what lies within reach of it over the surface.
   const band = new Uint8Array(n), at = new Float64Array(points).fill(Infinity), todo: number[] = [];
   for (const { corners } of edges) for (const v of corners) if (at[v] !== 0) { at[v] = 0; todo.push(v); }
