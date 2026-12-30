@@ -9,7 +9,7 @@ import { cutCheck, evenSeam, loadEngine, packChoice, sealed, type TriMesh, type 
 import { sphere } from '../../../../packages/mesh/test/shapes';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { joinSeams, seamWords } from './clean';
-import { CLEANUP, outlineSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
+import { CLEANUP, outlineSizes, taperShape, taperSizes, touchSizes, planTries, readRecipe, recipeProblem, seamsOf, withSeams, type CutStep } from './recipe';
 import { ROOM_CLEANUP } from '@charm-studio/mesh';
 import type { Seat } from './rooms';
 import type { ModelWorkerApi, PartData, Seams } from './worker';
@@ -92,6 +92,24 @@ it('keeps the finished cut, without a report, when the check itself fails', asyn
   expect(good.cutCheck).toBeTruthy();
   expect(r.cutCheck).toBeUndefined();
   expect(r.parts!.map((p) => [p.key, p.volumeMm3, p.cutCheck])).toEqual(good.parts!.map((p) => [p.key, p.volumeMm3, undefined]));
+}, 120_000);
+
+it('measures a cut that tapers in from its line and then is flat, once, and has nothing to tell of it', async () => {
+  const { runMm, spreadMm, patchMm2 } = splitterDefaults.cutCheck, wavy = ring(48).map(([x, y, z], i): Vec3 => [x, y, z + 0.8 * Math.sin((4 * Math.PI * i) / 48)]);
+  // As a straight cut gets it, and along a line that goes up and down.
+  for (const line of [ring(48), wavy]) for (const on of ['part', 'body'] as const) {
+    await fresh();
+    vi.mocked(cutCheck).mockClear();
+    const { cutCheck: r, parts: made } = await api.taperCut('0', { line, way: [0, 0, 1], on, shape: taperShape(), sizes: taperSizes() }, CLEANUP);
+    expect(cutCheck).toHaveBeenCalledTimes(1);
+    expect(made!.every((p) => p.cutCheck === r)).toBe(true);
+    expect(r!.max).toBeTruthy();
+    expect(r!.off?.lengthMm ?? 0).toBeLessThan(runMm);
+    expect(r!.p95!.mm).toBeLessThan(spreadMm);
+    expect(r!.patches.filter((p) => p.mm2 >= patchMm2)).toEqual([]);
+    expect(r!.missingMm2).toBeLessThan(patchMm2);
+    expect(r!.slivers).toEqual([]);
+  }
 }, 120_000);
 
 it('measures an outline and a touch-up once each, without counting new paint as lost skin', async () => {

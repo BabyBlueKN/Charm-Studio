@@ -126,6 +126,17 @@ describe('a figure whose layers follow the shape', () => {
     // Two parts that print together share no layer when their heights differ, and each layer then has to cool by itself: one part alone at the fast end saves nothing.
     expect(sum(at(chosen({ follow_fine: '100' })))).toBeGreaterThan(all('50'));
   });
+  it('chosen by themselves are fine only where a slope is gentle and shows', () => {
+    const auto = (hidden?: Uint8Array) => { const { r } = at([{ ...part('One', 1), ...(hidden && { hidden }) }], { own: { follow_layers: '2', follow_fine: '100' }, layoutOnly: true }), l = r.layering![0]!.split(';').map(Number); return (z: number): number => thickAt(l, z); }, shows = auto();
+    // The wall; where the step of an 0.2 mm layer would be 0.1 mm; the top.
+    expect([shows(10), shows(29)]).toEqual([expect.closeTo(0.2, 3), expect.closeTo(0.08, 2)]);
+    expect(shows(25) * 0.5).toBeLessThan(0.07);
+    // Nothing of it shows: no finer than elsewhere.
+    expect(auto(new Uint8Array(d.indices.length / 3).fill(1))(29)).toBeCloseTo(0.2, 3);
+    const seconds = (own: FigureInput['own']): number => at([part('One', 1)], { own }).r.estimate![0]!.seconds;
+    expect(seconds({ follow_layers: '2' })).toBeGreaterThan(seconds({}));
+    expect(seconds({ follow_layers: '2' })).toBeLessThan(seconds({ layer_height: '0.08' }));
+  });
   it('printed by colour count for all parts of the colour, which stay one object, and the plates say which parts those are', () => {
     const parts = [{ ...part('One', 1), own: { follow_layers: '1' } }, part('Two', 1), part('Three', 2)], { r } = at(parts, { own: {}, byColour: true, layoutOnly: true });
     expect(r.objects!.map((o) => o.parts).sort()).toEqual([[0, 1], [2]]);
