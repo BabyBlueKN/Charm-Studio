@@ -10,6 +10,7 @@
 - On the phone, a name of which a few places stay thin gets the thicker letters when that leaves fewer thin places. Before, all its letters went back to thin. Capitals under 6 mm stay as they are drawn, since thicker ones run together.
 - With the least gap set to 0 by hand, thicker letters no longer keep pin holes under 0.25 mm.
 - A design of several names that was kept earlier under its first name is found again, so opening it does not add it a second time.
+- The two rules for places of a cutter that are too tight (thin walls joined, narrow slots filled) are now approved by the owner and part of the standard. The program already worked this way.
 - No size of the cookie standard was changed.
 
 ## Test results
