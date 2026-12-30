@@ -2202,6 +2202,20 @@ export const fillPlaceDefaults = {
 } as const;
 
 /**
+ * Weak places of a part with more care (`care_places`, packages/bambu3mf/src/carePlaces.ts). NOT PROVEN BY A PRINT, but for the one number below:
+ * - `thin`: the same places as for a denser filling. Two walls more make 5 mm nearly solid.
+ * - `slim.times`: of one day's prints every part that came out without help was at most 4.5 times as high as what it stood on is wide, the three that failed 6.7 to 36 times.
+ * - `slower`: of the speeds of walls and filling, down to `leastMmS`; the slicer slows small layers further by itself, so that they cool.
+ */
+export const careDefaults = {
+  thin: { ...fillPlaceDefaults.find, topMm2: Infinity },
+  walls: { more: 2, most: 6, full: 75 },
+  slim: { times: 4.5, leastMm: 1, stepMm: 1, cellMm: 0.4, mostCells: 160 },
+  slower: 0.6,
+  leastMmS: 30,
+} as const;
+
+/**
  * Support whose top layers are in another material than the part (owner's question, 2026-12-27). Not yet proven by a print.
  * - `pairs`: materials that hardly stick to each other. Nothing else is offered.
  * - `settings`: no gap, closed lines, 3 layers, laid crosswise in turn, on the layers of the part itself; the rest of the support and the first layer stay in the filament of the part.

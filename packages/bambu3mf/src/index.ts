@@ -24,6 +24,8 @@ export { loadsOf, outsideNozzle, slotsOf, loadLists, type LoadList, type LoadRow
 export { leanRibFor, type LeanRib, type LeanRules } from './leanRib';
 export { cradleFor, TOUCHES, WEAK, WEAK_BODY, hangingHidden, type Cradled, type CradleRules, type CradleSaid, type CradleWish } from './cradle';
 export { fillingOf, movedZones, solidPart, solidParts, SOLID_NAME } from './solidRound';
+
+export { carePlaces, type CarePlaces, type CareRules } from './carePlaces';
 export { densePlaces, prismIn, type DensePlace, type DenseRules } from './densePlaces';
 export { byTurns, turnClashes, type Stood, type TurnClash } from './turns';
 export { fitEdge, type FitEdge, type FitRules } from './firstLayer';

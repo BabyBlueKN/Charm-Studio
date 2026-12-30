@@ -35,8 +35,8 @@ export interface Risk {
 }
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 
-/** The thinnest neck that carries most of the part. */
-function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly number[], { neck: N }: SafeRules): Risk['neck'] | null {
+/** Its cross-sections from the plate up: how high each is over the lowest point, how large, and how wide on its narrow side, mm. */
+export function cutsUp(all: readonly Shape[], lo: readonly number[], hi: readonly number[], N: Pick<SafeRules['neck'], 'stepMm' | 'cellMm' | 'mostCells'>): { z: number; area: number; wide: number }[] {
   const high = hi[2]! - lo[2]!, cell = Math.max(N.cellMm, Math.max(hi[0]! - lo[0]!, hi[1]! - lo[1]!) / N.mostCells), g = gridOf(lo, hi, cell, cell), cuts: { z: number; area: number; wide: number }[] = [];
   // Only what crosses a height is looked at there.
   const count = Math.max(1, Math.floor(high / N.stepMm)), at = all.map(({ positions: p, indices: t }) => {
@@ -55,6 +55,11 @@ function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly numbe
     const a = n ? xx / n - (x / n) ** 2 : 0, b = n ? xy / n - (x * y) / n ** 2 : 0, c = n ? yy / n - (y / n) ** 2 : 0, least = (a + c) / 2 - Math.hypot((a - c) / 2, b) + 1 / 12;
     cuts.push({ z, area: n * cell * cell, wide: n ? Math.sqrt(12 * least) * cell : 0 });
   }
+  return cuts;
+}
+/** The thinnest neck that carries most of the part. */
+function neckOf(all: readonly Shape[], lo: readonly number[], hi: readonly number[], { neck: N }: SafeRules): Risk['neck'] | null {
+  const cuts = cutsUp(all, lo, hi, N);
   const sum = cuts.reduce((s, c) => s + c.area, 0);
   let above = 0, moment = 0, widest = 0, worst: { atMm: number; wideMm: number; slim: number } | null = null;
   for (const { z, area, wide } of cuts.reverse()) {

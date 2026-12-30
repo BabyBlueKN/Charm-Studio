@@ -3,9 +3,9 @@
  * together, so that a plate of one colour needs no change of filament. Uses complete presets only; the file is not sliced here.
  */
 import { makeSetup, plateGeometry, printerById, resolvePreset, type BambuCatalog, type PartFootprint, type PresetData, type VendorPresetData } from '@charm-studio/catalog';
-import { arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, tiltDefaults } from '@charm-studio/defaults';
+import { careDefaults, arrangeDefaults, byColourDefaults, cradleDefaults, fanDefaults, fillPlaceDefaults, fineFromDefaults, stayDefaults, hiddenColourDefaults, secondNozzleDefaults, tinyColourDefaults, holdDefaults, modelingDefaults, ownPrintDefaults, printingDefaults, fitEdgeDefaults, shapeLayerAuto, shapeLayerDefaults, shapeLayerEnds, smallBrimDefaults, safeDefaults, dangerDefaults, splitterDefaults, tiltDefaults } from '@charm-studio/defaults';
 import { defaultPrintingSettings, type FilamentSlot, type StrategyKind } from '@charm-studio/document';
-import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
+import { fillLevel, fillRange, fineFrom, NO_CHANGES, ownLayers, planPrint, printSetting, slowerSpeeds, withOwnChanges, type ObjectFeatures, type OwnChanges, type OwnValues, type PlanResult } from '@charm-studio/printopt';
 import { withHiddenColours } from './hiddenColour';
 import { outsideNozzle, slotsOf } from './load';
 import { tinyColours, type TinyColour } from './tinyColour';
@@ -26,6 +26,7 @@ import { inAir, passesOf, type InAir } from './danger';
 import { clearArea, headRoom, unknownClearance, wholeOf, layersOfPart, layOut, placesOf, platesNamed, shellsOfPart, type Ordered, type OrderPart } from './order';
 import type { PieceShape } from './pieceShape';
 import { byTurns, turnClashes } from './turns';
+import { carePlaces, type CarePlaces } from './carePlaces';
 import { densePlaces, prismIn } from './densePlaces';
 import { fillingOf, movedZones, solidParts } from './solidRound';
 import { evenProfile, finestOf, layersFor, rulesAt, slopesOf, thinAbove, topsOfProfile, type ShapeLayerRules, type ShapeLayers, type Slopes } from './shapeLayers';
@@ -83,7 +84,9 @@ export interface FigureInput extends FigureWay {
   /** It is a problem when a post that is asked for (`thin_post`) would not help or has no room. Without, the part is laid without it. */
   needPost?: boolean;
 }
-export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null; /** Parts that cannot stay beside each other where they were put (`FigurePart.stay`). */ clashes?: Clash[]; /** The plates that go in the usual order after all, from 0: see `turnsWhereFree`. */ usualOrder?: number[]; /** Places by hand (`fill_range`) that reach over the top of their part. */ over?: OverTop[]; /** With `free_edge`, for each part: the hidden edge on the plate that would jam in its joint, and how much of it stays as it is. Null: not asked for. */ fits?: (FitSaid | null)[] });
+export type FigureResult = Exclude<BambuExportResult, { ok: true }> | (Extract<BambuExportResult, { ok: true }> & Ordered & { /** Of each filament of the file, its number among those that were given, from 1. */ given: number[]; /** With `touch`: its number in the file, or null where no part gets support from Bambu Studio. */ touch?: number | null; /** Parts that cannot stay beside each other where they were put (`FigurePart.stay`). */ clashes?: Clash[]; /** The plates that go in the usual order after all, from 0: see `turnsWhereFree`. */ usualOrder?: number[]; /** Places by hand (`fill_range`) that reach over the top of their part. */ over?: OverTop[]; /** With `free_edge`, for each part: the hidden edge on the plate that would jam in its joint, and how much of it stays as it is. Null: not asked for. */ fits?: (FitSaid | null)[]; /** With `care_places`, for each part: what it gets. Null: not asked for. */ cares?: (CareSaid | null)[] });
+/** How many thin places print with so many walls, and from which height over its lowest point on the part prints slower; null: nowhere. */
+export interface CareSaid { thin: number; walls: number; slimFromMm: number | null }
 export type FitSaid = Pick<FitEdge, 'mm' | 'leftMm'>;
 /** A place by hand on a part that is lower than that by now: it ends at the top, or, where it begins above that, is not there at all (`out`). */
 export interface OverTop { part: number; highMm: number; out: boolean }
@@ -291,6 +294,16 @@ function densely(p: FigurePart, all: OwnValues | undefined, spin: number, mesh: 
   return [...(level ? r.auto.map((d) => ({ ...d, percent: fillPlaceDefaults.levels[level].dense })) : []), ...(range && r.range ? [{ ...r.range, percent: range.percent, own: true as const }] : [])];
 }
 
+/** Found once for each shape and the way it is turned. */
+const cares = new WeakMap<object, Map<number, CarePlaces>>();
+/** The weak places of a part that are to print with care. `mesh`: as it lies. */
+function careOf(p: FigurePart, all: OwnValues | undefined, spin: number, mesh: Pick<FigurePart, 'positions' | 'indices'>): CarePlaces | null {
+  if ((p.own?.care_places ?? all?.care_places) !== '1') return null;
+  const known = cares.get(p.positions) ?? new Map<number, CarePlaces>(), c = known.get(spin) ?? carePlaces(mesh, careDefaults);
+  cares.set(p.positions, known.set(spin, c));
+  return c;
+}
+
 export function buildFigureProject(input: FigureInput): FigureResult {
   // Parts on a plate where another filament touches a part need even layers, for the prime tower. Which plates those are is known once they are laid out.
   for (const even = new Set<number>(); ;) {
@@ -458,6 +471,18 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     // As tall as all that is printed in it now: its post or purge piece may end a little above the part.
     const highOf = (id: string): number => { const { lo, hi } = boundsOf([meshes.get(id)!, ...(extra.get(id) ?? []).filter(isPrinted).map((e) => e.mesh)]); return hi[2]! - lo[2]!; };
     const profiles = new Map(boxes.flatMap(({ id }, i) => { const s = shapedOf(i); return s ? [[id, endAt(s.profile, highOf(id))] as const] : []; }));
+    // Weak places with care: they go before those with a filling of their own, and both count where they meet.
+    const cared = turned.map((p, i): CareSaid | null => {
+      const c = careOf(stood[i]!, way.own, spins.get(i) ?? 0, p);
+      if (!c) return null;
+      const { id } = boxes[i]!, now = (k: string): string | string[] | undefined => plan.objects.find((o) => o.id === id)?.settings[k] ?? plan.globalSettings[k] ?? plan.process.settings[k], number = (k: string, or: number): number => Number.parseFloat(String([now(k) ?? or].flat()[0]));
+      const by = [0, 1, 2].map((k) => meshes.get(id)!.positions[k]! - p.positions[k]!), had = number('wall_loops', 2), walls = Math.max(had, Math.min(careDefaults.walls.most, had + careDefaults.walls.more)), { lo, hi } = boundsOf([p]);
+      const helper = (what: string, place: Parameters<typeof prismIn>[1], settings: PartInput['settings'], fills?: PartInput['fills']): PartInput[] => { const m = prismIn(p, place); return m ? [{ name: `${parts[i]!.name}, ${what}`, kind: 'modifier_part', filament: 0, settings, mesh: { positions: m.positions.map((v, k) => v + by[k % 3]!), indices: m.indices }, ...(fills && { fills }) }] : []; };
+      const slow = c.slimFrom === null ? [] : helper('slower', { lo: [lo[0]!, lo[1]!, lo[2]! + c.slimFrom], hi: [hi[0]!, hi[1]!, hi[2]!] }, slowerSpeeds(now, careDefaults.slower, careDefaults.leastMmS)), over = number('sparse_infill_density', 15);
+      const thin = walls === had ? [] : c.thin.flatMap((d) => helper(`${walls} walls`, d, { wall_loops: String(walls) }, { mm3: d.mm3, over, to: Math.max(over, careDefaults.walls.full) }));
+      if (slow.length || thin.length) extra.set(id, [...(extra.get(id) ?? []), ...slow, ...thin]);
+      return { thin: thin.length, walls, slimFromMm: slow.length ? c.slimFrom : null };
+    });
     // Helper shapes with a filling of their own, where a part is weak. They go with their part, also into the object of its colour.
     const dense = turned.map((p, i) => densely(stood[i]!, way.own, spins.get(i) ?? 0, p)), filled = boxes.map(({ id }) => fillingOf(plan, id)), full = filled.map((f) => f.full);
     const over = turned.flatMap((p, i): OverTop[] => { const r = fillRange(stood[i]!.own?.fill_range); if (!r) return []; const { lo, hi } = boundsOf([p]), highMm = hi[2]! - lo[2]!; return r.to > highMm + 0.01 ? [{ part: i, highMm, out: !dense[i]!.some((d) => 'own' in d) }] : []; });
@@ -554,7 +579,7 @@ function figureWith({ title, note, catalog, presets, vendorPresets, printerId, f
     const passes = passesOf(boxes.map(({ id }, i) => ({ group: `${plateOf.get(id)} ${turns.has(plateOf.get(id)!) ? joined.findIndex((g) => g.includes(id)) + 1 || id : ''}`, heightMm: holds[i]!.heightMm, layers: layersOf(i) })));
     // Each cause by its part, as they were given.
     const partOf = (object: number): number => at.get((ids[object] ?? '').replace(/-support$/, '')) ?? -1;
-    return { ...result, ...(result.estimate && { estimate: result.estimate.map((e) => ({ ...e, causes: e.causes.map((c) => ({ ...c, object: partOf(c.object) })) })) }), ...(crowded.length > 0 && { crowded }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(usual.size && { usualOrder: [...usual] }), ...(over.length && { over }), ...(freed.some(Boolean) && { fits: freed.map((f) => f && { mm: f.mm, leftMm: f.leftMm }) }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds, ...((measured || risks) && { stands: holds.map((h, i) => (!measured && h.need === 'ok' && !risks?.[i] ? null : { ...airNow(footed[i]!), lever: h.lever, passes: passes[i]! })) }), ...(laid.parted && { parted: true as const }), ...(places && { places, risks: risks!, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o, i) => (given[i]!.noSlicer ? { ...o.said, alone: true as const } : o.said)), tiny: given.map(tinyOf), ...(parts.some((p) => ownHeights(p, way.own)) && { even: parts.flatMap((p, i) => (ownHeights(p, way.own) && !shapedOf(i) ? [i] : [])) }), ...(dense.some((d, i) => d.length || fillLevel(way.own, parts[i]!.own)) && { dense: dense.map((d) => d.map(({ mm3: _, ...at }) => at)), full }), ...(layering.size && { layering: parts.map((_, i) => layering.get(i) ?? null), slopes: parts.map((_, i) => shaped.get(i)?.slopes ?? null) }), ...(standing.length && { objects: standing, room }), ...(turns.size && { headMm: room.aroundMm }) }) };
+    return { ...result, ...(result.estimate && { estimate: result.estimate.map((e) => ({ ...e, causes: e.causes.map((c) => ({ ...c, object: partOf(c.object) })) })) }), ...(crowded.length > 0 && { crowded }), given: used, ...(planned?.clashes && { clashes: planned.clashes }), ...(usual.size && { usualOrder: [...usual] }), ...(over.length && { over }), ...(cared.some(Boolean) && { cares: cared }), ...(freed.some(Boolean) && { fits: freed.map((f) => f && { mm: f.mm, leftMm: f.leftMm }) }), ...(touch && { touch: touching ? numberOf(touch) : null }), plates: plates.map((l) => l.map(numberOf)), turns: info, pieces: laid.pieces, holds, ...((measured || risks) && { stands: holds.map((h, i) => (!measured && h.need === 'ok' && !risks?.[i] ? null : { ...airNow(footed[i]!), lever: h.lever, passes: passes[i]! })) }), ...(laid.parted && { parted: true as const }), ...(places && { places, risks: risks!, blocks: laid.blocks, posts: laid.posts, feet: laid.feet, cradles: own.map((o, i) => (given[i]!.noSlicer ? { ...o.said, alone: true as const } : o.said)), tiny: given.map(tinyOf), ...(parts.some((p) => ownHeights(p, way.own)) && { even: parts.flatMap((p, i) => (ownHeights(p, way.own) && !shapedOf(i) ? [i] : [])) }), ...(dense.some((d, i) => d.length || fillLevel(way.own, parts[i]!.own)) && { dense: dense.map((d) => d.map(({ mm3: _, ...at }) => at)), full }), ...(layering.size && { layering: parts.map((_, i) => layering.get(i) ?? null), slopes: parts.map((_, i) => shaped.get(i)?.slopes ?? null) }), ...(standing.length && { objects: standing, room }), ...(turns.size && { headMm: room.aroundMm }) }) };
   };
   const saved = (posted: boolean): FigureResult & { crowded?: number[] } => {
     const together = build(!!apart && !inTurn, posted);

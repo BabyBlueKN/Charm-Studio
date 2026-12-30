@@ -69,8 +69,8 @@ export interface PartInput {
   kind?: string;
   /** A long even strip that lies against others, as in a purge piece that is a pot: only the estimate asks. */
   strip?: boolean;
-  /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %. `turnMm`: it is filled with round walls, so wide in the middle (radius); those take longer. Only the estimate asks. */
-  fills?: { mm3: number; over: number; turnMm?: number };
+  /** A place with a filling of its own: the room for filling in it, mm³, and how full its part is elsewhere, %. `to`: how full it is here, where that does not come from its density. `turnMm`: it is filled with round walls, so wide in the middle (radius); those take longer. Only the estimate asks. */
+  fills?: { mm3: number; over: number; to?: number; turnMm?: number };
   /** A part of its own that shares the object with others of its colour, not something printed with a part: only the estimate asks. */
   own?: true;
 }

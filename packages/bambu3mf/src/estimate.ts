@@ -490,6 +490,26 @@ function bestNozzles(layers: readonly number[], count: number, flush: Flush): nu
   return best;
 }
 
+/** Helper shapes that print slower, by the part that they stand after: null is the object itself. */
+function slowIn(extra: ObjectInput['extra']): Map<object | null, { lo: number; hi: number; settings: Config }[]> {
+  const out = new Map<object | null, { lo: number; hi: number; settings: Config }[]>();
+  let of: object | null = null;
+  for (const e of extra ?? []) {
+    if (e.own) of = e;
+    if (e.kind !== 'modifier_part' || e.settings.outer_wall_speed === undefined) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 2; i < e.mesh.positions.length; i += 3) { lo = Math.min(lo, e.mesh.positions[i]!); hi = Math.max(hi, e.mesh.positions[i]!); }
+    out.set(of, [...(out.get(of) ?? []), { lo, hi, settings: e.settings }]);
+  }
+  return out;
+}
+const slowed = <L extends { top: number; h: number; of: Of }>(layers: readonly L[], slow: readonly { lo: number; hi: number; settings: Config }[] = []): L[] => layers.map((l) => {
+  const at = slow.find(({ lo, hi }) => l.top - l.h / 2 > lo && l.top - l.h / 2 < hi);
+  if (!at) return l;
+  const own = reader(at.settings);
+  return { ...l, of: (k: string, or: number, second?: boolean) => (at.settings[k] === undefined ? l.of(k, or, second) : own(k, or, second)) };
+});
+
 /** What every object puts on its layers; worked out once for the choice of the nozzles and the estimate. */
 const joinTo = (sum: Work, w: Work): void => { for (let k = 0; k < sum.mm3.length; k++) { for (const e of [0, 1] as const) { sum.seconds[e][k]! += w.seconds[e][k]!; sum.starts[e][k]! += w.starts[e][k]!; } sum.between[k]! += w.between[k]!; sum.long[k]! += w.long[k]!; sum.mm3[k]! += w.mm3[k]!; w.ink.forEach((i, f) => { sum.ink[f]![k]! += i[k]!; }); } for (let f = 0; f < sum.byFilament.length; f++) sum.byFilament[f]! += w.byFilament[f]!; };
 /** Seconds of a layer: the lines, what is lost getting up to speed, and the moves between. */
@@ -501,7 +521,7 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
     const own = reader(o.partSettings, o.settings, settings), volumes = (o.extra ?? []).filter((e) => !e.kind), others = volumes.filter((e) => e.own); let high = 0;
     for (const { mesh } of [o, ...others]) for (let i = 2; i < mesh.positions.length; i += 3) high = Math.max(high, mesh.positions[i]!);
     const auto = first(o.settings.enable_support ?? settings.enable_support) === '1' && !first(o.settings.support_type ?? settings.support_type).includes('manual');
-    const layers = topsOf(o, own, high), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, layers, count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
+    const layers = topsOf(o, own, high), slow = slowIn(o.extra), of = (e: (typeof volumes)[number], support: boolean): Work => workOf(e.mesh, e.filament, slowed(layers.map((l) => ({ ...l, of: reader(e.settings, o.settings, settings) })), slow.get(e)), count, filaments, accel, support, two, e.strip, e.mesh.marks?.get('paint_supports')), part = workOf(o.mesh, o.filament, slowed(layers, slow.get(null)), count, filaments, accel, auto, two, false, o.mesh.marks?.get('paint_supports'));
     // joinedColour puts each part's modifiers immediately after that part.
     let sparse = part.sparseMm3;
     for (const e of o.extra ?? []) {
@@ -515,7 +535,7 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
       let lo = Infinity, hi = -Infinity;
       for (let i = 2; i < q.length; i += 3) { lo = Math.min(lo, q[i]!); hi = Math.max(hi, q[i]!); }
       if (hi <= lo) continue;
-      const change = (num(s.sparse_infill_density, fills.over) - fills.over) / 100;
+      const change = ((fills.to ?? num(s.sparse_infill_density, fills.over)) - fills.over) / 100;
       for (const [k, { top, h, of }] of layers.entries()) {
         const overlap = Math.min(top, hi) - Math.max(top - h, lo);
         if (overlap <= 1e-6 || !sparse[k]) continue;
