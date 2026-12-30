@@ -19,7 +19,7 @@ export interface HandJoint {
   not?: string;
 }
 export const under = (key: string, of: string): boolean => key === of || key.startsWith(`${of}.`);
-const isCut = (s: CutStep): boolean => 'plane' in s || 'object' in s || 'seam' in s || 'loop' in s || 'outline' in s || 'divide' in s || 'band' in s;
+const isCut = (s: CutStep): boolean => 'plane' in s || 'object' in s || 'seam' in s || 'loop' in s || 'outline' in s || 'taper' in s || 'divide' in s || 'band' in s;
 /** Made by the cut of a plan itself, to even its seams: that is done anew after a cut. */
 const ofItself = (s: CutStep): boolean => 'smooth' in s && !!s.smooth.triangles && !s.smooth.fresh;
 const CHANGED = 'One of the two parts was changed after the cut, and that would be lost. Undo the change first.', ACROSS = 'A later cut goes across this seam. Undo that one first.', OTHER = 'This kind of cut has no seam to drag.', LOCKED = 'It is locked. Unlock it to move its seam.';

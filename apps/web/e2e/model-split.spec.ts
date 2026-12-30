@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { strFromU8, unzipSync } from 'fflate';
 import { loadEngine } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../packages/mesh/test/figure';
@@ -875,7 +875,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const wide = await save();
     expect(total(wide, false)).toBeLessThan(total(joined, false));
 
-    // Undone, first the pegs and then the cut, there is nothing to join; made again they are back, also another day.
+    // Undone, first the room, then the pegs and then the cut, there is nothing to join; made again they are back, also another day.
+    await page.keyboard.press('Control+z');
+    await expect(page.getByTestId('pegs-gap')).not.toHaveValue('0.3');
+    await expect(page.getByTestId('join-all-peg')).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Control+z');
     await expect(page.getByTestId('join-all-none')).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Control+z');
@@ -884,6 +887,8 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await expect(page.getByTestId('model-part')).toHaveCount(2);
     await page.keyboard.press('Control+y');
     await expect(page.getByTestId('pegs-found')).toContainText(/^[2-4] loose pegs/);
+    await page.keyboard.press('Control+y');
+    await expect(page.getByTestId('pegs-gap')).toHaveValue('0.3');
     await expect(page.getByTestId('model-kept')).toBeVisible();
     await page.reload();
     await toSplit(page);
@@ -1037,7 +1042,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await start(page, theme);
     await open(page, 'balls.obj', Buffer.from(ballsObj()));
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     // Between the balls the colours of the points run into each other: those few are left out.
     await page.getByTestId('inks-most').fill('3');
     await page.getByTestId('inks-most').press('Enter');
@@ -1111,7 +1116,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     await toSplit(page);
     await page.getByRole('button', { name: /balls/ }).first().click();
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     // The kind of filament is kept with the design; any kind again.
     await expect(page.getByTestId('inks-finish')).toHaveValue(product.includes('Matte') ? 'Silk' : 'Matte');
     await page.getByTestId('inks-finish').selectOption('');
@@ -2548,7 +2553,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.getByTestId('model-cut-go').click();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
   await side(page, 'save', 'model-filaments');
-  await page.getByTestId('inks-start').click();
+  await checkColours(page);
   await page.getByTestId('project-printer').selectOption('N2S');
   // One colour for each part needs no choice.
   await expect(page.getByTestId('project-order')).toHaveCount(0);
@@ -2579,7 +2584,7 @@ test('painted parts are saved together, on a plate each, or one after another wi
   await page.reload();
   await page.getByRole('button', { name: /balls/ }).first().click();
   await side(page, 'save', 'model-filaments');
-  await page.getByTestId('inks-start').click();
+  await checkColours(page);
   await page.getByTestId('project-colours').selectOption('painted');
   await expect(page.getByTestId('project-purge')).toHaveValue('small');
 });

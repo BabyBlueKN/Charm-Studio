@@ -322,3 +322,41 @@ test('print order: a warning at once when the printer would hit a part, no file,
   await expect(id(page, 'how-wrong')).toBeVisible();
   await large(page);
 });
+
+test('a change taken back while its plates are laid out: what the way takes is still worked out', async ({ page }) => {
+  test.setTimeout(240_000);
+  // The answers of the workers can be kept waiting, so that there is time to take the change back.
+  await page.addInitScript(() => {
+    const w = window as unknown as { looks: number; slowMs: number }, send = Worker.prototype.postMessage as (m: unknown, t: Transferable[]) => void, listen = Worker.prototype.addEventListener as (k: string, f: (e: Event) => void, o?: unknown) => void;
+    w.looks = w.slowMs = 0;
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, t: Transferable[]) { if ((m as { path?: string[] } | null)?.path?.[0] === 'figureLook') w.looks++; send.call(this, m, t); } as Worker['postMessage'];
+    Worker.prototype.addEventListener = function (this: Worker, k: string, f: (e: Event) => void, o?: unknown) { listen.call(this, k, k === 'message' && typeof f === 'function' ? (e: Event) => { if (w.slowMs) setTimeout(() => f(e), w.slowMs); else f(e); } : f, o); } as Worker['addEventListener'];
+  });
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await id(page, 'how-fill-on').click();
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toHaveCount(1, { timeout: 90_000 });
+  await laid(page);
+  const looks = () => page.evaluate(() => (window as unknown as { looks: number }).looks), slow = (ms: number) => page.evaluate((v) => { (window as unknown as { slowMs: number }).slowMs = v; }, ms);
+  const names = (what: 'new' | 'other' | 'back') => page.evaluate(async (what) => {
+    const { useModel } = await import('/src/split/model.ts' as string), w = window as unknown as { kept: object };
+    if (what === 'new') w.kept = { ...useModel.getState().names, new: 'new' };
+    useModel.setState({ names: what === 'other' ? { ...w.kept, new: 'other' } : w.kept });
+  }, what);
+  // Another name asks for the plates again; what it takes is not told yet when the next change comes.
+  let before = await looks();
+  await names('new');
+  await expect.poll(looks, { timeout: 60_000 }).toBeGreaterThan(before);
+  await laid(page);
+  await slow(3000);
+  before = await looks();
+  await names('other');
+  await expect.poll(looks, { timeout: 60_000 }).toBeGreaterThan(before);
+  await names('back');
+  await slow(0);
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toHaveCount(1, { timeout: 60_000 });
+  await laid(page);
+});

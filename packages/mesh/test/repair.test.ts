@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { checkMesh, findScars, smoothSpots, spotAround, connect, flatBase, cutAtPlane, likeOf, loadEngine, makeRoom, MeshError, partPicture, repairPart, volume, type Engine } from '../src';
@@ -138,6 +139,14 @@ describe('making a part whole again', () => {
     });
     expect(made).toBeGreaterThan(6);
   }, 120_000);
+
+  it('gives the same triangles, bit for bit, however it goes about it', () => {
+    // The number is that of the way it was done before 2026-12-29, when it was made quicker. A change of what it makes gives another one.
+    const { part } = cutFrom(engine.Manifold.sphere(10, 64), engine.Manifold.cube([8, 9, 7], true).rotate([20, 30, 10]).translate([9, 1, 2])), { mesh } = repairPart(engine, part, { aroundMm: 1.3, places: [0] });
+    const h = createHash('sha256');
+    for (const v of [mesh.positions, mesh.indices, mesh.source]) h.update(Buffer.from(v.slice().buffer));
+    expect(h.digest('hex').slice(0, 16)).toBe('2ddaf050a42adf35');
+  });
 
   it('has nothing to do where nothing was cut', () => {
     const { part } = cutFrom(engine.Manifold.sphere(10, 32), engine.Manifold.cube([1, 1, 1]).translate([50, 0, 0]));

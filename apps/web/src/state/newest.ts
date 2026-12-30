@@ -4,8 +4,9 @@
  * says so; only which of the two is on screen then goes by time. Nothing is ever written over a state that was not looked at.
  */
 import { modelingDefaults } from '@charm-studio/defaults';
-import { parseProject, type Project } from '@charm-studio/document';
-import { hasMore, recordKey, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
+import { FILE_EXTENSION, parseProject, type Project } from '@charm-studio/document';
+import { downloadBytes, safeFileName } from '@charm-studio/io';
+import { hasMore, recordKey, type KeptLink, type RecoveryInfo, type RefusedCopy } from '@charm-studio/persistence';
 import { restoreSnapshot } from './actions';
 import { docStore, storage, toast, useApp } from './app';
 import { aboutDesign, designName, designs, entryWith, inTurn, keepDesign, keptState, openDesignId, outside, same } from './designs';
@@ -76,6 +77,28 @@ export async function keepLeftovers(): Promise<void> {
     const { recovery } = useApp.getState();
     if (recovery && recordKey(recovery) === recordKey(s)) continue;
     if (!(await keepSafe(s)) && !useApp.getState().recovery) useApp.setState({ recovery: s });
+  }
+  tellRefused();
+}
+
+/** Copies that were told since the app started. */
+const toldNow = new Set<string>();
+/** A copy that does not open is not passed over: it is said, with why, and can be had as the file it is. */
+function tellRefused(): void {
+  for (const s of storage.refused()) {
+    if (toldNow.has(recordKey(s))) continue;
+    toldNow.add(recordKey(s));
+    toast(withDetails(`A copy of “${s.name}” that was not saved before could not be opened. It is still in this browser.`, new Error(s.why)), 'warning', 60_000, { label: 'Save it as a file', run: () => void saveRefused(s) });
+  }
+}
+async function saveRefused(s: RefusedCopy): Promise<void> {
+  try {
+    const text = await storage.textOf(s);
+    if (text === null) throw new Error('It is not there any more.');
+    downloadBytes(new TextEncoder().encode(text), safeFileName(s.name, FILE_EXTENSION), 'application/json');
+    await storage.toldOf(s);
+  } catch (e) {
+    toast(withDetails('The copy was not saved as a file.', e), 'error', 8000);
   }
 }
 

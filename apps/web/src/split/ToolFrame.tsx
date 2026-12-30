@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import { ArrowLeft, Bandage, Check, ChevronDown, CircleMinus, CirclePlus, MousePointerClick, PenLine, Redo2, RotateCcw, Scissors, Spline, SwatchBook, Trash2, Undo2, WandSparkles, X, Brush } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { PlugShape } from '@charm-studio/mesh';
+import type { EdgeTaperShape } from '@charm-studio/mesh';
 import type { PartsView } from '@charm-studio/render';
 import { loadCatalog } from '../printing/printing';
 import { useKeyLabels } from '../state/keyBindings';
@@ -17,7 +17,7 @@ import { HelpMark, helpLines } from '../ui/HelpMark';
 import { NumberField } from '../ui/NumberField';
 import { ConnectorPictures, JoinSliders } from './Connectors';
 import { TestGap } from './TestGap';
-import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, openTool, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
+import { another, cancelTool, canGoOn, changeJoin, changeTool, closeTool, flatten, goOn, holdArea, lookAhead, namesOfPart, openTool, otherParts, ownPlug, pickNamed, redoTool, removePoint, slidePlug, toolSteps, undoTool, useCutTool, type ToolKind, actNow, openInPlan, planTakes, setAct, setBrush, sizeArea, sizeDone, takesAway, takeFront } from './cutTool';
 import { toolCut } from './joinView';
 import { PlanSize } from './PlanSize';
 import { BehindSwitch, InTheWay, SeamDoubts } from './DotsPanel';
@@ -25,7 +25,7 @@ import { aim, chooseDot, closeDots, deleteChosenDot, drawCut, partNamed, planPar
 import { useEvery } from './PlanColours';
 import { UnlockOffer } from './LockUi';
 import { plateOf, useSplitPrinter } from './plates';
-import { dot, reach, TAPER_RANGE } from './recipe';
+import { dot, reach } from './recipe';
 import { goToStep } from './side';
 import { HideOthers } from './HideOthers';
 import { useEven } from './even';
@@ -181,15 +181,23 @@ function ChooseClick() {
       )}
       <p className="tool-line" role="status" data-testid="tool-chosen">{name ? <><strong>{name}</strong> {areas.length > 1 ? s.plan ? 'chosen, as one part.' : 'chosen. Those that touch come off as one piece.' : 'is chosen.'}</> : 'Nothing is chosen yet.'}</p>
       {s.picked?.box && <p className="tool-line walk-size"><PlanSize box={s.picked.box} testId="tool-size" /></p>}
-      {s.names.length > 0 && !some && (
-        <label className="tool-named">Or by name
-          <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const one = s.names[Number(e.target.value)]; if (one) pickNamed(one); }}>
-            <option value="" disabled>Choose…</option>
-            {s.names.map((n, i) => <option key={n.name} value={i}>{n.name}</option>)}
-          </select>
-        </label>
-      )}
+      {!some && <ByName busy={busy} />}
     </>
+  );
+}
+/** What can be chosen without pointing at it: what has a name on the part the tool is on, and the other parts, each with names of its own. */
+function ByName({ busy }: { busy: boolean }) {
+  const s = useCutTool(), m = useModel(), others = s.strokes.length ? [] : otherParts(s, m), here = m.now.parts.find((p) => p.key === s.part);
+  if (!s.names.length && !others.length) return null;
+  const names = s.names.map((n, i) => <option key={n.name} value={i}>{n.name}</option>);
+  return (
+    <label className="tool-named">Or by name
+      <select value="" disabled={busy} data-testid="tool-named" onChange={(e) => { const v = e.target.value, one = s.names[Number(v)]; if (v.startsWith('part ')) namesOfPart(v.slice(5)); else if (one) pickNamed(one); }}>
+        <option value="" disabled>Choose…</option>
+        {others.length && here ? <optgroup label={`On ${partNamed(m, here)}`}>{names.length ? names : <option disabled>{s.looked ? 'Nothing with a name' : 'Looking it over…'}</option>}</optgroup> : names}
+        {others.length > 0 && <optgroup label="On another part">{m.now.parts.filter((p) => others.includes(p.key)).map((p) => <option key={p.key} value={`part ${p.key}`}>{partNamed(m, p)}</option>)}</optgroup>}
+      </select>
+    </label>
   );
 }
 function ChooseDraw() {
@@ -235,22 +243,21 @@ function ChooseStraight() {
 
 /* ------------------------------------------------------------------ step two */
 
-const two = (v: number): number => Math.round(v * 100) / 100, PLUG = splitterDefaults.loopPlug;
+const two = (v: number): number => Math.round(v * 100) / 100, PLUG = splitterDefaults.taperCut;
 const PLUG_ROWS = [
-  { key: 'heightMm', label: 'Height', unit: 'mm', step: 0.5, by: 1, about: 'How far it goes into the other part.' },
-  { key: 'taperDeg', label: 'Taper', unit: 'deg', step: 1, by: 1, about: 'How much its sides lean in.' },
-  { key: 'coverShare', label: 'Size', unit: '%', step: 1, by: 100, about: 'How much of the cut face it covers.' },
-  { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, by: 1, about: 'Room around it, on each side.' },
-] as const satisfies readonly { key: keyof PlugShape; label: string; unit: string; step: number; by: number; about: string }[];
-/** The numbers of a plug that has the outline of an uneven cut. */
-function PlugSliders({ shape, disabled }: { shape: PlugShape; disabled: boolean }) {
+  { key: 'deepMm', label: 'Depth', unit: 'mm', step: 0.5, about: 'How far behind the seam the flat face lies.' },
+  { key: 'leanDeg', label: 'Taper', unit: 'deg', step: 1, about: 'How much its sides lean in, at most. Up to 45° prints without support.' },
+  { key: 'gapMm', label: 'Gap', unit: 'mm', step: 0.05, about: 'Room beside the taper. The flat faces lie closer.' },
+] as const satisfies readonly { key: keyof EdgeTaperShape; label: string; unit: string; step: number; about: string }[];
+/** The numbers of a taper that begins at the seam and ends in a flat face. */
+function PlugSliders({ shape, disabled }: { shape: EdgeTaperShape; disabled: boolean }) {
   return (
     <div className="taper-sliders" data-testid="tool-plug">
-      {PLUG_ROWS.map(({ key, label, unit, step, by, about }) => {
-        const ends = [TAPER_RANGE[key][0] * by, TAPER_RANGE[key][1] * by] as const, same = Math.abs(shape[key] - PLUG[key]) < 1e-6;
+      {PLUG_ROWS.map(({ key, label, unit, step, about }) => {
+        const ends = PLUG.range[key], same = Math.abs(shape[key] - PLUG[key]) < 1e-6;
         return (
           <div className="taper-row" key={key}>
-            <NumberField label={label} description={about} value={two(shape[key] * by)} unit={unit} min={ends[0]} max={ends[1]} step={step} slider={ends} disabled={disabled} testId={`tool-plug-${key}`} onSlide={(v) => void slidePlug({ [key]: v / by })} onCommit={(v) => changeJoin({ shape: { ...shape, [key]: v / by } })} />
+            <NumberField label={label} description={about} value={two(shape[key])} unit={unit} min={ends[0]} max={ends[1]} step={step} slider={ends} disabled={disabled} testId={`tool-plug-${key}`} onSlide={(v) => void slidePlug({ [key]: v })} onCommit={(v) => changeJoin({ shape: { ...shape, [key]: v } })} />
             <button type="button" className="icon-btn" title={`${label} as it started`} aria-label={`Set ${label} back to how it started`} disabled={disabled || same} data-testid={`tool-plug-${key}-reset`} onClick={() => changeJoin({ shape: { ...shape, [key]: PLUG[key] } })}><RotateCcw size={16} /></button>
           </div>
         );
