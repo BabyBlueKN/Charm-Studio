@@ -981,8 +981,22 @@ export class Evaluator {
     }
   }
 
+  /** A file for printing is not made with a part that is below its standard, also inside a group. */
+  private async refuseFaults(req: ExportRequest): Promise<void> {
+    const memo = new Map<NodeId, string | null>(), stats = { built: 0, hits: 0 };
+    const look = async (id: NodeId): Promise<void> => {
+      const n = req.nodes[id];
+      if (!n?.visible || n.role === 'hole') return;
+      if (n.kind === 'group') for (const c of n.childIds) await look(c);
+      const key = n.kind === 'stamp' || n.kind === 'cutter' ? this.geomKey(req.nodes, id, memo) : null, wrong = key && (await this.build(req.nodes, id, key, memo, stats)).issues?.find((i) => i.severity === 'error');
+      if (wrong) throw new Error(`"${n.name}" has a geometry problem: ${wrong.message}`);
+    };
+    for (const id of req.only ?? req.rootIds) if (!req.nodes[id]?.parentId) await look(id);
+  }
+
   /** Binary STL bytes, encoded here in the worker so large exports never block the UI. */
   async exportStl(req: ExportRequest): Promise<{ bytes: Uint8Array; objects: number; triangles: number }> {
+    await this.refuseFaults(req);
     const meshes = await this.exportMeshes(req);
     const bytes = writeBinaryStl(meshes);
     return { bytes, objects: meshes.length, triangles: meshes.reduce((s, m) => s + m.indices.length / 3, 0) };
@@ -1141,6 +1155,7 @@ export class Evaluator {
 
   /** STEP AP214 export of exact B-rep solids with names and colours. */
   async exportStep(req: ExportRequest): Promise<Uint8Array> {
+    await this.refuseFaults(req);
     const shapes = await this.exportShapes(req);
     try {
       const blob = exportSTEP(shapes.map((s) => ({ shape: s.shape, name: s.name, color: s.color })), { unit: 'MM', modelUnit: 'MM' });

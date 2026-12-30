@@ -31,4 +31,6 @@ export interface Issue {
   severity: Severity;
   code: string;
   message: string;
+  /** Where it is, in the part's own coordinates (mm). */
+  at?: Vec2[];
 }

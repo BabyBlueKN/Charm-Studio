@@ -63,8 +63,9 @@ export function DesignPrint({ catalog, failed: noList }: { catalog: BambuCatalog
 
   const done = saved && saved.project === project && saved.quality === quality && saved.order === `${order} ${shape}` && saved.changes === changes ? saved.files : null;
   const save = async (made: Made | null): Promise<void> => {
-    const files = made ? await saveMade(made) : await exportBambu();
-    if (files) setSaved({ project: useApp.getState().project, quality, order: `${order} ${shape}`, changes, files });
+    const got = made ? { files: await saveMade(made), of: made.of ?? project } : await exportBambu(), files = got?.files;
+    // As it was when the file was made: what was changed since is not in it.
+    if (files) setSaved({ project: got!.of, quality, order: `${order} ${shape}`, changes, files });
   };
   // What only the making of the file could tell, such as a second piece of a part under the plate; said here where it was not said before.
   const late = done && told && done.includes(told.file) ? told.issues.filter((i) => i.severity !== 'info' && !issues.some((q) => q.message === i.message)) : [];

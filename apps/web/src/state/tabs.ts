@@ -8,14 +8,15 @@
  */
 import { create } from 'zustand';
 import { newId } from '@charm-studio/core';
-import { serializeProject, type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
+import { type NodeId, type ParkedDocument, type Project } from '@charm-studio/document';
 import { after, tick, type KeptLink, type RecoveryInfo } from '@charm-studio/persistence';
 import type { CameraView } from '@charm-studio/render';
 import { goOnPlacing, placingNow } from '../printing/printing';
 import { fitWhenReady, setRenderMode } from './actions';
+import { textOf } from './longTexts';
 import { docStore, markSaved, storage, toast, useApp, viewportRef } from './app';
 import { cancelCarry } from './carry';
-import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, type KeptState } from './designs';
+import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, openDesignId, openedDesign, readDesign, resumeKept, tellOlder, type KeptState } from './designs';
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
@@ -102,8 +103,8 @@ async function putBack(theirs: FileSystemFileHandleLike, chosen: FileSystemFileH
   // The one that was just chosen may be written for sure; the other may have to be asked for.
   for (const handle of [chosen, theirs]) {
     try {
-      const w = await handle.createWritable();
-      await w.write(new Blob([serializeProject(now)], { type: 'application/json' }));
+      const text = await textOf(now), w = await handle.createWritable();
+      await w.write(new Blob([text], { type: 'application/json' }));
       await w.close();
       if (key !== undefined) savedInTab(key, now, null, theirs.name);
       return true;
@@ -215,6 +216,7 @@ export async function showTab(key: number): Promise<void> {
     show(key);
     docStore.load(withOwnId(d.project));
     openedDesign(d.link, true);
+    if (d.older) tellOlder(p.designId, d.older);
     saveTabs();
     useApp.setState({ selection: [], fileName: null });
     bringDrawingBack();
