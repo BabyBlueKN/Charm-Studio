@@ -112,6 +112,8 @@ describe('fine layers from a height up', () => {
     for (let z = 1; z < high; z += 0.37) expect(thickAt(list, z)).toBeCloseTo(z <= 30 ? thickAt(was, z) : Math.min(0.1, thickAt(was, z)), 2);
     // From above its top: nothing.
     expect(thinAbove(profile, 500, 0.08)).toBe(profile);
+    // As a person would write it: a fifth of the nozzle is 0.08000000000000002.
+    expect(thinAbove(evenProfile(0.2, 0.2, 60), 40, 0.2 * 0.4)).toMatch(/;0\.08$/);
   });
   it('count for all that is one object, from the same height', () => {
     const one = finestOf([thinAbove(evenProfile(0.2, 0.2, 60), 40, 0.08), evenProfile(0.2, 0.2, 50)]).split(';').map(Number);

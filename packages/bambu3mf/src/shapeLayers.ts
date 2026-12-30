@@ -28,8 +28,8 @@ export function thickAt(list: readonly number[], z: number): number {
   return wide > 0 ? list[i + 1]! + ((z - list[i]!) / wide) * (list[i + 3]! - list[i + 1]!) : list[i + 3]!;
 }
 /** The same list, from a height up no thicker than this. */
-export function thinAbove(profile: string, fromMm: number, mm: number): string {
-  const list = profile.split(';').map(Number), high = list.at(-2)!, out: number[] = [];
+export function thinAbove(profile: string, fromMm: number, thinMm: number): string {
+  const list = profile.split(';').map(Number), high = list.at(-2)!, out: number[] = [], mm = Number(thinMm.toFixed(4));
   const above = Number((fromMm + layerEndDefaults.justAboveMm).toFixed(6));
   if (above >= high) return profile;
   let turned = false;
