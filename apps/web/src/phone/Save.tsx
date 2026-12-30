@@ -9,6 +9,7 @@ import { FILE_EXTENSION, fileNameFor, serializeProject, type Project } from '@ch
 import { collectFiles, downloadBytes, safeFileName, type MadeFile } from '@charm-studio/io';
 import * as A from '../state/actions';
 import { docStore, toast, useApp } from '../state/app';
+import { wordsSettled } from '../state/textEdit';
 import { nextSteps, tooLargeWords, type Step } from '../state/wording';
 import { saveMade, type Made } from '../printing/madeFiles';
 import { exportBambu, savesHandles, savesShapesOnly } from '../printing/printing';
@@ -24,6 +25,7 @@ const listed = (words: readonly string[]) => (words.length < 2 ? words[0] ?? '' 
 
 /** `made`: the very file whose layers were looked at, when there is one. */
 async function make(kind: Kind, made: Made | null): Promise<Ready | null> {
+  await wordsSettled();
   let saved: string[] | null = null;
   const files = await collectFiles(async () => {
     if (kind === 'print') saved = made ? await saveMade(made) : await exportBambu();
