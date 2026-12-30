@@ -37,6 +37,18 @@ it('the cut made once more is kept only when it is no worse in any measure and b
   expect(choose([first], [null]).kept).toBe(first);
 });
 
+it('the cut made once more is kept too when it leaves clearly less skin on the wrong side, whatever its seam: by the margin a further way needs', () => {
+  const first = cut(0, { wrongMm2: others.wrongMm2 }), worse = { toothMm: first.toothMm + 1.5 * again.toothMm, share: first.share + 1.5 * again.share, shares: [first.shares[0]! + 1.5 * again.sideShare, first.shares[1]!] };
+  const again2 = (more: Partial<Weight>): Weight => choose([first], [cut(0, { ...worse, ...more })]).kept;
+  // Clearly less: kept, with a seam that is less even and has a larger tooth. Fails with the measures alone, which let no measure get worse.
+  expect(again2({ wrongMm2: first.wrongMm2 - 1.5 * others.clearMm2 })).toMatchObject({ wrongMm2: first.wrongMm2 - 1.5 * others.clearMm2, ...worse });
+  // A little less only: the seam decides as before, and the first cut stays.
+  expect(again2({ wrongMm2: first.wrongMm2 - 0.5 * others.clearMm2 })).toBe(first);
+  expect(again2({ wrongMm2: first.wrongMm2 - others.clearMm2 })).toBe(first);
+  // A peg built in where there was a flat face is another joint: still never.
+  expect(again2({ wrongMm2: 0, flat: false })).toBe(first);
+});
+
 it('where the first way leaves much skin on the wrong side the next ways that pass are cut too, and the one that leaves the least is cut once more', () => {
   const much = others.wrongMm2 + 4, less = others.clearMm2 + 1, ways = [cut(3, { wrongMm2: much }), cut(5, { wrongMm2: much - less }), cut(1, { wrongMm2: much - 1 }), cut(2, { wrongMm2: 0 })], { kept, asks } = choose(ways);
   // Each further way is asked for without the ways that are known, and no more than a few of them.
