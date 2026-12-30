@@ -105,7 +105,8 @@ it('colours in the plan what comes off along each of the two seams', async () =>
 it('leads the line on in the groove behind the head, and the cut then follows it', async () => {
   const farthest = Math.max(...shell().edge!.loop.map((q) => Math.min(...keptLine[0].map((p) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
   expect(farthest).toBeGreaterThan(1);
-  const check = (await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true)).cutCheck;
+  // As the page makes a new cut: without the last number it is the cutter of the oldest kept splits.
+  const check = (await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true, null, null, CLEANUP)).cutCheck;
   expect(check!.patches.filter((q) => q.mm2 >= splitterDefaults.cutCheck.patchMm2)).toEqual([]);
   expect(check!.off?.lengthMm ?? 0).toBeLessThan(splitterDefaults.cutCheck.runMm);
 }, 60_000);

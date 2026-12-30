@@ -68,7 +68,7 @@ import type { Body, CheckColors, InFilaments, ChoiceChange, ChoiceData, Health, 
 import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
 import { cm2, HARDLY_MM2 } from './layWords';
-import { seamLines, seamObject, seamOf, type ShellSeam } from './shellSeam';
+import { seamLines, withOthers, seamObject, seamOf, type ShellSeam } from './shellSeam';
 import { checkStage } from './beforePrint';
 import { doneLines, readyDone, readySizes, readyStage, simplified, type NearShells, type ReadyButton } from './readyWords';
 import type { Found } from './readyJob';
@@ -5525,20 +5525,29 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
     const off = get().now.parts.find((p) => !was.has(p.key) && p.cutCheck)?.cutCheck!.off, most = splitterDefaults.edgeCut.strayed;
     return off && off.mm > most.mm && off.lengthMm >= most.overMm ? off.lengthMm : 0;
   };
-  /** A cut through a groove whose seam strayed from it: once more with the line brought back into the groove, kept when less of it strays then. What still does is told by the check. */
-  const backInGroove = async (at: string, line: NonNullable<PlanItemData['edge']>, was: ReadonlySet<string>): Promise<void> => {
-    const before = strayed(was), loop = before ? await ask((a) => a.inGroove(at, line.loop, line.way)) : null;
-    if (!loop || gone()) return;
+  /** A cut through a groove whose seam strayed from it: along the other lines the plan has for it, and the one kept that strays least. What still does is told by the check. */
+  const alongOthers = async (at: string, line: NonNullable<PlanItemData['edge']>, was: ReadonlySet<string>): Promise<void> => {
     const undo = (): void => { takeBack(); set({ future: [] }); };
-    undo();
-    try {
-      await cutNow(loopStep(at, { ...line, loop }), 0);
-      if (gone() || strayed(was) < before) return;
+    let best = strayed(was), kept = line, now = line;
+    for (const loop of best ? line.others ?? [] : []) {
       undo();
-    } catch (e) {
-      if (gone() || stops(e)) throw e;
+      now = { ...line, loop };
+      try {
+        await cutNow(loopStep(at, now), 0);
+        if (gone()) return;
+        const mm = strayed(was);
+        if (mm < best) { best = mm; kept = now; }
+        if (!mm) return;
+      } catch (e) {
+        if (gone() || stops(e)) throw e;
+        await cutNow(loopStep(at, kept), 0);
+        now = kept;
+      }
+      if (gone()) return;
     }
-    await cutNow(loopStep(at, line), 0);
+    if (now === kept) return;
+    undo();
+    await cutNow(loopStep(at, kept), 0);
   };
   /** What a straight cut made whose seam was dragged. Its edge is as clean as that of any straight cut, and each side made smooth by itself would no longer lie against the other. */
   const level = new Set<string>();
@@ -5713,15 +5722,15 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
           // A limb where it goes into another colour, or a shell along its rim: along that edge, with a flat floor behind it.
           let along = item.bent ? await bentCut(item, at) : false;
           if (gone()) return null;
-          for (const line of along ? [] : seamLines(item)) {
+          // A line that was drawn or dragged stays where it was put.
+          for (const line of along ? [] : seamLines(item).flatMap((l) => (item.dragged || item.drawn ? [{ ...l, others: undefined }] : withOthers(l)))) {
             try {
               await cutNow(loopStep(at, line), 0);
               if (gone()) return null;
-              // A line that was drawn or dragged stays where it was put, and one on the widest place of the rim is meant to lie outside the groove.
-              if (line.rim && line === item.edge && !item.dragged && !item.drawn) await backInGroove(at, line, was);
+              if (line.rim && line.others) await alongOthers(at, line, was);
               if (gone()) return null;
               along = true;
-              if (line === item.edge && seamOf(item) === 'rim') grooveInstead.push(name);
+              if (seamOf(item) === 'rim' && line.loop !== item.widest!.loop) grooveInstead.push(name);
               break;
             } catch (e) {
               if (gone()) return null;

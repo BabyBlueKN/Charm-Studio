@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { loadEngine } from './engine';
 import { hangs } from './curveCut';
-import { grooveLine } from './grooveLine';
+import { rimInGroove } from './rimInGroove';
 import { seamSkin, SEAM_SIZES } from './seam';
 import type { Vec3 } from './types';
 
@@ -24,7 +24,7 @@ const line = (up: number): Vec3[] => {
 const none = new Uint8Array(ROUND + FACE), way: Vec3 = [0, 0, 1];
 
 it('brings a line that climbs out of its groove back into it, and leaves the rest to the last digit', async () => {
-  const skin = await figure(), drawn = line(2.7), found = grooveLine(skin, { points: drawn, across: none }, way, cut, snap, edgeCut.hang)!;
+  const skin = await figure(), drawn = line(2.7), found = rimInGroove(skin, { points: drawn, across: none }, way, cut, snap, edgeCut.hang)!;
   expect(found.moved).toHaveLength(1);
   expect(found.moved[0]!.mostMm).toBeGreaterThan(2);
   // On the face of the block it lies in the groove now, on the circle the dome makes there.
@@ -36,11 +36,11 @@ it('brings a line that climbs out of its groove back into it, and leaves the res
 });
 it('has nothing to move where the line lies in its groove, and where moving is off', async () => {
   const skin = await figure();
-  expect(grooveLine(skin, { points: line(0), across: none }, way, cut, snap, edgeCut.hang)).toBeNull();
-  expect(grooveLine(skin, { points: line(2.7), across: none }, way, cut, snap, { ...edgeCut.hang, hangMm: 0 })).toBeNull();
+  expect(rimInGroove(skin, { points: line(0), across: none }, way, cut, snap, edgeCut.hang)).toBeNull();
+  expect(rimInGroove(skin, { points: line(2.7), across: none }, way, cut, snap, { ...edgeCut.hang, hangMm: 0 })).toBeNull();
 });
 it('leaves the line over the hollow of what came off before as it is', async () => {
   const skin = await figure();
-  expect(grooveLine(skin, { points: line(2.7), across: new Uint8Array(ROUND + FACE).fill(1) }, way, cut, snap, edgeCut.hang)).toBeNull();
-  expect(hangs(skin.tree, line(0), way, cut.wallDeg, cut.foldMm, edgeCut.hang.hangMm)).not.toContain(true);
+  expect(rimInGroove(skin, { points: line(2.7), across: new Uint8Array(ROUND + FACE).fill(1) }, way, cut, snap, edgeCut.hang)).toBeNull();
+  expect(hangs(skin.tree, line(0), way, cut.wallDeg, cut.foldMm, edgeCut.hang.leastMm, edgeCut.hang.hangMm)).not.toContain(true);
 });

@@ -534,13 +534,14 @@ function behind(loop: readonly Vec3[], way: Vec3, slope: number, mostMm: number,
 const HANG_SKIN = 1;
 /**
  * Which points of the loop of a groove hang in front of it: the wall goes through more air than `foldMm` behind them, so the cut leaves the line where it
- * is and comes out beyond the groove; and through no more than `mostMm`, else it is a wide hollow and no groove.
+ * is and comes out beyond the groove; and through no more than `mostMm`, else it is a wide hollow and no groove. Also those that the cut follows into the
+ * groove by itself, but by more than `leastMm`: the seam comes out that far beside them.
  */
-export function hangs(tree: TriTree, loop: readonly Vec3[], way: Vec3, wallDeg: number, foldMm: number, mostMm: number): boolean[] {
+export function hangs(tree: TriTree, loop: readonly Vec3[], way: Vec3, wallDeg: number, foldMm: number, leastMm: number, mostMm: number): boolean[] {
   // As the cut itself looks (`cutAlongLoop`): a ray also tells what lies a little beyond its reach, and the cut follows its line there too.
   const crossed: Crossed = (from, to, reach) => { const met: [number, number][] = []; tree.ray(from, to, (_, mm, side) => { met.push([mm, side]); }, reach); return met.sort((a, b) => a[0] - b[0]); };
   const up = unit(way), slope = Math.tan((wallDeg * Math.PI) / 180), near = behind(loop, up, slope, foldMm, crossed), far = behind(loop, up, slope, mostMm, crossed, HANG_SKIN);
-  return far.map((f, i) => !!f && !near[i]);
+  return far.map((f, i) => (near[i]?.mm ?? (f ? Infinity : 0)) > leastMm);
 }
 
 /** The way out of the skin at each point of the loop, evened out along it. */
