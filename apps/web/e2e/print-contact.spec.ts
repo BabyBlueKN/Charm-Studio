@@ -17,11 +17,24 @@ test.beforeEach(({ page }) => {
 });
 test.afterEach(() => expect(errors, 'console errors').toEqual([]));
 
-/** A table on one leg, 40 by 30 by 20 mm, in one colour. `both`: with a second top below, so that something hangs whichever way it lies. */
-function table(both = false): string {
-  const x = [0, 15, 25, 40], z = both ? [0, 6, 14, 20] : [0, 14, 20], lines: string[] = [], at = (i: number, k: number, back: boolean) => 1 + 2 * (z.length * i + k) + Number(back);
+/** Three crossed bars, 40 mm long and 10 mm thick, in one colour: something hangs whichever way it lies. */
+function cross(): string {
+  const at = [0, 15, 25, 40], lines: string[] = [], n = (i: number, j: number, k: number) => 1 + 16 * i + 4 * j + k, has = (c: readonly number[]) => c.every((v) => v >= 0 && v <= 2) && c.filter((v) => v === 1).length >= 2;
+  for (const x of at) for (const y of at) for (const z of at) lines.push(`v ${x} ${y} ${z} 0.95 0.95 0.95`);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) for (let a = 0; a < 3; a++) for (const up of [0, 1]) {
+    const c = [i, j, k], beside = c.map((v, q) => (q === a ? v + (up ? 1 : -1) : v));
+    if (!has(c) || has(beside)) continue;
+    const corner = (u: number, v: number) => { const p = [...c]; p[a]! += up; p[(a + 1) % 3]! += u; p[(a + 2) % 3]! += v; return n(p[0]!, p[1]!, p[2]!); }, q = [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+    if (!up) q.reverse();
+    lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`);
+  }
+  return lines.join('\n');
+}
+/** A table on one leg, 40 by 30 by 20 mm, in one colour. */
+function table(): string {
+  const x = [0, 15, 25, 40], z = [0, 14, 20], lines: string[] = [], at = (i: number, k: number, back: boolean) => 1 + 2 * (3 * i + k) + Number(back);
   for (const u of x) for (const w of z) for (const y of [0, 30]) lines.push(`v ${u} ${w} ${-y} 0.95 0.95 0.95`);
-  const quad = (...q: number[]) => lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`), cells: readonly (readonly [number, number])[] = both ? [[0, 0], [1, 0], [2, 0], [1, 1], [0, 2], [1, 2], [2, 2]] : [[1, 0], [0, 1], [1, 1], [2, 1]], has = (i: number, k: number) => cells.some(([a, b]) => a === i && b === k);
+  const quad = (...q: number[]) => lines.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`), cells = [[1, 0], [0, 1], [1, 1], [2, 1]] as const, has = (i: number, k: number) => cells.some(([a, b]) => a === i && b === k);
   for (const [i, k] of cells) {
     const f = [at(i, k, false), at(i + 1, k, false), at(i + 1, k + 1, false), at(i, k + 1, false)] as const, b = f.map((v) => v + 1);
     quad(...f); quad(b[3]!, b[2]!, b[1]!, b[0]!);
@@ -32,14 +45,14 @@ function table(both = false): string {
   }
   return lines.join('\n');
 }
-async function open(page: Page, rolls: readonly string[], both = false) {
+async function open(page: Page, rolls: readonly string[], shape = table()) {
   await page.goto('/');
   await id(page, 'tab-inventory').click();
   await id(page, 'stock-file').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(['Brand,Product,Material,Colour,Rolls,Grams per roll,Grams left', ...rolls].join('\n')) });
   await id(page, 'check-add').click();
   await expect(id(page, 'stock-row')).toHaveCount(rolls.length);
   await toSplit(page);
-  await id(page, 'model-input').setInputFiles({ name: 'table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(table(both)) });
+  await id(page, 'model-input').setInputFiles({ name: 'table.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(shape) });
   await side(page, 'ready', 'model-size');
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
   await id(page, 'model-height').fill('20');
@@ -141,7 +154,7 @@ test('sliced figures go when the contact is switched on or off, layers that foll
 
 test('on an H3C: support for PLA for the layers a part lies on, offered beside a part that no side helps, and in the file', async ({ page }) => {
   test.setTimeout(400_000);
-  await open(page, [WHITE, PETG, LETS_GO], true);
+  await open(page, [WHITE, PETG, LETS_GO], cross());
   const pick = id(page, 'print-contact'), names = () => pick.locator('option').allTextContents();
   expect(await names()).toEqual(['Same as the part', 'PETG HF, Black']);
   await id(page, 'print-printer').first().selectOption('N10');
