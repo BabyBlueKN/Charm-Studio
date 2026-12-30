@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, connectParts, cutAtPlane, holeMeshes, loadEngine, type Engine, type MagnetJoint, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
+import { checkMesh, connect, connectParts, cutAtPlane, holeMeshes, loadEngine, pegParts, type Engine, type MagnetJoint, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { roundOf, sideOf } from '../src/jointFace';
 import { TriTree } from '../src/tree';
@@ -84,6 +84,19 @@ describe('connectors of every kind beside each other in one part', () => {
       expect(deg(j)).toBeGreaterThan(3);
       expect(wall(parts[0]!), `${k.mode} toward ${towardDeg}`).toBeGreaterThan(WALL - NEAR);
     }
+  }, 120_000);
+  it('keeps a peg away from a magnet as well when it is made again beside round pins', () => {
+    // A block, a plate held on it by pins, a bar just over one of them, a magnet from the side of the plate, and a foot that is joined last and has no magnet.
+    const C = engine.Manifold.cube, low = (m: TriMesh, k: number): number => m.positions.reduce((s, v, i) => (i % 3 === k ? Math.min(s, v) : s), Infinity), is = (a: number, b: number, x: number, y: number): boolean => Math.min(a, b) === x && Math.max(a, b) === y;
+    const cut = (m: TriMesh | Local, k: 0 | 2, at: number): Local[] => cutAtPlane(engine, m, { normal: k ? [0, 0, 1] : [1, 0, 0], point: [at, 0, at] }).parts.map((p) => p.mesh as Local).sort((a, b) => low(a, k) - low(b, k));
+    const joints = (a: number, b: number): PegOverride | undefined => (is(a, b, 0, 1) ? { mode: 'pin', on: 1 } : is(a, b, 1, 2) ? { mode: 'on', on: 2, shape: 'square' } : undefined);
+    const two = C([60, 40, 30], true).translate([0, 0, -15]).add(C([60, 40, 11], true).translate([0, 0, 5.5])), [x, y] = pegParts(engine, cut(meshOf(two), 2, 0), sizes, [], { down: () => [0, 0, -1], joints }).joints[0]!.pins![0]!.at;
+    const [side, most] = cut(meshOf(two.add(C([18, 18, 31], true).translate([x, y, 25.5])).add(C([10, 20, 11], true).translate([-35, y, 5.5])).add(C([8, 8, 21], true).translate([0, 0, -39.5]))), 0, -30), [foot, up] = cut(most!, 2, -30), [block, rest] = cut(up!, 2, 0), [plate, bar] = cut(rest!, 2, 11);
+    const r = connectParts(engine, [block!, plate!, bar!, side!, foot!], sizes, magnetDefaults, (a, b) => (is(a, b, 1, 3) ? { magnet: { diameterMm: 8, thickMm: 5 }, hold: 'one' } : undefined), [], { down: () => [0, 0, -1], joints });
+    expect(r.joints.find((j) => is(...j.parts, 0, 1))!.pins).toHaveLength(2);
+    const post = r.joints.find((j) => is(...j.parts, 1, 2))!.posts![0]!, pocket = r.magnets[0]!.pairs[0]!.pockets.find((p) => p.part === 1)!;
+    // Between the end of the pocket and the hole of the peg: it goes in from the left, the peg from above, with its room all round.
+    expect(post.at[0] - post.widthMm / 2 - sizes.gapMm - (-30 + pocket.depthMm)).toBeGreaterThan(BETWEEN - NEAR);
   }, 120_000);
   it('keeps a magnet and what stands beside it apart, where there is room', () => {
     const block = (w: number): Local[] => cutAtPlane(engine, meshOf(engine.Manifold.cube([w, w, 40], true)), { normal: [0, 0, 1], point: [0, 0, 0] }).parts.map((p) => p.mesh as Local);

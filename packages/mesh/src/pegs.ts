@@ -605,8 +605,10 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       const wall = wallOf(p, sizes.loose!) + drillOut(p), { gapMm: g, endGapMm: e } = roomOf(p, sizes), { roofMm: _, pointed: __, ...bare } = p, at = dot(p.at, way);
       return filled(pair, own(own(own(prism(engine, bare, g + wall, e + wall, 0, sizes.edge)).trimByPlane(way, at - highMm)).trimByPlane(back(way), -at - highMm)), way, p.openMm ?? 0);
     };
-    /** So far apart a peg and a pocket for a magnet stay (layout 16): 0 when there is no room for that, and the wall round the peg is all there is. */
+    /** So far apart a peg and a pocket for a magnet stay (layout 16): 0 when there is no room for that, and the wall round the peg is all there is. Set by `jointOf` for its joint, also for one made again. */
     let clearOf = 0;
+    /** The joints that had no room for that. */
+    const nearer = new Set<Contact>(), clearFor = (c: Contact): number => (layout >= 16 && !nearer.has(c) && pockets.some((q) => c.parts.includes(q.part)) ? sizes.betweenMm ?? 0 : 0);
     const fitsAcross = (p: Peg, [a, b]: readonly [number, number], sizes: PegSizes, faceMm = (p.apartMm ?? 0) / 2): boolean => {
       const L = sizes.loose!, { gapMm: g, endGapMm: e, mouthMm: m } = roomOf(p, sizes), from = Math.max(faceMm, (p.apartMm ?? 0) / 2) + L.skinMm, { roofMm: _, ...bare } = p;
       if (p.lengthMm / 2 + e < from + LEAST_IN_MM) return false;
@@ -748,6 +750,7 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const leans: (() => void)[] = [];
     /** `again`: a joint that was made already and taken out. What holds its parts otherwise was looked at then. */
     const jointOf = (contact: Contact, again = false, straight = false): PegJoint => {
+      clearOf = clearFor(contact);
       const { parts: [a, b], faces, area } = contact, top = faces[0]!, found = placesOf(contact), joint: PegJoint = { parts: [a, b], centre: top.centre, areaMm2: area, pegs: [], why: null };
       const over = options.joints?.(a, b), forced = over?.mode === 'on' || over?.mode === 'filament' || over?.mode === 'dowel', sizes = sizesFor(layout >= 6 ? over?.gapMm : undefined);
       if (layout >= 6 && over?.gapMm !== undefined) joint.gapMm = over.gapMm;
@@ -951,10 +954,9 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
     const free = order.filter((c) => !fast.has(c) && !c.parts.some((i) => shut.has(i)));
     for (const c of order) if (!fast.has(c) && c.parts.some((i) => shut.has(i)) && walled(c)) join(...c.parts);
     const done = new Map(free.map((contact): [Contact, PegJoint] => {
-      clearOf = layout >= 16 && pockets.some((q) => contact.parts.includes(q.part)) ? sizes.betweenMm ?? 0 : 0;
       let { joint, made } = noted(() => leaning(contact, () => jointOf(contact)));
-      if (clearOf && !holdsBy(joint)) {
-        clearOf = 0;
+      if (clearFor(contact) && !holdsBy(joint)) {
+        nearer.add(contact);
         ({ joint, made } = noted(() => leaning(contact, () => jointOf(contact))));
       }
       if ((joint.why === 'no-room' || joint.why === 'lock') && besides(contact)) ({ joint, made } = noted(() => leaning(contact, () => jointOf(contact, false, true))));
