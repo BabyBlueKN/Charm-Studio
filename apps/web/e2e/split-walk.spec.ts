@@ -215,6 +215,19 @@ test('goes over the parts, puts them right with each tool, undoes, locks, plans 
 
 test('after the cut one part is changed and only that is cut again; Undo brings the old one back', async ({ page }) => {
   await plan(page);
+  // Cut it stays in view over the list. A click just above it, on a row that lies half under it, does nothing: it never cuts.
+  const ticks = () => page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('[data-testid=plan-item] input[type=checkbox]')].map((b) => b.checked)), all = await ticks();
+  for (const height of [800, 790, 780, 770, 760]) {
+    await page.setViewportSize({ width: 1280, height });
+    // Measured once the window of that height is drawn.
+    const cut = await page.evaluate(async (h) => {
+      do await new Promise((go) => requestAnimationFrame(() => requestAnimationFrame(go))); while (innerHeight !== h);
+      return document.querySelector('[data-testid=plan-cut]')!.getBoundingClientRect().toJSON() as { x: number; y: number };
+    }, height);
+    for (const up of [1, 4, 7]) await page.mouse.click(cut.x + 7, cut.y - up);
+    expect(await ticks()).toEqual(all);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   // Three parts, to keep it short.
   for (const row of await id(page, 'plan-item').all()) {
     const name = await row.locator('.plan-name').inputValue(), box = row.getByRole('checkbox').first();
