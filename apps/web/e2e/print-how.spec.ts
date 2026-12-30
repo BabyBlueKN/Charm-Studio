@@ -142,6 +142,40 @@ test('layers chosen by themselves, and hidden edges on the plate set back', asyn
   expect((await saved(page))['layer_heights_profile.txt']).toBe('');
 });
 
+test('fine layers from a height up, in the part that was chosen', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
+  await laid(page);
+  const above = id(page, 'how-above'), from = id(page, 'how-above-from'), cost = page.locator('[data-testid=how-cost][data-known=true]');
+  const lists = (text: string) => text.split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number)), thick = (list: readonly number[], up: boolean, at: number) => list.filter((_, i) => i % 2 === 1 && (up ? list[i - 1]! > at + 0.01 : list[i - 1]! <= at));
+  await above.locator('summary').click();
+  await expect(above).toContainText('Choose one part first');
+  await id(page, 'how-part').selectOption({ index: 1 });
+  await id(page, 'how-above-add').click();
+  await expect(from).toBeVisible();
+  await expect(id(page, 'how-above-words')).toContainText('Above it layers of 0.08 mm');
+  await expect(id(page, 'how-legend')).toContainText('Thin, 0.08 mm');
+  await laid(page);
+  await expect(cost).toContainText('more', { timeout: 90_000 });
+  await from.focus();
+  await page.keyboard.press('ArrowRight');
+  await laid(page);
+  await shots(page, 'fine-from');
+  await clean(page);
+  const at = Number(await from.inputValue()), one = lists((await saved(page))['layer_heights_profile.txt']!);
+  expect(one).toHaveLength(1);
+  expect(new Set(thick(one[0]!, false, at))).toEqual(new Set([0.2]));
+  expect(new Set(thick(one[0]!, true, at))).toEqual(new Set([0.08]));
+  await id(page, 'how-above-remove').click();
+  await expect(id(page, 'how-cost')).toHaveCount(0);
+  await laid(page);
+  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+});
+
 test('filling that changes: a level, and a place of one’s own in the part that was clicked', async ({ page }) => {
   test.setTimeout(400_000);
   await page.goto('/');

@@ -268,6 +268,8 @@ Of one color and unequal height, sliced in both orders: beside a part of 10 mm w
 
 No print has shown how the ends of the slider look.
 
+**Fine layers from a height up** (`fine_from`, `fineFromDefaults`; brief of 2026-12-29): one part has 0.2 of the nozzle above a height, 0.08 mm with one of 0.4, in the same list of heights as variable layers; with those the thinner one counts. The angle that a face may have before it hangs comes from the layer over half a line: 44° from flat at 0.2 mm, 30° at 0.12 mm, 21° at 0.08 mm. It begins 2 mm below the lowest place in the upper 55 % of the part of which 3 mm² no longer hang then (`fineStart.ts`), else at half its height. Beside a contact filament only a part that is alone may have it, as all others on a plate with a tower need the same layers. Worked out, not sliced, not printed.
+
 **Filling that changes** (`fill_places`, `fill_range`, `densePlaces.ts`): light, normal or strong, each with a base and a denser filling where a part is weak (`fillPlaceDefaults`). The part is looked at in cells of about 1 mm. Thin is a cross-section of up to 80 mm² that goes on for 3 mm or more, along any of the three ways; under a flat top of 60 mm² or more the 3 mm below the solid layers count. Each place is a helper shape (`modifier_part`) with a filling of its own, cut to the outline of its part, so that it does not reach into the part beside it. It stays with its part, also in the object of a color. A place by hand is a range of heights in one part, and goes before the others. A number set by hand under "Filling" takes the place of a level, and the other way round.
 
 The same shape, sliced; the filling as mm of line for each mm of height:
