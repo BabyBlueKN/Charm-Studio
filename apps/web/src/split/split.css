@@ -350,6 +350,7 @@
 .touch-colour.on { border-color: var(--accent); }
 .touch-colour:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (pointer: coarse) { .touch-round { min-height: 44px; } .touch-colour { width: 44px; height: 44px; } .touch-colour i { width: 32px; height: 32px; } }
+.strays h4 { display: flex; align-items: center; gap: 6px; margin: var(--sp-2) 0 6px; font-size: var(--fs-md); }
 .plan-count { flex-wrap: nowrap; white-space: nowrap; }
 .plan-count output { min-width: 2ch; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .plan-group { position: sticky; top: 0; z-index: 2; display: grid; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }

@@ -9,7 +9,7 @@ export type NearShells = 'join' | 'apart';
 /** The settings of now. A step keeps those it was made with, so it is made again the same. */
 export function readySizes(shells?: NearShells): ReadySizes {
   const { even, ready: { mend, through, loose, facets, simplifyFrom }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines, alongPicture, lighten, filaments } = splitterDefaults;
-  return { mend: { ...mend, thin: { ...mend.thin }, ...(shells && { shells }) }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { ...lighten }, simplifyFrom };
+  return { mend: { ...mend, thin: { ...mend.thin }, ...(shells && { shells }) }, even: { ...even }, through: { ...through }, loose: { ...loose }, facets: { ...facets, limit: { ...facets.limit } }, enhance: { creaseDeg, smoothDeg, maxLevels, fits, maxTriangles }, colourLines: { ...colourLines, grooves: { ...colourLines.grooves }, details: { ...colourLines.details }, hold: { ...colourLines.hold } }, picture: { ...alongPicture, edged: 1 }, mostColours: filaments.most, simplify: { ...lighten }, simplifyFrom };
 }
 
 /** The buttons, each with the jobs it does. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toolChangeDefaults } from '@charm-studio/defaults';
 import { LAYER_LIMITS, LayerReader, LayersError, LINE_KINDS, readLayers } from '../src/layers';
 
 /** Written here in the way Bambu Studio 02.09 writes: two parts, two filaments, a curve, a change with its flush. */
@@ -93,6 +94,11 @@ ${[1, 0, 2].map((t, i) => `M620 S${t}A\nT${t}\n; CP_TOOLCHANGE_WIPE\n; FEATURE: 
 const GRAM = (Math.PI * 0.875 ** 2) / 1000;
 
 describe('reading the layers of a sliced plate', () => {
+  it('counts no loading where each filament has a tool of its own, whatever the profile says of it', () => {
+    const code = BACK('1,1,1'), tools = readLayers(bytes(code.replace('; filament_map = ', '; handle_hotend_as_extruder = 1\n; filament_map = ')));
+    expect(tools.changeSeconds).toBe(toolChangeDefaults.seconds);
+    expect(readLayers(bytes(code)).changeSeconds).toBeGreaterThan(40);
+  });
   it('counts the time of a change by every change, also when a filament comes back in the same layer', () => {
     // 0 1 0 2, and 0 shares a nozzle with 2: of three changes only the last one loads.
     const shared = readLayers(bytes(BACK('1,2,1'))), one = readLayers(bytes(BACK('1,1,1')));
