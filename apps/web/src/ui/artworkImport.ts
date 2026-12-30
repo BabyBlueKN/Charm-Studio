@@ -7,7 +7,8 @@ import { contourDefaults, stampDefaults, studioDefaults, setPartDefaults, handle
 import { solveSize, type FinishedSize } from '@charm-studio/kernel/browser';
 import { stampSettingsForMount, type CutterSettings, type HandleMount, type StampSettings } from '@charm-studio/document';
 import { mapRegions, type AreaEdit, type ContourOptions, type Region, type WidenStep } from '@charm-studio/contours';
-import { ContourClient, type Checked, type ProcessResult } from '../contours/client';
+import { takeWorker } from '../contours/warm';
+import { type ContourClient, type Checked, type ProcessResult } from '../contours/client';
 import { kernel } from '../state/app';
 
 export type Use = 'detail' | 'silhouette';
@@ -198,7 +199,7 @@ export async function processArtwork({ client, signal, settings: s, edits = [], 
     spare = undefined;
   };
   if (signal && basis === 'stamp' && s.keepAspect && s.autoThicken && s.use === 'detail' && !s.removeThin) {
-    const worker = spare = new ContourClient();
+    const worker = spare = takeWorker();
     const ready = client.copyTraceTo(worker).catch(() => false);
     channel = new MessageChannel();
     signal?.addEventListener('abort', stop, { once: true });

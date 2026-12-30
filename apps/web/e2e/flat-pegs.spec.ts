@@ -40,7 +40,7 @@ for (const asked of ['peg', 'none'] as const) test(`a cap comes off flat${asked 
     // Nothing was asked for: no joint is worked out until it is.
     await expect(joint).toHaveCount(0);
     await page.getByTestId('joints-holes').click();
-    await expect(joint).toContainText('flat, held by glue', { timeout: 30_000 });
+    await expect(joint).toContainText('Taper from the seam, then flat', { timeout: 30_000 });
   } else await expect(joint).toContainText('One loose square peg', { timeout: 30_000 });
   await joint.click();
   for (const [n, words] of [[1, 'One loose square peg'], [2, '2 loose square pegs'], [3, '3 loose square pegs'], [1, 'One loose square peg'], [0, 'None'], [3, '3 loose square pegs']] as const) {

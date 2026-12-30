@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THROUGH_ITSELF as THROUGH_OF_MESH, CLEANUP as CLEANUP_OF_MESH, footsIn, MAGNET_LAYOUT as MAGNET_LAYOUT_OF_MESH, PEG_LAYOUT as PEG_LAYOUT_OF_MESH } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
+import { LEFT_MOST, THROUGH_ITSELF, sizeGuessWords, sizeSource, outlineSizes, taperShape, taperSizes, withSeams, testGapsFor, uncutSteps, CLEANUP, DRAWN_CLEANUP, FOOT_CLEANUP, loopStep, cleanAsk, planTries, hollowOf, defaultRecipe, isMagnet, stampOf, jointKey, MAGNET_LAYOUT, madeOf, PEG_LAYOUT, recipeVersion, madeOtherwise, reach, readRecipe, recipeProblem, sameMade, sizeFromFile, splitStep, type CutStep, type ObjectStep } from './recipe';
 import type { Opened } from './worker';
 
 const file = (size: [number, number, number], up: 'y' | 'z' = 'y', unitMm = up === 'y' ? 1000 : 1): Opened => ({ triangles: 1, coloured: false, coloursElsewhere: false, picture: null, pictureMissing: false, size, up, unitMm });
@@ -680,6 +680,15 @@ it('reads back a cut along a line with its plug and its sizes, and refuses one t
   // With another kind beside it: damaged. One kept by this version is refused by those from before, which know no such kind.
   expect(readRecipe({ ...r(good), cuts: [{ part: '0', outline: good, plane: { normal: [0, 0, 1], point: [0, 0, 0] }, at: null }] })).toBeNull();
   expect(withSeams({ part: '0', outline: good } as never)).toEqual({ part: '0', outline: good, seams: CLEANUP });
+});
+
+it('reads back a cut that tapers in from its line, with its sizes, and refuses one that is damaged', () => {
+  const line = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8]), sizes = taperSizes(), shape = taperShape(), good = { line, way: [0, 0, 1], on: 'part', shape, sizes };
+  const r = (taper: unknown) => ({ version: 1, tallMm: 100, turns: 1, cuts: [{ part: '0', taper, seams: CLEANUP }], names: {} });
+  for (const t of [good, { ...good, on: 'body' }]) expect(readRecipe(structuredClone(r(t)))).toEqual(r(t));
+  for (const bad of [null, {}, { ...good, line: line.slice(0, 2) }, { ...good, way: undefined }, { ...good, on: 'both' }, { ...good, shape: null }, { ...good, shape: { ...shape, deepMm: 0 } }, { ...good, shape: { ...shape, leanDeg: 90 } },
+    { ...good, sizes: undefined }, { ...good, sizes: { ...sizes, flatGapMm: undefined } }, { ...good, sizes: { ...sizes, less: [] } }]) expect(readRecipe(r(bad))).toBeNull();
+  expect(withSeams({ part: '0', taper: good } as never)).toEqual({ part: '0', taper: good, seams: CLEANUP });
 });
 
 it('keeps a model turned in the 3D Editor in a recipe of version 3, which a version from before refuses', () => {
