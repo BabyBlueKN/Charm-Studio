@@ -471,6 +471,19 @@ describe('where the seam of a shell lies (CX-42)', () => {
     state.ways = { now: s.now, joined, flat: false, parts: { b: { best: { down: [1, 0, 0] }, now: { down: [1, 0, 0] } } } } as never;
     expect(lyingJoint(state, 'a|b')).toBe(true);
   });
+  it('keeps a planned loose peg gap on the flat joint after cutting', async () => {
+    open([], {
+      isAll: async () => false,
+      cutOut: async (key: string) => ({ parts: [
+        { ...data(`${key}.1`), chosen: true, clean: { filled: false, connectors: [], why: 'apart', supportMm3: null } },
+        { ...data(`${key}.2`), volumeMm3: 3000, chosen: false },
+      ], blocked: false }),
+    });
+    useModel.setState({ pegs: { on: false, gapMm: 0.15 }, plan: { ...now().plan!, items: [{ ...head, connector: 'peg', plane: undefined, edge: undefined } as PlanItem] } });
+    setPlanGaps({ peg: 0.3 });
+    await cutPlan();
+    expect(now().pegs).toMatchObject({ on: true, gapMm: 0.15, joints: { '0.1|0.2': { mode: 'on', count: 1, gapMm: 0.3 } } });
+  });
   it('gives a connector chosen for a part of the plan the gap of the test for that kind', () => {
     open();
     useModel.setState({ plan: { ...now().plan!, items: [{ ...head, connector: 'auto', suggested: 'plug', plane: undefined, edge: undefined } as PlanItem] } });
