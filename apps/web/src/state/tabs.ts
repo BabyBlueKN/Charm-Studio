@@ -81,6 +81,27 @@ export function fileOfTab(key: number, projectId: string): FileSystemFileHandleL
   return p && !('designId' in p) && p.doc.project.id === projectId ? p.file : null;
 }
 
+/** The other open design whose file this is, if any (never the one of tab `key`). */
+export async function whoseFile(handle: FileSystemFileHandleLike, key: number): Promise<{ name: string; letGo: () => void } | null> {
+  const { tabs, active } = useTabs.getState(), its = file;
+  const same = async (other: FileSystemFileHandleLike): Promise<boolean> => other === handle || !!(await handle.isSameEntry?.(other).catch(() => false));
+  if (key !== active && its?.epoch === docStore.loadEpoch && await same(its.handle)) return { name: designName(docStore.project), letGo: () => noFile(its.handle) };
+  for (const t of tabs) {
+    const p = t.key === key ? undefined : parked.get(t.key);
+    if (p && !('designId' in p) && p.file && await same(p.file)) { const { file: theirs, doc } = p; return { name: designName(doc.project), letGo: () => noFile(theirs) }; }
+  }
+  return null;
+}
+/** Another design is in this file now: whichever tab had it has no file any more, wherever that tab is by now. */
+function noFile(handle: FileSystemFileHandleLike): void {
+  if (file?.handle === handle) {
+    const shown = linkedFile() === handle;
+    linkFile(null);
+    if (shown) { markSaved(-1); useApp.setState({ fileName: null }); }
+  }
+  for (const p of parked.values()) if (!('designId' in p) && p.file === handle) { p.file = null; p.fileName = null; p.dirty = true; }
+}
+
 /** A design was written to a file after its tab was left (and perhaps shown again). */
 export function savedInTab(key: number, project: Project, handle: FileSystemFileHandleLike | null, fileName: string): void {
   if (key === useTabs.getState().active) {

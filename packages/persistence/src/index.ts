@@ -1,7 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPObjectStore } from 'idb';
-import { newId } from '@charm-studio/core';
+import { CadError, newId } from '@charm-studio/core';
 import { parseProject, serializeProject, validateFilamentSlot, validatePrinterSetup, type FilamentSlot, type PrinterSetup, type Project } from '@charm-studio/document';
 import type { KeptLink } from './designs';
+import { textIn, toStore, type Stored } from './longText';
 import { isFull, withRoom, type ResultLibrary } from './results';
 import { after, hasMore, stepOf, tick } from './steps';
 
@@ -33,7 +34,7 @@ interface AutosaveRecord {
   savedAt: string;
   projectId: string;
   name: string;
-  data: string;
+  data: Stored;
   /** Written by a clean shutdown. */
   clean?: boolean;
   /** The entry in "My designs" this snapshot belongs to. */
@@ -41,6 +42,8 @@ interface AutosaveRecord {
   /** Of the last change in it, and of its writing (`steps.ts`). */
   step?: number;
   tick?: number;
+  /** It cannot be opened, and the person has it as a file. */
+  told?: boolean;
 }
 
 interface CadDB extends DBSchema {
@@ -80,6 +83,8 @@ export interface RecoveryInfo {
 
 /** One stored state: the window, the design and when it was written. A window can have left several, also of one moment. */
 export type RecordId = Pick<RecoveryInfo, 'sessionId' | 'savedAt' | 'tick'> & { project: Pick<Project, 'id'> };
+/** A stored state that cannot be opened here, for instance from a newer version of the app. It stays where it is. */
+export type RefusedCopy = RecordId & { name: string; /** The reason, in words. */ why: string };
 export const recordKey = (s: RecordId): string => [s.sessionId, s.project.id, s.savedAt, s.tick ?? ''].join(' ');
 const isIt = (r: AutosaveRecord, s: RecordId): boolean => recordKey({ sessionId: r.key, savedAt: r.savedAt, tick: r.tick, project: { id: r.projectId } }) === recordKey(s);
 
@@ -90,7 +95,7 @@ type AutosaveStore = IDBPObjectStore<CadDB, ['autosave'], 'autosave', 'readwrite
 /** Both are of one window, so their numbers can be compared. Time only says something about records from before there were numbers. */
 const inRow = (a: AutosaveRecord, b: AutosaveRecord): boolean => a.tick !== undefined && b.tick !== undefined;
 const isLater = (a: AutosaveRecord, b: AutosaveRecord): boolean => (inRow(a, b) ? a.tick! >= b.tick! : a.savedAt >= b.savedAt);
-const isEmpty = (r: AutosaveRecord): boolean => /"rootIds":\s*\[\s*\]/.test(r.data);
+const isEmpty = (r: AutosaveRecord): boolean => typeof r.data === 'string' && /"rootIds":\s*\[\s*\]/.test(r.data);
 /** Where a window puts a design aside: one place for each, so a later state takes that of an earlier one, and `markKept` finds it. */
 const asideKey = (sid: string, projectId: string): string => `${sid}:${projectId}`;
 /** Keeps a snapshot as that of a window that closed: it is offered at the next start. Not when all of it is in My designs. */
@@ -183,6 +188,9 @@ export class ProjectStorage {
   private beat: ReturnType<typeof setInterval> | null = null;
   private lastError: string | null = null;
   private noRoom = false;
+  private large: string | null = null;
+  /** Stored states of closed windows that did not open, by their key. */
+  private readonly unread = new Map<string, RefusedCopy>();
   private sid: string;
   private releaseOwn: (() => void) | null = null;
   private started: Promise<RecoveryInfo | null> | null = null;
@@ -209,6 +217,8 @@ export class ProjectStorage {
 
   /** The last write failed because there was no room. */
   get full(): boolean { return this.noRoom; }
+  /** The last write failed because the design is more than a file can hold: then saving a file does not help, and these are the words for it. */
+  get tooLarge(): string | null { return this.large; }
   get error(): string | null {
     return this.lastError;
   }
@@ -252,12 +262,43 @@ export class ProjectStorage {
     return (await this.withDeadSession(sessionId, async () => true)) === true;
   }
 
-  private toInfo(r: AutosaveRecord): RecoveryInfo | null {
+  private async toInfo(r: AutosaveRecord): Promise<RecoveryInfo | null> {
     try {
-      return { savedAt: r.savedAt, name: r.name, project: parseProject(r.data), sessionId: r.key, ...(r.kept ? { kept: r.kept } : {}), ...(r.step !== undefined ? { step: r.step } : {}), ...(r.tick !== undefined ? { tick: r.tick } : {}) };
-    } catch {
-      return null; // a corrupt snapshot never blocks startup
+      return { savedAt: r.savedAt, name: r.name, project: parseProject(await textIn(r.data)), sessionId: r.key, ...(r.kept ? { kept: r.kept } : {}), ...(r.step !== undefined ? { step: r.step } : {}), ...(r.tick !== undefined ? { tick: r.tick } : {}) };
+    } catch (e) {
+      // It never blocks the start, but it is not passed over either.
+      const it: RefusedCopy = { sessionId: r.key, savedAt: r.savedAt, ...(r.tick !== undefined && { tick: r.tick }), project: { id: r.projectId }, name: r.name, why: e instanceof Error ? e.message : String(e) };
+      if (hasMore(r) !== 'no' && !r.told) this.unread.set(recordKey(it), it);
+      return null;
     }
+  }
+  /** Copies of windows that were closed that did not open. Complete after `leftovers`. */
+  refused(): RefusedCopy[] { return [...this.unread.values()]; }
+  /** Where a copy is, with it: in the database or in the small store. */
+  private async stateOf(s: RecordId): Promise<{ r: AutosaveRecord; small: string | null } | null> {
+    const r = await (await this.dbp).get('autosave', s.sessionId);
+    if (r && isIt(r, s)) return { r, small: null };
+    for (const k of this.lastKeys(s.sessionId)) { const last = this.lastAt(k)?.last; if (last && isIt(last, s)) return { r: last, small: k }; }
+    return null;
+  }
+  /** Its text just as it is stored. */
+  async textOf(s: RecordId): Promise<string | null> { const at = await this.stateOf(s); return at && textIn(at.r.data); }
+  /** The person has it as a file now: it stays, and is not told again. */
+  async toldOf(s: RecordId): Promise<void> {
+    const at = await this.stateOf(s);
+    if (at?.small) ls()?.setItem(at.small, JSON.stringify({ ...at.r, told: true })); else if (at) await (await this.dbp).put('autosave', { ...at.r, told: true });
+    this.unread.delete(recordKey(s));
+  }
+  /** This window's own state of before did not open: it gets a place of its own, so that nothing this window writes from now on takes it. */
+  private async setApart(r: AutosaveRecord): Promise<void> {
+    if (hasMore(r) === 'no') return;
+    const tx = (await this.dbp).transaction('autosave', 'readwrite'), cur = await tx.store.get(r.key), key = newId();
+    await tx.store.put({ ...r, key, clean: false });
+    if (cur && cur.savedAt === r.savedAt && cur.tick === r.tick) { await tx.store.delete(r.key); this.inDb = null; }
+    await tx.done;
+    const id = recordKey({ sessionId: r.key, savedAt: r.savedAt, tick: r.tick, project: { id: r.projectId } }), it = this.unread.get(id);
+    this.unread.delete(id);
+    if (it) this.unread.set(recordKey({ ...it, sessionId: key }), { ...it, sessionId: key });
   }
 
   /** Claim this tab's session. A duplicated tab gets a new id seeded from the original. */
@@ -332,7 +373,7 @@ export class ProjectStorage {
     for (const sid of new Set(this.lastKeys().map(sessionOf))) await this.withDeadSession(sid, async () => {
       for (const k of this.lastKeys(sid)) {
         const there = this.lastAt(k);
-        if (!there || !this.toInfo(there.last)) continue;
+        if (!there || !(await this.toInfo(there.last))) continue;
         // Exactly what was read, nothing that came after it.
         if (sid === this.sid) after(there.last.step, there.last.tick);
         const { raw, last } = there, remove = (): void => { if (box.getItem(k) === raw) box.removeItem(k); };
@@ -366,7 +407,7 @@ export class ProjectStorage {
       const dead = await this.withDeadSession(r.key, async () => true);
       if (!dead) continue;
       // An empty one has nothing to bring back, and may not stand before one that does.
-      const info = isEmpty(r) ? null : this.toInfo(r);
+      const info = isEmpty(r) ? null : await this.toInfo(r);
       if (info) return info;
     }
     return null;
@@ -400,7 +441,8 @@ export class ProjectStorage {
     // The browser may drop a database write of a closing page. Changes that are in no snapshot yet also
     // go to localStorage, which is written before the page is gone; the next start takes them over.
     if (this.unsaved) this.backUp(project, true);
-    const last = this.record(project, true);
+    let last: AutosaveRecord;
+    try { last = this.record(project, true); } catch { return; } // too large: what is stored stays, and the page asked before it closed
     if (this.ready) {
       try {
         const tx = this.ready.transaction('autosave', 'readwrite');
@@ -419,14 +461,14 @@ export class ProjectStorage {
 
   /** A state that is in no database yet, in the small store that is written at once. False when it is too big for that. */
   backUp(project: Project, clean = false, kept: KeptLink | null = this.kept): boolean {
-    return this.toSmall(this.record(project, clean, kept));
+    try { return this.toSmall(this.record(project, clean, kept)); } catch { return false; }
   }
   /** Not over a later state of the design: that has this one's place. */
   private toSmall(r: AutosaveRecord): boolean {
     const k = `${LAST_PREFIX}${this.sid}:${r.projectId}`;
     try {
       if ((this.lastAt(k)?.last.step ?? 0) > (r.step ?? 0)) return true;
-      if (r.data.length > SMALL_STORE_MOST) return false;
+      if (typeof r.data !== 'string' || r.data.length > SMALL_STORE_MOST) return false;
       ls()!.setItem(k, JSON.stringify(r));
       return true;
     } catch {
@@ -479,13 +521,15 @@ export class ProjectStorage {
     if (own) {
       this.inDb = inDb?.projectId ?? null;
       after(own.step, own.tick, own.kept?.step);
-      return this.toInfo(own);
+      const info = await this.toInfo(own);
+      if (!info) await this.setApart(own).catch(() => undefined);
+      return info;
     }
     const candidates = all.filter((r) => r.clean !== false).sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     for (const r of candidates) {
       const dead = await this.withDeadSession(r.key, async () => true);
       if (!dead) continue;
-      const info = this.toInfo(r);
+      const info = await this.toInfo(r);
       if (info) { after(r.step, r.tick, r.kept?.step); return info; }
     }
     return null;
@@ -498,7 +542,7 @@ export class ProjectStorage {
     const out: RecoveryInfo[] = [];
     for (const r of this.withLeft(await (await this.dbp).getAll('autosave'))) {
       if (this.known.has(stateKey(r.key, r.projectId, r)) || hasMore(r) === 'no' || !(await this.isClosed(r.key))) continue;
-      const info = this.toInfo(r);
+      const info = await this.toInfo(r);
       if (info?.project.rootIds.length) out.push(info);
     }
     return out;
@@ -527,7 +571,7 @@ export class ProjectStorage {
   }
 
   private record(project: Project, clean: boolean, kept = this.kept): AutosaveRecord {
-    return { key: this.sid, savedAt: new Date().toISOString(), projectId: project.id, name: project.name, data: serializeProject(project), clean, step: stepOf(project), tick: tick(), ...(kept ? { kept } : {}) };
+    return { key: this.sid, savedAt: new Date().toISOString(), projectId: project.id, name: project.name, data: toStore(serializeProject(project)), clean, step: stepOf(project), tick: tick(), ...(kept ? { kept } : {}) };
   }
 
   async saveNow(project: Project, clean = false): Promise<string | null> {
@@ -551,13 +595,15 @@ export class ProjectStorage {
         if (inPlace) this.inDb = id;
         return r;
       });
-      this.lastError = null;
+      this.lastError = this.large = null;
       if (record) this.stored(id, record.step!);
       void this.prune();
       return record?.savedAt ?? new Date().toISOString();
     } catch (e) {
       this.lastError = e instanceof Error ? e.message : String(e);
       this.noRoom = isFull(e);
+      this.large = e instanceof CadError && e.code === 'project/too-large' ? e.message : null;
+      if (this.large) return null;
       // The database is full or gone. What is on screen is only here, so at least the small store has it from now on.
       const r = newest();
       if (r) this.toSmall(r);
@@ -584,8 +630,8 @@ export class ProjectStorage {
    */
   async adopt(info: RecoveryInfo, as?: string, shown = true): Promise<boolean> {
     if (info.sessionId === this.sid && as === undefined) return true;
-    const named = as === undefined ? {} : { projectId: as, data: serializeProject({ ...info.project, id: as }) };
     try {
+      const named = as === undefined ? {} : { projectId: as, data: toStore(serializeProject({ ...info.project, id: as })) };
       const ok = await this.withDeadSession(info.sessionId, async () => {
         const db = await this.dbp, small = [...this.left].find(([, r]) => isIt(r, info));
         if (small) return this.moveSmall(...small, named, shown);
