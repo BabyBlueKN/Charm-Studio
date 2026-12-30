@@ -26,11 +26,16 @@ function fewer(points: readonly Vec3[], within: number): Vec3[] {
   return points.filter((_, i) => keep[i]);
 }
 const rounded = (q: Vec3): Vec3 => q.map((v) => Math.round(1000 * v) / 1000) as Vec3;
+/** So many lines, of so many points each, a cut keeps at most: what reads a kept split refuses more (`recipe.ts`). */
+export const LINES_MOST = 64, LINE_POINTS_MOST = 20000;
+/** A line that a kept split could not hold is given as none, whole: the cut then goes as one without a line, and opens again. */
+const kept = (lines: GivenLine[]): GivenLine[] => (lines.length <= LINES_MOST && lines.every((l) => l.points.length <= LINE_POINTS_MOST) ? lines : []);
 
 /**
  * The stretches of a closed line drawn by hand that lie on the skin. `behind`: for each of its points, whether the line leaves the skin from
  * there to the next one, to go behind something; none: it lies on the skin all the way round, and stays one closed line. Each stretch has
- * only as many points as it needs to stay within `withinMm` of the line as it was drawn, to a thousandth of a millimetre.
+ * only as many points as it needs to stay within `withinMm` of the line as it was drawn, to a thousandth of a millimetre. None where there
+ * are more stretches, or more points in one, than a cut keeps (`LINES_MOST`, `LINE_POINTS_MOST`).
  */
 export function givenOf(line: readonly Vec3[], behind: readonly boolean[] | null = null, withinMm: number = splitterDefaults.evenGiven.keptMm): GivenLine[] {
   const n = line.length;
@@ -39,7 +44,7 @@ export function givenOf(line: readonly Vec3[], behind: readonly boolean[] | null
     // A closed line has no ends: it is thinned as two halves, from its first point to the one furthest from it and back.
     let half = 1;
     for (let i = 2; i < n; i++) if (far(line[i]!, line[0]!) > far(line[half]!, line[0]!)) half = i;
-    return [{ points: [...fewer(line.slice(0, half + 1), withinMm), ...fewer([...line.slice(half), line[0]!], withinMm).slice(1, -1)].map(rounded), closed: true }];
+    return kept([{ points: [...fewer(line.slice(0, half + 1), withinMm), ...fewer([...line.slice(half), line[0]!], withinMm).slice(1, -1)].map(rounded), closed: true }]);
   }
   const out: GivenLine[] = [], first = behind.findIndex(Boolean);
   // From behind the first hidden stretch once round: every run of stretches on the skin, with the points at both of its ends.
@@ -48,5 +53,5 @@ export function givenOf(line: readonly Vec3[], behind: readonly boolean[] | null
     if (!behind[i]) { if (!run.length) run.push(line[i]!); run.push(line[(i + 1) % n]!); }
     if (behind[i] || k === n) { if (run.length > 1) out.push({ points: fewer(run, withinMm).map(rounded), closed: false }); run = []; }
   }
-  return out;
+  return kept(out);
 }

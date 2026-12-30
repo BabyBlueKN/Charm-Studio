@@ -9,6 +9,7 @@ import { eyeDefaults, magnetDefaults, slitDefaults, smallGapDefaults, splitterDe
 import type { BrushSizes, BrushStroke, EyeAsk, EvenLimit, EvenSizes, FoldSizes, FillSizes, HealMark, HealSizes, RebuildSizes, RejoinSizes, SlitSizes, SmallGapSizes } from '@charm-studio/mesh';
 import { BRUSHES, PEG_SHAPES, READY_JOBS, type LoopPlugSizes, type PlugShape, type ReadyDone, type ReadyJob, type ReadySizes, type MagnetAsk, type EdgeTaperShape, type EdgeTaperSizes, type PegOverride, type PegShape, type Spot } from '@charm-studio/mesh';
 import { GOALS, type Goal } from './goals';
+import { LINES_MOST, LINE_POINTS_MOST } from './givenLine';
 import { isBare, readPaint, tidyPaint, type Paint } from './handPaint';
 import type { Pieces } from '@charm-studio/mesh';
 import type { Spared } from './keptDesk';
@@ -106,8 +107,6 @@ const LAST_TRIES_CLEANUP = 17;
 const JOIN_CLEANUP = 25;
 /** From it on a cut keeps the line it was drawn along (`ObjectStep.line`): `SEAM_CLEANUP` of packages/mesh. A number of its own that stays, so that a line kept with it still opens when the newest number goes up. */
 export const LINE_CLEANUP = 30;
-/** So many lines, of so many points each, a cut keeps at most. */
-const LINES_MOST = 64, LINE_POINTS_MOST = 20000;
 /** What a split asks of filling and connecting when it is made, new or again: null for the parts as they are cut. */
 export function cleanAsk(step: ObjectStep): { fill: boolean; kind: ConnectorChoice; gapMm: number; cleanup: number; seatMm?: number; plug?: PlugChoice; slant?: true; stand?: ObjectStep['stand']; end?: Plane; whole?: true | 2; apart?: true; line?: ObjectStep['line'] } | null {
   if (step.fill === undefined && !step.connector && !step.seat) return null;

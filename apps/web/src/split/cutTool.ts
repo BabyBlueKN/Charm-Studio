@@ -859,7 +859,7 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
     const since = performance.now();
     let r: Awaited<ReturnType<typeof cutWith>> = null;
     for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
-      const whole = i ? tried : { ...tried, whole: 2 as const }, step = area.line && tried.cleanup !== undefined ? { ...whole, line: area.line } : whole;
+      const whole = i ? tried : { ...tried, whole: 2 as const }, step = area.line?.length && tried.cleanup !== undefined ? { ...whole, line: area.line } : whole;
       r = await cutWith(step, 0, null, { since });
       if (!toolOpen()) return;
       if (r) break;

@@ -1,6 +1,7 @@
 import type { Vec3 } from '@charm-studio/mesh';
 import { expect, it } from 'vitest';
-import { givenOf } from './givenLine';
+import { givenOf, LINES_MOST, LINE_POINTS_MOST } from './givenLine';
+import { readRecipe } from './recipe';
 
 /** A line drawn round a waist: a circle of 30 mm that goes up and down, a point every quarter of a degree. */
 const drawn: Vec3[] = Array.from({ length: 1440 }, (_, i) => { const a = (2 * Math.PI * i) / 1440; return [30 * Math.cos(a), 30 * Math.sin(a), 3 * Math.sin(4 * a)]; });
@@ -38,4 +39,20 @@ it('leaves out what goes behind something: the stretches on the skin are lines w
   // All of it behind something, or no line at all: nothing is given.
   expect(givenOf(drawn, drawn.map(() => true))).toEqual([]);
   expect(givenOf(drawn.slice(0, 2))).toEqual([]);
+});
+
+it('gives no line where a kept split could not hold it: so many stretches, or so many points in one, are read back, and one more is not made', () => {
+  // The line goes behind something every `every` points, for two points: so many stretches lie on the skin.
+  const hidden = (every: number) => drawn.map((_, i) => i % every < 2), read = (line: unknown): unknown => readRecipe({ version: 1, tallMm: 100, turns: 0, cuts: [{ part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: 30, whole: 2, line }], names: {} });
+  const most = givenOf(drawn, hidden(1440 / 60)), more = givenOf(drawn, hidden(1440 / 72));
+  expect(most.length).toBe(60);
+  expect(most.length).toBeLessThanOrEqual(LINES_MOST);
+  expect(read(most)).not.toBeNull();
+  // 72 stretches: what reads a split refuses them, so none is given, and the cut is kept without a line.
+  expect(read(Array.from({ length: 72 }, () => most[0]!))).toBeNull();
+  expect(more).toEqual([]);
+  // The same for a stretch with too many points: a line of a million points, a hundredth of a mm apart and never straight.
+  const long: Vec3[] = Array.from({ length: 1_000_000 }, (_, i) => { const a = (2 * Math.PI * i) / 1_000_000; return [1600 * Math.cos(a) + 0.5 * Math.cos(40000 * a), 1600 * Math.sin(a) + 0.5 * Math.sin(40000 * a), 0]; });
+  expect(givenOf(long, null, 0.001)).toEqual([]);
+  expect(LINE_POINTS_MOST).toBe(20000);
 });
