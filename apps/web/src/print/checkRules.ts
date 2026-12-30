@@ -1,0 +1,99 @@
+/**
+ * The one check before a file is saved (brief 72): eight questions about how the parts print, each with one answer. It measures nothing itself: what stands comes from `safe.ts`, what holds from `hold.ts`,
+ * what starts in the air from `danger.ts`, what the slicer made of it from `looks.ts`. ONLY THE TIP IS PROVEN by prints, on which three parts failed; the rest are careful guesses.
+ */
+import { checkDefaults } from '@charm-studio/defaults';
+import type { ShownPlate } from '../printing/shownLayers';
+import { listed, type HeldPart } from './HoldCheck';
+import type { LookKind, LookRow } from './looks';
+import { stopsSave, type ShakyPart } from './standWords';
+
+export type CheckId = 'stands' | 'held' | 'air' | 'thin' | 'first' | 'brim' | 'room' | 'cool';
+/** `stop`: a print has failed of it. `look`: it may spoil the print or a place. `later`: only the sliced layers show it. */
+export type Light = 'good' | 'look' | 'stop' | 'later';
+/** What the button does. `lay`: finds the best side for these parts. `support`: that of Bambu Studio. */
+export type CheckFix = 'lay' | 'support' | 'brim';
+export interface CheckRow {
+  key: string;
+  line: string;
+  /** The parts it is about, by their keys. */
+  parts: readonly string[];
+  fix?: CheckFix;
+  /** Of the sliced layers: `lookFixes.ts` knows what helps. */
+  seen?: Seen;
+}
+/** `says`: what was found, in a few words. `rows`: what no other line beside the button names. */
+export interface Answer { id: CheckId; light: Light; says: string; rows: readonly CheckRow[] }
+/** `key`: of the plate. */
+export interface Seen { row: LookRow; plate: ShownPlate; key: string }
+
+export const NAMES: Readonly<Record<CheckId, string>> = {
+  stands: 'Stands by itself', held: 'Held to the last layer', air: 'Nothing begins in the air', thin: 'No thin places', first: 'First layer wide enough', brim: 'Brim touches', room: 'Room for the print head', cool: 'Small layers can cool',
+};
+export const CHECKS = Object.keys(NAMES) as readonly CheckId[];
+/** Which question a finding in the sliced layers belongs to. What only marks the skin or wastes filament is no question of whether it prints. */
+const OF: Readonly<Partial<Record<LookKind, CheckId>>> = { air: 'air', perch: 'air', floating: 'air', 'leans-out': 'air', sags: 'air', falls: 'held', wobbles: 'held', bare: 'first', ring: 'brim', 'empty-layer': 'thin', hot: 'cool' };
+
+export interface Asked {
+  parts: readonly HeldPart[];
+  /** What cannot stand while it prints: named beside the button already. */
+  risky: readonly ShakyPart[];
+  /** Like one that moved in a print of this person: named there too. */
+  moved: readonly string[];
+  /** Parts with stripes or spots too thin for their color: named there too. */
+  tiny: readonly string[];
+  support: 'none' | 'own' | 'studio';
+  /** Position for me found no better side for it as it lies. */
+  laid: (key: string) => boolean;
+  /** Parts are in each other's way, or the print head would hit one: said by the button, which waits until it is put right. */
+  clash: boolean;
+  /** What the sliced layers show; null while there are none of these choices. `whole`: of every plate. */
+  layers: { seen: readonly Seen[]; whole: boolean } | null;
+}
+
+const some = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
+const high = (v: number): string => (v < 1 ? 'less than 1 mm' : `${Math.round(v)} mm`);
+const names = (of: readonly HeldPart[]): string => listed(of.map((p) => p.name));
+/** Something of it starts in the air and grows by itself: rounded ends join at once and are left out by `danger.ts`. */
+export const startsInAir = ({ stand }: Pick<HeldPart, 'stand'>): boolean => !!stand?.leg;
+/** So small a foot came off a plate where its brim did not touch it. */
+export const tinyFoot = ({ hold }: Pick<HeldPart, 'hold'>): boolean => hold.areaMm2 <= checkDefaults.looseMm2;
+const row = (key: string, of: readonly HeldPart[], line: string, fix?: CheckFix): CheckRow[] => (of.length ? [{ key, parts: of.map((p) => p.key), line, ...(fix && { fix }) }] : []);
+
+export function answersOf(a: Asked): Answer[] {
+  const layers = (id: CheckId): CheckRow[] => a.layers?.seen.filter(({ row: r }) => OF[r.kind] === id && (r.grade > 1 || id === 'cool')).map((seen) => ({ key: `${seen.key} ${seen.row.key}`, line: `${seen.row.line}.`, parts: [], seen })) ?? [];
+  /** `told`: how many are named elsewhere. */
+  const answer = (id: CheckId, rows: readonly CheckRow[], good: string, bad: string | null, told = 0): Answer => { const light = rows.length || told ? 'look' : 'good'; return { id, light, says: light === 'good' ? good : bad ?? 'Seen in the layers', rows }; };
+
+  const falls = new Set(a.risky.map((p) => p.key)), loose = new Set([...a.parts.filter((p) => !p.hold.fine && !falls.has(p.key)).map((p) => p.key), ...a.moved]), stop = a.risky.some(stopsSave), stands = answer('stands', [], a.parts.length > 1 ? `All ${a.parts.length} do` : 'It does', some(falls.size, 'part may fall over', 'parts may fall over'), falls.size);
+  // Whether the slicer's support reaches it is seen in the layers. A thin piece on it sways with it all the same.
+  const air = a.parts.filter(startsInAir), bare = a.support === 'studio' ? [] : air, slim = a.support === 'studio' ? air.filter((p) => p.stand!.leg!.slim >= checkDefaults.slimLeg) : [], fix: CheckFix | undefined = bare.some((p) => !a.laid(p.key)) ? 'lay' : a.support === 'none' ? 'support' : undefined;
+  const small = a.parts.filter((p) => tinyFoot(p) && !p.hold.has.brimMm && !p.hold.has.foot), ringed = a.parts.filter((p) => p.hold.has.brimMm > 0).length, one = (of: readonly unknown[]): boolean => of.length === 1;
+  const cool = layers('cool');
+  return [
+    stop ? { ...stands, light: 'stop' } : stands,
+    answer('held', layers('held'), a.parts.length > 1 ? 'All hold on the plate' : 'It holds on the plate', loose.size ? some(loose.size, 'part may come off', 'parts may come off') : null, loose.size),
+    answer('air', [
+      ...row('air', bare, `${names(bare)} ${one(bare) ? `begins in the air ${high(bare[0]!.stand!.leg!.atMm)} up` : 'begin in the air'}${a.support === 'own' ? ', where our support does not reach' : ''}.`, fix),
+      ...row('slim', slim, `${names(slim)}: a thin piece stands on support alone for up to ${high(Math.max(0, ...slim.map((p) => p.stand!.leg!.aloneMm)))}. It may be knocked over.`, slim.every((p) => a.laid(p.key)) ? undefined : 'lay'),
+      ...layers('air'),
+    ], air.length ? `${some(air.length, 'part begins', 'parts begin')} on support` : 'Nothing does', bare.length || slim.length ? some(bare.length || slim.length, 'part does', 'parts do') : null),
+    answer('thin', layers('thin'), 'None found', a.tiny.length ? some(a.tiny.length, 'part has thin stripes', 'parts have thin stripes') : null, a.tiny.length),
+    answer('first', [...row('first', small, `${names(small)} ${one(small) ? 'stands' : 'stand'} on very little and ${one(small) ? 'has' : 'have'} no brim.`, 'brim'), ...layers('first')], 'Wide enough, or with a brim', small.length ? some(small.length, 'foot is small', 'feet are small') : null),
+    // Each brim is drawn against its part, without a gap. Whether the slicer printed it so is seen in the layers.
+    answer('brim', layers('brim'), ringed ? some(ringed, 'brim touches', 'brims touch') : 'No brim needed', null),
+    a.clash ? { id: 'room', light: 'stop', says: 'Something is in the way', rows: [] } : answer('room', [], 'There is room', null),
+    // How long each layer takes is only known of a plate that is sliced.
+    a.layers?.whole || cool.length ? answer('cool', cool, 'All have time', some(cool.length, 'tip may stay soft', 'tips may stay soft')) : { id: 'cool', light: 'later', says: 'Shown by the layers', rows: [] },
+  ];
+}
+
+const RANK: Readonly<Record<Light, number>> = { stop: 0, look: 1, later: 2, good: 3 };
+/** The worst first; those alike stay in their order. */
+export const inOrder = (all: readonly Answer[]): Answer[] => [...all].sort((a, b) => RANK[a.light] - RANK[b.light] || CHECKS.indexOf(a.id) - CHECKS.indexOf(b.id));
+export const lightOfAll = (all: readonly Answer[]): Exclude<Light, 'later'> => (all.some((a) => a.light === 'stop') ? 'stop' : all.some((a) => a.light === 'look') ? 'look' : 'good');
+/** All of it in one line. */
+export function allWords(all: readonly Answer[]): string {
+  const bad = all.filter((a) => a.light === 'stop' || a.light === 'look').length, good = all.filter((a) => a.light === 'good').length;
+  return bad ? `${bad} of ${all.length} checks need${bad === 1 ? 's' : ''} a look` : good < all.length ? `${good} of ${all.length} checks good, the layers show the rest` : `All ${all.length} checks good`;
+}

@@ -13,6 +13,8 @@ export interface SafeRules {
   tipAtMm: number;
   tipMm2: number;
   footedMm2: number;
+  /** Prints have failed on a tip that touches the plate on less than this. */
+  failedMm2: number;
   /**
    * A neck: at least `share` of the part is above it, somewhere at least `wider` times as large as it, and the middle of that weight lies `slim` times as high above it as the neck is wide.
    * Looked at every `stepMm`, in squares of `cellMm`, at most `mostCells` to a side.
@@ -28,6 +30,8 @@ export interface Risk {
   neck?: { atMm: number; wideMm: number };
   /** A brim and a joined foot would be enough. */
   footHelps?: true;
+  /** A tip as small as those that failed in print. */
+  failed?: true;
 }
 type Shape = Pick<Mesh, 'positions' | 'indices'>;
 
@@ -66,7 +70,7 @@ export function riskOf(all: readonly Shape[], hold: Hold, r: SafeRules): Risk | 
   if (hold.heightMm <= r.lowMm) return null;
   const { lo, hi } = boundsOf(all), g = gridOf(lo, hi, 0.3, 0.3), footMm2 = Math.max(hold.areaMm2, sectionAt(all, lo[2]! + r.tipAtMm, g).reduce((n, v) => n + v, 0) * g.cell ** 2), said = { heightMm: hold.heightMm, footMm2 };
   // Without anything on the plate `holdOf` finds nothing that stands, so nothing that tips.
-  if ((hold.need !== 'ok' || !hold.lever) && footMm2 < (hold.has.foot ? r.footedMm2 : r.tipMm2)) return { why: 'tip', ...said };
+  if ((hold.need !== 'ok' || !hold.lever) && footMm2 < (hold.has.foot ? r.footedMm2 : r.tipMm2)) return { why: 'tip', ...said, ...(!hold.has.foot && hold.areaMm2 < r.failedMm2 && { failed: true as const }) };
   const neck = neckOf(all, lo, hi, r);
   if (neck) return { why: 'neck', ...said, neck };
   // Where a brim alone is enough, the check of the plate says so.

@@ -431,3 +431,17 @@
 .pose-why { margin: 0; padding: 0 2px 4px 22px; font-size: var(--fs-sm); }
 .pose-more { font-size: var(--fs-sm); }
 .pose-more summary { padding: 4px 0; cursor: pointer; }
+
+/* The one check by the button that saves: one line, and the questions below it when they are asked for. */
+.one-check { display: flex; flex-direction: column; gap: 4px; padding-bottom: var(--sp-2); font-size: var(--fs-sm); }
+.one-check-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.one-check svg { flex: none; width: 16px; height: 16px; }
+.one-check[data-light='good'] > .one-check-top > svg, .one-check-list [data-light='good'] svg { color: var(--ok); }
+.one-check[data-light='look'] > .one-check-top > svg, .one-check-list [data-light='look'] svg { color: var(--warn); }
+.one-check[data-light='stop'] > .one-check-top > svg, .one-check-list [data-light='stop'] svg { color: var(--error); }
+.one-check-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.one-check-list li { display: grid; grid-template-columns: 16px minmax(0, auto) minmax(0, 1fr); gap: 8px; align-items: center; line-height: 1.4; }
+.one-check-list svg { color: var(--text-2); }
+.one-check-list em { color: var(--text-2); font-style: normal; text-align: right; }
+.print-foot .one-check .problem { margin: 0; }
+.print-foot .one-check p { padding-bottom: 0; }
