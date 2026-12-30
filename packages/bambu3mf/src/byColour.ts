@@ -6,6 +6,7 @@
  * Colours are put side by side or behind each other with the room the head needs, again as such a list, for every set of colours that can share a plate. The fewest sets
  * that hold all colours are the plates. A colour too large for one plate is cut into several; and a plate that the others have room for is emptied into them, part by part.
  */
+import { isPrinted } from './finalJob';
 import type { HeadRoom } from './purge';
 import type { PartInput } from './writer';
 import type { PartMesh } from './project';
@@ -228,6 +229,6 @@ export function joinedColour(list: readonly Joining[], ofPart: (key: string) => 
   const off = (p: Joining): boolean => p.settings.enable_support === '0', some = list.some(off) && !list.every(off), meshOf = (p: Joining): PartMesh => (some && off(p) ? noSupport(p.mesh) : p.mesh);
   return {
     mesh: meshOf(list[0]!), settings, partSettings: of(list[0]!),
-    extra: list.flatMap((p, k) => [...(k ? [{ name: p.name, filament: p.filament, settings: of(p), mesh: meshOf(p), own: true as const }] : []), ...(some && off(p) ? p.extra.map((e) => (e.kind === 'modifier_part' ? e : { ...e, mesh: noSupport(e.mesh as PartMesh) })) : p.extra)]),
+    extra: list.flatMap((p, k) => [...(k ? [{ name: p.name, filament: p.filament, settings: of(p), mesh: meshOf(p), own: true as const }] : []), ...(some && off(p) ? p.extra.map((e) => (!isPrinted(e) ? e : { ...e, mesh: noSupport(e.mesh as PartMesh) })) : p.extra)]),
   };
 }
