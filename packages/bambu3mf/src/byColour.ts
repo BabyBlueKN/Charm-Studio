@@ -217,14 +217,15 @@ export interface Joining { name: string; filament: number; mesh: PartMesh; setti
 const noSupport = (mesh: PartMesh): PartMesh => ({ ...mesh, marks: new Map([...(mesh.marks ?? []), ['paint_supports', new Map(Array.from({ length: mesh.indices.length / 3 }, (_, t) => [t, '8']))]]) });
 
 /** The parts of one colour as one object: the first is its mesh, the others are volumes of it. `ofPart`: whether a setting can be given to a single volume. */
-export function joinedColour(list: readonly Joining[], ofPart: (key: string) => boolean): { mesh: PartMesh; extra: PartInput[]; settings: Values; partSettings: Values } {
+export function joinedColour(list: readonly Joining[], ofPart: (key: string) => boolean, inheritedWidth = 0): { mesh: PartMesh; extra: PartInput[]; settings: Values; partSettings: Values } {
   const keys = [...new Set(list.flatMap((p) => Object.keys(p.settings)))], same = (k: string): boolean => list.every((p) => JSON.stringify(p.settings[k]) === JSON.stringify(list[0]!.settings[k]));
   const settings: Values = {}, own = keys.filter((k) => !same(k) && !SETTLED.has(k) && ofPart(k)), of = (p: Joining): Values => Object.fromEntries(own.flatMap((k) => (p.settings[k] === undefined ? [] : [[k, p.settings[k]!]])));
   for (const k of keys) if (same(k)) settings[k] = list[0]!.settings[k]!;
   const ringed = list.filter((p) => RING.test(String(p.settings.brim_type)));
-  if (ringed.length) Object.assign(settings, { brim_type: ringed.every((p) => p.settings.brim_type === 'inner_only') ? 'inner_only' : 'outer_only', brim_width: String(Math.max(...ringed.map((p) => Number(p.settings.brim_width ?? 0)))), brim_object_gap: '0' });
+  if (ringed.length) Object.assign(settings, { brim_type: ringed.every((p) => p.settings.brim_type === 'inner_only') ? 'inner_only' : 'outer_only', brim_width: String(Math.max(...ringed.map((p) => Number(p.settings.brim_width ?? inheritedWidth)))), brim_object_gap: '0' });
   // Of the others none needs one: then "none", chosen for one of them, is what all of them get.
   else if (list.some((p) => p.settings.brim_type === 'no_brim')) settings.brim_type = 'no_brim';
+  else if (!same('brim_width')) settings.brim_width = String(Math.max(...list.map((p) => Number(p.settings.brim_width ?? inheritedWidth))));
   if (list.some((p) => p.settings.elefant_foot_compensation === '0')) settings.elefant_foot_compensation = '0';
   const off = (p: Joining): boolean => p.settings.enable_support === '0', some = list.some(off) && !list.every(off), meshOf = (p: Joining): PartMesh => (some && off(p) ? noSupport(p.mesh) : p.mesh);
   return {

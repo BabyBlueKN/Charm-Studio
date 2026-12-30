@@ -65,7 +65,8 @@
 .printer-card:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .printer-card strong { font-size: var(--fs-md); font-weight: 600; }
 .printer-card span { color: var(--text-2); font-size: var(--fs-xs); }
-.printer-other { gap: var(--sp-2); cursor: default; }
+/* A line of its own below the cards, so that they fill whole rows. */
+.printer-card.printer-other { grid-column: 1 / -1; flex-direction: row; gap: var(--sp-3); min-height: 0; cursor: default; }
 .printer-other select { width: 100%; max-width: 160px; }
 .printer-picture { flex: none; width: 64px; height: 56px; margin-bottom: var(--sp-1); fill: none; stroke: var(--text-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .printer-picture .pp-fill { fill: var(--text-2); }

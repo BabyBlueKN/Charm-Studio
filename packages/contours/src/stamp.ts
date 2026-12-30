@@ -13,6 +13,7 @@
 import { bounds, difference, fillPockets, intersection, mapRegions, offset, regionArea, regionBounds, simplify, totalArea, union } from './clip';
 import { backingDefaults, stampDefaults } from '@charm-studio/defaults';
 import { bridgePoints, joinTouching } from './seams';
+import { soundOutlines } from './sound';
 import { connectBacking, fitBacking, type BackingSpec } from './backing';
 import { boundaryGrid, crossingPoints, possibleCrossings, draftInfluenceMm, draftProfile, draftRegion, pocketProfile, type DraftResult } from './draft';
 import type { Bounds2, Issue, Region, Ring, Vec2 } from './types';
@@ -92,6 +93,8 @@ export interface StampParams {
   mount?: RecessSpec | null;
   /** Backing shape (spec §13); absent or 'auto' = follows the design. */
   backingShape?: BackingSpec | null;
+  /** Holes of the design go through the backing too, as in sets older than the current standards. Off: the backing is filled. */
+  openPlate?: boolean;
   /**
    * Per-detail heights (raised height or engraving depth, mm), aligned with the detail regions
    * passed in. Absent: every detail uses `detailMm`. Overlapping details of different heights are
@@ -280,14 +283,21 @@ const CRUMB_MM2 = 0.04;
 /**
  * Where pieces of different depths touch, the shallower one steps back by the standard's gap, so
  * every piece has its own walls. Pieces further apart than that gap are returned as they are.
+ * Returns the middle of every piece of which nothing is left.
  */
-function stepBack(byHeight: Map<number, Region[]>): void {
-  const order = [...byHeight.keys()].sort((a, b) => b - a);
+function stepBack(byHeight: Map<number, Region[]>): Vec2[] {
+  const order = [...byHeight.keys()].sort((a, b) => b - a), lost: Vec2[] = [];
   for (let i = 1; i < order.length; i++) {
     const deeper = offset(order.slice(0, i).flatMap((h) => byHeight.get(h)!), stampDefaults.depthStepGapMm);
-    byHeight.set(order[i]!, byHeight.get(order[i]!)!.flatMap((g) => (totalArea(intersection([g], deeper)) > 1e-6 ? difference([g], deeper).filter((x) => regionArea(x) > CRUMB_MM2) : [g])));
+    byHeight.set(order[i]!, byHeight.get(order[i]!)!.flatMap((g) => {
+      if (totalArea(intersection([g], deeper)) <= 1e-6) return [g];
+      const left = difference([g], deeper).filter((x) => regionArea(x) > CRUMB_MM2);
+      if (!left.length) { const b = regionBounds(g); lost.push([(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2]); }
+      return left;
+    }));
     byHeight.set(order[i]!, bridgePoints(byHeight.get(order[i]!)!));
   }
+  return lost;
 }
 
 export function stampBacking(detailIn: Region[], silhouetteIn: Region[], p: StampParams): Region[] {
@@ -304,6 +314,8 @@ export interface StampBackingResult {
   /** Open space of the design that the plate covers, since its edge closes the neck in front of it, and its area (mm²). */
   closed: Region[];
   closedMm2: number;
+  /** Openings drawn in the design that the plate covers, as the standard asks. The cookie has none there either: nothing cuts them out. */
+  openings: number;
   issues: Issue[];
 }
 
@@ -354,9 +366,9 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
   // separately against an overlapping neighbour never finished.
-  const detail = mergeOverlaps(mirror(detailIn));
+  const detail = mergeOverlaps(mirror(soundOutlines(detailIn).regions));
   // The area the backing must cover: the design grown by the detail's full flare and the edge clearance.
-  const design = union(mirror(silhouetteIn), detail);
+  const design = union(mirror(soundOutlines(silhouetteIn).regions), detail);
   const need = offset(design, backingMarginMm(p), 0.005);
   if (!need.length) throw new Error('The artwork is empty: there is nothing to make a stamp from.');
   const issues: Issue[] = [];
@@ -364,19 +376,20 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // What the backing must make room for: the 2D recess, else a mount cut later in 3D.
   const room = p.recess ?? p.mount ?? null;
   let backing: Region[];
-  let minW: number | null = null, minH: number | null = null, closed: Region[] = [];
+  let minW: number | null = null, minH: number | null = null, closed: Region[] = [], openings = 0;
   if (!shape || shape.shape === 'auto') {
     // One connected piece: separate words or details are bridged.
     const c = connectBacking(need);
     if (c.bridgedMm > 0)
       issues.push({ severity: 'info', code: 'backing-bridged', message: `Separate parts of the design were joined into one backing (gaps bridged with a ${c.bridgedMm.toFixed(1)} mm closing).` });
     // A bay sealed by the backing margin must not leave a hole in the plate.
-    // Preserve holes already drawn in the design, including their islands.
+    // Neither do holes of the design (standard R23.5, section 2: fill internal voids in the backing): the
+    // holes of an O or a B go down to the plate and not through it. Older sets keep theirs, with their islands.
     const drawn = design.flatMap((g) => g.holes);
     closed = need.flatMap((g) => g.holes).filter((h) => !drawn.some((r) => pointInRing(h[0]!, r))).map((h) => ({ outer: [...h].reverse(), holes: [] }));
-    backing = drawn.length ? c.backing.map((g) => ({
-      outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))),
-    })) : fillPockets(c.backing);
+    const open = drawn.length ? c.backing.map((g) => ({ outer: g.outer, holes: g.holes.filter((h) => drawn.some((r) => pointInRing(h[0]!, r))) })) : [];
+    backing = p.openPlate && drawn.length ? open : fillPockets(c.backing);
+    if (!p.openPlate) openings = open.reduce((n, g) => n + g.holes.length, 0);
     // Pockets enclosed between a pad and the design (a C-shaped design around the pad) are filled:
     // holes the backing did not have before would leave thin, useless rims.
     const before = backing;
@@ -427,7 +440,7 @@ function computeBackingFit(detailIn: Region[], silhouetteIn: Region[], p: StampP
   // Simplified within 1 µm: the backing edge is not a critical dimension, and fewer points keep the face count practical.
   backing = simplify(backing, 0.001);
   const b = bounds(backing)!;
-  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), issues };
+  return { backing, widthMm: b.max[0] - b.min[0], heightMm: b.max[1] - b.min[1], minWidthMm: minW, minHeightMm: minH, closed, closedMm2: totalArea(closed), openings, issues };
 }
 
 /** Index of the smallest ring (among `rings`) containing p, or -1. */
@@ -450,7 +463,7 @@ interface DraftCache {
   // floors inside holes) depend on nesting, so they are always joined afresh.
   body?: { key: string; blocks: PolyFace[][] };
   relief?: Map<DraftResult, PolyFace[]>;
-  stepped?: { key: string; groups: Region[][] };
+  stepped?: { key: string; groups: Region[][]; lost: Vec2[] };
   pieces: Map<string, DraftResult>;
   shared?: string;
   /**
@@ -485,14 +498,19 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   const mirror = (rs: Region[]) => (p.mirror ? mapRegions(rs, ([x, y]) => [-x, y], true) : rs);
   // Overlapping artwork shapes (a cross drawn as two bars) are merged first: drafting each one
   // separately against an overlapping neighbour never finished.
-  const mirrored = mirror(detailIn);
   const hs = p.detailHeights;
   if (hs && hs.length !== detailIn.length) throw new Error(`Expected ${detailIn.length} detail heights, got ${hs.length}.`);
   if (hs && hs.some((h) => !(Number.isFinite(h) && h > 0))) throw new Error('Detail heights must be positive.');
+  // An outline that runs over itself is made clean first, or its rounding becomes a wider crown.
+  const sound = soundOutlines(detailIn), mirrored = mirror(sound.regions);
+  const onStamp = ([x, y]: Vec2): Vec2 => [p.mirror ? -x : x, y];
+  const near = (places: Vec2[]) => `(${places[0]![0].toFixed(1)}, ${places[0]![1].toFixed(1)}) mm`;
+  if (sound.crossed.length)
+    issues.push({ severity: 'warning', code: 'outline-crosses', at: sound.crossed.map(onStamp), message: `An outline of the picture crosses itself near ${near(sound.crossed)}. Everything it goes round is raised. Look whether the picture is as you want it.` });
   // Overlaps merge only among details of the same height; each height keeps its own regions.
   const byHeight = new Map<number, Region[]>();
   mirrored.forEach((g, i) => {
-    const h = hs ? hs[i]! : p.detailMm;
+    const h = hs ? hs[sound.of[i]!]! : p.detailMm;
     byHeight.set(h, [...(byHeight.get(h) ?? []), g]);
   });
   if (byHeight.size > 1) {
@@ -514,14 +532,18 @@ export function debossStamp(detailIn: Region[], silhouetteIn: Region[], p: Stamp
   const levels = [...byHeight.keys()];
   const order = levels.map((_, i) => i).sort((a, b) => levels[b]! - levels[a]!);
   const stepKey = cache ? JSON.stringify([order, [...byHeight.values()]]) : '';
+  let lost: Vec2[] = [];
   if (cache?.stepped?.key === stepKey) {
+    lost = cache.stepped.lost;
     const groups = cache.stepped.groups;
     levels.forEach((h, i) => byHeight.set(h, groups[i]!));
   } else {
     for (const [h, rs] of byHeight) byHeight.set(h, mergeOverlaps(rs));
-    if (byHeight.size > 1) stepBack(byHeight);
-    if (cache) cache.stepped = { key: stepKey, groups: [...byHeight.values()] };
+    if (byHeight.size > 1) lost = stepBack(byHeight);
+    if (cache) cache.stepped = { key: stepKey, groups: [...byHeight.values()], lost };
   }
+  if (lost.length)
+    issues.push({ severity: 'warning', code: 'detail-lost', at: lost, message: `${lost.length === 1 ? 'One small piece of the picture is' : `${lost.length} small pieces of the picture are`} left out, near ${near(lost.map(onStamp))}: a piece of another depth stands so close that there is no room for ${lost.length === 1 ? 'it' : 'them'}. Move them apart, give them the same depth, or make the cookie bigger.` });
   const detail: Region[] = [], heights: number[] = [];
   for (const [h, rs] of byHeight) for (const g of rs) { detail.push(g); heights.push(h); }
   const B = p.backingMm, H = heights.length ? Math.max(...heights) : p.detailMm;

@@ -362,6 +362,7 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await expect.poll(() => shapes(page)).toEqual(['face', 'plug']);
   await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 60_000 });
   await shot(page, 'N2-straight-taper');
+  await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
   await expect(id(page, 'tool-sizes-count')).toBeVisible();
@@ -625,6 +626,7 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
     await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
     expect(await parts(page)).toBe(1);
   }
+  await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
   await checked(page);
   await page.evaluate(() => { (window as unknown as { holdCuts: boolean }).holdCuts = false; });

@@ -15,7 +15,8 @@ const solidOf = (m: TriMesh): Manifold => new engine.Manifold(new engine.Mesh({ 
 const halves = (s: Manifold, z = 0): Local[] => cutAtPlane(engine, meshOf(s), { normal: [0, 0, 1], point: [0, 0, z] }).parts.map((p) => p.mesh as Local).sort((a, b) => Math.min(...zs(a)) - Math.min(...zs(b)));
 const zs = (m: TriMesh): number[] => Array.from(m.positions).filter((_, i) => i % 3 === 2);
 const box = (x: number, y: number, z = 40): Local[] => halves(engine.Manifold.cube([x, y, z], true), 2);
-const make = (parts: Local[], options: PegOptions) => { const r = pegParts(engine, parts, sizes, [], options); return { ...r, joint: r.joints[0]! }; };
+/** As laid out before a peg had to print well to be built in (layout 13: loosePeg.test.ts). */
+const make = (parts: Local[], options: PegOptions) => { const r = pegParts(engine, parts, sizes, [], { layout: 12, ...options }); return { ...r, joint: r.joints[0]! }; };
 const one = (parts: Local[], o: PegOverride) => make(parts, { joints: () => o });
 /** The least there is between the parts beside the face they meet in: the upper one is lifted a hair, so that the faces do not count. */
 const overlap = (a: TriMesh, b: TriMesh): number => solidOf(a).intersect(solidOf(b)).volume();

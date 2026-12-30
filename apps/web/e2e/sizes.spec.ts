@@ -109,6 +109,8 @@ test('a name: the letters set the size, thin ones can be made thicker, and anoth
   await open(page);
   await go(page, 'text');
   await page.getByTestId('text-content').fill('Mia');
+  // The letters as they are drawn: they start thicker.
+  await page.getByTestId('text-unthicken').click({ timeout: 60_000 });
   await page.getByTestId('text-apply').click({ timeout: 60_000 });
   await expect.poll(async () => (await parts(page)).length).toBe(2);
   await chooseStamp(page);

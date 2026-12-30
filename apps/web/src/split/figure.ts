@@ -1,6 +1,6 @@
 /** Where things are on a figure: which way it faces, its left and right, and what its areas of colour are (eyes, a mouth). Plain functions, without the worker around them. */
 import { splitterDefaults } from '@charm-studio/defaults';
-import { edgeAlong, mostlyMade, sideOf, triangleArea, type ColourPart, type PartCandidate, type TriMesh, type Vec3, type WholeFigure } from '@charm-studio/mesh';
+import { cleanerOrder, edgeAlong, mostlyMade, sideOf, triangleArea, type ColourPart, type PartCandidate, type PullOrderSizes, type TriMesh, type Vec3, type WholeFigure } from '@charm-studio/mesh';
 
 type Mesh = TriMesh;
 
@@ -355,4 +355,42 @@ export function nameParts(mesh: Mesh, parts: readonly Pick<ColourPart, 'triangle
     taken.set(base, had);
     return had > 1 ? `${base} ${had}` : base;
   });
+}
+/** What `cleanOrder` asks of the shape. */
+export interface OrderAsk {
+  /** Skin on the wrong part for an order (`pullOrders`), mm2. */
+  sum: (order: readonly Uint8Array[]) => number;
+  touch: (a: Uint8Array, b: Uint8Array) => boolean;
+  areaOf: (on: Uint8Array) => number;
+  /** A part in its two halves, once `gone` is off. */
+  halves: (top: Uint8Array, gone: Uint8Array) => { front: Uint8Array; back: Uint8Array } | null;
+  sizes: Pick<PullOrderSizes, 'gainMm2' | 'gainShare' | 'halvesFromMm2'>;
+  /** Whether the plan may have one part more. */
+  room: boolean;
+}
+/**
+ * The parts of a figure in the order they come off, the one that leaves least skin on the wrong part. Hair and face change places where that
+ * is clearly cleaner: a lock over the forehead holds the face. A top that arms go round, where face and arms are one piece of skin, is taken
+ * in a front and a back before the skin, which keeps the chest inside it: in one piece, some of it ends on the arms.
+ */
+export function cleanOrder<T extends { name: string; triangles?: Uint8Array }>(list: readonly T[], { sum, touch, areaOf, halves, sizes, room }: OrderAsk): T[] {
+  const isFace = (i: T): boolean => i.name === 'Face' || i.name === 'Face and arms', face = list.find(isFace), hair = list.find((i) => i.name === 'Hair'), out = [...list];
+  if (!face?.triangles || !hair?.triangles || !touch(hair.triangles, face.triangles)) return out;
+  const [a, b] = [out.indexOf(face), out.indexOf(hair)], now = a < b ? [face.triangles, hair.triangles] : [hair.triangles, face.triangles];
+  if (cleanerOrder([sum(now), sum([...now].reverse())], sizes)) {
+    // The later of the two goes right before the earlier.
+    out.splice(Math.min(a, b), 0, ...out.splice(Math.max(a, b), 1));
+  }
+  if (!room || face.name !== 'Face and arms' || out.indexOf(hair) > out.indexOf(face)) return out;
+  // The largest thing on the skin that is not in front of it all, as an eye is.
+  const top = out.filter((i) => i !== face && i !== hair && i.triangles && !/ (eye|arm|sleeve)$/.test(i.name) && touch(i.triangles, face.triangles!)).sort((p, q) => areaOf(q.triangles!) - areaOf(p.triangles!))[0];
+  if (!top) return out;
+  const before = sum([hair.triangles]), whole = sum([hair.triangles, face.triangles, top.triangles!]) - before;
+  if (whole < sizes.halvesFromMm2) return out;
+  const two = halves(top.triangles!, hair.triangles);
+  // About as good is good enough: the skin stays whole. One piece only where it is clearly cleaner.
+  if (!two || sum([hair.triangles, two.back, two.front, face.triangles]) - before >= whole + sizes.gainMm2) return out;
+  out.splice(out.indexOf(top), 1);
+  out.splice(out.indexOf(face), 0, { ...top, name: `${top.name || 'Top'}, back`, triangles: two.back }, { ...top, name: `${top.name || 'Top'}, front`, triangles: two.front });
+  return out;
 }

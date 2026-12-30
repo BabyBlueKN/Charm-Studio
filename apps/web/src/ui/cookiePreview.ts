@@ -10,6 +10,7 @@ import type { Region } from '@charm-studio/contours';
 import { defaultCutterSettings, type CutterSettings, type NodeId, type Project, type StampNode, type StampSettings } from '@charm-studio/document';
 import type { CookiePreviewRegions, NodeResult } from '@charm-studio/kernel/browser';
 import type { CookieView } from '@charm-studio/render';
+import { keepCookieInView } from '../state/actions';
 import { kernel, useApp, viewportRef } from '../state/app';
 import { geometryFor, usePrinting } from '../printing/printing';
 
@@ -129,6 +130,7 @@ export function useCookiePreview(hidden: boolean, always = false): void {
       const list = found.filter((v): v is { view: CookieView; ob: ReturnType<typeof boundsOf> } => !!v);
       placeOnPlate(project, results, list);
       viewportRef.current?.setCookies(list.map((x) => x.view));
+      keepCookieInView();
     });
     return () => {
       stale = true;

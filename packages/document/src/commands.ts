@@ -35,8 +35,10 @@ import {
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
-import { scaledPositions, trianglesIn } from './mesh';
-import { resizedTexts } from './modelText';
+import { meshSize, scaledPositions, triangles, trianglesIn } from './mesh';
+import { resizedHoles } from './meshHoles';
+import { resizedZones, solidZones, zonesIn } from './solidZones';
+import { askedSize, askSize, bareFactors, resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
@@ -354,7 +356,7 @@ function teardropTransform(p: Project, id: NodeId, radius: number, length: numbe
  * A part of the editor, itself first and then all that is in it, in a new size. Nothing when it cannot have exactly that one: a round tube
  * cannot be stretched to one side, and what is turned inside a group not either.
  */
-function resizedPart(project: Project, part: readonly SceneNode[], f: Vec3): SceneNode[] | undefined {
+export function resizedPart(project: Project, part: readonly SceneNode[], f: Vec3): SceneNode[] | undefined {
   const root = part[0]!, even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], store = new DocumentStore({ ...project, rootIds: [root.id], nodes: Object.fromEntries(part.map((n) => [n.id, { ...n, locked: false }])) });
   try {
     for (const n of part) {
@@ -1038,15 +1040,18 @@ export const commands = {
     }
     if (n?.kind === 'mesh') {
       assertEditable(store.project, [id]);
-      const f = factors.map((v) => Math.abs(v)) as Vec3;
-      if (f.every((v) => v === 1)) return;
-      const positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f));
+      const whole = factors.map((v) => Math.abs(v)) as Vec3;
+      if (whole.every((v) => v === 1)) return;
+      const f = (n.texts ? bareFactors(n, whole) : whole) as Vec3, positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f)), holes = n.holes && resizedHoles(n, f, { positions, indices: n.indices });
       store.transact(`Resize ${n.name}`, (d) => {
         const dn = d.nodes[id];
         if (dn?.kind !== 'mesh') return;
         dn.positions = positions;
         if (texts) dn.texts = texts; else delete dn.texts;
+        if (holes) dn.holes = holes; else delete dn.holes;
+        if (n.solid) dn.solid = resizedZones(n.solid, f);
       });
+      if (texts?.stretched) { const before = askedSize(n.texts); askSize(texts, whole.map((k, d) => (k === 1 ? before?.[d] ?? null : meshSize(n)[d]! * k))); }
       return;
     }
     if (n && n.kind === 'text') throw new Error('Change the letter height to resize text; the outlines are regenerated from the font.');
@@ -1420,12 +1425,15 @@ export const commands = {
     if (all.some((o) => ['stamp', 'cutter', 'handle'].includes(p.nodes[o]!.kind))) throw new Error('Parts of a cookie set cannot be joined with a 3D model.');
     assertEditable(p, [id, ...all]);
     assertOutsidePieces(p, [id, ...gone]);
-    const count = trianglesIn(made);
+    const count = trianglesIn(made), solid = zonesIn([id, ...gone].flatMap((o) => solidZones(p, o, () => ({ ...triangles(made), stands: transformToMatrix(n.transform) }))), n);
     if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colours do not fit the new shape.');
     store.transact(label, (d) => {
       // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
-      const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
+      const { paint: _paint, filePrint, ...rest } = structuredClone(n) as MeshNode & { texts?: unknown; holes?: unknown }, { marks: _marks, ...printed } = filePrint ?? {}, ink = (made.colour ?? made.paint?.colours[0])?.filamentId;
       delete rest.texts;
+      delete rest.holes;
+      // Holes that went into the new skin print solid all round as before.
+      if (solid.length) rest.solid = solid; else delete rest.solid;
       if (made.colour) { rest.color = made.colour.hex; delete rest.filamentId; }
       d.nodes[id] = { ...rest, ...(filePrint && { filePrint: printed }), ...(ink && { filamentId: ink }), positions: made.positions, indices: made.indices, ...(made.paint && { paint: structuredClone(made.paint) }) } as Draft<MeshNode>;
       for (const o of all) delete d.nodes[o];

@@ -97,7 +97,8 @@ describe('wishes', () => {
   it('are given as text between quotes, each with its number', () => {
     const text = drawWishes('back', ['white "shoes"', 'no hat'], true);
     expect(text).toContain('1. "white \\"shoes\\""\n2. "no hat"');
-    expect(text).toContain('new-back.png');
+    expect(text).toContain('from the back');
+    expect(text).toContain('save or write no file');
     expect(wishesCheck(['front', 'back'], ['no hat'])).toContain('front as it was, front as it is now; back as it was');
   });
   it('stand beside the parts that were seen before, when the finished model is looked at', () => {
