@@ -12,3 +12,4 @@
 - O, 0, B, D, 8, o and e keep their openings at 6 to 20 mm capitals in the usual script font.
 - `thicken.test.ts` now also asks for the least width of the bridge over a slit.
 - The flat view test finds the part nearest to the middle of the view, because the finished cookie is in view as well.
+- The outlines of whole pictures (`same-outlines.test.ts`) are again the ones of December 24, to 0.001 mm; the changed copy for the made-up spots is taken back.
