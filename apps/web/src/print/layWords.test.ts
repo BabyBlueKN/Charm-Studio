@@ -30,6 +30,7 @@ describe('Position for me in words', () => {
     expect(troubleWords(lying({ stands: 'foot', why: 'tip' }), len)).toBe('It stands on little.');
     expect(troubleWords(lying({ stands: 'foot', why: 'top', seenMm2: 885 }), len)).toBe('It is top-heavy. What hangs comes out rough; no better side was found.');
     expect(troubleWords(lying({ seenMm2: 140 }), len)).toBe('What hangs comes out rough; no better side was found.');
+    expect(troubleWords(lying({ seenMm2: 885 }), len, true)).toBe('What hangs comes out rough. As it lay before it comes out cleaner, but needs our support.');
     expect(troubleWords(lying({ stands: 'held', air: air(1) }), len)).toBe('One piece begins in the air.');
     expect(troubleWords(lying({ stands: 'held', air: air(4) }), len)).toBe('4 pieces begin in the air.');
     expect(troubleWords(lying({ stands: 'held', ceilingMm2: 228 }), len)).toBe('A ceiling of 228 mm² hangs over nothing.');

@@ -6,8 +6,8 @@ import { askModel, downOf, laidByHand, LANES, setPartsDown, useModel, waysNow, t
 import type { PositionApi } from './position.worker';
 
 type Vec3 = [number, number, number];
-/** What was done with a part. `turned`: laid otherwise than before. `was`: how it stood before. */
-export interface LaidPart { key: string; turned: boolean; was: Lying; lies: Lying }
+/** What was done with a part. `turned`: laid otherwise than before. `was`: how it stood before. `cleaner`: then it would come out much cleaner, with support of ours. */
+export interface LaidPart { key: string; turned: boolean; cleaner: boolean; was: Lying; lies: Lying }
 interface LayAll {
   busy: { done: number; all: number } | null;
   /** Of the parts as they were laid then: another way or another cut, and it is no longer true. */
@@ -17,6 +17,15 @@ interface LayAll {
 export const useLayAll = create<LayAll>(() => ({ busy: null, said: null, problem: null }));
 /** What was said still holds for the parts as they lie now. Undo takes it back too. */
 export const saidNow = ({ said }: Pick<LayAll, 'said'>, { now, lay }: Pick<ModelState, 'now' | 'lay'>): LayAll['said'] => (said && said.now === now && (['on', 'stay', 'tilt', 'goal', 'hand', 'down'] as const).every((k) => said.lay[k] === lay[k]) ? said : null);
+
+/** One part as it lay before again, chosen by a person now; the rest of what was said still holds. */
+export function layBack(key: string): void {
+  const said = saidNow(useLayAll.getState(), useModel.getState()), part = said?.parts.find((p) => p.key === key);
+  if (!said || !part) return;
+  setPartsDown({ [key]: part.was.down });
+  const { now, lay } = useModel.getState();
+  useLayAll.setState({ said: { ...said, now, lay, parts: said.parts.map((p) => (p === part ? { ...p, turned: false, cleaner: false, lies: p.was } : p)) } });
+}
 
 let run = 0, workers: Worker[] = [];
 function end(): void { for (const w of workers) w.terminate(); workers = []; }
@@ -48,7 +57,7 @@ export async function layAll({ keys, whole, also = false }: { keys: readonly str
     const turned = Object.fromEntries([...found].flatMap(([k, p]) => (p.turned ? [[k, p.best.down] as const] : [])));
     if (Object.keys(turned).length) setPartsDown(turned, true);
     const n = useModel.getState();
-    useLayAll.setState({ busy: null, said: { now: n.now, lay: n.lay, byHand, whole, parts: keys.flatMap((key) => { const p = found.get(key); return p ? [{ key, turned: p.turned, was: p.now, lies: p.best }] : []; }) } });
+    useLayAll.setState({ busy: null, said: { now: n.now, lay: n.lay, byHand, whole, parts: keys.flatMap((key) => { const p = found.get(key); return p ? [{ key, turned: p.turned, cleaner: p.cleaner, was: p.now, lies: p.best }] : []; }) } });
     return true;
   } catch (e) {
     if (mine !== run) return false;

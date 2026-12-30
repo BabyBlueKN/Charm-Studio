@@ -23,9 +23,9 @@ export function sideWords([x, y, z]: readonly [number, number, number]): string 
 }
 const mm2 = (v: number): string => (v < 1 ? 'less than 1 mm²' : `${Math.round(v)} mm²`);
 export const lieWords = (l: Lying, len: (mm: number) => string): string => [`${sideWords(l.down)} on ${mm2(l.footMm2)}`, `${len(l.heightMm)} high`, ...(l.seenMm2 >= 1 ? [`${mm2(l.seenMm2)} of what you see hangs`] : [])].join(', ');
-/** Why it does not print by itself. Null: it does. */
-export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'heightMm' | 'seenMm2'>, len: (mm: number) => string): string | null {
-  const rough = seenMm2 > positionDefaults.roughMm2 ? 'What hangs comes out rough; no better side was found.' : null;
+/** Why it does not print by itself, or not cleanly. Null: it does. `before`: as it lay before it would come out much cleaner, with support of ours. */
+export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }: Pick<Lying, 'stands' | 'why' | 'air' | 'ceilingMm2' | 'heightMm' | 'seenMm2'>, len: (mm: number) => string, before = false): string | null {
+  const rough = before ? 'What hangs comes out rough. As it lay before it comes out cleaner, but needs our support.' : seenMm2 > positionDefaults.roughMm2 ? 'What hangs comes out rough; no better side was found.' : null;
   if (stands === 'stands') return rough;
   if (stands === 'foot') return [why === 'tip' ? 'It stands on little.' : 'It is top-heavy.', rough].filter(Boolean).join(' ');
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;

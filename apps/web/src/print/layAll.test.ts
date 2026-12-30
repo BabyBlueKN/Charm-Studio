@@ -13,10 +13,10 @@ vi.mock('../split/model', () => ({
   setPartsDown: (down: unknown, found: boolean) => { run.laid.push([down, found]); run.state = { ...run.state, lay: { on: true, down } }; },
 }));
 vi.stubGlobal('Worker', class { onerror = null; terminate(): void { run.ended++; } });
-const { layAll, saidNow, stopLaying, useLayAll } = await import('./layAll');
+const { layAll, layBack, saidNow, stopLaying, useLayAll } = await import('./layAll');
 
 const lying = (down: Vec3, stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 50, heightMm: 10, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0 });
-const stays = (): Position => { const now = lying([0, 0, -1]); return { now, best: now, turned: false, looked: 1 }; }, turns = (down: Vec3): Position => ({ now: lying([0, 0, -1], 'falls'), best: lying(down), turned: true, looked: 3 });
+const stays = (): Position => { const now = lying([0, 0, -1]); return { now, best: now, turned: false, cleaner: false, looked: 1 }; }, turns = (down: Vec3): Position => ({ now: lying([0, 0, -1], 'falls'), best: lying(down), turned: true, cleaner: true, looked: 3 });
 const SIZES: Record<number, string> = { 10: 'a', 30: 'b', 20: 'c', 40: 'hand' };
 beforeEach(() => {
   Object.assign(run, { laid: [], asked: [], wait: null, ended: 0, bySize: SIZES, answer: (key: string) => (key === 'b' ? turns([0, 0, 1]) : key === 'hand' ? turns([1, 0, 0]) : stays()) });
@@ -48,6 +48,15 @@ describe('laying all parts', () => {
     await layAll({ keys: ['a', 'c'], whole: true });
     expect(run.laid).toEqual([]);
     expect(useLayAll.getState().said!.parts).toHaveLength(2);
+  });
+  it('lays one part back as it lay, as chosen by a person, and still says the rest', async () => {
+    await layAll({ keys: ALL, whole: true });
+    layBack('b');
+    expect(run.laid.at(-1)).toEqual([{ b: [0, 0, -1] }, undefined]);
+    const said = saidNow(useLayAll.getState(), now())!;
+    expect(said.parts.map((p) => [p.key, p.turned, p.cleaner, p.lies.stands])).toEqual([['a', false, false, 'stands'], ['b', false, false, 'falls'], ['c', false, false, 'stands']]);
+    layBack('hand');
+    expect(run.laid, 'nothing was said of that one').toHaveLength(2);
   });
   it('says nothing any more once a part lies otherwise', async () => {
     await layAll({ keys: ALL, whole: true });

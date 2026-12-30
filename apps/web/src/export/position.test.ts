@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Manifold } from 'manifold-3d';
 import { connect, loadEngine, type Engine } from '@charm-studio/mesh';
-import { better, positionOf, standsAs, tooTall, type Lying } from './position';
+import { better, positionOf, standsAs, tooTall, worthTurning, type Lying } from './position';
 import type { Shape, Vec3 } from './saferWay';
 
 let engine: Engine;
@@ -61,6 +61,14 @@ it('takes the cheaper of two ways that both need support of ours, but no tip, no
   const held = lying({ stands: 'held', costMm3: 900 }), falls = (l: Partial<Lying>) => lying({ stands: 'falls', why: 'top', costMm3: 100, ...l });
   expect(better(falls({}), held)).toBe(true);
   for (const l of [{ low: false }, { why: 'tip' }, { why: 'neck' }] as const) expect(better(falls(l), held), JSON.stringify(l)).toBe(false);
+});
+
+it('does not turn a part that needs support of ours anyway onto a much rougher side', () => {
+  const was = lying({ stands: 'falls', why: 'tip', low: false, seenMm2: 83, costMm3: 13300 }), on = (l: Partial<Lying>) => lying({ stands: 'held', seenMm2: 542, costMm3: 22400, ...l });
+  expect(worthTurning(on({}), was), 'rough all over the back').toBe(false);
+  expect(worthTurning(on({ costMm3: 16000 }), was), 'not much rougher, and held').toBe(true);
+  expect(worthTurning(on({ stands: 'foot', why: 'top' }), was), 'it prints by itself there').toBe(true);
+  expect(worthTurning(on({ stands: 'falls', why: 'top', costMm3: 100 }), lying({ stands: 'held', costMm3: 9000 })), 'nor from held to falling').toBe(false);
 });
 
 describe('the way that is found', () => {

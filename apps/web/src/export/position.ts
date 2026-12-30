@@ -34,8 +34,8 @@ export interface Lying {
   /** All but `stands` together, to compare ways that print as well. */
   costMm3: number;
 }
-/** `best` is `now` when no other way is better by enough. */
-export interface Position { now: Lying; best: Lying; turned: boolean; looked: number }
+/** `best` is `now` when no other way is better by enough. `cleaner`: it prints by itself like `best`, but as it lay, with support of ours, it would come out much cleaner. */
+export interface Position { now: Lying; best: Lying; turned: boolean; cleaner: boolean; looked: number }
 
 /** So many times as high as its foot is wide. */
 const slimBy = ({ heightMm, footMm2 }: Pick<Risk, 'heightMm' | 'footMm2'>, times: number): boolean => heightMm > times * Math.sqrt(footMm2);
@@ -63,6 +63,11 @@ export function better(a: Lying, b: Lying): boolean {
   const prints = rank(a) - rank(b);
   return prints ? prints < 0 : worth(a) < worth(b);
 }
+/** Lying like `a`, much more of what one sees comes out rough than like `b`. */
+export const rougher = (a: Lying, b: Lying): boolean => a.seenMm2 > P.roughMm2 && worth(a) > P.roughTimes * worth(b);
+/** Whether a part is turned at all. One that needs support of ours on its best side too is not turned onto a much rougher one: then it stays, and gets it there. */
+export const worthTurning = (best: Lying, was: Lying): boolean => best !== was && !(was.stands === 'held' && best.stands === 'falls') && !(rank(best) >= 2 && rougher(best, was))
+  && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
 
 /** Looks at one part from any side. */
 function looks(shape: Shape) {
@@ -109,6 +114,6 @@ export function positionOf(shape: Shape, now: Vec3 = [0, 0, -1], known: readonly
       if (sure && rank(sure) <= rank(l)) break;
     }
   }
-  const turned = best !== was && !(was.stands === 'held' && best.stands === 'falls') && (rank(best) < rank(was) || worth(best) <= worth(was) * (1 - P.leastShare) - P.leastMm3);
-  return { now: was, best: turned ? best : was, turned, looked };
+  const turned = worthTurning(best, was);
+  return { now: was, best: turned ? best : was, turned, cleaner: turned && rank(best) < 2 && rougher(best, was), looked };
 }
