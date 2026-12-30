@@ -225,6 +225,9 @@
 /* The page says which step it is; its picture shows a mouse. */
 .on-phone :is(.tool-steps li span, .tool-card .tool-picture) { display: none; }
 .on-phone .tool-steps { gap: 2px; }
+/* On a narrow phone with wide letters the name of the tool has two lines: Undo and Redo stay in the window. */
+.on-phone .tool-top h2 { min-width: 0; line-height: 1.15; white-space: normal; }
+.on-phone .tool-top > :is(.btn, .tool-history) { flex: none; }
 .on-phone .tool-body { padding-block: var(--sp-2); }
 .on-phone .tool-end { padding: 6px var(--sp-3); }
 
@@ -291,7 +294,7 @@
   .on-phone .to-phone { width: 140px; }
   .on-phone .app-tabs { right: 140px; }
   .app.app.on-phone.with-tiles, .app.app.on-phone.with-tiles.add-docked {
-    grid-template: 'top top top top' var(--bar-h) 'flow flow flow flow' var(--flow-row, var(--flow-h)) 'tiles rail center props' minmax(0, 1fr) 'status status status status' var(--status-h) / 68px var(--rail-w) minmax(0, 1fr) auto;
+    grid-template: 'top top top top' var(--bar-h) 'flow flow flow flow' var(--flow-row, var(--flow-h)) 'tiles rail center props' minmax(0, 1fr) 'status status status status' var(--status-h) / 76px var(--rail-w) minmax(0, 1fr) auto;
   }
   .app.app.on-phone:is(.tab-cookie, .tab-handles, .tab-print):not(.with-tiles) {
     grid-template: 'top top top' var(--bar-h) 'docs docs docs' var(--docs-h) 'flow flow flow' var(--flow-h) 'rail center props' minmax(0, 1fr) 'status status status' var(--status-h) / var(--rail-w) minmax(0, 1fr) auto;
@@ -300,7 +303,7 @@
   .on-phone .tiles > :is([role='tablist'], ol) { display: grid; }
   .on-phone .tiles .tile { width: 100%; }
   .on-phone .tile:is([data-testid='tile-print'], [data-testid='flow-print'])::before { display: none; }
-  .app.on-phone.with-tiles:has(> .flow-tiles) .modal-backdrop.page { top: calc(var(--bar-h) + var(--docs-h)); left: 68px; }
+  .app.on-phone.with-tiles:has(> .flow-tiles) .modal-backdrop.page { top: calc(var(--bar-h) + var(--docs-h)); left: 76px; }
   .on-phone.with-tiles > .print-place { grid-area: 3 / 2 / 4 / -1; }
   .on-phone:not(.with-tiles) > .print-place { grid-area: 4 / 1 / 5 / -1; }
   .app.on-phone.with-tiles > .welcome { grid-area: 3 / 2 / 4 / -1; }

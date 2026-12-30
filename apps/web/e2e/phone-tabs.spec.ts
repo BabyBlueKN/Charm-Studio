@@ -188,7 +188,10 @@ test('on its side the model and its tools are beside each other', async ({ page 
   await start(page);
   await good(page, 'side start');
   await open(page);
-  for (const tile of ['split', 'paint', 'print', 'edit']) { await id(page, `tile-${tile}`).tap(); await good(page, `side ${tile}`); }
+  for (const letters of ['', ' wide']) {
+    if (letters) await wide(page);
+    for (const tile of ['split', 'paint', 'print', 'edit']) { await id(page, `tile-${tile}`).tap(); await good(page, `side ${tile}${letters}`); }
+  }
   await id(page, 'tile-split').tap();
   const [view, tools] = [(await id(page, 'parts-view').boundingBox())!, (await page.locator('.model-side:not(.parts-side)').boundingBox())!];
   expect(tools.x).toBeGreaterThanOrEqual(view.x + view.width - 1);

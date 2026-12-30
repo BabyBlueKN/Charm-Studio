@@ -278,20 +278,24 @@ test('A cutting tool on a narrow screen: the figure has room, and nothing lies o
   await openToy(page, 3);
   await side(page, 'cut');
   await id(page, 'tool-draw').tap();
-  for (const [width, height] of [[390, 844], [320, 568], [640, 900], [844, 390], [820, 1180]] as const) {
-    await page.setViewportSize({ width, height });
-    await page.waitForTimeout(500);
-    const view = (await id(page, 'parts-view').boundingBox())!;
-    expect(Math.min(view.width, view.height), `the figure at ${width}`).toBeGreaterThan(230);
-    const over = await page.locator('.tool-top').evaluate((bar) => {
-      const boxes = [...bar.querySelectorAll('h2, button, .tool-steps li.now i, .tool-steps li.now span')].map((e) => ({ what: e.textContent || e.getAttribute('aria-label'), r: e.getBoundingClientRect() })), out: string[] = [];
-      boxes.forEach((a, i) => { if (a.r.right > innerWidth + 0.5) out.push(`${a.what} is outside`); for (const b of boxes.slice(i + 1)) if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) out.push(`${a.what} over ${b.what}`); });
-      return out;
-    });
-    expect(over, `the bar at ${width}`).toEqual([]);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0);
-    await shot(page, `tool-${width}`);
-    if (width !== 320) await expect(id(page, 'tool-says')).toBeInViewport({ ratio: 1 });
+  // Also where the letters of a device are wide, on whatever computer this runs.
+  for (const letters of ['', ' wide']) {
+    if (letters) await page.addStyleTag({ content: "* { font-family: 'DejaVu Sans', Verdana, sans-serif !important; }" });
+    for (const [width, height] of [[390, 844], [320, 568], [640, 900], [844, 390], [820, 1180]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(500);
+      const view = (await id(page, 'parts-view').boundingBox())!;
+      expect(Math.min(view.width, view.height), `the figure at ${width}${letters}`).toBeGreaterThan(230);
+      const over = await page.locator('.tool-top').evaluate((bar) => {
+        const boxes = [...bar.querySelectorAll('h2, button, .tool-steps li.now i, .tool-steps li.now span')].map((e) => ({ what: e.textContent || e.getAttribute('aria-label'), r: e.getBoundingClientRect() })), out: string[] = [];
+        boxes.forEach((a, i) => { if (a.r.right > innerWidth + 0.5) out.push(`${a.what} is outside`); for (const b of boxes.slice(i + 1)) if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) out.push(`${a.what} over ${b.what}`); });
+        return out;
+      });
+      expect(over, `the bar at ${width}${letters}`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0);
+      await shot(page, `tool-${width}${letters.replace(' ', '-')}`);
+      if (width !== 320) await expect(id(page, 'tool-says')).toBeInViewport({ ratio: 1 });
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(id(page, 'tool-snap')).toBeInViewport();
