@@ -427,6 +427,12 @@ A part is turned only when it prints better or costs clearly less. Where no side
 
 **Known:** three parts of one plate that failed and those that came out. Every part that came out without help was at most 4.5 times as high as its foot is wide, the three that failed 6.7 to 36 times. **Guesses:** all other limits. **Open:** a print of parts laid by it; mirrored parts are not laid alike; lists of several files have no such button yet.
 
+**A tilt for a whole figure** (`export/tilted.ts`, `tiltFoot.ts`, `tiltDefaults`, setting `tilt_foot`). Offered, never done by itself, and only for an uncut model printed alone that stands upright on a flat face. Its front is taken to look to -Y.
+
+- **Which tilt:** every 5° up to 30°, back and forward. What hangs is counted by the layers in use, thinner ones above `fine_from` included, and what hangs at the face counts three times. At least 8 mm² and 35 % less must hang, at the face or in all, and all that hangs may grow by no more than half of what the face gains. It is the best tilt that stands, not the largest.
+- **How it stands:** on the edge of the dress, a few mm², so the support of Bambu Studio is not relied on. A body of our own goes under the face it stood on, in the filament of the figure and with the usual gap, with a sheet round it that reaches out up to 15 mm. Height against the narrow width of that foot through the middle of the weight, at the worst moment, must be at most 2.4 (the bar is 2.5, `holdOf`), with nothing but the figure weighing. The face above it is kept off from the slicer's support, so a contact filament never comes between the two.
+- **Known:** nothing, no such print was made. **Open:** how the foot comes off, whether the edge of the dress stays clean, figures that do not look to -Y, cut figures.
+
 ## Even prints for figures (W-70c, 2026-12-24)
 
 Read from the G-code of Bambu Studio 02.09.02.65 with `tools/bambu/even-check.ts`: two real split figures, A1, 0.4 mm, Balanced. **Nothing was printed.**
