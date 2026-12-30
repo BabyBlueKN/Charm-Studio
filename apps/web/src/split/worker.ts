@@ -2345,8 +2345,8 @@ const api = {
     const reasons: string[] = [];
     const alongLoop: typeof along = (groove) => {
       if (!rim || !cleanIn(fix)) return along(groove);
-      // Its rim thick beside a neck, where that can be cut.
-      if (rimsIn(fix)) try { return along({ ...groove!, shallow: splitterDefaults.edgeCut.shallow }); } catch (e) { if (isFatal(e) || !(e instanceof MeshError)) throw e; }
+      // The rim of a shell thick beside a neck, where that can be cut. Not a limb with its root under the rim: the wall further in left more of the shell on a tail.
+      if (rimsIn(fix) && !foot) try { return along({ ...groove!, shallow: splitterDefaults.edgeCut.shallow }); } catch (e) { if (isFatal(e) || !(e instanceof MeshError)) throw e; }
       try {
         return along(groove);
       } catch (e) {
@@ -2879,7 +2879,7 @@ const api = {
     const E = D.edgeCut, edges = new Map<Uint8Array, NonNullable<PlanItemData['edge']>>(), rims = new Map<Uint8Array, { on: Uint8Array; widest?: { loop: Vec3[]; way: Vec3; offMm: number; on: Uint8Array; marksMm2: [number, number] } }>();
     const bands = new Map<Uint8Array, { on: Uint8Array; loop: Vec3[]; way: Vec3 }>();
     const hollow = new Uint8Array(n), flatLimbs: { triangles: Uint8Array; areaMm2: number }[] = [];
-    // In its groove also beside a neck and over what a limb covers; all else of it stays. `others`: what is tried when a cut along it strays, first with fewer places moved, then as it was.
+    // The line of a shell in its groove also beside a neck and over what a limb covers; all else of it stays. `others`: what is tried when a cut along it strays, first with fewer places moved, then as it was.
     const inGroove = (loop: EdgeLoop, way: Vec3): { loop: Vec3[]; others?: Vec3[][] } => {
       const moved = [E.hang, { ...E.hang, leastMm: E.hang.nextLeastMm }, { ...E.hang, leastMm: E.hang.hangMm }].flatMap((sizes) => { const r = rimInGroove(seamSkinOf(key, false), loop, way, grooveCut(), D.snap, sizes); return r ? [r.points] : []; }), lines = [...moved, loop.points].filter((l, i, all) => all.findIndex((o) => JSON.stringify(o) === JSON.stringify(l)) === i);
       return { loop: lines[0]!, ...(lines.length > 1 && { others: lines.slice(1) }) };
@@ -2907,7 +2907,7 @@ const api = {
       if (found && all && areaOf(all) <= D.partNames.limbTimes * l.areaMm2) {
         const { loop, way, root, foot } = found;
         stands.delete(triangles);
-        edges.set(all, { ...(found.groove ? inGroove(loop, way) : { loop: loop.points }), way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }), ...(root && foot && { foot }) });
+        edges.set(all, { loop: loop.points, way, offMm: loop.offMm, flat: flatPlane, ...(found.groove && { rim: true as const }), ...(root && foot && { foot }) });
         all.forEach((v, t) => { if (v) gone[t] = hollow[t] = 1; });
         candidates.push({ kind: 'limb', name: l.name, triangles: all, plane: across(loop.points, way), ...(pair && { pair }) });
         continue;
