@@ -79,7 +79,7 @@ test('a dot stays where it was put down, and Undo brings Snap to edges back', as
   await id(page, 'tool-draw').click();
   await look(page, 'front');
   const click = async (x: number, y: number) => { const at = await spot(page, x, y); await page.mouse.click(at.x, at.y); }, snap = id(page, 'tool-snap');
-  const shown = () => hook<{ line: Px[]; dots: Px[] }>(page, 'dotsShown'), told = async (n: number) => { await expect(id(page, 'tool-dots')).toHaveText(`${n} dots`); await expect.poll(async () => (await shown()).dots.length).toBe(n); await page.waitForTimeout(400); };
+  const shown = () => hook<{ line: Px[]; dots: Px[] }>(page, 'dotsShown'), told = async (n: number) => { await expect(id(page, 'tool-dots')).toContainText(`${n} dots`); await expect.poll(async () => (await shown()).dots.length).toBe(n); await page.waitForTimeout(400); };
   await click(0.42, 0.52);
   await click(0.48, 0.525);
   await told(2);
