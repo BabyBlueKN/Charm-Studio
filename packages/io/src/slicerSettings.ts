@@ -99,7 +99,8 @@ function projectValues(text: string): SlicerValues {
 }
 
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-const plain = (s: string): string =>
+/** Text of an XML file as it was typed: `&#233;` is é. Entities of a file's own stay as they are. */
+export const xmlPlain = (s: string): string =>
   s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (all, dec: string, hex: string, name: string) => {
     if (name) return NAMED[name.toLowerCase()]!;
     const n = dec ? Number(dec) : parseInt(hex, 16);
@@ -124,9 +125,9 @@ function* tags(xml: string): Generator<Tag> {
     const at: Record<string, string> = Object.create(null) as Record<string, string>;
     // One attribute straight after another, never a search: a very long tag must not take longer than its length.
     const attribute = /\s+([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/y;
-    for (let a = attribute.exec(m[3]!); a; a = attribute.exec(m[3]!)) at[a[1]!] = plain(a[2] ?? a[3]!);
+    for (let a = attribute.exec(m[3]!); a; a = attribute.exec(m[3]!)) at[a[1]!] = xmlPlain(a[2] ?? a[3]!);
     const next = xml.indexOf('<', tag.lastIndex);
-    yield { name: m[2]!.toLowerCase(), end: m[1] === '/', closed: m[3]!.trimEnd().endsWith('/'), at, text: plain(xml.slice(tag.lastIndex, next < 0 ? undefined : next)) };
+    yield { name: m[2]!.toLowerCase(), end: m[1] === '/', closed: m[3]!.trimEnd().endsWith('/'), at, text: xmlPlain(xml.slice(tag.lastIndex, next < 0 ? undefined : next)) };
     from = next;
   }
 }

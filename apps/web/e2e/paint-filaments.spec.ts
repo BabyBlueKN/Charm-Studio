@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { bare as plain } from './bare';
 import { openBalls } from './balls';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { toEdit, toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1280, height: 800 } });
@@ -276,7 +276,7 @@ for (const [width, height] of [[768, 900], [1024, 640], [1440, 900], [390, 844]]
 test('how a part is held is asked beside the button that saves, and the answer goes on with saving', async ({ page }) => {
   await start(page);
   await side(page, 'save', 'model-filaments');
-  await id(page, 'inks-start').click();
+  await checkColours(page);
   await project(page);
   // As when saving found support that cannot only touch its part (`beside.test.ts`): these balls have none.
   const ask = () => page.evaluate(async () => {

@@ -154,3 +154,78 @@ it('a part with room is saved in its clean colours, in the same shape', async ()
   // Without the click the stripe is still there, with it the part has one colour.
   expect([raw.paint?.some(Boolean), clean.paint]).toEqual([true, undefined]);
 }, 180_000);
+
+it('visiting the plates between a cut and Undo preserves the saved parts and their magnet pockets', async () => {
+  const { aim, cutModel, selectPart, setAllJoints, WAYS, layForPrint, undoModel } = await import('./model');
+  const { chooseMagnet } = await import('./magnetActions');
+  const g = (await loadEngine()).Manifold.cylinder(60, 20, 16, 48, true).getMesh();
+  const block = writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer;
+  vi.spyOn(modelLibrary, 'open').mockResolvedValue({ card: { name: 'Block' }, fileName: 'block.stl', data: block, recipe: { version: 1, checked: 1, tallMm: 60, turns: 0, cuts: [], names: {} } } as never);
+  await openKeptModel('block');
+  const state = useModel.getState;
+  const cut = async (index: number, way: 'side' | 'flat') => {
+    await quiet();
+    selectPart(state().now.parts.at(index)!.key);
+    aim(WAYS[way]);
+    await quiet();
+    await cutModel();
+    expect(state().problem).toBeNull();
+  };
+  const saved = async () => {
+    run.saved.length = 0;
+    await saveParts();
+    expect(state().problem).toBeNull();
+    return Object.entries(unzipSync(run.saved[0]!)).filter(([name]) => !name.startsWith('Pegs')).map(([name, bytes]) => volume(readModel(name, bytes) as TriMesh));
+  };
+  await cut(0, 'flat');
+  await cut(0, 'side');
+  setAllJoints('peg');
+  chooseMagnet('0.1.1|0.1.2', { diameterMm: 5, thickMm: 2 });
+  const before = await saved();
+  expect(state().joined?.discs.length).toBeGreaterThan(0);
+  await cut(-1, 'flat');
+  await quiet();
+  const leave = layForPrint();
+  expect(state().lay.on).toBe(true);
+  leave?.();
+  undoModel();
+  const after = await saved();
+  expect(state().joined?.discs.length).toBeGreaterThan(0);
+  expect(after).toEqual(before);
+  const again = layForPrint();
+  setLay(true);
+  again?.();
+  expect(state().lay.on).toBe(true);
+}, 60_000);
+
+it('whoever leaves the plates while the files are made gets them as the plates showed them', async () => {
+  const { layForPrint } = await import('./model');
+  await open(19);
+  const before = useModel.getState().lay, stayed = await savedFromPlates(layForPrint, false), left = await savedFromPlates(layForPrint, true);
+  expect(left).toEqual(stayed);
+  await vi.waitFor(() => expect(useModel.getState().lay).toBe(before));
+}, 100_000);
+it('coming back to the plates of the same split finds the same layers', async () => {
+  const { layForPrint } = await import('./model'), { sameOf, slicedOf } = await import('../print/layers');
+  await open(19);
+  const before = useModel.getState().lay, leave = layForPrint(), of = slicedOf(useModel.getState());
+  leave?.();
+  expect(useModel.getState().lay).toBe(before);
+  layForPrint()?.();
+  layForPrint();
+  expect(sameOf(slicedOf(useModel.getState()), of)).toBe(true);
+}, 60_000);
+/** The saved parts, saved from the plates, with the page left right after Save or not. */
+async function savedFromPlates(lay: () => (() => void) | undefined, away: boolean): Promise<number[][]> {
+  await quiet();
+  const leave = lay();
+  run.saved.length = 0;
+  const doing = saveParts();
+  if (away) leave?.();
+  await doing;
+  if (!away) leave?.();
+  return Object.entries(unzipSync(run.saved[0]!)).map(([name, bytes]) => {
+    const { positions: p } = readModel(name, bytes) as TriMesh, at = (k: number) => Array.from({ length: p.length / 3 }, (_, i) => p[3 * i + k]!), z = at(2), low = Math.min(...z), foot = at(0).filter((_, i) => z[i]! < low + 0.01);
+    return [volume({ ...(readModel(name, bytes) as TriMesh) }), Math.max(...foot) - Math.min(...foot)].map((v) => Math.round(1000 * v) / 1000);
+  });
+}

@@ -397,6 +397,17 @@ function thinIn(part: TriMesh, sizes: PartsCheckSizes): boolean {
   for (let step = run.next(); ; step = run.next()) if (step.done) return step.value.some((f) => f.kind === 'thin');
 }
 
+/** Whether a place lies inside an outline, as it is seen along a way. */
+export function insideOutline(outline: readonly Vec3[], way: Vec3): (q: Vec3) => boolean {
+  const [u, v] = across(unit(way)), ring = outline.map((q): [number, number] => [dot(q, u), dot(q, v)]);
+  return (at) => {
+    const a = dot(at, u), b = dot(at, v);
+    let yes = false;
+    ring.forEach((q, i) => { const o = ring[(i + 1) % ring.length]!; if (q[1] > b !== o[1] > b && a < ((o[0] - q[0]) * (b - q[1])) / (o[1] - q[1]) + q[0]) yes = !yes; });
+    return yes;
+  };
+}
+
 /** Cuts along one way and outline, and looks the two parts over. */
 function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySizes & { mostAstray: number }, ways: OutSizes, found: FreeWay): AlongCut {
   // As much of it may stay on the body as lies outside its outline, and no more than that by what any inlay may leave. Of a pocket any wall may stay
@@ -444,5 +455,5 @@ function cutBy(engine: Engine, mesh: TriMesh, chosen: Uint8Array, sizes: InlaySi
     return heldIn(engine, solid(part), solid(body), [u, v, w], 2 * (top - low));
   });
   if (held) throw new MeshError('cut-failed', 'Cut along the way it comes out, something of the body is still in its way.');
-  return { ...cut, leftMm2: found.leftMm2, tiltDeg: found.tiltDeg, ...(leftSeen && { leftShare: leftSeen / (leftSeen + partSeen) }) };
+  return { ...cut, outline: found.outline, leftMm2: found.leftMm2, tiltDeg: found.tiltDeg, ...(leftSeen && { leftShare: leftSeen / (leftSeen + partSeen) }) };
 }
