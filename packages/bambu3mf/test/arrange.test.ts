@@ -10,7 +10,7 @@ const block = (name: string, [w, d, h]: [number, number, number], filament: numb
   name, filament, from, positions: [0, 0, 0, w, 0, 0, w, d, 0, 0, d, 0, 0, 0, h, w, 0, h, w, d, h, 0, d, h],
   indices: [0, 3, 2, 0, 2, 1, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7], ...more,
 });
-const make = (parts: FigurePart[], arrange?: Arrange) => { const r = buildFigureProject({ title: 'Parts', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, contactOnly: true, layoutOnly: true, estimate: true, ...(arrange && { arrange }) }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join()); return r; };
+const make = (parts: FigurePart[], arrange?: Arrange) => { const r = buildFigureProject({ title: 'Parts', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, mainNozzle: true, layoutOnly: true, estimate: true, ...(arrange && { arrange }) }); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join()); return r; };
 /** The names on each plate. */
 const on = (parts: FigurePart[], arrange?: Arrange): string[] => { const r = make(parts, arrange), plates = r.places!.map((p) => p.plate); return r.plates.map((_, k) => parts.flatMap((p, i) => (plates[i] === k ? [p.name] : [])).join(' ')); };
 

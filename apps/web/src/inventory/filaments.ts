@@ -95,11 +95,19 @@ export const NEW_FILAMENT: Filament = { brand: '', product: '', material: '', co
 
 /** On all rolls together. */
 export const gramsLeft = (f: Pick<Filament, 'rolls' | 'grams' | 'left'>): number => f.left ?? f.rolls * f.grams;
+/** Keep the entered value for display and CSV. Only the physical capacity is available to print. */
+export const usableGrams = (f: Pick<Filament, 'rolls' | 'grams' | 'left'>): number => Math.min(gramsLeft(f), f.rolls * f.grams);
+export const capacityWarning = (f: Filament): string | null => gramsLeft(f) > usableGrams(f)
+  ? `Too many grams left. Planning counts only ${usableGrams(f)} g. Check roll count and weight.` : null;
+
+/** Editing grams never adds rolls. Restoring a deduction can add them via withLeft. */
+export const enteredLeft = (f: Filament, left: number | null): Filament => ({ ...f, left: left === f.rolls * f.grams ? null : left });
+
 /** Another number of rolls: one more is a full one; one fewer is the opened one, which is used up. */
 export function withRolls(f: Filament, n: number): Filament {
   // One that has too many from before goes down step by step.
   const to = Math.min(Math.max(Math.round(n), 0), Math.max(ROLLS_MAX, f.rolls));
-  if (f.left === null || !Number.isFinite(to)) return Number.isFinite(to) ? { ...f, rolls: to } : f;
+  if (f.left === null || f.left > f.rolls * f.grams || !Number.isFinite(to)) return Number.isFinite(to) ? { ...f, rolls: to } : f;
   const left = to > f.rolls ? f.left + (to - f.rolls) * f.grams : Math.min(f.left, to * f.grams);
   return { ...f, rolls: to, left: left === to * f.grams ? null : left };
 }

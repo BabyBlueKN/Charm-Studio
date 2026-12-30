@@ -45,8 +45,8 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
   /** What is wrong on a plate. */
   const wrong = (boxes: readonly Box[], first = false): Clash[] => {
     const out: Clash[] = [], blocks = blocksOf(boxes), say = (why: Clash['why'], a: number, b: number): boolean => { out.push({ parts: [a, b], why }); return first; };
-    // Within a colour the parts are one object: they only may not run into each other.
-    for (const k of blocks) for (const [i, a] of k.boxes.entries()) for (const b of k.boxes.slice(i + 1)) if (!apart(a, b, Math.min(1, r.gapMm)) && say('close', a.part, b.part)) return out;
+    // Within a colour the parts are one object: they only may not run into each other, and each needs its brim.
+    for (const k of blocks) for (const [i, a] of k.boxes.entries()) for (const b of k.boxes.slice(i + 1)) if (!apart(a, b, Math.max(Math.min(1, r.gapMm), k.brim)) && say('close', a.part, b.part)) return out;
     const tallest = (k: Block): number => k.boxes.reduce((a, b) => (parts[b.part]!.heightMm > parts[a.part]!.heightMm ? b : a)).part;
     /** The two of these objects that are nearest to each other. */
     const nearest = (a: Block, b: Block): [number, number] => { let to: [number, number] = [a.boxes[0]!.part, b.boxes[0]!.part], least = Infinity; for (const p of a.boxes) for (const q of b.boxes) { const g = Math.max(p.x0 - q.x1, q.x0 - p.x1, p.y0 - q.y1, q.y0 - p.y1); if (g < least) { least = g; to = [p.part, q.part]; } } return to; };
@@ -60,14 +60,18 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
     return out;
   };
 
+  // No place makes a part lower.
+  const tooTall = parts.flatMap((p, i) => (p.heightMm > area.highMm + E ? [i] : []));
+  if (tooTall.length) return { plates: null, large: tooTall };
+
   const plates = new Map<number, Box[]>(), rest: number[] = [], onto = new Map<number, Box[]>();
   parts.forEach((_, i) => {
     const s = stays[i], had = s && (plates.get(s.plate) ?? []);
     if (s && had) plates.set(s.plate, had);
     if (had && !s.at) { rest.push(i); onto.set(i, had); return; }
-    const { w, d } = turnedSize(hulls[i]!, s?.at?.spin ?? 0), { object, heightMm } = parts[i]!, brim = Math.max(...parts.map((p) => (p.object === object ? p.brimMm : 0)));
+    const { w, d } = turnedSize(hulls[i]!, s?.at?.spin ?? 0), { object } = parts[i]!, brim = Math.max(...parts.map((p) => (p.object === object ? p.brimMm : 0)));
     // One that has no room on a plate like that does not stay.
-    if (!s?.at || heightMm > area.highMm + E || w + 2 * brim > W + E || d + 2 * brim > D + E) { rest.push(i); return; }
+    if (!s?.at || w + 2 * brim > W + E || d + 2 * brim > D + E) { rest.push(i); return; }
     const on = (v: number, own: number, all: number): number => Math.max(brim, Math.min(v - own / 2, all - brim - own));
     had!.push(boxOf(i, s.at.spin, on(s.at.x, w, W), on(s.at.y, d, D)));
   });
@@ -85,18 +89,18 @@ export function platesAround(parts: readonly ColourPart[], stays: readonly (Stay
     let to = null as { boxes: Box[]; box: Box; cost: number } | null;
     const asked = onto.get(i);
     for (const boxes of (asked ? open.filter((b) => b === asked) : open.filter((b) => b.length && !full.has(b) && b.every((q) => groups[q.part] === groups[i]))).sort((a, b) => Number(b.some((q) => parts[q.part]!.object === object)) - Number(a.some((q) => parts[q.part]!.object === object)))) {
-      const blocks = blocksOf(boxes), own = blocks.find((b) => b.object === object), brim = Math.max(brimMm, own?.brim ?? 0);
+      const blocks = blocksOf(boxes), own = blocks.find((b) => b.object === object), brim = Math.max(brimMm, own?.brim ?? 0), gap = Math.max(r.gapMm, brim);
       for (const spin of turns) {
         const { w, d } = turnedSize(hulls[i]!, spin), xs = new Set([brim, W - w - brim]), ys = new Set([brim, D - d - brim]);
         // On an empty plate it stands in the middle.
         if (!boxes.length) { xs.clear(); ys.clear(); xs.add((W - w) / 2); ys.add((D - d) / 2); }
-        for (const b of blocks) if (b === own) for (const q of b.boxes) { xs.add(q.x1 + r.gapMm).add(q.x0 - w - r.gapMm).add(q.x0); ys.add(q.y1 + r.gapMm).add(q.y0 - d - r.gapMm).add(q.y0); }
+        for (const b of blocks) if (b === own) for (const q of b.boxes) { xs.add(q.x1 + gap).add(q.x0 - w - gap).add(q.x0); ys.add(q.y1 + gap).add(q.y0 - d - gap).add(q.y0); }
         else { xs.add(b.x1 + room.aroundMm + brim).add(b.x0 - w - room.aroundMm - brim).add(b.x0 + brim); ys.add(b.y1 + room.aroundMm + brim).add(b.y0 - d - room.aroundMm - brim).add(b.y0 + brim); }
         for (const x of xs) for (const y of ys) {
           if (x < brim - E || y < brim - E || x + w > W - brim + E || y + d > D - brim + E) continue;
           const box = boxOf(i, spin, x, y), cost = own ? Math.max(own.x1, box.x1) - Math.min(own.x0, box.x0) + Math.max(own.y1, box.y1) - Math.min(own.y0, box.y0) : 1e6 + x + y;
           if (to && cost >= to.cost - E) continue;
-          if (own?.boxes.some((q) => !apart(q, box, r.gapMm)) || wrong([...boxes, box], true).length) continue;
+          if (own?.boxes.some((q) => !apart(q, box, gap)) || wrong([...boxes, box], true).length) continue;
           to = { boxes, box, cost };
         }
       }

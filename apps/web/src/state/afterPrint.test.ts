@@ -194,6 +194,12 @@ describe('what it really took', () => {
     for (const id of ['d', 'e', 'f']) took(id, 125);
     expect(printsSay('Test One', 'two').minutes.factor).toBeGreaterThan(first);
     expect([printsSay('Test Two', 'two').minutes.factor, printsSay('Test One', 'one').minutes.factor]).toEqual([1, 1]);
+    // Each plate says the same as all of them together.
+    const plates = byPrints({ ...cost, plates: 2, each: [{ seconds: 4000, grams: 30 }, { seconds: 2000, grams: 20 }] }, () => ({ ...say, grams: { ...say.grams, factor: 1.1 } }));
+    if ('problem' in plates) throw new Error(plates.problem);
+    expect(plates.each!.reduce((n, p) => n + p.seconds, 0)).toBeCloseTo(plates.seconds);
+    expect(plates.each!.reduce((n, p) => n + p.grams, 0)).toBeCloseTo(plates.grams);
+    expect(plates.each![0]).toEqual({ seconds: 4000 * first, grams: 33 });
     // What the slicer worked out stays as it is.
     expect(byPrints({ ...cost, about: false }, () => say)).toMatchObject({ seconds: 6000 });
     countIn('Test One', true);

@@ -173,6 +173,7 @@ export function OpenShapes() {
       {!!preview.broken && <p>We couldn’t repair {preview.broken} {preview.broken === 1 ? 'part' : 'parts'}. The shape may not print well.</p>}
       {preview.settings && <FileSettings view={preview.settings} use={use} code={code}
         onCode={(id, on) => setCode((was) => { const next = new Set(was); if (on) next.add(id); else next.delete(id); return next; })} />}
+      {preview.leftOut?.map((t) => <p key={t} data-testid="shape-left-out">{t}</p>)}
       {preview.ignored && <p>Some colours and print settings may be left out. For OBJ, select the MTL file and any pictures with the model.</p>}
     </>}
     <footer>{preview?.settings?.usable && <FileSettingsChoice use={use} onUse={setUse} />}<button className="btn" onClick={stop}>{preview?.followup ? 'Keep original' : 'Cancel'}</button>

@@ -95,7 +95,7 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
   const outlinesOf = ({ parts: list }: Colour): Outline[] => {
     const key = [...list].sort((a, b) => a - b).join(), had = known.get(key);
     if (had) return had;
-    const brim = Math.max(...list.map((i) => parts[i]!.brimMm)), wide = W - 2 * brim, deep = D - 2 * brim, found: Outline[] = [];
+    const brim = Math.max(...list.map((i) => parts[i]!.brimMm)), apart = Math.max(r.gapMm, brim), wide = W - 2 * brim, deep = D - 2 * brim, found: Outline[] = [];
     const add = (w: number, d: number, at: ColourPlace[]): void => { if (w <= wide + E && d <= deep + E) found.push({ w: w + 2 * brim, d: d + 2 * brim, put: (x, y, out) => void out.set(list[0]!, at.map((a) => ({ ...a, x: a.x + x + brim, y: a.y + y + brim }))) }); };
     if (list.some((i) => parts[i]!.heightMm > area.highMm + E)) { known.set(key, []); return []; }
     if (list.length === 1) for (const s of sizes[list[0]!]!) add(s.w, s.d, [{ part: list[0]!, spin: s.spin, x: 0, y: 0 }]);
@@ -110,9 +110,9 @@ export function colourPlates(parts: readonly ColourPart[], area: ColourArea, roo
           const put: (ColourPlace & { x1: number; y1: number })[] = [];
           for (const s of sorted) {
             let to: { x: number; y: number } | null = null;
-            for (const x of [0, ...put.map((q) => q.x1 + r.gapMm)]) {
+            for (const x of [0, ...put.map((q) => q.x1 + apart)]) {
               if (x + s.w > most + E) continue;
-              const y = Math.max(0, ...put.filter((q) => q.x < x + s.w + r.gapMm - E && q.x1 + r.gapMm > x + E).map((q) => q.y1 + r.gapMm));
+              const y = Math.max(0, ...put.filter((q) => q.x < x + s.w + apart - E && q.x1 + apart > x + E).map((q) => q.y1 + apart));
               if (!to || y < to.y - E || (y < to.y + E && x < to.x)) to = { x, y };
             }
             put.push({ part: s.i, spin: s.spin, x: to!.x, y: to!.y, x1: to!.x + s.w, y1: to!.y + s.d });
@@ -223,6 +223,8 @@ export function joinedColour(list: readonly Joining[], ofPart: (key: string) => 
   for (const k of keys) if (same(k)) settings[k] = list[0]!.settings[k]!;
   const ringed = list.filter((p) => RING.test(String(p.settings.brim_type)));
   if (ringed.length) Object.assign(settings, { brim_type: ringed.every((p) => p.settings.brim_type === 'inner_only') ? 'inner_only' : 'outer_only', brim_width: String(Math.max(...ringed.map((p) => Number(p.settings.brim_width ?? 0)))), brim_object_gap: '0' });
+  // Of the others none needs one: then "none", chosen for one of them, is what all of them get.
+  else if (list.some((p) => p.settings.brim_type === 'no_brim')) settings.brim_type = 'no_brim';
   if (list.some((p) => p.settings.elefant_foot_compensation === '0')) settings.elefant_foot_compensation = '0';
   const off = (p: Joining): boolean => p.settings.enable_support === '0', some = list.some(off) && !list.every(off), meshOf = (p: Joining): PartMesh => (some && off(p) ? noSupport(p.mesh) : p.mesh);
   return {
