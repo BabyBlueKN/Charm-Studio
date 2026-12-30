@@ -150,7 +150,8 @@ it('a slanted back is one step: Undo brings back the very same parts, locked par
   expect(s().now).toBe(now);
   // And before it, step by step, all that was there.
   undoModel();
-  for (let i = 0; i < 20 && s().past.length; i++) undoModel();
+  for (let i = 0; i < 20 && s().past.length; i++) { undoModel(); await vi.waitFor(() => expect(s().busy).toBeNull(), { timeout: 60_000 }); }
+  expect(s().past).toHaveLength(0);
   expect(keys()).toHaveLength(1);
   expect(past.length).toBeGreaterThan(0);
 }, 900_000);
