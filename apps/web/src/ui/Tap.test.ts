@@ -1,6 +1,6 @@
 import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import { tapNode, tapText } from './Tap';
+import { AtComputer, tapNode, tapText } from './Tap';
 
 const textOf = (n: ReactNode): string => (Array.isArray(n) ? n.map(textOf).join('') : isValidElement(n) ? textOf((n as ReactElement<{ children?: ReactNode }>).props.children) : typeof n === 'string' ? n : '');
 
@@ -33,5 +33,10 @@ describe('the words for a finger', () => {
     const b = made.props.children[1] as ReactElement<{ className: string }>;
     expect([b.key, b.props.className]).toEqual(['k', 'x']);
     expect(made.props.children.slice(2)).toEqual([7, null, own]);
+  });
+
+  it('leave what is done at the computer as it is', () => {
+    const text = 'Find it in your Downloads folder and double-click it. Bambu Studio opens.';
+    expect(textOf(tapNode(createElement('span', null, createElement(AtComputer, null, text))) as ReactElement<{ children: ReactNode }>)).toBe(text);
   });
 });
