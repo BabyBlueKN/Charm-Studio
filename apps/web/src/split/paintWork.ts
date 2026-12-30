@@ -2,7 +2,7 @@
  * The filament of every triangle of a part: that of its colour in the file, and over it what was put on by hand. One way for the project, the
  * picture "As printed" and the list of colours, so that they cannot say different things. Runs in the worker of the model.
  */
-import { alongOrder, carryCoats, coatsOn, likeOf, neighboursOf, packCoats, sameColourArea, triangleArea, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
+import { alongOrder, carryCoats, coatsOn, detailOn, likeOf, metAtCorners, neighboursOf, packCoats, sameColourArea, triangleArea, detailWidth, withoutSpecks, type Palette, type TriMesh } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { MOST_COATS, spoolId, type FilamentCoat, type HandInk, type HandNow, type HandPaint } from './handPaint';
 
@@ -54,11 +54,12 @@ export function coatsOnto(to: readonly Mesh[], from: readonly { mesh: Mesh; coat
   let v = 0, i = 0;
   const starts = to.map((m) => { const start = i / 3; positions.set(m.positions, v); m.indices.forEach((k, n) => { indices[i + n] = k + v / 3; }); source.set(m.source, start); v += m.positions.length; i += m.indices.length; return start; });
   // However far the seam was smoothed: all of this skin comes from there.
-  const of = carryCoats(old, { positions, indices, source }, Infinity);
+  const same = new Uint8Array(source.length), of = carryCoats(old, { positions, indices, source }, Infinity, same);
   return to.map((m, k) => {
     // 255: a face of a cut, for `withoutSpecks`.
     const kinds = of.slice(starts[k]!, starts[k]! + m.source.length).map((c, t) => (m.source[t] === -1 ? 255 : c));
-    withoutSpecks(m, kinds, splitterDefaults.filaments.paint.sliverMm2);
+    // Only bits that the cut itself made: a triangle that was there just so keeps what was put on it, however small.
+    withoutSpecks(m, kinds, splitterDefaults.filaments.paint.sliverMm2, 0, ({ list }) => list.some((t) => same[starts[k]! + t]));
     return packCoats<FilamentCoat>(kinds.map((c) => (c === 255 ? 0 : c)), coats);
   });
 }
@@ -80,9 +81,20 @@ export const coatsOnRoomy = (base: Mesh, of: Uint8Array | null, roomy: Mesh): Ui
 
 /** The triangle of the file whose colour this one shows, or less than 0. */
 const like = (s: number): number => Math.max(s, likeOf(s));
+/** Whether a small patch of `paint` is meant, by the colours its values stand for and by those the file has there. */
+const meantOn = (mesh: Mesh, paint: Uint8Array, colours: Parameters<typeof detailOn>[0], { rgb }: Palette): ReturnType<typeof detailOn> =>
+  detailOn(colours, splitterDefaults.colourLines.details, 1, metAtCorners(mesh, paint), rgb && { of: paint, near: neighboursOf(mesh.indices, mesh.positions.length / 3), at: (t) => { const s = 3 * like(mesh.source[t]!); return s < 0 ? null : rgb.subarray(s, s + 3); } });
 /** The filaments of the few colours of the model (`filamentOf`, 0: none) and of the coats. */
 export interface Filaments { palette: Palette; filamentOf: readonly number[]; coat?: { of: Uint8Array; to: readonly number[] } | null }
-/** What each triangle was given, the smallest patch too. `own`: by its color in the file, 0 for none; `by`: by hand, 0 for none; `filament`: the one that covers most, on `mm2`. */
+/** Skin whose color has no filament takes the one round it, and never just the one that covers most: a leftover on a sleeve is no spot of the dress. */
+function roundNone(mesh: Mesh, own: Uint8Array): void {
+  const none = (t: number): boolean => !own[t] && like(mesh.source[t]!) >= 0;
+  if (!own.some((_, t) => none(t))) return;
+  const as = own.map((f, t) => (f || (none(t) ? 0 : 255)));
+  withoutSpecks(mesh, as, Infinity, 0, ({ is }) => is !== 0);
+  as.forEach((f, t) => { if (none(t)) own[t] = f; });
+}
+/** What each triangle was given, the smallest patch too. `own`: by its color in the file, or by what lies round it where that has none; 0 for none; `by`: by hand, 0 for none; `filament`: the one that covers most, on `mm2`. */
 function given(mesh: Mesh, { palette, filamentOf, coat }: Filaments): { own: Uint8Array; by: (t: number) => number; filament: number; mm2: number; hand: boolean } {
   const n = mesh.source.length, own = new Uint8Array(n), area = new Map<number, number>(), hand = coat && coat.to.some(Boolean) ? coat : null, by = (t: number): number => (hand && hand.of[t] ? hand.to[hand.of[t]! - 1] ?? 0 : 0);
   for (let t = 0; t < n; t++) {
@@ -93,6 +105,7 @@ function given(mesh: Mesh, { palette, filamentOf, coat }: Filaments): { own: Uin
     if (f) area.set(f, (area.get(f) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
   }
   const [filament, mm2] = [...area].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [1, 0];
+  roundNone(mesh, own);
   return { own, by, filament, mm2, hand: !!hand };
 }
 /** The filament of each triangle, from 1, before patches too small to print are cleaned away. */
@@ -102,15 +115,19 @@ export function inkOn(mesh: Mesh, from: Filaments): Uint8Array {
 }
 /**
  * The filament of each triangle, from 1, and the one that covers most of the part (`filament`, on `mm2` of it). `painted` false: only the latter.
- * Patches too small to print take the colour round them, but never one that was put on by hand.
+ * Patches smaller than `leastMm2` take the colour round them, but never one that was put on by hand, nor a small detail that is meant (`detailOn`), however
+ * fine: those stay in the file. `fine`: how wide each of these is, mm, as a nozzle may be too wide for it, and that has to be said.
  */
-export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, leastMm2: number): { filament: number; mm2: number; paint: Uint8Array | null } {
+export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, leastMm2: number): { filament: number; mm2: number; paint: Uint8Array | null; fine: number[] } {
   const { own: paint, by, filament, mm2, hand } = given(mesh, from);
-  if (!painted) return { filament, mm2, paint: null };
+  if (!painted) return { filament, mm2, paint: null, fine: [] };
   paint.forEach((f, t) => { if (!f) paint[t] = filament; });
-  withoutSpecks(mesh, paint, leastMm2);
+  // Each filament by the largest colour of the model that it was given to.
+  const known: ([number, number, number] | null)[] = Array.from({ length: Math.max(filament, ...from.filamentOf) + 1 }, (_, f) => from.palette.colours[from.filamentOf.indexOf(f)]?.rgb ?? null), meant = meantOn(mesh, paint, known, from.palette), of = new Map<number, number>();
+  // It may be looked at in several rounds: once by one of its triangles.
+  withoutSpecks(mesh, paint, leastMm2, 0, (patch) => { const stays = meant(patch); if (stays) of.set(patch.list[0]!, detailWidth(patch.mm2, patch.long)); return stays; });
   if (hand) paint.forEach((_, t) => { const f = mesh.source[t] === -1 ? 0 : by(t); if (f) paint[t] = f; });
-  return { filament, mm2, paint };
+  return { filament, mm2, paint, fine: [...of.values()] };
 }
 
 /** How much of the surface of each part each colour has, with those put on by hand: as `coloursOfPart`, and the area it is measured by. */
@@ -126,14 +143,32 @@ export function sharesOf(mesh: Mesh, palette: Palette, coat: { of: Uint8Array; t
   });
   return { shares: mm2.map((v) => (all ? v / all : 0)), mm2, all };
 }
+const worn = new WeakMap<Mesh, { palette: Palette; of: Uint8Array | null; got: Set<number> }>();
+/**
+ * Which colours of the model a part has, by their places in the palette: by their share (`leastShare`), and one with less by a small detail that `filamentsOn`
+ * would keep. What is left of a colour that was touched up everywhere is none. The same rule for both, or a kept button has no filament to print in.
+ */
+export function coloursWorn(mesh: Mesh, palette: Palette, shares: readonly number[], coat: Uint8Array | null, leastShare: number): Set<number> {
+  const out = new Set<number>(), asked = new Set<number>();
+  palette.colours.forEach((_, i) => { if (shares[i]! > leastShare) out.add(i); else if (shares[i]! > 0) asked.add(i); });
+  if (!asked.size) return out;
+  let had = worn.get(mesh);
+  if (had?.palette !== palette || had.of !== coat) {
+    const kinds = Uint8Array.from(mesh.source, (q, t) => { const s = like(q); return s < 0 || coat?.[t] ? 255 : palette.of[s]!; }), got = new Set<number>(), meant = meantOn(mesh, kinds, palette.colours.map((c) => c.rgb), palette);
+    withoutSpecks(mesh, kinds, Infinity, 0, (patch) => { if (!got.has(patch.is) && meant(patch)) got.add(patch.is); return true; });
+    worn.set(mesh, (had = { palette, of: coat, got }));
+  }
+  for (const i of asked) if (had.got.has(i)) out.add(i);
+  return out;
+}
 /** For each coat its place among the filaments that are on the parts by hand, or -1. */
 export const placesOf = (coats: readonly FilamentCoat[], inks: readonly HandInk[]): number[] => coats.map((c) => inks.findIndex((i) => spoolId(i.spool) === spoolId(c)));
 
 /** The skin round a triangle that has one colour: that of the file, or one filament put on by hand. */
 export function areaAt(mesh: Mesh, palette: Palette, coat: Uint8Array | null, at: number): Uint8Array {
-  // As the eye sees it: specks are not in the way.
+  // As the eye sees it: specks are not in the way, but a small button is one: a click on it is meant for it, and one beside it leaves it.
   const kinds = Uint8Array.from(mesh.source, (q) => { const s = like(q); return s < 0 ? 255 : palette.of[s]!; });
-  withoutSpecks(mesh, kinds, splitterDefaults.project.leastPatchMm2);
+  withoutSpecks(mesh, kinds, splitterDefaults.project.leastPatchMm2, 0, meantOn(mesh, kinds, palette.colours.map((c) => c.rgb), palette));
   if (coat) coat.forEach((c, t) => { if (c && mesh.source[t] !== -1) kinds[t] = Math.min(254, palette.colours.length + c); });
   return sameColourArea(neighboursOf(mesh.indices, mesh.positions.length / 3), mesh.source, kinds, at);
 }

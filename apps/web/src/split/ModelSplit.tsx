@@ -3,7 +3,6 @@ import { useHandCut } from './handCut';
 import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { Bandage, Blend, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
@@ -17,9 +16,9 @@ import { JoinWait, PaintWait, TileHead } from './TilePanel';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
   closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragBack, dragDot, insertDot, seamDots,
-  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
+  aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   takeOther, aimDot,
-  overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, type ModelPart, holdAsked,
+  overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, pegWayOf, type ModelPart, holdAsked,
 } from './model';
 import { SplitsRow } from './CompareSplits';
 import { LockButton, UnlockOffer } from './LockUi';
@@ -31,7 +30,7 @@ import { AssistantSection } from './AssistantSection';
 import { ReadySection, useReadyShape } from './ReadySection';
 import { lookNow, useReady } from './ready';
 import { readyToDo } from './readyWords';
-import { AutoSection, PrintSection } from './PrintSection';
+import { AutoSection, PrintSection, SlantChoice } from './PrintSection';
 import { StillOurs } from './StillOurs';
 import { PlanSize } from './PlanSize';
 import { useSizesView } from './sizesView';
@@ -44,7 +43,6 @@ import { DotsPanel } from './DotsPanel';
 import { SeamSection } from './SeamPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
-import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { useEven } from './even';
 import { useEvenView } from './EvenPanel';
@@ -61,17 +59,19 @@ import { useFreeView } from './FreePanel';
 import { shiftDrag, shiftHover, shiftSpot, shiftStroke, useShift } from './shift';
 import { useShiftView } from './ShiftPanel';
 import { ModelCube, ModelSixViews } from './SixViews';
+import { useHiddenParts } from './hiddenParts';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
 import { HideOthers } from './HideOthers';
 import { CleanColoursBox, cleanShapes, CleanWorking, OneColour, PartDots } from './PartColours';
 import { useClean } from './cleanParts';
 import { JointsSection } from './JointsSection';
+import { heldOtherwise } from './heldWords';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import { foundBehind, holdBehind, stopBehind, viewOfBehind } from './lookBehind';
 
-import { colourName, connectorLine, groupWords } from './clean';
+import { colourName, connectorLine, groupWords, pullWords } from './clean';
 import { partTints } from './apart';
 import { quickItems, quickPieceOf, quickShown } from './quick';
 import { Tap } from '../ui/Tap';
@@ -102,6 +102,7 @@ export function ModelSplit() {
       </div>
       <aside className="model-side inspector" aria-label="Tools" hidden={!!tool}>
         <TileHead />
+        {!opening && <HeightAsk />}
         {!opening && (
           <>
             <div className="side-scroll">
@@ -204,8 +205,7 @@ function View() {
   useEffect(() => view.current?.setFlat(flat), [flat]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   // While one part is cut, the others are out of the way.
-  const atWork = useCutTool(useShallow((s) => ({ kind: s.kind, step: s.step, part: s.part, made: s.made }))), others = useOnlyPart((s) => s.others), workOn = dots?.part ?? plan?.part ?? choice?.part ?? (drawing || dividing || plane ? selected : null);
-  const away = useMemo(() => outOfTheWay(now.parts.map((p) => p.key), { tool: atWork, part: workOn, others }), [now, atWork, workOn, others]), hidden = useMemo(() => [...new Set([...byHand, ...away])], [byHand, away]);
+  const { away, hidden } = useHiddenParts();
   // On the picture for the list they are there.
   useEffect(() => { aside.current = away.filter((k) => !byHand.includes(k)); }, [away, byHand]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
@@ -418,9 +418,28 @@ function Problem() {
   );
 }
 
+/** One line that asks for the height when the file does not say one that can be right: which connector a part gets goes by its real size. */
+function HeightAsk() {
+  const { heightSure, heightAsked, now, tallMm, busy } = useModel();
+  const [typed, setTyped] = useState<number | null>(null);
+  if (heightSure || now.cuts.length) return null;
+  return (
+    <div className={`simple-line height-ask${heightAsked ? ' asked' : ''}`} data-testid="height-ask">
+      <NumberField label="How tall will it be printed?" value={two(typed ?? tallMm)} min={splitterDefaults.heightRangeMm[0]} max={splitterDefaults.heightRangeMm[1]} step={5} disabled={!!busy} testId="height-ask-mm" onCommit={setTyped} />
+      <button type="button" className="btn btn-primary" disabled={!!busy} data-testid="height-ask-ok" onClick={() => void sayHeight(typed ?? tallMm).then(() => setTyped(null))}>OK</button>
+    </div>
+  );
+}
+
 /** How long the computer needs, roughly, for a sentence. */
 const waitWords = (seconds: number): string => (seconds < 50 ? 'less than a minute' : `about ${Math.ceil(seconds / 60)} min`);
 
+/** Which parts would be held in another way at `k` times the size: a small part is glued flat, a large one gets a connector. */
+function heldNew(s: ReturnType<typeof useModel.getState>, k: number) {
+  const { joined, now, pegs } = s, other = joined?.now === now ? heldOtherwise(joined.joints, k, (j) => !!pegs.joints?.[jointKey(...j.between)]) : [];
+  const names = (flat: boolean): string => other.filter((o) => o.flat === flat).map((o) => partNamed(s, now.parts.find((p) => p.key === o.part)!)).join(', ');
+  return other.length ? <p className="hint" data-testid="other-height">{[names(false) && `With a connector then: ${names(false)}.`, names(true) && `Flat and glued then: ${names(true)}.`].filter(Boolean).join(' ')}</p> : null;
+}
 function SizeSection() {
   const L = useLengths(), s = useModel(), { info, tallMm, turns, now, busy, plan } = s;
   const pick = useHeightPoint(), point = pointNow(s, pick), [want, setWant] = useState<number | null>(null);
@@ -449,6 +468,7 @@ function SizeSection() {
       <div className="size-two">{by('Width', wide, 'model-width')}{by('Depth', deep, 'model-depth')}</div>
       {want !== null && (
         <div className="size-ask" role="status" data-testid="size-ask">
+          {heldNew(s, want / tall)}
           <p className="hint">Splits it again at {L.size([(wide * want) / tall, (deep * want) / tall, want], 1)}: {waitWords(resizeTakes(s))}. Gaps and pegs keep their size.</p>
           <button type="button" className="btn primary" disabled={off} data-testid="size-go" onClick={() => void resizeSplit(want)}>Make it</button>
           <button type="button" className="btn" data-testid="size-no" onClick={() => setWant(null)}>Cancel</button>
@@ -537,11 +557,12 @@ function ColourReview({ groups, plan, blocked, children }: { groups: { rgb: numb
 }
 
 /** What the cut itself makes for each connector chosen; with none chosen it picks one. Pins are made after it. */
-const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', none: 'none' } as const;
+const CUT_WITH = { peg: 'peg', pin: 'none', taper: 'plug', filament: 'none', dowel: 'none', none: 'none' } as const;
 function ObjectSection({ most }: { most: number }) {
   const L = useLengths(), s = useModel(), { choosing, choice, busy, finding, health } = s, picks = choice?.picks ?? [], [deep, setDeep] = useState<number>(splitterDefaults.deeper.usualMm);
   const [clean, setClean] = useState<{ on: boolean; kind: JoinKind | null; seat: boolean }>({ on: splitterDefaults.clean.fill, kind: null, seat: splitterDefaults.clean.seat });
-  const cleanAsk = clean.on ? { fill: true, connector: clean.kind ? CUT_WITH[clean.kind] : 'auto' as const, seat: clean.seat } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
+  const [slant, setSlant] = useState(false), slants = !!s.choice && !s.choice.groups && clean.on && (!clean.kind || clean.kind === 'taper');
+  const cleanAsk = clean.on ? { fill: true, connector: clean.kind ? CUT_WITH[clean.kind] : 'auto' as const, seat: clean.seat, ...(slants && slant && { slant }) } : undefined, cleanChoice = (blocked: boolean) => <CleanChoice on={clean.on} kind={clean.kind} seat={clean.seat} blocked={blocked} onChange={(on, kind, seat) => setClean({ on, kind, seat })} />;
   const [smoothSeams, setSmoothSeams] = useState<boolean>(splitterDefaults.clean.smoothSeam);
   const stop = useRef<HTMLButtonElement>(null), gone = useRef<typeof choice | undefined>(undefined);
   // A button that disappears with what it did hands the keyboard on.
@@ -578,7 +599,7 @@ function ObjectSection({ most }: { most: number }) {
             <label className="check"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours <HelpMark what="a smooth seam">The parts meet along a smooth line where two colours touch, not along the small steps of the model’s triangles.</HelpMark></label>
           </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button>
+          <div className="main-foot"><button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button></div>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
@@ -599,6 +620,12 @@ function ObjectSection({ most }: { most: number }) {
             </ul>
           )}
           {picks.length > 0 && cleanChoice(blocked)}
+          {picks.length > 0 && slants && (
+            <details className="more-options">
+              <summary data-testid="clean-more">More options</summary>
+              <SlantChoice on={slant} disabled={blocked} testId="clean-slant" onChange={setSlant} />
+            </details>
+          )}
           {picks.length > 0 && !clean.on && (
             <>
               <NumberField label="Cut deeper" value={two(deep)} min={splitterDefaults.deeper.rangeMm[0]} max={splitterDefaults.deeper.rangeMm[1]} step={0.5} slider={splitterDefaults.deeper.sliderMm} disabled={blocked} testId="choice-deep" onCommit={setDeep} />
@@ -737,7 +764,7 @@ function PartsList() {
   return (
       <ul className="model-parts" data-testid="model-parts" aria-label={`${parts.length} parts`} ref={list}>
         {parts.map((p) => {
-          const name = partNamed(s, p), hidden = s.hidden.includes(p.key);
+          const name = partNamed(s, p), hidden = s.hidden.includes(p.key), pull = p.key === s.selected ? pullWords(p.clean, name, pegWayOf(s.now, s.joined, p)) : null;
           return (
             <li key={p.key} className={`${p.key === s.selected ? 'on' : ''}${hidden ? ' hidden-part' : ''}`}>
               {renaming === p.key ? (
@@ -755,6 +782,7 @@ function PartsList() {
                   <PartDots of={p.key} />
                   <small><PlanSize box={finishedBox(s.joined?.now === s.now ? s.joined : null, p)} about={false} testId="part-size" /></small>
                   {p.clean && <small data-testid="part-connector">{connectorLine(p.clean)}</small>}
+                  {pull && <small data-testid="part-pull">{pull}</small>}
                 </button>
               )}
               <OneColour of={p.key} name={name} />

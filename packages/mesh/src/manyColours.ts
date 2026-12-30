@@ -198,18 +198,20 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
   };
   /** Joined pieces of one label. */
   const piecesOf = (label: Int32Array): { of: Int32Array; list: { label: number; ts: number[]; area: number }[] } => {
-    const of = new Int32Array(n).fill(-1), list: { label: number; ts: number[]; area: number }[] = [];
-    for (let s = 0; s < n; s++) {
-      if (of[s]! >= 0 || label[s]! < 0) continue;
-      const ts = [s], id = list.length;
+    const of = new Int32Array(n).fill(-1), list: { label: number; ts: number[]; area: number }[] = [], all = new Int32Array(n);
+    for (let s = 0, end = 0; s < n; s++) {
+      const its = label[s]!;
+      if (of[s]! >= 0 || its < 0) continue;
+      const id = list.length, from = end;
       let sum = 0;
       of[s] = id;
-      for (let i = 0; i < ts.length; i++) {
-        const t = ts[i]!;
+      all[end++] = s;
+      for (let i = from; i < end; i++) {
+        const t = all[i]!;
         sum += area[t]!;
-        for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o]! < 0 && label[o] === label[s]) { of[o] = id; ts.push(o); } }
+        for (let k = 0; k < 3; k++) { const o = near[3 * t + k]!; if (o >= 0 && of[o]! < 0 && label[o] === its) { of[o] = id; all[end++] = o; } }
       }
-      list.push({ label: label[s]!, ts, area: sum });
+      list.push({ label: its, ts: Array.from(all.subarray(from, end)), area: sum });
     }
     return { of, list };
   };
@@ -244,6 +246,15 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       around[a]! += l;
       deep[a]! += l * groove[3 * t + k]!;
     }
+    /** The colour most of a piece has. Hundreds of spots can lie on one piece, so it is kept. */
+    const mains = new Map<number, number | undefined>(), mainOf = (i: number): number | undefined => {
+      if (!mains.has(i)) {
+        const by = new Map<number, number>();
+        for (const t of list[i]!.ts) by.set(paint[t]!, (by.get(paint[t]!) ?? 0) + area[t]!);
+        mains.set(i, [...by].sort((a, b) => b[1] - a[1])[0]?.[0]);
+      }
+      return mains.get(i);
+    };
     const seen = new Set<number>(), next = label.slice(), decide: ((twin: boolean) => boolean)[] = [], things: { colour: number; mm2: number }[] = [];
     list.forEach((_, i) => {
       if (!small[i] || seen.has(i)) return;
@@ -269,9 +280,7 @@ export function colourParts(mesh: TriMesh, paint: Uint8Array, sizes: ManyColourS
       const main = [...by].sort((a, b) => b[1] - a[1])[0]![0], cuff = patterned ? undefined : [...beside].find(([q, l]) => list[q]!.label >= PATTERN && l > sizes.cuffShare * outer && list[q]!.ts.reduce((a, t) => a + (paint[t] === main ? area[t]! : 0), 0) > 0.1 * list[q]!.area);
       // A flower like the others, whose groove is shallow on one side, is a flower too.
       // One that lies on one thing, and has nothing but nearly its colour, is a stain in a fold of it, not a thing.
-      const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], under = new Map<number, number>();
-      if (lab && l0 > 0.6 * outer) for (const t of list[on]!.ts) under.set(paint[t]!, (under.get(paint[t]!) ?? 0) + area[t]!);
-      const its0 = [...under].sort((a, b) => b[1] - a[1])[0]?.[0], stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (likeUnder(c, its0) ? 0 : v), 0) < sizes.stainOther * sum;
+      const [on, l0] = [...beside].sort((a, b) => b[1] - a[1])[0] ?? [-1, 0], its0 = lab && l0 > 0.6 * outer ? mainOf(on) : undefined, stain = its0 !== undefined && [...by].reduce((a, [c, v]) => a + (likeUnder(c, its0) ? 0 : v), 0) < sizes.stainOther * sum;
       const own = sum >= sizes.leastMm2 && !stain && (patterned || mixed || sunk >= sizes.grooveShare * outer), like = (): boolean => sum >= sizes.leastMm2 && !stain && sunk >= sizes.twinGroove * sizes.grooveShare * outer && things.some((q) => q.colour === main && Math.max(q.mm2, sum) <= sizes.twinTimes * Math.min(q.mm2, sum));
       if (own && !cuff) things.push({ colour: main, mm2: sum });
       decide.push((twin) => {
@@ -399,25 +408,35 @@ function evenLabels({ indices: x }: TriMesh, label: Int32Array, area: Float64Arr
   // Each label only where it can get to: near its own border.
   const starts = new Map<number, number[]>(), mark = new Int32Array(m).fill(-1);
   for (let i = 0; i < m && depth[i] === 0; i++) { const l = label[todo[i]!]!; let list = starts.get(l); if (!list) starts.set(l, (list = [])); list.push(i); }
-  let v = new Float32Array(m), w = new Float32Array(m), turn = 0;
+  const place = new Int32Array(m);
+  let turn = 0;
   for (const [l, first] of starts) {
     const list = first.slice(), id = turn++;
     let from = 0;
     for (const i of list) mark[i] = id;
     for (let d = 0; d < wide; d++) { const to = list.length; for (; from < to; from++) for (let k = 0; k < 3; k++) { const j = beside[3 * list[from]! + k]!; if (j >= 0 && mark[j] !== id) { mark[j] = id; list.push(j); } } }
     // Beyond what is reached a label is as it was, all or nothing.
-    const still = (t: number): number => (label[t] === l ? 1 : 0), edgeOf: number[] = [];
-    for (const i of list) { v[i] = w[i] = still(todo[i]!); for (let k = 0; k < 3; k++) { const j = beside[3 * i + k]!; if (j >= 0 && mark[j] !== id) edgeOf.push(j); } }
-    for (const j of edgeOf) v[j] = w[j] = still(todo[j]!);
-    for (let s = 0; s < steps; s++) {
-      for (const i of list) {
-        let sum = area[todo[i]!]! * v[i]!;
-        for (let k = 0; k < 3; k++) { const j = beside[3 * i + k]!; if (j !== -2) sum += weight[3 * i + k]! * (j >= 0 ? v[j]! : still(todo[i]!)); }
-        w[i] = sum / total[i]!;
+    const still = (t: number): number => (label[t] === l ? 1 : 0), count = list.length;
+    // Everything a step needs, in the order it is gone through; after the triangles of the list one that is and one that is not of the label.
+    const near3 = new Int32Array(3 * count), share = new Float32Array(3 * count), own = new Float64Array(count), sum = new Float32Array(count);
+    let v = new Float32Array(count + 2), w = new Float32Array(count + 2);
+    v[count] = w[count] = 1;
+    list.forEach((i, q) => { place[i] = q; });
+    list.forEach((i, q) => {
+      own[q] = area[todo[i]!]!;
+      sum[q] = total[i]!;
+      v[q] = still(todo[i]!);
+      for (let k = 0; k < 3; k++) {
+        const j = beside[3 * i + k]!;
+        near3[3 * q + k] = j >= 0 && mark[j] === id ? place[j]! : still(todo[j >= 0 ? j : i]!) ? count : count + 1;
+        share[3 * q + k] = weight[3 * i + k]!; // 0 where there is no neighbour
       }
+    });
+    for (let s = 0; s < steps; s++) {
+      for (let q = 0, e = 0; q < count; q++, e += 3) w[q] = (own[q]! * v[q]! + share[e]! * v[near3[e]!]! + share[e + 1]! * v[near3[e + 1]!]! + share[e + 2]! * v[near3[e + 2]!]!) / sum[q]!;
       [v, w] = [w, v];
     }
-    for (const i of list) if (v[i]! > best[i]!) { best[i] = v[i]!; take[i] = l; }
+    list.forEach((i, q) => { if (v[q]! > best[i]!) { best[i] = v[q]!; take[i] = l; } });
   }
   todo.forEach((t, i) => { label[t] = take[i]!; });
 }

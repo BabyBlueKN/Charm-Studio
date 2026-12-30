@@ -11,6 +11,18 @@ const placedPegs = (c: PartClean): number => c.connectors.reduce((n, k) => n + (
  * strip where the body has room (cleanup 8). A loose one beside them, pointing another way, would keep it from going in.
  */
 export const holdsItself = (c: PartClean | undefined): boolean => !!c?.connectors.some((k) => k.kind === 'seat' || k.placed);
+/** The connectors that the cut itself made; a place for a peg is none yet. */
+export const madeWithCut = (c: PartClean | undefined): PartClean['connectors'] => c?.connectors.filter((k) => !k.places) ?? [];
+/** Only an estimate of nothing is called no support; a little is said as a little, and none known as that. */
+function supportWords(mm3: number | null): string {
+  const cm3 = (mm3 ?? 0) / 1000;
+  return mm3 === null ? 'support not estimated' : mm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`;
+}
+/** The flat back of a small part, in words; null for one without. */
+export function flatBackWords(c: PartClean | undefined): string | null {
+  const back = c?.connectors.find((k) => k.flat);
+  return !back ? null : back.flat === 'seat' ? 'Flat back in a shallow seat' : back.flat === 'glue' ? 'Flat back to glue on' : `${back.leanDeg ? 'Slanted back' : back.short ? 'Flat back' : 'Deep flat back'}${back.short ? ', less deep as there is little room behind it' : ''}`;
+}
 /** Whether a part came off with a taper of its own, as eyes do: the small ones have a plug, the others a seat. */
 export const tapered = (c: PartClean | undefined): boolean => holdsItself(c) || !!c?.connectors.some((k) => k.kind === 'plug');
 /** `as`: the part as it was cut out of `from`, by their keys. */
@@ -28,15 +40,28 @@ export function ownSeats(parts: readonly { key: string; sits?: Sits }[]): [strin
 export function connectorLine(c: PartClean): string {
   // Said first: it shows, and it can be avoided.
   if (c.leftMm2) return `About ${(c.leftMm2 / 100).toFixed(1)} cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · ${connectorLine({ ...c, leftMm2: undefined })}`;
+  if (c.leftShare) return `About ${Math.round(100 * c.leftShare)} % of what you see of it stayed on the other part, in its colour, because it would come loose on its own. Touch up the colour there · ${connectorLine({ ...c, leftShare: undefined })}`;
+  if (c.behindMm3) return `The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · ${connectorLine({ ...c, behindMm3: undefined })}`;
   if (c.cameMm2) return `A piece that hung on by it alone came off with it (about ${(c.cameMm2 / 100).toFixed(1)} cm² of it shows) · ${connectorLine({ ...c, cameMm2: undefined })}`;
   if (c.tookMm2) return `What goes round it came off with it, such as a band or a ribbon (about ${(c.tookMm2 / 100).toFixed(1)} cm²). You can split it off afterwards · ${connectorLine({ ...c, tookMm2: undefined })}`;
+  const back = flatBackWords(c);
+  if (back) return `${back} · ${supportWords(c.supportMm3)}`;
   if (!c.connectors.length && c.why === 'apart') return 'Flat face, no peg: glue it, or add holes for loose pegs under Connectors';
   if (!c.connectors.length) return `No connector: ${NO_CONNECTOR[c.why ?? 'small']}${c.seat ? ' · flat seat to lie on' : ''}`;
+  if (c.connectors.some((k) => k.places)) return 'Held by a peg, see Join';
   // Pegs put where the body has room hold it in its place: it is not made to stand on them.
-  const pegs = placedPegs(c), names = pegs ? `${pegs === 1 ? 'Peg' : `${pegs} pegs`} to hold it in place` : [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and '), cm3 = (c.supportMm3 ?? 0) / 1000;
-  // Only an estimate of nothing is called no support; a little is said as a little, and none known as that.
-  return `${names} · ${c.supportMm3 === null ? 'support not estimated' : c.supportMm3 <= 0 ? 'stands on it with no support' : cm3 < 0.01 ? 'needs next to no support, under 0.01 cm³' : `needs about ${cm3.toFixed(cm3 < 10 ? 2 : 1)} cm³ of support`}${c.seat ? ' · flat seat' : ''}`;
+  const pegs = placedPegs(c), names = pegs ? `${pegs === 1 ? 'Peg' : `${pegs} pegs`} to hold it in place` : [...new Set(c.connectors.map((k) => CONNECTOR_NAMES[k.kind]))].join(' and ');
+  return `${names} · ${supportWords(c.supportMm3)}${c.seat ? ' · flat seat' : ''}`;
 }
+
+/** One sentence for a part that does not come straight off its flat face, so the hand goes the way it moves apart on the screen. `peg`: the way of its loose peg, which leads it. Null: straight off. */
+export function pullWords(c: PartClean | undefined, name: string, peg?: readonly number[] | null): string | null {
+  const w = c?.aside;
+  if (!w || (peg && Math.abs(w[0] * peg[0]! + w[1] * peg[1]! + w[2] * peg[2]!) < SAME_PULL)) return null;
+  return `Pull ${name} off a little to the side, the way it moves apart here.`;
+}
+/** Two ways this near to each other are one to the hand: the cosine of 1 degree. */
+export const SAME_PULL = Math.cos(Math.PI / 180);
 
 /** How far it is, in words: a pass joins triangles and then measures; places that moved too far are left alone in the next one. */
 export const lighterStage = (pass: number, stage: 'joining' | 'measuring' | 'checking'): string => `Making it lighter, pass ${pass}: ${{ joining: 'joining triangles', measuring: 'measuring how far the surface moved', checking: 'checking the result' }[stage]}…`;
@@ -99,6 +124,8 @@ const CONNECTOR_WORDS = { plug: 'a taper', bars: 'raised bars', peg: 'a peg', se
 export function cleanWords(objects: readonly (PartClean | undefined)[], fill: boolean, connect: boolean, unfilled: number, failed: string | null, seated = 0): string {
   if (failed) return `Split off, but it could not be filled and connected: ${failed}`;
   const joined = objects.filter((o) => o?.connectors.length), filled = fill && objects.some((o) => o?.filled), one = objects.length === 1;
+  if (one && objects[0]?.connectors.some((k) => k.flat)) return 'Split off. The small part got a flat back, so it lies flat to print.';
+  if (one && objects[0]?.connectors.some((k) => k.places)) return `Split off.${filled ? ' The hidden sides are filled.' : ''} A peg will hold it: see Join.`;
   const kinds = [...new Set(joined.flatMap((o) => o!.connectors.map((c) => c.kind)))], pegs = joined.map((o) => placedPegs(o!)), first = pegs[0] ?? 0;
   const got = !connect ? '' : !joined.length ? (one ? `the object got no connector: ${NO_CONNECTOR[objects[0]?.why ?? 'small']}` : 'no object got a connector') : one
     ? `the object got ${first ? `${first === 1 ? 'a peg' : `${first} pegs`} to hold it in place` : `${CONNECTOR_WORDS[kinds[0]!]} to stand on`}`

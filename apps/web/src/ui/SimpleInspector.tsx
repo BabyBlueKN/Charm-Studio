@@ -49,6 +49,7 @@ import { HandleSize, HandleTypeSelect, sizeNote } from './HandleChoice';
 import { changeSetParts, partsValue } from './setPartsChange';
 import { changedSettings, pictureDepth } from './simpleParts';
 import { editPicture, stampFor } from './stampActions';
+import { MechFields } from '../mechanical/MechFields';
 import { fmt } from './expr';
 import { useLengths } from '../state/units';
 import { useCookieSize } from './cookieSize';
@@ -421,6 +422,7 @@ function OtherPart({ n }: { n: SceneNode }) {
           <NumberField key={d.key} label={d.label} value={n.params[d.key]!} unit={d.unit} min={d.min} max={d.max} step={d.unit === 'count' ? 1 : 0.5} integer={d.integer} slider={sliderEnds(d.min, d.max, n.params[d.key]!)} disabled={locked} testId={`param-${d.key}`}
             onCommit={(v) => tryCommit(() => commands.setParams(docStore, n.id, { [d.key]: v }))} />
         ))}
+        {n.kind === 'mechanical' && <MechFields n={n} locked={locked} />}
         {n.kind === 'mesh' && <MeshSize n={n} locked={locked} />}
         {n.kind === 'imported' && <ImportedSize n={n} result={result} locked={locked} />}
         {n.kind === 'profile' && (() => {

@@ -26,6 +26,9 @@ const KINDS: [string, PegSizes, PegOptions][] = [
   ['round pins', sizes, { joints: () => ({ mode: 'pin', on: 0 }) }],
   ['a taper', sizes, { joints: () => ({ mode: 'taper', on: 1 }) }],
   ['a loose peg', loose, {}],
+  ['a loose half round peg', sizes, { joints: () => ({ shape: 'half' }) }],
+  ['round pins in halves', sizes, { joints: () => ({ mode: 'dowel' }) }],
+  ['pieces of filament', sizes, { joints: () => ({ mode: 'filament' }) }],
   ['a loose peg from an older split', loose, { layout: 4 }],
   ['a square peg that leans', sizes, { joints: () => ({ mode: 'on', on: 0, tiltDeg: 12, towardDeg: 30 }) }],
 ];
@@ -54,7 +57,7 @@ describe('a locked part keeps its connectors', () => {
     expect(made.joints.map((j) => [[...j.parts].sort().join(), count(j) > 0]).sort()).toEqual([['0,2', true], ['1,2', true]]);
 
     // Through the middle of it.
-    const [left, right] = cut(upper, 0, first.joints[0]!.pins ? first.joints[0]!.pins[0]!.at[0] : 0);
+    const [left, right] = cut(upper, 0, (first.joints[0]!.pins ?? first.joints[0]!.pegs)[0]?.at[0] ?? 0);
     const hurt = hurtJoints(engine, [upper], [left, right], using, [read]);
     expect(hurt.length).toBeGreaterThan(0);
     expect(hurt[0]).toMatchObject({ part: 0 });

@@ -8,15 +8,34 @@ import { vi } from 'vitest';
 import type { Project } from '@charm-studio/document';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
-interface Inside { jobs: Record<'model' | 'pegs' | 'shared', Jobs>; /** Runs before the answer of a job in a worker comes back. */ late: ((job: string) => void | Promise<void>) | null }
+interface Inside { jobs: Record<'model' | 'pegs' | 'shared', Jobs>; /** Runs before the answer of a job in a worker comes back. */ late: ((job: string) => void | Promise<void>) | null; /** Jobs that a test does not need, with what comes back at once. */ instead?: Record<string, unknown> }
 /** What stands between the page and its workers, for one window: each has workers of its own. */
 function comlinkOf(own: Inside): object {
   const kindOf = (jobs: Jobs): 'model' | 'pegs' | 'shared' => (jobs['make'] ? 'pegs' : jobs['nodes'] ? 'shared' : 'model');
+  // Two models can be open at a time, such as one that waits at another size: each has a worker of its own, which is free again when it was ended.
+  const rooms: { user: { ended?: boolean } | null; jobs: Promise<Jobs> | null }[] = [{ user: null, jobs: null }];
+  let copying: ((jobs: Jobs) => void) | null = null, turn: Promise<unknown> = Promise.resolve();
+  const copy = (n: number): Promise<Jobs> => (turn = turn.then(async () => {
+    let made: Jobs = {};
+    copying = (jobs) => { made = jobs; };
+    try { await import(/* @vite-ignore */ `../split/worker.ts?room=${n}`); } finally { copying = null; }
+    return made;
+  })) as Promise<Jobs>;
+  const jobsOf = (worker: { of: 'model' | 'pegs' | 'shared'; ended?: boolean }): Jobs | Promise<Jobs> => {
+    if (worker.of !== 'model') return own.jobs[worker.of];
+    let room = rooms.find((r) => r.user === worker) ?? rooms.find((r) => !r.user || r.user.ended);
+    if (!room) rooms.push((room = { user: worker, jobs: copy(rooms.length) }));
+    room.user = worker;
+    return room.jobs ?? own.jobs.model;
+  };
   return {
-    expose: (jobs: Jobs) => { own.jobs[kindOf(jobs)] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
-    wrap: (worker: { of: 'model' | 'pegs' | 'shared' }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => {
+    expose: (jobs: Jobs) => { if (copying) copying(jobs); else own.jobs[kindOf(jobs)] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
+    wrap: (worker: { of: 'model' | 'pegs' | 'shared'; ended?: boolean }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => {
+      // Nothing comes back from a worker that was ended.
+      if (worker.ended) return new Promise(() => undefined);
+      if (own.instead && job in own.instead) return structuredClone(own.instead[job]);
       // Copied, as between a page and a worker.
-      const out = structuredClone(await own.jobs[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))));
+      const out = structuredClone(await (await jobsOf(worker))[job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))));
       await own.late?.(job);
       return out;
     }) }),
@@ -61,7 +80,7 @@ export function boxMesh(at: number[][], size: number): { positions: Float32Array
 const load = async () => ({
   model: await import('../split/model'), shared: await import('./sharedModel'), app: await import('./app'), tabs: await import('./tabs'), designs: await import('./designs'), ui: await import('./uiMode'),
   doc: await import('@charm-studio/document'), bar: await import('../ui/AppTabs'),
-  undo: await import('./oneUndo'),
+  undo: await import('./oneUndo'), actions: await import('./actions'),
   outstanding: (await import('./outstanding')).outstanding,
   hand: { ...(await import('../split/sculpt')), ...(await import('../split/rebuilt')), ...(await import('../split/kept')) },
   paint: { ...(await import('../split/paintPart')), ...(await import('../split/byHand')), ...(await import('../split/inkChoice')) },
@@ -90,5 +109,5 @@ export function browserHere(): void {
   vi.stubGlobal('requestAnimationFrame', (f: () => void) => setTimeout(f, 0));
   vi.stubGlobal('cancelAnimationFrame', (n: number) => clearTimeout(n));
   vi.stubGlobal('confirm', () => true);
-  vi.stubGlobal('Worker', class { of: string; constructor(url: URL) { const u = String(url); this.of = u.includes('pegs.worker') ? 'pegs' : u.includes('shared.worker') ? 'shared' : 'model'; } terminate(): void { /* it does not run apart */ } postMessage(): void { /* nothing listens */ } });
+  vi.stubGlobal('Worker', class { of: string; ended = false; constructor(url: URL) { const u = String(url); this.of = u.includes('pegs.worker') ? 'pegs' : u.includes('shared.worker') ? 'shared' : 'model'; } terminate(): void { this.ended = true; } postMessage(): void { /* nothing listens */ } });
 }

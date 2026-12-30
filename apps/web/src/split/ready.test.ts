@@ -16,9 +16,9 @@ vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
 await import('./worker');
 const { lookJob, makeJob } = await import('./readyJob');
 made.jobs = { look: lookJob, make: makeJob };
-const { cutPlan, planParts, resizeModel, stopStep, undoModel, useModel, workerForTest } = await import('./model');
+const { cutPlan, planParts, redoModel, resizeModel, stopStep, undoModel, useModel, workerForTest } = await import('./model');
 const { readyAll, readyNear, readyOne, useReady } = await import('./ready');
-const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo } = await import('./readyWords');
+const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo, shadowsTaken } = await import('./readyWords');
 const { readRecipe } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -38,6 +38,12 @@ describe('the words', () => {
     expect(doneLines({ colours: { lines: 0, specks: 2, mm2: 9, unlaid: true } })).toEqual(['2 specks of colour cleaned away', 'Colour lines left as they were: moving them would have folded the surface']);
     expect(doneLines({ simplify }, 470)[0]).toBe('Kept light: 480 triangles, nothing moved more than 0.02 mm');
     expect(doneLines({ simplify: { ...simplify, after: 700 } })[0]).toContain('30 % fewer triangles');
+  });
+  it('tell how far rounding moved the surface, and what stayed flat', () => {
+    expect(doneLines({ smooth: { places: 0, levels: 1, round: { movedMm: 0.377, fromMm3: 516970, toMm3: 521900 } } })).toEqual(['Flat facets made round: nothing moved more than 0.38 mm, volume 517.0 to 521.9 cm³']);
+    expect(doneLines({ smooth: { places: 0, levels: 1, round: { movedMm: 0.012, fromMm3: 1001, toMm3: 1004 } } })[0]).toContain('volume 1.001 to 1.004 cm³');
+    expect(doneLines({ coarse: { movedMm: 2.077 } })).toEqual(['Flat faces left flat: rounded, they would move by up to 2.1 mm. Enhance can still do it']);
+    expect(buttonState('smooth', look({ coarse: { movedMm: 2 } }), [])).toEqual({ text: 'Flat faces stay flat', todo: false });
   });
   it('say what was not needed, and what could not be done', () => {
     expect(readyReport([])).toBeNull();
@@ -101,7 +107,7 @@ describe('the version of the step', () => {
     expect(read(old)!.cuts).toEqual([old]);
   });
   it('colours fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
-    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
+    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, shadows: _w, ownShade: _o, details: _d, hold: _l, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
     expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colours brought into the groove beside them in 4 places');
@@ -110,7 +116,24 @@ describe('the version of the step', () => {
     // From the days before the share of one shade was kept, and one whose lines stayed as they were.
     const { sameShade: _b, ...grooved } = readySizes().colourLines, between = step({ colours: { ...colours, lines: 0, unlaid: true } }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: grooved } });
     expect(read(between)!.cuts).toEqual([between]);
+    // From the days before shadow in folds was painted over: made again without it.
+    const { shadows: _s1, ownShade: _o1, grooves: now1, ...unshaded } = readySizes().colourLines, { wholeMm2: _w1, ...plain } = now1!, shaded = step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...unshaded, grooves: plain } } });
+    expect(read(shaded)!.cuts).toEqual([shaded]);
+    expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, shadows: { ...readySizes().colourLines.shadows!, ring: -1 } } } }))).toBeNull();
+    // Shadows that were taken are kept with it, so that each can be put back; damaged ones are not read.
+    const kept = [{ like: 4, faces: [2, 3, 9, 1] }, { like: 20, faces: [20, 1] }], took = step({ colours: { ...colours, shadows: kept } }, { jobs: ['colours'] });
+    expect(read(took)!.cuts).toEqual([took]);
+    expect(shadowsTaken([took, now, took])).toEqual([...kept, ...kept]);
+    expect(doneLines({ colours: { lines: 0, specks: 0, mm2: 3, shadows: kept } })).toEqual(['2 shadows in folds cleaned away']);
+    for (const shadows of [[], 2, [{ like: -1, faces: [2, 3] }], [{ like: 1, faces: [2] }], [{ like: 1, faces: [4, 3, 5, 1] }], [null]]) expect(read(step({ colours: { ...colours, shadows: shadows as never } }, { jobs: ['colours'] }))).toBeNull();
     expect(read(step({ colours: { ...colours, unlaid: 1 as never } }, { jobs: ['colours'] }))).toBeNull();
+  });
+  it('colours fixed before small details were kept and lines were held are read without either, so that they come out as they did', () => {
+    const colours = { lines: 2, specks: 5, mm2: 3 }, { details, hold, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours }, { jobs: ['colours'] });
+    expect([details, hold]).toEqual([expect.objectContaining({ seenMm2: 0.04 }), expect.objectContaining({ offMm: 0.2 })]);
+    expect(read(old)!.cuts).toEqual([old]);
+    expect(read(now)!.cuts).toEqual([now]);
+    for (const bad of [{ ...lines, details, hold: { ...hold!, offMm: 300 } }, { ...lines, details: { ...details!, far: -1 }, hold }]) expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: bad } }))).toBeNull();
   });
   it('colours fixed before there was a picture to follow stay as they were, and a new step names it', () => {
     const { picture: _p, ...older } = readySizes(), colours = { lines: 2, specks: 1, mm2: 3 }, old = step({ colours }, { sizes: older, jobs: ['colours'] }), jobs = ['picture', 'colours'], now = step({ picture: { triangles: 70 }, colours }, { jobs });
@@ -285,4 +308,34 @@ it('asks whether two open surfaces that nearly touch are one, and does what is c
     expect(useModel.getState()).toMatchObject({ problem: null, health: { ready: true, bodies }, now: { cuts: [{ ready: { sizes: { mend: { shells } } } }] } });
     undoModel();
   }
+}, 120_000);
+
+it('stopped just as it is ready, it leaves what Redo had, with the parts of then', async () => {
+  await open(false);
+  const real = made.api as Asked;
+  await found();
+  await readyOne('loose');
+  const { key } = useModel.getState().now.parts[0]!, shape = await real.prints!([key]);
+  undoModel();
+  expect(useModel.getState().future).toHaveLength(1);
+  // The answer is there, and the person presses Stop before the page has it.
+  workerForTest(Object.fromEntries(Object.keys(real).map((name) => [name, async (...a: unknown[]) => { const r = await real[name]!(...a); if (name === 'makeReady') stopStep(); return r; }])) as never);
+  await readyOne('smooth');
+  expect(useModel.getState()).toMatchObject({ busy: null, problem: null, past: [], now: { cuts: [] } });
+  expect(useModel.getState().future).toHaveLength(1);
+  redoModel();
+  expect(useModel.getState().now.parts[0]!.key).toBe(key);
+  // The worker has the very same part under that name, not the one that was given up.
+  expect(await real.prints!([key])).toEqual(shape);
+}, 120_000);
+
+it('shows the whole length where two surfaces nearly touch, however finely they are made', async () => {
+  // Two halves of a ball, 0.015 mm apart: 256 open edges, more than are shown one by one.
+  const { positions: p, indices: x } = sphere(20, 64), n = p.length / 3, up = (t: number): boolean => [0, 1, 2].reduce((z, k) => z + p[3 * x[t + k]! + 2]!, 0) > 0;
+  await open(false, objOf({ positions: Float32Array.from([...p, ...p.map((v, i) => (i % 3 === 2 ? v + 0.015 : v))]), indices: x.map((v, i) => (up(i - (i % 3)) ? v + n : v)) }));
+  await vi.waitFor(() => expect(useReady.getState().look?.finding).toBe('near-shells'), { timeout: 30_000 });
+  const shown = useReady.getState().look!.places.repair!, all = new Set<number>();
+  for (const { positions: p } of shown) for (let i = 0; i < p.length; i += 3) all.add(Math.floor(((Math.atan2(p[i + 1]!, p[i]!) / Math.PI + 1) * 18) % 36));
+  expect(shown).toHaveLength(1);
+  expect(all.size).toBe(36);
 }, 120_000);

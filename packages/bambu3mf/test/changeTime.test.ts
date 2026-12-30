@@ -30,14 +30,14 @@ function change(printerId: string, nozzleMm: number, colours: number) {
   expect(one).toMatchObject({ changes: 0, swaps: 0, changeSeconds: 0 });
   return { minutes: (all.seconds - one.seconds) / all.changes / 60, said: all.changeSeconds / all.changes / 60, all };
 }
-/** How much longer the second nozzle prints one of the stripes than the first one does, minutes: that is no time for a change. */
+/** What the block with changes takes longer that is no time for a change, minutes: the second nozzle prints one of the stripes slower, and the plain block waits on small layers to cool, which the changes save. */
 function slowerOnSecond(nozzleMm: number): number {
   const r = buildFigureProject({ title: 't', catalog, presets, printerId: 'N6', nozzleMm, filaments, parts: [block(2)], estimate: true });
   if (!r.ok) throw new Error(r.issues[0]!.message);
-  const settings = JSON.parse(strFromU8(unzipSync(r.bytes)['Metadata/project_settings.config']!)) as Config & Record<string, string[]>, { positions, indices } = box(0, 0, 0, 10, 16, 10);
+  const settings = JSON.parse(strFromU8(unzipSync(r.bytes)['Metadata/project_settings.config']!)) as Config & Record<string, string[]>, stripe = box(0, 0, 0, 10, 16, 10), whole = box(0, 0, 0, 20, 16, 10);
   const flow = (kind: string): number => Number(settings['filament_max_volumetric_speed']![settings['filament_extruder_variant']!.indexOf(kind)]);
-  const on = (nozzle: number): number => estimatePlates({ settings, objects: [{ mesh: { positions, indices }, name: 'stripe', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1.26, flow: flow('Direct Drive Standard'), secondFlow: flow('Bowden Standard'), coolSeconds: 0, primeMm3: 30 } satisfies EstimateFilament] })[0]!.seconds;
-  return (on(2) - on(1)) / 60;
+  const on = (nozzle: number, { positions, indices } = stripe, coolSeconds = 0): number => estimatePlates({ settings, objects: [{ mesh: { positions, indices }, name: 'stripe', filament: 1, settings: {}, ranges: [] } as unknown as ObjectInput], plates: [{ objects: [0], filamentMapMode: 'Manual', filamentMaps: [nozzle] } as unknown as PlateInput], filaments: [{ hex: '#000000', gramsPerCm3: 1.26, flow: flow('Direct Drive Standard'), secondFlow: flow('Bowden Standard'), coolSeconds, primeMm3: 30 } satisfies EstimateFilament] })[0]!.seconds;
+  return (on(2) - on(1) - (on(1, whole, Number(settings['slow_down_layer_time']![0])) - on(1, whole))) / 60;
 }
 describe('minutes for each change of colour', () => {
   // What Bambu Studio 02.09.02.65 said for the sliced block, prime tower included, with the purge amounts the file itself says (2026-12-28).

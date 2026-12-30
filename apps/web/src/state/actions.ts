@@ -38,7 +38,7 @@ import { cutPlace, useSplit } from './split';
 import { turnedDown } from './wayUp';
 import type { ExactFaceHit, PropertiesResult } from '@charm-studio/kernel/browser';
 import { isLong } from '@charm-studio/persistence';
-import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, type Project, type Transform } from '@charm-studio/document';
+import { faceXDir, fileNameFor, joinDesigns, onSide, restOnFace, sidesOf, solidZones, type Project, type Transform } from '@charm-studio/document';
 import { downloadBytes, safeFileName } from '@charm-studio/io';
 import type { DetailFlags, GizmoResult, RenderMode } from '@charm-studio/render';
 import { designName, keepBeforeLeaving, openedDesign, readDesign, tellOlder } from './designs';
@@ -136,29 +136,26 @@ export function selectAll(): void {
   setSelection(project().rootIds.filter((id) => onShownSide(id) && project().nodes[id]?.visible && !project().nodes[id]?.locked));
 }
 
+/** A free place along +X for something of this size, so new objects don't overlap others. Null when another design was opened meanwhile. */
+export async function freePlace(size: Vec3): Promise<Vec3 | null> {
+  // Uses one snapshot: the bounds and the object list must describe the same document state.
+  const here = staysHere('Add');
+  const ok = await kernel.whenIdle();
+  if (!here()) return null;
+  const p = project();
+  const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
+  for (let i = 0; i < 40; i++) {
+    const x = i * (size[0] + 5);
+    const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
+    if (!boxes.some((b) => overlaps(b, candidate))) return [x, 0, 0];
+  }
+  return [0, 0, 0];
+}
+
 /** Place a new object in free space on the active workplane (or at a given plate point). */
 export async function addPrimitive(kind: PrimitiveKind, at?: Vec3): Promise<void> {
-  let offset: Vec3 = [0, 0, 0];
-  if (at) {
-    offset = snapVec(at);
-  } else if (!project().settings.workplane) {
-    // Find a free spot along +X so new objects don't overlap existing ones. Uses one snapshot:
-    // the bounds and the object list must describe the same document state.
-    const here = staysHere('Add');
-    const ok = await kernel.whenIdle();
-    if (!here()) return;
-    const p = project();
-    const size = primitiveDefs[kind].size(primitiveDefs[kind].defaults);
-    const boxes = ok && resultsAreCurrent() ? p.rootIds.map((id) => boundsOf(id)).filter((b): b is Aabb => !!b) : [];
-    for (let i = 0; i < 40; i++) {
-      const x = i * (size[0] + 5);
-      const candidate: Aabb = { min: [x - size[0] / 2 - 2, -size[1] / 2 - 2, 0], max: [x + size[0] / 2 + 2, size[1] / 2 + 2, size[2]] };
-      if (!boxes.some((b) => overlaps(b, candidate))) {
-        offset = [x, 0, 0];
-        break;
-      }
-    }
-  }
+  const offset = at ? snapVec(at) : project().settings.workplane ? ([0, 0, 0] as Vec3) : await freePlace(primitiveDefs[kind].size(primitiveDefs[kind].defaults));
+  if (!offset) return;
   run('Add', () => {
     const id = commands.addPrimitive(docStore, kind, { offset });
     setSelection([id]);
@@ -395,8 +392,14 @@ export function measureFrom({ point, normal }: ExactSide): void {
   useApp.setState({ tool: 'measure', measure: { a: { point, normal }, b: null } });
 }
 
+/** Looked into, the face of the cut is none of the part's own: nothing is built on it, laid on it or measured from it. Says so; the tool stays for the next click. */
+function cutOpen(hit: { inner?: true }): boolean {
+  if (hit.inner) toast('Click a side of the part, not where it is cut open.', 'info');
+  return !!hit.inner;
+}
 /** Set the workplane on a picked face, using the exact B-rep point and normal (undoable). */
-export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function setWorkplaneFromHit(hit: { id: NodeId; point: Vec3; normal: Vec3; inner?: true }): Promise<void> {
+  if (cutOpen(hit)) return;
   useApp.setState({ tool: 'select' });
   const exact = await exactHit(hit, 'Building on this side');
   if (!exact) return;
@@ -412,7 +415,8 @@ export function resetWorkplane(): void {
 }
 
 /** Move the selected object so it rests on the clicked face (exact face, exact local bounds). */
-export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function placeSelectionOnFace(hit: { id: NodeId; point: Vec3; normal: Vec3; inner?: true }): Promise<void> {
+  if (cutOpen(hit)) return;
   useApp.setState({ tool: 'select' });
   const ids = topLevelSelection(project(), editableSelection());
   if (ids.length !== 1) return;
@@ -852,6 +856,12 @@ function shapeFiles(p: Project, onlySelection: boolean): { name: string; ids?: N
   });
 }
 
+/** What such a file cannot say: which places are to print solid. Empty when there are none. */
+function noSolid(p: Project, files: readonly { ids?: NodeId[] }[]): string {
+  const ids = new Set(files.flatMap((f) => f.ids ?? p.rootIds.filter((id) => p.nodes[id]!.visible))), n = [...ids].reduce((s, id) => s + solidZones(p, id).length, 0);
+  return n ? ` It cannot say that the plastic round ${n === 1 ? 'the screw hole' : `the ${n} screw holes`} prints solid. The file for Bambu Studio does.` : '';
+}
+
 /** Save one after another: browsers can drop a download that starts in the same moment as another. */
 async function saveEach(files: { bytes: Uint8Array; name: string }[], type: string): Promise<void> {
   for (const [i, f] of files.entries()) {
@@ -875,7 +885,8 @@ export async function exportStl(onlySelection: boolean): Promise<void> {
     }
     await saveEach(made, 'model/stl');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`, 'success');
+    const leftOut = noSolid(p, files);
+    toast((made.length > 1 ? `Saved ${made.length} STL files with ${plural(objects, 'part')}. They hold shapes only and have not been checked for printing.` : `Saved the STL file with ${plural(objects, 'part')}. It holds shapes only and has not been checked for printing.`) + leftOut, 'success', leftOut ? 9000 : undefined);
   } catch (e) {
     toast(didNotWork('Saving the STL file', e), 'error', 8000);
   }
@@ -891,7 +902,8 @@ export async function exportStep(onlySelection: boolean): Promise<void> {
     for (const f of files) made.push({ bytes: await kernel.exportStep(p, f.ids), name: safeFileName(f.name, '.step') });
     await saveEach(made, 'model/step');
     void keepLines();
-    toast(made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.', 'success');
+    const leftOut = noSolid(p, files);
+    toast((made.length > 1 ? `Saved ${made.length} STEP files, with exact shapes in millimetres.` : 'Saved the STEP file, with exact shapes in millimetres.') + leftOut, 'success', leftOut ? 9000 : undefined);
   } catch (e) {
     toast(didNotWork('Saving the STEP file', e), 'error', 8000);
   }
@@ -1066,7 +1078,8 @@ export async function measureSelection(): Promise<PropertiesResult | null> {
 }
 
 /** Measure tool: each click picks an exact face point; two picks give the distance. */
-export async function measurePick(hit: { id: NodeId; point: Vec3; normal: Vec3 }): Promise<void> {
+export async function measurePick(hit: { id: NodeId; point: Vec3; normal: Vec3; inner?: true }): Promise<void> {
+  if (cutOpen(hit)) return;
   const exact = await exactHit(hit, 'Measure');
   if (!exact) return;
   const m = useApp.getState().measure;

@@ -13,3 +13,4 @@
 - `thicken.test.ts` now also asks for the least width of the bridge over a slit.
 - The flat view test finds the part nearest to the middle of the view, because the finished cookie is in view as well.
 - The outlines of whole pictures (`same-outlines.test.ts`) are again the ones of December 24, to 0.001 mm; the changed copy for the made-up spots is taken back.
+- A face inside a loop with a small opening stays: fine lines in it no longer count as the bridge, and a hole with parts of the drawing in it is never filled. Before, such a face of 31 mm² became one disc of 358 mm².

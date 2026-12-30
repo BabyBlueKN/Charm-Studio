@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
-import { toPrint } from './places';
+import { toPrint, toSplit } from './places';
 import { axe, reach, settle, textSize } from './reach';
 
 test.use({ actionTimeout: 30_000 });
@@ -23,7 +23,11 @@ async function shots(page: Page, name: string) {
 }
 async function saved(page: Page): Promise<Record<string, string>> {
   await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
-  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), id(page, 'print-save').click()]), z = unzipSync(readFileSync((await d.path())!));
+  // A thin neck under a heavy top may be asked about once, before the file is made.
+  const file = page.waitForEvent('download', { timeout: 90_000 }), anyway = page.getByRole('button', { name: 'Save anyway' }), asked = anyway.waitFor({ timeout: 90_000 }).then(() => true, () => false);
+  await id(page, 'print-save').click();
+  if (await Promise.race([file.then(() => false), asked])) await anyway.click();
+  const z = unzipSync(readFileSync((await (await file).path())!));
   return Object.fromEntries(['Metadata/layer_heights_profile.txt', 'Metadata/model_settings.config'].map((n) => [n.split('/')[1]!, strFromU8(z[n] ?? new Uint8Array())]));
 }
 const clean = async (page: Page) => {
@@ -54,6 +58,10 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   // Nothing changed: nothing to compare, and even layers in the file.
   await expect(id(page, 'how-cost')).toHaveCount(0);
   expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+  // What variable layers would take is said before they are switched on.
+  await expect(id(page, 'how-layer-time')).toContainText(/^Variable: (≈ .* more|hardly any more time)/, { timeout: 90_000 });
+  await shots(page, 'layers-before');
+  await clean(page);
   await id(page, 'how-layers-1').click();
   await expect(id(page, 'how-legend')).toBeVisible();
   await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|less|same)/, { timeout: 90_000 });
@@ -140,6 +148,75 @@ test('layers chosen by themselves, and hidden edges on the plate set back', asyn
   await expect(id(page, 'how-edges-words')).toHaveCount(0);
   await laid(page);
   expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+});
+
+test('fine layers from a height up, in the part that was chosen', async ({ page }) => {
+  test.setTimeout(400_000);
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
+  await laid(page);
+  const above = id(page, 'how-above'), from = id(page, 'how-above-from'), cost = page.locator('[data-testid=how-cost][data-known=true]');
+  const lists = (text: string) => text.split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number)), thick = (list: readonly number[], up: boolean, at: number) => list.filter((_, i) => i % 2 === 1 && (up ? list[i - 1]! > at + 0.01 : list[i - 1]! <= at));
+  await above.locator('summary').click();
+  await expect(above).toContainText('Choose one part first');
+  await id(page, 'how-part').selectOption({ index: 1 });
+  await id(page, 'how-above-add').click();
+  await expect(from).toBeVisible();
+  await expect(id(page, 'how-above-words')).toContainText('Above it layers of 0.08 mm');
+  await expect(id(page, 'how-legend')).toContainText('Thin, 0.08 mm');
+  await laid(page);
+  await expect(cost).toContainText('more', { timeout: 90_000 });
+  await from.focus();
+  await page.keyboard.press('ArrowRight');
+  await laid(page);
+  await shots(page, 'fine-from');
+  await clean(page);
+  const at = Number(await from.inputValue()), one = lists((await saved(page))['layer_heights_profile.txt']!);
+  expect(one).toHaveLength(1);
+  expect(new Set(thick(one[0]!, false, at))).toEqual(new Set([0.2]));
+  expect(new Set(thick(one[0]!, true, at))).toEqual(new Set([0.08]));
+  await id(page, 'how-above-remove').click();
+  await expect(id(page, 'how-cost')).toHaveCount(0);
+  await laid(page);
+  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+});
+
+/** Turned about the vertical, y up: a foot, a neck 7 mm thick and a head, 70 mm high. */
+function lamp(): string {
+  const rows = [[14, 0], [14, 10], [3.5, 12], [3.5, 26], [11, 36], [11, 70]] as const, n = 40, v = rows.flatMap(([r, y]) => Array.from({ length: n }, (_, j) => `v ${r * Math.cos((2 * Math.PI * j) / n)} ${y} ${-r * Math.sin((2 * Math.PI * j) / n)} 0.2 0.4 0.8`)), f: string[] = [], low = v.length + 1, top = (rows.length - 1) * n;
+  v.push('v 0 0 0 0.2 0.4 0.8', 'v 0 70 0 0.2 0.4 0.8');
+  for (let i = 0; i + 1 < rows.length; i++) for (let j = 0; j < n; j++) { const a = i * n + j + 1, b = i * n + ((j + 1) % n) + 1; f.push(`f ${a} ${b} ${b + n}`, `f ${a} ${b + n} ${a + n}`); }
+  for (let j = 0; j < n; j++) { const k = (j + 1) % n; f.push(`f ${low} ${k + 1} ${j + 1}`, `f ${low + 1} ${top + j + 1} ${top + k + 1}`); }
+  return [...v, ...f].join('\n');
+}
+test('weak places with care: more walls in a thin neck and slower above it, said with the reason, and in the file', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/');
+  await toSplit(page);
+  await id(page, 'model-input').setInputFiles({ name: 'lamp.obj', mimeType: 'application/octet-stream', buffer: Buffer.from(lamp()) });
+  await expect(id(page, 'model-height')).toBeVisible({ timeout: 60_000 });
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await expect(id(page, 'how-care-0')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'how-care-words')).toHaveCount(0);
+  expect((await saved(page))['model_settings.config']).not.toContain('modifier_part');
+  await id(page, 'how-care-1').click();
+  await expect(id(page, 'how-care-words')).toHaveText(/^4 walls in thin places, as they break first\. Slower from \d+ mm up, as it sways there\.$/, { timeout: 90_000 });
+  // So small a layer waits to cool anyway, so it may take no longer.
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toContainText(/Before.*Now.*(more|same)/, { timeout: 90_000 });
+  await laid(page);
+  await shots(page, 'care');
+  await clean(page);
+  const helpers = (await saved(page))['model_settings.config']!.split('<part ').slice(1).map((p) => p.split('</part>')[0]!).filter((p) => p.includes('subtype="modifier_part"'));
+  expect(helpers.map((p) => /key="(outer_wall_speed|wall_loops)"/.exec(p)?.[1])).toEqual(['outer_wall_speed', 'wall_loops']);
+  await id(page, 'how-care-0').click();
+  await expect(id(page, 'how-care-words')).toHaveCount(0);
+  await laid(page);
+  expect((await saved(page))['model_settings.config']).not.toContain('modifier_part');
 });
 
 test('filling that changes: a level, and a place of one’s own in the part that was clicked', async ({ page }) => {

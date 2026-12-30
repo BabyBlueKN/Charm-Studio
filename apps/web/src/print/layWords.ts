@@ -1,12 +1,16 @@
 /** What "Position for me" says of each part, in plain words. */
-import { positionDefaults } from '@charm-studio/defaults';
+import { positionDefaults, tiltDefaults } from '@charm-studio/defaults';
 import type { Lying } from '../export/position';
+import type { Hanging, TiltOffer } from '../export/tilted';
 
 export type Light = 'green' | 'yellow' | 'red';
-/** What was added to a part since: a joined foot, or support of ours. */
-export type Helped = 'foot' | 'ours' | null;
+/** What was added to a part since: a joined foot, support of ours, or support of Bambu Studio whose top layers are made to come off. */
+export type Helped = 'foot' | 'ours' | 'contact' | null;
+/** What such layers are for: something of it hangs, in sight or in the air, and no way of lying helps. */
+export const wantsContact = ({ stands, seenMm2 }: Pick<Lying, 'stands' | 'seenMm2'>): boolean => stands === 'held' || (stands === 'stands' && seenMm2 > positionDefaults.roughMm2);
 /** Never by color alone: each has its word. */
 export function lightOf({ stands, why, seenMm2 }: Pick<Lying, 'stands' | 'why' | 'seenMm2'>, helped: Helped): { light: Light; word: string } {
+  if (helped === 'contact' && wantsContact({ stands, seenMm2 })) return { light: 'yellow', word: 'On contact layers' };
   const rough = seenMm2 > positionDefaults.roughMm2 ? { light: 'yellow' as const, word: 'Rough below' } : null;
   if (stands === 'stands') return rough ?? { light: 'green', word: 'Good' };
   if (helped === 'ours') return { light: 'yellow', word: 'On our support' };
@@ -30,6 +34,13 @@ export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }
   if (stands === 'foot') return [why === 'tip' ? 'It stands on little.' : 'It is top-heavy.', rough].filter(Boolean).join(' ');
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
+}
+/** Of a figure that may be tilted: what that gives, and once it is, how it stands. As a share: how much hangs is counted by its layers here, not at one angle as in the line above it. */
+export function tiltWords({ deg, way, now, then }: Pick<TiltOffer, 'deg' | 'way' | 'now' | 'then'>): { offer: string; now: string; stands: string } {
+  // At its face where that is what gains, else on the whole figure.
+  const left = (k: keyof Hanging): number => (now[k] ? then[k] / now[k] : 1), face = now.face - then.face >= tiltDefaults.gainMm2 && left('face') <= left('all'), share = Math.round(20 * left(face ? 'face' : 'all')) * 5;
+  const gain = `${share < 5 ? 'almost nothing' : `about ${share} % as much`} hangs${face ? ' at its face' : ''}`, worse = then.all - now.all >= tiltDefaults.gainMm2 ? ', a little more elsewhere' : '';
+  return { offer: `Tilted ${way} ${deg}°, ${gain}${worse}. It then stands on a wide foot.`, now: `${way === 'back' ? 'Back' : 'Forward'} ${deg}°, ${gain}${worse}`, stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.' };
 }
 /** What the button did, in one line. */
 export function doneWords(parts: readonly { turned: boolean; lies: Pick<Lying, 'stands'> }[]): string {

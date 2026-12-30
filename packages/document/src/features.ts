@@ -6,6 +6,7 @@
  * chosen by rule (all, vertical, top, bottom…) rather than by picking individual edges, so a
  * feature keeps working when earlier parameters change (no topological naming problem).
  */
+import { validateHole, type HardwareHole } from './mechanical';
 import { checkSketch, SKETCH_LIMITS, type SketchData } from '@charm-studio/sketch';
 
 /**
@@ -55,7 +56,9 @@ export type Feature =
   /** `count` copies (including the original) `spacingMm` apart along a local axis. */
   | (FeatureBase & { kind: 'linearPattern'; count: number; spacingMm: number; axis: PatternAxis })
   /** `count` copies spread over `angleDeg` around the local Z axis through (centreX, centreY). */
-  | (FeatureBase & { kind: 'circularPattern'; count: number; angleDeg: number; centreX: number; centreY: number });
+  | (FeatureBase & { kind: 'circularPattern'; count: number; angleDeg: number; centreX: number; centreY: number })
+  /** A hole for a screw, an insert or a nut, square to the face it was put on (schema 32). */
+  | (FeatureBase & { kind: 'hardware' } & HardwareHole);
 
 export type FeatureKind = Feature['kind'];
 
@@ -65,6 +68,7 @@ export const FEATURE_LABELS: Record<FeatureKind, string> = {
   shell: 'Shell',
   linearPattern: 'Linear pattern',
   circularPattern: 'Circular pattern',
+  hardware: 'Hole for hardware',
 };
 
 /** Extrude along local +Z (or both ways), with optional draft; or revolve. */
@@ -146,6 +150,8 @@ export function validateFeature(f: unknown): string | null {
       if (!num(f.angleDeg) || f.angleDeg <= 0 || f.angleDeg > 360) return 'Pattern angle must be between 0° and 360°.';
       if (!num(f.centreX) || !num(f.centreY) || Math.abs(f.centreX) > 100000 || Math.abs(f.centreY) > 100000) return 'Pattern centre is invalid.';
       return null;
+    case 'hardware':
+      return validateHole(f);
     default:
       return 'Unknown feature.';
   }

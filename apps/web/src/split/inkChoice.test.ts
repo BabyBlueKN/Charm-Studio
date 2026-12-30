@@ -8,8 +8,9 @@ import { spoolsToPrint } from '../printing/spools';
 vi.mock('../printing/printing', () => ({ usePrinting: () => null }));
 const model = vi.hoisted(() => ({ now: { parts: [{}, {}] }, id: 'm', lay: { on: false, stay: [] }, held: {} as Record<string, object | null>, tidyColours: { on: true, one: [] as string[] } }));
 vi.mock('./model', () => ({ noSlicerNow: (none: boolean) => none, useModel: Object.assign(() => null, { subscribe: () => undefined, getState: () => model }), changePaint: () => undefined, inksFrom: () => undefined, inksOfModel: () => null, makeProject: () => null, setNecks: () => undefined, chooseHold: () => undefined, supportNow: (s: typeof model, key: string) => s.held[key] ?? null }));
-const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
+const { alikeNow, printAlike, undoAlike, joinedNow, joinInks, joinSupport, mainInks, missingNow, missingWords, setInks, splitJob, contactIn, undoJoin, useInks, neededOf, inksNow } = await import('./inkChoice');
 const { filamentsOn } = await import('./paintWork');
+const { filamentAt } = await import('../print/filamentAt');
 const { chooseSecondNozzle, useSplitPrinter } = await import('./plates');
 const { useOwned } = await import('../printing/ownedFilaments');
 const { leaveOut } = await import('../printing/printedAlready');
@@ -122,6 +123,21 @@ it('takes a roll of another material for the contact of the support, and none th
   expect(splitJob(bambuCatalog, plan, { order: 'bare' })!.contact).toBeUndefined();
   setInks({ contact: roll(pla) });
   expect(splitJob(bambuCatalog, plan, { order: 'layers' })).toMatchObject({ filaments: [{ type: 'PLA' }, { type: 'PLA' }] });
+  // Shared over two printers each file has an answer of its own, and its list names what is in it, also behind it what only other figures have.
+  const { spools } = spoolsToPrint(plan, []), more = [{ name: 'Of another figure' }];
+  for (const [name, has] of [['Bambu Support For PLA', { N2S: false, N10: true }], ['Bambu PETG HF', { N2S: true, N10: false }]] as const) {
+    const wanted = bambuCatalog.filaments.find((f) => f.name === name)!;
+    setInks({ contact: roll(wanted) });
+    useOwned.setState({ list: [roll(wanted), roll(pla)] as never });
+    for (const chosen of ['N2S', 'N10'] as const) for (const printerId of ['N2S', 'N10'] as const) {
+      useSplitPrinter.setState({ id: chosen });
+      const file = splitJob(bambuCatalog, plan, { order: 'layers', printerId, set: null })!, touch = contactIn(file, bambuCatalog), says = [...file.filaments, more[0]].map((_, i) => filamentAt(i + 1, spools, touch?.roll ?? null, more));
+      expect([!!touch, touch?.at], `${name}, ${chosen} chosen, file of ${printerId}`).toEqual([has[printerId], has[printerId] ? 3 : undefined]);
+      expect(says).toEqual([{ spool: spools[0] }, { spool: spools[1] }, ...(has[printerId] ? [{ contact: expect.objectContaining({ product: name }) }] : []), { more: more[0] }]);
+    }
+  }
+  setInks({ contact: roll(pla) });
+  useOwned.setState({ list: [roll(petg), roll(pla)] as never });
   // The second nozzle prints no part unless that was chosen for this printer, and never one of the tiny parts.
   const only = (other: Parameters<typeof splitJob>[2] = {}) => splitJob(bambuCatalog, plan, { printerId: 'N6', ...other })!.mainNozzle;
   expect(only()).toBe(true);

@@ -115,7 +115,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
   // What to look at is on top of the panel: there when the layers are, wherever it was scrolled to.
   const side = useRef<HTMLDivElement>(null);
   useEffect(() => { if (layers) side.current?.scrollTo({ top: 0 }); }, [layers]);
-  const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p.parts, p.size ?? shown!) })) } : null;
+  const source: LayersSource | null = sliced.none === undefined ? { subject: sliced.subject, of: sliced.of, make: sliced.make, plates: plates.map((p) => ({ key: p.key, plate: p.plate, side: p.side, file: p.file, look: () => lookParts(p, p.size ?? shown!) })) } : null;
   // One that is chosen in the list is marked on its plate, which stays as it is seen.
   const chosen = (hand ? hand.pick : how?.picked) ?? null;
   useEffect(() => { const on = chosen !== null && plates.find((p) => p.parts.some((q) => q.id === chosen)); if (on) setKey(on.key); }, [chosen]); // eslint-disable-line react-hooks/exhaustive-deps

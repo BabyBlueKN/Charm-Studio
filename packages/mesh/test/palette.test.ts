@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coloursOfPart, paletteOf, withoutSpecks } from '../src/index';
+import { coloursOfPart, paletteOf, triangleArea, withoutSpecks } from '../src/index';
 import { sphere } from './shapes';
 
 describe('paletteOf', () => {
@@ -55,6 +55,17 @@ describe('paletteOf', () => {
     expect(paletteOf(m, many, 4, undefined, whites, details).colours).toHaveLength(4);
     // With three wanted the three large ones stay, and the detail goes.
     expect(has(3, details)).toBe(false);
+  });
+  it('gives a detail far smaller than that a free place only, tells of one that finds none, and finds it in a file without shared corners (CX-86)', () => {
+    const area = (t: number): number => triangleArea(m.positions, m.indices, t), all = kind.reduce<number>((s, _, t) => s + area(t), 0), dot = kind.findIndex((_, t) => height(t) > 5), details = { seenMm2: 0.9 * area(dot), least: 0.01, solid: 0.8, patches: 3, far: 22, under: 0.02 };
+    expect(area(dot) / all).toBeLessThan(details.least);
+    const spotted = new Uint8Array(3 * n), black = (p: ReturnType<typeof paletteOf>): boolean => p.colours.some((c) => Math.max(...c.rgb) < 40);
+    for (let t = 0; t < n; t++) spotted.set(t === dot ? [20, 20, 20] : height(t) < -5 ? [40, 90, 200] : height(t) < 0 ? [220, 30, 40] : [250, 210, 60], 3 * t);
+    const free = paletteOf(m, spotted, 4, undefined, null, details), full = paletteOf(m, spotted, 3, undefined, null, details), apart = { positions: Float32Array.from({ length: 3 * m.indices.length }, (_, i) => m.positions[3 * m.indices[Math.floor(i / 3)]! + (i % 3)]!), indices: Uint32Array.from(m.indices, (_, i) => i) };
+    expect([black(free), free.rare]).toEqual([true, undefined]);
+    expect([full.colours.length, black(full), full.rare]).toEqual([3, false, [{ rgb: [20, 20, 20], mm2: expect.closeTo(area(dot), 5) }]]);
+    expect(black(paletteOf(m, spotted, 4, undefined, null, { ...details, seenMm2: 1.1 * area(dot) }))).toBe(false);
+    expect(paletteOf(apart, spotted, 4, undefined, null, details)).toEqual(free);
   });
   it('tells what a part of it has, without its cut faces', () => {
     const p = paletteOf(m, rgb, 12), share = coloursOfPart(m, (t) => (kind[t] === 0 ? -1 : t), p);

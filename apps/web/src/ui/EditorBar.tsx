@@ -12,7 +12,7 @@ import { redoOne, undoOne, useCan, useNextSide } from '../state/oneUndo';
 import { undoFiles, useFilesShown, useFilesUndo } from './filesShown';
 import { cutsWait } from '../state/sharedModel';
 import { openPage, usePage } from '../state/pages';
-import { dotSteps, dropAt, hollowed, modelInView, saveParts, useModel } from '../split/model';
+import { dotSteps, dropAt, hollowed, modelInView, saveParts, sizeAt, useModel } from '../split/model';
 import { useAppTab, useWorkspaceId } from '../state/uiMode';
 import { useJoined } from '../state/joined';
 import { useHasStamp } from '../state/shownView';
@@ -42,14 +42,14 @@ function useSteps() {
   // On the Print page the last step can be a choice for printing, which no name of a cut fits.
   const printing = useAppTab() === 'print', files = useFilesShown(), arranged = useFilesUndo();
   // While drawing dots the steps are those of the dots.
-  const idle = useModel((s) => !s.busy), dots = useModel((s) => !!s.dots), dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo'));
+  const idle = useModel((s) => !s.busy), dots = useModel((s) => !!s.dots), dropped = useModel((s) => dropAt(s, 'undo')), drops = useModel((s) => dropAt(s, 'redo')), sized = useModel((s) => sizeAt(s.past)), sizes = useModel((s) => sizeAt(s.future));
   const back = useModel((s) => s.handSteps?.back ?? (s.dots ? dotSteps(s).back : !!s.plan?.back?.length || s.past.length > 0)), forth = useModel((s) => s.handSteps?.forth ?? (s.dots ? dotSteps(s).forth : !!s.plan?.forth?.length || s.future.length > 0));
   if (files) return { undo: { can: arranged, run: undoFiles, title: tip(arranged ? 'Arrange them as before' : 'Nothing to undo here', 'undo') }, redo: { can: false, run: () => {}, title: tip('Nothing to redo here', 'redo') } };
   if (drawing) return { undo: { can: drawn.back, run: undoDrawing, title: tip(drawn.back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo') }, redo: { can: drawn.forth, run: redoDrawing, title: tip(drawn.forth ? 'Do it again' : 'Nothing to redo', 'redo') } };
-  if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(backIn === 'model' ? 'Undo the last change to the model in the other tiles' : `Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(forthIn === 'model' ? 'Do the last change to the model again' : forthIn === 'none' && cutsWait() ? 'Nothing to redo here. The cuts made after this come back in the tile Split' : `Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
+  if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(backIn === 'model' ? 'Undo the last change to the model in the other tiles' : backIn === 'none' && cutsWait('undo') ? 'Nothing to undo here. The cuts made before this can be taken back in the tile Split' : `Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(forthIn === 'model' ? 'Do the last change to the model again' : forthIn === 'none' && cutsWait('redo') ? 'Nothing to redo here. The cuts made after this come back in the tile Split' : `Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
   return {
-    undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : printing ? 'Undo it' : 'Undo the last cut') : 'Nothing to undo', 'undo') },
-    redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : printing ? 'Redo it' : 'Make the cut again') : 'Nothing to redo', 'redo') },
+    undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : sized ? 'Put the size back' : dropped ? 'Bring the deleted part back' : printing ? 'Undo it' : 'Undo the last cut') : 'Nothing to undo', 'undo') },
+    redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : sizes ? 'Give it the new size again' : drops ? 'Delete the part again' : printing ? 'Redo it' : 'Make the cut again') : 'Nothing to redo', 'redo') },
   };
 }
 
@@ -78,8 +78,9 @@ function useExports(): () => MenuEntries {
 
 /** A cookie has only its own steps, as in its tab of its own. */
 function useCookieSteps(): ReturnType<typeof useSteps> {
-  const { tip } = useKeyLabels(), steps = useSteps(), drawing = usePage() === 'draw', { canUndo, canRedo, undoLabel, redoLabel } = useApp();
-  if (drawing) return steps;
+  const { tip } = useKeyLabels(), steps = useSteps(), drawing = usePage() === 'draw', files = useFilesShown(), { canUndo, canRedo, undoLabel, redoLabel } = useApp();
+  // The drawing page and the page of files have steps of their own, not those of the cookie behind them.
+  if (drawing || files) return steps;
   return { undo: { can: canUndo, run: A.undo, title: tip(canUndo ? `Undo: ${undoLabel ?? ''}` : 'Nothing to undo', 'undo') }, redo: { can: canRedo, run: A.redo, title: tip(canRedo ? `Redo: ${redoLabel ?? ''}` : 'Nothing to redo', 'redo') } };
 }
 

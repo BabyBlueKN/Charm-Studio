@@ -1,7 +1,7 @@
 /** The heavy half of `sharedModel.ts`: parts of the 3D Splitter as parts of a design, and parts of a design as one file for the 3D Splitter. */
 import * as Comlink from 'comlink';
 import { createProject, meshSize, triangles, type MeshNode, type Project } from '@charm-studio/document';
-import { writeGlb, type ColouredBody } from '@charm-studio/io';
+import { writeGlb, type ColouredBody, type SolidPlace } from '@charm-studio/io';
 import type { OwnedFilament } from '../printing/ownedFilaments';
 import type { Body } from '../split/worker';
 import { addMeshNodes } from './meshNodes';
@@ -23,10 +23,12 @@ const api = {
     const project = createProject(title.slice(0, 200)), shapes = bodies.map((b, i): Shape => ({ name: names[i]!, positions: b.positions, indices: b.indices, ...(b.rgb && { rgb: b.rgb }) }));
     project.printing.filaments = [...filaments];
     const made = addMeshNodes(project, shapes, shapes, title, 1, (chosen && (await paintAs(project, bodies, shapes, chosen, owned))) ?? (await matchPaint(project, shapes, owned)));
+    // The points of a part are kept from the middle of its base.
+    made.forEach(({ node, middle }, i) => { const { solid } = bodies[i]!; if (solid?.length) node.solid = solid.map((z) => ({ ...z, at: z.at.map((v, d) => v - middle[d]!) as typeof z.at })); });
     return { project, ids: made.map(({ node }) => node.id), read: made.map(({ node }) => ({ mark: trianglesMark(node), size: meshSize(node) })) };
   },
   /** `of`: which of the `inks` each triangle of the file has, in its order. */
-  file(parts: Given[]): { bytes: Uint8Array; of: Uint16Array; inks: FileInk[] } {
+  file(parts: Given[], solid: SolidPlace[] = []): { bytes: Uint8Array; of: Uint16Array; inks: FileInk[] } {
     const inks: FileInk[] = [], which: number[][] = [], placeOf = (ink: FileInk): number => { const i = inks.findIndex((x) => x.hex === ink.hex && x.filamentId === ink.filamentId); return i < 0 ? inks.push(ink) - 1 : i; };
     const bytes = writeGlb(parts.map((p): ColouredBody => {
       const { positions, indices } = 'node' in p ? triangles(p.node) : { positions: p.positions, indices: p.indices.slice() }, m = p.matrix, out = new Float32Array(positions.length), n = indices.length / 3;
@@ -37,7 +39,7 @@ const api = {
       for (let t = 0; t < n; t++) { const i = paint ? parseInt(paint.of[t]!, 16) : 0; rgb.set(own[i]!, 3 * t); of.push(places[i]!); }
       which.push(of);
       return { positions: out, indices, rgb };
-    }));
+    }), solid);
     const of = new Uint16Array(which.reduce((n, l) => n + l.length, 0));
     let at = 0;
     for (const l of which) { of.set(l, at); at += l.length; }

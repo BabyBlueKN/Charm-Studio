@@ -119,7 +119,7 @@ export function SeveralNames({ start, first, onOne, onClose, onDone }: { start: 
   const made = ready?.of === round ? ready : null;
   const problem = failed && wanted.some((w) => w.key === failed.key) ? failed.why : sizeError?.of === round ? sizeError.why : null;
   const issues = allDrawn ? letters.flatMap((l) => l!.notes) : [];
-  const notes = plainNotes(issues, { of: 'text', thickened: spec.text.thicken.enabled });
+  const notes = plainNotes(issues, { of: 'text', thickened: letters.some((l) => l?.grown) });
   const details = allDrawn ? letters.flatMap((l, i) => l!.notes.map((n) => `${wanted[i]!.name}: ${L.text(n.message)}`)) : [];
   const blocking = issues.some((n) => n.severity === 'error') || blank.length > 0;
   const waiting = wanted.length > 0 && !made && !problem && !blocking;
