@@ -19,7 +19,7 @@ import { allKept, designName, designs, keepBeforeLeaving, keepState, keptState, 
 import { bringDrawingBack, clearOldDrawings, forgetDrawings, hasDrawing, isStored, readDrawings, storedAs, useDrawings } from './drawings';
 import { emptyDesign } from './lastPrinter';
 import { closePages } from './pages';
-import { modeOf, sameTab, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
+import { isJoined, modeOf, sameTab, setAppTab, useUiMode, workspaceOf, type AppTab, type WorkspaceId } from './uiMode';
 import { withDetails } from './wording';
 import { setPrefs, useWorkspace } from './workspace';
 
@@ -47,8 +47,9 @@ export const useTabs = create<{ tabs: DocTab[]; active: number; last: Partial<Re
 function here(): WorkspaceId { return workspaceOf(useUiMode.getState().tab); }
 const activeTab = () => useTabs.getState().tabs.find((t) => t.key === useTabs.getState().active)!;
 export const tabsIn = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.includes(space));
-/** What the person sees as one row: the 3D Editor has one for all its tiles. */
-export const rowOfTabs = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.some((s) => sameTab(s, space)));
+/** What the person sees as one row: the 3D Editor has one for all its tiles, and with one tab for everything (`joined.ts`) there is only one. */
+const sameRow = (a: WorkspaceId, b: WorkspaceId): boolean => isJoined() || sameTab(a, b);
+export const rowOfTabs = (tabs: readonly DocTab[], space: WorkspaceId) => tabs.filter((t) => t.spaces.some((s) => sameRow(s, space)));
 
 docStore.subscribe((p) => {
   const { tabs, active } = useTabs.getState(), name = designName(p), empty = p.rootIds.length === 0;
@@ -224,7 +225,7 @@ const closing = new Set<number>();
 async function close(key: number): Promise<void> {
   const space = here(), tab = useTabs.getState().tabs.find((t) => t.key === key);
   if (!tab) return;
-  const stays = tab.spaces.some((s) => !sameTab(s, space));
+  const stays = tab.spaces.some((s) => !sameRow(s, space));
   if (!stays) {
     if (hasDrawing(key) && !confirm(`Close “${tab.empty ? 'New design' : tab.name}”? A drawing in it is not finished, and it will be lost.`)) return;
     const p = parked.get(key);

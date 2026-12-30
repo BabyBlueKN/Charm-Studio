@@ -5,7 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { split } from './balls';
 import { side } from './side';
 import { axe, reach, settle } from './reach';
-import { toSplit } from './places';
+import { toSplit, toPrint } from './places';
 
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name), SHOTS = process.env.PRINT_SHOTS;
@@ -31,7 +31,7 @@ test('the slots of the A1 and the roll outside of the X2D are those of the saved
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await split(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-order-choice')).toBeVisible({ timeout: 90_000 });
   await id(page, 'print-order-layers').click();
@@ -85,7 +85,7 @@ test('a part that is tall on little is named, and one button gives it a brim and
   await id(page, 'model-height').fill('60');
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   // Said once, by the button that saves.
@@ -138,7 +138,7 @@ test('a small part says that it gets a brim, and can go without', async ({ page 
   await id(page, 'model-height').fill('6');
   await id(page, 'model-height').press('Enter');
   await expect(id(page, 'model-busy')).toHaveCount(0);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   const line = id(page, 'small-brim');
@@ -170,7 +170,7 @@ test('without 3D the warning does not offer to show the part, and its other butt
     const usual = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, kind: string, ...more: unknown[]) => RenderingContext | null;
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...more: unknown[]) { return kind.startsWith('webgl') ? null : usual.call(this, kind, ...more); } as typeof HTMLCanvasElement.prototype.getContext;
   });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await expect(id(page, 'print-view')).toContainText('no 3D here');
   await expect(id(page, 'hold-warning')).toBeVisible({ timeout: 90_000 });
@@ -211,7 +211,7 @@ test('support of our own is offered for parts that lean or hang, shows on the pl
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await gate(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   // On its flat side it needs none; as it stood it hangs.
@@ -267,7 +267,7 @@ test('a figure is shared over two printers, a part moves with one click, and eac
   await id(page, 'join-all-peg').click();
   await page.evaluate(async () => { const at = '/src/split/model.ts', { useModel } = (await import(/* @vite-ignore */ at)) as { useModel: { setState: (f: (s: { pegs: object }) => object) => void } }; useModel.setState((s) => ({ pegs: { ...s.pegs, layout: 1 } })); });
   await expect(id(page, 'pegs-found')).toContainText(/loose peg/, { timeout: 90_000 });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   const file = async (count: number) => {
@@ -343,7 +343,7 @@ test('prints that came loose bring the warning earlier on that printer, and it g
     await id(page, 'model-height').fill('46');
     await id(page, 'model-height').press('Enter');
     await expect(id(page, 'model-busy')).toHaveCount(0);
-    await id(page, 'tab-print').click();
+    await toPrint(page);
     await id(page, 'print-printer').first().selectOption('N2S');
     await laid(page);
     await expect(id(page, 'print-save')).toBeEnabled({ timeout: 90_000 });
@@ -398,7 +398,7 @@ test('tiny parts go into a file of their own for a 0.2 mm nozzle, and never to t
   await id(page, 'model-cut-at').press('Enter');
   await id(page, 'model-cut-go').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N6');
   await laid(page);
   const files = async (count: number) => {
@@ -451,7 +451,7 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   await page.goto('/');
   await gate(page);
   await page.setViewportSize({ width, height });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   await id(page, 'print-flat').uncheck();
@@ -482,7 +482,7 @@ for (const [name, width, height, dark] of [['1440', 1440, 900, false], ['1440-da
   // Read once, "Before you print" is closed the next time.
   await id(page, 'print-first').locator('summary').click();
   await id(page, 'print-back').click();
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await expect(id(page, 'print-first').locator('details')).not.toHaveAttribute('open', /.*/, { timeout: 30_000 });
   // The slicer makes support only when it is picked: its settings come with that, and closed.
   await expect(id(page, 'print-support')).toHaveValue('none');

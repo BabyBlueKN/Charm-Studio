@@ -16,7 +16,7 @@ On 2026-12-22, in the editor itself, on its own example model (a reindeer) of 10
 | Click a part | One click takes an antler or the tail to its joint. More clicks add; "Exclude" clicks take away | One click takes a region; Smaller and Larger step through the regions round it |
 | A leg that runs into the body in one colour | **Fails**: one click takes the whole body, and with the body excluded only a sliver of the leg is left | The limb finder is made for this (`limbs.ts`), but only Split it for me and Split at joints use it |
 | Draw around a part | Click dots, close with Enter or on the first dot; the line smooths itself; the far side shows faintly through the model | The same, and with Snap to edges it goes to grooves and colour borders and is made tidy when it closes, takes and gives back single dots, and undoes each step |
-| Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See inside on |
+| Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See through on |
 | Changing the line | Drag it, with an influence radius; a small one leaves a spike | Drag dots; the line stays smooth |
 | Before the cut | The cut face is drawn in green through the model; flat, or a plug with height, taper, size and gap | A sentence says whether the loop is flat. The cut face and the connector are seen after the cut only |
 | When it does not work | "Unable to fit a surface to the curve. Please adjust the curve." | Says what is wrong and what to do |
@@ -178,6 +178,21 @@ It refuses in plain words, and `at` of the error names one place where it is too
 
 Open for review - raised folds end at the fill instead of running on under the thing. Physical validation remains open. Split it for me does not free anything by itself.
 
+### Where a thing cannot be lifted off (`slit.ts`, 2026-12-29)
+
+`smallGaps` bends a thing away from what it lies on. A hand on a hip or a braid down the whole back has no room for that, or gets too thin. Then `freeJob` goes on with `slit`: the thing stays as it is, and the gap is taken out of what it lies on.
+
+1. The contact is found and spanned by a sheet as before (`sheeted`). The sheet is evened out like a soap film.
+2. The skin of the thing round the contact and the sheet close it there. The distance from that skin, inside or outside, says what goes away: all from just under the sheet to the width of the gap. Towards the joint the gap gets narrower and ends bluntly; run out to nothing, both sides touch there.
+3. That room is made with `levelSet` of Manifold and taken off the model. Only the largest piece stays. A loose piece larger than a crumb means that the thing would come off, and it is refused.
+4. It is checked that the new skin of the thing and that of the body hang together nowhere but at the joint. New skin takes the color of its own side.
+
+A saved thing that was done this way says so (`slit: true`), with the sizes beside it.
+
+## Prepare · Move a part (2026-12-29)
+
+A chosen area goes where it is dragged, with a soft edge (`softMove.ts`). How far a point goes along depends on its straight distance from the edge of the area, so that a round arm stays round where it bends. The edge and all beside it stay to the last bit, and only points move: triangles and colors stay. The area is chosen as **Click a part** does it, or with a brush that only takes skin that hangs together under it. The step keeps the area, the softness and the way it went. It is refused where the surface would go through itself, or where a protected place would change. An arm that is fused to the figure needs **Free what touches** first, or the skin beside it is stretched.
+
 ## Go over the parts (2026-12-26)
 
 Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
@@ -234,7 +249,7 @@ The owner decided to have a rough split to look at and correct first, and the ex
 - A part that hangs together in several places is shown as several pieces (`id~2`). What is smaller than `planPieces.crumb` of the largest stays with it. The exact cut can still give a part more or less, and the view says so.
 - The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
 - Saving, the assembly sheet and the Print page refuse a preview and say why.
-- While a part is changed by dots or clicks, or with "See inside", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
+- While a part is changed by dots or clicks, or with "See through", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
 
 ## Locking a part (2026-12-29)
 

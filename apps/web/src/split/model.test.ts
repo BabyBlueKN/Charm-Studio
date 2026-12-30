@@ -8,6 +8,9 @@ vi.mock('../state/app', () => ({ toast }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
 import { inksFrom, lyingJoint, cutModel, cutPlan, undoModel, redoModel, markFindings, movedWords, dropPlan, joinColours, leaveColour, planDrawn, planJoin, joinKnown, setPlanGaps, planParts, plannedWays, planWhy, resizeModel, selectPart, showFault, setProps, splitOff, stopStep, togglePlace, triedNow, tryParts, useModel, setPlanItem, workerForTest, type ModelPart, type PlanItem } from './model';
+import { ownOf, setOwn, splitSubject } from '../printing/ownPrint';
+import { leaveOut, leftOutOf } from '../printing/printedAlready';
+import { piecesOf, putPiece } from '../printing/purgePlaces';
 import { seamHint, seamOf, seamOptions, type ShellSeam } from './shellSeam';
 import type { ObjectCutData, PartData, PartsFault } from './worker';
 
@@ -60,6 +63,26 @@ describe('a split by colour, as reviewed, when a colour cannot be cut out', () =
     expect(asked).toEqual([['red+black', 'green', 'eyes']]);
     expect(toast).toHaveBeenCalledWith(expect.stringContaining('The joined part (red and black) could not be cut out, so it stays with the rest: It is too thin.'), 'warning', undefined);
     expect(useModel.getState().now.parts).toHaveLength(3);
+  });
+
+  it('gives nothing that was chosen for the parts of an undone cut to those of another one, but Redo has it again', async () => {
+    const store = splitSubject(useModel.getState().id), keys = () => useModel.getState().now.parts.map((p) => p.key), kept = { all: { wall_loops: '3' }, parts: { '0': { top_shell_layers: '6' }, '0.1': { wall_loops: '5', print_turn: '2' }, '0.2': { fill_range: '2-8:60%' } } };
+    worker([]);
+    await splitOff();
+    expect(keys()).toEqual(expect.arrayContaining(['0.1', '0.2']));
+    setOwn(store, kept);
+    leaveOut(store, { done: ['0.2'] }, store);
+    putPiece(store, '0.1', [4, 5]);
+    undoModel();
+    redoModel();
+    expect([ownOf(store), leftOutOf(store).done, piecesOf(store)]).toEqual([kept, ['0.2'], { '0.1': [4, 5] }]);
+    undoModel();
+    useModel.setState({ selected: '0', choice: { groups, picks: [], part: '0' } as never });
+    joinColours([1, 3]);
+    await splitOff();
+    expect(keys()).toEqual(expect.arrayContaining(['0.1', '0.2']));
+    expect([ownOf(store), leftOutOf(store).done, piecesOf(store)]).toEqual([{ all: { wall_loops: '3' }, parts: { '0': { top_shell_layers: '6' } } }, [], {}]);
+    setOwn(store, { all: {}, parts: {} });
   });
 
   it('names a colour that fails after another was left on the body, and the eyes as that', async () => {

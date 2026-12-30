@@ -11,7 +11,7 @@ bearer token made for this one Pod (not a RunPod key). See docs/research/IMAGE_T
     GET  /jobs/<id>/model.glb -> the model (kept until DELETE, so a broken download can be retried)
     DELETE /jobs/<id>         -> drops the job and its model once the client has saved it
     POST /remove              -> {"removed": true} once RunPod said yes, also while a job runs; false when it
-                              refused: the gateway then goes on answering and trying
+                              refused: the gateway then goes on answering and trying, REMOVE_TRIES times in all, and exits
     POST /until               {"seconds": 1200} -> the Pod removes itself then, whatever it is doing: the
                               money limit of a run, kept here so that it holds without the client. Told
                               again it only moves earlier; later only with "more": true, which the client
@@ -30,7 +30,7 @@ first picture. Loading has a limit of its own, CHARM_READY_BY (a time, from tool
 later no model fits into the rented amount any more. Without it that is CHARM_LOAD_MINUTES from the start.
 Work is sending a picture, and asking for, fetching or dropping a job that is there. A question about
 the Pod itself (/health, /until, a job that is not there) is not: a page that is left open would
-otherwise keep it on. If RunPod will not remove it, the gateway exits: a Pod created with restarts
+otherwise keep it on. If RunPod will not remove it, whatever it goes for, the gateway exits: a Pod created with restarts
 NEVER and terminateOnExit is removed by that, and its stopAt is the last stop.
 """
 from __future__ import annotations
@@ -184,10 +184,10 @@ class State:
         while True:
             if self.leaving.wait(self.tick):
                 print("asked to go: removing this Pod", flush=True)
-                return self.remove_until_gone()
+                return self.remove_or_exit(6)
             if self.until is not None and time.monotonic() > self.until:
                 print("limit reached: removing this Pod", flush=True)
-                return self.remove_until_gone()
+                return self.remove_or_exit(7)
             if self.hung():
                 print("job: over the time limit, removing this Pod", flush=True)
                 return self.remove_or_exit(3)
@@ -203,15 +203,6 @@ class State:
         self.answered.set()
         return self.removed
 
-    def remove_until_gone(self):
-        """Removes the Pod, and keeps trying. The gateway goes on answering, so that the client hears
-        when RunPod refused: a silent Pod that still bills would look like a removed one."""
-        while True:
-            self.leaving.clear()
-            if self.remove_once():
-                return
-            self.leaving.wait(self.tick)
-
     def ask_removal(self) -> bool:
         """Has the Pod removed. True only when RunPod said yes."""
         if not self.removed:
@@ -221,14 +212,16 @@ class State:
         return self.removed
 
     def remove_or_exit(self, code: int):
-        """Removes the Pod, with retries. Exits only if that fails: RunPod can restart a container
-        whose main process ended, and a restarted Pod bills until the idle limit or stopAt."""
+        """Removes the Pod, with retries, and goes on answering meanwhile, so that the client hears when
+        RunPod refused. Exits if all of them fail: that ends a Pod created with terminateOnExit, and going
+        on for ever would bill until stopAt. Not at once: RunPod can restart a container of another Pod
+        whose main process ended. The client never takes a silent Pod for a removed one."""
         for attempt in range(REMOVE_TRIES):
+            self.leaving.clear()
             if self.remove_once():
                 return
             if attempt + 1 < REMOVE_TRIES:
                 self.leaving.wait(self.tick)
-                self.leaving.clear()
         print("RunPod did not remove the Pod; stopping the gateway (RunPod may restart it)", flush=True)
         self.exit(code)
 

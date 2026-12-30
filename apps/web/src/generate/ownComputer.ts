@@ -92,16 +92,16 @@ export const isOld = (c: Pick<Computer, 'startedAt'> & { state: string }, now: n
 /** When the run last heard of this one. */
 const heardOf = (run: Run, c: Facts): number | null => (run.since === c.startedAt ? run.heardAt ?? null : null);
 
-/** What the owner gives to Claude Code or Codex, which starts the computer over the RunPod connection. `leftUsd`: what is left of the amount, never more. `run`: the one it is for, which alone may use it. */
-export const computerRequest = (leftUsd: number, run: string): string => `Start the graphics computer for Charm Studio's "Make a 3D model from pictures". Follow "The flow" in docs/research/IMAGE_TO_3D.md, steps 1 to 3, up to "connect"; the app does the rest.
+/** What the owner gives to Claude Code or Codex, which starts the computer over the RunPod connection. `leftUsd`: what is left of the amount, never more. `run`: the one it is for, which alone may use it. `approval`: the number of this request, which counts for one computer. */
+export const computerRequest = (leftUsd: number, run: string, approval: string): string => `Start the graphics computer for Charm Studio's "Make a 3D model from pictures". Follow "The flow" in docs/research/IMAGE_TO_3D.md, steps 1 to 3, up to "connect"; the app does the rest.
 It may cost at most ${floorCents(leftUsd)} in all. At the ${dollars(usual.pricePerHour)} an hour of ${usual.measured} that is at most ${lasted(Math.floor((60 * leftUsd) / usual.pricePerHour) * 60)}.
 1. Read the price of now, with its disk. Tell me the graphics card, the price per hour, the most hours that ${floorCents(leftUsd)} last at that price, that amount, and the data center. Start nothing before I say yes to these here.
 2. After my yes read the price again, right before the start. If it is higher, or the card or the data center is another one, ask me again.
-3. Then: node tools/image-to-3d.mjs rent --price <dollars per hour> --limit ${floorCents(leftUsd).slice(1)} --gpu "<card>" --for ${run}. Create it with the name, the end and the settings that this prints, and right after that: node tools/image-to-3d.mjs connect <pod id>
-4. If the answer to the creation is lost, look for that name with list-pods before you try again. If it is there, connect it first, then have the app remove it: only so its cost is counted. If it is not there: node tools/image-to-3d.mjs forget <name> --ran yes, or --ran no when it surely never was. For another one take the new request of the app: it names what is left.
+3. Then: node tools/image-to-3d.mjs rent --price <dollars per hour> --limit ${floorCents(leftUsd).slice(1)} --gpu "<card>" --for ${run} --approval ${approval}. This number counts once: when it is refused, take the new request of the app and ask me again. Create it with the name, the end and the settings that this prints, and right after that: node tools/image-to-3d.mjs connect <pod id>
+4. If the answer to the creation is lost, look for that name with list-pods before you try again. If it is there, connect it first, then have the app remove it: only so its cost is counted. If it is not there: node tools/image-to-3d.mjs forget <name> --ran yes, or --ran no when it surely never was. For another one take the new request of the app, which names what is left, and ask me again: my yes was for one.
 When the app says that it is removed, check that with list-pods.`;
 /** Never more than it is. */
-const floorCents = (usd: number): string => `$${(Math.floor(usd * 100 + 1e-6) / 100).toFixed(2)}`;
+const cents = (usd: number): number => Math.floor(usd * 100 + 1e-6) / 100, floorCents = (usd: number): string => `$${cents(usd).toFixed(2)}`;
 
 /** For one that does not answer. */
 export const earlierRequest = (startedAt: string): string => `Look with list-pods whether the graphics computer that was started for Charm Studio on ${startedAt} is still there. "node tools/image-to-3d.mjs rentals" gives its name.
@@ -154,10 +154,13 @@ export const ownComputer: Service = {
         // One that is gone has cost something: what is left may be too little for another one, or not known.
         const no = needs === 'computer' ? usedUp(work.run) : null;
         if (no) throw new LimitReached(no);
-        if (work.run.needs !== needs) await work.know({ needs });
+        // The request has a number of its own, and only a yes to that one counts. None: a computer has just been rented, and is seen the next time.
+        const approval = needs === 'computer' ? (await answered(work, () => askHelper<{ approval: string | null }>('request', { run: work.run.id, limitUsd: cents(work.limitUsd) }, work.signal))).approval : null;
+        if (needs === 'computer' && !approval) { await work.pause(pollSeconds.computer); continue; }
+        if (work.run.needs !== needs || (work.run.approval ?? null) !== approval) await work.know({ needs, approval });
         work.say(needs === 'earlier' ? 'Waiting until it is known what became of an earlier computer' : needs === 'other' ? 'Waiting until the computer of another model is gone' : 'Waiting for a graphics computer');
       } else {
-        if (work.run.needs) await work.know({ needs: null });
+        if (work.run.needs) await work.know({ needs: null, approval: null });
         last = c;
         await watch(work, c, c.state !== 'away');
         if (c.state === 'refused') throw new Fault('The graphics computer does not take the password it was given. It has to be started again.');

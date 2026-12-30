@@ -100,3 +100,42 @@ it('takes a soft shadow out of its fold and can put it back; a belt painted into
   const { part } = await api.touch(key, [taken[0]!.mark], sizes);
   expect(await api.touchTaken(part!.key, shadows, sizes)).toEqual([]);
 }, 60_000);
+
+it('offers a small dark button, and does not take two eyes for spots (CX-86)', async () => {
+  const points: string[] = [], faces: string[] = [], { positions: p, indices: x } = connect(sphere(R, 120)), button = spot(1, 0.6), eyes = [spot(3, 0.3), spot(3.3, 0.3)];
+  for (let t = 0; t < x.length / 3; t++) {
+    const q = [0, 1, 2].map((k) => [0, 1, 2].map((a) => p[3 * x[3 * t + k]! + a]!) as Vec3), c = [0, 1, 2].map((a) => (q[0]![a]! + q[1]![a]! + q[2]![a]!) / 3) as Vec3, rgb = c[2] < -18 || [...eyes, button].some((s, i) => off(c, s) < (i < 2 ? 0.35 : 0.5)) ? [20, 20, 20] : [250, 210, 60];
+    for (const v of q) points.push(`v ${v.join(' ')} ${rgb.map((k) => k / 255).join(' ')}`);
+    faces.push(`f ${3 * t + 1} ${3 * t + 2} ${3 * t + 3}`);
+  }
+  await api.open('spots.obj', new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const { dotMm2, thinMm, details } = D.colourLines, spots = { dotMm2: 2, thinMm, details, ...D.smallSpots }, found = (await api.touchStrays('0', sizes, D.strays, D.faults, D.oneColour, undefined, spots)).filter((s) => s.is === 'small');
+  expect(dotMm2).toBe(0.5);
+  expect(found).toHaveLength(1);
+  expect([found[0]!.hex, found[0]!.to]).toEqual(['#141414', '#fad23c']);
+  expect(off(button, found[0]!.at)).toBeLessThan(0.6);
+  expect(found[0]!.part!.before.data).not.toEqual(found[0]!.part!.after.data);
+  const { part } = await api.touch('0', [found[0]!.mark], sizes);
+  expect((await api.touchStrays(part!.key, sizes, D.strays, D.faults, D.oneColour, undefined, spots)).filter((s) => s.is === 'small')).toEqual([]);
+}, 60_000);
+
+it('a Fill that changes nothing says so, and one that a design was kept with is made again as it was (CX-86)', async () => {
+  // A yellow ball beside a small black one.
+  const points: string[] = [], faces: string[] = [];
+  for (const [r, m, rgb] of [[R, 0, [250, 210, 60]], [6, 40, [20, 20, 20]]] as [number, number, number[]][]) {
+    const { positions: p, indices: x } = connect(sphere(r, 40));
+    for (let t = 0; t < x.length; t += 3) {
+      for (let k = 0; k < 3; k++) { const v = 3 * x[t + k]!; points.push(`v ${p[v]! + m} ${p[v + 1]} ${p[v + 2]} ${rgb.map((c) => c / 255).join(' ')}`); }
+      faces.push(`f ${points.length - 2} ${points.length - 1} ${points.length}`);
+    }
+  }
+  await api.open('two.obj', new TextEncoder().encode([...points, ...faces].join('\n')).buffer as ArrayBuffer);
+  api.settle(1, 0);
+  await api.check();
+  const fillWith = (to: number): Parameters<typeof api.touch>[1] => [{ lines: [[spot(5, 0.2)]], fill: D.fill.depthsMm[D.fill.usual]!, to }], black = faces.length - 1;
+  expect(await api.touch('0', fillWith(0), sizes, undefined, undefined, true)).toMatchObject({ part: null, why: 'same' });
+  expect((await api.touch('0', fillWith(0), sizes)).part).not.toBeNull();
+  expect((await api.touch('0', fillWith(black), sizes, undefined, undefined, true)).part).not.toBeNull();
+}, 60_000);

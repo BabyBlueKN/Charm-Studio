@@ -1,6 +1,6 @@
 /** Get your model ready (CX-62): the first step in the 3D Splitter. One button does what the model needs; under it one for each job. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Waves, Wind, type LucideIcon } from 'lucide-react';
+import { ArrowDownToLine, Bandage, CircleCheck, Eraser, Eye, EyeOff, Feather, Move3d, Paintbrush, Palette, Sparkles, SquareDashedMousePointer, Trash2, TriangleAlert, WandSparkles, Waves, Wind, type LucideIcon } from 'lucide-react';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { MeshIssueKind } from '@charm-studio/mesh';
 import type { PartShape } from '@charm-studio/render';
@@ -20,6 +20,8 @@ import { SculptPanel, SculptStart } from './SculptPanel';
 import { canTouch, lookAtTaken, useTouch } from './touch';
 import { TouchPanel, TouchStart } from './TouchPanel';
 import { canFree, useFree } from './free';
+import { ShiftPanel, ShiftStart } from './ShiftPanel';
+import { useShift } from './shift';
 import { FreePanel, FreeStart, useFreeShape } from './FreePanel';
 import { buttonState, FAULT_WORDS, READY_BUTTONS, readyDone, readyFirst, readyReport, readyToDo, shadowsTaken, type ReadyButton } from './readyWords';
 
@@ -39,7 +41,7 @@ export function useReadyShape(): PartShape | null {
 }
 
 export function ReadySection() {
-  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), brushing = useSculpt((t) => t.open), evening = useEven((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
+  const s = useModel(), r = useReady(), touching = useTouch((t) => t.open), freeing = useFree((f) => f.open), shifting = useShift((t) => t.open), brushing = useSculpt((t) => t.open), evening = useEven((t) => t.open), reviewing = useRebuilt((t) => !!t.review), { busy, health, marking, places, now } = s;
   const [stood, setStood] = useState(false);
   useEffect(() => { if (s.base) setStood(true); }, [s.base]);
   if (!health) return null;
@@ -59,6 +61,7 @@ export function ReadySection() {
   );
   if (touching) return <Section kind="shape" icon={Bandage} title="Touch up colours" id="model-ready"><TouchPanel /></Section>;
   if (freeing) return <Section kind="shape" icon={Wind} title="Free what touches" id="model-ready"><FreePanel /></Section>;
+  if (shifting) return <Section kind="shape" icon={Move3d} title="Move a part" id="model-ready"><ShiftPanel /></Section>;
   if (brushing) return <Section kind="shape" icon={Paintbrush} title="Brush the shape" id="model-ready"><SculptPanel /></Section>;
   if (evening) return <Section kind="shape" icon={Waves} title="Even out wide surfaces" id="model-ready"><EvenPanel /></Section>;
   if (s.around?.fresh || reviewing) return <Section kind="shape" icon={SquareDashedMousePointer} title="Rebuild a patch" id="model-ready"><RebuildPanel /></Section>;
@@ -93,6 +96,7 @@ export function ReadySection() {
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
       {canTouch(s) && <TouchStart />}
       {canFree(s) && <FreeStart />}
+      {whole && <ShiftStart />}
       {whole && <SculptStart />}
       {whole && <EvenStart />}
       {whole && <RebuildStart />}

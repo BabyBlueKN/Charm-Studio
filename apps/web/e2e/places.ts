@@ -28,6 +28,14 @@ export async function exportAs(page: Page, item = 'save-parts'): Promise<void> {
   await page.getByTestId('export-menu').click();
   await page.getByTestId(item).click();
 }
+/** The Print page: the last step of the Cookie Cutter, the last tile of the 3D Editor. From the inventory it is of the one that was open before. */
+export async function toPrint(page: Page): Promise<void> {
+  await page.getByTestId('open-settings').waitFor();
+  const on = async (id: string): Promise<boolean> => (await page.getByTestId(id).getAttribute('aria-selected')) === 'true', it = page.getByTestId('print-tab');
+  if (['tab-inventory', 'tab-printers'].includes((await page.locator('.app-tabs [aria-selected="true"]').first().getAttribute('data-testid')) ?? '')) await page.getByTestId((await page.evaluate(() => localStorage.getItem('charm-studio:print-from'))) === 'cookie' ? 'tab-cookie' : 'tab-editor').click();
+  if (!(await it.count())) await page.getByTestId((await on('tab-cookie')) ? 'flow-print' : 'tile-print').click();
+  await it.waitFor();
+}
 /** Wait until the shapes are made and the parts have stopped moving, so that each edit is one undo step. */
 export const placed = (page: Page) => page.evaluate(async () => {
   const w = window.__charmStudio as unknown as { docStore: { project: unknown }; kernel: { whenIdle(): Promise<unknown> }; useApp: { getState(): { resultsProject: unknown; project: unknown } } };
