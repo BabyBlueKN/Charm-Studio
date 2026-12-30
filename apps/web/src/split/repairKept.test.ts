@@ -24,7 +24,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./sculpt');
 const { leaveSculpt, openSculpt, sculptStroke, useSculpt } = await import('./sculpt'), { letGo, useKept } = await import('./kept'), { goRebuild, keepRebuilt, useRebuilt } = await import('./rebuilt');
-const { renamePart, setHollow, setPegs, setLay, setStay, keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, closeModel, openModelFile, saveParts, startRebuild, undoModel, useModel } = await import('./model');
+const { renamePart, setHollow, setPegs, setLay, layForPrint, setStay, keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, closeModel, openModelFile, saveParts, startRebuild, undoModel, useModel } = await import('./model');
 
 
 const stored = (): Recipe => run.kept as Recipe, settle = async (): Promise<void> => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!useModel.getState().busy && !useSculpt.getState().opening && i > 6) break; } await quiet(); await new Promise((r) => setTimeout(r, 90)); };
@@ -188,7 +188,7 @@ it.each([
   ['name', () => renamePart('0.1', '  West  ')],
   ['orientation', () => setLay(true)],
   ['one standing part', () => setStay('0.1', true)],
-] as const)('records %s once and leaves the cut in place', async (_, choose) => {
+] as const)('records %s once and leaves the cut in place', async (what, choose) => {
   await open({ ...plain, cuts: [{ part: '0', plane: { normal: [1, 0, 0], point: [0, 0, 0] }, at: null }] });
   const state = useModel.getState, { now, past } = state();
   expect(now.parts).toHaveLength(2);
@@ -209,10 +209,28 @@ it.each([
   renamePart('0.1', '');
   expect(state().future).toHaveLength(1);
   redoModel();
-  expect(choices()).toEqual(after);
+  // "Leave them as they stand", said in between, stays said: Redo brings back its own choice and leaves that word.
+  expect(choices()).toEqual(what === 'orientation' ? after : { ...after, lay: { ...after.lay, auto: false } });
   expect(state().now).toBe(now);
   undoModel();
   await settle();
+}, 60_000);
+
+it('takes a word about turning the parts as said, also when nothing turns, without a step', async () => {
+  await open({ ...plain, cuts: [{ part: '0', plane: { normal: [1, 0, 0], point: [0, 0, 0] }, at: null }] });
+  const state = useModel.getState, steps = state().past.length;
+  setLay(false);
+  expect(state().past).toHaveLength(steps);
+  const leave = layForPrint();
+  expect(state().lay.on).toBe(false);
+  leave?.();
+  await open({ ...plain, cuts: [{ part: '0', plane: { normal: [1, 0, 0], point: [0, 0, 0] }, at: null }] });
+  layForPrint();
+  expect(state().lay).toMatchObject({ on: true, auto: true });
+  setLay(true);
+  await quiet();
+  expect(state().lay.auto).toBeUndefined();
+  expect((stored() as { lay?: { on: boolean } }).lay?.on).toBe(true);
 }, 60_000);
 
 it('undoes and redoes Clear in the worker and saved design together', async () => {

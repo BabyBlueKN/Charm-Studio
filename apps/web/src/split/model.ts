@@ -3693,9 +3693,14 @@ export function layFlat(on: boolean): void {
 }
 /** Turns the parts for printing, or leaves them. */
 export function setLay(on: boolean): void {
-  const { lay } = get();
-  if (lay.on === on) return;
-  choosePart({ lay: on ? { ...laidAnew(lay), auto: undefined } : { ...lay, on, auto: false } });
+  const { lay } = get(), auto = on ? undefined : false;
+  // Said again by a person or the assistant: nothing turns, but from now on it is their word and not the app's. No step, so Redo stays.
+  if (lay.on === on) {
+    if (lay.auto === auto) return;
+    set({ lay: { ...lay, auto } });
+    return keep();
+  }
+  choosePart({ lay: on ? { ...laidAnew(lay), auto } : { ...lay, on, auto } });
 }
 /** Leaves one part as it stands, or turns it after all. */
 export function setStay(key: string, stays: boolean): void {
