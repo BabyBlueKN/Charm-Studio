@@ -167,7 +167,7 @@ const APART = 2.5;
 /** Parts that touch in less than this only meet along an edge. */
 const LEAST_MM2 = 3;
 /** Two parts come apart one way when next to nothing of their common face stands against it: its share, and how steeply; `leaning`: when their connector leans. */
-const AGAINST = { share: 0.02, steep: -0.1, leaning: -0.01 };
+export const AGAINST = { share: 0.02, steep: -0.1, leaning: -0.01 };
 /** Walls beside a connector that leans, where a whole one was not there without the lean, mm: the last is two printed lines. */
 const LEAN_WALLS_MM = [1, 0.84];
 /** Pins further than this from a peg are not in its way, mm. */
@@ -439,8 +439,8 @@ export function pegParts(engine: Engine, asGiven: readonly Local[], given: PegSi
       if (after.length !== pins.length || whole(after) < 0.99 * whole(pins) || !comesApart(together, placed, contacts, newer, undefined, seats)) return undo();
       for (const [c, m] of [[beside, now], [pinned, then]] as const) { done.set(c, m.joint); put.set(c, m.made); }
     };
-    /** The way beside that of the cut (`aside`), where no face of the joint stands against it. */
-    const besides = ({ parts: [a, b], faces }: Contact): Vec3 | undefined => { const w = pulled(a, b) ? options.aside?.(a, b) : undefined; return w && [w, back(w)].find((v) => !against(faces, v, AGAINST.leaning)); };
+    /** The way beside that of the cut (`aside`), where the joint opens along it as it has to along that. */
+    const besides = ({ parts: [a, b], faces }: Contact): Vec3 | undefined => { const w = pulled(a, b) ? options.aside?.(a, b) : undefined; return w && [w, back(w)].find((v) => !against(faces, v)); };
     // Once all joints are made: how one leans must leave the others a way together too.
     const leans: (() => void)[] = [];
     /** `again`: a joint that was made already and taken out. What holds its parts otherwise was looked at then. */
