@@ -24,6 +24,7 @@ import { boundsOfRegions, regionsPath } from '../ui/StartParts';
 import { useKept } from '../state/kept';
 import { newDesign, openFile, openMine, source, type Source } from './cookie';
 import { Fold } from './Fold';
+import { openModelHere } from './model';
 import { kindOf, pictureName, readPicture } from './picture';
 
 export type Way = 'shape' | 'picture' | 'name' | 'mine';
@@ -186,7 +187,7 @@ function Mine({ onChoose, onOpened, bar, goOn }: Chosen) {
       } catch (e) {
         toast(shapeProblem('No shapes were added.', e), 'error', 9000);
       }
-    } else if (kind === 'model') toast('This is a 3D model. 3D models open on a computer.', 'info', 7000);
+    } else if (kind === 'model') openModelHere(f);
     else if (kind === 'other') toast('This file cannot be opened here. Choose a design or a shapes file that you saved before, or a picture.', 'warning', 8000);
     else onChoose(fromPicture(f));
   });

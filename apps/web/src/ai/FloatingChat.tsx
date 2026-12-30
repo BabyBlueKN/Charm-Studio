@@ -30,19 +30,29 @@ function useChatArea() {
       const props = document.querySelector<HTMLElement>('.props-window')?.getBoundingClientRect();
       // Only where it lies over the view.
       if (target.matches('main.center') && props) right = Math.min(right, props.left);
-      let top = box.top, bottom = Math.min(innerHeight, box.bottom);
+      let top = box.top, bottom = Math.min(innerHeight, box.bottom), atLeft = false;
+      const size = el.querySelector<HTMLElement>('.chat-bubble')?.offsetHeight ?? 0;
       const bar = target.querySelector('.art-bar')?.getBoundingClientRect();
       if (bar?.height) top = Math.max(top, bar.bottom);
       if (!target.querySelector('.view-2d') && cube?.width && cube.right > left && cube.left < right) {
         if (right - left > 470) {
           if (cube.left > (right + left) / 2) right = cube.left - 6;
           else left = cube.right + 6;
-        } else if (cube.top < (top + bottom) / 2) top = cube.bottom + 6;
+        } else if (cube.top < (top + bottom) / 2) {
+          // On a phone the view of a model can be too low for a button under the cube: there it would lie over the tools.
+          const tools = [...target.querySelectorAll('.model-foot > *, .tool-rail-3d')].map((x) => x.getBoundingClientRect()).filter((r) => r.height);
+          atLeft = Math.min(...tools.map((r) => r.top)) < cube.bottom + size + 14;
+          if (!atLeft) top = cube.bottom + 6;
+        }
         else bottom = cube.top - 6;
       }
       // The bar over a chosen stamp is in the middle: in a narrow window it reaches to where the button is.
       const tools = target.querySelector('.picture-bar')?.getBoundingClientRect(), button = el.querySelector<HTMLElement>('.chat-bubble')?.offsetWidth ?? 0;
       if (tools?.width && tools.right + 6 > right - 8 - button) top = Math.max(top, tools.bottom);
+      // Nor over what says what the app is doing, with its Cancel.
+      const says = right - left <= 470 ? target.querySelector('.model-note')?.getBoundingClientRect() : undefined;
+      if (says?.height) top = Math.max(top, says.bottom);
+      el.classList.toggle('at-left', atLeft);
       Object.assign(el.style, { left: left + 8 + 'px', top: top + 8 + 'px',
         width: Math.max(0, right - left - 16) + 'px', height: Math.max(0, bottom - top - 16) + 'px' });
     };
