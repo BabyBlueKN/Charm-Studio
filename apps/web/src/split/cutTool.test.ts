@@ -81,21 +81,24 @@ beforeEach(async () => { closeTool(); await open(); }, 60_000);
 describe('Click a part', () => {
   it('shows the cut before anything is cut, and cuts just that, in one step to undo', async () => {
     await checkArm();
+    await until(() => tool().tried);
     expect(tool().picked!.areas).toMatchObject([{ loops: 1 }]);
     expect(model().now.parts).toHaveLength(1);
-    const { plug, join } = tool();
+    const { plug, join, tried } = tool();
     expect(join!.kind).toBe('taper');
-    expect(plug!.plugMm).toBeCloseTo(splitterDefaults.loopPlug.heightMm, 0);
+    // On the part that comes off, so that it stands on its flat face; the taper begins at the seam and needs no peg.
+    expect([join!.on, plug!.on, plug!.plugMm]).toEqual(['part', 'part', splitterDefaults.taperCut.deepMm]);
     goOn();
     await until(() => tool().step === 'done');
     const { piece, body } = tool().made!, [a, b] = [piece, body].map((k) => model().now.parts.find((p) => p.key === k)!), whole = model().past[0]!.parts[0]!.volumeMm3;
-    // Every corner of the plug and of its hole, as they were shown, is one of the two parts; what is missing of the whole is the room round the plug.
-    const [has, other] = plug!.on === 'part' ? [a!, b!] : [b!, a!];
-    const cutOf = (p: typeof has): Float32Array => p.shape.cut.positions;
-    expect(join!.on).toBe(plug!.on);
-    expect(farthest(plug!.plug!, cutOf(has))).toBeLessThan(0.02);
-    expect(farthest(plug!.hole!, cutOf(other))).toBeLessThan(0.02);
-    expect(farthest(plug!.hole!, cutOf(has))).toBeGreaterThan(0.1);
+    // Every corner of the face, as it was shown once it was tried, is one of the part; what is missing of the whole is the room beside it.
+    expect(tried).toBe(true);
+    const cutOf = (p: NonNullable<typeof a>): Float32Array => p.shape.cut.positions;
+    expect(farthest(plug!.plug!, cutOf(a!))).toBeLessThan(0.02);
+    expect(farthest(plug!.plug!, cutOf(b!))).toBeGreaterThan(0.09);
+    // Nothing is built on the flat face: it is said to be one, for loose pegs if they are wanted.
+    expect(a!.flats).toMatchObject([{ cut: '0' }]);
+    expect(b!.flats).toEqual(a!.flats);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeGreaterThan(0);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeLessThan(0.02 * whole);
     expect(model().past).toHaveLength(1);
@@ -109,7 +112,7 @@ describe('Click a part', () => {
 
   it('is made again byte for byte when it is opened, whatever the sizes are by then', async () => {
     await checkArm();
-    changeJoin({ shape: { ...tool().join!.shape, heightMm: 5 }, on: 'body' });
+    changeJoin({ shape: { ...tool().join!.shape, deepMm: 3 }, on: 'body' });
     await still();
     goOn();
     await until(() => tool().step === 'done');
@@ -117,11 +120,11 @@ describe('Click a part', () => {
     const made = await files();
     expect(Object.keys(made)).toHaveLength(2);
     await vi.waitFor(() => expect((run.kept as { cuts: unknown[] }).cuts).toHaveLength(1));
-    const kept = run.kept as object, sizes = splitterDefaults.loopPlug as { endGapMm: number; wallMm: number; mostPoints: number };
-    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: CLEANUP, outline: { on: 'body', shape: { heightMm: 5 } } }] });
+    const kept = run.kept as object, sizes = splitterDefaults.taperCut as { flatGapMm: number; mostIn: number; leanDeg: number };
+    expect(kept).toMatchObject({ cuts: [{ part: '0', seams: CLEANUP, taper: { on: 'body', shape: { deepMm: 3 } } }] });
     const was = { ...sizes };
     try {
-      Object.assign(sizes, { endGapMm: 1, wallMm: 2, mostPoints: 100 });
+      Object.assign(sizes, { flatGapMm: 1, mostIn: 0.6, leanDeg: 20 });
       await open(kept);
       expect(await files()).toEqual(made);
     } finally { Object.assign(sizes, was); }
@@ -207,9 +210,9 @@ describe('Click a part', () => {
     await until(() => tool().plug?.plug === null);
     changeJoin({ kind: 'taper' });
     await still();
-    await slidePlug({ heightMm: 6 });
+    await slidePlug({ deepMm: 6 });
     // Only seen while it is dragged.
-    expect(tool().join!.shape.heightMm).toBe(4);
+    expect(tool().join!.shape.deepMm).toBe(splitterDefaults.taperCut.deepMm);
     undoModel();
     expect(tool().join!.kind).toBe('none');
     undoModel();
@@ -242,6 +245,8 @@ describe('Straight cut', () => {
     await still();
     goOn();
     await until(() => tool().step === 'check');
+    await still();
+    changeJoin({ kind: 'peg', on: 'body' });
     await still();
     goOn();
     await until(() => tool().step === 'done');
@@ -280,6 +285,33 @@ describe('Straight cut', () => {
     expect(model().now.parts).toEqual(expected.parts);
   }, 120_000);
 
+  it('tapers in from its seam and then is flat, on either side, and the seam stays where the plane was', async () => {
+    for (const on of ['part', 'body'] as const) {
+      openTool('straight');
+      aim(WAYS.flat, 0.7);
+      await still();
+      goOn();
+      await until(() => tool().step === 'check');
+      await still();
+      changeJoin({ on });
+      await until(() => tool().tried);
+      const level = model().plane!.point[2], { deepMm, flatGapMm } = splitterDefaults.taperCut;
+      goOn();
+      await until(() => tool().step === 'done');
+      const { piece, body } = tool().made!, parts = [piece, body].map((k) => model().now.parts.find((p) => p.key === k)!), raised = parts[on === 'part' ? 0 : 1]!, hollow = parts[on === 'part' ? 1 : 0]!;
+      const ends = ({ shape: { cut: { positions: p } } }: typeof raised): number[] => { let lo = Infinity, hi = -Infinity; for (let i = 2; i < p.length; i += 3) { lo = Math.min(lo, p[i]!); hi = Math.max(hi, p[i]!); } return [Math.min(Math.abs(lo - level), Math.abs(hi - level)), Math.max(Math.abs(lo - level), Math.abs(hi - level))]; };
+      expect(ends(raised)[0]).toBeLessThan(0.05);
+      expect(ends(raised)[1]).toBeCloseTo(deepMm, 2);
+      expect(ends(hollow)[1]).toBeCloseTo(deepMm + flatGapMm, 2);
+      // Two flat faces, no peg on them, and holes for loose ones to choose.
+      await quiet();
+      expect(model().pegs.joints ?? {}).toEqual({});
+      closeTool();
+      undoModel();
+      expect(model().now.parts).toHaveLength(1);
+    }
+  }, 180_000);
+
   it('gets its connector with the cut, on the side that was chosen, and None stays none', async () => {
     for (const kind of ['pin', 'none'] as const) {
       openTool('straight');
@@ -289,7 +321,7 @@ describe('Straight cut', () => {
       await until(() => tool().step === 'check');
       await still();
       expect(tool().cut!.flat).toBe(true);
-      expect(tool().join!.kind).toBe('peg');
+      expect(tool().join!.kind).toBe('taper');
       changeJoin({ kind, on: 'part' });
       await still();
       goOn();
@@ -412,14 +444,15 @@ it('leaves nothing behind when the model is closed while a peg chosen by hand is
   expect(tool().problem).toBeNull();
 }, 180_000);
 
-it('says that a connector of the joint has no room on a small flat cut, in place of showing the bare face', async () => {
-  // A rod 2.6 mm thick, cut level across its middle.
-  const { Manifold: M } = await loadEngine(), g = M.cylinder(30, 1.3, 1.3, 48, true).refineToLength(1).getMesh();
-  await open({ ...plain, tallMm: 30 }, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
-  const z = 15 + model().now.parts[0]!.min[2];
+it('says that no connector has room in a thin disc, in place of showing the bare face', async () => {
+  // A disc 1.4 mm thick and 2.6 mm wide, cut level through its middle: neither side is deep enough for the least taper.
+  const { Manifold: M } = await loadEngine(), g = M.cylinder(1.4, 1.3, 1.3, 48, true).refineToLength(1).getMesh();
+  await open({ ...plain, tallMm: 1.4 }, writeBinaryStl([{ positions: Float32Array.from(g.vertProperties), indices: g.triVerts }]).slice().buffer as ArrayBuffer);
+  const z = 0.7 + model().now.parts[0]!.min[2];
   openTool('draw');
   putDots('0', Array.from({ length: 8 }, (_, i): Vec3 => [1.3 * Math.cos((Math.PI * i) / 4), 1.3 * Math.sin((Math.PI * i) / 4), z]));
   await until(() => tool().step === 'check' && !!tool().cut && !tool().working);
+  await until(() => tool().join!.kind === 'none');
   await still();
   // By itself: none, which says that it is too small for a connector, and only the face is shown.
   expect([tool().cut!.flat, tool().join!.kind, tool().join!.by, tool().problem]).toEqual([true, 'none', false, null]);

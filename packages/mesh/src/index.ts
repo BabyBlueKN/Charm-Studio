@@ -63,6 +63,7 @@ export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './roug
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
 export { bodyFirst, figureParts, heldOrder, leftLoose, colourParts, grooveDepths, severalColours, withoutShades, type ColourPart, type ManyColourSizes } from './manyColours';
 export { cutAlongLoop, CURVE_CUT_SIZES, type CurveCut, type CurveCutPart, type CurveCutSizes, type GrooveSizes } from './curveCut';
+export { cutTaper, taperShown, type TaperCut, type EdgeTaperShape, type EdgeTaperSizes } from './edgeTaper';
 export { BAND_CUT_SIZES, cutBand, evenLine, type BandCut, type BandCutPart, type BandCutSizes } from './bandCut';
 export { firstLayerBack, type FirstLayerSizes } from './firstLayer';
 export { gapAt, insideFirst, type InsideFirst, jointFace, liesOnJoint, pegBoxes, measureJoint, roomFor, withRoom, type JointFace, type JointMeasure, type JointRoom, type JointRoomSizes, type KeptBox, type NoRoomWhy, type RoomAsk, type RoomMade, type SourcedMesh } from './jointRoom';
@@ -87,7 +88,7 @@ export { enhance, facetDeg, type Enhanced, type EnhanceSizes } from './enhance';
 export { dividePart } from './divide';
 export { lighten, type Lightened, type LightenSizes, type LightenStage, type LightenTry, type Paint } from './lighten';
 export { marginColoured, wholeMark, type WholeMark, type WholeMarkSizes } from './wholeMark';
-export { checkParts, lockedIn, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
+export { checkParts, lockedIn, takenOff, type CheckedJoint, type CheckedPart, type PartsCheckSizes, type PartsCheckStage, type PartsFinding } from './partsCheck';
 export { propsFor, propTestPiece, standing, standingWay, standWords, steady, steadyWords, turnedTo, turnTo, type Prop, type PropSizes, type Standing, type StandSizes, type StandVerdict, type StandWay, type StandWaySizes, type Steadied, type SteadyResult, type SteadyWhat } from './props';
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';

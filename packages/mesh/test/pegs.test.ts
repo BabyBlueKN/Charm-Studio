@@ -1,7 +1,7 @@
 import type { Manifold } from 'manifold-3d';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, PEG_LAYOUT, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh } from '../src';
+import { checkMesh, connect, cutAtPlane, joinsOf, loadEngine, PEG_LAYOUT, pegMesh, pegParts, pegsToPrint, pegTestPiece, PEG_SHAPES, volume, wayOf, type Engine, type PegJoint, type PegOverride, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 
 /** Loose pegs, as before one of the parts carried them; that is in builtIn.test.ts. */
@@ -29,6 +29,20 @@ describe('pegs', () => {
     expect(made.joints[0]!.pegs).toHaveLength(2);
     for (const peg of made.joints[0]!.pegs) expect(Math.abs(peg.way[0])).toBeCloseTo(way, 6);
     for (const [i, m] of made.parts.entries()) expect(volume(m)).toBeLessThan(volume(parts[i]!));
+  });
+
+  it('loose pegs go the way beside that of the cut where a part comes off so only, but not where a wall of the joint stands against it', () => {
+    const lean = (9 * Math.PI) / 180, aside: Vec3 = [Math.sin(lean), 0, Math.cos(lean)], { Manifold: M } = engine;
+    const local = (q: Manifold): Local => { const m = meshOf(q); return { ...m, source: new Int32Array(m.indices.length / 3).fill(-1) }; };
+    const made = (parts: Local[], count: 1 | 2, w?: Vec3) => { const [j] = pegParts(engine, parts, sizes, [], { loose: () => [0, 0, 1], pulled: () => true, ...(w && { aside: () => w }), joints: () => ({ mode: 'on', count }) }).joints; expect(j!.pegs).toHaveLength(count); return j!.pegs.map((p) => Math.abs(p.way[0] * aside[0] + p.way[2] * aside[2])); };
+    const level = halves(M.cube([48, 48, 48], true), 2);
+    for (const count of [1, 2] as const) {
+      for (const c of made(level, count, aside)) expect(c).toBeCloseTo(1, 6);
+      for (const c of made(level, count)) expect(c).toBeCloseTo(Math.cos(lean), 6);
+    }
+    // An upright boss in a hollow of the same size.
+    const boss = M.cube([24, 24, 5], true).translate([0, 0, -2.5]), stepped = [local(M.cube([48, 48, 24], true).translate([0, 0, 12]).add(boss)), local(M.cube([48, 48, 24], true).translate([0, 0, -12]).subtract(boss))];
+    for (const c of made(stepped, 1, aside)) expect(c).toBeCloseTo(Math.cos(lean), 6);
   });
 
   it('an eye in its seat goes with the half it sits in, so that loose pegs between the halves lock nothing', () => {

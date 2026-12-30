@@ -18,7 +18,7 @@ const ABOUT: Record<JoinKind, string> = {
   peg: 'A square peg that is part of one piece, with a hole in the other.',
   dowel: 'Round pins of their own in round holes of both parts. The holes have the size of a drill bit, so a bit cleans them. Two pins, where there is room, so that the parts cannot turn.',
   pin: 'Round pins that are part of one piece, with holes in the other. Two, where there is room, so that the parts cannot turn.',
-  taper: 'The shape of the cut itself, a little smaller and narrower toward its end, slides into the other part.',
+  taper: 'The shape of the cut itself, narrower toward its end, goes into the other part and centers it. Both lie flat, and no peg is needed.',
   filament: `Cut pieces of ${F.widthMm} mm filament in round holes of both parts. Nothing to print.`,
   none: 'Two flat faces, held by glue alone.',
 };
@@ -27,12 +27,12 @@ const MAGNET_ABOUT = 'Round magnets in flat pockets of both parts. The parts com
 const PICTURES: Record<Shown, { above: string; below: string; peg?: string }> = {
   peg: { above: 'M4 2h40v10H4z', below: 'M4 25h14v8h12v-8h14v13H4z', peg: 'M19 12h10v10H19z' },
   dowel: { above: 'M4 2h40v13h-9V7h-7v8h-8V7h-7v8H4z', below: 'M4 25h9v8h7v-8h8v8h7v-8h9v13H4z', peg: 'M15 9h3v22h-3zM30 9h3v22h-3z' },
-  taper: { above: 'M4 2h40v10h-5l-3 9H12l-3-9H4z', below: 'M4 25h4l3 8h26l3-8h4v13H4z' },
+  taper: { above: 'M4 2h40v11l-7 7H11l-7-7z', below: 'M4 24l7 7h26l7-7v14H4z' },
   none: { above: 'M4 4h40v13H4z', below: 'M4 23h40v13H4z' },
   magnet: { above: 'M4 2h40v14h-5v-5H28v5h-8v-5H9v5H4z', below: 'M4 24h5v5h11v-5h8v5h11v-5h5v14H4z', peg: 'M10 12h9v4h-9zM29 12h9v4h-9zM10 24h9v4h-9zM29 24h9v4h-9z' },
 };
-/** Those to choose from. A round pin is one of three (`PINS`), chosen under the pictures. Magnets are for joints of parts that are cut already. */
-const KINDS = ['none', 'peg', 'dowel', 'taper', 'magnet'] as const;
+/** Those to choose from. The taper first: it needs no peg, and both parts lie flat (owner, 2026-12-28). A round pin is one of three (`PINS`), chosen under the pictures. Magnets are for joints of parts that are cut already. */
+const KINDS = ['taper', 'peg', 'dowel', 'magnet', 'none'] as const;
 type Shown = (typeof KINDS)[number];
 const PINS = [['dowel', 'Two halves'], ['filament', 'Filament'], ['pin', 'Built in']] as const;
 const tileOf = (k: JoinKind | 'magnet' | null): Shown | null => (k === 'filament' || k === 'pin' ? 'dowel' : k);

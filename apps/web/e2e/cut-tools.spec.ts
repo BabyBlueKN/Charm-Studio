@@ -6,6 +6,7 @@ import AxeBuilder from './axe';
 import { expect, test, type Page } from '@playwright/test';
 import { look, openToy, spot } from './toy';
 import { toSplit } from './places';
+import { side } from './side';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1440, height: 900 } });
 test.setTimeout(240_000);
@@ -98,7 +99,7 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
 
   await page.keyboard.press('Enter');
   await checked(page);
-  expect(await shapes(page)).toEqual(['face', 'hole', 'plug']);
+  expect(await shapes(page)).toEqual(['face', 'plug']);
   await expect(id(page, 'tool-join-taper')).toHaveAttribute('aria-checked', 'true');
   await shot(page, 'D-check');
   // Nothing is cut yet.
@@ -134,15 +135,14 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   await expect.poll(async () => (await hook<ReturnType<Hook['dots']>>(page, 'dots'))!.points).toEqual(before.points);
   await checked(page);
   // A slider.
-  const height = id(page, 'tool-plug-heightMm-slider');
-  await height.focus();
+  await id(page, 'tool-plug-deepMm-slider').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(id(page, 'tool-plug-heightMm')).toHaveValue('4.5');
-  await id(page, 'tool-plug-heightMm-reset').click();
-  await expect(id(page, 'tool-plug-heightMm')).toHaveValue('4');
+  await expect(id(page, 'tool-plug-deepMm')).toHaveValue('2.5');
+  await id(page, 'tool-plug-deepMm-reset').click();
+  await expect(id(page, 'tool-plug-deepMm')).toHaveValue('2');
   await id(page, 'tool-side-body').click();
   await checked(page);
-  await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  await expect.poll(() => shapes(page)).toEqual(['face', 'plug']);
   // The cut that is shown is tried by itself: nothing is in its way, and Cut takes what was made.
   await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 30_000 });
   await expect(id(page, 'tool-problem')).toHaveCount(0);
@@ -169,9 +169,9 @@ test('an arm by clicks: lit up, chosen, checked with its connector, corrected, c
   await expect(id(page, 'tool-chosen')).toHaveText('Left eye is chosen.');
   await id(page, 'tool-go').click();
   await checked(page);
-  // So small that no connector fits: two faces, and it says so.
-  await expect(id(page, 'tool-join-none')).toHaveAttribute('aria-checked', 'true');
-  await expect(id(page, 'tool-too-small')).toBeVisible();
+  // Too small for a peg, but a taper from its edge has room, a little less deep where it must be.
+  await expect(id(page, 'tool-join-taper')).toHaveAttribute('aria-checked', 'true');
+  await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 60_000 });
   await shot(page, 'G-eye');
   await id(page, 'tool-go').click();
   await expect(id(page, 'tool-name')).toHaveValue('Left eye');
@@ -296,10 +296,14 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await sound(page);
   await page.keyboard.press('Enter');
   await checked(page);
-  await expect(id(page, 'tool-join-peg')).toHaveAttribute('aria-checked', 'true');
-  await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
+  // A taper from the seam to a flat face comes first; a connector on the face is a click away.
+  await expect(id(page, 'tool-join-taper')).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => shapes(page)).toEqual(['face', 'plug']);
+  await expect(id(page, 'tool-go')).toHaveAttribute('data-tried', 'yes', { timeout: 60_000 });
+  await shot(page, 'N2-straight-taper');
   await id(page, 'tool-join-dowel').click();
   await id(page, 'tool-join-pin').click();
+  await expect.poll(() => shapes(page)).toEqual(['face', 'hole', 'plug']);
   await expect(id(page, 'tool-sizes-count')).toBeVisible();
   await id(page, 'tool-place').locator('summary').click();
   await expect(id(page, 'tool-sizes-right-slider')).toBeVisible();
@@ -311,6 +315,19 @@ test('straight through: placed, held by round pins, cut in one step to undo', as
   await sound(page);
   await id(page, 'tool-finish').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
+  // One press, and the cut is made again with a taper from its seam and a flat face, without the pins; one Undo takes it back.
+  await side(page, 'join', 'model-pegs');
+  const joint = id(page, 'peg-joint');
+  await expect(joint).toContainText('round pin', { timeout: 30_000 });
+  await shot(page, 'O2-pins-joint');
+  await id(page, 'join-all-taper').click();
+  await expect(joint).toContainText('Taper from the seam, then flat', { timeout: 60_000 });
+  await expect(id(page, 'join-all-taper')).toHaveAttribute('aria-checked', 'true');
+  expect(await parts(page)).toBe(2);
+  await shot(page, 'O3-all-tapered');
+  expect((await new AxeBuilder({ page }).exclude('.view-cube').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await page.keyboard.press('Control+z');
+  await expect(joint).toContainText('round pin', { timeout: 30_000 });
   await page.keyboard.press('Control+z');
   await expect.poll(() => parts(page)).toBe(1);
 });
@@ -530,6 +547,9 @@ test('stop a hand cut by button and Escape, then cut again', async ({ page }) =>
   await id(page, 'tool-straight').click();
   await id(page, 'tool-places').getByRole('checkbox').nth(1).uncheck();
   await id(page, 'tool-go').click();
+  await checked(page);
+  // A taper is made while it is looked at; a peg is cut only now, so there is something to stop.
+  await id(page, 'tool-join-peg').click();
   await checked(page);
   for (const escape of [false, true]) {
     await id(page, 'tool-go').click();
