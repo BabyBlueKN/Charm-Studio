@@ -208,6 +208,17 @@ it('reads back pegs chosen by hand, by joint, and refuses what it does not under
   for (const pegs of [{ ...r.pegs, shape: 'star' }, { ...r.pegs, joints: { a: { widthMm: -1 } } }, { ...r.pegs, joints: { a: { mode: 'maybe' } } }, { ...r.pegs, joints: { a: { shape: 'cross' } } }]) expect(readRecipe({ ...r, pegs })).toBeNull();
 });
 
+it('keeps with a cut the line it was drawn along, from cleanup 28 on and for one object', () => {
+  const line = [{ points: [[0, 0, 0], [1.5, 0, 0], [1.5, 2, 0.25]], closed: true }, { points: [[3, 0, 0], [4, 0, 1]], closed: false }];
+  const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, whole: 2, line }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
+  expect(readRecipe(structuredClone(r))).toEqual(r);
+  expect(cleanAsk(step as unknown as ObjectStep)).toMatchObject({ line });
+  expect(cleanAsk({ ...step, line: undefined } as unknown as ObjectStep)).not.toHaveProperty('line');
+  // Not with an older cleanup, which knew no such line, not for a split by colours, and not a line that cannot be read.
+  for (const wrong of [{ ...step, cleanup: CLEANUP - 1 }, { ...step, whole: undefined, object: ['BQo='] }, { ...step, line: [] }, { ...step, line: [{ points: [[0, 0, 0]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, NaN]], closed: true }] }, { ...step, line: [{ points: [[0, 0, 0], [1, 0, 0]] }] }, { ...step, line: 'round' }])
+    expect(readRecipe({ ...r, cuts: [wrong] })).toBeNull();
+});
+
 it('keeps with a part that what came loose with it is a part of its own', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto', gapMm: 0.15 }, cleanup: CLEANUP, apart: true }, r = { version: 1, tallMm: 100, turns: 0, cuts: [step], names: {} };
   expect(readRecipe(structuredClone(r))).toEqual(r);
@@ -442,7 +453,7 @@ it('keeps what an eye is, and refuses what it does not know of it', () => {
 // CX-41, lead rule: a foot changes what a cut along a line makes, so it came with cleanup 5 and is kept with that number.
 it('keeps a foot only with cleanup 5 or later, refuses one below it and says why, and reads cuts from cleanup 1 to 4 as they were', () => {
   const points = Array.from({ length: 8 }, (_, i) => [Math.cos(i), Math.sin(i), i / 8] as [number, number, number]), feet = points.slice(0, 5), r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  expect(CLEANUP).toBe(26);
+  expect(CLEANUP).toBe(28);
   expect(FOOT_CLEANUP).toBe(5);
   expect(footsIn(CLEANUP)).toBe(true);
   expect(footsIn(undefined)).toBe(true);
@@ -576,9 +587,9 @@ it('cuts a planned part with the cleanup of now, so that an eye gets its tapered
 
 // CX-43: an eye with a plug came with cleanup 6, a peg where the rest has room with cleanup 8 (7 is the number of a cut along drawn
 // dots). A split kept before keeps its number, and so its slanted edge, or its sole without a peg.
-it('keeps a new split with cleanup 26, and reads one kept with 4, 5, 6, 8, 9, 11 to 19, or 23 to 25 back with its own number', () => {
+it('keeps a new split with the newest cleanup, and reads one kept with 4, 5, 6, 8, 9, 11 to 19, 23 or 24 back with its own number', () => {
   const step = { part: '0', object: 'BQo=', fill: true, connector: { kind: 'auto' as const, gapMm: 0.15 } }, r = { version: 1, tallMm: 100, turns: 0, names: {} };
-  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24, 25]) {
+  for (const cleanup of [4, 5, 6, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 23, 24]) {
     const back = readRecipe({ ...r, cuts: [{ ...step, cleanup }] })!;
     expect(cleanAsk(back.cuts[0] as ObjectStep)?.cleanup).toBe(cleanup);
   }

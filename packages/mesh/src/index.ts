@@ -25,7 +25,8 @@ export { hollowPart, type HollowResult, type HollowSizes } from './hollow';
 export { edges, triangleArea } from './topology';
 export { undersideWith, type UndersideSizes } from './underside';
 export { withBands, type BandSizes } from './bandsRound';
-export { lostSkin } from './lostSkin';
+export { lostSkin, lostSkinMost, wentWhole, wrongSkin } from './lostSkin';
+export { seamRough, type SeamRough, type SeamRoughSizes } from './seamRough';
 export { straySpotsHome, type StraySpotSizes } from './straySpots';
 export { withUnseen, seenFrom, type UnseenSizes } from './unseen';
 export { evenOut, movedAt, type Evened, type EvenLimit, type PlaceToEven } from './evenOut';
@@ -43,7 +44,7 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, cutColours, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, joinsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, joinsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -66,7 +67,7 @@ export { cutLoopPlug, loopPlan, plugPreview, readyForLoops, type LoopPlan, type 
 export { cornersOf, cutLargeSeat, onSkin, type LargeSeatSizes } from './largeSeat';
 export { hideSeam, type HiddenSeam, type HideSizes } from './hideSeam';
 export { keepFeet, type FootRoomSizes } from './footRoom';
-export { evenSeam, oneColour, ownColours, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type SeamColours, type SeamColourSizes } from './smoothSeam';
+export { evenSeam, oneColour, ownColours, trueSeam, trueSeams, type TrueSeamSizes, type CutChoice, type SeamEnd, type EvenLine, type EvenSeam, type EvenSeamSizes, type GivenLine, type SeamColours, type SeamColourSizes } from './smoothSeam';
 export { cutInlay, type InlayCut, type InlaySizes, type PlugSizes } from './inlay';
 export { cutStanding, type ClawSizes } from './claw';
 export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } from './clawRow';

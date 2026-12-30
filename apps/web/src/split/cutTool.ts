@@ -6,7 +6,8 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
  */
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
-import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
+import { givenOf } from './givenLine';
+import type { CutAway, GivenLine, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
 import type { PickName, PickShape, PickShown, PickAsk } from './pickJob';
@@ -28,7 +29,7 @@ export interface ToolProblem { text: string; at?: Vec3[]; fix?: 'flat' | 'draw' 
 interface Done { piece: string; body: string; others?: string[] }
 /** `text`: the chosen skin as it is kept (`packChoice`). `hold`: the parts get a connector where one has room. */
 /** `front`: the line goes behind this, which is grown together with the part. */
-export interface ToolArea { text: string; shape: PickShape | null; hold: boolean; front?: { text: string; shape: PickShape } }
+export interface ToolArea { text: string; shape: PickShape | null; hold: boolean; front?: { text: string; shape: PickShape }; /** The line that was drawn round it, where it lies on the skin: the cut follows it. */ line?: GivenLine[] }
 interface CutTool {
   kind: ToolKind | null;
   step: ToolStep;
@@ -453,7 +454,7 @@ async function planBehind(line: Vec3[], dots: Vec3[], legs: number[]): Promise<v
     if (!r.ok && r.why === 'nothing') return void plan(r.line.map(rounded));
     inFront = r.front;
     if (!r.ok) return set({ working: null, problem: { text: WHY_BEHIND[r.why as keyof typeof WHY_BEHIND], ...(r.front && { fix: 'front' as const }) } });
-    set({ working: null, area: { text: r.text, shape: r.shape, front: r.front, hold: !(get().join?.by && get().join?.kind === 'none') } });
+    set({ working: null, area: { text: r.text, shape: r.shape, front: r.front, ...(r.given.length && { line: r.given }), hold: !(get().join?.by && get().join?.kind === 'none') } });
   } catch (e) {
     if (mine === asked) set({ working: null, problem: { text: wordsOf(e) } });
   }
@@ -505,7 +506,8 @@ async function alongEdge(line: Vec3[], mine: number): Promise<boolean> {
   if (!found) return false;
   hidePreview();
   // The connector stays as it was chosen: Undo goes back over it, and a line that is moved again starts from it.
-  set({ cut: null, plug: null, tried: false, smaller: false, working: null, problem: null, area: { ...found, hold: !(join?.by && join.kind === 'none') } });
+  // What was drawn is cut on the line itself; what was clicked has no line but its own edge.
+  set({ cut: null, plug: null, tried: false, smaller: false, working: null, problem: null, area: { ...found, ...(!own && { line: givenOf(line) }), hold: !(join?.by && join.kind === 'none') } });
   return true;
 }
 /** Whether the parts of a cut along a whole edge get a connector. */
@@ -822,7 +824,7 @@ async function cutArea(s: CutTool, area: ToolArea): Promise<void> {
     const since = performance.now();
     let r: Awaited<ReturnType<typeof cutWith>> = null;
     for (const [i, tried] of planTries(part, area.text, area.hold ? 'auto' : 'none', model().pegs.gapMm).entries()) {
-      const step = i ? tried : { ...tried, whole: 2 as const };
+      const whole = i ? tried : { ...tried, whole: 2 as const }, step = area.line && tried.cleanup !== undefined ? { ...whole, line: area.line } : whole;
       r = await cutWith(step, 0, null, { since });
       if (!toolOpen()) return;
       if (r) break;
