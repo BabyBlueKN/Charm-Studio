@@ -180,6 +180,21 @@ It refuses in plain words, and `at` of the error names one place where it is too
 
 Open for review - raised folds end at the fill instead of running on under the thing. Physical validation remains open. Split it for me does not free anything by itself.
 
+### Where a thing cannot be lifted off (`slit.ts`, 2026-12-29)
+
+`smallGaps` bends a thing away from what it lies on. A hand on a hip or a braid down the whole back has no room for that, or gets too thin. Then `freeJob` goes on with `slit`: the thing stays as it is, and the gap is taken out of what it lies on.
+
+1. The contact is found and spanned by a sheet as before (`sheeted`). The sheet is evened out like a soap film.
+2. The skin of the thing round the contact and the sheet close it there. The distance from that skin, inside or outside, says what goes away: all from just under the sheet to the width of the gap. Towards the joint the gap gets narrower and ends bluntly; run out to nothing, both sides touch there.
+3. That room is made with `levelSet` of Manifold and taken off the model. Only the largest piece stays. A loose piece larger than a crumb means that the thing would come off, and it is refused.
+4. It is checked that the new skin of the thing and that of the body hang together nowhere but at the joint. New skin takes the color of its own side.
+
+A saved thing that was done this way says so (`slit: true`), with the sizes beside it.
+
+## Prepare · Move a part (2026-12-29)
+
+A chosen area goes where it is dragged, with a soft edge (`softMove.ts`). How far a point goes along depends on its straight distance from the edge of the area, so that a round arm stays round where it bends. The edge and all beside it stay to the last bit, and only points move: triangles and colors stay. The area is chosen as **Click a part** does it, or with a brush that only takes skin that hangs together under it. The step keeps the area, the softness and the way it went. It is refused where the surface would go through itself, or where a protected place would change. An arm that is fused to the figure needs **Free what touches** first, or the skin beside it is stretched.
+
 ## Go over the parts (2026-12-26)
 
 Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
