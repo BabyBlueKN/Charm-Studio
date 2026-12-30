@@ -61,7 +61,7 @@ import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { undersideWith, joinsIn, lockedIn, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
+import { undersideWith, joinsIn, lockedIn, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, shownGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -1442,19 +1442,22 @@ const api = {
     if (!rgb) throw new Error('This model has no colours. Try splitting at joints.');
     const local = localColours(mesh, rgb);
     const { project, filaments } = splitterDefaults;
-    const notes: GroupNotes = { nested: 0, merged: 0, whole: 0 }, groups = colourGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
+    const notes: GroupNotes = { nested: 0, merged: 0, whole: 0 }, { groups, masks } = shownGroups(mesh, local, Math.min(limit, filaments.most), project.leastPatchMm2, project.nozzleMm, splitterDefaults.clean.part, notes);
     if (groups.length < 2) throw new Error('Only one colour covers enough of this part. Try splitting at joints.');
     const positions = new Float32Array(mesh.indices.length * 3), tint = new Float32Array(positions.length);
-    const indices = mesh.indices.map((v, i) => {
-      positions.set(mesh.positions.subarray(3 * v, 3 * v + 3), 3 * i);
-      return i;
-    });
-    for (const group of groups) {
-      const linear = group.rgb.map((v) => (v / 255) ** 2.2);
-      unpackChoice(mesh, group.object).forEach((yes, t) => {
-        if (yes) for (let i = 0; i < 3; i++) tint.set(linear, 9 * t + 3 * i);
-      });
+    // As whole numbers, so that every value stays the same to the last bit.
+    const from = new Uint32Array(mesh.positions.buffer, mesh.positions.byteOffset, mesh.positions.length), to = new Uint32Array(positions.buffer), indices = new Uint32Array(mesh.indices.length);
+    for (let i = 0; i < indices.length; i++) {
+      const v = 3 * mesh.indices[i]!;
+      indices[i] = i;
+      to[3 * i] = from[v]!;
+      to[3 * i + 1] = from[v + 1]!;
+      to[3 * i + 2] = from[v + 2]!;
     }
+    groups.forEach((group, g) => {
+      const linear = group.rgb.map((v) => (v / 255) ** 2.2), mask = masks[g]!;
+      for (let t = 0; t < mask.length; t++) if (mask[t]) for (let i = 9 * t; i < 9 * t + 9; i++) tint[i] = linear[i % 3]!;
+    });
     return Comlink.transfer({ groups, notes, tint, positions, indices, edge: new Float32Array(), picks: [] }, [positions.buffer, indices.buffer, tint.buffer]);
   },
 

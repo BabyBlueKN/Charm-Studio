@@ -118,8 +118,8 @@ const NO_PAINT = 255;
  * Patches of one colour smaller than `leastMm2` take the colour they share most of their edge with. Changes `paint`, one value per
  * triangle. 255 is no colour (a face of a cut): it is never changed and never given to another patch, however thin.
  */
-export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0): Uint8Array {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3;
   const side = (i: number): number => {
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
