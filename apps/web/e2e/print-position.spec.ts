@@ -6,9 +6,9 @@ import { toSplit, toPrint } from './places';
 test.use({ actionTimeout: 30_000 });
 const id = (page: Page, name: string): Locator => page.getByTestId(name);
 const SHOTS = process.env.PRINT_SHOTS;
-/** An egg on its tip, red above and blue below: cut through the middle, each half has a flat side to lie on and a round one that it would roll on. */
+/** An egg on its tip, red above and blue below: cut through the middle, each half has a flat side to lie on and a round one that it would roll on. Rounded, so that each tip is one point and the egg is closed. */
 function egg(): string {
-  const n = 32, out: string[] = [], f: string[] = [], at = (i: number, j: number): string => { const a = (Math.PI * i) / n, b = (Math.PI * j) / n; return `v ${15 * Math.sin(a) * Math.cos(b)} ${24 * Math.cos(a)} ${-15 * Math.sin(a) * Math.sin(b)}`; };
+  const n = 32, out: string[] = [], f: string[] = [], at = (i: number, j: number): string => { const a = (Math.PI * i) / n, b = (Math.PI * j) / n; return `v ${[15 * Math.sin(a) * Math.cos(b), 24 * Math.cos(a), -15 * Math.sin(a) * Math.sin(b)].map((v) => Math.round(v * 1e5) / 1e5 + 0).join(' ')}`; };
   const face = (i: number, ...of: string[]) => { const o = out.length; for (const v of of) out.push(`${v} ${i < n / 2 ? '0.9 0.1 0.1' : '0.2 0.3 0.8'}`); f.push(`f ${o + 1} ${o + 2} ${o + 3}`); };
   for (let i = 0; i < n; i++) for (let j = 0; j < 2 * n; j++) {
     const k = (j + 1) % (2 * n);
