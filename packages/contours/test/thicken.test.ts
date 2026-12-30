@@ -151,6 +151,16 @@ describe('intelligent thickening', () => {
     expect(area(difference([{ outer: annulus(0, 0, 1, 3.5).outer, holes: [] }], r.regions))).toBeCloseTo(area([{ outer: annulus(0, 0, 1, 3.5).outer, holes: [] }]), 3);
   });
 
+  it('a face inside a loop with a small opening stays: fine lines in it never fill the loop', () => {
+    const loop = difference([annulus(0, 0, 10, 10.3)], [rect(9, -0.25, 13, 0.25)]), eyes = [-3, 3].map((x): Region => ({ outer: annulus(x, 3, 0.5, 1).outer, holes: [] }));
+    const lines = [-4, -3.4, -2.8].map((y) => rect(-3, y, 3, y + 0.3)), face = normalize([...loop, ...eyes, ...lines]);
+    const r = thicken(face, opts);
+    expect(r.regions).toHaveLength(6);
+    expect(countHoles(r.regions)).toBe(1);
+    // Filled it would be 358 mm2.
+    expect(totalArea(r.regions)).toBeLessThan(100);
+  });
+
   it('a pocket narrower than the least gap is still filled', () => {
     // The same loop, 0.7 mm across inside: grown lines leave less than 0.6 mm.
     const loop = difference([annulus(0, 0, 0.35, 0.65)], [rect(0, -0.05, 1, 0.05)]);
