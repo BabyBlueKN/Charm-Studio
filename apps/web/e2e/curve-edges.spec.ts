@@ -73,3 +73,30 @@ for (const theme of ['light', 'dark'] as const) test(`two edges as good: the lin
   await expect(canvas).not.toHaveAttribute('data-aim', 'on');
   expect(errors).toEqual([]);
 });
+
+test('a dot stays where it was put down, and Undo brings Snap to edges back', async ({ page }) => {
+  await openObj(page, post());
+  await id(page, 'tool-draw').click();
+  await look(page, 'front');
+  const click = async (x: number, y: number) => { const at = await spot(page, x, y); await page.mouse.click(at.x, at.y); }, snap = id(page, 'tool-snap');
+  const shown = () => hook<{ line: Px[]; dots: Px[] }>(page, 'dotsShown'), told = async (n: number) => { await expect(id(page, 'tool-dots')).toHaveText(`${n} dots`); await expect.poll(async () => (await shown()).dots.length).toBe(n); await page.waitForTimeout(400); };
+  await click(0.42, 0.52);
+  await click(0.48, 0.525);
+  await told(2);
+  const two = await shown();
+  // Each of the next ones lies otherwise from the border: none moves the dots before it, nor the line between them.
+  for (const [i, [x, y]] of ([[0.53, 0.518], [0.58, 0.45]] as const).entries()) {
+    await click(x, y);
+    await told(3 + i);
+    const now = await shown();
+    expect(now.dots.slice(0, 2)).toEqual(two.dots);
+    expect(now.line.slice(0, two.line.length - 1)).toEqual(two.line.slice(0, -1));
+  }
+  const four = await shown();
+  await expect(snap).toBeChecked();
+  await snap.uncheck();
+  await expect.poll(async () => (await shown()).line).not.toEqual(four.line);
+  await id(page, 'tool-undo').click();
+  await expect(snap).toBeChecked();
+  await expect.poll(shown).toEqual(four);
+});

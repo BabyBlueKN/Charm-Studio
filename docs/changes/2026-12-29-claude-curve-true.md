@@ -16,4 +16,5 @@
 
 - Each of ten findings of an independent audit has a test on small made-up shapes or on the store with a made-up worker that failed before the change (speed is measured, not tested): the groove both dots lie in, dots that stay, one crossing, skin that faces the viewer, places that cannot be seen, the same pixel, a part hidden meanwhile, Undo of the two switches, and the face of a cut.
 - The straight way between two dots is the same to the last bit as before on the test sheet, with the old search and with the one towards the second dot.
+- In the app itself, by real clicks (`curve-edges.spec.ts`): dots and the line between them stay on the same pixels while more dots are put down, and Undo after Snap to edges was turned off brings back the switch and the line.
 - Speed on a made-up sheet of 600,000 triangles is in the report of the branch. No slicing and no printing.
