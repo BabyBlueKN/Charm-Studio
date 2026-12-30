@@ -10,7 +10,7 @@ import { knownSize, transformToMatrix, type FilamentSlot, type MeshNode, type Pr
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepsNow, useModel, withSizes, type Sized } from '../split/model';
+import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
@@ -417,6 +417,8 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
   if (link && link.stamp === stamp && link.source === source) {
     // Nothing new here but perhaps names. What was done in the 3D Editor since is there as it was left.
     onlyIn('editor');
+    // It can stand as before after another height and back: those are steps too.
+    if (link.opening === before?.opening) link.sizes = sizesNow();
     const p = docStore.project, others = link.parts ? link.sent.flatMap((x) => { const to = named.find((n) => n.key === x.key)?.name; return to && to !== x.name && p.nodes[x.id] ? [{ x, to }] : []; }) : [];
     if (others.length) bringing('Names of the parts', (d) => { for (const { x, to } of others) d.nodes[x.id]!.name = to.slice(0, 200); });
     link.sent = link.sent.map((x) => { const to = others.find((o) => o.x === x)?.to; return to ? { ...x, name: to } : x; });
@@ -490,6 +492,11 @@ async function given(p: Project, own: ReadonlySet<string>): Promise<Given[]> {
     : made.filter((m) => m.id === n.id).map((m) => ({ matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], colour: colourOf(n, p), filamentId: inkOf(n), positions: m.positions, indices: m.indices }))));
 }
 
+/** Whether the next Redo of the model is a size that Edit gave it, and the one these steps have. */
+function bringsBack({ tallMm, turns, pose }: Recipe): boolean {
+  const { sized: to } = useModel.getState().future.at(-1) ?? {};
+  return !!to?.brought && to.turns === turns && Math.abs(to.tallMm - tallMm) < 1e-6 && JSON.stringify(to.pose ?? null) === JSON.stringify(pose ?? null);
+}
 /** The model with the steps of then, on the file of then, whichever file is open now. Null when that file is gone. */
 async function asThen(base: Both): Promise<number | null> {
   stepTime.of = base.made ?? null;
@@ -525,8 +532,8 @@ async function openedLine({ source, model, steps, stamp, later, sizes }: Both): 
   return s.phase === 'open' && s.id === model && !s.rest.length ? openingNow() : null;
 }
 
-/** From the 3D Editor to the 3D Splitter, with a model on screen. `sure`: Undo asks for the design as it is, so there is nothing to choose. */
-export function toSplitter(seen: CameraView | null, sure = false): Promise<void> {
+/** From the 3D Editor to the 3D Splitter, with a model on screen. `sure`: Undo or Redo asks for the design as it is, so there is nothing to choose. */
+export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo' = false): Promise<void> {
   // The design as it is now: what is done to it later is seen the next time.
   const p = docStore.project, tab = useTabs.getState().active;
   return go('splitter', p.name, 'The model could not be shown here. It is still in Edit.', async (mine) => {
@@ -594,12 +601,20 @@ export function toSplitter(seen: CameraView | null, sure = false): Promise<void>
         const keys = useModel.getState().now.parts.map((x) => x.key);
         if (keys.length === rest.length && rest.every((x) => keys.includes(x.key))) { const view = first(rest); synced(opening, rest, true); if (view) lookAgain(view); return; }
       }
+      // The model has this very step of Edit waiting for Redo, with all that comes after it.
+      if (sure === 'redo' && change === 'none' && base !== link && base.steps && base.source === sourceNow() && !waiting && bringsBack(base.steps)) {
+        await stepOver('future');
+        if (mine()) synced(opening, base.sent, base.parts, { ...base, later: undefined });
+        return;
+      }
       // Undo leads back from here: what was taken back before that is kept for Redo.
       if (was) {
         handingOver.now = true;
         // It belongs to what both had where the model stands now, which can be from before its last steps came to Edit.
         const at = [was, ...was.earlier].find((b) => b.stamp === stamp && b.source === sourceNow());
         delete was.later;
+        // Redo comes back to where it stands now: with another height and back it can look the same at more than one place.
+        if (at) at.sizes = sizesNow();
         try { if (at) at.later = (redoCounts.now() && stepsAhead()) || undefined; } finally { handingOver.now = false; }
       }
       if (change === 'none' && base !== link && base.later) {

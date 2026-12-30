@@ -113,7 +113,8 @@ async function walk(seed: number): Promise<void> {
       if (open.length && r() < 0.7) await show(open[Math.floor(r() * open.length)]!.key, 'another design');
       else if (others.size < 4) { way.push('new design'); w.actions.newProject(); await rest(); names.set(tabs().active, design().id); look(); }
     } else if (k < 0.75 && here === 'editor' && work !== toyWork && tabs().tabs.length > 1) {
-      const own = w.shared.designOfModel(), one = r() < 0.5;
+      // The steps of a design that the model came from go with it.
+      const own = w.shared.designOfModel(), one = r() < 0.5 || w.shared.designsBeside('undo').length > 0;
       if (one || own?.tab === null || !own) { way.push(`close ${work.name}`); others.delete(design().id); await w.shared.closeWithModel(tabs().active); }
       else {
         // All but the one of the model.
@@ -178,10 +179,12 @@ async function clear(): Promise<void> {
   }
   names.clear();
 }
+/** Ways that were wrong once, each for another reason. */
+const ONCE_WRONG = [395, 1370, 2043, 3133, 3404, 4247, 4290, 6265];
 const [from = 1, to = 200] = (process.env['MANY'] ?? '').split('-').filter(Boolean).map(Number);
 it(`ways ${from} to ${to}: what is on view is what belongs there, also after Undo and Redo`, async () => {
   const wrong: string[] = [], began = Date.now();
-  for (let seed = from; seed <= to; seed++) {
+  for (const seed of [...Array.from({ length: to - from + 1 }, (_, i) => from + i), ...(process.env['MANY'] ? [] : ONCE_WRONG)]) {
     try { await walk(seed); } catch (e) { wrong.push(e instanceof Error ? (e.message.startsWith('Way') ? e.message : `Way ${seed}: ${e.stack}`) : String(e)); }
     await clear();
   }

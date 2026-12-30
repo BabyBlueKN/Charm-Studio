@@ -44,9 +44,9 @@ useModel.subscribe((s, was) => {
       if (project) { newest.set(project, count); nothingAhead(project); }
     }
   }
-  // The cuts beyond a size wait together with it: that is one entry for all of them.
+  // The cuts beyond a size wait together with it: that is one entry for all of them. When Redo brings them back they were taken back when they were, not now.
   const next = s.future.at(-1);
-  if (next && s.future !== was.future && (s.future.length > was.future.length || !when.has(next))) { mark(next); if ((next.sized ?? next.shelf)?.brought) carried.add(next); }
+  if (next && s.future !== was.future && ((s.future.length > was.future.length && s.past.length <= was.past.length) || !when.has(next))) { mark(next); if ((next.sized ?? next.shelf)?.brought) carried.add(next); }
 });
 redoCounts.now = () => { const top = useModel.getState().future.at(-1); return !!top && at(top) > lastNew(); };
 /** A step that is still being added to, such as a drag, is as late as its last change. */
@@ -119,7 +119,7 @@ async function across(way: Way, to: NonNullable<ReturnType<typeof next>>): Promi
   await showTab(to.tab);
   if (useTabs.getState().active !== to.tab) return;
   for (let i = 0; i < to.many; i++) docStore[way]();
-  return toSplitter(seen, true);
+  return toSplitter(seen, way);
 }
 
 /** After Redo of the last step that was taken back in Edit: the design is as it was before that, with what could be done again there. Null when there was nothing. */
@@ -136,7 +136,7 @@ async function restOfIt(tab: number, back: () => void): Promise<void> {
   await showTab(tab);
   if (useTabs.getState().active !== tab) return;
   back();
-  return toSplitter(seen, true);
+  return toSplitter(seen, 'redo');
 }
 
 /** Undo or Redo of the model alone: taking its last step back or doing it again is no new step, which would end what waits on the other side. */
