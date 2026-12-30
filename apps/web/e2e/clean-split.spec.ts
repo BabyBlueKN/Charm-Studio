@@ -447,10 +447,14 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   await expect.poll(async () => (await tint()).pixels).toBeGreaterThan(0.98 * shown.pixels);
   // Cut in the groove; one step back and forward again, and opened another day.
   const inGroove = await cut();
+  // To save the parts as they stand they were not turned for printing: that is the last step, and the cut is the one before it.
+  await page.getByTestId('undo').click();
+  await expect(parts).toHaveCount(2);
   await page.getByTestId('undo').click();
   await expect(parts).toHaveCount(0);
   await page.getByTestId('redo').click();
   await expect(parts).toHaveCount(2);
+  await page.getByTestId('redo').click();
   await idle();
   expect((await saved(page)).map(stlVolume).sort((a, b) => a - b)).toEqual(inGroove);
   expect(await again()).toEqual(inGroove);
@@ -463,9 +467,11 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   expect(onRim[0]!).toBeLessThan(0.97 * inGroove[0]!);
   expect(onRim[1]!).toBeGreaterThan(inGroove[1]!);
   await page.getByTestId('undo').click();
+  await page.getByTestId('undo').click();
   await expect(parts).toHaveCount(0);
   await page.getByTestId('redo').click();
   await expect(parts).toHaveCount(2);
+  await page.getByTestId('redo').click();
   await idle();
   expect(await again()).toEqual(onRim);
 });

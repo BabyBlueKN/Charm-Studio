@@ -331,6 +331,9 @@ let placed: TriMesh | null = null;
 const parts = new Map<string, Mesh>();
 /** The parts from before a plan is cut, until all of it is through (`holdParts`). */
 let heldParts: Map<string, Mesh> | null = null;
+/** What had the name that the model made ready or lighter took: Redo may still want it when that is stopped at the last moment (`takeBack`). */
+let stoodThere: { key: string; mesh: Mesh | undefined } | null = null;
+const putUnder = (key: string, mesh: Mesh): void => { stoodThere = { key, mesh: parts.get(key) }; parts.set(key, mesh); };
 /** The parts of other splits of the model, by the names they were put by under. */
 const byName = new Map<string, Map<string, Mesh>>();
 /** What is being told of a split just now. */
@@ -1817,7 +1820,7 @@ const api = {
       if (!r.mesh && r.reason === 'nothing') throw new Error('This model has hardly any triangles to spare, so nothing was changed.');
       if (!r.mesh) throw new Error('This model could not be made lighter and stay a sound, closed model with all its colours, so nothing was changed.');
       if (!keptDesk.holds(mesh, r.mesh as Mesh)) throw new Error(KEPT_WOULD_CHANGE);
-      parts.set(`${key}.1`, r.mesh as Mesh);
+      putUnder(`${key}.1`, r.mesh as Mesh);
       const d = dataOf(`${key}.1`), { toleranceMm, print, frozen, before, after, movedMm } = r;
       return Comlink.transfer({ part: d, done: { toleranceMm, print, frozen, before, after, movedMm } }, buffersOf(d));
     } finally {
@@ -1856,7 +1859,7 @@ const api = {
     if (r.done.colours || fixed.has(mesh)) fixed.add(r.mesh as Mesh);
     if (r.before && fixed.has(mesh)) fixed.add(r.before as Mesh);
     if (r.done.colours || r.done.simplify) planned.set(r.mesh as Mesh, (r.before as Mesh | undefined) ?? planned.get(mesh) ?? mesh);
-    parts.set(`${key}.1`, r.mesh as Mesh);
+    putUnder(`${key}.1`, r.mesh as Mesh);
     const d = dataOf(`${key}.1`);
     return Comlink.transfer({ part: d, done: said, health }, buffersOf(d));
   },
@@ -2395,7 +2398,14 @@ const api = {
     return Comlink.transfer(d, buffersOf(d));
   },
   forget(keys: string[]): void {
+    stoodThere = null;
     for (const k of keys) parts.delete(k);
+  },
+  /** What was just made ready or lighter is not wanted after all: its name has again what it had before. */
+  takeBack(key: string): void {
+    if (stoodThere?.key === key && stoodThere.mesh) parts.set(key, stoodThere.mesh);
+    else parts.delete(key);
+    stoodThere = null;
   },
   /** What there is now stays, whatever takes its names, until `letParts`: `back` makes it the parts again, and what was made since goes. */
   holdParts(): void { heldParts = new Map(parts); },
