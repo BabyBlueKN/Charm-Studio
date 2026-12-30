@@ -4,7 +4,7 @@ import { Minus, Plus } from 'lucide-react';
 import type { FilamentColour } from '@charm-studio/catalog';
 import { ROLLS_MAX } from '../printing/ownedLimits';
 import { HelpMark } from '../ui/HelpMark';
-import { FILAMENTS, gramsLeft, withLeft, withRolls, type Filament } from './filaments';
+import { FILAMENTS, gramsLeft, capacityWarning, enteredLeft, withRolls, type Filament } from './filaments';
 
 /** Text that counts when one is done with it: on Enter, or when another field is chosen. Escape leaves it as it was. */
 export function Draft({ value, set, ...rest }: { value: string; /** Why it cannot be, or nothing. */ set: (v: string) => string | null } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'onBlur'>) {
@@ -40,10 +40,13 @@ export function Rolls({ item, set, name }: { item: Filament; set: (f: Filament, 
   );
 }
 export function GramsLeft({ item, set, name }: { item: Filament; set: (f: Filament) => void; name: string }) {
+  const warning = capacityWarning(item);
+  if (!item.grams) return <span className="stock-fixed">Set weight</span>;
   return (
     <span className="stock-grams">
-      <Draft value={String(gramsLeft(item))} inputMode="numeric" aria-label={`Grams left of ${name}`} data-testid="stock-left" set={(v) => { const r = readLeft(v.trim()); if ('why' in r) return r.why; set(r.value === null ? { ...item, left: null } : withLeft(item, r.value as number)); return null; }} />
+      <Draft value={String(gramsLeft(item))} inputMode="numeric" aria-label={`Grams left of ${name}`} data-testid="stock-left" set={(v) => { const r = readLeft(v.trim()); if ('why' in r) return r.why; set(enteredLeft(item, r.value as number | null)); return null; }} />
       <span aria-hidden>g</span>
+      {warning && <span className="stock-why" role="alert">{warning}</span>}
     </span>
   );
 }
@@ -57,7 +60,7 @@ export function Fields({ item, set, maker, numbers = true }: { item: Filament; s
     return (
       <label className={`stock-field${wide ? ' wide' : ''}`}>
         <span>{c.name}{help}</span>
-        <Draft {...more} value={c.write(item[id])} data-testid={`stock-${id}`} set={(v) => { const r = c.read(v.trim()); return 'why' in r ? r.why : set({ ...item, [id]: r.value }); }} />
+        <Draft {...more} value={id === 'grams' && !item.grams ? '' : c.write(item[id])} data-testid={`stock-${id}`} set={(v) => { if (id === 'grams' && !v.trim()) return 'Enter the weight of a full roll.'; const r = c.read(v.trim()); return 'why' in r ? r.why : set({ ...item, [id]: r.value }); }} />
       </label>
     );
   };

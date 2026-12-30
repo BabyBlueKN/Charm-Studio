@@ -7,18 +7,18 @@ import { holdDefaults, safeDefaults as S, splitterDefaults } from '@charm-studio
 import { laid, layDown, waysAround, type WayUp } from '@charm-studio/mesh';
 import { gradeOf, markOnly } from '../print/standWords';
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 /** `hidden`: 1 for each triangle that nobody sees when the parts are together. Missing: all of it shows. */
 export interface Shape { positions: Float32Array; indices: Uint32Array; hidden?: Uint8Array }
 export const riskAs = (m: Pick<Shape, 'positions' | 'indices'>): Risk | null => safetyOf([m], { brimMm: 0, foot: false }, holdDefaults, S);
 
 /** `down`, leaning by `lean` to the side `at`. */
-function leaning(down: Vec3, lean: number, at: number): Vec3 {
+export function leaning(down: Vec3, lean: number, at: number): Vec3 {
   const [u, v] = layDown(new Float32Array(3), down).turn, d = down.map((q, k) => q + lean * (Math.cos(at) * u[k]! + Math.sin(at) * v[k]!)), l = Math.hypot(...d);
   return d.map((q) => q / l) as Vec3;
 }
 /** About what it would stand on that way, mm2: what looks down within `tipAtMm` of its lowest point. Quick, so that all ways can be looked at. */
-function footAt({ positions: p, indices: t }: Shape, down: Vec3): number {
+export function footAt({ positions: p, indices: t }: Shape, down: Vec3): number {
   const at = (q: number, k: number): number => p[3 * t[q]! + k]!, deep = (q: number): number => at(q, 0) * down[0] + at(q, 1) * down[1] + at(q, 2) * down[2];
   let low = -Infinity, sum = 0;
   for (let i = 0; i < p.length; i += 3) low = Math.max(low, p[i]! * down[0] + p[i + 1]! * down[1] + p[i + 2]! * down[2]);

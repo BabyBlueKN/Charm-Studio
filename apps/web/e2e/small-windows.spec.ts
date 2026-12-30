@@ -149,6 +149,8 @@ test('words, names, sizes and handles', async ({ page }) => {
   await look(page, 'Names page');
   await page.keyboard.press('Escape');
   await go(page, 'text');
+  // The names typed there are still there; one name again.
+  await id(page, 'names-one').click();
   await id(page, 'text-content').fill('Mia');
   await id(page, 'text-apply').click();
   await expect(id(page, 'words-content')).toHaveValue('Mia');

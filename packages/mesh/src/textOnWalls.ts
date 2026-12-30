@@ -51,22 +51,91 @@ const SLIVER_MM = 1e-3;
 export const isSliver = ([a, b, c]: Tri, size: number): boolean => !(size > SLIVER_MM * Math.max(Math.hypot(...sub(b, a)), Math.hypot(...sub(c, b)), Math.hypot(...sub(a, c))));
 
 /**
+ * Which way the surface looks at a triangle, length 1; null where only its neighbours tell. A triangle may be too narrow to tell by itself, but
+ * a whole side of a model can be made of such: then it is told by as many of them together as are wide enough.
+ */
+export function facings(positions: Float32Array, idx: Uint32Array, corner: (t: number) => Tri): (t: number) => Vec3 | null {
+  const known = new Map<number, Vec3 | null>(), wide = positions.length / 3, square = ([a, b, c]: Tri): Vec3 => cross(sub(b, a), sub(c, a)), unit = (v: Vec3, l: number): Vec3 => [v[0] / l, v[1] / l, v[2] / l];
+  let beside: Map<number, number> | null = null;
+  /** For every side of the narrow ones, by its two ends: the triangle on the other side of it. */
+  const sides = (): Map<number, number> => {
+    const want = new Set<number>(), out = new Map<number, number>(), each = (t: number, f: (a: number, b: number) => void): void => { for (let k = 0; k < 3; k++) f(idx[3 * t + k]!, idx[3 * t + ((k + 1) % 3)]!); };
+    for (let t = 0; t < idx.length / 3; t++) if (narrow(t)) each(t, (a, b) => want.add(b * wide + a));
+    for (let t = 0; t < idx.length / 3; t++) each(t, (a, b) => { if (want.has(a * wide + b)) out.set(a * wide + b, t); });
+    return out;
+  };
+  const narrow = (t: number): boolean => { const c = corner(t); return isSliver(c, Math.hypot(...square(c))); };
+  /** The triangles over its long sides, the longest first. */
+  const next = (t: number): number[] => {
+    const c = corner(t), l = [0, 1, 2].map((k) => Math.hypot(...sub(c[(k + 1) % 3]!, c[k]!))), most = Math.max(...l);
+    return [0, 1, 2].filter((k) => l[k]! > most / 2).sort((a, b) => l[b]! - l[a]!).flatMap((k) => beside!.get(idx[3 * t + ((k + 1) % 3)]! * wide + idx[3 * t + k]!) ?? []);
+  };
+  const patch = (t: number): Vec3 | null => {
+    beside ??= sides();
+    const first = next(t)[0];
+    if (first === undefined || !narrow(first)) return null; // all of it is as good as on that one
+    const seen = new Set([t]), sum: Vec3 = [0, 0, 0], lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const o of seen) {
+      const c = corner(o), n = square(c);
+      for (let d = 0; d < 3; d++) { sum[d]! += n[d]!; for (const p of c) { lo[d] = Math.min(lo[d]!, p[d]!); hi[d] = Math.max(hi[d]!, p[d]!); } }
+      const size = Math.hypot(...sum);
+      if (size > SLIVER_MM * Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!)) return unit(sum, size);
+      if (seen.size < TOGETHER) for (const q of next(o)) if (narrow(q)) seen.add(q);
+    }
+    return null;
+  };
+  return (t) => {
+    let n = known.get(t);
+    if (n === undefined) { const c = corner(t), v = square(c), size = Math.hypot(...v); known.set(t, n = isSliver(c, size) ? patch(t) : unit(v, size)); }
+    return n;
+  };
+}
+/** So many narrow triangles are looked at together at most. */
+const TOGETHER = 256;
+
+/** How far apart two boxes round triangles are at least. */
+function boxGap([a, b, c]: Tri, [p, q, r]: Tri): number {
+  let all = 0;
+  for (let d = 0; d < 3; d++) {
+    const g = Math.max(0, Math.min(a[d]!, b[d]!, c[d]!) - Math.max(p[d]!, q[d]!, r[d]!), Math.min(p[d]!, q[d]!, r[d]!) - Math.max(a[d]!, b[d]!, c[d]!));
+    all += g * g;
+  }
+  return Math.sqrt(all);
+}
+
+/**
+ * Whether anything lies against a surface `f` with outward normal `n` and faces it: no further away than `within`, which is no more than
+ * rounding. Two faces that lie in one another meet nowhere and pass through nothing.
+ */
+export function touches(tree: TriTree, corner: (t: number) => Tri, facing: (t: number) => Vec3 | null, f: Tri, n: Vec3, within: number, skip: (t: number) => boolean): boolean {
+  const lo = [0, 1, 2].map((d) => Math.min(f[0][d]!, f[1][d]!, f[2][d]!) - within), hi = [0, 1, 2].map((d) => Math.max(f[0][d]!, f[1][d]!, f[2][d]!) + within);
+  let met = false;
+  tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (t) => {
+    if (met || skip(t)) return;
+    const m = facing(t);
+    if (!m || dot(m, n) > -0.5) return;
+    const o = corner(t);
+    if (boxGap(f, o) <= within && gapBetween(f, o).mm <= within) met = true;
+  });
+  return met;
+}
+
+/**
  * Least material between a surface `f` with outward normal `n` (length 1) and what faces the other way behind it, mm; `within` when there is
  * no less. `facing`: how much the other one must face away, as a cosine. `skip`: triangles that do not count.
  */
-export function wallBehind(tree: TriTree, corner: (t: number) => Tri, f: Tri, n: Vec3, within: number, facing: number, skip: (t: number) => boolean): number {
+export function wallBehind(tree: TriTree, corner: (t: number) => Tri, looks: (t: number) => Vec3 | null, f: Tri, n: Vec3, within: number, facing: number, skip: (t: number) => boolean): number {
   const lo = [0, 1, 2].map((d) => Math.min(f[0][d]!, f[1][d]!, f[2][d]!) - within), hi = [0, 1, 2].map((d) => Math.max(f[0][d]!, f[1][d]!, f[2][d]!) + within);
   let least = within;
   tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (t) => {
-    if (skip(t)) return;
+    const m = looks(t);
+    if (!m || dot(m, n) > -facing) return;
     const o = corner(t);
-    for (let d = 0; d < 3; d++) if (Math.min(o[0][d]!, o[1][d]!, o[2][d]!) > hi[d]! || Math.max(o[0][d]!, o[1][d]!, o[2][d]!) < lo[d]!) return;
-    const m = cross(sub(o[1], o[0]), sub(o[2], o[0])), l = Math.hypot(...m);
-    if (isSliver(o, l) || dot(m, n) > -facing * l) return;
+    if (boxGap(f, o) >= least || skip(t)) return;
     const { mm, way } = gapBetween(f, o);
     if (mm >= least) return;
     // Material lies between them only when the way there goes in at the one and comes out at the other. Where they touch there is no way.
-    if (mm > TOUCH_MM && (dot(way, n) > -1e-3 * mm || dot(way, m) < 1e-3 * mm * l)) return;
+    if (mm > TOUCH_MM && (dot(way, n) > -1e-3 * mm || dot(way, m) < 1e-3 * mm)) return;
     least = mm;
   });
   return least;
@@ -126,23 +195,26 @@ export function thinBetween(pieces: readonly SidePiece[], rings: readonly SideRi
 
 /** The way through must come out of the other surface at least this steeply, as a sine: skin that goes on gently round a bend is no edge. */
 const STEEP = 0.5;
+/** So near to the plane of a triangle a place is level with it, mm. */
+const LEVEL_MM = 0.01;
 
 /**
  * Whether the side of a letter comes closer than `within` to a surface of the model it does not touch, through the material, however the two
  * face each other: a corner that points at an edge of the model leaves a thin rim as well as a side along it does.
  */
-export function closeToEdge(pieces: readonly SidePiece[], tree: TriTree, corner: (t: number) => Tri, within: number, skip: (t: number) => boolean): boolean {
+export function closeToEdge(pieces: readonly SidePiece[], tree: TriTree, corner: (t: number) => Tri, looks: (t: number) => Vec3 | null, within: number, skip: (t: number) => boolean): boolean {
   let close = false;
   for (const p of pieces) {
     if (close) break;
-    const all = [p.a, p.b, p.deepA, p.deepB], lo = [0, 1, 2].map((d) => Math.min(...all.map((q) => q[d]!)) - within), hi = [0, 1, 2].map((d) => Math.max(...all.map((q) => q[d]!)) + within), n = cross(sub(p.b, p.a), sub(p.deepB, p.a));
+    const all = [p.a, p.b, p.deepA, p.deepB], lo = [0, 1, 2].map((d) => Math.min(...all.map((q) => q[d]!)) - within), hi = [0, 1, 2].map((d) => Math.max(...all.map((q) => q[d]!)) + within), n = cross(sub(p.b, p.a), sub(p.deepB, p.a)), long = Math.hypot(...n) || 1, side: Vec3 = [n[0] / long, n[1] / long, n[2] / long];
     tree.query(lo[0]!, lo[1]!, lo[2]!, hi[0]!, hi[1]!, hi[2]!, (t) => {
       if (close || skip(t)) return;
-      const o = corner(t), m = cross(sub(o[1], o[0]), sub(o[2], o[0])), l = Math.hypot(...m);
-      if (isSliver(o, l)) return;
+      const o = corner(t), m = looks(t);
+      // The skin the letter was cut into square is no edge beside it. Without this a side made of thousands of narrow strips takes minutes.
+      if (!m || (Math.abs(dot(m, side)) < 0.3 && Math.abs(dot(sub(p.a, o[0]), m)) < LEVEL_MM && Math.abs(dot(sub(p.b, o[0]), m)) < LEVEL_MM)) return;
       // Both halves of the piece: the lower one alone is further from skin that the piece touches.
       const one = gapBetween([p.a, p.b, p.deepB], o), two = gapBetween([p.a, p.deepB, p.deepA], o), { mm, way } = one.mm <= two.mm ? one : two;
-      if (mm < within && mm > TOUCH_MM && dot(way, n) < 0 && dot(way, m) >= STEEP * mm * l) close = true;
+      if (mm < within && mm > TOUCH_MM && dot(way, n) < 0 && dot(way, m) >= STEEP * mm) close = true;
     });
   }
   return close;

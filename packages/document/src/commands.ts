@@ -35,8 +35,8 @@ import {
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
-import { scaledPositions, trianglesIn } from './mesh';
-import { resizedTexts } from './modelText';
+import { meshSize, scaledPositions, trianglesIn } from './mesh';
+import { askedSize, askSize, bareFactors, resizedTexts } from './modelText';
 import { hasFixedPrintPart, childrenOf, cutPieceOfSet, isEffectivelyLocked, isPiece, makePrimitiveNode, nextColor, PALETTE, piecesAround, rootOf, setPartsOf, sharedCutterOf, subtreeIds, uniqueName } from './project';
 import { DocumentStore } from './store';
 import { validateDesign, violatesLocks, type CookieDesign, type DesignIssue } from './design';
@@ -354,7 +354,7 @@ function teardropTransform(p: Project, id: NodeId, radius: number, length: numbe
  * A part of the editor, itself first and then all that is in it, in a new size. Nothing when it cannot have exactly that one: a round tube
  * cannot be stretched to one side, and what is turned inside a group not either.
  */
-function resizedPart(project: Project, part: readonly SceneNode[], f: Vec3): SceneNode[] | undefined {
+export function resizedPart(project: Project, part: readonly SceneNode[], f: Vec3): SceneNode[] | undefined {
   const root = part[0]!, even = Math.abs(f[0] - f[1]) < 1e-9 * f[0] && Math.abs(f[0] - f[2]) < 1e-9 * f[0], store = new DocumentStore({ ...project, rootIds: [root.id], nodes: Object.fromEntries(part.map((n) => [n.id, { ...n, locked: false }])) });
   try {
     for (const n of part) {
@@ -1038,15 +1038,16 @@ export const commands = {
     }
     if (n?.kind === 'mesh') {
       assertEditable(store.project, [id]);
-      const f = factors.map((v) => Math.abs(v)) as Vec3;
-      if (f.every((v) => v === 1)) return;
-      const positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f));
+      const whole = factors.map((v) => Math.abs(v)) as Vec3;
+      if (whole.every((v) => v === 1)) return;
+      const f = (n.texts ? bareFactors(n, whole) : whole) as Vec3, positions = scaledPositions(n, f), was = n.texts?.plain.was, texts = n.texts && resizedTexts(n, f, { positions, indices: n.indices }, was && resizedPart(store.project, was, f));
       store.transact(`Resize ${n.name}`, (d) => {
         const dn = d.nodes[id];
         if (dn?.kind !== 'mesh') return;
         dn.positions = positions;
         if (texts) dn.texts = texts; else delete dn.texts;
       });
+      if (texts?.stretched) { const before = askedSize(n.texts); askSize(texts, whole.map((k, d) => (k === 1 ? before?.[d] ?? null : meshSize(n)[d]! * k))); }
       return;
     }
     if (n && n.kind === 'text') throw new Error('Change the letter height to resize text; the outlines are regenerated from the font.');

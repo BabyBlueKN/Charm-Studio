@@ -9,10 +9,13 @@ import { stampDefaults } from '@charm-studio/defaults';
 import type { FinishedSize } from '@charm-studio/kernel/browser';
 import { commands, stampSettingsForMount } from '@charm-studio/document';
 import type { AreaEdit, Region, Vec2 } from '@charm-studio/contours';
-import { ContourClient, type LoadedFile, type ProcessResult } from '../contours/client';
+import type { ContourClient, LoadedFile, ProcessResult } from '../contours/client';
+import { takeWorker, warmWorkers } from '../contours/warm';
 import { docStore, kernel, toast, useApp, type ImportPreset } from '../state/app';
 import * as A from '../state/actions';
+import { forgetKept, keptValue, useKept } from '../state/kept';
 import { startLines } from '../state/pictureLines';
+import { buildAhead, type SetOptions } from '../state/buildAhead';
 import { warmUp } from '../state/warmUp';
 import { MainButton } from './MainButton';
 import { NumberField } from './NumberField';
@@ -261,10 +264,20 @@ export function ImportArtworkDialog() {
   return <ImportArtworkBody />;
 }
 
+/** The set that the button adds. */
+const setOf = (s: ArtworkSettings, r: ProcessResult, name: string, source: SetOptions['artwork']['source']): SetOptions => ({
+  name, mode: s.create === 'emboss' ? 'emboss' : 'deboss', cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm,
+  artwork: { detail: s.use === 'detail' ? r.detail : r.artwork.silhouette, silhouette: r.artwork.silhouette, source },
+});
+
 function ImportArtworkBody() {
   const L = useLengths();
   // Not beside a picture that is there already: the two would share the computer.
-  useEffect(() => { if (!useApp.getState().importPreset) warmUp(); }, []);
+  useEffect(() => {
+    if (useApp.getState().importPreset) return;
+    warmUp();
+    return warmWorkers();
+  }, []);
   // Replacing: the picture becomes the artwork of an existing stamp, which keeps its settings,
   // position, cutter and handle. Otherwise the page adds a new set or outline. The page was opened
   // to replace whenever a target id is set: if that stamp is gone the page must not fall back to
@@ -281,11 +294,19 @@ function ImportArtworkBody() {
     const cs = Object.values(st.project.nodes).filter((n) => n.kind === 'cutter' && n.stampId === st.importTarget);
     return cs.length === 1 && cs[0]!.kind === 'cutter' ? cs[0]! : null;
   });
-  const [file, setFile] = useState<File | null>(null);
+  // A picture somebody chose for a new set stays while another page is open; one for a stamp, or handed over by code, does not.
+  const [page] = useState(() => {
+    const st = useApp.getState();
+    if (st.importTarget || st.importPreset) return null;
+    // Without a picture there is nothing to go on with.
+    if (!keptValue('picture.file')) forgetKept('picture');
+    return 'picture';
+  });
+  const [file, setFile] = useKept<File | null>(page && `${page}.file`, () => null);
   const [source, setSource] = useState<{ client: ContourClient; loaded: LoadedFile } | null>(null);
   const loaded = source?.loaded;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [s, setS] = useState<ArtworkSettings>(() => (target ? { ...initialSettings(), create: target.settings.mode } : initialSettings()));
+  const [s, setS] = useKept<ArtworkSettings>(page && `${page}.settings`, () => (target ? { ...initialSettings(), create: target.settings.mode } : initialSettings()));
   const targetSettings = target?.settings;
   const cutterSettings = targetCutter?.settings;
   // A replacement starts at the size the stamp has now (measured as it is built: its per-piece
@@ -308,7 +329,7 @@ function ImportArtworkBody() {
       setSeed('done');
     }).catch(() => { if (live) setSeed('failed'); });
     return () => { live = false; };
-  }, [targetId]);
+  }, [targetId, setS]);
   // Without one cutter of its own there is no cutter opening to size by.
   const basis = replacing && !cutterSettings ? 'stamp' : s.basis;
   const [size, setSize] = useState<FinishedSize | null>(null);
@@ -320,13 +341,18 @@ function ImportArtworkBody() {
   const [step, setStep] = useState<ImportStep>('read');
   const [view, setView] = useState<PreviewView>('both');
   // Area edits after detection (PNG): in source pixels, so they survive size and threshold changes.
-  const [edits, setEdits] = useState<AreaEdit[]>([]);
+  const [edits, setEdits] = useKept<AreaEdit[]>(page && `${page}.edits`, () => []);
   const [tool, setTool] = useState<EditTool | null>(null);
   const [hint, setHint] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const close = () => useApp.setState({ importOpen: false, importTarget: null, importPreset: null });
+  /** Made, or not wanted. */
+  const done = () => {
+    if (page) forgetKept(page);
+    close();
+  };
   const set = <K extends keyof ArtworkSettings>(k: K, v: ArtworkSettings[K]) => setS((o) => ({ ...o, [k]: v }));
   const borderSwitch = result?.artwork.stickerBorder && (
     <label className="set-control border-switch">
@@ -335,9 +361,12 @@ function ImportArtworkBody() {
     </label>
   );
 
-  useEffect(() => () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
+  useEffect(() => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
 
   const choose = (f: File) => {
     // Keep the loaded source when the same File would leave the loading effect unchanged.
@@ -353,7 +382,7 @@ function ImportArtworkBody() {
     setTool(null);
     setHint(null);
     setImage(null);
-    setPreviewUrl(URL.createObjectURL(f));
+    setPreviewUrl(null);
   };
 
   // A file handed over by code (openImport): chosen as if picked, with its size, once per page.
@@ -378,7 +407,7 @@ function ImportArtworkBody() {
     let client: ContourClient | undefined;
     const load = async () => {
       try {
-        client = new ContourClient();
+        client = takeWorker();
         const loaded = await client.load(file);
         if (active) setSource({ client, loaded });
       } catch (e) {
@@ -497,8 +526,8 @@ function ImportArtworkBody() {
       }
       if (s.create !== 'outline') {
         A.roomForSet();
-        const ids = commands.addCookieSet(docStore, { name, mode: s.create, cutter: s.withCutter, hole: s.withHole, handle: s.withHandle, lock: s.withLock, handleSizeMm: s.handleSizeMm, artwork: { detail: regions, silhouette: result.artwork.silhouette, source } });
-        close();
+        const ids = commands.addCookieSet(docStore, setOf(s, result, name, source));
+        done();
         A.setSelection([ids.stampId]);
         void startLines(ids.stampId);
         await A.fitWhenReady();
@@ -510,7 +539,7 @@ function ImportArtworkBody() {
         height: s.extrudeMm,
         source,
       });
-      close();
+      done();
       A.setSelection([id]);
       await A.fitWhenReady();
     } catch (e) {
@@ -528,6 +557,14 @@ function ImportArtworkBody() {
   const cookie = simple && s.create !== 'outline' ? picture : null;
   const stillThin = s.use === 'detail' && !!result?.thin.length;
   const notes = simple && result && !busy ? plainNotes(issues, { of: 'picture', thickened: s.use === 'detail' && result.added.length > 0, stillThin, canRemoveThin: result.alternatives.some((a) => a.code === 'remove-thin') }) : [];
+
+  // The set is built while the preview is looked at. After a moment: a change of the settings makes the result an old one.
+  const next = !replacing && s.create !== 'outline' && !busy && !blocking && !preset?.autoAdd ? result : null;
+  useEffect(() => {
+    if (!next) return;
+    const timer = setTimeout(() => buildAhead(setOf(s, next, 'Next', null)), 100);
+    return () => clearTimeout(timer);
+  }, [next, s]);
 
   // Auto-add (openImport with autoAdd): once, when the preview for that file is ready and nothing
   // blocks it, exactly as a click on Add would. Errors keep the page open, as with a click.
@@ -931,7 +968,7 @@ function ImportArtworkBody() {
 
         {(!simple || file) && <div className="modal-actions">
           {simple && file && !replacing && s.create !== 'outline' && <YouGet cutter={s.withCutter} hole={s.withHole} handle={s.withHandle} lock={s.withLock} />}
-          <button type="button" className="btn" onClick={close}>Cancel</button>
+          <button type="button" className="btn" onClick={done}>Cancel</button>
           <MainButton ready={!!result && !busy && !blocking && regions.length > 0} waiting={busy} onPress={() => void add()} testId="import-add">
               {simple
                 ? replacing ? 'Use this picture' : s.create === 'outline' ? 'Make the flat shape' : busy && !error ? 'Getting it ready…' : s.withCutter ? 'Make my cookie cutter' : 'Make my stamp'
