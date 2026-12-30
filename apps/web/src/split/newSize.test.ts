@@ -227,6 +227,8 @@ it('what is for the printer keeps its mm, places and lines go with the figure', 
   // A straight cut whose seam was moved at one side: the line goes along with the plane.
   expect(stepAt({ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 8] }, at: null, bend: { line: [[4, 0, 8], [0, 4, 10], [-4, 0, 8]] } }, 0.5)).toEqual({ part: '0', plane: { normal: [0, 0, 1], point: [0, 0, 4] }, at: null, bend: { line: [[2, 0, 4], [0, 2, 5], [-2, 0, 4]] } });
   expect(stepAt(step, 0.5)).toEqual({ part: '0', object: 'x', fill: true, connector: { kind: 'peg', gapMm: 0.15 }, plug: { share: 0.7, deepMm: 2 }, end: { normal: [0, 0, 1], point: [1, 2, 3] } });
+  // The line a part was drawn along is as much smaller as the model.
+  expect(stepAt({ ...step, line: [{ points: [[2, 4, 6], [4, 0, 2]], closed: false }, { points: [[0, 0, 0], [8, 0, 0], [0, 8, 0]], closed: true }] } as unknown as ObjectStep, 0.5)).toMatchObject({ line: [{ points: [[1, 2, 3], [2, 0, 1]], closed: false }, { points: [[0, 0, 0], [4, 0, 0], [0, 4, 0]], closed: true }] });
   expect(sizeTries(step).map((q) => (q as ObjectStep).connector?.kind)).toEqual(['peg', 'auto', 'none']);
   // Made ready first: that stays at the size it was done at, and the size is a step after it; back at the old size there is none.
   const ready = { version: 1 as const, tallMm: 100, turns: 0, names: {}, cuts: [{ part: '0', smooth: { spots: [], triangles: [1], keepColours: true } }, { ...step, part: '0.1' }] }, half = recipeAt(ready, 0.5);

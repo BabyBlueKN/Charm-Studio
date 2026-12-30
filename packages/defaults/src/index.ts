@@ -436,9 +436,16 @@ export const splitterDefaults = {
   /** What a cut leaves inside a figure by itself, with next to no skin, or no longer than a few mm, is no part (CX-68). Beside an eye or a mouth, where small things are seen, only what is no longer than `speckMm`, about two lines of a 0.4 mm nozzle (from cleanup 18, NOT TESTED in print). */
   /**
    * Something large split off by hand (packages/mesh/src/bandsRound.ts and cutCrumbs.ts explain each): what goes round it and holds it goes
-   * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). Tried on six real figures. NOT TESTED in print.
+   * along, a tip of it on the wrong side of the cut goes back to it (`backShare` in pull.ts), and a splinter of it is left out. What of it still stays on the rest is said from `saidMm2`. A cut that leaves more than `mostLostMm2` of the skin that shows on neither part is not taken (two real heads of hair lost 14 and 15 mm2 at their edges, one with a hole in it 83). `sharp`: NOT SWITCHED ON, no cut gets these yet. With them the edges of what stays behind are found exactly, and skin keeps its own side so far under it (`sharpMm`, `skinMm` of `PullSizes` in pull.ts). Tried on one real figure: the rest came out smoother, the hair not. `line`: NOT SWITCHED ON either. Its even line laid on the skin by a curtain (`curtainMm` of `EvenSeamSizes` in smoothSeam.ts): on six real heads of hair the edge ran back beside itself, as a sliver or a loop, on 4 to 49 mm each without it and on 0 to 13 mm with it (0.4 and 1.2 mm did about as well), but the parts cut along it came out no better, and on three of the six worse in what shows. `seamAfter`: after the cut the seam of both parts is made even once more (`trueSeams` in smoothSeam.ts): a cutter leaves teeth as wide as its mesh, and no point moves further than `mostMm`. On six real heads of hair the seam that shows was 1 to 8 % shorter with it on both parts, with a third fewer teeth sideways; the parts stayed closed and as large. The other values: tried on six real figures. NOT TESTED in print.
+   * `jumpMm`: to this the edge of a jump of the cut is found on the skins themselves (`PullSizes.jumpMm` in pull.ts). Given to no first cut: with it three of six figures came off another way, one of them worse. A whole part is cut
+   * once more with it along the way it took, and that cut is kept when it passes the same checks and is not worse than the first: no more skin on the wrong side, no larger tooth of the seam and no less even a seam (`rough`: how a seam
+   * is measured, `seamRough.ts`), each within what the measure itself is unsure of (`again`; `sideShare`: the seam of the chosen part alone and of the rest alone may not get less even by more than this either. On two of six figures the seam of both together stayed as even while the hair's alone got less even by 0.012 and 0.019, on one of them with torn flakes on an ear; with this the cut made once more was kept on none of the six, without it on those two). `others`: when the first way that passes leaves more than `wrongMm2` of skin on the wrong side, so many further ways that pass are cut too,
+   * and one that leaves less by more than `clearMm2` is taken, one with a flat face before one with a peg built in. A near tie keeps the way found first: on one figure a way with
+   * 1 mm2 less of such skin had 14 instead of 6 mm of teeth on the hair's seam. `squareMm`: no square of the sheet a whole part is cut along is wider than this, however long the part is.
+   * `wholeShare`: an island of the rest's skin of which the chosen parts have this share went with them whole, as a bow on hair, and is not
+   * skin on the wrong side.
    */
-  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, splinterShare: 0.0005, backShare: 0.5, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
+  byHand: { saidMm2: 20, mostLostMm2: 40, mostWrong: 0.03, lumpMm2: 8, leans: 2, seamFineMm: 0.4, squareMm: 0.4, jumpMm: 0.03, rough: { stepMm: 0.05, spanMm: 1.5, leastMm: 3 }, again: { mm2: 0.5, toothMm: 0.02, share: 0.005, sideShare: 0.005 }, others: { wrongMm2: 8, most: 2, clearMm2: 2 }, wholeShare: 0.9, splinterShare: 0.0005, backShare: 0.5, /** What of a finished cut counts as a lip, a hole or a scrap at its seam (packages/mesh/src/rimCheck.ts, where each is explained). Chosen on six cuts of one figure 150 mm tall. NOT TESTED in print. */ rim: { lipMm2: 0.3, lipMm: 0.5, holeMm2: 0.5, leastMm2: 0.005 }, sharp: { sharpMm: 0.03, skinMm: 0.8 }, line: { curtainMm: 0.7 }, seamAfter: { stepMm: 0.1, evenMm: 1, mostMm: 0.35, cornerDeg: 50, cornerMm: 1.5, bandMm: 1 }, bands: { edgeShare: 0.6, areaShare: 0.35, besideShare: 0.03, leastMm2: 20, leastMm: 0.8 } },
   handCutTime: { secondMs: 1000, minuteSeconds: 60, escapeAfterMs: 1000 },
   /** A small spot of another colour that was counted to the wrong area, the end of an eyebrow under the hair (packages/mesh/src/straySpots.ts, where each is explained). Chosen on four figures. */
   straySpots: { contrast: 25, rimShare: 0.75, mostShare: 0.02 },
@@ -838,6 +845,28 @@ export const splitterDefaults = {
   /** From cleanup 28 a part divided inside its own colour stays as it was chosen: on six figures an eye has up to 2 % of its own colour round it, the front and the back of a top 9 and 16 %. */
   dividedMark: { dividedShare: 0.05 },
   evenSeam: { stepMm: 0.25, evenMm: 3, mostMm: 0.8, foldMm: 0.2, foldDeg: 45, cornerDeg: 50, cornerMm: 1.5, speckMm2: 2 },
+  /**
+   * A small ring in the even line of a cut, an eye or a dot (cleanup 30; found by reading the code, 2026-12-29: "outlines shorter than 18.85 mm keep their
+   * jagged line"). Its line is no stiffer than `ringShare` of its length over 2 pi, down to `leastEvenMm`; below that it stays as it is. Measured on
+   * rings on a ball, teeth of 0.4 mm: radius 1 to 1.5 mm stayed in teeth before and now lie within 0.1 to 0.15 mm of the circle; radius 2.5 mm was drawn
+   * in by 0.12 mm all round (a tenth of its area) and now by 0.01. NOT TESTED on prints.
+   */
+  evenRing: { ringShare: 0.4, leastEvenMm: 0.25 },
+  /**
+   * A cut along the whole edge of what a line drawn by hand goes round (cleanup 30; asked 2026-12-29: on a skirt with triangles 1 to 3 mm long half of
+   * such an edge lay within 0.16 mm of the line, 95 % within 0.64, the worst 1.04). `givenMm`: where the even line of the edge runs within this of the
+   * drawn line, the skin is divided on the drawn line itself; the edge of that skin may lie up to `cutTools.edgeFromLineMm` from the line, its even line
+   * lies in the middle of its teeth. `keptMm`: the line is kept with the cut with only as many points as it needs to stay within this. Measured on a
+   * ball of 20 mm with triangles 5 mm long: the edge 0.59 mm beside the line at the 95th of a hundred before, all of it within 0.09 mm now, which is
+   * how far the flat triangles lie inside the ball. `curtainMm`: along the drawn line the skin is divided by a curtain hung through it, which hangs
+   * the way the skin faces within this of the line. Measured on five lines round three private figures, 176 to 292 mm long, through pleats and
+   * what stands on a skirt: of the edge 33 to 59 % lay within 0.1 mm of the line with an even line of its own, 91.5 to 100 % with the line given,
+   * and 95.5 to 100 % with the curtain of 1 mm too (0.5 mm: 94.7 to 100 %; 2 mm: 91 % on the worst). What stays off the line are a few places of
+   * 2 to 4 mm each where something stands on the skin. Through the app's own path (the area inside the line, the edge made even by the worker) on
+   * three of them: 33, 51 and 36 % within 0.1 mm before, 100, 99.8 and 95.4 % now. NOT TESTED with a line drawn by hand in the browser, the cut
+   * after it was not made, and nothing was printed.
+   */
+  evenGiven: { givenMm: 2, keptMm: 0.01, curtainMm: 1 },
   /**
    * The lines where two colours meet inside a part (packages/mesh/src/colourLines.ts, where each number is explained; CX-61; owner,
    * 2026-12-23: "where color joins, lines will be smooth"). Finer than the seam of a cut, as an eye has details of 1 mm. Chosen on two
