@@ -19,18 +19,34 @@ export interface DetailSizes {
   between: number;
   /** and is their blend when it is no further than this from the way between them (red, green and blue, of 441). */
   offWay: number;
+  /**
+   * The skin itself is at least this far from the skin beside it. Two colours of the palette can be 20 apart and a dress lie just between them: 171, 236, 226 is the one and
+   * 172, 234, 225 the other, and single triangles over it were 'details' in a pale colour that the file has nowhere near.
+   */
+  own: number;
 }
+/** The colours as the file has them. `of`: what the patches are made by; `at`: the red, green and blue of a triangle. */
+export interface OwnColours { of: Uint8Array; near: Int32Array; at: (t: number) => ArrayLike<number> }
 
-/** For `withoutSpecks`: whether such a patch is meant. `colours`: of each value in `paint`; null for one that is not known, which counts as another. `least`: triangles. `corners`: what lies at the corners of a triangle (`metAtCorners`). */
-export function detailOn(colours: readonly (readonly [number, number, number] | null)[], z: DetailSizes, least = 1, corners?: (t: number) => readonly number[]): (patch: SmallPatch) => boolean {
+/** For `withoutSpecks`: whether such a patch is meant. `colours`: of each value in `paint`; null for one that is not known, which counts as another. `least`: triangles. `corners`: what lies at the corners of a triangle (`metAtCorners`). `skin`: without it only the colours of the palette are looked at. */
+export function detailOn(colours: readonly (readonly [number, number, number] | null)[], z: DetailSizes, least = 1, corners?: (t: number) => readonly number[], skin?: OwnColours): (patch: SmallPatch) => boolean {
   const mixed = (is: number, a: number, b: number): boolean => !!colours[is] && !!colours[a] && !!colours[b] && blendOf(colours[is], colours[a], colours[b], z.offWay);
   const lab = labOf(Uint8Array.from(colours.flatMap((c) => c ?? [0, 0, 0]))), far = (a: number, b: number): number => (!colours[a] || !colours[b] ? Infinity : Math.hypot(0.5 * (lab[3 * a]! - lab[3 * b]!), lab[3 * a + 1]! - lab[3 * b + 1]!, lab[3 * a + 2]! - lab[3 * b + 2]!));
+  /** How far the mean of the patch is from that of the skin round it. */
+  const standsOut = (list: readonly number[], is: number): boolean => {
+    if (!skin) return true;
+    const within = [0, 0, 0, 0], round = [0, 0, 0, 0], add = (to: number[], t: number): void => { const c = skin.at(t); for (let k = 0; k < 3; k++) to[k]! += c[k]!; to[3]!++; };
+    for (const t of list) { add(within, t); for (let k = 0; k < 3; k++) { const o = skin.near[3 * t + k]!; if (o >= 0 && skin.of[o] !== is && skin.of[o] !== 255) add(round, o); } }
+    if (!round[3]) return true;
+    const [a, b] = [within, round].map((c) => labOf(Uint8Array.from([0, 1, 2], (k) => Math.round(c[k]! / c[3]!)))) as [Float32Array, Float32Array];
+    return Math.hypot(0.5 * (a[0]! - b[0]!), a[1]! - b[1]!, a[2]! - b[2]!) >= z.own;
+  };
   return ({ list, is, mm2, edge, long }) => {
     const [first, second] = [...edge].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     if (!first || list.length < least || mm2 < z.seenMm2 || far(is, first[0]) < z.far) return false;
     if (list.length === 1 && corners?.(list[0]!).some((c) => c !== is && c !== first[0] && far(is, c) >= z.far && mixed(is, first[0], c))) return false;
-    if (!second || second[1] < z.between * long) return true;
-    return far(is, second[0]) >= z.far && !mixed(is, first[0], second[0]);
+    if (second && second[1] >= z.between * long && (far(is, second[0]) < z.far || mixed(is, first[0], second[0]))) return false;
+    return standsOut(list, is);
   };
 }
 /** What `paint` has at the three corners of a triangle, on all triangles that meet there: only values under 31, as filament colours are. */
