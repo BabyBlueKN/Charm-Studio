@@ -145,6 +145,10 @@
 .with-tiles .print-set-back { left: -4px; }
 .with-tiles .print-foot p { max-height: none; }
 
+/* The question for the height is read whole, on two lines when there is no room for one. */
+.height-ask .field { flex: 1; grid-template-columns: minmax(0, 1fr) 100px; margin: 0; }
+.height-ask .field > span:first-child { overflow: visible; line-height: 1.3; white-space: normal; }
+
 /* The start page: one card, higher with what one has made before. */
 .welcome-card.editor-start { width: min(640px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; }
 .editor-start > section { width: 100%; }

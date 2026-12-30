@@ -89,7 +89,9 @@ export function leaveTouch(): boolean {
   set({ leaving: true, hover: null });
   return true;
 }
-endTouch.now = leaveTouch;
+// The other tools hang on the same key; which of them is loaded first does not matter.
+const others = endTouch.now;
+endTouch.now = () => leaveTouch() || !!others?.();
 export function setTouch(change: Partial<Pick<TouchState, 'way' | 'brushMm' | 'stays' | 'to' | 'size' | 'turns' | 'second'>>): void {
   under = null;
   set({ ...change, hover: null, problem: null, shown: null });

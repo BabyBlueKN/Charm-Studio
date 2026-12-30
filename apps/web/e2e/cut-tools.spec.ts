@@ -340,6 +340,8 @@ test('by name after a cut: on the part it is on and on the other one, after Undo
   await page.locator('.kept-model button').first().click();
   await expect(id(page, 'model-part')).toHaveCount(count, { timeout: 60_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0);
+  // Opened again it is at Prepare; the splitting tools are in Split.
+  await id(page, 'tile-split').click();
   await both();
 });
 

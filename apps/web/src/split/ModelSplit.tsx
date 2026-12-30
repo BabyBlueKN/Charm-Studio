@@ -89,6 +89,8 @@ export function ModelSplit() {
   useEffect(() => { if (opening) firstStep(); }, [opening]);
   // A splitting tool belongs to the step Cut: the panel is there when it comes back.
   useEffect(() => { if (tool) goToStep('cut'); }, [tool]);
+  // While one brushes, the brushes are at the top.
+  const brushing = useSculpt((s) => s.open), ready = <ReadySection key="ready" />, size = <SizeSection key="size" />;
   return (
     <section className={`model-split${tool}`} aria-label={`3D model ${name}`} data-testid="model-split">
       {tool && <ToolTop />}
@@ -109,7 +111,7 @@ export function ModelSplit() {
               <StillOurs disabled={false} />
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
-              <Step of="ready"><SizeSection /><ReadySection /></Step>
+              <Step of="ready">{brushing ? [ready, size] : [size, ready]}</Step>
               <Step of="cut">{!tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="paint"><PaintWait /></Step>
               <Step of="join"><JoinWait /><JointsSection /></Step>
