@@ -1,7 +1,7 @@
 /** In which order the model worker tries to pull a part straight off (`pullOf`): the cut itself is made up here, so that only the tries are looked at. */
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { cutObject, FLAT_BACK_CLEANUP, joinsIn, type cleanSplit, loadEngine, MeshError, neighboursOf, type Engine, type TriMesh } from '@charm-studio/mesh';
+import { cutObject, FLAT_BACK_CLEANUP, joinsIn, type cleanSplit, loadEngine, MeshError, neighboursOf, SEAM_CLEANUP, type Engine, type TriMesh } from '@charm-studio/mesh';
 import { paintedFigure } from '../../../../packages/mesh/test/figure';
 import { cleanAsk, CLEANUP, planTries, HELD, readRecipe, STAYS, type MayWait, type ObjectStep } from './recipe';
 import type { ModelWorkerApi } from './worker';
@@ -241,19 +241,19 @@ it('a peg asked for comes straight off as well, a taper asked for never becomes 
 it('only a whole part chosen by hand, in a split of cleanup 30 or later, has the seam of its parts made even after the cut, and is cut once more along the way it took with the edge of a jump found on the skins; a split kept with an older number is cut as it was', async () => {
   live = (await vi.importActual<typeof import('@charm-studio/mesh')>('@charm-studio/mesh')).cutPull as never;
   try {
-    for (const [whole, cleanup] of [[2, undefined], [2, CLEANUP - 1], [2, 25], [true, undefined], [undefined, undefined]] as const) {
+    for (const [whole, cleanup] of [[2, undefined], [2, SEAM_CLEANUP], [2, SEAM_CLEANUP - 1], [2, 25], [true, undefined], [undefined, undefined]] as const) {
       evened.length = jumps.length = asks.length = limits.length = 0;
       const { parts } = await api.cutOut(ask.part, ask.object, null, undefined, { ...cleanAsk({ ...ask, ...(whole && { whole }) })!, ...(cleanup && { cleanup }) }, false, undefined, 0);
       expect(parts).toHaveLength(2);
-      const newest = whole === 2 && !cleanup, { jumpMm, squareMm, seamAfter } = splitterDefaults.byHand;
+      const older = cleanup !== undefined && cleanup < SEAM_CLEANUP, newest = whole === 2 && !older, { jumpMm, squareMm, seamAfter } = splitterDefaults.byHand;
       // A split kept before cleanup 30 is made again as it was: its seam stays as the cut left it, and it is cut once.
       expect(jumps[0]).toBeUndefined();
       expect(jumps.slice(1).filter((j) => j !== undefined)).toEqual(newest ? [jumpMm] : []);
       expect(new Set(asks.map((q) => q.squareMm))).toEqual(new Set([newest ? squareMm : undefined]));
       // Any part cut straight off in a split of cleanup 30 or later lets a large loose piece of which little shows go along quietly,
       // and asks a way refused for missing skin once more with loose pieces going along. A split kept before does neither.
-      expect(new Set(asks.map((q) => q.looseAlong))).toEqual(new Set([cleanup ? undefined : true]));
-      expect(new Set(asks.map((q) => q.againAlong))).toEqual(new Set([cleanup ? undefined : true]));
+      expect(new Set(asks.map((q) => q.looseAlong))).toEqual(new Set([older ? undefined : true]));
+      expect(new Set(asks.map((q) => q.againAlong))).toEqual(new Set([older ? undefined : true]));
       // How much skin may be lost follows the size of the model only from that cleanup on: before, it was one size for every model.
       expect(limits.length > 0).toBe(newest);
       // The first cut is asked of any way, the last of the one way that was taken; each cut that passed is measured with its seam made even.
@@ -270,14 +270,14 @@ it('only a whole part chosen by hand, in a split of cleanup 30 or later, has the
 it('the line a part was drawn along goes with its cut to where the edge is made even, and counts from cleanup 30 on', async () => {
   const line = [{ points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]] as [number, number, number][], closed: true }];
   why = 'cut-failed';
-  for (const [seams, drawn] of [[CLEANUP, true], [CLEANUP - 1, true], [CLEANUP, false]] as const) {
+  for (const [seams, drawn] of [[CLEANUP, true], [SEAM_CLEANUP, true], [SEAM_CLEANUP - 1, true], [CLEANUP, false]] as const) {
     lines.length = 0;
     await api.cutOut(ask.part, ask.object, null, undefined, cleanAsk({ ...ask, whole: 2, ...(drawn && { line }) })!, false, undefined, seams).catch(() => undefined);
     expect(lines.length).toBeGreaterThan(0);
-    // The line is handed on as it was kept; how near it counts is only said for the newest seams, so an older split is made again as it was.
+    // The line is handed on as it was kept; how near it counts is only said from cleanup 30 on, so an older split is made again as it was.
     expect(lines.map((l) => l.given)).toEqual(lines.map(() => (drawn ? line : undefined)));
-    expect(new Set(lines.map((l) => l.givenMm))).toEqual(new Set([seams === CLEANUP ? splitterDefaults.evenGiven.givenMm : undefined]));
-    expect(new Set(lines.map((l) => l.curtainMm))).toEqual(new Set([seams === CLEANUP ? splitterDefaults.evenGiven.curtainMm : undefined]));
+    expect(new Set(lines.map((l) => l.givenMm))).toEqual(new Set([seams >= SEAM_CLEANUP ? splitterDefaults.evenGiven.givenMm : undefined]));
+    expect(new Set(lines.map((l) => l.curtainMm))).toEqual(new Set([seams >= SEAM_CLEANUP ? splitterDefaults.evenGiven.curtainMm : undefined]));
   }
 }, 120_000);
 

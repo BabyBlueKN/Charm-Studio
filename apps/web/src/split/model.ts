@@ -5941,7 +5941,8 @@ export async function cutPlan(most?: number, quiet = false, /** The parts of the
       try {
         await cutNow(loopStep(at, now), 0);
         if (gone()) return;
-        const mm = strayed(was);
+        // A line that was tried and could not be measured is not known to be better.
+        const mm = get().now.parts.some((p) => !was.has(p.key) && p.cutCheck) ? strayed(was) : Infinity;
         if (mm < best) { best = mm; kept = now; }
         if (!mm) return;
       } catch (e) {
