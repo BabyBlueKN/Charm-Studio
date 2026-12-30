@@ -1018,6 +1018,21 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     expect(full).toBeGreaterThan(1.02 * bottom);
     await page.getByTestId('hollow-wall').fill('2');
     await page.getByTestId('hollow-wall').press('Enter');
+    // Each change of the wall is one step, typed or by an arrow key, and Undo changes nothing else; Redo has them all.
+    const wall = page.getByTestId('hollow-wall'), thick = [await wall.inputValue()];
+    await wall.press('ArrowUp');
+    await expect(wall).not.toHaveValue(thick[0]!);
+    thick.push(await wall.inputValue());
+    await wall.blur();
+    const back = [thick[1]!, thick[0]!, '20'], bottomIs = await page.getByTestId('hollow-solid').inputValue();
+    for (const v of back.slice(1)) { await page.getByTestId('undo').click(); await expect.poll(async () => Number(await wall.inputValue())).toBe(Number(v)); }
+    await expect(page.getByTestId('hollow-on')).toBeChecked();
+    await expect(page.getByTestId('hollow-solid')).toHaveValue(bottomIs);
+    await expect(page.getByTestId('hollow-found')).toContainText('there is no room left inside');
+    for (const v of [thick[0]!, thick[1]!]) { await page.getByTestId('redo').click(); await expect.poll(async () => Number(await wall.inputValue())).toBe(Number(v)); }
+    await expect(page.getByTestId('redo')).toBeDisabled();
+    await page.getByTestId('undo').click();
+    await expect.poll(async () => Number(await wall.inputValue())).toBe(2);
 
     // Cut in two, both parts are hollow, also another day.
     await side(page, 'cut', 'model-cut');
@@ -1551,7 +1566,10 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 1024, 768]]
     const turned = (await step('turn_for_printing')).json() as unknown as State;
     expect(turned.parts[0]!.supportCm3).toBeTruthy();
     expect(((await step('cut', { part: '0.2', direction: 'flat', share: 0.5 })).json() as unknown as State).parts).toHaveLength(3);
-    expect(((await step('undo')).json() as unknown as State).stepsToUndo).toBe(1);
+    // One Undo takes back the cut alone. Before it are what was split off, and that the parts were turned for printing.
+    const undone = (await step('undo')).json() as unknown as State;
+    expect(undone.parts.map((p) => p.name)).toEqual(['Nose', 'Part 2']);
+    expect(undone.stepsToUndo).toBe(2);
 
     const inks = (await ask('splitter_colours')).json() as unknown as { colours: { toBuy: unknown[] }[]; userOwns: unknown[] };
     expect(inks.colours.length).toBeGreaterThan(1);

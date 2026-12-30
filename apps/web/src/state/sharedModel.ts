@@ -10,7 +10,7 @@ import { knownSize, solidZones, transformToMatrix, triangles, type FilamentSlot,
 import type { CameraView } from '@charm-studio/render';
 import { useOwned } from '../printing/ownedFilaments';
 import { LinkLibrary } from '@charm-studio/persistence';
-import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, renamePart, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
+import { beforeGoing, calledAs, closeModel, deletePart, pauseCorrecting, bodiesNow, cuttingPlan, keptId, lookAgain, openAsRead, openChanged, openingNow, openKeptModel, openSteps, openWith, readKeptModel, nameFromCut, reshape, shapeAsBefore, showModel, sourceNow, stepOver, stepsNow, useModel, withSizes, type Sized } from '../split/model';
 import { filamentsNow, paintFile } from '../split/inkChoice';
 import { readPaint, type Paint } from '../split/handPaint';
 import { isPose } from '../split/pose';
@@ -468,7 +468,7 @@ export const toEditor = (seen: CameraView | null): Promise<void> => go('editor',
   // Another model was opened meanwhile: what came is what was shown when one left, and belongs to no model that is open.
   if (openingNow() === opening) {
     same({ project: docStore.project.id, tab: useTabs.getState().active, source, model: useModel.getState().id ?? model, opening, stamp, size: sizeOf(steps), steps, sizes: sizesNow(), sent, parts: named.length > 1, paint: paintMark(steps), brought, ...(into ? {} : cameFrom(docStore.project.id)) }, into ? link : null);
-    if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) renamePart(key, names[i]!); });
+    if (into && named.length > 1) named.forEach(({ key, name }, i) => { if (names[i] !== name) nameFromCut(key, names[i]!); });
   }
   const view = into ? beside(seen, sent[0], docStore.project) : seen;
   if (view) viewportRef.current?.setCameraView(view); else void fitWhenReady();
@@ -588,7 +588,7 @@ export function toSplitter(seen: CameraView | null, sure: false | 'undo' | 'redo
       if (base.parts) base.sent = base.sent.map((x) => {
         const name = p.nodes[x.id]?.name.trim();
         if (!name || name === x.name || !s.now.parts.some((q) => q.key === x.key)) return x;
-        renamePart(x.key, name);
+        nameFromCut(x.key, name);
         return { ...x, name };
       });
       if (change === 'none' && (base === link || (base.stamp === stamp && base.source === sourceNow()))) {

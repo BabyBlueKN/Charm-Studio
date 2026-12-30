@@ -3,11 +3,12 @@
  * use, resolves the printer, process and filament presets, and writes the zipped 3MF.
  */
 import * as Comlink from 'comlink';
-import { resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
+import { printerById, resolvePreset, type BambuCatalog, type PlateGeometry, type PresetData, type ResolvedPreset, type VendorPresetData } from '@charm-studio/catalog';
 import type { Vec3 } from '@charm-studio/core';
 import { solidZones, type Project } from '@charm-studio/document';
 import { withoutKeys, type OwnKey, type OwnValues, type PrintPlan } from '@charm-studio/printopt';
 import type { Clash } from '@charm-studio/bambu3mf';
+import { slotsOf } from '@charm-studio/bambu3mf/load';
 import { MODEL_LIMITS } from '@charm-studio/io';
 import { hiddenColourDefaults, holdDefaults, sheetDefaults } from '@charm-studio/defaults';
 import { holdOf } from '@charm-studio/bambu3mf/hold';
@@ -85,7 +86,7 @@ async function sheetRuns({ items: given, filamentOf, bare, hows, arrange, other,
   const items = given.map(({ stay, ...i }): SheetItem => (stay && hasFile(stay.file ?? 0, { ...(other && { other }), ...(fine && { fine }) }) ? { ...i, stay } : i));
   // The parts after the wait: a height that is changed meanwhile must not be kept under what comes after it.
   const profiles = await profilesFor(job.catalog), parts = sheetParts({ items, filamentOf, ...(bare && { bare }), ...(hows && { hows }) }), { catalog: _, ...same } = job, key = JSON.stringify([items, filamentOf, bare, hows, other, fine, sent, same]);
-  const before = known.get(key) ?? (new Map() as Kept), ask: RunsAsk = { arrange, ...(other && { other }), ...(fine && { fine }), ...(sent && { sent }), kept: Object.fromEntries(items.flatMap((i, k) => (parts[k]!.stay ? [[k, i.stay!.file ?? 0]] : []))) };
+  const before = known.get(key) ?? (new Map() as Kept), ask: RunsAsk = { arrange, ...(other && { other, slots: [job.printerId, other.printerId].map((id) => slotsOf(printerById(job.catalog, id)).length) as [number, number] }), ...(fine && { fine }), ...(sent && { sent }), kept: Object.fromEntries(items.flatMap((i, k) => (parts[k]!.stay ? [[k, i.stay!.file ?? 0]] : []))) };
   known.delete(key);
   known.set(key, before);
   for (const k of known.keys()) if (known.size > 8) known.delete(k);
@@ -183,11 +184,12 @@ const api = {
     const list = given.parts ?? partsOf(key);
     return list && lookAt({ ...given, parts: kept(listOf(list, { plain, spots, stays }), skip) });
   },
-  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. `without`: as if none of these had been changed. */
-  async figureCost({ key, plain, spots, stays, skip, set, post, as, turned, without, ...asked }: Way & { post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
+  /** About what the figure of the last look takes when it is printed like this. Null: another one is in view by now. `post`: with a thin post beside this part, in the order they were given. `as`: another filament in the place of each, from 1. `turned`: some of the parts lying another way. `without`: as if none of these had been changed. `layers`: with layers that follow the shape, at this place of the slider, for this part or for all. */
+  async figureCost({ key, plain, spots, stays, skip, set, post, as, turned, without, layers, ...asked }: Way & { layers?: { part: number | null; fine: number }; post?: number; as?: readonly number[]; turned?: readonly { part: number; turn: Turn }[]; without?: readonly OwnKey[] }): Promise<PrintCost | null> {
     const known = partsOf(key), bare = (own: OwnValues | undefined): { own?: OwnValues } => (own && without ? { own: withoutKeys(own, without) } : own ? { own } : {});
     if (!known) return null;
-    const given = { ...asked, ...bare(asked.own) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : known;
+    const follows = (own: OwnValues | undefined): { own: OwnValues } => ({ own: { ...own, follow_layers: '1', follow_fine: String(layers!.fine) } });
+    const given = { ...asked, ...(layers?.part === null ? follows(asked.own) : bare(asked.own)) }, all = without ? known.map((p) => ({ ...p, ...bare(p.own) })) : layers ? known.map((p, i) => (i === layers.part ? { ...p, ...follows(p.own) } : p)) : known;
     const lying = turned ? all.map((p, i) => { const t = turned.find((w) => w.part === i); return t ? { ...p, ...turnedPart(p, t.turn) } : p; }) : all;
     const list = listOf(as ? inOther(lying, as) : lying, { plain, spots, stays }), one = kept(post === undefined ? list : list.map((p, i) => (i === post ? { ...p, own: { ...p.own, thin_post: '1' } } : p)), skip), { filaments, parts } = withFigures(given.filaments, one, waiting, set), job = { ...given, filaments };
     const r = buildFigureProject({ ...job, parts, ...(post !== undefined && { needPost: true }), layoutOnly: true, estimate: true, ...(await profilesFor(job.catalog)) }), cost = figuresOf(r), places = kept(all.map((_, i) => i), skip);

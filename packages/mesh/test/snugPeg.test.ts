@@ -1,4 +1,5 @@
 import type { Manifold } from 'manifold-3d';
+import { sectionOf } from '../src/snugPeg';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, loadEngine, pegParts, type Engine, type PegOptions, type TriMesh, type Vec3 } from '../src';
@@ -83,4 +84,17 @@ describe('round pins beside a peg', () => {
     if (JSON.stringify(a.joints.map((j) => j.posts)) === JSON.stringify(b.joints.map((j) => j.posts))) expect(pins(b)).toEqual(pins(a));
     expect(pins(b)).toHaveLength(pins(a)!.length);
   }, 60_000);
+});
+
+it('says of a point in a section whether it is inside as when every edge is looked at, also level with corners and at the very ends', () => {
+  let seed = 7;
+  const any = (): number => ((seed = (seed * 48271) % 2147483647) / 2147483647), round = (n: number, r: number, x: number, y: number): [number, number][] => Array.from({ length: n }, (_, i) => { const a = (2 * Math.PI * i) / n, l = r * (0.7 + 0.3 * any()); return [x + l * Math.cos(a), y + l * Math.sin(a)]; });
+  const slow = (polys: [number, number][][], x: number, y: number): boolean => { let odd = false; for (const q of polys) for (let i = 0, j = q.length - 1; i < q.length; j = i++) { const a = q[i]!, b = q[j]!; if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd; } return odd; };
+  const list: [number, number][][][] = [[round(900, 30, 0, 0), round(40, 8, 3, 2).reverse(), round(7, 5, 50, -4)], [[[0, 0], [10, 0], [10, 10], [0, 10]]], [], [[[0, 1], [5, 1], [9, 1]]]];
+  let inside = 0;
+  for (const polys of list) {
+    const has = sectionOf(polys), corners = polys.flat(), tried = [...Array.from({ length: 4000 }, (): [number, number] => [120 * any() - 60, 80 * any() - 40]), ...corners, ...corners.map(([x, y]): [number, number] => [x - 1, y])];
+    for (const [x, y] of tried) { const is = slow(polys, x, y); if (is) inside++; if (has(x, y) !== is) expect([x, y, has(x, y)]).toEqual([x, y, is]); }
+  }
+  expect(inside).toBeGreaterThan(500);
 });

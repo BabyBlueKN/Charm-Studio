@@ -2,7 +2,7 @@
 import * as Comlink from 'comlink';
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { eyeDefaults, magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, builtMeshes, connectParts, eyeParts, flatBackIn, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, type EyeAsk, type EyeJoint, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
+import { bestWayUp, builtMeshes, connectParts, eyeParts, flatBackIn, holeMeshes, keptNow, joinMade, slantHangs, hollowPart, loadEngine, magnetChoices, magnetHold, magnetMarks, magnetMeshes, magnetParts, pegMesh, pegParts, rejoin, type EyeAsk, type EyeJoint, type RejoinSizes, type HollowSizes, type JoinMade, type KeptJoints, type LaidWith, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetSizes, type NoPeg, type PegJoint, type PegOverride, type PegPlace, type WayUp, type PegShape, type PegSizes, type TriMesh, type Vec3 } from '@charm-studio/mesh';
 import { bracePart, goalParts, leanPart, steadyPart, tiltPart, type GoalLaid, type Goals, type Steady, type Tilted, type ToLay } from './holding';
 import { sidesOf } from './cutWays';
 import type { Goal } from './goals';
@@ -68,6 +68,10 @@ const api = {
       eyes, magnets, pulls: magnets.map((m) => m.pairs.reduce((sum, { magnet, gapMm }) => sum + magnetHold(magnet, gapMm, magnetDefaults.remanenceT), 0)),
       discs: magnets.flatMap((m, joint) => { const marks = magnetMarks(engine, m, magnetDefaults.mark.share), parts = m.pairs.flatMap((p) => p.pockets.map((q) => q.part)); return magnetMeshes(engine, m).map((shape, i) => ({ joint, part: parts[i]!, shape, mark: marks[i]! })); }),
     };
+  },
+  /** The body as it was before the cuts that change (`rejoin.ts`), worked out beside the page. */
+  async rejoined(whole: Mesh, gaps: { before: Mesh; left: Mesh[] }[], sizes: RejoinSizes): Promise<ReturnType<typeof rejoin>> {
+    return rejoin(await loadEngine(wasmUrl), whole, gaps, sizes);
   },
   /** A dome tilted, with its own support (CX-58): `tiltPart`. */
   async tilt(part: Mesh, plain: Mesh | null, usual: Vec3): Promise<{ data: Tilted; mesh: Mesh | null }> {

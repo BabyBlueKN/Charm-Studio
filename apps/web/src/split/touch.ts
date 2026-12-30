@@ -13,7 +13,7 @@ import { touchSizes } from './recipe';
 /** `fill`: a click fills the area between grooves (CX-67). */
 export type TouchWay = 'click' | 'brush' | 'fill';
 /** A place whose colour looks wrong, the colour it would take, and the mark that gives it that. */
-export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark; /** A whole part that would be one colour: how it looks now and how then. */ part?: { before: SmallPicture; after: SmallPicture } }
+export interface StrayPatch { /** The worker knows it by this. */ id: number; at: Vec3; way: Vec3; hex: string; to: string; mm2: number; shape: LitShape; mark: HealMark; /** How it looks now and how then: of a whole part that would be one colour, and of a small spot. */ part?: { before: SmallPicture; after: SmallPicture }; /** `small`: a spot that Fix colours left, as it may be meant. */ is?: 'small' }
 interface TouchState {
   open: boolean;
   way: TouchWay;
@@ -105,12 +105,13 @@ function look(): void {
 }
 
 /** Looks for patches that seem wrong. They are only named: it cannot tell a fault from a detail for sure. */
+const { dotMm2, thinMm, details } = splitterDefaults.colourLines, SPOTS = { dotMm2, thinMm, details, ...splitterDefaults.smallSpots };
 export async function findStrays(): Promise<void> {
   if (get().finding || get().waiting) return;
   const mine = turn, now = useModel.getState().now, key = now.parts[0]!.key;
   set({ finding: true, problem: null, strays: null, shown: null, since: false });
   try {
-    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults, splitterDefaults.oneColour));
+    const found = await askModel((a) => a.touchStrays(key, touchSizes(), splitterDefaults.strays, splitterDefaults.faults, splitterDefaults.oneColour, SPOTS));
     if (mine === turn && now === useModel.getState().now) set({ strays: found.filter((s) => !isLeft(s)), strayPart: key });
   } catch {
     if (mine === turn) set({ problem: 'The model could not be looked over for wrong patches.' });

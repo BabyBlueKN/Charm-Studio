@@ -4,7 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('../state/app', () => ({ toast: vi.fn() }));
 vi.mock('comlink', async (original) => ({ ...(await original<typeof import('comlink')>()), proxy: <T>(v: T) => v }));
 
-import { BODY, betweenChosen, leaveBetween, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { nameFromCut, renamePart, undoModel, redoModel, BODY, betweenChosen, leaveBetween, cancelModel, choosePlanItem, choosePlanSeveral, partsChosen, drawPlanLine, groupPlanItems, lockPlanItem, planLine, setPlanCount, setPlanGaps, setPlanItem, splitByColour, stepPlan, planLevelsBack, takeMixed, ungroupPlanItem, unsplitPlan, useModel, workerForTest, type ModelPart, type PlanItem, type PlanState } from './model';
+import { PlanName } from './PlanName';
+import { keepTune } from './joinView';
 import { toast } from '../state/app';
 import { lastId, planToSave, readPlan } from './savedPlan';
 import { readRecipe } from './recipe';
@@ -242,4 +244,55 @@ it('works its numbers out again from the list that was kept', async () => {
   expect(knew).toEqual([['AAAA', 'BBBB', 'CCCC', 'DDDD']]);
   expect(plan()).toMatchObject({ byShape: true, levels: { least: 2, most: 30 } });
   expect(plan().reopened).toBeUndefined();
+});
+
+it.each([
+  ['inclusion', () => setPlanItem(0, { on: false })],
+  ['name', () => setPlanItem(0, { name: 'West' })],
+  ['connector', () => setPlanItem(0, { connector: 'pin', tune: {} })],
+  ['connector setting', () => keepTune(0, 'peg', { gapMm: 0.35 })],
+  ['lock', () => lockPlanItem('p101', true)],
+] as const)('undoes and redoes a planned %s once', (_, choose) => {
+  const before = plan().items;
+  choose();
+  const after = plan().items;
+  expect(after).not.toEqual(before);
+  choose();
+  expect(plan().back).toHaveLength(1);
+  undoModel();
+  expect(plan().items).toEqual(before);
+  setPlanItem(0, { name: before[0]!.name });
+  lockPlanItem('p101', false);
+  redoModel();
+  expect(plan().items).toEqual(after);
+  expect(plan().back).toHaveLength(1);
+});
+
+it.each([false, true])('keeps a name draft out of history until blur (walk %s)', (walk) => {
+  const item = plan().items[0]!;
+  const props = PlanName({ item, index: 0, disabled: false, walk }).props as React.InputHTMLAttributes<HTMLInputElement>;
+  const currentTarget = { value: item.name };
+  for (const value of ['W', 'We', 'Wes', 'West']) {
+    currentTarget.value = value;
+    props.onChange?.({ currentTarget } as React.ChangeEvent<HTMLInputElement>);
+    expect(plan().items[0]).toBe(item);
+  }
+  props.onBlur!({ currentTarget } as React.FocusEvent<HTMLInputElement>);
+  expect(plan().back).toHaveLength(1);
+  undoModel();
+  expect(names()[0]).toBe(item.name);
+  redoModel();
+  expect(names()[0]).toBe('West');
+});
+it('takes back only the name that was changed, not one that a part got since without a step', () => {
+  useModel.setState({ plan: null, names: { '0': 'Doll' } });
+  renamePart('0', 'Figure');
+  nameFromCut('0.1', 'Sleeve');
+  undoModel();
+  expect(s().names).toEqual({ '0': 'Doll', '0.1': 'Sleeve' });
+  redoModel();
+  expect(s().names).toEqual({ '0': 'Figure', '0.1': 'Sleeve' });
+  renamePart('0', '');
+  undoModel();
+  expect(s().names['0']).toBe('Figure');
 });
