@@ -94,6 +94,7 @@ import { cornersOfTrace, gripOf, pulledTrace, readPicture, type Trace, type Trac
 import { TraceImage, TracePanel } from './TracePicture';
 import { curveThrough, SnapWord, snapWords } from './SnapWord';
 import { clashText, describeSketch, freedomWords, RULE_NAMES, RULE_WORDS, ruleName } from './words';
+import { Tap } from '../ui/Tap';
 
 type Tool = 'select' | 'line' | 'pencil' | 'rect' | 'circle' | 'arc' | 'ready' | 'trace';
 
@@ -1579,7 +1580,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     </>
   );
   const showAll = <button type="button" className="btn" onClick={() => setView(fitView(value, trace))} data-testid="sk-fit">Show all</button>;
-  const hint = <p className="hint">{crossOn ? `The arrow keys move the cross, with Shift in big steps. Enter ${tool === 'select' ? 'chooses what is under it' : 'puts down a corner'}. Escape stops.` : tool === 'trace' ? TRACE_HINT : TOOLS.find((t) => t.id === tool)!.hint}</p>;
+  const hint = <p className="hint"><Tap>{crossOn ? `The arrow keys move the cross, with Shift in big steps. Enter ${tool === 'select' ? 'chooses what is under it' : 'puts down a corner'}. Escape stops.` : tool === 'trace' ? TRACE_HINT : TOOLS.find((t) => t.id === tool)!.hint}</Tap></p>;
   const pointer = <p className="hint" data-testid="sk-pointer">{hover ? `Pointer: ${L.num(hover[0])}, ${L.len(hover[1])}` : '\u00a0'}</p>;
   const sizes = (
     <ShapeSize key={refused} sketch={s} title={!shape ? 'The whole drawing' : ofHole ? 'The chosen hole' : 'The chosen shape'} ids={shape} round={isRound(value, shape)} even={even} onEven={setEven}
@@ -1672,7 +1673,7 @@ export function SketchCanvas({ value, onChange, pending: drawing, onPending, axi
     {area.w > 0 && word?.text && <SnapWord at={word.at} text={word.text} stage={stage} touch={touch} />}
     {tool === 'ready' && <ReadyShapes onPick={putReady} />}
     <p className="sr-only" aria-live="polite" data-testid="sk-say">{said}</p>
-    {page && tool === 'line' && !value.points.length && !cross && !trace && <p className="draw-start" data-testid="sk-start">Click to put down corners.<br />Click the first one again to finish.</p>}
+    {page && tool === 'line' && !value.points.length && !cross && !trace && <p className="draw-start" data-testid="sk-start"><Tap>Click to put down corners.<br />Click the first one again to finish.</Tap></p>}
     {page && tool === 'pencil' && !value.points.length && !pen && !trace && <p className="draw-start" data-testid="sk-start">Hold and draw your shape.<br />End near the start to close it.</p>}
     {page?.error && !message && <div className="alert alert-error sk-message" role="alert" data-testid="sketch-error">{page.error}</div>}
     {message && (

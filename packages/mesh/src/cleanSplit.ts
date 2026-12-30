@@ -13,7 +13,8 @@ import { isFatal, withSolids, type Engine } from './engine';
 import type { ObjectPart } from './object';
 import type { PegPlace } from './pegs';
 import { findScars, repairPart } from './repair';
-import { connect, edges, triangleArea, volume, volumes, weld } from './topology';
+import { Pairs } from './pairs';
+import { connect, edges, placesOf, pointsAt, triangleArea, volume, volumes, weld } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { MeshError, painted, type TriMesh, type Vec3 } from './types';
 import { wayOf } from './wayUp';
@@ -91,7 +92,7 @@ export const platesIn = (cleanup: number | undefined): boolean => (cleanup ?? CL
 export const flatJointIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 24;
 /**
  * Cleanup 30 (2026-12-29): the seam of a whole part taken off by hand is made even once more after the cut, on every part (`trueSeams` in
- * `smoothSeam.ts`). Nothing in this file changes with it; the app does it. 26 to 28 are other work, and 29 is taken by work that is not in here yet.
+ * `smoothSeam.ts`). Nothing in this file changes with it; the app does it. 26 to 29 are other work.
  */
 export const SEAM_CLEANUP = 30;
 export const seamsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= SEAM_CLEANUP;
@@ -163,6 +164,8 @@ export const FLAT_BACK_CLEANUP = 26;
 export const flatBackIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= FLAT_BACK_CLEANUP;
 /** Cleanup 28 (2026-12-27): the square pegs that a cut finds room for are not made with it: it says where they fit (`PegPlace`), and the joint gets a loose one or one that is part of a part, whichever prints well. */
 export const looseIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 28;
+/** Cleanup 29 (2026-12-29): the inside of a wide open mouth comes out through its opening (`OutSizes.pocket`). Nothing in this file changes with it; the app does it. */
+export const pocketsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 29;
 /** Cleanup 15 (2026-12-24): crumbs that a cut leaves by themselves are no parts (`cutCrumbs`). Nothing in this file changes with it; the app does it. */
 export const crumbsIn = (cleanup: number | undefined): boolean => (cleanup ?? CLEANUP) >= 15;
 /**
@@ -1563,38 +1566,33 @@ function wayFrom(mesh: Local, inside: (m: TriMesh, t: number) => boolean): Vec3 
  * without size goes: triangles with two corners at one place, and pairs of triangles that lie back to back on the same three points.
  * `caps`: triangles without size along a seam go too, where the part is not closed otherwise (`uncapped`; cleanup 2).
  */
-function stitch(mesh: Local, caps: boolean): Local {
-  const { positions: p, indices: x, source } = mesh, at = new Map<string, number>(), id = new Uint32Array(p.length / 3), points: number[] = [];
-  for (let i = 0; i < id.length; i++) {
-    const key = `${p[3 * i]},${p[3 * i + 1]},${p[3 * i + 2]}`;
-    let to = at.get(key);
-    if (to === undefined) {
-      to = at.size;
-      at.set(key, to);
-      points.push(p[3 * i]!, p[3 * i + 1]!, p[3 * i + 2]!);
-    }
-    id[i] = to;
-  }
-  const n = at.size, faces = new Map<string, number[]>(), gone = new Uint8Array(source.length);
+export function stitch(mesh: Local, caps: boolean): Local {
+  const { positions: p, indices: x, source } = mesh, { of: id, first } = placesOf(p), n = first.length, gone = new Uint8Array(source.length);
+  // The triangles of the same three points: the first two, and how many.
+  const pairs = new Pairs(2 * source.length), faces = new Pairs(source.length), one: number[] = [], two: number[] = [], many: number[] = [];
+  let names = 0;
   for (let t = 0; t < source.length; t++) {
-    const [a, b, c] = [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!];
+    const a = id[x[3 * t]!]!, b = id[x[3 * t + 1]!]!, c = id[x[3 * t + 2]!]!;
     if (a === b || b === c || c === a) gone[t] = 1;
     else {
-      const key = [a, b, c].sort((q, r) => q - r).join(','), list = faces.get(key);
-      if (list) list.push(t);
-      else faces.set(key, [t]);
+      const low = Math.min(a, b, c), high = Math.max(a, b, c);
+      let pair = pairs.get(low, high);
+      if (pair < 0) pairs.set(low, high, pair = names++);
+      const face = faces.get(pair, a + b + c - low - high);
+      if (face < 0) { faces.set(pair, a + b + c - low - high, one.length); one.push(t); two.push(-1); many.push(1); }
+      else if (++many[face]! === 2) two[face] = t;
     }
   }
   // Back to back: the same three points, one turning each way.
   const turn = (t: number): boolean => { const [a, b, c] = [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!], low = Math.min(a, b, c); return (low === a ? b < c : low === b ? c < a : a < b); };
-  for (const list of faces.values()) if (list.length === 2 && turn(list[0]!) !== turn(list[1]!)) gone[list[0]!] = gone[list[1]!] = 1;
+  one.forEach((t, i) => { if (many[i] === 2 && turn(t) !== turn(two[i]!)) gone[t] = gone[two[i]!] = 1; });
   // A closed sheet without thickness, which only shows once its points are one: it goes too.
-  const group = Int32Array.from(source.keys()), top = (t: number): number => { while (group[t] !== t) t = group[t] = group[group[t]!]!; return t; }, by = new Map<number, number>();
+  const group = Int32Array.from(source.keys()), top = (t: number): number => { while (group[t] !== t) t = group[t] = group[group[t]!]!; return t; }, by = new Pairs(1.5 * source.length);
   for (let t = 0; t < source.length; t++) {
     if (gone[t]) continue;
     for (let k = 0; k < 3; k++) {
-      const a = id[x[3 * t + k]!]!, b = id[x[3 * t + (k + 1) % 3]!]!, key = Math.min(a, b) * n + Math.max(a, b), other = by.get(key);
-      if (other === undefined) by.set(key, t);
+      const a = id[x[3 * t + k]!]!, b = id[x[3 * t + (k + 1) % 3]!]!, other = by.get(Math.min(a, b), Math.max(a, b));
+      if (other < 0) by.set(Math.min(a, b), Math.max(a, b), t);
       else group[top(t)] = top(other);
     }
   }
@@ -1613,7 +1611,7 @@ function stitch(mesh: Local, caps: boolean): Local {
   }
   if (n === id.length && !gone.includes(1)) return mesh;
   const keep = [...source.keys()].filter((t) => !gone[t]);
-  const made = { positions: Float32Array.from(points), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!), ...(mesh.shown && { shown: Int32Array.from(keep, (t) => mesh.shown![t]!) }) };
+  const made = { positions: pointsAt(p, first), indices: Uint32Array.from(keep.flatMap((t) => [id[x[3 * t]!]!, id[x[3 * t + 1]!]!, id[x[3 * t + 2]!]!])), source: Int32Array.from(keep, (t) => source[t]!), ...(mesh.shown && { shown: Int32Array.from(keep, (t) => mesh.shown![t]!) }) };
   return (caps && uncapped(made)) || made;
 }
 
@@ -1670,16 +1668,16 @@ function uncapped(mesh: Local): Local | null {
     if (a !== b && far(a, b) < CAP_MM) one[Math.max(a, b)] = Math.min(a, b);
   }
   // A sound shell keeps its own points, also one that a point of a faulty shell came to lie on.
-  const x = Array.from(mesh.indices, (v, i) => (mend(Math.floor(i / 3)) ? top(v) : v)), from = Array.from(mesh.source), sound = from.map((_, t) => !mend(t)), alive = from.map((_, t) => x[3 * t] !== x[3 * t + 1] && x[3 * t + 1] !== x[3 * t + 2] && x[3 * t + 2] !== x[3 * t]), at = new Map<number, number>();
-  const sides = (t: number, each: (key: number) => void): void => { for (let k = 0; k < 3; k++) each(x[3 * t + k]! * n + x[3 * t + ((k + 1) % 3)]!); };
-  const drop = (t: number): void => { alive[t] = false; sides(t, (key) => { if (at.get(key) === t) at.delete(key); }); };
+  const x = Array.from(mesh.indices, (v, i) => (mend(Math.floor(i / 3)) ? top(v) : v)), from = Array.from(mesh.source), sound = from.map((_, t) => !mend(t)), alive = from.map((_, t) => x[3 * t] !== x[3 * t + 1] && x[3 * t + 1] !== x[3 * t + 2] && x[3 * t + 2] !== x[3 * t]), at = new Pairs(3 * from.length);
+  const sides = (t: number, each: (a: number, b: number) => void): void => { for (let k = 0; k < 3; k++) each(x[3 * t + k]!, x[3 * t + ((k + 1) % 3)]!); };
+  const drop = (t: number): void => { alive[t] = false; sides(t, (a, b) => { if (at.get(a, b) === t) at.set(a, b, -1); }); };
   /** Takes a triangle in, unless it lies back to back with one that is there: then both go. */
   const put = (t: number): void => {
-    const back = at.get(x[3 * t + 1]! * n + x[3 * t]!);
-    if (back !== undefined && alive[back] && [0, 1, 2].some((k) => x[3 * back + k] === x[3 * t + 2])) {
+    const back = at.get(x[3 * t + 1]!, x[3 * t]!);
+    if (back >= 0 && alive[back] && [0, 1, 2].some((k) => x[3 * back + k] === x[3 * t + 2])) {
       drop(back);
       alive[t] = false;
-    } else sides(t, (key) => at.set(key, t));
+    } else sides(t, (a, b) => at.set(a, b, t));
   };
   for (let t = 0; t < from.length; t++) if (alive[t] && !sound[t]) put(t);
   // What dividing makes is looked at again: it can lie on the same line. Never more often than there are triangles to begin with.
@@ -1692,8 +1690,8 @@ function uncapped(mesh: Local): Local | null {
     }
     const a = x[3 * t + k]!, b = x[3 * t + ((k + 1) % 3)]!, c = x[3 * t + ((k + 2) % 3)]!;
     if (2 * triangleArea(p, Uint32Array.of(a, b, c), 0) >= CAP_MM * long) continue;
-    const u = at.get(b * n + a);
-    if (u === undefined || u === t || !alive[u]) continue;
+    const u = at.get(b, a);
+    if (u < 0 || u === t || !alive[u]) continue;
     const i = [0, 1, 2].find((q) => x[3 * u + q] === b && x[3 * u + ((q + 1) % 3)] === a);
     if (i === undefined) continue;
     const d = x[3 * u + ((i + 2) % 3)]!;
@@ -1708,10 +1706,23 @@ function uncapped(mesh: Local): Local | null {
       put(from.length - 1);
     }
   }
-  const keep = from.flatMap((_, t) => (alive[t] ? [t] : [])), made = { positions: p, indices: Uint32Array.from(keep.flatMap((t) => x.slice(3 * t, 3 * t + 3))), source: Int32Array.from(keep, (t) => from[t]!) };
+  const made = survivingFaces(p, x, from, alive);
   if (!sealed(made)) return null;
   const [were, space] = hollowsOf(mesh), [are, left] = hollowsOf(made);
   return are >= were && left <= (1 - SAME) * space ? made : null;
+}
+
+export function survivingFaces(positions: Float32Array, x: number[], from: number[], alive: boolean[]): Local {
+  let count = 0;
+  for (let t = 0; t < from.length; t++) if (alive[t]) count++;
+  const indices = new Uint32Array(3 * count), source = new Int32Array(count);
+  let i = 0;
+  for (let t = 0; t < from.length; t++) {
+    if (!alive[t]) continue;
+    for (let k = 0; k < 3; k++) indices[3 * i + k] = x[3 * t + k]!;
+    source[i++] = from[t]!;
+  }
+  return { positions, indices, source };
 }
 
 /** The hollows of a part that are meant to stay (`HOLLOW_MM3`): how many, and their space together (below zero), mm3. */
@@ -1734,12 +1745,12 @@ export function sealed(mesh: TriMesh): boolean {
  * Where `from` is none itself, a part that this does not close stays as it was cut.
  */
 export function closedParts<P extends { mesh: Local }>(from: TriMesh, parts: readonly P[]): P[] | null {
-  const strict = sealed(from), made = parts.map((p) => {
+  const made = parts.map((p) => {
     if (sealed(p.mesh)) return p;
     const mesh = stitch(p.mesh, false);
     return sealed(mesh) ? { ...p, mesh } : null;
   });
-  return strict && made.includes(null) ? null : made.map((p, i) => p ?? parts[i]!);
+  return made.includes(null) && sealed(from) ? null : made.map((p, i) => p ?? parts[i]!);
 }
 
 /**

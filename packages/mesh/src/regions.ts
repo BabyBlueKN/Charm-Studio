@@ -82,7 +82,7 @@ export function regionTree(mesh: TriMesh, colours?: Uint8Array): RegionTree {
   }
 
   // Patches: across the easiest borders first, as long as a border is not harder than what is already inside.
-  const order = Uint32Array.from(hard, (_, i) => i).sort((a, b) => hard[a]! - hard[b]!), up = Int32Array.from({ length: n }, (_, i) => i);
+  const order = ascending(Float64Array.from(hard)), up = Int32Array.from({ length: n }, (_, i) => i);
   const size = Float64Array.from(area, (v) => Math.max(1e-9, v * unit * unit)), inner = new Float64Array(n);
   const root = (i: number): number => {
     while (up[i] !== i) i = up[i] = up[up[i]!]!;
@@ -380,6 +380,20 @@ export function labOf(rgb: Uint8Array): Float32Array {
     out[i + 2] = 200 * (Y - Z);
   }
   return out;
+}
+
+/** The places of numbers of 0 or more from small to large, equal ones as they came: 16 bits at a time, many times faster than comparing on millions of them. */
+export function ascending(numbers: Float64Array): Uint32Array {
+  const bits = new Uint16Array(numbers.buffer, numbers.byteOffset, 4 * numbers.length), starts = new Uint32Array(65537);
+  let now = Uint32Array.from(numbers, (_, i) => i), then = new Uint32Array(numbers.length);
+  for (let digit = 0; digit < 4; digit++) {
+    starts.fill(0);
+    for (let i = digit; i < bits.length; i += 4) starts[bits[i]! + 1]!++;
+    for (let v = 0; v < 65536; v++) starts[v + 1]! += starts[v]!;
+    for (const i of now) then[starts[bits[4 * i + digit]!]!++] = i;
+    [now, then] = [then, now];
+  }
+  return now;
 }
 
 /** Smallest first. */

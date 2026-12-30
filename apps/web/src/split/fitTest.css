@@ -43,3 +43,7 @@
 .let-go tbody th > span { font-weight: 400; }
 .let-go small { display: block; color: var(--text-2); }
 .let-go select { width: 4.5em; min-height: 32px; }
+.let-go.limits select { width: 100%; }
+.let-go.limits tbody th { min-height: 38px; }
+.let-go.limits tbody th > b { min-width: 1.4em; }
+.let-go.limits small { display: inline-block; margin-left: 6px; }

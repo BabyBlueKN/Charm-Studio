@@ -15,6 +15,7 @@ import { saveMade, type Made } from '../printing/madeFiles';
 import { exportBambu, savesHandles, savesShapesOnly } from '../printing/printing';
 import { glueStep } from '../ui/SimpleExport';
 import { HelpMark } from '../ui/HelpMark';
+import { AtComputer } from '../ui/Tap';
 import { wasSaved } from './cookie';
 
 type Kind = 'print' | 'stl' | 'design';
@@ -104,6 +105,6 @@ export function FileReady({ ready, bar }: { ready: Ready; /** Where its buttons 
     <p role="status">{kept === ready ? `Look in Downloads. On an iPhone that is in the Files app.${sends ? '' : ` Send ${one ? 'it' : 'them'} to your computer from there.`}` : ''}</p>
     {sends && kept !== ready && <p className="phone-line">{PRIVATE.test(location.hostname) ? <>Choose Tailscale, then your computer <HelpMark name="How does it get to my computer?">The phone asks how to send it. With Tailscale it arrives in the Downloads folder of your computer. Mail works too.</HelpMark></> : 'The phone asks how to send it, for example by mail.'}</p>}
     <h3>Then, on your computer</h3>
-    <ol>{ready.steps.map((s) => <li key={s.title}><strong>{s.title}</strong> <HelpMark name={`${s.title}: how?`}>{s.body}</HelpMark></li>)}</ol>
+    <ol>{ready.steps.map((s) => <li key={s.title}><strong>{s.title}</strong> <HelpMark name={`${s.title}: how?`}><AtComputer>{s.body}</AtComputer></HelpMark></li>)}</ol>
   </>;
 }

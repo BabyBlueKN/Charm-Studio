@@ -13,7 +13,16 @@ import type { Engine } from '../src/index';
  * `body` (2026-12-22): all orange but for a cream belly, the eyes, a flame at the end of its tail and grey feet: flat soles, each with
  * three claws standing out in front.
  */
-export function paintedFigure(engine: Engine, edgeMm: number, look: 'plain' | 'limbs' | 'body' = 'plain'): string {
+export function paintedFigure(engine: Engine, edgeMm: number, look: Look = 'plain'): string {
+  const { points: p, colours, triangles } = figureMesh(engine, edgeMm, look), lines: string[] = [];
+  for (let i = 0; i < p.length; i += 3) lines.push(`v ${p[i]!.toFixed(3)} ${p[i + 2]!.toFixed(3)} ${(-p[i + 1]!).toFixed(3)} ${colours[i / 3]!.join(' ')}`);
+  for (let t = 0; t < triangles.length; t += 3) lines.push(`f ${triangles[t]! + 1} ${triangles[t + 1]! + 1} ${triangles[t + 2]! + 1}`);
+  return lines.join('\n');
+}
+
+type Look = 'plain' | 'limbs' | 'body';
+/** The same as numbers, z up: a colour for each point. */
+export function figureMesh(engine: Engine, edgeMm: number, look: Look): { points: Float32Array; colours: number[][]; triangles: Uint32Array } {
   const M = engine.Manifold;
   let all = M.sphere(1, 128).scale([32, 26, 36]).add(M.sphere(22, 128).translate([0, -4, 62])).add(M.cylinder(14, 10, 10, 64).translate([0, -2, 32]));
   for (const s of [-1, 1]) {
@@ -29,7 +38,7 @@ export function paintedFigure(engine: Engine, edgeMm: number, look: 'plain' | 'l
     }
     all = all.trimByPlane([0, 0, 1], -54);
   }
-  const g = all.refineToLength(edgeMm).getMesh(), p = g.vertProperties, lines: string[] = [];
+  const g = all.refineToLength(edgeMm).getMesh(), p = g.vertProperties, colours: number[][] = [];
   for (let i = 0; i < p.length; i += 3) {
     const x = p[i]!, y = p[i + 1]!, z = p[i + 2]!, outside = Math.hypot(x / 32, y / 26, z / 36) > 0.9;
     let c = [0.3, 0.55, 0.85];
@@ -48,9 +57,8 @@ export function paintedFigure(engine: Engine, edgeMm: number, look: 'plain' | 'l
       const d = Math.hypot(x - 9 * s, z - 66);
       if (y < -18 && d < 5) c = d < 2.2 ? [0.05, 0.05, 0.05] : [1, 1, 1];
     }
-    lines.push(`v ${x.toFixed(3)} ${z.toFixed(3)} ${(-y).toFixed(3)} ${c.join(' ')}`);
+    colours.push(c);
   }
-  for (let t = 0; t < g.triVerts.length; t += 3) lines.push(`f ${g.triVerts[t]! + 1} ${g.triVerts[t + 1]! + 1} ${g.triVerts[t + 2]! + 1}`);
-  return lines.join('\n');
+  return { points: p, colours, triangles: g.triVerts };
 }
 

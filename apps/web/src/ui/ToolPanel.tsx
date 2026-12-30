@@ -35,6 +35,7 @@ import { MechanicalTools } from '../mechanical/MechanicalTools';
 import { useHoles } from '../mechanical/holes';
 import { useGizmo } from './Toolbar';
 import { BASICS, useOpenProject } from './Welcome';
+import { Tap } from './Tap';
 
 const RENDER_MODES: { mode: RenderMode; label: string; hint: string; icon: typeof Gauge }[] = [
   { mode: 'performance', label: 'Fast', hint: 'For slow computers: simple light, coarser curves', icon: Gauge },
@@ -205,7 +206,7 @@ function GroupButton({ id }: { id: RibbonGroup }) {
     <Unfold className={`rb-btn has-flyout${inUse || boring ? ' on' : ''}`} side="right" title={`${labelOf(id)}: show the tools`} testId={`rb-fold-${id}`} label={<>{ICONS[id]}<span>{labelOf(id)}</span></>}>
       {(close) => (
         <div className={`rb-pop rg-${id}`}>
-          <p className="rb-pop-head">{labelOf(id)}{none && NEEDS_PART.includes(id) && <small>Click a part first</small>}</p>
+          <p className="rb-pop-head">{labelOf(id)}{none && NEEDS_PART.includes(id) && <small><Tap>Click a part first</Tap></small>}</p>
           <div className="rb-pop-tools"><GroupTools id={id} done={close} /></div>
         </div>
       )}

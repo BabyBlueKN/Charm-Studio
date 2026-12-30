@@ -4,7 +4,7 @@ import { triangleArea, weld } from './topology';
 import type { TriMesh } from './types';
 
 export interface PaletteColour { /** Red, green, blue, 0 to 255. */ rgb: [number, number, number]; /** Of the whole surface. */ share: number }
-export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array; /** Small details whose colour is nowhere else and that found no place among `most` (`Details`): each looks like the nearest of `colours` now. To be said, not to be left out in silence. */ rare?: { rgb: [number, number, number]; mm2: number }[] }
+export interface Palette { colours: PaletteColour[]; /** Which of them each triangle has. */ of: Uint8Array; /** Small details whose colour is nowhere else and that found no place among `most` (`Details`): each looks like the nearest of `colours` now. To be said, not to be left out in silence. */ rare?: { rgb: [number, number, number]; mm2: number }[]; /** With `Details`: the colours it was made from, for telling a small detail (`detailOn`). */ rgb?: Uint8Array }
 
 /** Colours nearer than this are one. Lightness counts half: pictures have light and shade painted in. */
 const ONE = 16;
@@ -82,7 +82,7 @@ export function paletteOf(mesh: TriMesh, rgb: Uint8Array, most: number, one = ON
     of[t] = Math.max(0, place[home[binOf[t]!]!]!);
     area[of[t]!]! += triangleArea(mesh.positions, mesh.indices, t);
   }
-  return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of, ...(rare?.length && { rare }) };
+  return { colours: left.map((g, i) => ({ rgb: [3, 4, 5].map((k) => Math.round(groups[g]!.sum[k]! / groups[g]!.w)) as [number, number, number], share: all ? area[i]! / all : 0 })), of, ...(rare?.length && { rare }), ...(details && { rgb }) };
 }
 
 /** Which colours lie in a few patches, and are neither too small to count nor so large that they need no care. */
@@ -124,12 +124,14 @@ export interface SmallPatch { list: readonly number[]; is: number; mm2: number; 
  * triangle. 255 is no colour (a face of a cut): it is never changed and never given to another patch, however thin.
  * `stays`: whether such a patch is meant, and keeps its colour (smallDetails.ts).
  */
-export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean): Uint8Array {
-  const { positions: p, indices: x } = mesh, n = x.length / 3, near = neighboursOf(x, p.length / 3);
+export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number, widthMm = 0, stays?: (patch: SmallPatch) => boolean, near = neighboursOf(mesh.indices, mesh.positions.length / 3)): Uint8Array {
+  const { positions: p, indices: x } = mesh, n = x.length / 3;
   const side = (i: number): number => {
     const a = 3 * x[i]!, b = 3 * x[i - (i % 3) + ((i + 1) % 3)]!;
     return Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
   };
+  // Every round adds them up again.
+  const areas = Float64Array.from({ length: n }, (_, t) => triangleArea(p, x, t));
   // The smallest go first, so that specks beside each other end in the colour around all of them.
   for (let round = 0; round < 8; round++) {
     const seen = new Uint8Array(n), small: { area: number; list: number[] }[] = [];
@@ -139,7 +141,7 @@ export function withoutSpecks(mesh: TriMesh, paint: Uint8Array, leastMm2: number
       let area = 0, perimeter = 0;
       seen[t] = 1;
       for (let i = 0; i < list.length; i++) {
-        area += triangleArea(p, x, list[i]!);
+        area += areas[list[i]!]!;
         for (let k = 0; k < 3; k++) {
           const o = near[3 * list[i]! + k]!;
           if (widthMm && o >= 0 && paint[o] !== paint[t]) perimeter += side(3 * list[i]! + k);

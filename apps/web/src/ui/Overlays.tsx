@@ -6,6 +6,7 @@ import { plainMessage } from '../state/wording';
 import { dialogFocus } from './dialogFocus';
 import { Details } from './Problem';
 import { useLengths } from '../state/units';
+import { Tap } from './Tap';
 
 type Toast = ReturnType<typeof useApp.getState>['toasts'][number];
 const ICON = { info: Info, success: CircleCheck, warning: TriangleAlert, error: CircleAlert } as const;
@@ -32,7 +33,7 @@ export function Toasts() {
           <div key={t.id} className={`toast toast-${t.kind}`}>
             <Icon size={18} aria-hidden="true" />
             <div>
-              {L.text(text)}
+              <Tap>{L.text(text)}</Tap>
               {t.action && <button type="button" className="toast-action" data-testid="toast-action" onClick={() => { t.action!.run(); close(t.id); }}>{t.action.label}</button>}
               {details && <Details text={L.text(details)} onToggle={(open) => setHeld((h) => [...h.filter((x) => x.id !== t.id), ...(open ? [t] : [])])} />}
             </div>

@@ -40,6 +40,8 @@ export function ownSeats(parts: readonly { key: string; sits?: Sits }[]): [strin
 export function connectorLine(c: PartClean): string {
   // Said first: it shows, and it can be avoided.
   if (c.leftMm2) return `About ${(c.leftMm2 / 100).toFixed(1)} cm² of it stayed on the other part, because it would not come off in one piece. Split it in two, such as front and back, to take all of it · ${connectorLine({ ...c, leftMm2: undefined })}`;
+  if (c.leftShare) return `About ${Math.round(100 * c.leftShare)} % of what you see of it stayed on the other part, in its colour, because it would come loose on its own. Touch up the colour there · ${connectorLine({ ...c, leftShare: undefined })}`;
+  if (c.behindMm3) return `The hollow behind its lip was filled, so that it is one piece. From the front it looks the same · ${connectorLine({ ...c, behindMm3: undefined })}`;
   if (c.cameMm2) return `A piece that hung on by it alone came off with it (about ${(c.cameMm2 / 100).toFixed(1)} cm² of it shows) · ${connectorLine({ ...c, cameMm2: undefined })}`;
   if (c.tookMm2) return `What goes round it came off with it, such as a band or a ribbon (about ${(c.tookMm2 / 100).toFixed(1)} cm²). You can split it off afterwards · ${connectorLine({ ...c, tookMm2: undefined })}`;
   const back = flatBackWords(c);

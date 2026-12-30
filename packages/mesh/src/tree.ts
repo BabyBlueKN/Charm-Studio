@@ -14,12 +14,14 @@ export class TriTree {
   ) {
     const count = idx.length / 3;
     const box = new Float32Array(count * 6);
+    // The middles lie in the order of the slots and move with them, so that a pass over a node reads one stretch of memory.
     const mid = new Float32Array(count * 3);
     const order = (this.order = new Uint32Array(count));
     for (let t = 0; t < count; t++) {
       order[t] = t;
+      const i = 3 * idx[3 * t]!, j = 3 * idx[3 * t + 1]!, l = 3 * idx[3 * t + 2]!;
       for (let k = 0; k < 3; k++) {
-        const p = pos[3 * idx[3 * t]! + k]!, q = pos[3 * idx[3 * t + 1]! + k]!, r = pos[3 * idx[3 * t + 2]! + k]!;
+        const p = pos[i + k]!, q = pos[j + k]!, r = pos[l + k]!;
         const lo = Math.min(p, q, r), hi = Math.max(p, q, r);
         box[6 * t + k] = lo;
         box[6 * t + 3 + k] = hi;
@@ -30,55 +32,66 @@ export class TriTree {
     const bounds = new Float32Array(max * 6);
     const a = new Int32Array(max), n = new Int32Array(max);
     let nodes = 1;
-    const work: [number, number, number][] = [[0, 0, count]];
+    // Node, first slot, end.
+    const work: number[] = [0, 0, count];
     while (work.length) {
-      const [node, start, end] = work.pop()!;
-      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      const cl = [Infinity, Infinity, Infinity], ch = [-Infinity, -Infinity, -Infinity];
-      for (let i = start; i < end; i++) {
-        const t = order[i]!;
-        for (let k = 0; k < 3; k++) {
-          lo[k] = Math.min(lo[k]!, box[6 * t + k]!);
-          hi[k] = Math.max(hi[k]!, box[6 * t + 3 + k]!);
-          cl[k] = Math.min(cl[k]!, mid[3 * t + k]!);
-          ch[k] = Math.max(ch[k]!, mid[3 * t + k]!);
-        }
-      }
-      for (let k = 0; k < 3; k++) {
-        bounds[6 * node + k] = lo[k]!;
-        bounds[6 * node + 3 + k] = hi[k]!;
-      }
+      const end = work.pop()!, start = work.pop()!, node = work.pop()!;
       if (end - start <= LEAF) {
         a[node] = start;
         n[node] = end - start;
         continue;
       }
-      let axis = 0;
-      for (let k = 1; k < 3; k++) if (ch[k]! - cl[k]! > ch[axis]! - cl[axis]!) axis = k;
-      const cut = (cl[axis]! + ch[axis]!) / 2;
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = 3 * start, e = 3 * end; i < e; i += 3) {
+        const x = mid[i]!, y = mid[i + 1]!, z = mid[i + 2]!;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+      let axis = 0, wide = x1 - x0, cut = (x0 + x1) / 2;
+      if (y1 - y0 > wide) [axis, wide, cut] = [1, y1 - y0, (y0 + y1) / 2];
+      if (z1 - z0 > wide) [axis, cut] = [2, (z0 + z1) / 2];
       let i = start, j = end;
       while (i < j) {
-        if (mid[3 * order[i]! + axis]! < cut) i++;
+        if (mid[3 * i + axis]! < cut) i++;
         else {
           j--;
           const s = order[i]!;
           order[i] = order[j]!;
           order[j] = s;
+          for (let k = 0; k < 3; k++) {
+            const m = mid[3 * i + k]!;
+            mid[3 * i + k] = mid[3 * j + k]!;
+            mid[3 * j + k] = m;
+          }
         }
       }
       if (i === start || i === end) i = (start + end) >> 1; // all centres equal
       a[node] = nodes;
-      work.push([nodes, start, i], [nodes + 1, i, end]);
+      work.push(nodes, start, i, nodes + 1, i, end);
       nodes += 2;
+    }
+    // From the leaves up: the halves of a node come after it.
+    for (let node = nodes - 1; node >= 0; node--) for (let k = 0; k < 3; k++) {
+      let lo = Infinity, hi = -Infinity;
+      if (n[node] || !count) for (let i = a[node]!, e = i + n[node]!; i < e; i++) {
+        lo = Math.min(lo, box[6 * order[i]! + k]!);
+        hi = Math.max(hi, box[6 * order[i]! + 3 + k]!);
+      }
+      else {
+        const l = 6 * a[node]! + k;
+        lo = Math.min(bounds[l]!, bounds[l + 6]!);
+        hi = Math.max(bounds[l + 3]!, bounds[l + 9]!);
+      }
+      bounds[6 * node + k] = lo;
+      bounds[6 * node + 3 + k] = hi;
     }
     this.bounds = bounds.slice(0, nodes * 6);
     this.a = a.slice(0, nodes);
     this.n = n.slice(0, nodes);
-  }
-
-  /** The triangles leaf by leaf, those of one leaf beside each other: a view of the tree's own list, not to be changed. */
-  *leaves(): Generator<Uint32Array> {
-    for (let i = 0; i < this.n.length; i++) if (this.n[i]) yield this.order.subarray(this.a[i]!, this.a[i]! + this.n[i]!);
   }
 
   /** Calls `hit` for every triangle in a leaf whose box touches the given box. */

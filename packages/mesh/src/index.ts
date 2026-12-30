@@ -50,9 +50,9 @@ export { coarser } from './coarser';
 export { airStarts, type AirStart, bandBack, bestWayUp, flatWayUp, hollowSide, hangsOver, type FlatSizes, wayChoices, layerAngle, type WayGoal, laid, layDown, supportOf, wayOf, type WaySizes, type WayUp, waysAround } from './wayUp';
 export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, type SplitSizes } from './autoSplit';
 
-export { jointPicks, colourGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
+export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -62,7 +62,7 @@ export { footAbove, limbAtColour, limbLoop, wholeTail, type LimbEdge, type LimbE
 export { lineOf, lineRing, printablePlane, shellPlane, skinFor, type FlatCut, type FlatCutSizes, type LineRing, type ShellCut, type Skin } from './flatCut';
 export { placeDots, type PlaceDotsSizes, type PlacedDots } from './placeDots';
 export { labOf } from './regions';
-export { edgeLeg, edgeMarks, facing, snapLine, snapPlace, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes, liesOnEdge, raggedOf, type SnapAsked } from './snapLine';
+export { edgeLeg, edgeMarks, edgesAhead, facing, snapLine, snapOpen, snapPlace, putDots, lineBetween, type WayBetween, withoutSlips, type EdgeMarks, type Snapped, type SnapSizes, liesOnEdge, raggedOf, type SnapAsked } from './snapLine';
 export { closedSeam, hitOn, onSkin as placeOnSkin, planeOf, seamSkin, seamThrough, SEAM_SIZES, type KnownLegs, type Seam, type SeamSizes, type SeamSkin } from './seam';
 export { findRough, ROUGH_SIZES, type RoughPlace, type RoughSizes } from './rough';
 export { colourCandidates, colourChanges, naturalParts, planCuts, smoothOutline, withinRoom, withoutHoles, wrapped, type PartCandidate, type PartIdea, type PlanSizes } from './partPlan';
@@ -84,6 +84,7 @@ export { cutRow, inRows, isRow, rowStand, type ClawRowSizes, type LooseClaw } fr
 export { clearRim, type ClearRim, type ClearRimSizes } from './clearRim';
 export { pickPart, thingAt, type Picked, type PickPoint, type PickReason } from './pickPart';
 export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './pickArea';
+export { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, wholeFigure, type WholeFigure, type WholeSizes } from './wholeFigure';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
@@ -98,6 +99,7 @@ export { propsFor, propTestPiece, standing, standingWay, standWords, steady, ste
 export { connectParts, magnetChoices, magnetHold, MAGNET_LAYOUT, MAGNET_MARKING, magnetMarks, magnetMeshes, magnetName, magnetParts, magnetsToBuy, magnetTestPiece, type Magnet, type MagnetAsk, type MagnetJoint, type MagnetPair, type MagnetSizes, type NoMagnet, type Pocket } from './magnets';
 export { checkPockets, type PocketCheckSizes, type PocketFinding } from './pocketCheck';
 export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsHidden, showing, weakPlaces, type GoalSizes, type GoalTry, type GoalWay, type GoalWays, type Weak } from './goalWay';
+export { foldShadows, takenSkin, type ShadowSizes, type TakenShadow } from './foldShadow';
 export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
 export { type GrooveLineSizes } from './grooveLines';
 export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPicture';
@@ -123,7 +125,7 @@ export { evened, evenWide, type EvenSizes, type EvenWay } from './evenWide';
 export { middleAt, onlyMark, paintOnly, trianglesAt } from './onlyThese';
 export { partPictures, type SmallPicture } from './partPicture';
 export { findOneColour, type OneColour, type OneColourSizes } from './oneColour';
-export { asFixed, faceOf, faultMark, findFaults, type Fault, type FaultKind, type FaultSizes } from './faults';
+export { asFixed, faceOf, faultMark, findFaults, seenFromOutside, type Fault, type FaultKind, type FaultSizes } from './faults';
 export { fill, fillFind, finer, mainColour, ownColour, sizesFor, type FillSizes } from './fill';
 export { strokeInside, brushWithin, fitted, inPattern, onShape, platesOn, staying, type PlatesFor, type ThinSizes } from './within';
 export { betweenColours, fillTurns, stripesFrom, type Stripe, type StripeSizes } from './stripes';
@@ -143,8 +145,10 @@ export { smallGaps, type SmallGapSizes, type GapAttachment, type SmallGapResult 
 export { slit, type SlitSizes, type SlitResult } from './slit';
 export { makeTexts, showText, textAt, textSurface, TEXT_STOPS, turnFor, withTexts, type TextOn, type TextOnMade, type TextOnSizes, type TextPlace, type TextProblem, type TextShown, type TextSurface } from './textOn';
 export { textFrame } from './textOnMap';
+export { RULE_SAMPLES, rulePiece, sampleLabel, type RulePart, type RulePiece, type RuleSample, type RuleShape } from './rulePiece';
 export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoSizes, type LetGoWay } from './letGoPiece';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
+export { clearBelow, type ClearSizes } from './clearBelow';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
 export { bendAcross, climbsOver, sideBehind, type Over, type OverSizes } from './goesBehind';
 export { plainSeams, type PlainSizes } from './plainSeams';

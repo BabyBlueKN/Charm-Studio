@@ -81,6 +81,9 @@ export const coatsOnRoomy = (base: Mesh, of: Uint8Array | null, roomy: Mesh): Ui
 
 /** The triangle of the file whose colour this one shows, or less than 0. */
 const like = (s: number): number => Math.max(s, likeOf(s));
+/** Whether a small patch of `paint` is meant, by the colours its values stand for and by those the file has there. */
+const meantOn = (mesh: Mesh, paint: Uint8Array, colours: Parameters<typeof detailOn>[0], { rgb }: Palette): ReturnType<typeof detailOn> =>
+  detailOn(colours, splitterDefaults.colourLines.details, 1, metAtCorners(mesh, paint), rgb && { of: paint, near: neighboursOf(mesh.indices, mesh.positions.length / 3), at: (t) => { const s = 3 * like(mesh.source[t]!); return s < 0 ? null : rgb.subarray(s, s + 3); } });
 /** The filaments of the few colours of the model (`filamentOf`, 0: none) and of the coats. */
 export interface Filaments { palette: Palette; filamentOf: readonly number[]; coat?: { of: Uint8Array; to: readonly number[] } | null }
 /** Skin whose color has no filament takes the one round it, and never just the one that covers most: a leftover on a sleeve is no spot of the dress. */
@@ -120,7 +123,7 @@ export function filamentsOn(mesh: Mesh, from: Filaments, painted: boolean, least
   if (!painted) return { filament, mm2, paint: null, fine: [] };
   paint.forEach((f, t) => { if (!f) paint[t] = filament; });
   // Each filament by the largest colour of the model that it was given to.
-  const known: ([number, number, number] | null)[] = Array.from({ length: Math.max(filament, ...from.filamentOf) + 1 }, (_, f) => from.palette.colours[from.filamentOf.indexOf(f)]?.rgb ?? null), meant = detailOn(known, splitterDefaults.colourLines.details, 1, metAtCorners(mesh, paint)), of = new Map<number, number>();
+  const known: ([number, number, number] | null)[] = Array.from({ length: Math.max(filament, ...from.filamentOf) + 1 }, (_, f) => from.palette.colours[from.filamentOf.indexOf(f)]?.rgb ?? null), meant = meantOn(mesh, paint, known, from.palette), of = new Map<number, number>();
   // It may be looked at in several rounds: once by one of its triangles.
   withoutSpecks(mesh, paint, leastMm2, 0, (patch) => { const stays = meant(patch); if (stays) of.set(patch.list[0]!, detailWidth(patch.mm2, patch.long)); return stays; });
   if (hand) paint.forEach((_, t) => { const f = mesh.source[t] === -1 ? 0 : by(t); if (f) paint[t] = f; });
@@ -151,7 +154,7 @@ export function coloursWorn(mesh: Mesh, palette: Palette, shares: readonly numbe
   if (!asked.size) return out;
   let had = worn.get(mesh);
   if (had?.palette !== palette || had.of !== coat) {
-    const kinds = Uint8Array.from(mesh.source, (q, t) => { const s = like(q); return s < 0 || coat?.[t] ? 255 : palette.of[s]!; }), got = new Set<number>(), meant = detailOn(palette.colours.map((c) => c.rgb), splitterDefaults.colourLines.details, 1, metAtCorners(mesh, kinds));
+    const kinds = Uint8Array.from(mesh.source, (q, t) => { const s = like(q); return s < 0 || coat?.[t] ? 255 : palette.of[s]!; }), got = new Set<number>(), meant = meantOn(mesh, kinds, palette.colours.map((c) => c.rgb), palette);
     withoutSpecks(mesh, kinds, Infinity, 0, (patch) => { if (!got.has(patch.is) && meant(patch)) got.add(patch.is); return true; });
     worn.set(mesh, (had = { palette, of: coat, got }));
   }
@@ -165,7 +168,7 @@ export const placesOf = (coats: readonly FilamentCoat[], inks: readonly HandInk[
 export function areaAt(mesh: Mesh, palette: Palette, coat: Uint8Array | null, at: number): Uint8Array {
   // As the eye sees it: specks are not in the way, but a small button is one: a click on it is meant for it, and one beside it leaves it.
   const kinds = Uint8Array.from(mesh.source, (q) => { const s = like(q); return s < 0 ? 255 : palette.of[s]!; });
-  withoutSpecks(mesh, kinds, splitterDefaults.project.leastPatchMm2, 0, detailOn(palette.colours.map((c) => c.rgb), splitterDefaults.colourLines.details, 1, metAtCorners(mesh, kinds)));
+  withoutSpecks(mesh, kinds, splitterDefaults.project.leastPatchMm2, 0, meantOn(mesh, kinds, palette.colours.map((c) => c.rgb), palette));
   if (coat) coat.forEach((c, t) => { if (c && mesh.source[t] !== -1) kinds[t] = Math.min(254, palette.colours.length + c); });
   return sameColourArea(neighboursOf(mesh.indices, mesh.positions.length / 3), mesh.source, kinds, at);
 }

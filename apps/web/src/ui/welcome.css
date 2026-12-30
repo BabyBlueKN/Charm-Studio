@@ -221,7 +221,7 @@
 .welcome h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; }
 
 .welcome-starts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-4); }
-.welcome-start { display: flex; flex-direction: column; gap: 2px; padding: 0 0 var(--sp-4); overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+.welcome-start { display: flex; flex-direction: column; gap: 2px; padding: 0 0 var(--sp-4); overflow: hidden; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
 .welcome-start strong { margin-top: var(--sp-3); font-size: calc(var(--fs-md) + 1px); font-weight: 600; }
 .welcome-start > :is(strong, span:last-child) { padding: 0 var(--sp-4); }
 .welcome-start > span:last-child { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.4; }
@@ -229,7 +229,6 @@
 [data-theme='dark'] .welcome-art { background: var(--panel-2); }
 .welcome-art svg { display: block; width: 100%; height: clamp(90px, 15vh, 150px); }
 .welcome-start:hover, .welcome-shape:hover { border-color: var(--accent); box-shadow: var(--shadow-float); }
-.welcome-start:hover { transform: translateY(-2px); }
 
 .welcome-more { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-5); }
 .welcome-more > section { min-width: 0; }
@@ -339,7 +338,7 @@
 .tool-slim .rg-shapes + .rb-group { margin-top: 2px; padding-top: 3px; border-top: 1px solid var(--border); }
 .tool-slim .rb-btn { width: 38px; height: 32px; padding: 0; }
 /* A low window: all tools still without scrolling. */
-@media (max-height: 760px) { .tool-slim .rb-btn:not(.rb-pop *) { height: 30px; } }
+@media (max-height: 760px) { .tool-slim .rb-btn:not(.rb-pop *) { height: 28px; } }
 /* A group that is open beside the column: outlined, where a tool that is on is filled. */
 .tool-slim .rb-btn.active:not(.on, .rb-pop *) { background: var(--accent-2); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
 .tool-slim .rb-pop .rb-btn { width: auto; min-width: 58px; height: 52px; padding: 0 8px; }

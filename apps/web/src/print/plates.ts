@@ -3,12 +3,12 @@ import type { Vec3 } from '@charm-studio/core';
 import type { PrintSide } from '@charm-studio/document';
 import type { MeshData } from '@charm-studio/kernel/browser';
 import type { PartPlaces, PartShape } from '@charm-studio/render';
-import { pieceSpot, type FitSaid, type PartPlace, type Slopes, type HeadRoom, type Stood, type PieceBlock, type PieceShape, type PostBlock } from '@charm-studio/bambu3mf';
+import { pieceSpot, type CareSaid, type FitSaid, type PartPlace, type Slopes, type HeadRoom, type Stood, type PieceBlock, type PieceShape, type PostBlock } from '@charm-studio/bambu3mf';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { shownPart, type BambuDense } from '../export/shownPart';
 import type { LookPart } from '../printing/lookFor';
 
-export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array; /** As in `LookPart`. */ ringMm?: number; /** Its layers, as the list of heights of its object (`shapeLayers.ts`); without: even ones. */ layers?: string; /** Where it follows its shape: how that slopes. */ slopes?: Slopes; /** Shown in these colors instead of its own. */ places?: PartPlaces; /** Where its filling is denser, and how full it is elsewhere, %. */ dense?: BambuDense[]; full?: number; /** Its hidden edge on the plate, where that is set back. */ fit?: FitSaid }
+export interface PlatePart { id: string; name: string; shape: PartShape; /** Its colour where the shape has none of its own. */ tint: string; /** From where the shape is to its place, with the middle of the plate at 0, 0. */ at: Vec3; /** 1 for each triangle that is a hidden face of a cut, where that is known. */ hidden?: Uint8Array; /** As in `LookPart`. */ ringMm?: number; /** Its layers, as the list of heights of its object (`shapeLayers.ts`); without: even ones. */ layers?: string; /** Where it follows its shape: how that slopes. */ slopes?: Slopes; /** Shown in these colors instead of its own. */ places?: PartPlaces; /** Where its filling is denser, and how full it is elsewhere, %. */ dense?: BambuDense[]; full?: number; /** Its hidden edge on the plate, where that is set back. */ fit?: FitSaid; /** What its weak places get. */ care?: CareSaid }
 /** A purge piece beside its part. `shape`: where it stands, with the middle of the plate at 0, 0. */
 export interface ShownPiece extends Omit<PlatePart, 'hidden'>, Pick<PieceBlock, 'zones' | 'from' | 'size' | 'changes'> { /** What it became. */ piece: PieceShape; /** Its front left corner on the plate. */ corner: [number, number]; grams: number; /** Put there by hand. */ moved: boolean }
 /** `id`, `name`: of its part. `hexes`: the colour of each filament. */

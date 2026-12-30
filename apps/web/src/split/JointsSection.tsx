@@ -23,6 +23,7 @@ import { EyeSection, eyeLine } from './EyeSection';
 import { otherEye } from './otherEye';
 import { flatBetween, isEye, isHand, isMagnet, layoutOf, LOOSE_LAYOUT, slantedCuts, type JoinKind } from './recipe';
 import { whyHeld } from './heldWords';
+import { Tap } from '../ui/Tap';
 
 type Joint = Joined['joints'][number];
 const D = splitterDefaults.pegs, D_FLAT = splitterDefaults.flatEnough;
@@ -87,7 +88,7 @@ export function JointsSection() {
   const mine = joined?.now === now ? joined : null, pieces = mine?.joints.flatMap((j) => j.loose) ?? [], count = printedOf(pieces).filter((p) => !p.drill).length;
   // While they are worked out again the joints stay in the list as they were, and what is open stays open.
   const { joints, magnets } = mine ?? (last?.now === now && !pegProblem ? last : { joints: [], magnets: [] }), held = mine?.magnets.filter((m) => m.pairs.length).length ?? 0, built = mine?.joints.filter((j) => j.built).length ?? 0, balls = mine?.joints.filter((j) => j.eye?.made && j.eye.ballMm).length ?? 0;
-  const found = [cutLine(pieces), drillLine(pieces), count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved with the parts${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? ', plus spares' : ' as one file'}.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`, balls > 0 && `${balls === 1 ? '1 eye is a ball' : `${balls} eyes are balls`}.`].filter(Boolean).join(' ');
+  const found = [cutLine(pieces), drillLine(pieces), count > 0 && `${count} loose ${count === 1 ? 'peg' : 'pegs'}, saved ${mine!.joints.some((j) => j.loose.some((p) => p.sized)) ? 'too, with spares' : 'as one file'}.`, built > 0 && `Pegs, pins or a taper in ${built} ${built === 1 ? 'joint' : 'joints'}.`, held > 0 && `Magnets in ${held} ${held === 1 ? 'joint' : 'joints'}.`, balls > 0 && `${balls === 1 ? '1 eye is a ball' : `${balls} eyes are balls`}.`].filter(Boolean).join(' ');
   const forAll = kindOfAll(s, joints, !!said && said.now === now && said.pegs.joints === pegs.joints);
   return (
     <Section kind="shape" icon={Puzzle} title="Connectors" id="model-pegs" help={helpLines('For all joints: one connector for every place where two parts meet.', 'For one joint: click it in the list, or its peg in the picture, to change only that one.', 'A peg is square. Round pins go in round holes of both parts, which a drill bit can clean; there are two where there is room, so that the parts cannot turn. They are printed as halves, or cut from filament. A taper is the shape of the cut itself: it goes in at a slant from the seam and then is flat, so the parts center themselves and need no peg. The cuts are made again for it, and one with no room for it keeps what it has; parts that sit in a taper of their own keep it. With magnets the parts come apart again. None: two flat faces, held by glue alone.')}>
@@ -102,7 +103,7 @@ export function JointsSection() {
         </>
       ) : (
         <>
-          <p className="hint" role="status" data-testid="pegs-found">{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : joints.some((j) => j.why === 'plain') ? 'Flat faces, no pegs yet. Click a joint below to choose 1, 2 or 3 holes.' : 'No place has room for a connector.'))} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span><span className="help-line">Loose pegs are in the same file as the parts, with one spare of each size.</span></HelpMark></p>
+          <p className="hint" role="status" data-testid="pegs-found"><Tap>{pegProblem ?? (!mine ? 'Looking where connectors fit…' : found || (joints.length > 0 && joints.every((j) => j.why === 'small' || flatWords(j, now.parts)) ? 'Small parts: flat and glued, no connector needed.' : joints.some((j) => j.why === 'plain') ? 'Flat faces, no pegs yet. Click a joint below to choose 1, 2 or 3 holes.' : 'No place has room for a connector.'))} <HelpMark name="How do the parts close?" testId="joint-room-help"><JointDrawing /><span className="help-line">The seam you see closes first. There is a little room behind it, also for glue.</span><span className="help-line">Loose pegs are in the same file as the parts, with one spare of each size.</span></HelpMark></Tap></p>
           <GluedNow mine={mine} />
           {joints.length > 0 && <JointList joints={joints} magnets={magnets} ready={!!mine} />}
           <details className="more-options">

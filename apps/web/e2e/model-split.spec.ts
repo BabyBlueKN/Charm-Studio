@@ -415,9 +415,9 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
   await start(page);
   await open(page, 'box.obj', Buffer.from(boxObj()));
   await cutFlat(page, 2);
-  await page.waitForTimeout(500);
+  await expect(page.getByTestId('model-busy')).toHaveCount(0);
   // A cut far above the model, as if the cutting had changed since.
-  const height = (z: number | null) => page.evaluate((z) => new Promise<number>((done, fail) => {
+  const height = (z: number | null, at = false) => page.evaluate(([z, at]) => new Promise<number>((done, fail) => {
     const r = indexedDB.open('charm-studio-models');
     r.onerror = () => fail(r.error);
     r.onsuccess = () => {
@@ -425,11 +425,16 @@ test('cuts that cannot be made again stay stored, until the size is changed', as
       all.onsuccess = () => {
         const k = all.result[0] as { recipe: { cuts: { plane: { point: number[] } }[] } };
         if (z !== null) { k.recipe.cuts[0]!.plane.point[2] = z; tx.objectStore('recipes').put(k); }
-        tx.oncomplete = () => { r.result.close(); done(k.recipe.cuts.length); };
+        tx.oncomplete = () => { r.result.close(); done(at ? k.recipe.cuts[0]!.plane.point[2]! : k.recipe.cuts.length); };
       };
     };
-  }), z);
-  await height(500);
+  }), [z, at] as const);
+  // The app may still keep its last change, as the places for pegs it worked out: it is done once the cut stays where it was put.
+  await expect(async () => {
+    await height(500);
+    await page.waitForTimeout(1500);
+    expect(await height(null, true)).toBe(500);
+  }).toPass();
   await page.reload();
   await toSplit(page);
   await page.getByTestId('kept-model').click();
@@ -486,7 +491,7 @@ test('a kept cut that comes out differently holds back the cuts after it, and th
   const other = [cuts[0]!.made![0]! * 1.5, cuts[0]!.made![1]! * 0.5];
   await kept(other);
   await again();
-  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut or undoing removes it.');
+  await expect(problem).toContainText('Cut 1 of 2 came out differently in this version. The 1 cut after it is kept for now; making a new cut removes it.');
   await expect(parts).toHaveCount(2);
   await page.waitForTimeout(500);
   const after = await kept(null);

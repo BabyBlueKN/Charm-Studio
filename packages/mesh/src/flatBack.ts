@@ -212,7 +212,8 @@ function shaftIn(engine: Engine, own: Own, whole: Manifold, cutter: Manifold, or
     });
     const seen = keep(new engine.CrossSection(cover)), footMm2 = seen.area();
     const acrossMm = widest(cover.flat()), fillMm = Math.max(s.fillMm, s.fillShare * acrossMm);
-    if (!howHeld({ footMm2, acrossMm, highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
+    // Wider than small, what is cut and filled for it lies open beside it (a band under a bun, a glove on a body): that one tapers, then is flat.
+    if (acrossMm > small.smallMm || !howHeld({ footMm2, acrossMm, highMm: top - low, mm3: piece.volume(), share: piece.volume() / whole.volume() }, small).flat) throw new MeshError('bad-pick', 'This is no small part.');
     // What it covers, a little inside the edge, with round corners: the hole, with its room, stays behind the part as well.
     const inside = keep(keep(seen.offset(-s.rimMm - s.roundMm, 'Round')).offset(s.roundMm, 'Round')), rings = inside.toPolygons().map((r) => r as Ring).sort((a, b) => Math.abs(areaOf(b)) - Math.abs(areaOf(a))), outline = rings[0];
     // A ring goes round something of the rest.

@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Lying, Position } from '../export/position';
 
 type Vec3 = [number, number, number];
-const run = vi.hoisted(() => ({ state: {} as Record<string, unknown>, laid: [] as unknown[], asked: [] as { key: string; now: unknown; known: unknown }[], answer: (_: string): unknown => null, wait: null as Promise<void> | null, ended: 0, bySize: {} as Record<number, string> }));
-vi.mock('comlink', () => ({ transfer: <T>(v: T) => v, wrap: () => ({ position: async (part: { hidden: Uint8Array }, now: unknown, known: unknown) => { const key = run.bySize[part.hidden.length]!; run.asked.push({ key, now, known }); if (run.wait) await run.wait; const a = run.answer(key); if (a instanceof Error) throw a; return a; } }) }));
+const run = vi.hoisted(() => ({ state: {} as Record<string, unknown>, laid: [] as unknown[], asked: [] as { key: string; now: unknown; known: unknown; layers?: unknown }[], answer: (_: string): unknown => null, wait: null as Promise<void> | null, ended: 0, bySize: {} as Record<number, string> }));
+vi.mock('comlink', () => ({ transfer: <T>(v: T) => v, wrap: () => ({ position: async (part: { hidden: Uint8Array }, now: unknown, known: unknown, layers: unknown) => { const key = run.bySize[part.hidden.length]!; run.asked.push({ key, now, known, ...(layers !== null && { layers }) }); if (run.wait) await run.wait; const a = run.answer(key); if (a instanceof Error) throw a; return a; } }) }));
 vi.mock('../split/model', () => ({
   LANES: 2, useModel: { getState: () => run.state },
   askModel: async (f: (a: { laidPart: (key: string) => unknown }) => unknown) => f({ laidPart: (key) => { const n = Number(Object.entries(run.bySize).find(([, k]) => k === key)![0]); return { positions: new Float32Array(9), indices: new Uint32Array(3 * n), hidden: new Uint8Array(n) }; } }),
@@ -13,7 +13,7 @@ vi.mock('../split/model', () => ({
   setPartsDown: (down: unknown, found: boolean) => { run.laid.push([down, found]); run.state = { ...run.state, lay: { on: true, down } }; },
 }));
 vi.stubGlobal('Worker', class { onerror = null; terminate(): void { run.ended++; } });
-const { layAll, layBack, saidNow, stopLaying, useLayAll } = await import('./layAll');
+const { layAll, layBack, saidNow, stopLaying, tiltIt, useLayAll } = await import('./layAll');
 
 const lying = (down: Vec3, stands: Lying['stands'] = 'stands'): Lying => ({ down, stands, why: null, air: [], ceilingMm2: 0, footMm2: 50, heightMm: 10, low: true, seenMm2: 0, hiddenMm2: 0, costMm3: 0 });
 const stays = (): Position => { const now = lying([0, 0, -1]); return { now, best: now, turned: false, cleaner: false, looked: 1 }; }, turns = (down: Vec3): Position => ({ now: lying([0, 0, -1], 'falls'), best: lying(down), turned: true, cleaner: true, looked: 3 });
@@ -57,6 +57,22 @@ describe('laying all parts', () => {
     expect(said.parts.map((p) => [p.key, p.turned, p.cleaner, p.lies.stands])).toEqual([['a', false, false, 'stands'], ['b', false, false, 'falls'], ['c', false, false, 'stands']]);
     layBack('hand');
     expect(run.laid, 'nothing was said of that one').toHaveLength(2);
+  });
+  it('looks for a tilt only where it is told the layers, tilts only when that is asked for, and stands it up again', async () => {
+    const layers = { usualMm: 0.2, nozzleMm: 0.4, gapMm: 0.2 }, tilt = { down: [0, 0.4, -0.9] as Vec3, deg: 25, way: 'back' as const, now: { face: 160, all: 300 }, then: { face: 40, all: 200 }, reachMm: 8, lever: 2.3 }, tilted = (): unknown => saidNow(useLayAll.getState(), now())!.parts[0]!.tilt;
+    run.answer = () => ({ ...stays(), tilt });
+    await layAll({ keys: ['a'], whole: true, tilting: layers });
+    expect(run.asked[0]!.layers).toEqual(layers);
+    expect([run.laid, tilted()]).toEqual([[], { ...tilt, on: false }]);
+    tiltIt('a', true);
+    expect([run.laid.at(-1), tilted()]).toEqual([[{ a: tilt.down }, undefined], { ...tilt, on: true }]);
+    tiltIt('a', false);
+    expect([run.laid.at(-1), tilted()]).toEqual([[{ a: [0, 0, -1] }, undefined], { ...tilt, on: false }]);
+    run.answer = () => ({ ...stays(), tilt: null });
+    await layAll({ keys: ['a'], whole: true, tilting: layers });
+    expect(tilted()).toBeUndefined();
+    tiltIt('a', true);
+    expect(run.laid).toHaveLength(2);
   });
   it('says nothing any more once a part lies otherwise', async () => {
     await layAll({ keys: ALL, whole: true });

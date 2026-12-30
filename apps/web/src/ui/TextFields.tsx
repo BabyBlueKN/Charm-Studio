@@ -14,6 +14,7 @@ import { fonts, type FontEntry } from '../text/fonts';
 import { HelpMark } from './HelpMark';
 import { NumberField } from './NumberField';
 import { plainNotes } from './plainIssues';
+import { Tap } from './Tap';
 
 /** Typing pauses this long before the letters are made. */
 const PAUSE_MS = 600;
@@ -33,7 +34,7 @@ export function TextFields({ n, locked, more = true }: { n: TextNode | StampNode
     return (
       <div className="words-fields">
         <p className="readout text-quote">“{t.content}” · {t.fontName}</p>
-        <p className="hint">Click a letter to change it. <HelpMark name="Why can the words not be typed here?">These letters are separate pieces now. New words start again from the font.</HelpMark></p>
+        <p className="hint"><Tap>Click a letter to change it. <HelpMark name="Why can the words not be typed here?">These letters are separate pieces now. New words start again from the font.</HelpMark></Tap></p>
         {more && page('Change the words')}
       </div>
     );

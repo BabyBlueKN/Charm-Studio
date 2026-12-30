@@ -18,7 +18,7 @@ const { lookJob, makeJob } = await import('./readyJob');
 made.jobs = { look: lookJob, make: makeJob };
 const { cutPlan, planParts, redoModel, resizeModel, stopStep, undoModel, useModel, workerForTest } = await import('./model');
 const { readyAll, readyNear, readyOne, useReady } = await import('./ready');
-const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo } = await import('./readyWords');
+const { buttonState, doneLines, readyFirst, readyReport, readySizes, readyStage, readyToDo, shadowsTaken } = await import('./readyWords');
 const { readRecipe } = await import('./recipe');
 
 type Asked = Record<string, (...a: unknown[]) => unknown>;
@@ -107,7 +107,7 @@ describe('the version of the step', () => {
     expect(read(old)!.cuts).toEqual([old]);
   });
   it('colours fixed before lines went into grooves are read just as they were, and a new step says how many did', () => {
-    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, details: _d, hold: _o, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
+    const colours = { lines: 2, specks: 1, mm2: 3 }, { grooves: _g, softMm: _s, hueOff: _h, sameShade: _a, shadows: _w, ownShade: _o, details: _d, hold: _l, ...lines } = readySizes().colourLines, old = step({ colours }, { sizes: { ...readySizes(), colourLines: lines }, jobs: ['colours'] }), now = step({ colours: { ...colours, grooves: 4 } }, { jobs: ['colours'] });
     expect(read(old)!.cuts).toEqual([old]);
     expect(read(now)!.cuts).toEqual([now]);
     expect(doneLines({ colours: { ...colours, grooves: 4 } })).toContain('Colours brought into the groove beside them in 4 places');
@@ -116,6 +116,16 @@ describe('the version of the step', () => {
     // From the days before the share of one shade was kept, and one whose lines stayed as they were.
     const { sameShade: _b, ...grooved } = readySizes().colourLines, between = step({ colours: { ...colours, lines: 0, unlaid: true } }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: grooved } });
     expect(read(between)!.cuts).toEqual([between]);
+    // From the days before shadow in folds was painted over: made again without it.
+    const { shadows: _s1, ownShade: _o1, grooves: now1, ...unshaded } = readySizes().colourLines, { wholeMm2: _w1, ...plain } = now1!, shaded = step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...unshaded, grooves: plain } } });
+    expect(read(shaded)!.cuts).toEqual([shaded]);
+    expect(read(step({ colours }, { jobs: ['colours'], sizes: { ...readySizes(), colourLines: { ...readySizes().colourLines, shadows: { ...readySizes().colourLines.shadows!, ring: -1 } } } }))).toBeNull();
+    // Shadows that were taken are kept with it, so that each can be put back; damaged ones are not read.
+    const kept = [{ like: 4, faces: [2, 3, 9, 1] }, { like: 20, faces: [20, 1] }], took = step({ colours: { ...colours, shadows: kept } }, { jobs: ['colours'] });
+    expect(read(took)!.cuts).toEqual([took]);
+    expect(shadowsTaken([took, now, took])).toEqual([...kept, ...kept]);
+    expect(doneLines({ colours: { lines: 0, specks: 0, mm2: 3, shadows: kept } })).toEqual(['2 shadows in folds cleaned away']);
+    for (const shadows of [[], 2, [{ like: -1, faces: [2, 3] }], [{ like: 1, faces: [2] }], [{ like: 1, faces: [4, 3, 5, 1] }], [null]]) expect(read(step({ colours: { ...colours, shadows: shadows as never } }, { jobs: ['colours'] }))).toBeNull();
     expect(read(step({ colours: { ...colours, unlaid: 1 as never } }, { jobs: ['colours'] }))).toBeNull();
   });
   it('colours fixed before small details were kept and lines were held are read without either, so that they come out as they did', () => {
@@ -317,4 +327,15 @@ it('stopped just as it is ready, it leaves what Redo had, with the parts of then
   expect(useModel.getState().now.parts[0]!.key).toBe(key);
   // The worker has the very same part under that name, not the one that was given up.
   expect(await real.prints!([key])).toEqual(shape);
+}, 120_000);
+
+it('shows the whole length where two surfaces nearly touch, however finely they are made', async () => {
+  // Two halves of a ball, 0.015 mm apart: 256 open edges, more than are shown one by one.
+  const { positions: p, indices: x } = sphere(20, 64), n = p.length / 3, up = (t: number): boolean => [0, 1, 2].reduce((z, k) => z + p[3 * x[t + k]! + 2]!, 0) > 0;
+  await open(false, objOf({ positions: Float32Array.from([...p, ...p.map((v, i) => (i % 3 === 2 ? v + 0.015 : v))]), indices: x.map((v, i) => (up(i - (i % 3)) ? v + n : v)) }));
+  await vi.waitFor(() => expect(useReady.getState().look?.finding).toBe('near-shells'), { timeout: 30_000 });
+  const shown = useReady.getState().look!.places.repair!, all = new Set<number>();
+  for (const { positions: p } of shown) for (let i = 0; i < p.length; i += 3) all.add(Math.floor(((Math.atan2(p[i + 1]!, p[i]!) / Math.PI + 1) * 18) % 36));
+  expect(shown).toHaveLength(1);
+  expect(all.size).toBe(36);
 }, 120_000);

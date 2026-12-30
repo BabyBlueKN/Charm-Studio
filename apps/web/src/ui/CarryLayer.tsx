@@ -9,6 +9,7 @@ import { usePage } from '../state/pages';
 import { useAppTab } from '../state/uiMode';
 import { useShownView } from '../state/shownView';
 import { lengths } from '../state/units';
+import { Tap } from './Tap';
 
 /** The view under an event: only its drawing surface counts, not the panels on top of it. */
 function viewUnder(t: EventTarget | null): Where | null {
@@ -144,7 +145,7 @@ export function CarryLayer() {
         {item && (
           <>
             <strong>{item.label}</strong>
-            <span>{item.kind === 'object' ? 'Click where it should go' : 'Click to put it down'}</span>
+            <span><Tap>{item.kind === 'object' ? 'Click where it should go' : 'Click to put it down'}</Tap></span>
             {item.kind !== 'object' && <span><kbd>Shift</kbd> + click for more</span>}
             <span><kbd>Alt</kbd> for no snapping</span>
             <span><kbd>Esc</kbd> to cancel</span>

@@ -247,7 +247,7 @@
 .side-steps button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 30px; padding: 0 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; }
 .side-steps button[aria-selected='true'] { border-color: var(--accent); background: var(--panel); color: var(--accent); font-weight: 600; }
 .side-steps svg { width: 14px; height: 14px; color: var(--warn-text); }
-.model-side > .side-scroll { flex: 1; min-height: 0; padding: 2px var(--sp-2) var(--sp-2); overflow-y: auto; }
+.model-side > .side-scroll { flex: 1; min-height: 0; padding: 2px var(--sp-2) 4px; overflow-y: auto; }
 .side-step { display: grid; gap: 6px; }
 .side-step[hidden] { display: none; }
 .side-scroll > .model-warning { margin-bottom: 6px; padding: 6px 8px; border-width: 1px; font-size: var(--fs-sm); }
@@ -271,6 +271,9 @@
 .model-side .btn-main { min-height: 32px; margin: 2px 0; }
 /* The button that does it stays in sight while its list is long. */
 .model-side .btn-primary.btn-main { position: sticky; bottom: -7px; z-index: 1; }
+/* Over a list of things to tick it has a strip above it that takes the clicks and does nothing with them. */
+.model-side .main-foot { position: sticky; bottom: -7px; z-index: 1; padding-top: 8px; background: var(--sec-bg, var(--panel)); }
+.model-side .main-foot > .btn-main { position: static; }
 .model-side .split-ways { display: flex; flex-wrap: wrap; }
 .model-side .split-ways button { flex: 1 1 calc(50% - 4px); display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; font-size: var(--fs-sm); white-space: nowrap; }
 .model-side .cut-slider { height: 26px; margin: 0; }
@@ -505,6 +508,8 @@
   .model-view > .tool-rail-3d { inset: auto 0 0; display: flex; gap: 2px; padding: 2px; overflow-x: auto; border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
   .model-view > .tool-rail-3d button { flex: 1 0 auto; width: auto; min-width: 66px; min-height: 48px; padding: 2px 4px; font-size: var(--fs-xs); line-height: 1.15; }
   .model-split .model-foot { inset: auto 4px 58px; justify-content: flex-start; }
+  /* What the app is doing, with its Cancel, is never under the cube. */
+  .model-note { z-index: 5; }
   .with-tiles .model-view:not(:has(> .tool-rail-3d)) > .model-foot { bottom: 4px; }
   .model-split .model-foot > :first-child { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
   .model-split .tool-about { display: none; }

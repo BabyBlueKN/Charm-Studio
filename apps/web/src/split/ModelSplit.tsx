@@ -3,7 +3,6 @@ import { useHandCut } from './handCut';
 import { HandWorking } from './HandWorking';
 /** A 3D model opened in the 3D Splitter: the model in the middle with the Together-Apart slider below it, what to do with it on the right. */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { Bandage, Blend, Spline, Box, Download, Eye, EyeOff, ListOrdered, Minus, MousePointerClick, Palette, Pencil, PenLine, Plus, RotateCw, Scissors, SplitSquareHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
 import type { Vec3 } from '@charm-studio/core';
 import { magnetDefaults, splitterDefaults } from '@charm-studio/defaults';
@@ -16,7 +15,7 @@ import { firstStep, goToStep, useSide, type SideStep } from './side';
 import { JoinWait, PaintWait, TileHead } from './TilePanel';
 import { useShownTheme } from '../ui/theme';
 import { finishedBox,
-  closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragDot, insertDot, seamDots,
+  closeDots, startDots, stopDots, chooseDot, deleteDot, deleteChosenDot, dotsAt, dragBack, dragDot, insertDot, seamDots,
   aim, changeChoice, chooseAt, divideAlong, strokeMissed, divideWith, stopStep, startDivide, joinColours, leaveColour, splitColours, unitsOf, loopAround, loopStarted, clearChoice, closeModel, cutModel, drawCut, deletePart, hidePart, isCut, partNamed, resizeSplit, resizeTakes, tallShown, propose, renamePart, sayHeight, repairModel, resizeModel, readyModel, uncut, saveParts, saveSheet, selectedPart, selectPart, setHollow, pickPegJoint, jointKey, setPlane, splitOff, startChoosing, waysNow, startMend, togglePlace, useModel, layOf, supportNow, choosePlanItem, choosesParts, planLine, planSeen, planSpot,
   takeOther, aimDot,
   overModel, viewOfModel, leaveLook, lookBefore, WAYS, waysApart, pegWayOf, type ModelPart, holdAsked,
@@ -44,7 +43,6 @@ import { DotsPanel } from './DotsPanel';
 import { SeamSection } from './SeamPanel';
 import { MagnetsToBuy } from './MagnetPanel';
 import { removePoint, toolHover, toolSpot, useCutTool, takeBackOut, toolStroke } from './cutTool';
-import { outOfTheWay, useOnlyPart } from './onlyPart';
 import { SplitToolRail, toolDot, ToolOver, ToolPanel, ToolTop, useToolView } from './ToolFrame';
 import { useEven } from './even';
 import { useEvenView } from './EvenPanel';
@@ -61,6 +59,7 @@ import { useFreeView } from './FreePanel';
 import { shiftDrag, shiftHover, shiftSpot, shiftStroke, useShift } from './shift';
 import { useShiftView } from './ShiftPanel';
 import { ModelCube, ModelSixViews } from './SixViews';
+import { useHiddenParts } from './hiddenParts';
 import { useWorkspace } from '../state/workspace';
 import { ConnectorPictures } from './Connectors';
 import { HideOthers } from './HideOthers';
@@ -75,6 +74,7 @@ import { foundBehind, holdBehind, stopBehind, viewOfBehind } from './lookBehind'
 import { colourName, connectorLine, groupWords, pullWords } from './clean';
 import { partTints } from './apart';
 import { quickItems, quickPieceOf, quickShown } from './quick';
+import { Tap } from '../ui/Tap';
 import './split.css';
 
 /** The support made with a part, as a thing of its own in the 3D view. */
@@ -165,7 +165,7 @@ function View() {
         onHover: (id, from, way) => { if (!paintHover(id, from, way) && !touchHover(id, from, way) && !freeHover(id, from, way) && !shiftHover(id, from, way)) toolHover(id, from, way); },
         onLit: removePoint,
         onDot: (i, act) => (toolDot(i, act) ? undefined : act === 'remove' ? deleteDot(i) : chooseDot(i)),
-        onDotDrag: (i, id, from, way, done, free) => dragDot(i, id, from, way, done, free),
+        onDotDrag: (i, id, from, way, done, free, back) => (back ? dragBack() : dragDot(i, id, from, way, done, free)),
         onSeamInsert: (gap, id, from, way) => insertDot(gap, id, from, way),
         onSeamOther: takeOther,
         onSeamAim: aimDot,
@@ -205,8 +205,7 @@ function View() {
   useEffect(() => view.current?.setFlat(flat), [flat]);
   useEffect(() => view.current?.setPicture(picture), [picture]);
   // While one part is cut, the others are out of the way.
-  const atWork = useCutTool(useShallow((s) => ({ kind: s.kind, step: s.step, part: s.part, made: s.made }))), others = useOnlyPart((s) => s.others), workOn = dots?.part ?? plan?.part ?? choice?.part ?? (drawing || dividing || plane ? selected : null);
-  const away = useMemo(() => outOfTheWay(now.parts.map((p) => p.key), { tool: atWork, part: workOn, others }), [now, atWork, workOn, others]), hidden = useMemo(() => [...new Set([...byHand, ...away])], [byHand, away]);
+  const { away, hidden } = useHiddenParts();
   // On the picture for the list they are there.
   useEffect(() => { aside.current = away.filter((k) => !byHand.includes(k)); }, [away, byHand]);
   const shown = useModel((s) => (s.onPlate ? waysNow(s) : null)), lay = useModel((s) => s.lay), holds = useModel((s) => s.holds);
@@ -406,7 +405,7 @@ function Problem() {
   const through = !!problem?.includes(THROUGH_ITSELF), jobs = through && now ? readyToDo(now, s.now.cuts).filter((j) => j === 'repair' || j === 'through') : [];
   return (
     <>
-      {problem && !(beside && saving && holdAsked(s)) && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> <span>{problem}{!through ? null : !uncut(s) ? ' A model is repaired before it is cut: undo the cuts first.' : now?.stays && !jobs.length ? ' It cannot be repaired here without harm.' : jobs.length > 0 && <> <button type="button" className="btn" disabled={!!busy} data-testid="problem-repair" onClick={() => void readyModel(jobs, false)}>Repair it</button></>}</span> <UnlockOffer text={problem} /></p>}
+      {problem && !(beside && saving && holdAsked(s)) && <p className="model-warning" role="alert" data-testid="model-problem"><TriangleAlert aria-hidden /> <span><Tap>{problem}{!through ? null : !uncut(s) ? ' A model is repaired before it is cut: undo the cuts first.' : now?.stays && !jobs.length ? ' It cannot be repaired here without harm.' : jobs.length > 0 && <> <button type="button" className="btn" disabled={!!busy} data-testid="problem-repair" onClick={() => void readyModel(jobs, false)}>Repair it</button></>}</Tap></span> <UnlockOffer text={problem} /></p>}
       {health && !health.ready && (
         <div className="model-warning" role="alert" data-testid="model-faults">
           <TriangleAlert aria-hidden />
@@ -465,7 +464,7 @@ function SizeSection() {
         </div>
         <HelpMark what="the size">Type one of the three, and the others follow. “Up to a point” is for a figure with a crown or a bow: click the place the height is measured to, and the whole figure changes evenly until that place is as high as you type.{cut ? ' The parts are then split again at the new size, with everything you changed. Gaps, pegs and the thinnest wall keep their size, so the parts still fit. One part alone cannot be made larger, as it would not fit the others any more.' : ''}</HelpMark>
       </div>
-      {share === null ? <p className="hint" role="status" data-testid="height-click">Click the place on the model that the height goes up to.</p> : by('Height', (want ?? tall) * share, 'model-height')}
+      {share === null ? <p className="hint" role="status" data-testid="height-click"><Tap>Click the place on the model that the height goes up to.</Tap></p> : by('Height', (want ?? tall) * share, 'model-height')}
       <div className="size-two">{by('Width', wide, 'model-width')}{by('Depth', deep, 'model-depth')}</div>
       {want !== null && (
         <div className="size-ask" role="status" data-testid="size-ask">
@@ -591,7 +590,7 @@ function ObjectSection({ most }: { most: number }) {
             <button type="button" className="btn" data-testid="auto-joints" disabled={blocked || full} onClick={() => propose('joints', most)}>Split at joints</button>
             <button type="button" className="btn" data-testid="auto-colour" disabled={blocked || full} onClick={() => propose('colour', most)}>Split by colour</button>
           </div>
-          {why && <p className="hint" data-testid="auto-why">{why}</p>}
+          {why && <p className="hint" data-testid="auto-why"><Tap>{why}</Tap></p>}
         </>
       ) : choice?.groups ? (
         <>
@@ -600,13 +599,13 @@ function ObjectSection({ most }: { most: number }) {
             <label className="check"><input type="checkbox" checked={smoothSeams} disabled={blocked} data-testid="smooth-seams" onChange={(e) => setSmoothSeams(e.target.checked)} /> Smooth seams between colours <HelpMark what="a smooth seam">The parts meet along a smooth line where two colours touch, not along the small steps of the model’s triangles.</HelpMark></label>
           </ColourReview>
           {cleanChoice(blocked)}
-          <button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button>
+          <div className="main-foot"><button type="button" className="btn btn-primary btn-main" disabled={blocked || unitsOf(choice.groups.length, choice.plan).every((u) => u.left)} data-testid="make-colours" onClick={() => { gone.current = choice; void splitOff(0, cleanAsk, smoothSeams, (clean.on && clean.kind) || undefined); }}>Make parts</button></div>
           <button type="button" className="btn" disabled={blocked} onClick={() => setPlane(null)}>Cancel</button>
         </>
       ) : (
         <>
           {choice?.limit && <p className="hint">These joints are estimates. Adjust the objects before you split them off.</p>}
-          <p className="hint">{picks.length ? 'Click more to add it, or click something chosen to take it away.' : <>Click the object on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the object is in the middle, and press Enter.</HelpMark></>}</p>
+          <p className="hint"><Tap>{picks.length ? 'Click more to add it, or click something chosen to take it away.' : <>Click the object on the model. <HelpMark name="How does it work without a mouse?">Go to the model, turn it with the arrow keys until the object is in the middle, and press Enter.</HelpMark></>}</Tap></p>
           <p className="sr-only" role="status">{picks.length ? `${picks.length} chosen${on ? ` on ${partNamed(s, on)}` : ''}` : 'Nothing chosen'}</p>
           {picks.length > 0 && (
             <ul className="choice-list" data-testid="choice-list">
@@ -654,7 +653,7 @@ function CutSection() {
   const several = (places?.length ?? 0) > 1, chosen = places ? places.length - kept.length : 0;
   return (
     <Section kind="shape" icon={Scissors} title="Cut straight" id="model-cut" one="cut" defaultOpen={false} force={!!plane || drawing || !!dividing || (!!s.dots && !s.dots.plan)} help={helpLines('Choose which way to cut, or draw a line across the model.', 'Draw dots: a cut line around the part, dot by dot.', 'Divide in two: draw a line, and both parts get a connector.')}>
-      {!part ? <p className="hint">Click the part you want to cut.</p> : (
+      {!part ? <p className="hint"><Tap>Click the part you want to cut.</Tap></p> : (
         <>
           {s.now.parts.length > 1 && <p className="hint">Cutting <strong>{partNamed(s, part)}</strong></p>}
           <HideOthers />
@@ -709,7 +708,7 @@ function RepairSection() {
   const blocked = !!busy || !health;
   return (
     <Section kind="shape" icon={Bandage} title="Make it whole again" id="model-repair" one="cut" defaultOpen={false} force={!!mend} help="Fills the places where this part was cut, such as the marks of fingers on an apple. The new surface carries on the shape and the colour around it. A hole that goes right through stays a hole.">
-      {!part || !isCut(part) ? <p className="hint">{part ? 'Nothing was cut off this part. Click another one.' : 'Click the part that should be whole.'}</p> : !mend ? (
+      {!part || !isCut(part) ? <p className="hint"><Tap>{part ? 'Nothing was cut off this part. Click another one.' : 'Click the part that should be whole.'}</Tap></p> : !mend ? (
         <>
           <button type="button" className="btn btn-main" ref={start} disabled={blocked || !!finding} data-testid="repair-start" onClick={() => void startMend()}><Bandage aria-hidden /> Show the places</button>
         </>
@@ -738,7 +737,7 @@ function HollowSection() {
   const { wallMm, solidMm, on } = hollowOf(s.hollow, part?.key ?? ''), d = splitterDefaults.hollow, room = part && joined?.now === now ? joined.roomsMm3[part.key] : undefined, cm3 = (v: number): string => `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)} cm³`;
   return (
     <Section kind="shape" icon={Box} title="Hollow" id="model-hollow" one="cut" defaultOpen={false} hint={on ? L.len(wallMm, 1) : 'Off'} help={helpLines('Leaves a wall all around, and a solid bottom if you want one. The outside does not change.', 'The roof inside leans, so that it prints without supports when the part stands as it does here. Use little or no infill in your printing program, and full infill up to the solid height for a truly solid bottom.')}>
-      {!part ? <p className="hint">Click the part that should be hollow.</p> : (
+      {!part ? <p className="hint"><Tap>Click the part that should be hollow.</Tap></p> : (
         <>
           <label className="check"><input type="checkbox" checked={on} disabled={!!busy || !health} data-testid="hollow-on" onChange={(e) => setHollow(part.key, { on: e.target.checked })} /> Make {now.parts.length > 1 ? <strong>{partNamed(s, part)}</strong> : 'it'} hollow inside</label>
           {on && (

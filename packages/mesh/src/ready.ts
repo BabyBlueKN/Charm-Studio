@@ -9,6 +9,7 @@ import { checkMesh } from './check';
 import type { PaintedPicture } from './alongPicture';
 import { colourLines, unevenColours, type Along, type AlongSizes, type ColourLineSizes } from './colourLines';
 import type { Local } from './cut';
+import type { TakenShadow } from './foldShadow';
 import { creases, enhance, flatFaces, roundedMm, type Creases, type EnhanceSizes } from './enhance';
 import { isFatal, type Engine } from './engine';
 import { lighten, type LightenSizes, type LightenStage } from './lighten';
@@ -73,7 +74,7 @@ export interface ReadyLook {
   smooth?: { places: number; facets: boolean };
   /** The colours are fixed along the picture of the model. */
   picture?: { stepMm: number };
-  colours?: { lines: number; specks: number; /** Lines that lie beside their groove. */ grooves?: number };
+  colours?: { lines: number; specks: number; /** Lines that lie beside their groove. */ grooves?: number; /** Shadows painted into folds. */ shadows?: number };
   simplify?: { triangles: number };
   /** Where to look, for each job, and the skin of loose bits. */
   places: Partial<Record<ReadyJob, Vec3[]>>;
@@ -90,7 +91,7 @@ export interface ReadyDone {
   coarse?: { movedMm: number };
   /** So many triangles more, divided along the picture. */
   picture?: { triangles: number };
-  colours?: { lines: number; specks: number; mm2: number; /** Lines brought into the groove beside them. */ grooves?: number; /** The lines stayed as they were, as each way of laying them folded the skin. */ unlaid?: true };
+  colours?: { lines: number; specks: number; mm2: number; /** Lines brought into the groove beside them. */ grooves?: number; /** Shadows in folds that took the colour round them, each to be put back if it was none. */ shadows?: TakenShadow[]; /** The lines stayed as they were, as each way of laying them folded the skin. */ unlaid?: true };
   /** With what is needed to make the very same again. */
   simplify?: { before: number; after: number; movedMm: number; toleranceMm: number; print: string; frozen: string };
   /** Could not be done without harm: the model stayed as it was there. */
@@ -149,8 +150,8 @@ export function lookOver(engine: Engine, mesh: Local, paint: ReadyPaint | null, 
     out.places.smooth = rough.map((r) => r.centre);
   }
   const along = paint && alongOf(paint, sizes, true), uneven = paint && unevenColours(now, paint.rgb, paint.mixed, sizes.mostColours, sizes.colourLines, along);
-  if (uneven && (uneven.lines || uneven.specks || uneven.toGrooves)) {
-    out.colours = { lines: uneven.lines, specks: uneven.specks, ...(uneven.toGrooves && { grooves: uneven.toGrooves }) };
+  if (uneven && (uneven.lines || uneven.specks || uneven.shadows || uneven.toGrooves)) {
+    out.colours = { lines: uneven.lines, specks: uneven.specks, ...(uneven.toGrooves && { grooves: uneven.toGrooves }), ...(uneven.shadows && { shadows: uneven.shadows }) };
     out.places.colours = uneven.places;
     if (along) out.picture = { stepMm: along.sizes.stepMm };
   }
@@ -363,7 +364,7 @@ export function makeReady(engine: Engine, mesh: Local, paint: ReadyPaint | null,
       }
       if (c && laid) {
         if (sizes.picture?.edged) edged = c.edged;
-        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2, ...(c.toGrooves && { grooves: c.toGrooves }), ...(c.unlaid && { unlaid: true as const }) };
+        done.colours = { lines: c.lines, specks: c.specks, mm2: c.repaintedMm2, ...(c.toGrooves && { grooves: c.toGrooves }), ...(c.shadows.length && { shadows: c.shadows }), ...(c.unlaid && { unlaid: true as const }) };
         if (along) done.picture = { triangles: Math.max(0, c.mesh.source.length - n) };
       }
     }
