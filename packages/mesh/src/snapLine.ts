@@ -21,7 +21,7 @@ export interface SnapSizes {
 }
 
 /** What is the same for every line on one part: how the skin faces at each point, and which points lie between two colours. */
-export interface EdgeMarks { normal: Float32Array; /** At a border of two colours how much they differ, 0 to 1; 0 elsewhere. */ colour: Float32Array; /** What was found out about points so far (`edgeAt`): NaN where nothing is known yet; the next line on the same part begins with it. */ known: Float32Array; /** The same before what is too little is left out, of the points that stand for a group (`groupsOf`). */ raw: Float32Array; /** Where edges are in a box of the skin (`edgesIn`). */ boxes: Map<object, readonly Vec3[]>;
+export interface EdgeMarks { normal: Float32Array; /** At a border of two colours how much they differ, 0 to 1; 0 elsewhere. */ colour: Float32Array; /** What was found out about points so far (`edgeAt`): NaN where nothing is known yet; the next line on the same part begins with it. */ known: Float32Array; /** Where edges are in a box of the skin (`edgesIn`). */ boxes: Map<object, readonly Vec3[]>;
   /** The ways to an edge near places of lines drawn before, by the place and how far they go: with one more dot only its own stretch is new. */
   ways: Map<string, Way[]>;
   /** Of each point at a border of two colours the points it goes on to along that border, and how much the two differ there. */
@@ -66,7 +66,7 @@ export function edgeMarks({ positions: p, indices: x, beyond }: Pick<SeamSkin, '
     goes(a, b, d);
     goes(b, a, d);
   }
-  return { normal, colour, known: new Float32Array(n).fill(NaN), raw: new Float32Array(n).fill(NaN), boxes: new Map(), ways: new Map(), stretches: new Map(), border, own: new WeakSet(), legs: new Map() };
+  return { normal, colour, known: new Float32Array(n).fill(NaN), boxes: new Map(), ways: new Map(), stretches: new Map(), border, own: new WeakSet(), legs: new Map() };
 }
 
 /** What every walk over a skin needs: which points lie beside each, in one row, and by which walk each was last met. Made anew for every walk it took most of the time on a dense model. */
@@ -85,34 +85,20 @@ function walksOf(skin: SeamSkin): Walks {
   }
   return w;
 }
-/**
- * On a dense model points so near to each other, mm, lie on the same edge or on none: one of each group is looked at first, and the others only where that one
- * lies on at least so much of the least that counts as an edge.
- */
-const GROUP_MM = 0.3, GROUP_SHARE = 0.5;
 /** The points in boxes of so many mm: which of them lie on an edge is found out box by box, where a line comes by. */
 const BOX_MM = 4;
-interface Groups { /** Of each point the one that stands for its group. */ first: Int32Array; boxes: { at: Vec3; points: Int32Array }[] }
-const groupsKnown = new WeakMap<SeamSkin, Groups>();
-function groupsOf(skin: SeamSkin): Groups {
-  let g = groupsKnown.get(skin);
-  if (g) return g;
-  const { positions: p } = skin, { from, to } = walksOf(skin), n = p.length / 3, list = new Int32Array(n), first = new Int32Array(n).fill(-1), far = GROUP_MM * GROUP_MM, boxes = new Map<string, number[]>();
-  for (let v = 0; v < n; v++) {
-    const x = p[3 * v]!, y = p[3 * v + 1]!, z = p[3 * v + 2]!, key = `${Math.floor(x / BOX_MM)},${Math.floor(y / BOX_MM)},${Math.floor(z / BOX_MM)}`, box = boxes.get(key);
+interface Box { at: Vec3; points: Int32Array }
+const boxesKnown = new WeakMap<SeamSkin, Box[]>();
+function boxesOf(skin: SeamSkin): Box[] {
+  let known = boxesKnown.get(skin);
+  if (known) return known;
+  const { positions: p } = skin, boxes = new Map<string, number[]>();
+  for (let v = 0; v < p.length / 3; v++) {
+    const key = `${Math.floor(p[3 * v]! / BOX_MM)},${Math.floor(p[3 * v + 1]! / BOX_MM)},${Math.floor(p[3 * v + 2]! / BOX_MM)}`, box = boxes.get(key);
     if (box) box.push(v); else boxes.set(key, [v]);
-    if (first[v]! >= 0) continue;
-    first[v] = v;
-    list[0] = v;
-    for (let i = 0, m = 1; i < m; i++) for (let u = list[i]!, k = from[u]!, end = from[u + 1]!; k < end; k++) {
-      const o = to[k]!;
-      if (first[o]! >= 0 || (p[3 * o]! - x) ** 2 + (p[3 * o + 1]! - y) ** 2 + (p[3 * o + 2]! - z) ** 2 > far) continue;
-      first[o] = v;
-      list[m++] = o;
-    }
   }
-  groupsKnown.set(skin, (g = { first, boxes: [...boxes].map(([key, points]) => ({ at: key.split(',').map((k) => (Number(k) + 0.5) * BOX_MM) as Vec3, points: Int32Array.from(points) })) }));
-  return g;
+  boxesKnown.set(skin, (known = [...boxes].map(([key, points]) => ({ at: key.split(',').map((k) => (Number(k) + 0.5) * BOX_MM) as Vec3, points: Int32Array.from(points) }))));
+  return known;
 }
 /** The points of the skin within `mm` of one of them, reached over the skin: not the other side of a gap. The list is only good until this is asked again. */
 function round(skin: SeamSkin, start: number, at: Vec3, mm: number): Int32Array {
@@ -147,19 +133,6 @@ const awayFrom = ({ normal: m }: EdgeMarks, v: number, face: Vec3): boolean => {
 function edgeAt(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes): number {
   const had = marks.known[v]!;
   if (had === had) return had;
-  const first = groupsOf(skin).first[v]!;
-  if (first !== v && !marks.colour[v]) {
-    let of = marks.raw[first]!;
-    if (of !== of) of = marks.raw[first] = rawEdge(skin, marks, first, sizes);
-    if (of < GROUP_SHARE * sizes.leastEdge) return (marks.known[v] = 0);
-  }
-  let edge = first === v ? marks.raw[v]! : NaN;
-  if (edge !== edge) edge = rawEdge(skin, marks, v, sizes);
-  if (first === v) marks.raw[v] = edge;
-  return (marks.known[v] = edge < sizes.leastEdge ? 0 : edge);
-}
-/** How much of an edge a point lies on, also where that is next to nothing. */
-function rawEdge(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes): number {
   const { normal } = marks;
   const p = skin.positions, x = p[3 * v]!, y = p[3 * v + 1]!, z = p[3 * v + 2]!, far = sizes.hollowMm;
   // As `round`, with the sums made on the way: this is asked of a hundred thousand points for one long leg.
@@ -186,15 +159,16 @@ function rawEdge(skin: SeamSkin, marks: EdgeMarks, v: number, sizes: SnapSizes):
   const beside = skin.next[v]!, large = beside.reduce((s, o) => s + Math.hypot(p[3 * o]! - x, p[3 * o + 1]! - y, p[3 * o + 2]! - z), 0) >= (beside.length * sizes.hollowMm) / 2;
   const hollow = Math.max(n ? Math.max(0, Math.min(1, rise / n / sizes.hollowFull)) : 0, large ? skin.deep[v]! : 0), colour = marks.colour[v]!;
   // A border that lies in a groove is the best of all; a border alone counts as a clear groove does.
-  return Math.min(1, Math.max(hollow, 0.85 * colour) + 0.15 * Math.min(hollow, colour));
+  const edge = Math.min(1, Math.max(hollow, 0.85 * colour) + 0.15 * Math.min(hollow, colour));
+  return (marks.known[v] = edge < sizes.leastEdge ? 0 : edge);
 }
 /** The places in one box where an edge may be, each for all within a mm of it. */
-function edgesIn(skin: SeamSkin, marks: EdgeMarks, box: Groups['boxes'][number], sizes: SnapSizes): readonly Vec3[] {
+function edgesIn(skin: SeamSkin, marks: EdgeMarks, box: Box, sizes: SnapSizes): readonly Vec3[] {
   let had = marks.boxes.get(box);
   if (!had) {
-    const { first } = groupsOf(skin), p = skin.positions, some = new Map<string, Vec3>();
+    const p = skin.positions, some = new Map<string, Vec3>();
     for (const v of box.points) {
-      if (!marks.colour[v]) { if (first[v] !== v) continue; edgeAt(skin, marks, v, sizes); if (marks.raw[v]! < GROUP_SHARE * sizes.leastEdge) continue; }
+      if (!marks.colour[v] && !edgeAt(skin, marks, v, sizes)) continue;
       const at = [0, 1, 2].map((k) => Math.floor(p[3 * v + k]!) + 0.5) as Vec3;
       some.set(at.join(), at);
     }
@@ -205,7 +179,7 @@ function edgesIn(skin: SeamSkin, marks: EdgeMarks, box: Groups['boxes'][number],
 
 /** Finds out where the edges of a whole skin are, a little at each step, so that the first line on it need not wait for that. */
 export function* edgesAhead(skin: SeamSkin, marks: EdgeMarks, sizes: SnapSizes): Generator<void> {
-  for (const box of groupsOf(skin).boxes) { edgesIn(skin, marks, box, sizes); yield; }
+  for (const box of boxesOf(skin)) { edgesIn(skin, marks, box, sizes); yield; }
 }
 
 /** A stretch that was put on an edge by hand moves no further than this, mm. */
@@ -455,7 +429,7 @@ function followed(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], a: nu
   // Looked for towards the end first. What is left costs at least the straight way there along the clearest edge; and where no edge is near, on a long way, the
   // straight way without one, or that to where an edge may be, along it, and from an edge to the end.
   const ex = p[3 * b]!, ey = p[3 * b + 1]!, ez = p[3 * b + 2]!, heap = new Nearest(), some: Vec3[] = [], far = wide > FOLLOW_MM;
-  if (far) for (const box of groupsOf(skin).boxes) if (line.some((q) => Math.max(Math.abs(q[0] - box.at[0]), Math.abs(q[1] - box.at[1]), Math.abs(q[2] - box.at[2])) <= wide + step + BOX_MM / 2 + 1)) some.push(...edgesIn(skin, marks, box, sizes));
+  if (far) for (const box of boxesOf(skin)) if (line.some((q) => Math.max(Math.abs(q[0] - box.at[0]), Math.abs(q[1] - box.at[1]), Math.abs(q[2] - box.at[2])) <= wide + step + BOX_MM / 2 + 1)) some.push(...edgesIn(skin, marks, box, sizes));
   /** To the nearest place where an edge may be, at least, mm; for all in a box of one mm. */
   const cells = new Map<number, number>(), toEdge = (x: number, y: number, z: number): number => {
     const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), key = (i * 4099 + j) * 4099 + k;
@@ -463,7 +437,7 @@ function followed(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], a: nu
     if (mm === undefined) {
       let near = Infinity;
       for (const q of some) { const a = i + 0.5 - q[0], b = j + 0.5 - q[1], c = k + 0.5 - q[2], d = a * a + b * b + c * c; if (d < near) near = d; }
-      cells.set(key, (mm = Math.max(0, Math.sqrt(near) - Math.sqrt(3) - GROUP_MM)));
+      cells.set(key, (mm = Math.max(0, Math.sqrt(near) - Math.sqrt(3))));
     }
     return mm;
   };

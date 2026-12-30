@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { SEAM_SIZES, seamSkin, seamThrough, type KnownLegs } from './seam';
-import { edgeLeg, edgeMarks, facing, meetsItself, snapLine, snapOpen, snapPlace, withoutSlips, type WayBetween } from './snapLine';
+import { edgeLeg, edgeMarks, edgesAhead, facing, liesOnEdge, meetsItself, snapLine, snapOpen, snapPlace, withoutSlips, type WayBetween } from './snapLine';
 import type { Vec3 } from './types';
 
 const S = splitterDefaults.snap, SEAM = { ...SEAM_SIZES, ...splitterDefaults.seam, groove: 0 };
@@ -61,6 +61,26 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     // Put down beside the deeper one it still goes there: only a dot that lies in a groove says which.
     const on = sheet((_, y) => fold(y, 20, 0.12) + fold(y, 23, 0.6)), { points } = snap(on, [[5, 22.4, 0], [30, 22.6, 0], [55, 22.4, 0]], false);
     for (const [, y] of points) expect(Math.abs(y - 23)).toBeLessThan(0.5);
+  });
+  it('finds the same edges and lines on a dense model whatever order its points are in', () => {
+    // Points 0.15 mm apart, and a groove no wider than two of them to each side.
+    const W = 200, H = 160, high = (x: number, y: number): number => -0.12 * Math.max(0, 1 - Math.abs(y - 12 - Math.sin(x / 2)) / 0.3), count = (W + 1) * (H + 1);
+    const [one, other] = [false, true].map((turned) => {
+      const positions = new Float32Array(3 * count), indices: number[] = [], at = (i: number, j: number): number => (turned ? count - 1 - (j * (W + 1) + i) : j * (W + 1) + i);
+      for (let j = 0; j <= H; j++) for (let i = 0; i <= W; i++) positions.set([i * 0.15, j * 0.15, high(i * 0.15, j * 0.15)], 3 * at(i, j));
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) indices.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
+      const skin = seamSkin({ positions, indices: Uint32Array.from(indices) }, SEAM), marks = edgeMarks(skin, null);
+      for (const _ of edgesAhead(skin, marks, S));
+      // Every point is asked for, as a line does where it comes by.
+      for (let v = 0; v < count; v++) liesOnEdge(skin, marks, Array.from(skin.positions.subarray(3 * v, 3 * v + 3)) as unknown as Vec3, S);
+      const key = (v: number): string => [0, 1].map((k) => Math.round(skin.positions[3 * v + k]! / 0.15)).join();
+      const dots: Vec3[] = [[3, 12 + Math.sin(1.5), 0], [27, 12 + Math.sin(13.5), 0]].map(([x, y]) => [x!, y!, high(x!, y!)]);
+      return { edges: new Map(Array.from(marks.known, (e, v) => [key(v), e] as const)), line: edgeLeg(skin, marks, seamThrough(skin, dots, false, SEAM).points, S) };
+    }) as [{ edges: Map<string, number>; line: readonly Vec3[] }, { edges: Map<string, number>; line: readonly Vec3[] }];
+    expect([...one.edges.values()].filter((e) => e > 0).length).toBeGreaterThan(200);
+    // Right at the least that counts the last digit may decide.
+    expect([...one.edges].filter(([k, e]) => Math.abs(e - other.edges.get(k)!) > 1e-3 && Math.max(e, other.edges.get(k)!) > S.leastEdge + 1e-3)).toEqual([]);
+    for (const q of one.line) expect(Math.min(...other.line.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1])))).toBeLessThan(0.31);
   });
   it('goes to the border of two colours where the skin is even', () => {
     const { points } = snap(sheet(flat, (_, y) => (y < 20 ? 0 : 1)), [[10, 21.8, 0], [30, 18.5, 0], [50, 21.5, 0]], false);
