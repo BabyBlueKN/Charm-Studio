@@ -9,6 +9,7 @@
 - A page that opens over a cookie, such as Save for printing, stands beside the tiles. They covered its left edge before.
 - What Check found stands in a strip of its own beside the tiles, over the tools. It covered some of them before.
 - In Print, View of a cookie stands at the end of the row of open designs, as in Edit. In the bar it made the other buttons smaller in a small window.
+- The switch "Cookies and 3D in one tab" stands in the free half row under the other switches, so the page Look of the settings is as low as before.
 - No text names the tab Cookie Cutter any more while it is not there. "Change it in Cookie Cutter" is "Change the cookie", and "Open 3D Imagine" on a cookie is "Show all tools".
 
 ## Test results

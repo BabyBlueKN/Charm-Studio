@@ -4,7 +4,7 @@ import { CopyCheck, Group, Palette, Shapes, Slash, Spline, Undo2, Ungroup, X } f
 import { splitterDefaults } from '@charm-studio/defaults';
 import { HelpMark } from '../ui/HelpMark';
 import { colourWord } from './figure';
-import { BODY, canUnsplit, choosePlanItem, choosePlanSeveral, chosenOrWalked, drawPlanLine, findSplits, groupPlanItems, lightChosen, splitByColour, splitPlanItem, ungroupPlanItem, unsplitPlan, useModel, type PlanState, type SplitFound } from './model';
+import { BODY, betweenChosen, canUnsplit, choosePlanItem, choosePlanSeveral, chosenOrWalked, drawPlanLine, findSplits, groupPlanItems, leaveBetween, lightChosen, splitByColour, splitPlanItem, ungroupPlanItem, unsplitPlan, useModel, type PlanState, type SplitFound } from './model';
 import { whyMixed } from './PlanColours';
 import { follow } from './walk';
 
@@ -36,11 +36,13 @@ export function PlanGroup({ plan, blocked }: { plan: PlanState; blocked: boolean
         <HelpMark what="Group and split">Click a part on the model, or its colour in the list. Hold Ctrl or Shift to select several, or turn on Select several. Group makes them one part, and Ungroup gives them back as they were. Nothing is cut yet.</HelpMark></div>
     </div>
   );
+  const between = one ? null : betweenChosen(plan);
   if (!one) return (
     <div className="plan-group" data-testid="plan-group">
       <div className="plan-group-head"><span role="status" data-testid="plan-chosen">{ids.length} parts selected</span>
-        <button type="button" className="btn btn-primary" disabled={wait} data-testid="plan-make-group" onClick={() => void groupPlanItems()}><Group aria-hidden /> Group</button>{many}{clear}
-        <HelpMark name="What does Group do?">{ids.includes(BODY) ? 'With the body selected, the other parts are not cut off. Tick them in the list to cut them off again.' : 'They come out as one piece, with the name and colour of the largest. Parts that do not touch cannot be one piece, and you are told which.'}</HelpMark></div>
+        <button type="button" className={between ? 'btn' : 'btn btn-primary'} disabled={wait || !!between} data-testid="plan-make-group" onClick={() => void groupPlanItems()}><Group aria-hidden /> Group</button>{many}{clear}
+        <HelpMark name="What does Group do?">{ids.includes(BODY) ? 'With the body selected, the other parts are not cut off. Tick them in the list to cut them off again.' : 'They come out as one piece, with the name and colour of the largest. Parts that do not touch cannot be one piece: you are told which, and what lies between them can go along.'}</HelpMark></div>
+      {between && <div className="plan-offer" data-testid="plan-between"><span role="status">{between.words}</span><button type="button" className="btn btn-primary" disabled={wait} data-testid="plan-take-between" onClick={() => void groupPlanItems(between.take)}>Take {between.take.length === 1 ? 'it' : 'them'} too</button><button type="button" className="btn" data-testid="plan-leave-between" onClick={leaveBetween}>No</button></div>}
     </div>
   );
   const colours = known?.colour, stays = colours?.stays.filter((m) => m.why === 'thin' || m.why === 'small' || m.why === 'skin') ?? [], n = (colours?.items.length ?? 0) + (one === BODY ? 1 : 0);

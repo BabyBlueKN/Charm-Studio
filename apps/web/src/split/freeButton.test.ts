@@ -22,7 +22,7 @@ beforeEach(() => {
   [tried, saves] = [[], 0];
   workerForTest({
     readyLook: async () => null, pickReady: async () => undefined, noFree: async () => undefined, freeFind: async () => [thing('Arms', true), thing('Flower', false)], freeJoin: async () => joint('clicked'), freeAt: async () => thing('Braid', false), marks: async (_kind: string, _mm: number, key: string) => [{ id: 0, of: key }],
-    freeTry: async (_: string, step: (typeof tried)[number]) => { tried.push(step); return { results: step.things.map(() => null), part: { picture: shape }, older: false }; },
+    freeTry: async (_: string, step: (typeof tried)[number]) => { tried.push(step); return { results: step.things.map(() => null), slits: step.things.map((_, i) => (i ? null : { leftMm: 0.4 })), part: { picture: shape }, older: false }; },
     save: async () => { saves++; return { bytes: new Uint8Array(), name: 'x.stl' }; }, links: async () => [], places: async () => [], pieces: async () => [1],
   } as never);
   closeFree();
