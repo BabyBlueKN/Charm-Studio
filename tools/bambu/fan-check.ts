@@ -14,8 +14,9 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, fanFor, leanRibFor, WEAK, type Fan, type FigurePart, type Mesh, type LeanRib } from '@charm-studio/bambu3mf';
-import { fanDefaults, stayDefaults } from '@charm-studio/defaults';
+import { fanDefaults, letGoDefaults, stayDefaults } from '@charm-studio/defaults';
 import { letGoPiece, loadEngine } from '@charm-studio/mesh';
+import { samplePart } from '../../apps/web/src/print/samplePart';
 
 const arg = (name: string, or: string): string => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1]! : or; };
 const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), printerId = arg('--printer', 'N2S'), only = arg('--only', '').split(',').filter(Boolean), out = resolve('tools/bambu/out/fan');
@@ -145,9 +146,9 @@ function insideOf({ positions: p, indices: t }: Mesh): (x: number, y: number, z:
   };
 }
 
-const samples = letGoPiece(engine), piece = arg('--piece', '');
+const samples = letGoPiece(engine, letGoDefaults), piece = arg('--piece', '');
 if (piece) {
-  const make = (layoutOnly: boolean): ReturnType<typeof buildFigureProject> => buildFigureProject({ title: 'Support test', catalog, presets, printerId, filaments, layoutOnly, parts: samples.map((q) => ({ name: `Sample ${q.number}`, filament: 1, positions: q.positions, indices: q.indices, ...(q.way !== 'tree' && { hidden: q.hidden, fanAnyway: true as const, own: { own_cradle: q.way === 'gap' ? '2' : '3' } }) })) }), r = make(false), laid = make(true);
+  const make = (layoutOnly: boolean): ReturnType<typeof buildFigureProject> => buildFigureProject({ title: 'Support test', catalog, presets, printerId, filaments, layoutOnly, own: { layer_height: String(letGoDefaults.layerMm) }, parts: samples.map(samplePart) }), r = make(false), laid = make(true);
   if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; '));
   writeFileSync(piece, r.bytes);
   const dir = join(out, 'piece'), sliced = join(dir, 'sliced.3mf');

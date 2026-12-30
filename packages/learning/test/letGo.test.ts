@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDecision, letGoAnswers, letGoEntries, ribsBetter, type LetGoAnswer } from '../src';
+import { bestWays, cleanDecision, letGoAnswers, letGoEntries, ribsBetter, type LetGoAnswer } from '../src';
 
 const on = { printer: 'bambu-lab-a1', material: 'bambu-pla-basic' }, a = (sample: number, way: string, easy: number, smooth: number, shape = 'ceiling', moved = false): LetGoAnswer => ({ sample, shape, way, easy, smooth, weak: 4, moved });
 const kept = (l: LetGoAnswer[]) => l.flatMap((x, i) => letGoEntries(x, on).map((e) => cleanDecision({ ...e, when: 1000 + i, app: '1.0.0' })!));
@@ -24,5 +24,14 @@ describe('which support lets go', () => {
     expect(ribsBetter([a(1, 'tree', 1, 1), a(2, 'gap', 3, 3)])).toBe(false);
     expect(ribsBetter([a(1, 'tree', 5, 5), a(2, 'gap', 5, 5)])).toBe(false);
     expect(ribsBetter([a(1, 'tree', 3, 4), a(2, 'gap', 5, 4), a(7, 'points', 5, 5, 'leaning', true)])).toBe(false);
+  });
+  it('leaves out what was held in another way than by our ribs', () => {
+    expect(ribsBetter([a(1, 'tree', 3, 4), a(3, 'teeth', 5, 5)])).toBeNull();
+    expect(ribsBetter([a(1, 'tree', 3, 4), a(2, 'points', 5, 4), a(5, 'touch', 1, 1, 'ceiling', true)])).toBe(true);
+  });
+  it('names the best sample of each shape, never one that moved, and nothing while only one was rated', () => {
+    expect(bestWays([a(1, 'tree', 3, 4)])).toEqual([]);
+    expect(bestWays([a(1, 'tree', 3, 4), a(3, 'teeth', 5, 5), a(4, 'wave', 5, 5, 'ceiling', true), a(6, 'bridge', 4, 4, 'flat')]).map((b) => b.sample)).toEqual([3]);
+    expect(bestWays([a(1, 'tree', 3, 4), a(2, 'points', 4, 3)]).map((b) => b.sample)).toEqual([1, 2]);
   });
 });
