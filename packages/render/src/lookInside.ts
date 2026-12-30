@@ -10,6 +10,8 @@ export function insideDirection({ axis, reverse }: InsideSettings): [number, num
   return axis === 'x' ? [sign, 0, 0] : axis === 'y' ? [0, -sign, 0] : [0, 0, sign];
 }
 
+/** What ended it: drawing around a place, or looking behind something. */
+export type StoppedBy = 'around' | 'behind';
 export function insidePlane(box: THREE.Box3, settings: InsideSettings, plane: THREE.Plane): InsideRange {
   const { axis, share } = settings;
   const min = box.min[axis], max = box.max[axis], mm = THREE.MathUtils.lerp(min, max, THREE.MathUtils.clamp(share, 0, 1));
@@ -40,7 +42,7 @@ export function seenOf(hits: readonly THREE.Intersection[], span: SeenSpan | nul
 /** Only the main draw calls this. No clipping state on the parts, cameras or saved pictures. */
 export class LookInside {
   private settings: InsideSettings | null = null;
-  private report?: (range: InsideRange | null, tool?: boolean) => void;
+  private report?: (range: InsideRange | null, stopped?: StoppedBy) => void;
   private readonly plane = new THREE.Plane();
   private placed = false;
   private readonly fill = new THREE.Scene();
@@ -56,7 +58,7 @@ export class LookInside {
 
   constructor(private readonly redraw: () => void) {}
 
-  set(settings: InsideSettings | null, report: (range: InsideRange | null, tool?: boolean) => void): void {
+  set(settings: InsideSettings | null, report: (range: InsideRange | null, stopped?: StoppedBy) => void): void {
     this.settings = settings;
     this.report = report;
     if (!settings) this.dispose();
@@ -66,7 +68,7 @@ export class LookInside {
   /** What lies before this plane (less than 0) is cut away; null when nothing is. */
   get cut(): THREE.Plane | null { return this.settings && this.placed ? this.plane : null; }
   /** Ends it from the side of the view, for a tool that does not go together with it: who opened it is told. */
-  stop(): void { if (this.settings) { this.placed = false; this.settings = null; this.report?.(null, true); } }
+  stop(by: StoppedBy): void { if (this.settings) { this.placed = false; this.settings = null; this.report?.(null, by); } }
 
   dispose(): void {
     this.placed = false;

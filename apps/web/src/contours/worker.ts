@@ -10,6 +10,7 @@ import {
   analyzeWidths,
   checkWidened,
   crowdedGaps,
+  defaultContourOptions,
   importSvgArtwork,
   inkAtLeast,
   removeThinParts,
@@ -30,6 +31,7 @@ import {
   type WidenStep,
 } from '@charm-studio/contours';
 import { contourDefaults } from '@charm-studio/defaults';
+import { warmPicture } from './warmPicture';
 
 export interface LoadedFile {
   kind: 'png' | 'svg';
@@ -145,6 +147,14 @@ const api = {
   /** Lines closer together than the standard's minimum gap. */
   hasNarrowGaps(regions: Region[]): boolean {
     return crowdedGaps(regions, contourDefaults.minGapMm).length > 0;
+  },
+
+  /** Draw a small made-up picture and throw it away (see `warm.ts`): what is known of a real one stays as it is. */
+  warm(): void {
+    const { minFeatureWidthMm, minGapMm, thickenStepMm: stepMm } = contourDefaults, longestMm = 30;
+    const o: ContourOptions = { ...defaultContourOptions(), redraw: true, size: { mode: 'fit', longestMm } }, a = sizeRaster(tracePixels(warmPicture(), o), o);
+    const w = { minFeatureWidthMm, minGapMm, stepMm, extraOutlineMm: 0, fair: a.fair ?? usualFair(o), pen: a.drawing, longestMm };
+    checkWidened(widen(a.detail, w).regions, w);
   },
 
   /** Whether this worker can decode images itself (some browsers lack OffscreenCanvas in workers). */

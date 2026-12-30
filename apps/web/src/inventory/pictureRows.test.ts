@@ -206,3 +206,16 @@ describe('several pictures', () => {
     expect(markOf(rows([['Blue', 2]]))).not.toBe(markOf(rows([['Blue', 3]])));
   });
 });
+
+it('reads fractional kilograms and leaves a weight that cannot be read blank for review', () => {
+  const read = (text: string) => readRows([line(0, [[0, 'PLA Black Qty 1 ' + text]])], cat).rows[0]!;
+  for (const text of ['.5 kg', ',5 kg']) expect(read(text).item.grams).toBe(500);
+  for (const text of ['1 lb', '12 oz', '99999 kg']) {
+    const row = read(text);
+    expect(row.item.grams).toBe(0);
+    expect(row.unsure.join()).toMatch(/weight/i);
+  }
+  const none = read('');
+  expect(none.item.grams).toBe(1000);
+  expect(none.unsure.join()).not.toMatch(/weight/i);
+});
