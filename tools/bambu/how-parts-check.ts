@@ -56,6 +56,26 @@ const FILL = LINE_KINDS.indexOf('filling');
 /** Filling between two heights, mm of line for each mm of height. */
 const filled = (p: SlicedPlate, from: number, to: number): number => { let mm = 0; for (const l of p.layers) if (l.z > from && l.z <= to) for (let i = l.from; i < l.to; i++) if (p.kind[i] === FILL) mm += Math.hypot(p.xy[4 * i + 2]! - p.xy[4 * i]!, p.xy[4 * i + 3]! - p.xy[4 * i + 1]!); return mm / (to - from); };
 
+/** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. `inside`: only there on the plate; of a curve, its middle. */
+const lines = (code: string, kind: string, from: number, to: number, inside?: (x: number, y: number) => boolean): string => {
+  let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0;
+  const at = new Map<number, number>();
+  for (const line of code.split('\n')) {
+    if (line.startsWith('; Z_HEIGHT:')) z = Number(line.slice(11));
+    else if (line.startsWith('; FEATURE:')) now = line.slice(10).trim();
+    else if (/^G[0123] /.test(line)) {
+      const n = (k: string): number | undefined => { const m = new RegExp(` ${k}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined; }, tx = n('X') ?? x, ty = n('Y') ?? y, i = n('I') ?? 0, j = n('J') ?? 0, bent = /^G[23]/.test(line);
+      f = n('F') ?? f;
+      if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to && (!inside || (bent ? inside(x + i, y + j) : inside(tx, ty)))) {
+        const turn = (Math.atan2(ty - y - j, tx - x - i) - Math.atan2(-j, -i)) * (line.startsWith('G3') ? 1 : -1), d = bent ? Math.hypot(i, j) * (turn > 1e-9 ? turn : turn + 2 * Math.PI) : Math.hypot(tx - x, ty - y), v = Math.round(f / 60);
+        mm += d; at.set(v, (at.get(v) ?? 0) + d);
+      }
+      x = tx; y = ty;
+    }
+  }
+  return `${(mm / (to - from)).toFixed(0)} mm at ${[...at].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '?'} mm/s`;
+};
+
 const one = (own?: FigurePart['own']): FigurePart => ({ name: 'Lamp', filament: 1, support: false, ...lamp(), ...(own && { own }) });
 if (only.includes('layers')) {
   console.log('Layers that follow the shape, thickness on the straight neck (17 to 29 mm) and on top of the ball (53 to 57 mm):');
@@ -84,28 +104,20 @@ if (only.includes('filling')) {
   say('a strong pillar, with an even lamp', { printerId: 'N2S', byColour: true, parts: [one(), { ...small, own: { fill_places: 'strong' } }] });
 }
 if (only.includes('care')) {
-  /** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. */
-  const lines = (code: string, kind: string, from: number, to: number): string => {
-    let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0;
-    const at = new Map<number, number>();
-    for (const line of code.split('\n')) {
-      if (line.startsWith('; Z_HEIGHT:')) z = Number(line.slice(11));
-      else if (line.startsWith('; FEATURE:')) now = line.slice(10).trim();
-      else if (/^G[0123] /.test(line)) {
-        const n = (k: string): number | undefined => { const m = new RegExp(` ${k}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined; }, tx = n('X') ?? x, ty = n('Y') ?? y;
-        f = n('F') ?? f;
-        if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to) { const d = Math.hypot(tx - x, ty - y), v = Math.round(f / 60); mm += d; at.set(v, (at.get(v) ?? 0) + d); }
-        x = tx; y = ty;
-      }
-    }
-    return `${(mm / (to - from)).toFixed(0)} mm at ${[...at].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '?'} mm/s`;
-  };
   console.log('Weak places with care: walls low in the foot (2 to 13 mm), in the neck (17 to 28 mm), high in the ball (50 to 54 mm) and in the peg (59 to 61 mm):');
-  const say = (name: string, p: Print): void => { const { code, plates, said, about } = slice(`care ${name}`, p); console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}); ${([[2, 13], [17, 28], [50, 54], [59, 61]] as const).map(([a, b]) => ['Outer wall', 'Inner wall'].map((k) => `${k.toLowerCase()} ${lines(code, k, a, b)}`).join(', ')).join('; ')}` : 'no layers'}; ${said}`); };
+  const say = (name: string, p: Print): void => {
+    const { code, plates, said, about } = slice(`care ${name}`, p), first = plates[0]?.layers[0], at = first && [0, 1].map((k) => { const v = Array.from(plates[0]!.xy.subarray(4 * first.from, 4 * first.to)).filter((_, i) => i % 2 === k); return [Math.min(...v), Math.max(...v)] as const; });
+    console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about})` : 'no layers'}; ${said}`);
+    if (!at) return;
+    // Two parts stand apart in x or in y: each half of the plate for itself.
+    const k = at[0]![1] - at[0]![0] > at[1]![1] - at[1]![0] ? 0 : 1, middle = (at[k]![0] + at[k]![1]) / 2, sides = p.parts.length > 1 ? [false, true].map((far) => (x: number, y: number) => ((k ? y : x) > middle) === far) : [undefined];
+    for (const inside of sides) console.log(`    ${([[2, 13], [17, 28], [50, 54], [59, 61]] as const).map(([a, b]) => ['Outer wall', 'Inner wall'].map((kind) => `${kind.toLowerCase()} ${lines(code, kind, a, b, inside)}`).join(', ')).join('; ')}`);
+  };
   say('as the rest', { printerId: 'N2S', parts: [one()] });
   say('with care', { printerId: 'N2S', parts: [one({ care_places: '1' })] });
   say('with care, on two nozzles', { printerId: 'N6', parts: [one({ care_places: '1' })] });
   say('with care, with an even pillar of its color', { printerId: 'N2S', byColour: true, parts: [one({ care_places: '1' }), { name: 'Pillar', filament: 1, support: false, ...pillar(12, 60) }] });
+  say('with care, on two nozzles, with an even pillar of its color', { printerId: 'N6', byColour: true, parts: [one({ care_places: '1' }), { name: 'Pillar', filament: 1, support: false, ...pillar(12, 60) }] });
   say('with care and strong filling', { printerId: 'N2S', parts: [one({ care_places: '1', fill_places: 'strong' })] });
 }
 if (only.includes('order')) {

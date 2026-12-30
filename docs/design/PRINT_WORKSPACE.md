@@ -272,7 +272,7 @@ No print has shown how the ends of the slider look.
 - *Thin places get two more walls* (at most 6). They are the thin places of the filling below, up to 80 mm² for 3 mm or more in any of the three ways. Two more walls make 5 mm nearly solid.
 - *Slower where it is slim* (0.6 of the speeds of walls, filling and tops, none below 30 mm/s): from the lowest height on that is more than 4.5 times as high over a cross-section below it as that is wide on its narrow side, up to the top. The nozzle pushes sideways, and a slim part sways with it. "Wide" is the width of a square bar that bends as easily, as in `safe.ts`.
 
-The page says what it does with the reason in one line, and the time and grams before and after count it. It is off until something was printed with it. The 4.5 comes from one day's prints: all that came out without help were lower than that for their foot, those that failed 6.7 to 36 times. All other numbers are careful guesses. NOT PROVEN BY A PRINT.
+The page says what it does with the reason in one line, and the time and grams before and after count it. It is off until something was printed with it. The 4.5 comes from one day's prints: all that came out without help were lower than that for their foot, those that failed 6.7 to 36 times. All other numbers are careful guesses. Bambu Studio takes over both, for the A1 and the X2D, also with a part of the same color in the same object, which keeps its own walls and speeds (sliced 2026-12-29). NOT PROVEN BY A PRINT.
 
 What is not built again here: finer layers on shallow slopes are Layer height, Automatic; small layers that need time to cool are slowed by the slicer itself, and a soft tip gets the thin post; acceleration can only be set for the whole print, not for a place.
 
