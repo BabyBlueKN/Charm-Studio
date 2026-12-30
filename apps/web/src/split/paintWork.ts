@@ -83,7 +83,15 @@ export const coatsOnRoomy = (base: Mesh, of: Uint8Array | null, roomy: Mesh): Ui
 const like = (s: number): number => Math.max(s, likeOf(s));
 /** The filaments of the few colours of the model (`filamentOf`, 0: none) and of the coats. */
 export interface Filaments { palette: Palette; filamentOf: readonly number[]; coat?: { of: Uint8Array; to: readonly number[] } | null }
-/** What each triangle was given, the smallest patch too. `own`: by its color in the file, 0 for none; `by`: by hand, 0 for none; `filament`: the one that covers most, on `mm2`. */
+/** Skin whose color has no filament takes the one round it, and never just the one that covers most: a leftover on a sleeve is no spot of the dress. */
+function roundNone(mesh: Mesh, own: Uint8Array): void {
+  const none = (t: number): boolean => !own[t] && like(mesh.source[t]!) >= 0;
+  if (!own.some((_, t) => none(t))) return;
+  const as = own.map((f, t) => (f || (none(t) ? 0 : 255)));
+  withoutSpecks(mesh, as, Infinity, 0, ({ is }) => is !== 0);
+  as.forEach((f, t) => { if (none(t)) own[t] = f; });
+}
+/** What each triangle was given, the smallest patch too. `own`: by its color in the file, or by what lies round it where that has none; 0 for none; `by`: by hand, 0 for none; `filament`: the one that covers most, on `mm2`. */
 function given(mesh: Mesh, { palette, filamentOf, coat }: Filaments): { own: Uint8Array; by: (t: number) => number; filament: number; mm2: number; hand: boolean } {
   const n = mesh.source.length, own = new Uint8Array(n), area = new Map<number, number>(), hand = coat && coat.to.some(Boolean) ? coat : null, by = (t: number): number => (hand && hand.of[t] ? hand.to[hand.of[t]! - 1] ?? 0 : 0);
   for (let t = 0; t < n; t++) {
@@ -94,6 +102,7 @@ function given(mesh: Mesh, { palette, filamentOf, coat }: Filaments): { own: Uin
     if (f) area.set(f, (area.get(f) ?? 0) + triangleArea(mesh.positions, mesh.indices, t));
   }
   const [filament, mm2] = [...area].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] ?? [1, 0];
+  roundNone(mesh, own);
   return { own, by, filament, mm2, hand: !!hand };
 }
 /** The filament of each triangle, from 1, before patches too small to print are cleaned away. */
@@ -131,14 +140,32 @@ export function sharesOf(mesh: Mesh, palette: Palette, coat: { of: Uint8Array; t
   });
   return { shares: mm2.map((v) => (all ? v / all : 0)), mm2, all };
 }
+const worn = new WeakMap<Mesh, { palette: Palette; of: Uint8Array | null; got: Set<number> }>();
+/**
+ * Which colours of the model a part has, by their places in the palette: by their share (`leastShare`), and one with less by a small detail that `filamentsOn`
+ * would keep. What is left of a colour that was touched up everywhere is none. The same rule for both, or a kept button has no filament to print in.
+ */
+export function coloursWorn(mesh: Mesh, palette: Palette, shares: readonly number[], coat: Uint8Array | null, leastShare: number): Set<number> {
+  const out = new Set<number>(), asked = new Set<number>();
+  palette.colours.forEach((_, i) => { if (shares[i]! > leastShare) out.add(i); else if (shares[i]! > 0) asked.add(i); });
+  if (!asked.size) return out;
+  let had = worn.get(mesh);
+  if (had?.palette !== palette || had.of !== coat) {
+    const kinds = Uint8Array.from(mesh.source, (q, t) => { const s = like(q); return s < 0 || coat?.[t] ? 255 : palette.of[s]!; }), got = new Set<number>(), meant = detailOn(palette.colours.map((c) => c.rgb), splitterDefaults.colourLines.details, 1, metAtCorners(mesh, kinds));
+    withoutSpecks(mesh, kinds, Infinity, 0, (patch) => { if (!got.has(patch.is) && meant(patch)) got.add(patch.is); return true; });
+    worn.set(mesh, (had = { palette, of: coat, got }));
+  }
+  for (const i of asked) if (had.got.has(i)) out.add(i);
+  return out;
+}
 /** For each coat its place among the filaments that are on the parts by hand, or -1. */
 export const placesOf = (coats: readonly FilamentCoat[], inks: readonly HandInk[]): number[] => coats.map((c) => inks.findIndex((i) => spoolId(i.spool) === spoolId(c)));
 
 /** The skin round a triangle that has one colour: that of the file, or one filament put on by hand. */
 export function areaAt(mesh: Mesh, palette: Palette, coat: Uint8Array | null, at: number): Uint8Array {
-  // As the eye sees it: specks are not in the way.
+  // As the eye sees it: specks are not in the way, but a small button is one: a click on it is meant for it, and one beside it leaves it.
   const kinds = Uint8Array.from(mesh.source, (q) => { const s = like(q); return s < 0 ? 255 : palette.of[s]!; });
-  withoutSpecks(mesh, kinds, splitterDefaults.project.leastPatchMm2);
+  withoutSpecks(mesh, kinds, splitterDefaults.project.leastPatchMm2, 0, detailOn(palette.colours.map((c) => c.rgb), splitterDefaults.colourLines.details, 1, metAtCorners(mesh, kinds)));
   if (coat) coat.forEach((c, t) => { if (c && mesh.source[t] !== -1) kinds[t] = Math.min(254, palette.colours.length + c); });
   return sameColourArea(neighboursOf(mesh.indices, mesh.positions.length / 3), mesh.source, kinds, at);
 }

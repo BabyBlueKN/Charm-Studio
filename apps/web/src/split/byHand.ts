@@ -42,7 +42,7 @@ interface HandState {
   lost: readonly string[];
   /** How wide each small detail in its own filament is, mm. */
   fine: readonly number[];
-  /** So many details have a colour that is too rare for the list. */
+  /** So many details have a colour that found no place in the list, as larger ones filled it. */
   rare: number;
   /** The filaments that the parts really take, by their places in what is printed. */
   used: number | null;
