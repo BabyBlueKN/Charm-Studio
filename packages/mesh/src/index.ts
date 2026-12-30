@@ -145,6 +145,7 @@ export { textFrame } from './textOnMap';
 export { RULE_SAMPLES, rulePiece, sampleLabel, type RulePart, type RulePiece, type RuleSample, type RuleShape } from './rulePiece';
 export { LET_GO, letGoPiece, type LetGoSample, type LetGoShape, type LetGoSizes, type LetGoWay } from './letGoPiece';
 export { contactPiece, type Contact, type ContactBlock, type ContactSizes } from './contactPiece';
+export { clearBelow, type ClearSizes } from './clearBelow';
 export { looseHold, type LooseHold, type LooseFoot } from './looseHold';
 export { bendAcross, climbsOver, sideBehind, type Over, type OverSizes } from './goesBehind';
 export { plainSeams, type PlainSizes } from './plainSeams';

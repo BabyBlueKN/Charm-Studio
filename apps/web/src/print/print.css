@@ -368,6 +368,16 @@
   .support-card > :is(.support-with, .support-end) { grid-row: 3; }
 }
 
+/* What the colours of a split figure's part mean, over the part. */
+.split-paint-says { position: absolute; top: var(--sp-3); left: var(--sp-3); max-width: calc(100% - 2 * var(--sp-3)); font-size: var(--fs-sm); pointer-events: none; }
+.split-paint-says p { width: fit-content; margin: 0 0 var(--sp-2); padding: 4px 10px; border-radius: var(--radius); background: var(--panel); color: var(--text-2); }
+.split-paint-says p:empty { display: none; }
+.split-paint-says p.warn { background: var(--warn-bg); color: var(--warn-text); }
+.split-paint-says i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; border-radius: 50%; }
+.split-paint-says .hid { background: rgb(245 170 50); }
+.split-paint-says .seen { margin-left: var(--sp-2); background: rgb(235 125 60); }
+.split-paint-do { display: flex; flex: none; gap: var(--sp-2); }
+
 /* Two ways beside each other. */
 .modal.compare-ways { width: min(860px, 94vw); }
 .compare-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
