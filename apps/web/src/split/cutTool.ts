@@ -7,6 +7,7 @@ import { HandStopped, RefusedCut, stopHandCut } from './handCut';
 import { create } from 'zustand';
 import { splitterDefaults } from '@charm-studio/defaults';
 import type { CutAway, Hand, JoinAsk, JoinShown, PickReason, EdgeTaperShape, Vec3 } from '@charm-studio/mesh';
+import { toast } from '../state/app';
 import { lockedOf } from './lockParts';
 import { hideJoin, showJoin, toolCut, TOOL_CUT, withTune } from './joinView';
 import { aim, askModel, choiceFor, clearWork, correcting, closeDots, cutWith, dotsDone, openDots, overModel, partNamed, putDots, redoDots, renamePart, dotSteps, selectedPart, startDots, stepModel, undoDots, useModel, viewOfModel, WAYS, drawPlanPart, fixPlan, setPlanItem, shownObjects, walkPlan, type PlanState, partIsLocked } from './model';
@@ -821,7 +822,13 @@ async function cutNow(): Promise<void> {
     if (!(e instanceof RefusedCut)) throw e;
     if (mine !== asked || !toolOpen()) return;
     const r = e.why;
-    if (toolStep && 'taper' in toolStep) return void (await noTaper(line, r, mine));
+    if (toolStep && 'taper' in toolStep) {
+      await noTaper(line, r, mine);
+      // Cut was pressed before the taper was tried: another connector stands there now, and nothing was cut. Not without a word.
+      const now = get(), kind = now.join?.kind;
+      if (toolOpen() && now.step === 'check' && !now.area && !now.problem && kind && kind !== 'taper') toast(`A taper has no room here, so nothing was cut yet. ${kind === 'none' ? 'Without a connector it can be cut' : `It can have a ${kind === 'pin' ? 'round pin' : 'peg'}`}: look at it, then press Cut again.`);
+      return;
+    }
     if (!r.thin && (await alongEdge(line, mine))) return;
     hidePreview(false);
     set({ working: null, plug: null, smaller: false, problem: refused(line, r.message, r.stretch) });

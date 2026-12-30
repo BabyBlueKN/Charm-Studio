@@ -14,13 +14,13 @@ import { makeDoll } from '../../../../packages/mesh/test/doll';
 
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
-const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, pick: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], kept: null as unknown }));
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, pick: {} as Jobs, saved: [] as { name: string; bytes: Uint8Array }[], kept: null as unknown, said: '' }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : jobs['under'] ? 'pick' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
   wrap: (worker: { of: Of }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
 }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
-vi.mock('../state/app', () => ({ toast: () => undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => { run.said = text; } }));
 vi.mock('@charm-studio/io', async (original) => ({ ...(await original<typeof import('@charm-studio/io')>()), downloadBytes: (bytes: Uint8Array, name: string) => run.saved.push({ name, bytes }) }));
 vi.stubGlobal('window', globalThis);
 const terminated = vi.fn();
@@ -311,6 +311,28 @@ describe('Straight cut', () => {
       expect(model().now.parts).toHaveLength(1);
     }
   }, 180_000);
+
+  it('says so when Cut was pressed before the taper was tried and it has no room: nothing is cut until Cut is pressed again', async () => {
+    const was = run.model['cutTry']!;
+    run.model['cutTry'] = (...args) => ('taper' in (args[1] as object) ? { ok: false, message: 'Not this way.', stretch: null } : was(...args));
+    try {
+      openTool('straight');
+      aim(WAYS.flat, 0.7);
+      await still();
+      goOn();
+      await until(() => tool().step === 'check');
+      await still();
+      expect([tool().join!.kind, tool().tried]).toEqual(['taper', false]);
+      run.said = '';
+      goOn();
+      await until(() => tool().join?.kind !== 'taper' && canGoOn(tool(), model()));
+      expect([tool().step, model().now.parts.length]).toEqual(['check', 1]);
+      expect(run.said).toMatch(/^A taper has no room here, so nothing was cut yet\. .*press Cut again\.$/);
+      goOn();
+      await until(() => tool().step === 'done');
+      expect(model().now.parts).toHaveLength(2);
+    } finally { run.model['cutTry'] = was; closeTool(); }
+  }, 120_000);
 
   it('gets its connector with the cut, on the side that was chosen, and None stays none', async () => {
     for (const kind of ['pin', 'none'] as const) {
@@ -694,6 +716,8 @@ describe('choose by name on every part there is', () => {
     await until(() => canGoOn(tool(), model()));
     goOn();
     await until(() => tool().step === 'check');
+    await still();
+    changeJoin({ kind: 'none' });
     await still();
     goOn();
     await until(() => tool().step === 'done' && !model().busy);
