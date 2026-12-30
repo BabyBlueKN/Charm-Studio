@@ -82,6 +82,15 @@ describe('Snap to edges: a line drawn roughly goes to the edge beside it', () =>
     expect([...one.edges].filter(([k, e]) => Math.abs(e - other.edges.get(k)!) > 1e-3 && Math.max(e, other.edges.get(k)!) > S.leastEdge + 1e-3)).toEqual([]);
     for (const q of one.line) expect(Math.min(...other.line.map((o) => Math.hypot(o[0] - q[0], o[1] - q[1])))).toBeLessThan(0.31);
   });
+  it('is the same line whether the edges of the part were found out beforehand or not', () => {
+    const on = sheet((x, y) => fold(y, 20 + 3 * Math.sin(x / 7), 0.5) + fold(y, 27, 0.3), (x) => (x < 34 ? 0 : 1)), ready = sheet((x, y) => fold(y, 20 + 3 * Math.sin(x / 7), 0.5) + fold(y, 27, 0.3), (x) => (x < 34 ? 0 : 1));
+    for (const _ of edgesAhead(ready.skin, ready.marks, S));
+    for (const dots of [[[4, 21, 0], [56, 23, 0]], [[8, 27, 0], [50, 27, 0]], [[34, 6, 0], [20, 21, 0]]] as Vec3[][]) {
+      const [a, b] = [on, ready].map(({ skin, marks }) => edgeLeg(skin, marks, seamThrough(skin, dots, false, SEAM).points, S));
+      expect(a!.length).toBeGreaterThan(20);
+      expect(a).toEqual(b);
+    }
+  });
   it('goes to the border of two colours where the skin is even', () => {
     const { points } = snap(sheet(flat, (_, y) => (y < 20 ? 0 : 1)), [[10, 21.8, 0], [30, 18.5, 0], [50, 21.5, 0]], false);
     for (const [, y] of points) expect(Math.abs(y - 20)).toBeLessThan(0.5);

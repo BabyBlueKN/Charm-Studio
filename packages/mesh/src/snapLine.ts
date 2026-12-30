@@ -428,8 +428,10 @@ function followed(skin: SeamSkin, marks: EdgeMarks, line: readonly Vec3[], a: nu
   };
   // Looked for towards the end first. What is left costs at least the straight way there along the clearest edge; and where no edge is near, on a long way, the
   // straight way without one, or that to where an edge may be, along it, and from an edge to the end.
-  const ex = p[3 * b]!, ey = p[3 * b + 1]!, ez = p[3 * b + 2]!, heap = new Nearest(), some: Vec3[] = [], far = wide > FOLLOW_MM;
-  if (far) for (const box of boxesOf(skin)) if (line.some((q) => Math.max(Math.abs(q[0] - box.at[0]), Math.abs(q[1] - box.at[1]), Math.abs(q[2] - box.at[2])) <= wide + step + BOX_MM / 2 + 1)) some.push(...edgesIn(skin, marks, box, sizes));
+  // Which edges are near is only asked where that is known already (`edgesAhead`): finding it out for all of them takes longer than going without.
+  const ex = p[3 * b]!, ey = p[3 * b + 1]!, ez = p[3 * b + 2]!, heap = new Nearest(), some: Vec3[] = [], by = wide > FOLLOW_MM ? boxesOf(skin).filter((box) => line.some((q) => Math.max(Math.abs(q[0] - box.at[0]), Math.abs(q[1] - box.at[1]), Math.abs(q[2] - box.at[2])) <= wide + step + BOX_MM / 2 + 1)) : [];
+  const far = by.length > 0 && by.every((box) => marks.boxes.has(box));
+  if (far) for (const box of by) some.push(...edgesIn(skin, marks, box, sizes));
   /** To the nearest place where an edge may be, at least, mm; for all in a box of one mm. */
   const cells = new Map<number, number>(), toEdge = (x: number, y: number, z: number): number => {
     const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), key = (i * 4099 + j) * 4099 + k;
