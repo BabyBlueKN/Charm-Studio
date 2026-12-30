@@ -73,6 +73,9 @@ interface Rail {
   now: Vec2[];
   /** What its ends hold on to: a place on another line. */
   hold: { first: boolean; to: number; i: number; t: number; from: Vec2; end: boolean }[];
+  /** `now` once more, for the innermost loops. */
+  x: Float64Array;
+  y: Float64Array;
 }
 
 function railOf(p: Vec2[], half: readonly number[], closed: boolean): Pick<Rail, 'base' | 'normal' | 'arc' | 'length' | 'half' | 'closed'> & { at: number[] } {
@@ -130,36 +133,51 @@ function straightRuns(r: Pick<Rail, 'base' | 'arc' | 'closed'>): [number, number
   return out;
 }
 
-/** A straight run moves by an even amount, or evenly more towards one end; what comes after it follows. */
-function keepStraight(s: number[], r: Rail): number[] {
-  const stays = (i: number) => r.free[i]! < 0.05 * LONG || r.slow[i]! < 0.05, end = r.base.length - 1;
-  for (const [first, stop] of r.runs) {
+/**
+ * A straight run moves by an even amount, or evenly more towards one end; what comes after it follows.
+ * Which points stay and how far each is along the line never changes, so what follows from that is worked out once.
+ */
+function straightener(r: Pick<Rail, 'base' | 'arc' | 'closed' | 'length' | 'free' | 'slow' | 'runs'>): (s: Float64Array) => Float64Array {
+  const stays = (i: number) => r.free[i]! < 0.05 * LONG || r.slow[i]! < 0.05, n = r.base.length, end = n - 1;
+  const runs = r.runs.flatMap(([first, stop]) => {
     // A short rest up to where the line ends goes along.
     const a = !r.closed && r.arc[first]! < 2 * BEND && !stays(0) ? 0 : first, b = !r.closed && r.length - r.arc[stop]! < 2 * BEND && !stays(end) ? end : stop;
     const l = r.arc[b]! - r.arc[a]!, holds = [a, b].map(stays);
-    if (holds[0] && holds[1]) continue;
-    // The straight line that fits best what its points were asked for, through an end that stays.
-    let n0 = 0, x0 = 0, xx = 0, y0 = 0, xy = 0;
-    for (let i = a; i <= b; i++) { const t = (r.arc[i]! - r.arc[a]!) / l, x = holds[1] ? 1 - t : t, y = s[i]!; n0++; x0 += x; xx += x * x; y0 += y; xy += x * y; }
-    const det = n0 * xx - x0 * x0, k = holds[0] || holds[1] ? xy / xx : (n0 * xy - x0 * y0) / det, m = holds[0] || holds[1] ? 0 : (y0 - k * x0) / n0;
-    const u = holds[1] ? k : m, v = holds[1] ? 0 : m + k;
-    const du = u - s[a]!, dv = v - s[b]!, next = [...s], n = s.length;
+    if (holds[0] && holds[1]) return [];
+    let n0 = 0, x0 = 0, xx = 0;
+    const on = new Float64Array(n), way = new Float64Array(n), before = new Float64Array(n), after = new Float64Array(n), gives = new Float64Array(n);
+    for (let i = a; i <= b; i++) { way[i] = r.arc[i]! - r.arc[a]!; const t = way[i]! / l, x = holds[1] ? 1 - t : t; on[i] = x; n0++; x0 += x; xx += x * x; }
     for (let i = 0; i < n; i++) {
-      if (i >= a && i <= b) { next[i] = u + ((v - u) * (r.arc[i]! - r.arc[a]!)) / l; continue; }
-      const to = (k: number, way: number) => { const x = (r.arc[i]! - r.arc[k]!) * way; return x >= 0 ? x : r.closed ? x + r.length : Infinity; };
-      next[i] = s[i]! + (du * (1 - smooth(to(a, -1) / BEND)) + dv * (1 - smooth(to(b, 1) / BEND))) * Math.min(1, (r.free[i]! / LONG) * r.slow[i]!);
+      if (i >= a && i <= b) continue;
+      const to = (k: number, dir: number) => { const x = (r.arc[i]! - r.arc[k]!) * dir; return x >= 0 ? x : r.closed ? x + r.length : Infinity; };
+      before[i] = 1 - smooth(to(a, -1) / BEND);
+      after[i] = 1 - smooth(to(b, 1) / BEND);
+      gives[i] = Math.min(1, (r.free[i]! / LONG) * r.slow[i]!);
     }
-    s = next;
-  }
-  if (!r.runs.length) return s;
+    return [{ a, b, l, one: holds[0] || holds[1], turned: holds[1], n0, x0, xx, det: n0 * xx - x0 * x0, on, way, before, after, gives }];
+  });
   // No kink where a straight run goes over into a bend.
-  const n = s.length, k = Math.max(1, Math.round((0.8 * n) / r.length));
-  for (let pass = 0; pass < 2; pass++) {
-    const was = s;
-    s = new Array<number>(n);
-    for (let i = 0; i < n; i++) { const m = r.closed ? k : Math.min(k, i, n - 1 - i); let t = 0; for (let j = i - m; j <= i + m; j++) t += was[j < 0 ? j + n : j < n ? j : j % n]!; s[i] = t / (2 * m + 1); }
-  }
-  return s.map((x, i) => x * Math.min(1, (4 * r.free[i]!) / LONG));
+  const k = Math.max(1, Math.round((0.8 * n) / r.length)), most = Float64Array.from(r.free, (f) => Math.min(1, (4 * f) / LONG));
+  return (s) => {
+    if (!r.runs.length) return s;
+    for (const { a, b, l, one, turned, n0, x0, xx, det, on, way, before, after, gives } of runs) {
+      // The straight line that fits best what its points were asked for, through an end that stays.
+      let y0 = 0, xy = 0;
+      for (let i = a; i <= b; i++) { const y = s[i]!; y0 += y; xy += on[i]! * y; }
+      const k = one ? xy / xx : (n0 * xy - x0 * y0) / det, m = one ? 0 : (y0 - k * x0) / n0;
+      const u = turned ? k : m, v = turned ? 0 : m + k, du = u - s[a]!, dv = v - s[b]!;
+      for (let i = 0; i < a; i++) s[i] = s[i]! + (du * before[i]! + dv * after[i]!) * gives[i]!;
+      for (let i = a; i <= b; i++) s[i] = u + ((v - u) * way[i]!) / l;
+      for (let i = b + 1; i < n; i++) s[i] = s[i]! + (du * before[i]! + dv * after[i]!) * gives[i]!;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const was = s;
+      s = new Float64Array(n);
+      for (let i = 0; i < n; i++) { const m = r.closed ? k : Math.min(k, i, n - 1 - i); let t = 0; for (let j = i - m; j <= i + m; j++) t += was[j < 0 ? j + n : j < n ? j : j % n]!; s[i] = t / (2 * m + 1); }
+    }
+    for (let i = 0; i < n; i++) s[i] = s[i]! * most[i]!;
+    return s;
+  };
 }
 
 /** The nearest place on `r` around its point `j`. */
@@ -177,17 +195,19 @@ function nearestOn(r: Rail, j: number, p: Vec2, line: readonly Vec2[] = r.now): 
 
 /** Whether a point `p` of `r` is so far from the line around point `j` of `o` that no room is missing, on the side it has always been on: most are, and this tells it quickly. */
 function clear(r: Rail, k: number, o: Rail, j: number, gap: number): boolean {
-  const p = r.now[k]!, line = o.now, n = line.length, first = line[j]!;
-  let x = first[0], y = first[1], d = dist2(first, p), at = j;
+  const X = o.x, Y = o.y, n = X.length, px = r.x[k]!, py = r.y[k]!;
+  let x = X[j]!, y = Y[j]!, at = j;
+  const fx = x - px, fy = y - py;
+  let d = fx * fx + fy * fy;
   for (let i = j - 1; i <= j; i++) {
     if (!o.closed && (i < 0 || i >= n - 1)) continue;
-    const a = line[(i + n) % n]!, b = line[(i + 1 + n) % n]!, ux = b[0] - a[0], uy = b[1] - a[1], l = ux * ux + uy * uy;
-    const t = l > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy) / l)) : 0, qx = a[0] + ux * t, qy = a[1] + uy * t, e = (qx - p[0]) ** 2 + (qy - p[1]) ** 2;
-    if (e < d) { d = e; x = qx; y = qy; at = (i + n) % n; }
+    const a = i < 0 ? n - 1 : i, b = i + 1 === n ? 0 : i + 1, ax = X[a]!, ay = Y[a]!, ux = X[b]! - ax, uy = Y[b]! - ay, l = ux * ux + uy * uy;
+    const t = l > 0 ? Math.max(0, Math.min(1, ((px - ax) * ux + (py - ay) * uy) / l)) : 0, qx = ax + ux * t, qy = ay + uy * t, ex = qx - px, ey = qy - py, e = ex * ex + ey * ey;
+    if (e < d) { d = e; x = qx; y = qy; at = a; }
   }
   // A hair more than is needed: what is as good as at the limit is looked at exactly.
   const need = r.half[k]! + o.half[at]! + gap + 0.0101, p0 = r.base[k]!, q0 = o.base[at]!;
-  return d > need * need && (p[0] - x) * (p0[0] - q0[0]) + (p[1] - y) * (p0[1] - q0[1]) >= 0;
+  return d > need * need && (px - x) * (p0[0] - q0[0]) + (py - y) * (p0[1] - q0[1]) >= 0;
 }
 
 /** Whether a point that is at `p` now, nearest to `q` at `i` on the line, has come from `from` on the other side of it. */
@@ -356,7 +376,7 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
   const rail = (p: Vec2[], half: readonly number[], closed: boolean, shape: number, more: Partial<Rail>): Rail => {
     const { at: k, ...r } = railOf(p, half, closed), part = partOf[shape]!, n = r.base.length;
     at.push(k);
-    return { ...r, part, shape, slow: new Array<number>(n).fill(1), runs: part < 0 && more.stroke ? straightRuns(r) : [], free: new Array<number>(n).fill(part >= 0 ? 1 : 0), want: [new Float64Array(n), new Float64Array(n)], now: r.base, hold: [], ...more };
+    return { ...r, part, shape, slow: new Array<number>(n).fill(1), runs: part < 0 && more.stroke ? straightRuns(r) : [], free: new Array<number>(n).fill(part >= 0 ? 1 : 0), want: [new Float64Array(n), new Float64Array(n)], now: r.base, hold: [], x: Float64Array.from(r.base, (q) => q[0]), y: Float64Array.from(r.base, (q) => q[1]), ...more };
   };
   const rails: Rail[] = [
     ...strokes.map((s, i) => rail(s.p, s.half, s.closed, shape[i]!, { stroke: s })),
@@ -373,28 +393,34 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
 
   const CELL = 1, grid = (list: readonly Rail[]) => {
     const m = new Map<number, number[]>();
-    list.forEach((r, i) => r.now.forEach((p, k) => { const key = Math.floor(p[0] / CELL) * 65536 + Math.floor(p[1] / CELL), c = m.get(key); if (c) c.push(i, k); else m.set(key, [i, k]); }));
+    list.forEach((r, i) => { for (let k = 0; k < r.x.length; k++) { const key = Math.floor(r.x[k]! / CELL) * 65536 + Math.floor(r.y[k]! / CELL), c = m.get(key); if (c) c.push(i, k); else m.set(key, [i, k]); } });
     return m;
   };
-  /** The nearest point of every other line within `far` of a point, and the square of how far it is. */
-  const around = (m: Map<number, number[]>, p: Vec2, far: number): Map<number, [number, number]> => {
-    const out = new Map<number, [number, number]>(), k = Math.ceil(far / CELL), x = Math.floor(p[0] / CELL), y = Math.floor(p[1] / CELL);
+  /** The lines near a point, in the order they were found, and the nearest point of each: `around` fills them in anew. */
+  const seen: number[] = [], seenAt = new Int32Array(rails.length), seenBy = new Float64Array(rails.length).fill(Infinity);
+  /** The nearest point of every other line within `far` of a point. */
+  const around = (m: Map<number, number[]>, px: number, py: number, far: number): readonly number[] => {
+    for (const j of seen) seenBy[j] = Infinity;
+    seen.length = 0;
+    const k = Math.ceil(far / CELL), x = Math.floor(px / CELL), y = Math.floor(py / CELL), most = far * far;
     for (let i = x - k; i <= x + k; i++) for (let j = y - k; j <= y + k; j++) {
       // Nothing in a cell that is farther off than that as a whole.
-      const u = Math.max(0, i * CELL - p[0], p[0] - (i + 1) * CELL), v = Math.max(0, j * CELL - p[1], p[1] - (j + 1) * CELL);
-      if (u * u + v * v > far * far) continue;
+      const u = Math.max(0, i * CELL - px, px - (i + 1) * CELL), v = Math.max(0, j * CELL - py, py - (j + 1) * CELL);
+      if (u * u + v * v > most) continue;
       const c = m.get(i * 65536 + j);
-      if (c) for (let q = 0; q < c.length; q += 2) { const s = dist2(rails[c[q]!]!.now[c[q + 1]!]!, p); if (s < far * far && s < (out.get(c[q]!)?.[1] ?? Infinity)) out.set(c[q]!, [c[q + 1]!, s]); }
+      if (c) for (let q = 0; q < c.length; q += 2) {
+        const on = c[q]!, at = c[q + 1]!, dx = rails[on]!.x[at]! - px, dy = rails[on]!.y[at]! - py, s = dx * dx + dy * dy, had = seenBy[on]!;
+        if (s < most && s < had) { if (had === Infinity) seen.push(on); seenBy[on] = s; seenAt[on] = at; }
+      }
     }
-    return out;
+    return seen;
   };
   const along = (r: Rail, i: number, k: number) => { const s = Math.abs(r.arc[i]! - r.arc[k]!); return r.closed ? Math.min(s, r.length - s) : s; };
   // Where lines meet in the picture; along them from there they may be near to each other.
   const start = grid(rails), widest = Math.max(...rails.map((r) => r.half.reduce((x, h) => Math.max(x, h), 0))), meet = new Map<number, number[]>(), N = rails.length;
   rails.forEach((r, i) => r.base.forEach((p, k) => {
-    const nodes = around(start, p, 2 * widest + EVERY + 2 * grain);
-    for (const [j, [m]] of nodes) if (j !== i && r.shape === rails[j]!.shape && r.part < 0) {
-      const x = nearestOn(rails[j]!, m, p);
+    for (const j of around(start, p[0], p[1], 2 * widest + EVERY + 2 * grain)) if (j !== i && r.shape === rails[j]!.shape && r.part < 0) {
+      const m = seenAt[j]!, x = nearestOn(rails[j]!, m, p);
       if (x.d <= old[i]![k]! + old[j]![x.i]! + 1.5 * grain) { const key = i * N + j, list = meet.get(key); if (list) list.push(k); else meet.set(key, [k]); }
       const e = r.stroke && !r.closed && (k === 0 || k === r.base.length - 1);
       if (e && x.d <= old[i]![k]! + old[j]![x.i]! + 1.5 * grain) {
@@ -438,27 +464,43 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
 
   const parts = new Map<number, { t: Vec2; rails: number[] }>();
   rails.forEach((r, i) => { if (r.part >= 0) { const p = parts.get(r.part); if (p) p.rails.push(i); else parts.set(r.part, { t: [0, 0], rails: [i] }); } });
+  // How much each point goes along with an end that moves, up to where it no longer does.
+  const pulled = rails.map((r) => r.part >= 0 ? [] : r.hold.map((h) => {
+    const reach = Math.min(4, r.length), f = Float64Array.from(r.arc, (s) => 1 - smooth((h.first ? s : r.length - s) / reach));
+    let from = 0, to = f.length;
+    while (from < to && !f[from]) from++;
+    while (to > from && !f[to - 1]) to--;
+    return { h, f, from, to };
+  }));
   /** Ends go with the line they hold on to. */
   const settle = () => {
-    for (let pass = 0; pass < 2; pass++) for (const r of rails) for (const h of r.hold) {
-      if (r.part >= 0) continue;
-      const o = rails[h.to]!, u = o.now[h.i]!, v = o.now[(h.i + 1) % o.now.length] ?? u, e = h.first ? 0 : r.now.length - 1, w = direction(o.now, h.i, o.closed, 1);
+    for (let pass = 0; pass < 2; pass++) for (let n = 0; n < rails.length; n++) for (const { h, f, from, to } of pulled[n]!) {
+      const r = rails[n]!, o = rails[h.to]!, u = o.now[h.i]!, v = o.now[(h.i + 1) % o.now.length] ?? u, e = h.first ? 0 : r.now.length - 1, w = direction(o.now, h.i, o.closed, 1);
       let x = u[0] + (v[0] - u[0]) * h.t + h.from[0] - r.now[e]![0], y = u[1] + (v[1] - u[1]) * h.t + h.from[1] - r.now[e]![1];
       // Along the line it ends on it may slide.
       if (!h.end) { const s = x * -w[1] + y * w[0]; x = -w[1] * s; y = w[0] * s; }
       if (Math.abs(x) + Math.abs(y) < 1e-6) continue;
-      const reach = Math.min(4, r.length);
-      r.now = r.now.map((q, i) => { const f = 1 - smooth((h.first ? r.arc[i]! : r.length - r.arc[i]!) / reach); return f ? [q[0] + x * f, q[1] + y * f] : q; });
+      for (let i = from; i < to; i++) { const q = r.now[i]!, g = f[i]!; if (g) r.now[i] = [q[0] + x * g, q[1] + y * g]; }
     }
   };
+  const straight = rails.map((r) => straightener(r)), gives = rails.map((r) => Float64Array.from(r.free, (f) => f / LONG));
   /** Where everything is now: what was asked for, as smooth bends, and ends that go with what they hold on to. */
   const place = () => {
     for (const { t, rails: list } of parts.values()) for (const i of list) rails[i]!.now = rails[i]!.base.map((q) => [q[0] + t[0], q[1] + t[1]]);
-    for (const r of rails) if (r.part < 0 && r.stroke) { const L = bend(r.want[0], r), R = bend(r.want[1], r), by = keepStraight(r.base.map((_, i) => (L[i]! - R[i]!) * (r.free[i]! / LONG) * r.slow[i]!), r); r.now = r.base.map((q, i) => { const n = r.normal[i]!; return [q[0] + n[0] * by[i]!, q[1] + n[1] * by[i]!]; }); }
+    for (let n = 0; n < rails.length; n++) {
+      const r = rails[n]!;
+      if (r.part >= 0 || !r.stroke) continue;
+      const L = bend(r.want[0], r), R = bend(r.want[1], r), give = gives[n]!, asked = new Float64Array(L.length);
+      for (let i = 0; i < asked.length; i++) asked[i] = (L[i]! - R[i]!) * give[i]! * r.slow[i]!;
+      const by = straight[n]!(asked);
+      r.now = r.base.map((q, i) => { const n = r.normal[i]!; return [q[0] + n[0] * by[i]!, q[1] + n[1] * by[i]!]; });
+    }
     settle();
+    for (const r of rails) for (let i = 0; i < r.x.length; i++) { const q = r.now[i]!; r.x[i] = q[0]; r.y[i] = q[1]; }
   };
   // Who is near whom, looked up anew now and then; in between the nearest place is followed along the line.
   const LOOK = 15, SPARE = 0.6, beside: { k: number; j: number; q: number; from: number; shut: number }[][] = rails.map(() => []);
+  const thinnest = rails.map((r) => r.half.reduce((x, h) => Math.min(x, h), Infinity));
   let miss = 0, least = Infinity, since = 0, loose = true;
   /** Room is made step by step; false when there is far too little. `rounds` at most. */
   const makeRoom = (rounds: number): boolean => { for (let round = 0; round <= rounds; round++) {
@@ -471,10 +513,13 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
       rails.forEach((r, i) => {
         beside[i] = [];
         if (!r.stroke && r.part < 0) return;
-        r.now.forEach((p, k) => { for (const [j, [q]] of around(m, p, r.half[k]! + widest + gap + EVERY + SPARE)) if (j !== i && !(r.part >= 0 && r.part === rails[j]!.part) && (r.free[k]! > 0 || rails[j]!.free[q]! > 0)) {
+        r.now.forEach((p, k) => { for (const j of around(m, p[0], p[1], r.half[k]! + widest + gap + EVERY + SPARE)) if (j !== i && !(r.part >= 0 && r.part === rails[j]!.part) && (r.free[k]! > 0 || rails[j]!.free[seenAt[j]!]! > 0)) {
             // How far it is along the line to where the two meet, and to where they part (-1: they never meet).
             const key = i * N + j, from = near.get(key)?.[k] ?? -1;
-            beside[i]!.push({ k, j, q, from, shut: from < 0 ? 0 : shut.get(key)![k]! });
+            const part = from < 0 ? 0 : shut.get(key)![k]!;
+            // So near to where they meet that no room is asked for, however they move: `share` below would be 0.
+            if (from >= 0 && (part === 0 || from <= JOINT * (r.half[k]! + thinnest[j]! + gap + 0.01))) continue;
+            beside[i]!.push({ k, j, q: seenAt[j]!, from, shut: part });
           } });
       });
     }
@@ -483,13 +528,16 @@ function drawn(a: Region[], d: Drawing, fair: FairOptions, pen: number, gap: num
       if (!r.stroke && r.part < 0) return;
       const best = [new Float64Array(r.now.length), new Float64Array(r.now.length)] as const, pull = new Map<number, Vec2>();
       for (const c of beside[i]!) {
-        const { k, j } = c, p = r.now[k]!, o = rails[j]!, n = o.now.length;
-        for (let d = dist2(o.now[c.q]!, p), on = true; on; ) {
+        const { k, j } = c, o = rails[j]!, X = o.x, Y = o.y, n = X.length, px = r.x[k]!, py = r.y[k]!;
+        let q = c.q;
+        const ax = X[q]! - px, ay = Y[q]! - py;
+        for (let d = ax * ax + ay * ay, on = true; on; ) {
           on = false;
-          for (let way = -1; way < 2; way += 2) { const e = c.q + way, x = o.closed ? (e + n) % n : e, y = o.now[x]; if (!y) continue; const f = dist2(y, p); if (f < d) { d = f; c.q = x; on = true; break; } }
+          for (let way = -1; way < 2; way += 2) { let e = q + way; if (e < 0 || e >= n) { if (!o.closed) continue; e = e < 0 ? n - 1 : 0; } const dx = X[e]! - px, dy = Y[e]! - py, f = dx * dx + dy * dy; if (f < d) { d = f; q = e; on = true; break; } }
         }
-        const q = c.q;
+        c.q = q;
         if (clear(r, k, o, q, gap)) continue;
+        const p = r.now[k]!;
         const x = nearestOn(o, q, p), need = r.half[k]! + o.half[x.i]! + gap + 0.01, share = c.from < 0 ? 1 : Math.min(smooth(c.from / (JOINT * need) - 1), smooth(c.shut / (0.6 * need)));
         // Once across, it is on the wrong side: it has to come back all the way.
         const p0 = r.base[k]!, q0 = o.base[x.i]!, over = (p[0] - x.q[0]) * (p0[0] - q0[0]) + (p[1] - x.q[1]) * (p0[1] - q0[1]) < 0 && across(o, x.i, p, x.q, p0) ? -1 : 1;
