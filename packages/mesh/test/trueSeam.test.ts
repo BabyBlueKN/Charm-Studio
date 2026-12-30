@@ -67,6 +67,21 @@ describe('the seam of a part made even after the cut', () => {
     expect(teeth(mesh.positions)).toBeLessThan(teeth(part.positions));
     expect(sealed(mesh)).toBe(true);
   });
+  it('lets no two points come to lie at one place, where the part would touch itself: there the seam stays', () => {
+    // The skin ends 0.2 mm inside the seam, and between 2.8 and 3.2 mm along in shallow corners, one behind each point of the seam. Laid
+    // back onto the skin, a point of the seam and the point of the top behind it would both land on their corner, at one place: a triangle
+    // without size and an edge between two places that are one, where the part lies on itself.
+    const edge = far - 0.2, p = [-1, -1, 0, 8, -1, 0, 8, edge - 0.01, 0, -1, edge - 0.01, 0], x = [0, 1, 2, 0, 2, 3];
+    for (let i = 28; i <= 32; i++) { const v = p.length / 3; p.push(i * dx - dx / 2, edge - 0.01, 0, i * dx + dx / 2, edge - 0.01, 0, i * dx, edge, 0); x.push(v, v + 1, v + 2); }
+    const part = slab(0.12), { mesh, points } = trueSeam(part, { positions: Float32Array.from(p), indices: Uint32Array.from(x) }, sizes);
+    const places = (q: ArrayLike<number>): number => new Set(Array.from({ length: q.length / 3 }, (_, v) => `${q[3 * v]},${q[3 * v + 1]},${q[3 * v + 2]}`)).size;
+    expect(places(mesh.positions)).toBe(places(part.positions));
+    expect(sealed(mesh)).toBe(true);
+    // Away from there the teeth are still pressed in.
+    const tooth = (q: ArrayLike<number>): number => { const ys = [14, 15, 16, 17].map((i) => q[3 * (ny * (nx + 1) + i) + 1]!); return Math.max(...ys) - Math.min(...ys); };
+    expect(points).toBeGreaterThan(0);
+    expect(tooth(mesh.positions)).toBeLessThan(0.5 * tooth(part.positions));
+  });
   it('leaves the face of a cut made before as it is, with its edge', () => {
     const part = slab(0.12), { mesh, points } = trueSeam(part, sheet, sizes, undefined, (t) => part.source[t]! < 0);
     expect(points).toBe(0);

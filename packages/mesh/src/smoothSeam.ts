@@ -494,9 +494,12 @@ export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree 
     return far(here, [from[0] + f * d[0], from[1] + f * d[1], from[2] + f * d[2]]);
   };
   const stood = chains.map(({ at }, c) => at.map((v, i) => out(p0, v, at[spans[c]![i]![0]]!, at[spans[c]![i]![1]]!)));
-  // No triangle may be turned over by it, and no point of the seam may stand out more: there the seam goes half as far, and in the end stays.
+  // No triangle may be turned over by it, no point of the seam may stand out more, and no two points that were apart may come to lie at one
+  // place, where the part would touch itself (a triangle without size, two on each other): there the seam goes half as far, and in the end stays.
   const touched = [...new Set(band.flatMap((u) => [...round.subarray(starts[u]!, starts[u + 1]!)]))], halved = new Uint8Array(count);
   const before = touched.map((t) => face(p0, t)), sized = before.map((b) => Math.hypot(...b));
+  const placeOf = (q: ArrayLike<number>, v: number): string => `${q[3 * v]},${q[3 * v + 1]},${q[3 * v + 2]}`, moving = new Set(band), still = new Map<string, number>();
+  for (let v = 0; v < count; v++) if (one[v] === v && !moving.has(v)) still.set(placeOf(p0, v), v);
   for (let look = 0; ; look++) {
     const less = new Set<number>();
     touched.forEach((t, j) => {
@@ -508,6 +511,12 @@ export function trueSeam(part: Local, skin: TriMesh, sizes: TrueSeamSizes, tree 
       const [a, b] = spans[c]![i]!;
       if (a !== b && out(p, v, at[a]!, at[b]!) > stood[c]![i]! + SPIKE) for (const o of [v, at[a]!, at[b]!]) less.add(o);
     }));
+    const met = new Map<string, number>();
+    for (const u of band) {
+      const key = placeOf(p, u), other = still.get(key) ?? met.get(key);
+      if (other === undefined) { met.set(key, u); continue; }
+      for (const o of [u, other]) if (from[o]! >= 0) { less.add(from[o]!); if (mate[o]! >= 0) less.add(mate[o]!); }
+    }
     const changed = new Set<number>();
     for (const v of less) if (hold[v]! > 0 && aim.has(v)) { hold[v] = halved[v]!++ < HALVES ? hold[v]! / 2 : 0; changed.add(v); }
     if (!less.size) break;
