@@ -563,8 +563,8 @@ export const splitterDefaults = {
    * covers `colourShare` of its skin. NOT TESTED in print.
    * `hang`: a stretch of the line that hangs in front of its groove, beside the neck, is brought back into it, and
    * over what a limb covers it goes on in the bend of the groove (packages/mesh/src/rimInGroove.ts, where each
-   * number is explained). `strayed`: a cut through a groove whose seam lies further than `mm` from its line for `overMm` of it is tried once more with the
-   * line brought back so. Chosen on a turtle made for it and one figure; NOT TESTED in print.
+   * number is explained). `strayed`: a cut through a groove whose seam lies further than `mm` from its line for `overMm` of it is tried again along
+   * the other lines of the plan: with only the places that hang by `nextLeastMm`, then by `hangMm`, and as it was; the one that strays least is kept. Chosen on a turtle made for it and one figure; NOT TESTED in print.
    */
   /**
    * A band of another colour round a part, the white bead round a turtle's shell, comes off as a ring of its own (CX-64; `bandCut.ts` in
@@ -2114,7 +2114,7 @@ export const propDefaults = {
  * - `holdDeg`: a slicer supports what leans over more than 60 degrees; a degree less, as in `layWay`.
  */
 export const shellWayDefaults = {
-  tiltDeg: 45, ways: 24, flatDeg: 25, leastShare: 0.3, leastMm2: 100, marksShare: 0.1, nearShare: 1.25, openShare: 0.35, mostHigh: 0.75,
+  tiltDeg: 45, ways: 24, flatDeg: 25, leastShare: 0.3, leastMm2: 100, marksShare: 0.1, nearShare: 1.25, tries: 4, openShare: 0.35, mostHigh: 0.75,
   holdDeg: 59, patchMm2: 3, everyMm: 8, skinEveryMm: 5, crestMm: 0.6, crestHighMm: 1, neckEveryMm: 8, anchors: 6,
   ribEveryMm: 16, ribShare: 0.15, ribMm: [3, 10] as readonly [number, number], wallMm: 0.84, legMm: 3, padWideMm: 6, barMm: 5, toeMm: 4,
 } as const;
