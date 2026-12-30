@@ -3,7 +3,7 @@
  * order of the objects on a plate, each by itself and all of it on one plate, and what two parts with different layers take. Takes a plain turned shape of its own: a foot with a flat top, a thin neck, a ball and a peg. Nothing is sent to a printer; the slicer gets a
  * settings folder of its own.
  *
- *   node --import tsx tools/bambu/how-parts-check.ts [--only layers,filling,order,together,pairs] [--out folder] [--keep]
+ *   node --import tsx tools/bambu/how-parts-check.ts [--only layers,filling,order,together,pairs,care] [--out folder] [--keep]
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { LINE_KINDS, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
 import { readGcode } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
-const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), out = resolve(arg('--out', 'tools/bambu/out/how-parts')), only = arg('--only', 'layers,filling,order,together,pairs').split(',');
+const exe = join(arg('--studio', 'C:/Program Files/Bambu Studio'), 'bambu-studio.exe'), out = resolve(arg('--out', 'tools/bambu/out/how-parts')), only = arg('--only', 'layers,filling,order,together,pairs,care').split(',');
 
 /** Turned about the vertical: radius and height by turns, from the foot up. */
 function turned(rows: readonly (readonly [number, number])[], n = 64): { positions: number[]; indices: number[] } {
@@ -33,9 +33,9 @@ const pillar = (r: number, h: number): ReturnType<typeof turned> => turned([[r, 
 
 const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
 type Print = Pick<FigureInput, 'own' | 'inTurn' | 'byColour' | 'printerId'> & { parts: FigurePart[] };
-function slice(name: string, { parts, printerId, ...way }: Print): { plates: SlicedPlate[]; said: string; about: string; lists: number[][] } {
+function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the first plate, as it is. */ code: string; plates: SlicedPlate[]; said: string; about: string; lists: number[][] } {
   const r = buildFigureProject({ title: 'check', catalog, presets, printerId, filaments, parts, estimate: true, ...way });
-  if (!r.ok) return { plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [] };
+  if (!r.ok) return { code: '', plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [] };
   const dir = join(out, name.replace(/\W+/g, '-'));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'data'), { recursive: true });
@@ -43,10 +43,11 @@ function slice(name: string, { parts, printerId, ...way }: Print): { plates: Sli
   spawnSync(exe, ['--datadir', join(dir, 'data'), '--outputdir', dir, '--slice', '0', '--export-3mf', 'sliced.3mf', join(dir, 'in.3mf')], { cwd: dir, stdio: 'ignore', windowsHide: true, timeout: 600_000 });
   const plates: SlicedPlate[] = [], result = existsSync(join(dir, 'result.json')) ? (JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8')) as { return_code: number; error_string: string; sliced_plates?: { warning_message?: string }[] }) : null;
   for (let k = 1; existsSync(join(dir, `plate_${k}.gcode`)); k++) plates.push(readGcode(join(dir, `plate_${k}.gcode`)));
+  const code = existsSync(join(dir, 'plate_1.gcode')) ? readFileSync(join(dir, 'plate_1.gcode'), 'utf8') : '';
   if (!args.includes('--keep')) rmSync(dir, { recursive: true, force: true });
   const sum = (of: (e: NonNullable<typeof r.estimate>[number]) => number): number => r.estimate!.reduce((n, e) => n + of(e), 0);
   const lists = strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number));
-  return { plates, lists, said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
+  return { code, plates, lists, said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
 }
 const facts = (plates: readonly SlicedPlate[]): string => `${plates.reduce((n, p) => n + p.seconds / 60, 0).toFixed(0)} min, ${plates.reduce((n, p) => n + p.slicerGrams, 0).toFixed(1)} g`;
 /** Thinnest and thickest layer between two heights. */
@@ -81,6 +82,31 @@ if (only.includes('filling')) {
   say('alone, even, with a pillar of its color', { printerId: 'N2S', byColour: true, parts: [one(), small] });
   say('strong, with an even pillar of its color', { printerId: 'N2S', byColour: true, parts: [one({ fill_places: 'strong' }), small] });
   say('a strong pillar, with an even lamp', { printerId: 'N2S', byColour: true, parts: [one(), { ...small, own: { fill_places: 'strong' } }] });
+}
+if (only.includes('care')) {
+  /** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. */
+  const lines = (code: string, kind: string, from: number, to: number): string => {
+    let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0;
+    const at = new Map<number, number>();
+    for (const line of code.split('\n')) {
+      if (line.startsWith('; Z_HEIGHT:')) z = Number(line.slice(11));
+      else if (line.startsWith('; FEATURE:')) now = line.slice(10).trim();
+      else if (/^G[0123] /.test(line)) {
+        const n = (k: string): number | undefined => { const m = new RegExp(` ${k}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined; }, tx = n('X') ?? x, ty = n('Y') ?? y;
+        f = n('F') ?? f;
+        if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to) { const d = Math.hypot(tx - x, ty - y), v = Math.round(f / 60); mm += d; at.set(v, (at.get(v) ?? 0) + d); }
+        x = tx; y = ty;
+      }
+    }
+    return `${(mm / (to - from)).toFixed(0)} mm at ${[...at].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '?'} mm/s`;
+  };
+  console.log('Weak places with care: walls low in the foot (2 to 13 mm), in the neck (17 to 28 mm), high in the ball (50 to 54 mm) and in the peg (59 to 61 mm):');
+  const say = (name: string, p: Print): void => { const { code, plates, said, about } = slice(`care ${name}`, p); console.log(`  ${name}: ${plates.length ? `${facts(plates)} (estimate ${about}); ${([[2, 13], [17, 28], [50, 54], [59, 61]] as const).map(([a, b]) => ['Outer wall', 'Inner wall'].map((k) => `${k.toLowerCase()} ${lines(code, k, a, b)}`).join(', ')).join('; ')}` : 'no layers'}; ${said}`); };
+  say('as the rest', { printerId: 'N2S', parts: [one()] });
+  say('with care', { printerId: 'N2S', parts: [one({ care_places: '1' })] });
+  say('with care, on two nozzles', { printerId: 'N6', parts: [one({ care_places: '1' })] });
+  say('with care, with an even pillar of its color', { printerId: 'N2S', byColour: true, parts: [one({ care_places: '1' }), { name: 'Pillar', filament: 1, support: false, ...pillar(12, 60) }] });
+  say('with care and strong filling', { printerId: 'N2S', parts: [one({ care_places: '1', fill_places: 'strong' })] });
 }
 if (only.includes('order')) {
   console.log('Order on a plate, read from the G-code: the highest point of each part, in the order they are printed:');

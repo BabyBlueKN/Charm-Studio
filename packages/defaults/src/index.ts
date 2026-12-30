@@ -380,7 +380,7 @@ export const splitterDefaults = {
    * Parts of a plan made one by hand, and one divided (apps/web/src/split/groupJob.ts, where each number is explained; owner, 2026-12-28).
    * Chosen on the made-up doll and two figures. NOT TESTED in print.
    */
-  planGroup: { touchMm: 1, leastMm2: 3, narrowMm: 3, keepAfterMs: 800, lookAfterMs: 350 },
+  planGroup: { touchMm: 1, mostBetween: 2, leastMm2: 3, scrapMm2: 20, narrowMm: 3, keepAfterMs: 800, lookAfterMs: 350 },
   /**
    * Parts by shape and colour together (packages/mesh/src/shapeParts.ts and faceParts.ts, apps/web/src/split/shapePlan.ts, where each number is
    * explained; lengths for a figure of 150 mm). `on`: false gives the plan by colour alone. Chosen on six figures and made-up ones, NOT TESTED on
@@ -1957,6 +1957,16 @@ export const shapeLayerDefaults = { slabMm: 0.2, thin: 0.2, thick: 0.5, stepMm: 
  * Lead choices; how the ends look has not been seen on a print.
  */
 export const shapeLayerEnds = { usual: 50, step: 10, fine: { thin: 0.2, thick: 0.35, stepMm: 0.045 }, fast: { thin: 0.3, thick: 0.7, stepMm: 0.15 } } as const;
+/**
+ * Layers chosen by themselves for each part (`follow_layers` 2): the seen steps about as low as with even 0.08 mm layers, in fewer layers where walls are steep or nothing shows. `stepMm` is so low, and
+ * `share` so small, that on six real parts hardly more of the seen skin had steps over 0.08 mm than with those (worked out, 2026-12-29). How it looks has not been seen on a print.
+ */
+export const shapeLayerAuto = { ...shapeLayerDefaults, stepMm: 0.06, share: 0.03, leastNz: 0.2 } as const;
+/**
+ * Edges that must fit and lie on the plate (`free_edge`, packages/bambu3mf/src/firstLayer.ts). They are set back by the sizes of the Splitter (`splitterDefaults.jointRoom.firstLayer`). A first layer comes out
+ * up to about `wideMm` wider than drawn: from what others have measured, not from prints of ours.
+ */
+export const fitEdgeDefaults = { atMm: 0.1, aboveMm: 0.8, wideMm: 0.2, leastMm: 3, lineMm: 0.42, cellMm: 0.1, steps: 4 } as const;
 /** Parts of one object with layers of their own: so near above the end of one the others go on by themselves, and ends closer to each other than this count as one, mm. */
 export const layerEndDefaults = { justAboveMm: 0.001 } as const;
 /** Places of a part in colors of their own: a point counts by what lies this deep under the surface, so that a level top belongs to what is below it, mm. */
@@ -1970,6 +1980,20 @@ export const fillPlaceDefaults = {
   find: { cellMm: 1, mostCells: 96, thinMm2: 80, longMm: 3, rootMm: 2, flatNz: 0.97, topMm2: 60, leastMm: 4, topMm: 3, shellMm: 1, most: 12, inOther: 0.8 },
   /** A place of one's own: how full at first, its steps, and the least height, mm. */
   own: { percent: 50, stepMm: 0.5, leastMm: 1 },
+} as const;
+
+/**
+ * Weak places of a part with more care (`care_places`, packages/bambu3mf/src/carePlaces.ts). NOT PROVEN BY A PRINT, but for the one number below:
+ * - `thin`: the same places as for a denser filling. Two walls more make 5 mm nearly solid.
+ * - `slim.times`: of one day's prints every part that came out without help was at most 4.5 times as high as what it stood on is wide, the three that failed 6.7 to 36 times.
+ * - `slower`: of the speeds of walls and filling, down to `leastMmS`; the slicer slows small layers further by itself, so that they cool.
+ */
+export const careDefaults = {
+  thin: { ...fillPlaceDefaults.find, topMm2: Infinity },
+  walls: { more: 2, most: 6, full: 75 },
+  slim: { times: 4.5, leastMm: 1, stepMm: 1, cellMm: 0.4, mostCells: 160 },
+  slower: 0.6,
+  leastMmS: 30,
 } as const;
 
 /**

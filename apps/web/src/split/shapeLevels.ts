@@ -28,8 +28,8 @@ export interface ShapePlan {
   made: Map<string, { object: string; suggested: 'plug' | 'bars' | 'peg' | 'seat'; under?: number }>;
   pieces: Map<string, number[]>;
 }
-/** A part of the list as the app has it. `keep`: changed by hand, so it stays; `off`: not ticked. */
-export interface HadPart { object: string; keep: boolean; off: boolean }
+/** A part of the list as the app has it. `keep`: changed by hand, so it stays; `off`: not ticked; `lined`: it ends at a line drawn by hand. */
+export interface HadPart { object: string; keep: boolean; off: boolean; lined?: true }
 export interface ShapeItem {
   name: string; kind: 'colour'; chosen: true; why: 'natural'; object: string; rgb: Rgb; suggested: 'plug' | 'bars' | 'peg' | 'seat'; supportSavedMm3: 0; changesSaved: 0; gainMm3: 0;
   /** It takes the underside along, mm2: that shows only from below. */
