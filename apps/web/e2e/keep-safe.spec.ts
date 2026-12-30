@@ -50,7 +50,9 @@ test('a split closed while its last cut is being written', async ({ page }) => {
   // With room again the next change is kept, and with it the cut.
   await page.evaluate(() => (window as Held).__room!());
   await id(page, 'undo').click();
-  await expect(id(page, 'model-part')).toHaveCount(1);
+  // A model without a cut has no list of parts; it is still open.
+  await expect(id(page, 'model-part')).toHaveCount(0);
+  await expect(id(page, 'model-close')).toBeVisible();
   await id(page, 'redo').click();
   await expect(id(page, 'model-part')).toHaveCount(2);
   await id(page, 'model-close').click();
