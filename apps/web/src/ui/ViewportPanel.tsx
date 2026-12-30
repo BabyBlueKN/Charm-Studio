@@ -1,3 +1,4 @@
+import { InsidePanel } from './LookInside';
 import { filamentById } from '@charm-studio/catalog';
 import { useStampPreview } from './useStampPreview';
 import { TextOnModel } from './TextOnModel';
@@ -483,6 +484,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
       onPointerDownCapture={(e) => rightClick.down(e)}
       onContextMenu={onMenu}
     >
+      {ready && meshes.size > 0 && !covered && tab === 'editor' && shownView !== '2d' && <InsidePanel view={viewportRef} />}
       <PlateBar />
       {picture && !splitter && view === '3d' && (
         <div className="picture-room">

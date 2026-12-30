@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { bare } from './bare';
 import { pictureBall } from './pictureBall';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1024, height: 640 } });
@@ -204,7 +204,7 @@ for (const [theme, letters] of [['light', false], ['dark', true]] as const) test
 
 test('the parts and their files have the new colours', async ({ page }) => {
   await open(page, 'light');
-  const inks = async (): Promise<number> => { await side(page, 'save', 'model-filaments'); await page.getByTestId('inks-start').click(); await expect(page.getByTestId('ink').first()).toBeVisible({ timeout: 60_000 }); return page.getByTestId('ink').count(); };
+  const inks = async (): Promise<number> => { await side(page, 'save', 'model-filaments'); await checkColours(page); await expect(page.getByTestId('ink').first()).toBeVisible({ timeout: 60_000 }); return page.getByTestId('ink').count(); };
   const isYellow = (h: string): boolean => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)) as [number, number, number]; return r > 140 && g > 0.7 * r && b < 0.62 * r; };
   await side(page, 'ready', 'model-ready');
   await page.getByTestId('touch-start').click();

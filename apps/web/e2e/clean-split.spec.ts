@@ -407,7 +407,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
     await idle();
     return (await saved(page)).map(stlVolume).sort((a, b) => a - b);
   };
-  // The first part of a plan is drawn in this colour, and with See inside on the line it is cut along in this one.
+  // The first part of a plan is drawn in this colour, and with See through on the line it is cut along in this one.
   const tint = () => coloured(page, [230, 75, 60]), line = () => coloured(page, [180, 71, 10]);
 
   await plan();
@@ -435,7 +435,7 @@ test('the seam of a shell lies in the groove, or on the rim when that is chosen 
   const other = (await planned()).find((p) => !p.shellSeam)!;
   expect(await ask('splitter_step', { step: 'plan_change', object: other.object, shellSeam: 'rim' })).toMatchObject({ ok: false, text: expect.stringContaining('one place only') });
   await shot(page, 'seam-rim');
-  // See inside draws the line of the seam chosen: round the bead where it is widest, or in the groove within that.
+  // See through draws the line of the seam chosen: round the bead where it is widest, or in the groove within that.
   await page.getByTestId('see-inside').click();
   await page.waitForTimeout(400);
   const onBead = await line();
