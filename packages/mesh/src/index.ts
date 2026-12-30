@@ -53,7 +53,7 @@ export { fitsStanding, fitsPlate, suggestCut, type PlateBox, type SplitIdea, typ
 
 export { jointPicks, colourGroups, shownGroups, cutColours, type ColourReport, type GroupNotes, type PartSizes } from './proposals';
 export { cutCrumbs, type CutCrumbSizes } from './cutCrumbs';
-export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn } from './cleanSplit';
+export { asSaved, CLEANUP, ROOM_CLEANUP, roomsIn, crumbsIn, pullsIn, cuffsIn, flatsIn, leansIn, looseIn, joinsIn, pocketsIn, FLAT_BACK_CLEANUP, flatBackIn, lastTriesIn, evenIn, tidyIn, cleanIn, footsIn, inlaysIn, levelIn, rowsIn, placedIn, plugsIn, cleanSplit, closedParts, clearKeeps, growsInto, sealed, type CleanPart, type CleanSizes, type CleanSplit, type Connector, type ConnectorKind, type NoConnector, PLATE_CLEANUP, platesIn, flatJointIn, SEAM_CLEANUP, seamsIn, rimsIn } from './cleanSplit';
 export { findLimbs, LIMB_SIZES, type Limb, type LimbKind, type LimbSizes } from './limbs';
 export { sideOf, thinnest } from './limbs';
 export { withoutFlakes, type FlakeSizes } from './flakes';
@@ -88,6 +88,7 @@ export { areaAt, handOf, sizesAt, withHand, type AreaSizes, type Hand } from './
 export { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, wholeFigure, type WholeFigure, type WholeSizes } from './wholeFigure';
 export { pickModel, type PickedArea, type PickKind, type PickModel, type PickSizes } from './pickModel';
 export { edgeLoop, edgeLoops, wayOffLoop, type EdgeLoop, type EdgeLoopSizes, type LoopWay } from './edgeLoop';
+export { rimInGroove, type RimInGroove, type RimInGrooveSizes } from './rimInGroove';
 export { cutInlayAlong, freeWay, type FreeWay, type OutSizes } from './inlayWay';
 export { isFatal } from './engine';
 export { printCheck, TRI_CLASS, type PrintCheck, type PrintCheckSizes, type PrintIssue, type TriClass } from './printability';

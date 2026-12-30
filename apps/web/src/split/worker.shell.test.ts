@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { bestWayUp, CLEANUP, loadEngine, type Vec3, type WayUp } from '@charm-studio/mesh';
+import { bestWayUp, CLEANUP, loadEngine, TriTree, type Vec3, type WayUp } from '@charm-studio/mesh';
 import type { ModelWorkerApi, PlanItemData } from './worker';
 
 import { cutCheck } from '@charm-studio/mesh';
@@ -37,13 +37,16 @@ async function figure(): Promise<ArrayBuffer> {
 /** What a cut along each seam gives: its parts, the shell among them, and how that is best laid. */
 type Parts = NonNullable<Awaited<ReturnType<ModelWorkerApi['loopCut']>>['parts']>;
 const volumes = (parts: Parts) => parts.map((p) => p.volumeMm3).sort((a, b) => a - b);
-let beforeCleanCut: number[];
+let beforeCleanCut: number[], keptLine: [Vec3[], Vec3], kept: { box: string; positions: Buffer }[];
 let items: PlanItemData[], cuts: Record<'groove' | 'rim', { parts: Parts; off: Parts[number]; laid: WayUp }>;
 beforeAll(async () => {
   await api.open('shell.obj', await figure());
   api.settle(1, 0);
   await api.check();
-  items = (await api.plan('0', { widthMm: 256, depthMm: 256, heightMm: 256 }, 16)).items;
+  const plate = { widthMm: 256, depthMm: 256, heightMm: 256 }, { hang } = splitterDefaults.edgeCut as { hang: { hangMm: number } }, { hangMm } = hang;
+  // The line as a split kept before the line was brought back into the groove has it.
+  try { hang.hangMm = 0; const old = (await api.plan('0', plate, 16)).items.find((i) => i.name === 'Shell')!.edge!; keptLine = [old.loop, old.way]; } finally { hang.hangMm = hangMm; }
+  items = (await api.plan('0', plate, 16)).items;
   const { edge, widest } = shell(), along = async (loop: Vec3[], way: Vec3) => {
     vi.mocked(cutCheck).mockClear();
     const { parts, piece } = await api.loopCut('0', loop, way, true), off = parts!.find((p) => p.key !== piece)!;
@@ -51,10 +54,11 @@ beforeAll(async () => {
     // Asked at once: the parts of the next cut take the places of these.
     return { parts: parts!, off, laid: api.ways([off.key], false)[0]!.best };
   };
+  kept = (await along(...keptLine)).parts.map(({ volumeMm3, min, max, picture }) => ({ box: JSON.stringify([volumeMm3, min, max]), positions: Buffer.from(picture.positions.slice().buffer) }));
   cuts = { groove: await along(edge!.loop, edge!.way), rim: await along(widest!.loop, widest!.way) };
   // Share the original shell across all cuts, including the last version before clean cuts.
   beforeCleanCut = volumes((await api.loopCut('0', edge!.loop, edge!.way, true, null, null, 13)).parts!);
-}, 180_000);
+}, 300_000);
 
 const shell = (): PlanItemData => items.find((i) => i.name === 'Shell')!;
 
@@ -98,10 +102,36 @@ it('colours in the plan what comes off along each of the two seams', async () =>
   for (const [seam, own] of [['groove', object!], ['rim', widest!.object]] as const) expect(Math.abs(area(await api.planShow('0', [own])) / area(cuts[seam].off.picture) - 1), seam).toBeLessThan(0.02);
 });
 
+it('leads the line on in the groove behind the head, and the cut then follows it', async () => {
+  const farthest = Math.max(...shell().edge!.loop.map((q) => Math.min(...keptLine[0].map((p) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])))));
+  expect(farthest).toBeGreaterThan(1);
+  // As the page makes a new cut: without the last number it is the cutter of the oldest kept splits.
+  const strays = async (...line: [Vec3[], Vec3]) => (await api.loopCut('0', ...line, true, null, null, CLEANUP)).cutCheck!.off?.lengthMm ?? 0;
+  expect(await strays(...keptLine)).toBeGreaterThan(3 * splitterDefaults.cutCheck.runMm);
+  expect(await strays(shell().edge!.loop, shell().edge!.way)).toBeLessThan(splitterDefaults.cutCheck.runMm);
+}, 60_000);
+it('leaves the rim of the shell thick beside the neck, and a split kept before with the rim it had', async () => {
+  // How thick the shell is a little behind its seam, from the top of its bead down to the cut, all along the neck. A picture has no cut faces, so of the solid that was checked.
+  const thick = async (cleanup: number): Promise<number[]> => {
+    vi.mocked(cutCheck).mockClear();
+    await api.loopCut('0', shell().edge!.loop, shell().edge!.way, true, null, null, cleanup);
+    const top = (p: ArrayLike<number>): number => { let most = -Infinity; for (let i = 1; i < p.length; i += 3) most = Math.max(most, p[i]!); return most; };
+    const { mesh } = vi.mocked(cutCheck).mock.calls[0]![1].reduce((a, b) => (top(a.mesh.positions) < top(b.mesh.positions) ? a : b));
+    const tree = new TriTree(mesh.positions, mesh.indices);
+    return [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((at) => {
+      const met: number[] = [];
+      tree.ray([at + 0.01, 60, 20.2], [0, -1, 0], (_, mm) => { met.push(mm); });
+      met.sort((a, b) => a - b);
+      return met[1]! - met[0]!;
+    });
+  };
+  expect(Math.min(...(await thick(30)))).toBeLessThan(0.5);
+  expect(Math.min(...(await thick(CLEANUP)))).toBeGreaterThan(0.8);
+}, 60_000);
 it('makes a split kept with its line in the groove again exactly as it was', () => {
-  const { loop, way } = shell().edge!, h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify([loop, way])).digest('hex').slice(0, 16);
-  for (const p of cuts.groove.parts) h.update(JSON.stringify([p.volumeMm3, p.min, p.max])).update(Buffer.from(p.picture.positions.slice().buffer));
-  expect([line, cuts.groove.parts.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
+  const h = createHash('sha256'), line = createHash('sha256').update(JSON.stringify(keptLine)).digest('hex').slice(0, 16);
+  for (const p of kept) h.update(p.box).update(p.positions);
+  expect([line, kept.length, h.digest('hex').slice(0, 16)]).toEqual(['acb785ccd442a671', 2, '6efe693d65b98bbd']);
 });
 
 it('still cuts this shell in its groove where the clean cut has no room, as before that cut was there', async () => {
