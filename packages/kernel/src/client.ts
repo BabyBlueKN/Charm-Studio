@@ -341,6 +341,11 @@ export class KernelClient {
     return this.call('Warming up', (api) => api.warmUp({ nodes: project.nodes, rootIds: project.rootIds }), this.hangTimeoutMs);
   }
 
+  /** Has the worker build parts that will most likely be added next: then nobody waits for them. An edit made meanwhile goes first. */
+  prepare(project: Pick<Project, 'nodes' | 'rootIds'>, quality: RenderQuality): Promise<void> {
+    return this.call('Building ahead', (api) => api.prepare({ nodes: project.nodes, rootIds: project.rootIds, quality }), this.hangTimeoutMs);
+  }
+
   measureSet(...args: Parameters<typeof measureSet>) {
     return this.call('Measure cookie set', (api) => api.measureSet(...args), this.hangTimeoutMs);
   }

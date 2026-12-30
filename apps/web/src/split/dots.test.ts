@@ -4,7 +4,7 @@ import type { Vec3 } from '@charm-studio/core';
 
 vi.mock('../state/app', () => ({ toast: () => undefined }));
 
-import { cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, stopDots, undoDots, useModel, workerForTest, type ModelPart, type PlanState } from './model';
+import { aimDot, cancelModel, chooseAt, chooseDot, closeDots, cutAlongSeam, deleteChosenDot, deleteDot, dotsAt, dotsDone, dotSteps, dragDot, editPlanLine, insertDot, keepPlanLine, stepPlan, openDots, snapToEdges, startDots, takeOther, undoDot, stopDots, undoDots, useModel, viewOfModel, workerForTest, type ModelPart, type PlanState } from './model';
 
 const UP: Vec3 = [0, 0, 1], NONE: [Vec3, Vec3] = [[0, 0, 0], UP];
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
@@ -38,6 +38,10 @@ function newWorker(): void {
       return { line: at, at, closed: false, flat: false, plane: null, unevenMm: 0, lengthMm: 1, others: [{ line: at, dots: [[2.1, 2, 0], [3.1, 2, 0]] as Vec3[], from: 1, to: 3 }] };
     },
     ontoSkin: async (_: string, line: Float32Array) => line,
+    aimed: async (_: string, points: Vec3[], from: Vec3) => {
+      if (gate) await gate;
+      return Float32Array.from([...points.at(-1)!, ...from]);
+    },
     tidyLoop: async (_: string, points: Vec3[]) => {
       if (gate) await gate;
       if (untidy) throw new Error('No.');
@@ -64,6 +68,31 @@ describe('Draw dots, with a worker that takes its time', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('shows no line to the pointer any more once it left, though the worker answers later (review of PR 388)', async () => {
+    const shown: (number[] | null)[] = [], was = viewOfModel.view;
+    viewOfModel.view = { setAim: (line: Float32Array | null) => void shown.push(line && [...line]) } as never;
+    try {
+      aimDot('0', [9, 0, 0], UP);
+      await tick();
+      expect(shown).toEqual([[5, 0, 0, 9, 0, 0]]);
+      const open = hold();
+      aimDot('0', [10, 0, 0], UP);
+      await tick();
+      aimDot('', [0, 0, 0], UP);
+      open();
+      await tick();
+      expect(shown.slice(1)).toEqual([null]);
+      // Back on it while the old answer is still on its way: only the new place is drawn.
+      const again = hold();
+      aimDot('0', [11, 0, 0], UP);
+      await tick();
+      aimDot('', [0, 0, 0], UP);
+      aimDot('0', [12, 0, 0], UP);
+      again();
+      await tick();
+      expect(shown.slice(2)).toEqual([null, [5, 0, 0, 12, 0, 0]]);
+    } finally { viewOfModel.view = was; }
+  });
   it('takes the second edge shown beside the line, as one step, and keeps the line on it', async () => {
     useModel.setState((s) => ({ dots: { ...s.dots!, snap: true } }));
     snapToEdges(true);
