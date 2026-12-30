@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import Module from 'manifold-3d';
 import AxeBuilder from './axe';
-import { side } from './side';
+import { checkColours, side } from './side';
 import { toSplit } from './places';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -84,7 +84,7 @@ for (const [theme, width, height] of [['light', 1440, 900], ['dark', 768, 1024],
 
     // Every part of the project is of one filament: no triangle is painted.
     await side(page, 'save', 'model-filaments');
-    await page.getByTestId('inks-start').click();
+    await checkColours(page);
     await expect(page.getByTestId('ink')).toHaveCount(2);
     await page.getByTestId('project-printer').selectOption('N2S');
     await page.getByTestId('project-colours').selectOption('painted');

@@ -2,7 +2,7 @@
 import type { Vec3 } from '@charm-studio/mesh';
 import { splitterDefaults } from '@charm-studio/defaults';
 import { otherPart } from './newSize';
-import { CLEANUP, isMagnet, partedAt, taperShape, taperSizes, withSeams, type CutStep, type JointChoice, type PegChoice, type TaperStep } from './recipe';
+import { CLEANUP, isHand, partedAt, taperShape, taperSizes, withSeams, type CutStep, type JointChoice, type PegChoice, type TaperStep } from './recipe';
 import type { CutLine, CutLineFailed } from './toolDesk';
 
 interface Was { key: string; flats?: readonly { cut: string }[]; clean?: { connectors: readonly { kind: string; placed?: unknown }[] } }
@@ -58,22 +58,24 @@ export function sameNames(parts: readonly Made[], was: ReadonlyMap<string, Made>
   const moved = volumesMm3.reduce((s, v, i) => s + Math.abs(v - parts[i]!.volumeMm3), 0);
   return volumesMm3.every((v, i) => volumesMm3.every((w, j) => i === j || Math.abs(v - w) > 2 * moved));
 }
+/** Two parts that meet, and whether anything holds them besides the shape of their cut. */
+export interface Pair { between: readonly [string, string]; holds: boolean }
 /**
- * The connectors after it. The new joints have none: no peg stands on a flat face, and loose ones can be added there. All others keep what they had,
- * also where that was chosen for all joints at once.
+ * The connectors after it, and from how many joints they were taken off. A joint that is flat behind its taper has none: no pegs, pins or holes for
+ * loose pegs, chosen for all or for it alone (lead, 2026-12-29). Magnets and the way an eye is made stay. All others keep what they had, also where
+ * that was chosen for all joints at once.
  */
-export function pegsAfter(pegs: PegChoice, joints: readonly (readonly [string, string])[], done: ReadonlySet<string>, keyOf: (a: string, b: string) => string, as: (kind: NonNullable<PegChoice['all']>) => JointChoice): PegChoice {
-  const { all, joints: had, ...rest } = pegs, next = { ...had };
-  for (const [a, b] of joints) {
-    const key = keyOf(a, b);
-    if (isMagnet(next[key])) continue;
-    if (done.has(partedAt(a, b))) delete next[key];
-    else if (all && !next[key]) next[key] = as(all);
-  }
-  return { ...rest, ...(Object.keys(next).length > 0 && { joints: next }) };
+export function pegsAfter(pegs: PegChoice, joints: readonly Pair[], flat: (between: readonly [string, string]) => boolean, keyOf: (a: string, b: string) => string, as: (kind: NonNullable<PegChoice['all']>) => JointChoice): { pegs: PegChoice; taken: number } {
+  const { all, joints: had, ...rest } = pegs, next: Record<string, JointChoice> = {}, held = (key: string): boolean => !!had?.[key] && !isHand(had[key]);
+  for (const [key, choice] of Object.entries(had ?? {})) if (held(key) || !flat(key.split('|') as [string, string])) next[key] = choice;
+  if (all) for (const { between } of joints) if (!flat(between)) next[keyOf(...between)] ??= as(all);
+  return { pegs: { ...rest, ...(Object.keys(next).length > 0 && { joints: next }) }, taken: joints.filter((j) => j.holds && flat(j.between) && !held(keyOf(...j.between))).length };
 }
+const takenWords = (n: number): string => (n ? ` The pegs or pins of ${n === 1 ? 'one joint' : `${n} joints`} were taken off.` : '');
+/** The same where nothing had to be cut again. */
+export const tookOffWords = (taken: number): string => `The joints taper in from their seam and are flat already.${takenWords(taken)}${taken ? ' Undo brings them back.' : ''}`;
 /** What came of it, in a sentence or two. */
-export function taperWords(done: number, had: number, kept: number): string {
+export function taperWords(done: number, had: number, kept: number, taken = 0): string {
   const n = (k: number, one: string, more: string): string => (k === 1 ? one : `${k} ${more}`);
-  return `${done === 1 ? 'One joint tapers in from its seam and then is flat now' : `${done} joints taper in from their seam and then are flat now`}.${had ? ` ${n(had, 'One was so already.', 'were so already.')}` : ''}${kept ? ` ${n(kept, 'One kept what it had: there is no room for it there.', 'kept what they had: there is no room for it there.')}` : ''} Undo takes it back.`;
+  return `${done === 1 ? 'One joint tapers in from its seam and then is flat now' : `${done} joints taper in from their seam and then are flat now`}.${had ? ` ${n(had, 'One was so already.', 'were so already.')}` : ''}${kept ? ` ${n(kept, 'One kept what it had: there is no room for it there.', 'kept what they had: there is no room for it there.')}` : ''}${takenWords(taken)} Undo takes it back.`;
 }

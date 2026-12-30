@@ -16,7 +16,7 @@ On 2026-12-22, in the editor itself, on its own example model (a reindeer) of 10
 | Click a part | One click takes an antler or the tail to its joint. More clicks add; "Exclude" clicks take away | One click takes a region; Smaller and Larger step through the regions round it |
 | A leg that runs into the body in one colour | **Fails**: one click takes the whole body, and with the body excluded only a sliver of the leg is left | The limb finder is made for this (`limbs.ts`), but only Split it for me and Split at joints use it |
 | Draw around a part | Click dots, close with Enter or on the first dot; the line smooths itself; the far side shows faintly through the model | The same, and with Snap to edges it goes to grooves and colour borders and is made tidy when it closes, takes and gives back single dots, and undoes each step |
-| Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See inside on |
+| Dots of the far side | Can be hit through the model by mistake, which closed the loop too early | Only with See through on |
 | Changing the line | Drag it, with an influence radius; a small one leaves a spike | Drag dots; the line stays smooth |
 | Before the cut | The cut face is drawn in green through the model; flat, or a plug with height, taper, size and gap | A sentence says whether the loop is flat. The cut face and the connector are seen after the cut only |
 | When it does not work | "Unable to fit a surface to the curve. Please adjust the curve." | Says what is wrong and what to do |
@@ -68,7 +68,7 @@ All five are built: a and b in PRs 235 and 236, c, d and e together in `claude/c
 - **A new kind of step** in a kept split, `outline`: the line, the way the piece comes off, its plug or none, and every number it was made with, so that it is made again byte for byte whatever the defaults are by then. Builds from before refuse it. Peg and round pin, and a taper on a flat cut, are joints as before.
 - **An uneven line** gets a taper, which can follow it. A peg or a pin needs a flat face, so with those the cut goes flat a little behind the line, as Draw dots always did. Where that face lies is only known once the cut is made, so it is made when a peg or a pin is chosen there, without keeping it: the face shown is the one that is cut, to 0.000 mm on a made-up post and on arms of both figures (the face that was guessed before lay up to 3.5 mm beside it at its edge). On the body the peg stands on the floor of the recess, which lies the end gap of 0.4 mm lower and is that much smaller: that floor is shown there, read off the body itself. A peg that is made stands on the face it was shown on, 0.06 mm from its middle. That cut takes 13 to 20 s on the two figures in the browser, so the peg is shown at once (0.24 s) on the face as it was guessed, with "Checking the cut…" and Cut not yet to be pressed, and under a new name on the exact face once the cut is there: its sliders start again on that one. Cut then takes under a second.
 - **A taper from the seam, then flat, comes first** (W-75, 2026-12-29; owner, 2026-12-28: "I highly prefer taper/bulge infill cuts", "taper in a little and then cut flat", "starting from the edge"). For a drawn line, a clicked part and a straight cut through one place: the cut leans in from the seam itself, 2 mm deep at up to 45 degrees, and ends in one flat face, with 0.2 mm of room beside the taper and 0.1 mm at the flat face (`cutTaper` in packages/mesh/src/edgeTaper.ts on top of `cutAlongLoop`; numbers `taperCut` in packages/defaults, not yet printed). It is on the part that comes off, which then stands on its flat face; where that side has no room, on the other. Less deep where it has to be, 0.8 mm at least; a gap beside it of less than 0.2 mm where the skin leans in like the taper. No peg is built on it; under Connectors 1, 2 or 3 holes for loose pegs can be added. In a kept split it is a step of its own, `taper`, with every number it was made with; builds from before refuse it.
-- **One press for all joints.** Taper under "For all joints" makes the whole split again with it (`taperAllJoints`, `taperAll.ts`), all of it or nothing, as one step to undo. Straight cuts through one place and cuts along a line are made along the same line; an object that the app cut out is cut as a new split would. A joint with no room keeps what it had, and it says how many. Not made again: cuts through several places at once, parts split by colour, cuts by Draw dots, a limb with its root, and eyes and claws that sit in a taper of their own.
+- **One press for all joints.** Taper under "For all joints" makes the whole split again with it (`taperAllJoints`, `taperAll.ts`), all of it or nothing, as one step to undo. Straight cuts through one place and cuts along a line are made along the same line; an object that the app cut out is cut as a new split would. A joint with no room keeps what it had, and it says how many. Pins, pegs and holes for loose pegs come off the joints that are flat behind their taper, in the same step, and it says of how many; magnets and the way an eye is made stay. Not made again: cuts through several places at once, parts split by colour, cuts by Draw dots, a limb with its root, and eyes and claws that sit in a taper of their own.
 - **Which connector first, until 2026-12-29, and where a taper from the seam has no room.** An eye, a mouth, a belly or a claw: taper. Anything else: a peg where the cut is flat and wide enough, else a taper. Where nothing fits, such as a small claw: none, only the face is shown, and it says that the part is too small for a connector.
 - **The view comes closer** when a cut is checked, and looks at it from the side the piece comes off to. After it all of the model is seen again. A dot on the far side shows a hand, and a click on it turns the model to it. It is never dragged from there.
 - **Six sides** (owner, 2026-12-24) are at the bottom right of the whole 3D Splitter, not only in a tool, as pictures of the model itself in two rows of three. Until a picture is there, a small cube of our own has that side filled. A click or the keys 1 to 6 look from there at all of the model. While a cut is checked, the cut stays in the middle, as near as it was. The 3D Splitter has no view cube, and gets none: the cube of the 3D Editor and six pictures would be the same thing twice. Where the view is narrow, the pictures go above the bar with Together and Apart, and the bar folds in two.
@@ -180,6 +180,21 @@ It refuses in plain words, and `at` of the error names one place where it is too
 
 Open for review - raised folds end at the fill instead of running on under the thing. Physical validation remains open. Split it for me does not free anything by itself.
 
+### Where a thing cannot be lifted off (`slit.ts`, 2026-12-29)
+
+`smallGaps` bends a thing away from what it lies on. A hand on a hip or a braid down the whole back has no room for that, or gets too thin. Then `freeJob` goes on with `slit`: the thing stays as it is, and the gap is taken out of what it lies on.
+
+1. The contact is found and spanned by a sheet as before (`sheeted`). The sheet is evened out like a soap film.
+2. The skin of the thing round the contact and the sheet close it there. The distance from that skin, inside or outside, says what goes away: all from just under the sheet to the width of the gap. Towards the joint the gap gets narrower and ends bluntly; run out to nothing, both sides touch there.
+3. That room is made with `levelSet` of Manifold and taken off the model. Only the largest piece stays. A loose piece larger than a crumb means that the thing would come off, and it is refused.
+4. It is checked that the new skin of the thing and that of the body hang together nowhere but at the joint. New skin takes the color of its own side.
+
+A saved thing that was done this way says so (`slit: true`), with the sizes beside it.
+
+## Prepare · Move a part (2026-12-29)
+
+A chosen area goes where it is dragged, with a soft edge (`softMove.ts`). How far a point goes along depends on its straight distance from the edge of the area, so that a round arm stays round where it bends. The edge and all beside it stay to the last bit, and only points move: triangles and colors stay. The area is chosen as **Click a part** does it, or with a brush that only takes skin that hangs together under it. The step keeps the area, the softness and the way it went. It is refused where the surface would go through itself, or where a protected place would change. An arm that is fused to the figure needs **Free what touches** first, or the skin beside it is stretched.
+
 ## Go over the parts (2026-12-26)
 
 Mistakes of Split it for me are put right on the plan, in colour on the model, not on the cut parts.
@@ -236,7 +251,7 @@ The owner decided to have a rough split to look at and correct first, and the ex
 - A part that hangs together in several places is shown as several pieces (`id~2`). What is smaller than `planPieces.crumb` of the largest stays with it. The exact cut can still give a part more or less, and the view says so.
 - The exact parts take the colours of the plan along (`ModelPart.tint`). They are not stored: opened again, a model has the usual colours.
 - Saving, the assembly sheet and the Print page refuse a preview and say why.
-- While a part is changed by dots or clicks, or with "See inside", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
+- While a part is changed by dots or clicks, or with "See through", the whole model is shown as before. A straight cut that only makes the model fit the printer has no piece of its own.
 
 ## Locking a part (2026-12-29)
 

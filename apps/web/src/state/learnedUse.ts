@@ -2,8 +2,8 @@
  * What other parts of the app ask of learning and tell it (W-72, docs/design/LEARNING.md), and how a print came out. Each answer is the fixed rule
  * until learning beats that rule on cases it has not seen, and while learning is off. Names of designs and parts are never kept, only codes.
  */
-import { answerCode, cameOff, codeOf, COLOUR, FIT, hardSupport, HELD, holdLimit, learnColour, learnFactor, learnGap, habits, PARTS, pairOf, movedBefore, readEvidence, STOOD, SUPPORT, type CameOff, type Change, type Decision, type Evidence, type Factor, type Habit, type HardSupport, type HoldLimit, type LearnedGap, type MovedBefore, type Together, type Value } from '@charm-studio/learning';
-export { FIT, STOOD, SUPPORT };
+import { answerCode, cameOff, codeOf, COLOUR, FIT, hardSupport, HELD, holdLimit, learnColour, learnFactor, learnGap, habits, MEASURED, PARTS, pairOf, movedBefore, readEvidence, STOOD, SUPPORT, type CameOff, type Change, type Decision, type Evidence, type Factor, type Habit, type HardSupport, type HoldLimit, type LearnedGap, type MovedBefore, type Together, type Value } from '@charm-studio/learning';
+export { FIT, MEASURED, STOOD, SUPPORT };
 import { create } from 'zustand';
 import { APP_VERSION, decisionsInUse, isLearning, keepChange, keepDecisions, learnedAgain, photoKey, takeBackChange } from './learning';
 
@@ -88,6 +88,13 @@ export interface PartFacts {
   /** What it was laid for, as a code. */
   way?: string;
   joints?: readonly JointFacts[];
+  /** Measured for how it stands (`Stand` in packages/bambu3mf/src/danger.ts), and only kept: no rule comes from it. Places that start in the air and how large they are together; the slimmest leg, its height against its width, and how far it goes; the share that is not over the foot; how often the nozzle comes back from another part. */
+  airPlaces?: number;
+  airMm2?: number;
+  legSlim?: number;
+  legMm?: number;
+  beside?: number;
+  passes?: number;
 }
 /** What the file was worked out to take. `estimate`: which way of working it out (`printEstimateDefaults.version`). */
 export interface EstimateFacts { estimate: number; seconds: number; grams: number; colours: 'one' | 'two' | 'more' }
@@ -219,6 +226,15 @@ export function entriesOf(ask: Pick<Ask, 'of' | 'situation' | 'warned'> & Partia
   // Of several kinds of connector nobody said which one it was.
   return [held, ...about.map((p, i) => { const its = p ? alike(p.joints ?? []) : joints; return one(FIT, 'fits', a, joint(p, its.length === 1 ? its[0] : undefined), i); })];
 }
+/** The measures of these parts beside how they came out. */
+function measuresOf({ of, facts }: Parameters<typeof entriesOf>[0], out: readonly { i: number; kept: string }[]): New[] {
+  return out.flatMap(({ i, kept }): New[] => {
+    const p = facts?.parts?.[i];
+    if (!p || !good(p.airPlaces) || !good(p.lever)) return [];
+    const s = Object.fromEntries((['lever', 'heightMm', 'airPlaces', 'airMm2', 'legSlim', 'beside', 'passes'] as const).flatMap((k) => { const v = p[k]; return good(v) ? [[k, Number(v.toFixed(2))]] : []; }));
+    return [{ about: MEASURED, of, situation: { case: of, ...s }, usual: 'firm', proposed: 'firm', kept, from: 'print' }];
+  });
+}
 /** One thing that went wrong, and the parts it is about. */
 export interface Said { a: Answer; which: readonly number[] }
 /** So many of the parts that came out well are kept, those that are the tallest for what they stand on. */
@@ -227,7 +243,11 @@ const MOST_FIRM = 4;
 export function entriesOfAll(ask: Parameters<typeof entriesOf>[0], said: readonly Said[], rest = false): New[] {
   const named = new Set(said.flatMap((s) => s.which)), moved = said.some(({ a }) => a === 'came-loose' || a === 'off-support' || a === 'shifted'), nth = new Map<string, number>();
   const others = rest && named.size ? (ask.facts?.parts ?? []).flatMap((p, i) => (!named.has(i) && p.support && p.support !== 'none' && good(p.lever) ? [{ i, lever: p.lever }] : [])).sort((x, y) => y.lever - x.lever).slice(0, MOST_FIRM) : [];
-  const all = [...said.flatMap(({ a, which }) => entriesOf(ask, a, which)), ...entriesOf(ask, 'shifted', others.map((o) => o.i)).slice(0, others.length).map((e): New => ({ ...e, kept: 'firm' }))];
+  // Measures go first: a photo belongs to the last entry, which is an answer.
+  // With "came out well" every part did; of those the tallest for what they stand on are kept.
+  const well = said.some(({ a }) => a === 'well') ? (ask.facts?.parts ?? []).flatMap((p, i) => (good(p.lever) ? [{ i, lever: p.lever }] : [])).sort((x, y) => y.lever - x.lever).slice(0, MOST_FIRM) : others;
+  const measures = measuresOf(ask, [...said.flatMap(({ a, which }) => (a === 'came-loose' || a === 'off-support' || a === 'shifted' ? which.map((i) => ({ i, kept: a })) : [])), ...well.map(({ i }) => ({ i, kept: 'firm' }))]);
+  const all = [...measures, ...said.flatMap(({ a, which }) => entriesOf(ask, a, which)), ...entriesOf(ask, 'shifted', others.map((o) => o.i)).slice(0, others.length).map((e): New => ({ ...e, kept: 'firm' }))];
   // What moved says nothing of the plate, and that all of it held is one entry only.
   let held = false;
   return all.filter((e) => { if (e.about !== HELD || e.kept !== 'held') return true; const first = !held && !moved; held = true; return first; }).map((e) => { const n = nth.get(e.about) ?? 0; nth.set(e.about, n + 1); return { ...e, of: answerCode(ask.of, n) }; });

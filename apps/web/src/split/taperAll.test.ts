@@ -4,20 +4,20 @@ import { writeBinaryStl } from '@charm-studio/io';
 import { loadEngine, type Vec3 } from '@charm-studio/mesh';
 type Jobs = Record<string, (...args: unknown[]) => unknown>;
 type Of = 'pegs' | 'model' | 'pick';
-const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, pick: {} as Jobs, kept: null as unknown }));
+const run = vi.hoisted(() => ({ model: {} as Jobs, pegs: {} as Jobs, pick: {} as Jobs, kept: null as unknown, said: '' }));
 vi.mock('comlink', () => ({
   expose: (jobs: Jobs) => { run[jobs['make'] ? 'pegs' : jobs['under'] ? 'pick' : 'model'] = jobs; }, transfer: <T>(v: T) => v, proxy: <T>(v: T) => v,
   wrap: (worker: { of: Of }) => new Proxy({}, { get: (_, job: string) => (job === 'then' ? undefined : async (...args: unknown[]) => structuredClone(await run[worker.of][job]!(...args.map((a) => (typeof a === 'function' ? a : structuredClone(a)))))) }),
 }));
 vi.mock('manifold-3d/manifold.wasm?url', () => ({ default: undefined }));
-vi.mock('../state/app', () => ({ toast: () => undefined }));
+vi.mock('../state/app', () => ({ toast: (text: string) => { run.said = text; } }));
 vi.stubGlobal('window', globalThis);
 vi.stubGlobal('Worker', class { of: string; constructor(url: URL) { this.of = String(url).includes('pegs.worker') ? 'pegs' : String(url).includes('pick.worker') ? 'pick' : 'model'; } terminate(): void { /* nothing runs */ } });
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { jointKey, modelLibrary, openKeptModel, quiet, redoModel, taperAllJoints, undoModel, useModel } = await import('./model');
-const { pegsAfter, sameNames, taperKind } = await import('./taperAll');
+const { jointKey, lockPart, modelLibrary, openKeptModel, quiet, redoModel, setAllJoints, setPegJoint, taperAllJoints, undoModel, useModel } = await import('./model');
+const { pegsAfter, sameNames, taperKind, taperWords, tookOffWords } = await import('./taperAll');
 const model = useModel.getState;
 
 let data: ArrayBuffer;
@@ -91,8 +91,52 @@ it('takes the parts for the same only where their names are sure', () => {
   expect([by([98, 21], [100, 20]), by([97, 102], [100, 99]), by([21, 98], [100, 20]), by([100, 10, 10], [100, 20]), by([1], undefined)]).toEqual([true, false, false, false, true]);
 });
 
+it('takes pins and holes for loose pegs off again, with one Undo for all, and says of how many', async () => {
+  await open(plain);
+  await taperAllJoints();
+  await quiet();
+  expect(run.said).toBe(taperWords(2, 0, 0, 2));
+  const { parts } = model().now, joints = async () => { await quiet(); await vi.waitFor(() => expect(model().joined?.joints).toHaveLength(2), { timeout: 30_000 }); return model().joined!.joints.map((j) => j.built?.kind ?? (j.pegs ? 'peg' : j.why)).sort(); };
+  // Pins for all, and the press once more: the reader's case.
+  setAllJoints('pin');
+  expect(await joints()).toEqual(['pin', 'pin']);
+  const steps = model().past.length;
+  await taperAllJoints();
+  expect(run.said).toBe(tookOffWords(2));
+  expect(model().past).toHaveLength(steps + 1);
+  expect(await joints()).toEqual(['plain', 'plain']);
+  expect(model().now.parts).toEqual(parts);
+  undoModel();
+  expect(await joints()).toEqual(['pin', 'pin']);
+  undoModel();
+  expect(await joints()).toEqual(['plain', 'plain']);
+  // Holes for loose pegs at one joint.
+  const key = jointKey(...model().joined!.joints[0]!.between);
+  setPegJoint(key, { mode: 'on', count: 2 });
+  expect(await joints()).toEqual(['peg', 'plain']);
+  await taperAllJoints();
+  expect(run.said).toBe(tookOffWords(1));
+  expect([await joints(), model().pegs.joints ?? {}]).toEqual([['plain', 'plain'], {}]);
+  undoModel();
+  expect([await joints(), model().pegs.joints]).toEqual([['peg', 'plain'], { [key]: { mode: 'on', count: 2 } }]);
+  redoModel();
+  expect(await joints()).toEqual(['plain', 'plain']);
+  // Nothing to take off: no step.
+  const now = model().past.length;
+  await taperAllJoints();
+  expect([run.said, model().past.length]).toEqual([tookOffWords(0), now]);
+  // With a locked part it is about the joints, not the size.
+  await open(plain);
+  await lockPart(model().now.parts[0]!.key, true);
+  await quiet();
+  await taperAllJoints();
+  expect(model().problem ?? run.said).toMatch(/locked, so the joints stay as they are/);
+}, 180_000);
+
 it('leaves the other joints the connector that was chosen for all, and magnets where they are', () => {
-  const magnet = { mode: 'magnet' }, pegs = { on: true, gapMm: 0.15, all: 'pin', joints: { '0.1|0.2': { mode: 'on' }, '0.1|0.3': magnet } } as never;
-  const now = pegsAfter(pegs, [['0.1', '0.2'], ['0.1', '0.3'], ['0.2.1', '0.2.2']], new Set(['0']), jointKey, (kind) => ({ mode: kind }) as never);
-  expect(now).toEqual({ on: true, gapMm: 0.15, joints: { '0.1|0.3': magnet, '0.2.1|0.2.2': { mode: 'pin' } } });
+  const magnet = { mode: 'magnet' }, eye = { mode: 'eye' }, pegs = { on: true, gapMm: 0.15, all: 'pin', joints: { '0.1|0.2': { mode: 'on' }, '0.1|0.3': magnet, '0.1|0.4': eye } } as never;
+  const pairs = [['0.1', '0.2'], ['0.1', '0.3'], ['0.1', '0.4'], ['0.2.1', '0.2.2']].map((q) => ({ between: q as [string, string], holds: true }));
+  expect(pegsAfter(pegs, pairs, ([a, b]) => a.split('.')[1] !== b.split('.')[1], jointKey, (kind) => ({ mode: kind }) as never)).toEqual({
+    pegs: { on: true, gapMm: 0.15, joints: { '0.1|0.3': magnet, '0.1|0.4': eye, '0.2.1|0.2.2': { mode: 'pin' } } }, taken: 1,
+  });
 });

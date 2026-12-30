@@ -23,8 +23,8 @@ export function GapFromPrints({ kind, lying, value, start, disabled, onChoose }:
   const on = Math.abs(value - gapMm) < 0.0005, prints = `${said.says} of your prints${told ? ` in ${productName(catalog, product.id)}` : ''}`;
   return (
     <p className="hint gap-which" data-testid="gap-prints">
-      <span>{on ? `${L.len(gapMm, 2)}, from ${prints}` : `Too ${why === 'too-tight' ? 'tight' : 'loose'} in ${prints}`}</span>
-      <button type="button" className="link-btn" disabled={disabled} data-testid="gap-prints-set" onClick={() => onChoose(on ? null : gapMm)}>{on ? `Back to ${L.len(start, 2)}` : `Try ${L.len(gapMm, 2)}`}</button>
+      <span>{on ? `Gap ${L.len(gapMm, 2)}, from ${prints}` : `Too ${why === 'too-tight' ? 'tight' : 'loose'} in ${prints}`}</span>
+      <button type="button" className="link-btn" disabled={disabled} data-testid="gap-prints-set" onClick={() => onChoose(on ? null : gapMm)}>{on ? `Back to a gap of ${L.len(start, 2)}` : `Try a gap of ${L.len(gapMm, 2)}`}</button>
       <HelpMark name="Why this gap?">{helpLines(
         `${said.says} prints on this printer in ${productName(catalog, product.id)} came out too ${why === 'too-tight' ? 'tight' : 'loose'} with ${L.len(start, 2)} or a gap ${why === 'too-tight' ? 'smaller' : 'larger'} than that.${said.against ? ` ${said.against} said otherwise.` : ''}`,
         'It goes one small step at a time. Say after the next print how it fits, and it goes on from there.',
