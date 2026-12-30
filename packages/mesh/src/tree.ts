@@ -165,12 +165,12 @@ export class TriTree {
   blocks(p: readonly number[], q: readonly number[]): boolean {
     const way = [q[0]! - p[0]!, q[1]! - p[1]!, q[2]! - p[2]!];
     let met = false;
-    this.ray(p, way, (_, s) => { if (s < 1) met = true; }, 1);
+    this.ray(p, way, (_, s) => { if (s < 1) met = true; }, 1, () => met);
     return met;
   }
 
-  /** Every triangle the ray passes through, with its distance and +1 when it leaves the solid there, -1 when it enters. */
-  ray(origin: readonly number[], dir: readonly number[], hit: (triangle: number, distance: number, side: 1 | -1) => void, reach = Infinity): void {
+  /** Every triangle the ray passes through, with its distance and +1 when it leaves the solid there, -1 when it enters. With `enough` it looks no further once that says so. */
+  ray(origin: readonly number[], dir: readonly number[], hit: (triangle: number, distance: number, side: 1 | -1) => void, reach = Infinity, enough?: () => boolean): void {
     if (!this.order.length) return;
     const { bounds: b, stack, a, n, order, pos, idx } = this;
     const [ox, oy, oz] = origin as Vec, [dx, dy, dz] = dir as Vec;
@@ -178,17 +178,25 @@ export class TriTree {
     stack[top++] = 0;
     while (top) {
       const node = stack[--top]!, o = 6 * node;
+      // Written out for each axis: this is asked for every box of every ray. Once it is past one axis it is past.
       let near = 0, far = reach;
-      for (let k = 0; k < 3; k++) {
-        const p = origin[k]!, d = dir[k]!;
-        if (!d) {
-          if (p < b[o + k]! || p > b[o + 3 + k]!) far = -1;
-          continue;
-        }
-        const u = (b[o + k]! - p) / d, v = (b[o + 3 + k]! - p) / d;
-        near = Math.max(near, Math.min(u, v));
-        far = Math.min(far, Math.max(u, v));
-      }
+      if (dx) {
+        const u = (b[o]! - ox) / dx, v = (b[o + 3]! - ox) / dx, less = u < v ? u : v, more = u < v ? v : u;
+        if (less > near) near = less;
+        if (more < far) far = more;
+        if (near > far + 1e-6) continue;
+      } else if (ox < b[o]! || ox > b[o + 3]!) continue;
+      if (dy) {
+        const u = (b[o + 1]! - oy) / dy, v = (b[o + 4]! - oy) / dy, less = u < v ? u : v, more = u < v ? v : u;
+        if (less > near) near = less;
+        if (more < far) far = more;
+        if (near > far + 1e-6) continue;
+      } else if (oy < b[o + 1]! || oy > b[o + 4]!) continue;
+      if (dz) {
+        const u = (b[o + 2]! - oz) / dz, v = (b[o + 5]! - oz) / dz, less = u < v ? u : v, more = u < v ? v : u;
+        if (less > near) near = less;
+        if (more < far) far = more;
+      } else if (oz < b[o + 2]! || oz > b[o + 5]!) continue;
       if (near > far + 1e-6) continue;
       const c = n[node]!;
       if (!c) {
@@ -211,6 +219,7 @@ export class TriTree {
         const g = (vx * cx + vy * cy + vz * cz) / -det, h = (ux * cx + uy * cy + uz * cz) / det;
         if (g < 0 || h < 0 || g + h > 1) continue;
         hit(t, s, det > 0 ? 1 : -1);
+        if (enough?.()) return;
       }
     }
   }

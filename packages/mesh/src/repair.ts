@@ -457,6 +457,9 @@ class Patch {
   private readonly faces: ([number, number, number] | null)[] = [];
   /** Faces at each point: the new ones, and those beside them. */
   private readonly at = new Map<number, Set<number>>();
+  /** When the faces at each point last changed, in changes since the start. */
+  private readonly changed: number[] = [];
+  private changes = 0;
   /** Faces that stay as they are. They are here because the new skin carries on their curve. */
   private readonly stays = new Set<number>();
   /** Points that may move. */
@@ -553,7 +556,9 @@ class Patch {
   }
   private add(f: [number, number, number]): number {
     const i = this.faces.push(f) - 1;
+    this.changes++;
     for (const v of f) {
+      this.changed[v] = this.changes;
       const s = this.at.get(v);
       if (s) s.add(i);
       else this.at.set(v, new Set([i]));
@@ -561,14 +566,18 @@ class Patch {
     return i;
   }
   private drop(i: number): void {
-    for (const v of this.faces[i]!) this.at.get(v)!.delete(i);
+    this.changes++;
+    for (const v of this.faces[i]!) {
+      this.at.get(v)!.delete(i);
+      this.changed[v] = this.changes;
+    }
     this.faces[i] = null;
   }
   /** The faces on both sides of an edge, when both are new: first the one that goes from a to b. */
   private sides(a: number, b: number): [number, number] | null {
     let one = -1, two = -1;
     for (const i of this.at.get(a) ?? []) {
-      const f = this.faces[i]!, k = f.indexOf(b);
+      const f = this.faces[i]!, k = f[0] === b ? 0 : f[1] === b ? 1 : f[2] === b ? 2 : -1;
       if (k < 0) continue;
       if (this.stays.has(i)) return null;
       if (f[(k + 2) % 3] === a) one = i;
@@ -581,8 +590,14 @@ class Patch {
     for (const i of this.at.get(v)!) for (const w of this.faces[i]!) if (w !== v) out.add(w);
     return out;
   }
+  /** Whether two points have an edge between them. */
+  private linked(a: number, b: number): boolean {
+    for (const i of this.at.get(a)!) { const f = this.faces[i]!; if (f[0] === b || f[1] === b || f[2] === b) return true; }
+    return false;
+  }
   private third(i: number, a: number, b: number): number {
-    return this.faces[i]!.find((v) => v !== a && v !== b)!;
+    const f = this.faces[i]!;
+    return f[0] !== a && f[0] !== b ? f[0] : f[1] !== a && f[1] !== b ? f[1] : f[2];
   }
   private edges(): [number, number][] {
     const out: [number, number][] = [];
@@ -649,17 +664,21 @@ class Patch {
   }
   /** Turns the edge between two triangles where that gives both a better shape. */
   private turn(): void {
-    const angle = (at: number, a: number, b: number): number => {
-      const p = this.p, u = [0, 1, 2].map((k) => p[3 * a + k]! - p[3 * at + k]!), v = [0, 1, 2].map((k) => p[3 * b + k]! - p[3 * at + k]!);
-      return Math.acos(Math.max(-1, Math.min(1, (u[0]! * v[0]! + u[1]! * v[1]! + u[2]! * v[2]!) / (Math.hypot(...u) * Math.hypot(...v) || 1))));
+    const p = this.p, changed = this.changed, angle = (at: number, a: number, b: number): number => {
+      const x = p[3 * at]!, y = p[3 * at + 1]!, z = p[3 * at + 2]!, ux = p[3 * a]! - x, uy = p[3 * a + 1]! - y, uz = p[3 * a + 2]! - z, vx = p[3 * b]! - x, vy = p[3 * b + 1]! - y, vz = p[3 * b + 2]! - z;
+      return Math.acos(Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (Math.hypot(ux, uy, uz) * Math.hypot(vx, vy, vz) || 1))));
     };
-    for (let round = 0; round < 4; round++) {
+    // No point moves here. So an edge that stayed in one round stays in the next too, unless the faces at its ends or beside it changed since that round began.
+    for (let round = 0, before = -1; round < 4; round++) {
+      const since = before;
       let turned = 0;
+      before = this.changes;
       for (const [a, b] of this.edges()) {
-        const s = this.sides(a, b);
+        const same = round > 0 && changed[a]! <= since && changed[b]! <= since, s = this.sides(a, b);
         if (!s) continue;
         const c = this.third(s[0], a, b), d = this.third(s[1], a, b);
-        if (c === d || angle(c, a, b) + angle(d, a, b) <= Math.PI + 1e-3 || this.around(c).has(d)) continue;
+        if (same && changed[c]! <= since && changed[d]! <= since) continue;
+        if (c === d || angle(c, a, b) + angle(d, a, b) <= Math.PI + 1e-3 || this.linked(c, d)) continue;
         const one: [number, number, number] = [a, d, c], two: [number, number, number] = [d, b, c], n = this.normal(one), m = this.normal(two);
         const o = this.normal(this.faces[s[0]]!), q = this.normal(this.faces[s[1]]!), was = [0, 1, 2].map((k) => o[k]! + q[k]!);
         if ([n, m].some((z) => z[0] * was[0]! + z[1] * was[1]! + z[2] * was[2]! <= 0.2 * Math.hypot(...z) * Math.hypot(...was))) continue;
@@ -674,15 +693,23 @@ class Patch {
   }
   /** Moves the points along the surface to the middle of those around them. */
   private relax(): void {
-    const next = new Map<number, number[]>(), p = this.p;
-    for (const v of this.free) {
-      const near = [...this.around(v)], n = [0, 0, 0];
-      for (const i of this.at.get(v)!) this.normal(this.faces[i]!).forEach((q, k) => { n[k]! += q; });
-      const l = Math.hypot(...n) || 1, to = [0, 1, 2].map((k) => near.reduce((s, w) => s + p[3 * w + k]!, 0) / near.length - p[3 * v + k]!);
-      const up = (to[0]! * n[0]! + to[1]! * n[1]! + to[2]! * n[2]!) / l;
-      next.set(v, to.map((q, k) => p[3 * v + k]! + 0.5 * (q - (up * n[k]!) / l)));
+    const { p, free } = this, next = new Float64Array(3 * free.size), near: number[] = [];
+    let i = 0;
+    for (const v of free) {
+      let nx = 0, ny = 0, nz = 0, sx = 0, sy = 0, sz = 0;
+      near.length = 0;
+      for (const t of this.at.get(v)!) {
+        const f = this.faces[t]!, n = this.normal(f);
+        nx += n[0]; ny += n[1]; nz += n[2];
+        for (const w of f) if (w !== v && !near.includes(w)) { near.push(w); sx += p[3 * w]!; sy += p[3 * w + 1]!; sz += p[3 * w + 2]!; }
+      }
+      const l = Math.hypot(nx, ny, nz) || 1, x = p[3 * v]!, y = p[3 * v + 1]!, z = p[3 * v + 2]!, tx = sx / near.length - x, ty = sy / near.length - y, tz = sz / near.length - z, up = (tx * nx + ty * ny + tz * nz) / l;
+      next[i++] = x + 0.5 * (tx - (up * nx) / l);
+      next[i++] = y + 0.5 * (ty - (up * ny) / l);
+      next[i++] = z + 0.5 * (tz - (up * nz) / l);
     }
-    for (const [v, q] of next) for (let k = 0; k < 3; k++) p[3 * v + k] = q[k]!;
+    i = 0;
+    for (const v of free) for (let k = 0; k < 3; k++) p[3 * v + k] = next[i++]!;
   }
 
   /** Moves the new skin to where it bends least, going on smoothly from the surface around it. */

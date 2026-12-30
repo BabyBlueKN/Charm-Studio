@@ -115,6 +115,33 @@ test('layers by themselves: for all parts and for one, with the cost before and 
   expect(wrong).toEqual([]);
 });
 
+test('layers chosen by themselves, and hidden edges on the plate set back', async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await expect(id(page, 'print-part-on')).toHaveCount(2, { timeout: 90_000 });
+  await laid(page);
+  await expect(id(page, 'how-edges-words')).toHaveCount(0);
+  await id(page, 'how-layers-2').click();
+  await expect(id(page, 'how-legend')).toBeVisible();
+  // Nothing to set: it is chosen by the part.
+  await expect(id(page, 'how-fine')).toHaveCount(0);
+  await laid(page);
+  await id(page, 'how-edges-1').click();
+  await expect(id(page, 'how-edges-words')).toContainText(/Set back|No hidden edge|trim the edge/);
+  await laid(page);
+  await shots(page, 'layers-automatic');
+  await clean(page);
+  const file = await saved(page);
+  expect(file['layer_heights_profile.txt']!.split('\n').filter(Boolean)).toHaveLength(1);
+  await id(page, 'set-back-all').click();
+  await expect(id(page, 'how-edges-words')).toHaveCount(0);
+  await laid(page);
+  expect((await saved(page))['layer_heights_profile.txt']).toBe('');
+});
+
 test('filling that changes: a level, and a place of one’s own in the part that was clicked', async ({ page }) => {
   test.setTimeout(400_000);
   await page.goto('/');
@@ -255,4 +282,42 @@ test('print order: a warning at once when the printer would hit a part, no file,
   await page.keyboard.press('ArrowDown');
   await expect(id(page, 'how-wrong')).toBeVisible();
   await large(page);
+});
+
+test('a change taken back while its plates are laid out: what the way takes is still worked out', async ({ page }) => {
+  test.setTimeout(240_000);
+  // The answers of the workers can be kept waiting, so that there is time to take the change back.
+  await page.addInitScript(() => {
+    const w = window as unknown as { looks: number; slowMs: number }, send = Worker.prototype.postMessage as (m: unknown, t: Transferable[]) => void, listen = Worker.prototype.addEventListener as (k: string, f: (e: Event) => void, o?: unknown) => void;
+    w.looks = w.slowMs = 0;
+    Worker.prototype.postMessage = function (this: Worker, m: unknown, t: Transferable[]) { if ((m as { path?: string[] } | null)?.path?.[0] === 'figureLook') w.looks++; send.call(this, m, t); } as Worker['postMessage'];
+    Worker.prototype.addEventListener = function (this: Worker, k: string, f: (e: Event) => void, o?: unknown) { listen.call(this, k, k === 'message' && typeof f === 'function' ? (e: Event) => { if (w.slowMs) setTimeout(() => f(e), w.slowMs); else f(e); } : f, o); } as Worker['addEventListener'];
+  });
+  await page.goto('/');
+  await split(page);
+  await toPrint(page);
+  await id(page, 'print-printer').first().selectOption('N2S');
+  await laid(page);
+  await id(page, 'how-fill-on').click();
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toHaveCount(1, { timeout: 90_000 });
+  await laid(page);
+  const looks = () => page.evaluate(() => (window as unknown as { looks: number }).looks), slow = (ms: number) => page.evaluate((v) => { (window as unknown as { slowMs: number }).slowMs = v; }, ms);
+  const names = (what: 'new' | 'other' | 'back') => page.evaluate(async (what) => {
+    const { useModel } = await import('/src/split/model.ts' as string), w = window as unknown as { kept: object };
+    if (what === 'new') w.kept = { ...useModel.getState().names, new: 'new' };
+    useModel.setState({ names: what === 'other' ? { ...w.kept, new: 'other' } : w.kept });
+  }, what);
+  // Another name asks for the plates again; what it takes is not told yet when the next change comes.
+  let before = await looks();
+  await names('new');
+  await expect.poll(looks, { timeout: 60_000 }).toBeGreaterThan(before);
+  await laid(page);
+  await slow(3000);
+  before = await looks();
+  await names('other');
+  await expect.poll(looks, { timeout: 60_000 }).toBeGreaterThan(before);
+  await names('back');
+  await slow(0);
+  await expect(page.locator('[data-testid=how-cost][data-known=true]')).toHaveCount(1, { timeout: 60_000 });
+  await laid(page);
 });

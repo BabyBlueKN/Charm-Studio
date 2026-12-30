@@ -391,7 +391,7 @@ it('Stop keeps the parts that are finished, and the rest comes out as if it had 
 
 it('cutting a plan is one operation: stopped, failed or closed at any moment, only parts that are finished stay, and Undo has all as it was', async () => {
   const { quickReady } = await import('./quick');
-  const { moments, chosen } = await cutBall(24), taken = s().now.parts.map((p) => p.key).sort();
+  const { chosen } = await cutBall(24), taken = s().now.parts.map((p) => p.key).sort();
   let seed = 7;
   const dice = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return Math.floor((seed / 0x7fffffff) * n) % n; };
   const real = made.api as Asked, kept: unknown[] = [];
@@ -413,13 +413,21 @@ it('cutting a plan is one operation: stopped, failed or closed at any moment, on
     return { lists: lists.map((l) => l.parts.map((p) => p.key).join()), now: s().past.length, sizes, names: { ...s().names }, held: ((await real.partKeys!()) as string[]).sort() };
   };
   const plate = { name: 'plate', widthMm: 256, depthMm: 256, heightMm: 256 } as const;
-  expect(moments).toBeGreaterThan(8);
   // All cuts of the plan are one step, and before it the plan is there again.
   await undoModel();
   expect(s().future).toHaveLength(1);
   expect(s().plan!.items.filter((i) => i.on)).toHaveLength(3);
   while (s().past.length) await undoModel();
   // The steps that can be redone, and a plan whose cuts give their parts the same names.
+  await planParts(8, plate);
+  s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
+  // The moments of this plan: with something to redo, the model is not made smooth before it is planned, and other seams of it come out rough
+  // than in the cut above. Which ones differs from one computer to the next.
+  calls = 0;
+  await cutPlan();
+  const moments = calls;
+  expect(moments).toBeGreaterThan(8);
+  while (s().past.length) await undoModel();
   await planParts(8, plate);
   s().plan!.items.forEach((_, k) => setPlanItem(k, { on: chosen.includes(k) }));
   // A correction that Undo would take back, and one that Redo would make again.

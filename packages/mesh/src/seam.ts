@@ -31,6 +31,8 @@ export interface SeamSizes {
    * is left of a corner depends on how they lie.
    */
   cornerDeg: number;
+  /** The way between two dots is looked for towards the second first, not all round: as short, and sooner found. Not for cuts that are kept and made again: of two ways as short it may be the other. */
+  towards?: boolean;
 }
 
 export const SEAM_SIZES: SeamSizes = { stepMm: 1, rounds: 12, groove: 0.8, grooveDeg: 40, flatMm: 1.5, flatShare: 0.06, snapMm: 3, cornerDeg: 55 };
@@ -184,9 +186,10 @@ function walkOf(skin: SeamSkin): { spent: Float64Array; back: Int32Array; touche
  * The cheapest way over the skin from one corner to another: the corners on the way, both ends included. With `ends` the way is between
  * two places instead: from any corner of the triangle of the one to any corner of the triangle of the other, whichever is shortest; without a corner where no way goes over the skin.
  */
-function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [Placed, Placed]): number[] {
+function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [Placed, Placed], /** What a mm costs at least, to look towards the end first instead of all round; 0: as before, all round. */ towards = 0): number[] {
   const { positions: p, next, cost } = skin, { spent, back, touched } = walkOf(skin);
   const heap: [number, number][] = [[0, from]];
+  const aim = ends?.[1].at, left = (v: number): number => (aim && towards > 0 ? towards * Math.hypot(p[3 * v]! - aim[0], p[3 * v + 1]! - aim[1], p[3 * v + 2]! - aim[2]) : 0);
   const reach = (v: number, d: number): void => { if (spent[v] === Infinity) touched.push(v); spent[v] = d; };
   reach(from, 0);
   const push = (e: [number, number]): void => {
@@ -219,22 +222,22 @@ function wayBetween(skin: SeamSkin, from: number, to: number, ends?: readonly [P
   if (ends) {
     const cornersOf = ({ at, triangle: t }: Placed): [number, number][] => [0, 1, 2].map((k) => { const v = skin.indices[3 * t + k]!; return [v, Math.hypot(p[3 * v]! - at[0], p[3 * v + 1]! - at[1], p[3 * v + 2]! - at[2])]; });
     [heap.length, spent[from]] = [0, Infinity];
-    for (const [v, d] of cornersOf(ends[0])) { reach(v, d); push([d, v]); }
+    for (const [v, d] of cornersOf(ends[0])) { reach(v, d); push([d + left(v), v]); }
     for (const [v, d] of cornersOf(ends[1])) last.set(v, d);
   }
   while (heap.length) {
-    const [d, v] = pop();
-    if (d >= least) break;
+    const [f, v] = pop(), rest = left(v), d = rest ? spent[v]! : f;
+    if (f >= least) break;
     if (ends) { const l = last.get(v); if (l !== undefined && d + l < least) [least, to] = [d + l, v]; }
     else if (v === to) break;
-    if (d > spent[v]!) continue;
+    if (f > spent[v]! + rest) continue;
     const ns = next[v]!, cs = cost[v]!;
     for (let i = 0; i < ns.length; i++) {
       const o = ns[i]!, l = Math.hypot(p[3 * o]! - p[3 * v]!, p[3 * o + 1]! - p[3 * v + 1]!, p[3 * o + 2]! - p[3 * v + 2]!), e = d + l * cs[i]!;
       if (e < spent[o]!) {
         reach(o, e);
         back[o] = v;
-        push([e, o]);
+        push([e + left(o), o]);
       }
     }
   }
@@ -308,7 +311,7 @@ export type KnownLegs = Map<string, Leg>;
 function legOf(skin: SeamSkin, a: Placed, b: Placed, sizes: SeamSizes): Leg {
   const { positions: p, next, cost, has } = skin;
   /** The two dots and the corners between them; a dot that lies at a corner is that corner. `v`: which corner, or -1. */
-  const nodes = wayBetween(skin, a.corner, b.corner, [a, b]).map((v) => ({ at: [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3, v, triangle: has[v]! }));
+  const nodes = wayBetween(skin, a.corner, b.corner, [a, b], sizes.towards ? 1 - sizes.groove : 0).map((v) => ({ at: [p[3 * v]!, p[3 * v + 1]!, p[3 * v + 2]!] as Vec3, v, triangle: has[v]! }));
   if (nodes.length && apart(nodes[0]!.at, a.at) <= SAME_MM) nodes[0] = { ...a, v: nodes[0]!.v };
   else nodes.unshift({ ...a, v: -1 });
   if (nodes.length > 1 && apart(nodes[nodes.length - 1]!.at, b.at) <= SAME_MM) nodes[nodes.length - 1] = { ...b, v: nodes[nodes.length - 1]!.v };
