@@ -25,6 +25,7 @@ const PROBLEMS: Record<Exclude<TextProblem, 'thin' | 'edge' | 'between'>, string
   tangled: 'The folds are too tight here for clean letters. Move the text a little, or make it smaller.',
   stretched: 'The surface is very round here, so the letters are a little out of shape. Smaller letters help.',
   fold: 'A letter hangs over a deep fold, so its side is uneven there. Move the text a little.',
+  lost: 'A line or a gap in it is too fine to be made and is left out. Make it larger.',
   covered: 'Some letters come very close to something beside them. Move the text a little.',
 };
 const STOP = TEXT_STOPS;
