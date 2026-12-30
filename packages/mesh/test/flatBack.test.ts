@@ -4,7 +4,8 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, cutFlatBack, howHeld, sizedBy, type PartSize, loadEngine, MeshError, pegParts, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { movedIn, planeOf } from '../src/flatBack';
-import { withoutVoids } from '../src/object';
+import { skinGone, withoutVoids } from '../src/object';
+import { seenFrom } from '../src/unseen';
 
 const D = splitterDefaults, sizes = { ...D.flatBack, gapMm: D.pegs.gapMm };
 let engine: Engine;
@@ -127,11 +128,24 @@ describe('the flat back of a small part', () => {
       const model = partOf(whole.refineToLength(1));
       return { model, whole, chosen: on(model, ([x, y, z]) => z > 0.001 || (z > -0.02 && Math.abs(x) < 0.3 * wide && Math.abs(y) < 2.6)) };
     };
-    const inOpen = ({ model, chosen, whole }: ReturnType<typeof over>, openShare: number = sizes.openShare): number => solidOf(cutFlatBack(engine, model, chosen, { ...sizes, openShare }, D.heldBy).parts[0]!.mesh).subtract(whole).volume();
+    const inOpen = ({ model, chosen, whole }: ReturnType<typeof over>, openShare: number = sizes.openShare): number => solidOf(cutFlatBack(engine, model, chosen, { ...sizes, shown: undefined, openShare }, D.heldBy).parts[0]!.mesh).subtract(whole).volume();
     const glove = over(20), leaf = over(12);
     expect(inOpen(glove, 1)).toBeGreaterThan(20);
     expect(() => inOpen(glove)).toThrow(MeshError);
     expect(inOpen(leaf)).toBeGreaterThan(10);
+  });
+
+  it('makes no flat back that would show all round: a bun on a ribbon of about its width gets none, a button on a wide skirt keeps its own', () => {
+    const body = engine.Manifold.cube([80, 80, 40], true).translate([0, 0, -19.99]), above = (m: Part, h: number): Uint8Array => on(m, ([x, y, z]) => z > h && Math.hypot(x, y) < 9.6);
+    // A bun of 19 mm on a round ribbon of 18 mm, 3 mm high.
+    const model = partOf(body.add(engine.Manifold.cylinder(3, 8.6, 9.2, 96)).add(engine.Manifold.sphere(9.5, 96).scale([1, 1, 0.5]).translate([0, 0, 5.5])).refineToLength(1.5)), bun = above(model, 3.001);
+    const seen = seenFrom(model, D.pull.sight), gone = (cut: ReturnType<typeof cutFlatBack>, m = model, from = seen): number => skinGone(m, from, (t) => t, cut.parts) / cut.footMm2, was = cutFlatBack(engine, model, bun, { ...sizes, shown: undefined }, D.heldBy);
+    // Without that rule a band of skin that is seen from the side is gone.
+    expect(gone(was)).toBeGreaterThan(2 * sizes.shown.share);
+    expect(() => cutFlatBack(engine, model, bun, sizes, D.heldBy)).toThrow('would show');
+    const skirt = partOf(body.add(engine.Manifold.cylinder(3, 9, 9, 96)).refineToLength(1.5)), button = cutFlatBack(engine, skirt, above(skirt, 0.02), sizes, D.heldBy);
+    expect(button.acrossMm).toBeGreaterThan(D.heldBy.smallMm);
+    expect(gone(button, skirt, seenFrom(skirt, D.pull.sight))).toBeLessThan(sizes.shown.share);
   });
 
   it('takes no arm, no ring and nothing large for a small part', () => {
