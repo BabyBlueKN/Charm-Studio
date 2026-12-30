@@ -317,14 +317,17 @@ const isWide = (parts: ObjectCut['parts'], keep: readonly KeptBox[], leastMm: nu
   return on.reduce((s, a) => s + off.reduce((n, b) => n + (jointFace(a, b, { keep })?.areaMm2 ?? 0), 0), 0) >= (Math.PI / 4) * leastMm ** 2;
 };
 type Pull = PullPlan & { cutters: (body: number, make: (keep: Own) => ReturnType<typeof pulled>) => ReturnType<typeof pulled>; sizes: PullSizes; free: number; takes: boolean; /** Which triangles of the model show. */ seen: () => Uint8Array };
-/** Without the hollows that filling closed off, under the round of a petal: shells that look inward. Those of the model are kept apart from it. */
-function withoutVoids(mesh: Local): Local {
+/** What stands loose beside a filled part and is smaller than this is left over from joining the two, mm3: a dot of 0.17 mm. */
+const SPLINTER_MM3 = 0.005;
+/** Without the hollows that filling closed off, under the round of a petal: shells that look inward. Those of the model are kept apart from it. And without splinters beside it. */
+export function withoutVoids(mesh: Local): Local {
   const { shell, shells } = edges(mesh.indices), { positions: p, indices: x } = mesh, sum = new Float64Array(shells);
   shell.forEach((s, t) => {
     const [a, b, c] = [3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!];
     sum[s]! += p[a]! * (p[b + 1]! * p[c + 2]! - p[b + 2]! * p[c + 1]!) + p[a + 1]! * (p[b + 2]! * p[c]! - p[b]! * p[c + 2]!) + p[a + 2]! * (p[b]! * p[c + 1]! - p[b + 1]! * p[c]!);
   });
-  const stays = Array.from(shell, (_, t) => t).filter((t) => sum[shell[t]!]! > 0);
+  // The sums are six times the volume. The largest always stays.
+  const least = Math.min(6 * SPLINTER_MM3, sum.reduce((a, b) => Math.max(a, b), 0)), stays = Array.from(shell, (_, t) => t).filter((t) => sum[shell[t]!]! > 0 && sum[shell[t]!]! >= least);
   if (stays.length === shell.length) return mesh;
   return connect({ positions: p, indices: Uint32Array.from(stays.flatMap((t) => [x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!])), source: Int32Array.from(stays, (t) => mesh.source[t]!) });
 }
@@ -807,10 +810,10 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   let stripped = !!pull;
   const made = (without?: Set<Found>, filled = false): { mesh: Local; chosen: boolean }[] => kept.map((q) => {
     const joined = q.joined.filter((o) => !without?.has(o as Found));
-    // Crumbs only lie against their part; anything that could be seen is made one with it.
-    const fused = joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > (pull ? 0 : 0.05));
-    const fill = filled && q === object ? shapes.get(q.body)?.flat?.fill : null, more = [...fused.map((o) => o.solid!), ...(fill ? [fill] : [])];
-    const joint = more.length && q.solid ? read(here(engine.Manifold.union([q.solid, ...more])), originalId) : q.mesh, body = fill ? withoutVoids(joint) : joint;
+    const back = filled && q === object ? shapes.get(q.body)?.flat : undefined, fill = back?.fill;
+    // Crumbs only lie against their part; anything that could be seen is made one with it, and all with one that has a flat back: what is loose then is a splinter.
+    const fused = joined.filter((o) => o.solid && q.solid && o.body === q.body && o.volume > (pull || back ? 0 : 0.05)), more = [...fused.map((o) => o.solid!), ...(fill ? [fill] : [])];
+    const joint = more.length && q.solid ? read(here(engine.Manifold.union([q.solid, ...more])), originalId) : q.mesh, body = back ? withoutVoids(joint) : joint;
     const mesh = concat([body, ...q.hollows, ...joined.flatMap((o) => [...(fused.includes(o) ? [] : [o.mesh]), ...o.hollows])]);
     // Pulled straight off, flakes without thickness go before the checks: what they take of the skin the checks still count.
     return { mesh: stripped ? withoutStrays(mesh) : mesh, chosen: q.side === 'above' };

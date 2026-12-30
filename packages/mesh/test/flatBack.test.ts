@@ -4,6 +4,7 @@ import { splitterDefaults } from '@charm-studio/defaults';
 import { checkMesh, connect, cutAtPlane, cutFlatBack, howHeld, sizedBy, type PartSize, loadEngine, MeshError, pegParts, triangleArea, volume, wayOf, type Engine, type TriMesh, type Vec3 } from '../src';
 import type { Local } from '../src/cut';
 import { movedIn, planeOf } from '../src/flatBack';
+import { withoutVoids } from '../src/object';
 
 const D = splitterDefaults, sizes = { ...D.flatBack, gapMm: D.pegs.gapMm };
 let engine: Engine;
@@ -68,6 +69,19 @@ describe('the flat back of a small part', () => {
     for (let h = 0.4; h < 2; h += 0.2) expect(at(h + 0.2).subtract(at(h).offset(0.24, 'Round')).area()).toBeLessThan(0.6);
   });
 
+  it('is one solid: hollows closed off by filling and splinters left beside it go, and what is large enough to print stays', () => {
+    const cube = (mm: number, at: number): Part => partOf(engine.Manifold.cube([mm, mm, mm], true).translate([at, 0, 0]));
+    const of = (...list: Part[]): Part => { let n = 0; const all = { positions: [] as number[], indices: [] as number[] }; for (const m of list) { all.indices.push(...Array.from(m.indices, (v) => v + n)); all.positions.push(...m.positions); n += m.positions.length / 3; } return { positions: Float32Array.from(all.positions), indices: Uint32Array.from(all.indices), source: Int32Array.from({ length: all.indices.length / 3 }, (_, t) => t) }; };
+    const main = cube(4, 0), hollow = cube(1, 0), splinter = cube(0.1, 3), piece = cube(0.5, 5);
+    hollow.indices.reverse();
+    expect(checkMesh(engine, of(main, hollow, splinter))).not.toMatchObject({ shells: 1 });
+    const one = withoutVoids(of(main, hollow, splinter));
+    expect(checkMesh(engine, one)).toMatchObject({ ready: true, shells: 1 });
+    expect(volume(one)).toBeCloseTo(64, 4);
+    expect(volume(withoutVoids(of(main, splinter, piece)))).toBeCloseTo(64.125, 4);
+    // Alone the smallest of all stays as well.
+    expect(volume(withoutVoids(splinter))).toBeCloseTo(0.001, 6);
+  });
   it('finds the plane that a part lies in, and tells what is flat from what is not', () => {
     const lean = (12 * Math.PI) / 180, at = (m: Manifold): ReturnType<typeof planeOf> => planeOf(partOf(m.rotate([0, 12, 0]).translate([3, 4, 5])), [0, 0, 1]), disc = at(engine.Manifold.cylinder(1.2, 5, 5, 48));
     expect(disc.way[0]).toBeCloseTo(Math.sin(lean), 3);
