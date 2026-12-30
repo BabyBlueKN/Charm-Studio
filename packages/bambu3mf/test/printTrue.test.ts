@@ -12,7 +12,7 @@ const at = (plate: number, x: number, y = 0, by?: Stay['by']): Stay => ({ plate,
 const build = (parts: FigurePart[], more: Partial<FigureInput> = {}) => buildFigureProject({ title: '', catalog: cat, presets: bambuPresets, printerId: 'N2S', filaments, parts, byColour: true, ...more });
 const make = (parts: FigurePart[], more: Partial<FigureInput> = {}) => { const r = build(parts, more); if (!r.ok) throw new Error(r.issues.map((i) => i.message).join('; ')); return r; };
 /** Settings of each object in the file, over those of the whole project. */
-function brims(r: ReturnType<typeof make>): { type: string; width: string }[] {
+function brims(r: ReturnType<typeof make>): { type?: string; width: string }[] {
   const z = unzipSync(r.bytes), all = JSON.parse(strFromU8(z['Metadata/project_settings.config']!)) as Record<string, string>;
   return strFromU8(z['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => { const head = o.split('<part ')[0]!, of = (k: string): string => new RegExp(`key="${k}" value="([^"]*)"`).exec(head)?.[1] ?? all[k]!; return { type: of('brim_type'), width: of('brim_width') }; });
 }
@@ -30,6 +30,37 @@ describe('a brim that was asked for', () => {
   });
   it('of all parts is not made smaller by one with its own', () => {
     expect(brims(make([block('A', [20, 20, 10]), block('B', [20, 20, 10], { own: { brim_width: '3' } })], { own: { brim_type: 'outer_only', brim_width: '8' } }))).toEqual([{ type: 'outer_only', width: '8' }]);
+  });
+});
+
+describe('a brim that was chosen for one part, beside others of its color', () => {
+  /** The objects of the file: the names of their parts and the brim they get. */
+  const file = (parts: FigurePart[], own?: FigureInput['own']): string[] => {
+    const r = make(parts, own && { own }), objects = strFromU8(unzipSync(r.bytes)['Metadata/model_settings.config']!).split('<object ').slice(1).map((o) => [...o.matchAll(/<part [^>]*>\s*<metadata key="name" value="([^"]*)"/g)].map((m) => m[1]!).join('+'));
+    return brims(r).map((b, k) => `${objects[k]!} ${b.type ?? 'auto_brim'}${b.type === 'outer_only' ? ` ${b.width}` : ''}`).sort();
+  }, tall = (name: string, own?: FigurePart['own']) => block(name, [40, 40, 60], own && { own }), ring = { brim_type: 'outer_only', brim_width: '8' };
+  it('stays with that part: ears placed by hand, where nothing was chosen for the others', () => {
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B')])).toEqual(['A brim_ears', 'B auto_brim']);
+    expect(file([tall('A', { brim_type: 'outer_and_inner' }), tall('B')])).toEqual(['A outer_and_inner', 'B auto_brim']);
+  });
+  it('stays with it beside a ring for all: only where needed', () => {
+    expect(file([tall('A', { brim_type: 'auto_brim' }), tall('B')], ring)).toEqual(['A auto_brim', 'B outer_only 8']);
+    // Also beside one other part that was given a ring.
+    expect(file([tall('A', { brim_type: 'auto_brim' }), tall('B', ring)])).toEqual(['A auto_brim', 'B outer_only 8']);
+  });
+  it('stays with it beside a ring for all: ears placed by hand', () => {
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B')], ring)).toEqual(['A brim_ears', 'B outer_only 8']);
+  });
+  it('and is one object where the others have the same', () => {
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B', { brim_type: 'brim_ears' })])).toEqual(['A+B brim_ears']);
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B')], { brim_type: 'brim_ears' })).toEqual(['A+B brim_ears']);
+    expect(file([tall('A', { brim_type: 'auto_brim' }), tall('B')])).toEqual(['A+B auto_brim']);
+    // A ring round one part goes round the others of the color too, as before, where nothing was chosen for them.
+    expect(file([tall('A', ring), tall('B')])).toEqual(['A+B outer_only 8']);
+  });
+  it('three kinds of one color are three objects, and "none" stays beside the ears', () => {
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('B', ring), tall('C', { brim_type: 'no_brim' }), tall('D')])).toEqual(['A brim_ears', 'B+D outer_only 8', 'C no_brim']);
+    expect(file([tall('A', { brim_type: 'brim_ears' }), tall('C', { brim_type: 'no_brim' })])).toEqual(['A brim_ears', 'C no_brim']);
   });
 });
 
