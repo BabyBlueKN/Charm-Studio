@@ -12,6 +12,9 @@ const keys = (text: string): Record<string, string> => Object.fromEntries([...te
 /** An object of several solids is taken as one, each in its filament. Heights of layers that follow the shape are read with it. */
 export function projectOf(file: string) {
   const zip = unzipSync(readFileSync(file)), config = strFromU8(zip['Metadata/model_settings.config']!), settings = JSON.parse(strFromU8(zip['Metadata/project_settings.config']!)) as Record<string, string | string[]>, main = strFromU8(zip['3D/3dmodel.model']!), ids: number[] = [], heights = new Map((zip['Metadata/layer_heights_profile.txt'] ? strFromU8(zip['Metadata/layer_heights_profile.txt']) : '').split('\n').filter(Boolean).map((l): [number, string] => [Number(/object_id=(\d+)/.exec(l)![1]), l.split('|')[1]!]));
+  const said = zip['Metadata/layer_config_ranges.xml'] ? strFromU8(zip['Metadata/layer_config_ranges.xml']) : '';
+  /** Heights with settings of their own, of the object at this place, from 1 on. */
+  const rangesOf = (n: number) => [...(new RegExp(`<object id="${n}">([\\s\\S]*?)</object>`).exec(said)?.[1] ?? '').matchAll(/<range min_z="([^"]+)" max_z="([^"]+)">([\s\S]*?)<\/range>/g)].map((r) => ({ minZ: Number(r[1]), maxZ: Number(r[2]), settings: Object.fromEntries([...r[3]!.matchAll(/opt_key="([^"]+)">([^<]*)</g)].map((o) => [o[1]!, o[2]!])) }));
   const objects = [...config.matchAll(/<object id="(\d+)">([\s\S]*?)<\/object>/g)].map(([, id, body]): ObjectInput => {
     ids.push(Number(id));
     const [head, ...parts] = body!.split('<part '), own = keys(head!), filament = Number(own.extruder ?? 1), positions: number[] = [], indices: number[] = [], paint: number[] = [];
@@ -26,11 +29,11 @@ export function projectOf(file: string) {
     let low = Infinity;
     for (let k = 2; k < positions.length; k += 3) low = Math.min(low, positions[k]!);
     for (let k = 2; k < positions.length; k += 3) positions[k]! -= low;
-    return { name: id!, filament, mesh: { positions, indices, paint: Uint8Array.from(paint) }, settings: own, ranges: [], transform: place, ...(heights.get(ids.length) && { layers: heights.get(ids.length) }) } as unknown as ObjectInput;
+    return { name: id!, filament, mesh: { positions, indices, paint: Uint8Array.from(paint) }, settings: own, ranges: rangesOf(ids.length), transform: place, ...(heights.get(ids.length) && { layers: heights.get(ids.length) }) } as unknown as ObjectInput;
   });
   const plates = config.split('<plate>').slice(1).map((body): PlateInput => { const k = keys(body.split('<model_instance>')[0]!); return { objects: [...body.matchAll(/key="object_id" value="(\d+)"/g)].map((m) => ids.indexOf(Number(m[1]))), printSequence: k.print_sequence ?? settings.print_sequence, filamentMapMode: k.filament_map_mode, filamentMaps: k.filament_maps?.split(' ').map(Number) } as unknown as PlateInput; });
   const at = (key: string, i: number, or: number): number => { const v = settings[key], n = Number(Array.isArray(v) ? v[i] ?? v[0] : v); return Number.isFinite(n) ? n : or; }, hexes = settings.filament_colour as string[];
   // What a file leaves out is in the profile of the filament; these are the ones of PLA there.
-  const filaments = hexes.map((hex, i): EstimateFilament => ({ hex, gramsPerCm3: at('filament_density', i, catalog.filaments.find((f) => f.id === (settings.filament_ids as string[])[i])?.densityGcm3 ?? 1.24), flow: at('filament_max_volumetric_speed', i, 21), coolSeconds: at('slow_down_layer_time', i, 4), primeMm3: at('filament_prime_volume', i, 30) }));
+  const filaments = hexes.map((hex, i): EstimateFilament => ({ hex, gramsPerCm3: at('filament_density', i, catalog.filaments.find((f) => f.id === (settings.filament_ids as string[])[i])?.densityGcm3 ?? 1.24), flow: at('filament_max_volumetric_speed', i * Math.max(1, Math.round([settings.filament_max_volumetric_speed ?? []].flat().length / hexes.length)), 21), coolSeconds: at('slow_down_layer_time', i, 4), primeMm3: at('filament_prime_volume', i, 30) }));
   return { objects, plates, settings: settings as Config, filaments };
 }

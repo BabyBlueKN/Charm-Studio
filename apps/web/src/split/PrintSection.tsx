@@ -33,6 +33,7 @@ import { seamHint, seamOf, seamOptions } from './shellSeam';
 import { choosePrinter, fitsHow, plateOf, useSplitPrinter } from './plates';
 import { PlanSize } from './PlanSize';
 import { usePlanSizes } from './sizesView';
+import { Tap } from '../ui/Tap';
 
 const GRAMS_PER_CM3 = standDefaults.filaments[splitterDefaults.filaments.type].gramsPerCm3;
 /** Less than this inside a closed room is the rounding of a roof. */
@@ -108,7 +109,7 @@ function PlanList({ plan, all, blocked, onCut }: { plan: PlanState; all: PegChoi
     const item = items[edit.index]!;
     return (
       <>
-        <p className="hint" data-testid="plan-edit-hint">Changing {item.name || 'this part'}. Click on the model to add the thing under the pointer, or click inside it to take that away.</p>
+        <p className="hint" data-testid="plan-edit-hint"><Tap>Changing {item.name || 'this part'}. Click on the model to add the thing under the pointer, or click inside it to take that away.</Tap></p>
         <div className="row-buttons">
           <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-smaller" onClick={() => void planGrow(-1)}><Minus aria-hidden /> Smaller</button>
           <button type="button" className="btn" disabled={blocked || !edit.ops.length} data-testid="plan-larger" onClick={() => void planGrow(1)}><Plus aria-hidden /> Larger</button>

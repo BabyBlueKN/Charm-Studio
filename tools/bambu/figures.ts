@@ -33,6 +33,15 @@ export const lathe = (name: string, rings: readonly [number, number][], ink: (z:
   for (const [end, up] of [[0, false], [rings.length - 1, true]] as const) { const at = positions.length / 3, z = rings[end]![1]; positions.push(0, 0, z); for (let k = 0; k < round; k++) { const a = end * round + k, b = end * round + ((k + 1) % round); if (up) add(a, b, at, z, k); else add(b, a, at, z, k); } }
   return { name, filament: 1, positions, indices, paint };
 };
+/** A made-up figure 100 mm tall, leaning back a little: a dress, a chin, hair and a hat that are held up from below at most heights. */
+export function doll(lean = 0.3): FigurePart {
+  const made = lathe('doll', [[22, 0], [23, 4], [19, 14], [21, 17], [15, 27], [17, 30], [9, 45], [12, 56], [4, 61], [4, 64], [11, 68], [15, 76], [13, 84], [19, 86], [19, 88], [9, 92], [2, 100]], () => 1, 96), p = made.positions as number[], [c, s] = [Math.cos(lean), Math.sin(lean)];
+  let low = Infinity;
+  // Folds in the dress and strands in the hair: no figure is as smooth as a cup.
+  for (let i = 0; i < p.length; i += 3) { const [x, y, z] = [p[i]!, p[i + 1]!, p[i + 2]!], fold = 1 + 0.06 * Math.sin(12 * Math.atan2(y, x)); p[i] = x * fold; p[i + 1] = c * y * fold - s * z; p[i + 2] = s * y * fold + c * z; low = Math.min(low, p[i + 2]!); }
+  for (let i = 2; i < p.length; i += 3) p[i]! -= low;
+  return { ...made, paint: undefined as never };
+}
 /** Three painted parts of plain shapes: a ball with a cap, a column of two colours, and a flat block with a spot on top. `tips`: instead parts that end in a thin tip, one with a tall one beside it. */
 export function plainShapes(tips = false, colours = false): Figure {
   const ball = Array.from({ length: 41 }, (_, i): [number, number] => { const a = -1.2 + (i * 2.7) / 40; return [Math.max(0.5, 28 * Math.cos(a)), 28 * (Math.sin(a) + Math.sin(1.2))]; }), basic = catalog.filaments.find((p) => p.name === 'Bambu PLA Basic')!;

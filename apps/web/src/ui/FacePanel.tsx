@@ -11,6 +11,7 @@ import { clearFace, type ChosenFace } from '../state/face';
 import { useLengths } from '../state/units';
 import { openSketchDialog } from '../sketch/SketchDialog';
 import { Section } from './Section';
+import { Tap } from './Tap';
 
 /** A button, with the reason in reach of everyone when it cannot be used. */
 function Do({ id, icon, label, help, why, onClick }: { id: string; icon: ReactNode; label: string; help: string; why?: string | null; onClick: () => void }) {
@@ -45,7 +46,7 @@ export function FacePanel({ n, face }: { n: SceneNode; face: ChosenFace }) {
         </div>
         {!cookie && ends && <p className="hint" data-testid="face-ends">Rounding and hollowing work from the flat top or bottom of a part.</p>}
       </Section>
-      <p className="hint">Click another side to choose it, or press Escape to go back to the part.</p>
+      <p className="hint"><Tap>Click another side to choose it, or press Escape to go back to the part.</Tap></p>
     </section>
   );
 }

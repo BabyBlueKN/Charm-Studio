@@ -11,6 +11,7 @@ import { useModel } from './model';
 import { modelBefore, showBefore, useReady } from './ready';
 import { Either } from './ToolFrame';
 import { findStrays, healStray, leaveStray, leaveTouch, openTouch, putAllBack, setTouch, showStray, useTouch, type StrayPatch } from './touch';
+import { Tap } from '../ui/Tap';
 
 let back = false;
 /** The button in Prepare that opens it; the keyboard comes back to it. */
@@ -96,13 +97,13 @@ export function TouchPanel() {
           <small aria-hidden>Larger</small></label>
       )}
       {t.way === 'fill' && <label className="check"><input type="checkbox" checked={t.turns} data-testid="touch-turns" onChange={(e) => setTouch({ turns: e.target.checked })} /> All stripes, two colours by turns</label>}
-      {two && <span className="touch-which">The stripe you click</span>}
+      {two && <span className="touch-which"><Tap>The stripe you click</Tap></span>}
       <Colours value={t.to} name={two ? 'The stripe you click' : 'New colour'} onPick={(to) => setTouch({ to })} auto={t.way === 'fill' ? <><PaintBucket aria-hidden /> Its main colour</> : <><Bandage aria-hidden /> Colour around it</>} testId="touch" />
       {two && <><span className="touch-which">The stripe beside it</span><Colours value={t.second} name="The stripe beside it" onPick={(second) => setTouch({ second })} auto={<><PaintBucket aria-hidden /> Its main colour</>} testId="touch-second" /></>}
-      <p className="hint" role="status" data-testid="touch-says">
+      <p className="hint" role="status" data-testid="touch-says"><Tap>
         {t.problem ?? (t.waiting ? (t.leaving ? `Changing the colour, ${t.waiting} to go. Then this closes.` : 'Changing the colour…') : t.looking ? 'Looking for the grooves…' : t.way === 'brush' ? 'Brush over the wrong colour.' : two ? 'Choose both colours, then click one stripe.' : t.way === 'fill' ? 'Choose a colour, then click a stripe.' : 'Click the wrong colour.')}{' '}
         <HelpMark name="How do I use it?">{t.way === 'brush' ? 'Drag over the wrong colour. Stay inside the lines keeps it on the ribbon, strand or fold you brush along, however wide the brush is. To turn the model, drag beside it, with the right mouse button, or with two fingers. By keyboard: turn it with the arrow keys and press Enter.' : t.way === 'fill' ? 'A click fills one stripe, fold or plate, up to the grooves around it, whatever is painted there. What it would fill lights up. For a sleeve with stripes all around, turn on All stripes, two colours by turns: one click then does them all. If that is too much or too little, move the slider; the brush does the rest. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.' : 'What a click takes lights up. Its smudged edge goes with it. By keyboard: turn the model with the arrow keys until the place is in the middle and press Enter.'} Undo takes back one place at a time.</HelpMark>
-      </p>
+      </Tap></p>
       <KeptLine />
       {t.way === 'click' && <Strays />}
       {before && (
