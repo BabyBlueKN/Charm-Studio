@@ -395,7 +395,13 @@ export function worksOf({ objects, settings, filaments }: Pick<EstimateInput, 'o
       for (const k of on) {
         const { h, of } = layers[k]!, mm3 = (more * h) / high;
         part.mm3[k]! += mm3; part.byFilament[o.filament]! += mm3;
-        part.seconds.forEach((list, nozzle) => { list[k]! += mm3 / Math.min(flowOf(filaments[o.filament - 1], nozzle), of('sparse_infill_line_width', 0.45) * h * of('sparse_infill_speed', 270, nozzle === 1)); });
+        part.seconds.forEach((list, nozzle) => {
+          const flow = flowOf(filaments[o.filament - 1], nozzle), w = of('sparse_infill_line_width', 0.45), r = fills.turnMm;
+          if (!r) { list[k]! += mm3 / Math.min(flow, w * h * of('sparse_infill_speed', 270, nozzle === 1)); return; }
+          // Small round walls: the printer slows down for every part of a turn, about as long as their radius.
+          const mm = Math.abs(mm3) / (w * h), v = Math.min(flow / (w * h), of('inner_wall_speed', 300, nozzle === 1)), a = Math.min(accel, of('default_acceleration', 6000, nozzle === 1));
+          list[k]! += mm / v + (mm / r) * Math.min(v / a, 2 * Math.sqrt(r / a));
+        });
       }
     }
     // Purge pieces are many small blocks; together they are one more part of the object.
