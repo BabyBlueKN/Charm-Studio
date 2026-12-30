@@ -1,11 +1,11 @@
 /** The Print page for the model in the 3D Splitter. Saves with `saveSplit`, like "Colours and filaments" there. */
 import { useEffect, useMemo, useState } from 'react';
 import { filamentById, plateTypesFor, printerById, type BambuCatalog } from '@charm-studio/catalog';
-import { planFigure, type Hold, type PieceShape } from '@charm-studio/bambu3mf';
+import { fanGap, planFigure, type Hold, type PieceShape } from '@charm-studio/bambu3mf';
 import { holdBy } from '@charm-studio/bambu3mf/hold';
-import { holdDefaults, lessChangingDefaults, printEstimateDefaults, secondNozzleDefaults } from '@charm-studio/defaults';
+import { fanDefaults, holdDefaults, lessChangingDefaults, printEstimateDefaults, secondNozzleDefaults } from '@charm-studio/defaults';
 import type { StrategyKind } from '@charm-studio/document';
-import { fitting, glossCounts, HOW_KEYS } from '@charm-studio/printopt';
+import { fineFrom, fitting, glossCounts, HOW_KEYS } from '@charm-studio/printopt';
 import { useOwned } from '../printing/ownedFilaments';
 import { changeOwn, setOwn, useOwnOf } from '../printing/ownPrint';
 import { nearness, spoolFor, spoolsToPrint } from '../printing/spools';
@@ -64,6 +64,8 @@ import { SecondNozzle } from './SecondNozzle';
 import { TinyFile } from './TinyFile';
 import { canFine, TwoPrinters, useSharing } from './TwoPrinters';
 import { HoldTouch } from './HoldTouch';
+import type { TiltLayers } from '../export/tilted';
+import { fineMm } from './fineStart';
 import { howChanged, HowParts, useHow } from './HowParts';
 import { laidNow, sharedOrderWords } from './laidNow';
 import { PartWay, PartWays } from './PartWays';
@@ -276,6 +278,8 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
   // Where the contact is printed the layers stay even, for the prime tower.
   // One figure alone may have fine layers from a height up all the same.
   const ownOne = toPrint.length === 1 ? own.parts[toPrint[0]!.key] : undefined, fineOne = ownOne?.fine_from !== undefined;
+  // A figure that is not cut may be tilted, on a foot of our own: so much of it hangs in the layers it gets.
+  const fineAt = fineFrom(ownOne?.fine_from), printPlan = host.plan, tilting: TiltLayers | null = now.parts.length === 1 && toPrint.length === 1 && printPlan ? { usualMm: printPlan.structuralLayerMm, nozzleMm: printPlan.machinePreset.nozzleMm, gapMm: fanGap(printPlan.structuralLayerMm, 'PLA', fanDefaults), ...(fineAt !== null && { fine: { fromMm: fineAt, mm: fineMm(printPlan.machinePreset.nozzleMm, printPlan.machinePreset.layerHeightMm.min) } }) } : null;
   const evenOn = contactNo && withContact.length && fineOne ? ((ownOne.follow_layers ?? own.all.follow_layers ?? '0') !== '0' ? 'With contact layers the layers do not follow the shape.' : null) : contactNo && withContact.length ? (withContact.length === plates.shown!.plates.length ? 'With contact layers all layers stay even.' : 'On plates with contact layers all layers stay even.') : null;
   /** Under the figures of a sliced plate, whether the parts are in one file or two. */
   const contactSaid = (plate: ShownPlate, all: readonly ShownPlate[], old: boolean) => {
@@ -325,7 +329,7 @@ export function SplitPrint({ catalog, failed }: { catalog: BambuCatalog | null; 
         </div>
       )}
       {!printer && catalog && <Group title="Which printer do you have?">{field}</Group>}
-      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
+      {printer && now.parts.length > 0 && <PositionForMe parts={toPrint.map((p) => p.key)} picked={how.part} idOf={(key) => String(plates.held.indexOf(key))} ways={waysOut} contact={letting} tilting={tilting} onTilt={(key, on) => changeOwn(subject, key, 'tilt_foot', on ? '1' : null)} helped={(key) => (oursNow(key) ? 'ours' : letting && contactNo ? 'contact' : changes.parts[key]?.joined_foot === '1' ? 'foot' : null)} disabled={off} />}
       <Group title="How should it print?">
         <Cards<StrategyKind> label="How should it print?" value={way.strategy} options={DESIGN_QUALITIES.filter((q) => SPLIT_PROFILES.includes(q.id)).map((q) => ({ ...q, note: costNote(costs[wayId(row, q.id)]) }))} disabled={fixed} testId="print-quality" onChoose={(strategy) => chooseSplitWay({ strategy })} />
         <ByPrintsLine printer={printed} cost={costs[wayId(row, way.strategy)]} />

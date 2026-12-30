@@ -1,6 +1,7 @@
 /** What "Position for me" says of each part, in plain words. */
 import { positionDefaults } from '@charm-studio/defaults';
 import type { Lying } from '../export/position';
+import type { TiltOffer } from '../export/tilted';
 
 export type Light = 'green' | 'yellow' | 'red';
 /** What was added to a part since: a joined foot, support of ours, or support of Bambu Studio whose top layers are made to come off. */
@@ -33,6 +34,14 @@ export function troubleWords({ stands, why, air, ceilingMm2, heightMm, seenMm2 }
   if (stands === 'foot') return [why === 'tip' ? 'It stands on little.' : 'It is top-heavy.', rough].filter(Boolean).join(' ');
   if (stands === 'held') return air.length ? `${air.length === 1 ? 'One piece begins' : `${air.length} pieces begin`} in the air.` : `A ceiling of ${mm2(ceilingMm2)} hangs over nothing.`;
   return `On no side does it stand by itself: ${why === 'tip' ? 'only on a tip' : why === 'neck' ? 'a thin neck carries it' : `${len(heightMm)} is too tall for its foot`}.`;
+}
+/** Of a figure that may be tilted: what that gives, and once it is, how it stands. */
+export function tiltWords({ deg, way, nowMm2, thenMm2 }: Pick<TiltOffer, 'deg' | 'way' | 'nowMm2' | 'thenMm2'>): { offer: string; now: string; stands: string } {
+  return {
+    offer: `Tilted ${way} ${deg}°, ${mm2(thenMm2)} of what you see hangs in these layers, not ${mm2(nowMm2)}. It then stands on a wide foot.`,
+    now: `${way === 'back' ? 'Back' : 'Forward'} ${deg}°, ${mm2(thenMm2)} of what you see hangs`,
+    stands: 'It stands on a wide foot under it that only touches it. Not proven by a print.',
+  };
 }
 /** What the button did, in one line. */
 export function doneWords(parts: readonly { turned: boolean; lies: Pick<Lying, 'stands'> }[]): string {
