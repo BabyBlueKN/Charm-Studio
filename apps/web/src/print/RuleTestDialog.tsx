@@ -42,14 +42,14 @@ function RuleTest() {
           </select></label>
         </div>
         <section>
-          <h3><b>1</b> Print the samples <small>under an hour</small> <HelpMark name="What if one falls over?">{helpLines('That is what the test is for: some stand on almost nothing.', 'Stay near. When one comes loose, skip it on the printer (Skip objects), so that it is not dragged into the others.')}</HelpMark></h3>
+          <h3><b>1</b> Print the samples <small>about an hour</small> <HelpMark name="What if one falls over?">{helpLines('That is an answer: some of 1 to 4 stand on almost nothing. They print last, each behind a small wall.', 'Stop the print only if plastic hangs on the nozzle.')}</HelpMark></h3>
           <div className="fit-save">
             <button type="button" className="btn btn-primary" disabled={!on || saving} data-testid="limits-save" onClick={() => void save()}><Download aria-hidden /> {saving ? 'Making it…' : 'Save for Bambu Studio'}</button>
             <span className="hint">{on ? 'Print it as it lies, without a brim or support.' : 'Choose your printer first.'}</span>
           </div>
         </section>
         <section>
-          <h3><b>2</b> Say how each came out <HelpMark name="How do I judge them?">{helpLines('The number is on each sample.', 'Necks: try to break 7 and 8 by hand.', 'Posts: feel along 9 and 10, up to the top.', 'Legs: look at 5 and 6 from below.')}</HelpMark></h3>
+          <h3><b>2</b> Say how each came out <HelpMark name="How do I judge them?">{helpLines('Each has its number and a short name in front of it.', 'Necks: try to break 7 and 8 by hand.', 'Posts: feel along 9 and 10, up to the top.', 'Legs: look at 5 and 6 from below.')}</HelpMark></h3>
           <table className="let-go limits"><thead><tr><th scope="col">Sample</th><th scope="col">How it came out</th></tr></thead><tbody>
             {RULE_SAMPLES.map(({ shape, size, way }, i) => (
               <tr key={i} data-testid={`limits-${i + 1}`}>

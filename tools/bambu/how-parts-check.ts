@@ -13,9 +13,9 @@ import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigureInput, type FigurePart } from '@charm-studio/bambu3mf';
-import { labelsOf } from '@charm-studio/bambu3mf/labels';
 import { LINE_KINDS, type SlicedPlate } from '@charm-studio/bambu3mf/layers';
-import { loadEngine, rulePiece } from '@charm-studio/mesh';
+import { loadEngine, rulePiece, sampleLabel } from '@charm-studio/mesh';
+import { ruleParts } from '../../apps/web/src/print/ruleParts';
 import { readGcode } from './figures';
 
 const args = process.argv.slice(2), arg = (name: string, or: string): string => { const i = args.indexOf(name); return i >= 0 ? args[i + 1]! : or; };
@@ -35,9 +35,9 @@ const pillar = (r: number, h: number): ReturnType<typeof turned> => turned([[r, 
 
 const basic = catalog.filaments.find((f) => f.name === 'Bambu PLA Basic')!, filaments = basic.colours.slice(0, 3).map((c) => slotFor(basic, c));
 type Print = Pick<FigureInput, 'own' | 'inTurn' | 'byColour' | 'printerId'> & { parts: FigurePart[] };
-function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the first plate, as it is. */ code: string; plates: SlicedPlate[]; said: string; about: string; lists: number[][]; /** The numbers of the parts in the G-code, by name. */ labels: Map<string, number> } {
+function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the first plate, as it is. */ code: string; plates: SlicedPlate[]; said: string; about: string; lists: number[][] } {
   const r = buildFigureProject({ title: 'check', catalog, presets, printerId, filaments, parts, estimate: true, ...way });
-  if (!r.ok) return { code: '', plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [], labels: new Map() };
+  if (!r.ok) return { code: '', plates: [], said: `not made: ${r.issues.map((i) => i.message).join(' ')}`, about: '', lists: [] };
   const dir = join(out, name.replace(/\W+/g, '-'));
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'data'), { recursive: true });
@@ -49,7 +49,7 @@ function slice(name: string, { parts, printerId, ...way }: Print): { /** Of the 
   if (!args.includes('--keep')) rmSync(dir, { recursive: true, force: true });
   const sum = (of: (e: NonNullable<typeof r.estimate>[number]) => number): number => r.estimate!.reduce((n, e) => n + of(e), 0);
   const lists = strFromU8(unzipSync(r.bytes)['Metadata/layer_heights_profile.txt'] ?? new Uint8Array()).split('\n').filter(Boolean).map((l) => l.split('|')[1]!.split(';').map(Number));
-  return { code, plates, lists, labels: new Map([...labelsOf(r.bytes)].map(([n, names]) => [names[0]!, n])), said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
+  return { code, plates, lists, said: `code ${result?.return_code ?? '?'} ${result?.error_string ?? ''} ${(result?.sliced_plates ?? []).map((p) => p.warning_message ?? '').join(' ')}`.trim(), about: `${(sum((e) => e.seconds) / 60).toFixed(0)} min, ${sum((e) => e.grams).toFixed(1)} g` };
 }
 const facts = (plates: readonly SlicedPlate[]): string => `${plates.reduce((n, p) => n + p.seconds / 60, 0).toFixed(0)} min, ${plates.reduce((n, p) => n + p.slicerGrams, 0).toFixed(1)} g`;
 /** Thinnest and thickest layer between two heights. */
@@ -58,18 +58,17 @@ const FILL = LINE_KINDS.indexOf('filling');
 /** Filling between two heights, mm of line for each mm of height. */
 const filled = (p: SlicedPlate, from: number, to: number): number => { let mm = 0; for (const l of p.layers) if (l.z > from && l.z <= to) for (let i = l.from; i < l.to; i++) if (p.kind[i] === FILL) mm += Math.hypot(p.xy[4 * i + 2]! - p.xy[4 * i]!, p.xy[4 * i + 3]! - p.xy[4 * i + 1]!); return mm / (to - from); };
 
-/** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. `label`: only of the part with that number. */
-const lines = (code: string, kind: string, from: number, to: number, label?: number): string => {
-  let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0, part = 0;
+/** Lines of a kind between two heights, from the G-code: mm for each mm of height, and how fast most of them go. `inside`: only there on the plate. */
+const lines = (code: string, kind: string, from: number, to: number, inside?: (x: number, y: number) => boolean): string => {
+  let z = 0, now = '', f = 0, x = 0, y = 0, mm = 0;
   const at = new Map<number, number>();
   for (const line of code.split('\n')) {
     if (line.startsWith('; Z_HEIGHT:')) z = Number(line.slice(11));
     else if (line.startsWith('; FEATURE:')) now = line.slice(10).trim();
-    else if (line.startsWith('; OBJECT_ID:')) part = Number(line.slice(12));
     else if (/^G[0123] /.test(line)) {
       const n = (k: string): number | undefined => { const m = new RegExp(` ${k}(-?[\\d.]+)`).exec(line); return m ? Number(m[1]) : undefined; }, tx = n('X') ?? x, ty = n('Y') ?? y;
       f = n('F') ?? f;
-      if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to && (label === undefined || part === label)) { const d = Math.hypot(tx - x, ty - y), v = Math.round(f / 60); mm += d; at.set(v, (at.get(v) ?? 0) + d); }
+      if (now === kind && (n('E') ?? 0) > 0 && z > from && z <= to && (!inside || inside(tx, ty))) { const d = Math.hypot(tx - x, ty - y), v = Math.round(f / 60); mm += d; at.set(v, (at.get(v) ?? 0) + d); }
       x = tx; y = ty;
     }
   }
@@ -113,13 +112,32 @@ if (only.includes('care')) {
   say('with care and strong filling', { printerId: 'N2S', parts: [one({ care_places: '1', fill_places: 'strong' })] });
 }
 if (only.includes('limits')) {
-  // The samples of the test of the limits, as the app saves them: what each touches the plate with, the lines through its thin place, and how fast the slim posts go high up.
-  const all = rulePiece(await loadEngine()), { code, plates, said, about, labels } = slice('limits', { printerId: 'N2S', parts: all.map((s) => ({ name: `Sample ${s.number}`, filament: 1, positions: s.positions, indices: s.indices, support: false as const, own: { brim_type: 'no_brim', ...(s.way === 'foot' && { joined_foot: '1' }), ...(s.way === 'care' && { care_places: '1' }) } })) }), p = plates[0];
-  console.log(`The test of the limits: ${plates.length ? `${facts(plates)} (estimate ${about}), ${plates.length} plate` : 'no layers'}; ${said}`);
-  if (p) for (const s of all) {
-    const label = labels.get(`Sample ${s.number}`) ?? -1, part = p.parts.indexOf(label), first = p.layers[0]!, kinds = new Map<string, number>();
-    for (let k = first.from; k < first.to; k++) if (p.part[k] === part) { const kind = LINE_KINDS[p.kind[k]!]!; kinds.set(kind, (kinds.get(kind) ?? 0) + (Math.hypot(p.xy[4 * k + 2]! - p.xy[4 * k]!, p.xy[4 * k + 3]! - p.xy[4 * k + 1]!) * p.width[k]!) / 1000); }
-    console.log(`  ${s.number} ${s.shape} ${s.size} ${s.way}: first layer ${[...kinds].map(([kind, mm2]) => `${kind} ${mm2.toFixed(1)} mm2`).join(', ') || 'nothing'}; 5 to 12 mm up: outer ${lines(code, 'Outer wall', 5, 12, label)}, inner ${lines(code, 'Inner wall', 5, 12, label)}; 22 to 29 mm up: outer ${lines(code, 'Outer wall', 22, 29, label)}`);
+  // The samples of the test of the limits, as the app saves them: whether the tips come last, what each touches the plate with, whether its writing is there, the lines through its thin place, and how fast the slim posts go high up.
+  const engine = await loadEngine(), piece = rulePiece(engine);
+  for (const [printerId, middle] of [['N2S', 128], ['N6', 128]] as const) {
+    const { code, plates, said, about } = slice(`limits ${printerId}`, { printerId, ...ruleParts(piece) }), p = plates[0];
+    console.log(`The test of the limits, ${printerId}: ${plates.length ? `${facts(plates)} (estimate ${about}), ${plates.length} plate` : 'no layers'}; ${said}`);
+    if (!p) continue;
+    const back = middle + piece.rack.at[1] + 40, BRIM = LINE_KINDS.indexOf('brim'), HELD = [LINE_KINDS.indexOf('support'), LINE_KINDS.indexOf('support-top')];
+    const spans = p.layers.map((l) => { let lo = Infinity, hi = -Infinity; for (let k = l.from; k < l.to; k++) { lo = Math.min(lo, p.xy[4 * k + 1]!, p.xy[4 * k + 3]!); hi = Math.max(hi, p.xy[4 * k + 1]!, p.xy[4 * k + 3]!); } return { z: l.z, lo, hi }; }), begins = spans.findIndex((l) => l.lo < back);
+    console.log(`  others up to ${Math.max(...spans.slice(0, begins).map((l) => l.z)).toFixed(1)} mm, then the tips up to ${Math.max(...spans.slice(begins).map((l) => l.z)).toFixed(1)} mm; ${spans.slice(begins).every((l) => l.hi < back) ? 'nothing beside them' : 'SOMETHING ELSE'} after the first of them; lines of brim ${p.kind.filter((k) => k === BRIM).length}, of support ${p.kind.filter((k) => HELD.includes(k)).length}`);
+    for (const s of piece.samples) {
+      const lo = [Infinity, Infinity], hi = [-Infinity, -Infinity], tip = s.shape === 'tip';
+      for (let k = 0; k < s.positions.length; k++) if (k % 3 < 2) { lo[k % 3] = Math.min(lo[k % 3]!, s.positions[k]!); hi[k % 3] = Math.max(hi[k % 3]!, s.positions[k]!); }
+      const box = [lo[0]! + middle - 1.5, lo[1]! + middle - 1.5, hi[0]! + middle + 1.5, hi[1]! + middle + 1.5] as const, inside = (x: number, y: number): boolean => x > box[0] && x < box[2] && y > box[1] && y < box[3];
+      const on = p.layers.slice(tip ? begins : 0, tip ? undefined : begins), first = on[0]!; let mm2 = 0;
+      for (let k = first.from; k < first.to; k++) if (inside(p.xy[4 * k]!, p.xy[4 * k + 1]!)) mm2 += (Math.hypot(p.xy[4 * k + 2]! - p.xy[4 * k]!, p.xy[4 * k + 3]! - p.xy[4 * k + 1]!) * p.width[k]!) / 1000;
+      // The writing: how much of it lies under a line, layer by layer.
+      const words = tip ? { mesh: piece.rack, x: [s.at[0] - 9.2, s.at[0] + 9.2], y: [-200, s.at[1] - 9.6], from: 1.2, to: 2 } : { mesh: s, x: [-200, 200], y: [-200, hi[1]! - (s.shape === 'neck' ? 12.2 : 9.2)], from: 1.2, to: 2 }, sheets = tip ? [words, { mesh: s, x: [-200, 200], y: [-200, 200], from: 18, to: 18.6 }] : [words];
+      const written = sheets.map(({ mesh, x, y, from, to }) => {
+        const solid = new engine.Manifold(new engine.Mesh({ numProp: 3, vertProperties: mesh.positions, triVerts: mesh.indices })), outline = solid.slice((from + to) / 2), thin = outline.offset(-0.2), rings = thin.toPolygons();
+        const at: [number, number][] = []; for (let a = -100; a < 100; a += 0.25) for (let b = -100; b < 100; b += 0.25) { if (a < x[0]! || a > x[1]! || b < y[0]! || b > y[1]!) continue; let odd = false; for (const g of rings) for (let i = 0, j = g.length - 1; i < g.length; j = i++) if (g[i]![1] > b !== g[j]![1] > b && a < ((g[j]![0] - g[i]![0]) * (b - g[i]![1])) / (g[j]![1] - g[i]![1]) + g[i]![0]) odd = !odd; if (odd) at.push([a + middle, b + middle]); }
+        [solid, outline, thin].forEach((m) => m.delete());
+        const here = on.filter((l) => l.z > from + 0.05 && l.z < to + 0.05), shares = here.map((l) => at.filter(([a, b]) => { for (let k = l.from; k < l.to; k++) { const [u, v, U, V] = p.xy.subarray(4 * k, 4 * k + 4) as unknown as [number, number, number, number], d = (U - u) ** 2 + (V - v) ** 2, t = d ? Math.max(0, Math.min(1, ((a - u) * (U - u) + (b - v) * (V - v)) / d)) : 0; if (Math.hypot(a - u - t * (U - u), b - v - t * (V - v)) <= p.width[k]! / 2000 + 0.05) return true; } return false; }).length / at.length);
+        return `${here.length} layers, at least ${(100 * Math.min(...shares)).toFixed(0)} %`;
+      });
+      console.log(`  ${s.number} ${sampleLabel(s).join(' ')}: first layer ${mm2.toFixed(1)} mm2; writing ${written.join(', on its top ')}${tip || s.shape === 'leg' ? '' : `; 4 to 12 mm up: outer ${lines(code, 'Outer wall', 4, 12, inside)}, inner ${lines(code, 'Inner wall', 4, 12, inside)}; 20 to 26 mm up: outer ${lines(code, 'Outer wall', 20, 26, inside)}, inner ${lines(code, 'Inner wall', 20, 26, inside)}`}`);
+    }
   }
 }
 if (only.includes('order')) {

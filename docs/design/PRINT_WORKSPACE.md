@@ -452,7 +452,7 @@ Eight questions by the button that saves (`OneCheck.tsx`, rules in `checkRules.t
 
 **Known:** on 30 parts of one day's prints, red are exactly the three that failed (0.18, 0.36 and 1.44 mm² of first layer; the smallest that held had 1.80). **Guesses:** all else. **Open:** the print of the test piece below; the Cookie Cutter's page still has its own lines.
 
-**The test of the limits** (`rulePiece.ts` in packages/mesh, `ruleTest.ts`, `RuleTestDialog.tsx`, link below the eight answers): ten samples of up to 30 mm with a number, on one plate, without brim or support, about 48 min and 12 g by the estimate here. Each stands just on one side of a limit:
+**The test of the limits** (`rulePiece.ts` in packages/mesh, `ruleTest.ts`, `RuleTestDialog.tsx`, link below the eight answers): ten samples of up to 27 mm, each with a raised number and a short label in front of it, on one plate, without brim or support, about 58 min and 18 g by the estimate here. The tips, 1 to 4, may fall over, which is an answer. So they print after all others, 76 mm in front of them, each in a cell with a wall of 9 mm: nothing is printed near a loose one but its rack (`ruleParts.ts`, `FigurePart.object`). Each stands just on one side of a limit:
 
 | Sample | What it is | The limit it tests |
 |---|---|---|

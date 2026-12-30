@@ -11,6 +11,7 @@ import { askModel } from '../split/model';
 import { toast } from '../state/app';
 import { decisionsInUse, keepDecisions } from '../state/learning';
 import { letGoPlace, type LetGoOn } from './letGoTest';
+import { ruleParts } from './ruleParts';
 
 export const useRuleTest = create<{ open: boolean }>(() => ({ open: false }));
 export const openRuleTest = (): void => useRuleTest.setState({ open: true });
@@ -53,10 +54,8 @@ export function sampleFindings(answers: readonly RuleAnswer[]): string[] {
 export async function saveRulePiece(catalog: BambuCatalog, { printerId, productId }: LetGoOn): Promise<void> {
   const product = filamentById(catalog, productId);
   if (!product) throw new Error('Choose a filament first.');
-  const samples = await askModel((a) => a.rulePiece());
-  // No brim anywhere: the slicer's own would hold the tips, and then nothing is learned of them.
-  const f = await figureInWorker({ title: 'Limits test', catalog, printerId, filaments: [slotFor(product, product.colours[0] ?? null)],
-    parts: samples.map((s) => ({ name: `Sample ${s.number}`, filament: 1, positions: s.positions, indices: s.indices, support: false as const, own: { brim_type: 'no_brim', ...(s.way === 'foot' && { joined_foot: '1' }), ...(s.way === 'care' && { care_places: '1' }) } })) });
+  const piece = await askModel((a) => a.rulePiece());
+  const f = await figureInWorker({ title: 'Limits test', catalog, printerId, filaments: [slotFor(product, product.colours[0] ?? null)], ...ruleParts(piece) });
   if (!f.ok) throw new Error(f.issues.find((i) => i.severity === 'error')?.message ?? 'The test piece could not be made.');
   const file = 'Limits test.3mf';
   await saveMade({ files: [{ file, bytes: f.bytes, type: 'application/octet-stream' }], told: () => toast(`Saved ${file}. Open it in Bambu Studio and slice it there.`, 'success') });
