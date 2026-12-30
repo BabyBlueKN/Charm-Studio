@@ -356,10 +356,16 @@ function comesOff(cut: PullCut, { aside, ...sizes }: PartsCheckSizes, leastMm3: 
 /**
  * Whether a cut comes off as `cutPull` asks of every way it tries (`comesOff` of its sizes), with `parts` in place of its own: what became
  * of them since, as after their seams were made even. `cutPull` gives a cut that catches where no way comes off, and may be asked for one
- * way only: who weighs cuts against each other asks this of the one that would be taken.
+ * way only: who weighs cuts against each other asks this of each one. Where it comes off, the cut is told the way it does so with these
+ * parts (`aside`), in place of the one found with its own: beside the way of the cut, or straight along it, and then it has none.
  */
 export function comesOffWith(cut: PullCut, parts: PullCut['parts'], sizes: PartsCheckSizes, leastMm3: number): boolean {
-  return comesOff({ ...cut, parts: [...parts] }, sizes, leastMm3);
+  const now: PullCut = { ...cut, parts: [...parts] };
+  delete now.aside;
+  if (!comesOff(now, sizes, leastMm3)) return false;
+  if (now.aside) cut.aside = now.aside;
+  else delete cut.aside;
+  return true;
 }
 /** Something of the rest that lies on the part with less of its edge than this, a share, torn off the rest goes along with the part as a whole. */
 const TORN = 0.1;
@@ -827,11 +833,13 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   if (!object || !base) throw new MeshError('cut-failed', 'What was chosen is too thin to cut off.');
   type Found = (typeof found)[number];
   const crumb = Math.min(CRUMB_MM3, 0.02 * object.volume), into = new Map<Found, Found>(), kept: Found[] = [], crumbs: Found[] = [], dropped = new Set<Found>(), seen = new Set<number>([base.body]), tips = new Map<number, number>(), quiet = new Set<Found>();
-  // A loose piece of the rest that goes with the part, as asked: its skin is a reason against nothing, and the cut says which it was.
-  const went = (q: Found): void => {
+  // A loose piece of the rest whose skin is a reason against nothing (`spared`). One that goes with the part, as asked, is such a piece, and the cut says which it was (`went`).
+  const spared = (q: Found): void => { for (const s of q.mesh.source) if (s >= 0) skin.sure[s] = 0; };
+  const told = (q: Found): void => {
     const shape = shapes.get(q.body), list = shape && (shape.went ??= []);
-    for (const s of q.mesh.source) if (s >= 0) { skin.sure[s] = 0; list?.push(s); }
+    for (const s of q.mesh.source) if (s >= 0) list?.push(s);
   };
+  const went = (q: Found): void => { spared(q); told(q); };
   for (const q of found) {
     // Pulled straight off, a piece of the rest that hangs on nothing goes with the part, which comes off the same with it. One with skin that shows is no such piece: then the cut goes through the rest.
     const drops = pull && !room && q.side === 'below' && q !== base ? shapes.get(q.body)?.drops : undefined;
@@ -846,8 +854,12 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
     const showsMm2 = (): number => ((seen) => q.mesh.source.reduce((s, from, t) => s + (from >= 0 && seen[from] ? triangleArea(q.mesh.positions, q.mesh.indices, t) : 0), 0))(pull!.seen());
     // A large piece of the rest that came loose and shows too little for a part of its own, as one inside between faces of earlier cuts: it lies
     // with what it has the largest cut face in common with, and the little of its skin that shows is no reason against the way.
-    // Said to have gone along only once it has, below: one that finds nothing to lie with stays a piece of the rest.
-    if (pull?.sizes.looseAlong && !fits && q.side === 'below' && q !== base && q.body === base.body && q.volume >= pull.sizes.looseMm3) quiet.add(q);
+    // That holds wherever it ends, so a cut with such a piece passes as it did. Said to have gone along only once it has, below: one that finds
+    // nothing to lie with stays a piece of the rest.
+    if (pull?.sizes.looseAlong && !fits && q.side === 'below' && q !== base && q.body === base.body && q.volume >= pull.sizes.looseMm3) {
+      spared(q);
+      quiet.add(q);
+    }
     if (pull && fits && q.side === 'below' && q !== base && q.body === base.body) {
       const back = pull.sizes.backShare;
       if (back !== undefined) {
@@ -911,7 +923,9 @@ function attemptWith(here: Own, engine: Engine, model: Local, mine: Uint8Array, 
   }
   // A piece that goes along quietly has gone along once it lies with something of the part. One that is larger than all it touches lies with
   // nothing and is kept as it is, a piece of the rest: its skin is where its colour says, and the cut does not say that it went along.
-  for (const q of quiet) if (into.get(q)?.side === 'above') went(q);
+  // Where it lies in the end: what it lies with may itself be a crumb that goes back to the rest.
+  const ends = (q: Found): Found => { let to = q; for (let k = 0; k <= found.length && into.has(to); k++) to = into.get(to)!; return to; };
+  for (const q of quiet) if (into.has(q) && ends(q).side === 'above') told(q);
   // A loose piece of the rest that goes with the part: the rest, which is cut after it, is cut without it. There it may hang on by a thread, and would be in both.
   if (pull && !room) for (const [body, shape] of shapes) {
     const along = [...into].flatMap(([q, to]) => (q.body === body && q.side === 'below' && to.side === 'above' && q.solid && q.volume >= pull.sizes.catchLeastMm3 ? [q.solid] : []));
