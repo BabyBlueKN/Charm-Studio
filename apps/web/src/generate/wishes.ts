@@ -56,7 +56,7 @@ ${listed(wishes)}
 ${DATA}
 Keep everything else as it is: the same pose, size, place in the picture, proportions, face, colors and way of drawing. The whole figure is in view, on a plain light ground without a shadow.
 A wish that cannot be seen from the ${side}, or that is not about how the figure looks, is left out.${withFront ? '\nThe second attached picture is the new front of the same figure. The figure has to agree with it in shape and colors; seen from its own side, not copied.' : ''}
-Save the result in the current folder as new-${side}.png. Write no other file.`;
+Generate one picture, and save or write no file: the app takes the picture itself. Then answer only with the word done.`;
 
 export const wishesCheck = (sides: readonly Side[], wishes: readonly string[]): string => `Attached are pairs of pictures of one figure, in this order: ${sides.map((s) => `${s} as it was, ${s} as it is now`).join('; ')}.
 The new ones were made with these wishes:

@@ -77,6 +77,36 @@ for (const layout of ['phone', 'computer'] as const) test(`the last change is th
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => /last/.test(k) && /Changed at the last/.test(localStorage.getItem(k)!)).length), { timeout: 20_000 }).toBe(0);
 });
 
+test('words that are still being typed are there when the page was thrown away right after it, before and while they are drawn', async ({ page }) => {
+  await untold(page);
+  await computer(page, false);
+  await page.goto('/');
+  await id(page, 'welcome-name').tap();
+  await id(page, 'text-content').fill('Emma');
+  await id(page, 'text-apply').tap();
+  await ready(page);
+  await idle(page);
+  const words = () => page.evaluate(() => Object.values((window as unknown as { __charmStudio: { docStore: { project: { nodes: Record<string, { artwork?: { text?: { content: string } | null } }> } } } }).__charmStudio?.docStore.project.nodes ?? {}).flatMap((n) => n.artwork?.text?.content ?? []));
+  await expect.poll(words).toEqual(['Emma']);
+  for (const [text, wait] of [['Mia', 0], ['Bánh quy', 900]] as const) {
+    await expect(id(page, 'words-content')).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(2500);
+    await page.evaluate(async () => {
+      const path = '/src/text/fonts.ts', { fonts } = (await import(/* @vite-ignore */ path)) as { fonts(): { outlines(...a: unknown[]): Promise<unknown> } };
+      const f = fonts(), real = f.outlines.bind(f);
+      f.outlines = async (...of) => { await new Promise((ok) => setTimeout(ok, 4000)); return real(...of); };
+    });
+    await id(page, 'words-content').fill(text);
+    await page.waitForTimeout(wait);
+    await hide(page);
+    await page.reload();
+    await expect.poll(words, { timeout: 60_000 }).toEqual([text]);
+    await ready(page);
+    // Nothing is chosen after a reload.
+    await page.evaluate(() => { const { docStore: { project: p }, actions } = (window as unknown as W).__charmStudio; actions.setSelection([Object.keys(p.nodes).find((k) => (p.nodes[k]!.artwork as { text?: unknown } | undefined)?.text)!]); });
+  }
+});
+
 test('a second finger does not move the words that the first one holds', async ({ page }) => {
   await bunny(page);
   await page.getByRole('tab', { name: 'Words', exact: true }).tap();

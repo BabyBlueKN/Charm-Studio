@@ -2,8 +2,8 @@
  * "My designs" (W-38): the open design is kept in this browser by itself, under its own entry, so
  * starting or opening another one loses nothing. Saving a file stays the way to have it elsewhere.
  */
-import { isPiece, serializeProject, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
-import { DesignLibrary, setStep, stepOf, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
+import { fileNameFor, isPiece, type Project, type SceneNode, UNTITLED } from '@charm-studio/document';
+import { DesignLibrary, sameProject, setStep, stepOf, type DesignPicture, type KeptLink } from '@charm-studio/persistence';
 import { splitResults } from '../split/splitResults';
 import { drawPart } from '../ui/MeshPicture';
 import { cookiePaths } from '../ui/PartPicture';
@@ -12,13 +12,21 @@ import { tooLargeWords, withDetails } from './wording';
 
 export const designs = new DesignLibrary(undefined, splitResults);
 
+/** The folder has a newer version of a design, and it did not come: what is here is the earlier one. `why`: null when the computer cannot be reached. */
+export interface Older { name: string; savedAt: string; why: unknown }
 /** The folder on the owner's computer, when there is one (`sharedDesigns.ts`): fetch a design from it before it is opened, and hear that one was kept. */
-export const outside: { bring: (id: string) => Promise<void>; /** The same at the start, when what is in the folder is not known yet. */ refresh: (id: string) => Promise<void>; kept: () => void } = { bring: async () => undefined, refresh: async () => undefined, kept: () => undefined };
+export const outside: { bring: (id: string) => Promise<Older | void>; /** The same at the start, when what is in the folder is not known yet. */ refresh: (id: string) => Promise<Older | void>; kept: () => void } = { bring: async () => undefined, refresh: async () => undefined, kept: () => undefined };
 
-/** Open a design of the list, wherever it is. */
-export async function readDesign(id: string): ReturnType<DesignLibrary['open']> {
-  await outside.bring(id);
-  return designs.open(id);
+/** Read a design of the list, wherever it is. With `older` it is not the one that the list shows: whoever uses it says so (`tellOlder`). */
+export async function readDesign(id: string): Promise<(NonNullable<Awaited<ReturnType<DesignLibrary['open']>>> & { older?: Older }) | null> {
+  const older = await outside.bring(id), d = await designs.open(id);
+  return d && older ? { ...d, older } : d;
+}
+const day = (iso: string): string => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+/** Never an earlier copy in silence: which one it is, and a way to the newer one. */
+export function tellOlder(id: string, { name, savedAt, why }: Older): void {
+  const text = `“${name}” is here as it was on ${day(savedAt)}. A newer one is on your computer, `;
+  toast(why === null ? `${text}which cannot be reached now.` : withDetails(`${text}but it did not open here.`, why), 'warning', 60_000, { label: 'Try again', run: () => void import('./newest').then((n) => n.tryNewer(id)) });
 }
 
 /** A document that is open in a tab: its entry, and the state of it that is safe in the library. */
@@ -74,10 +82,11 @@ function wholeOf(p: Project, n: SceneNode): SceneNode {
   return n;
 }
 
-/** The name the user gave it, or that of its first cookie. */
+/** The name the user gave it, or that of its cookies, as its file is called. */
 export function designName(p: Project): string {
   if (p.name !== UNTITLED) return p.name;
   const nodes = p.rootIds.map((id) => wholeOf(p, p.nodes[id]!));
+  if (nodes.filter((n) => n.kind === 'stamp').length > 1) return fileNameFor(p);
   const first = nodes.find((n) => n.kind === 'stamp') ?? nodes[0];
   return first?.name.replace(/ stamp$/i, '') || UNTITLED;
 }
@@ -100,7 +109,7 @@ function pictureOf(p: Project, { results, meshes }: Shapes): DesignPicture | nul
   return null;
 }
 
-export const same = (a: Project, b: Project): boolean => serializeProject(a) === serializeProject(b);
+export const same = sameProject;
 /** The entry that has just this already, for instance from a start that was broken off right after keeping it. */
 export async function entryWith(p: Project): Promise<KeptLink | null> {
   for (const c of (await designs.list()).filter((x) => x.name === designName(p))) {

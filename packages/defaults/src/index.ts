@@ -87,6 +87,8 @@ export const splitterDefaults = {
   heightRangeMm: [5, 2000] as const,
   /** How long a cut has to stay still before its places are looked for. */
   lookAfterMs: 40,
+  /** Closing a model waits this long for its last change to be kept, ms, before it asks. */
+  keepWaitMs: 10_000,
   /** Fully apart: how far the parts of a cut go each way, as a share of the size of what was cut. */
   apartShare: 0.25,
   /** A long part goes at least this share of its own length, at most this share of what it was cut from: a turtle's tail stayed under its shell. */
@@ -982,11 +984,11 @@ export const splitterDefaults = {
     restBytes: 384 * 2 ** 20 },
   /**
    * What the steps of a split made, kept in the browser so that a large figure opens again quickly (W-12). It is only a shortcut and never holds
-   * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result. `leaveBytes`: so much of
+   * anything of the person's own. `mostBytes`: all of it, then the longest unused goes. `mostEachBytes`: a single result; Chrome ends the tab when one value has more than 127 MB (measured 2026-12-29 at 140). `leaveBytes`: so much of
    * what the browser gives this page stays free for designs, whatever is kept. `mostOf`: for one file, the last few of what changes
    * with every slider. `settleMs`: pegs are kept once they stayed that long. `memoryBytes`: pegs and supports for Undo and Redo in the memory of the worker.
    */
-  kept: { mostBytes: 1.5 * 2 ** 30, mostEachBytes: 256 * 2 ** 20, leaveBytes: 2 * 2 ** 30, mostOf: { pegs: 6, holds: 96, goals: 48, ways: 96, look: 64 }, settleMs: 2000, memoryBytes: 192 * 2 ** 20 },
+  kept: { mostBytes: 1.5 * 2 ** 30, mostEachBytes: 120 * 2 ** 20, leaveBytes: 2 * 2 ** 30, mostOf: { pegs: 6, holds: 96, goals: 48, ways: 96, look: 64 }, settleMs: 2000, memoryBytes: 192 * 2 ** 20 },
   /** Hollow parts. Start values for a 0.4 mm nozzle. NOT TESTED: nothing has been printed with them yet. */
   hollow: {
     wallMm: 2,
@@ -1238,6 +1240,15 @@ export const cutterDefaults = { ...p1CutterDefaults, heightMm: 17, cuttingEdgeMm
 export const cutterTightLengthMm = 1.5;
 /** How such places are looked for (mm): the arcs of the search, and hairlines along the sides that are left out. Far below what is looked for. */
 export const cutterTightSearch = { arcMm: 0.01, hairMm: 0.02 } as const;
+/**
+ * The measurement of a finished cutter (mm): a wall is looked at this often, this far below or above each height
+ * where its slope changes (`footMm` under the foot of the walls), and may be this much thinner than asked for (arcs
+ * and straight pieces of the outline). A corner that runs out to a point may have its last hair for `pointShare`
+ * of its length, and be this much longer than `cutterTightLengthMm` (`pointSlackMm`).
+ */
+export const bladeCheckDefaults = { stepMm: 0.1, belowMm: 0.01, footMm: 1e-5, toleranceMm: 0.02, cellMm: 1, pointShare: 0.5, pointSlackMm: 0.25 } as const;
+/** Until then openings drawn in a stamp's outline went through its plate, on sets of the current standard. An older design is told once that its plate is closed. */
+export const openPlatesUntil = '2026-12-31T00:00:00.000Z';
 /** Open space behind a neck that is closed, which the cutter then does not cut out (mm²): from the first it is said, from the second it is a warning. Advice, not a size of the standard. */
 export const closedSpaceAdvice = { sayMm2: 4, warnMm2: 100 } as const;
 /** The farthest a wall or lip slope may lie beside the true one, where it does not settle any closer (mm). */

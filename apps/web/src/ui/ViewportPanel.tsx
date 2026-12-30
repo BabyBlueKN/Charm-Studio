@@ -31,7 +31,9 @@ import { piecesBounds } from '../state/design';
 import { floatingOver, pieceTheme, pictureBox, pieceUnder, piecesSize, showPieces, stampOfPieces, type PointedPiece } from './pieceView';
 import { useViewRoom } from './viewRoom';
 import { useShownTheme } from './theme';
+import { cookiePreviewDefaults } from '@charm-studio/defaults';
 import { chooseFace, clickMeansFace, useFace } from '../state/face';
+import { notedPlaces } from '../state/faults';
 import { clearPieces, livePieces, selectPieces, useWorkspace } from '../state/workspace';
 import { cutLine, useSplit } from '../state/split';
 import { beginPartSnap, hasHandlesToResize, snapPartDrag } from '../state/partSnap';
@@ -274,6 +276,7 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
 
   // A line cut in progress (W-09): its points and the part it removes, drawn on the stamp's artwork
   // at the line's top (raised) or on the working face (engraved), the same marks as in 2D.
+  // Without one: the spots that the notes about the parts are about.
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -281,13 +284,13 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     const d = stamp?.kind === 'stamp' ? stamp.artwork.design : undefined;
     const cut = stamp?.kind === 'stamp' && d ? activeLineCut(stamp, lineCut, pieceSel) : null;
     if (splitLine) return void vp.setMarks([splitLine]);
-    if (!cut || !d || stamp?.kind !== 'stamp') return void vp.setMarks([]);
+    if (!cut || !d || stamp?.kind !== 'stamp') return void vp.setMarks([], resultsProject === project ? notedPlaces(project, results, selection) : [], cookiePreviewDefaults.thinColour);
     const line = d.entities.find((e) => e.id === cut.id);
     const lift = stamp.settings.mode === 'emboss' ? (d.treatments.find((t) => t.id === line?.treatmentId)?.heightMm ?? 0) : 0;
     const w = (at: readonly [number, number]) => worldPointFromArtwork(project, stamp, [at[0], at[1]], lift);
     const span = cutSpan(d, cut);
     vp.setMarks(span ? [span.map(w)] : [], cut.pts.filter(complete).map(w));
-  }, [project, lineCut, pieceSel, splitLine]);
+  }, [project, lineCut, pieceSel, splitLine, results, resultsProject, selection]);
 
   /** The one colour a part is drawn in; null when it has several. */
   const partColour = useCallback((id: string) => {
