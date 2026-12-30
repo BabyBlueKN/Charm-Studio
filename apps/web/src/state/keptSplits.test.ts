@@ -172,8 +172,8 @@ async function walk(seed: number): Promise<string> {
 }
 /** Paints the largest part by hand, and says which one that was. */
 function painted(w: Win): string {
-  const { key, triangles } = model(w).now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a));
-  w.model.changePaint({ hand: { [key]: coatWhole(triangles, { productId: 'p', colour: 'Red', hex: '#cc2222' }) } });
+  const { key } = model(w).now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a));
+  w.model.changePaint({ hand: { [key]: coatWhole(12, { productId: 'p', colour: 'Red', hex: '#cc2222' }) } });
   return key;
 }
 const byHand = (w: Win): string[] => Object.keys(model(w).paint.hand ?? {});
