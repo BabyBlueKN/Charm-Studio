@@ -219,8 +219,11 @@ test('a print saved on the phone waits on the computer too; Printed there takes 
   await expect.poll(() => readFileSync(csv(), 'utf8').split('\r\n')[1]!.split(',')[8]).toBe(String(grams));
   // Nothing about it is left on the phone either.
   await phone.reload();
-  await id(phone, 'phone-menu').tap();
-  await phone.getByRole('menuitem', { name: /Inventory/ }).tap();
+  // The menu closes when the design left behind opens, which is a moment after the page.
+  await expect(async () => {
+    if (!await phone.getByRole('menuitem', { name: /Inventory/ }).isVisible()) await id(phone, 'phone-menu').tap();
+    await phone.getByRole('menuitem', { name: /Inventory/ }).tap({ timeout: 3000 });
+  }).toPass({ timeout: 60_000 });
   await expect(row(phone, 'White').getByTestId('stock-left').first()).toHaveValue(String(grams), { timeout: 60_000 });
   await expect(id(phone, 'waiting')).toHaveCount(0);
 });
