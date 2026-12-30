@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { others } from '../src/evenOut';
+import { others, SkinNear } from '../src/evenOut';
 import { PointTree } from '../src/nearPoint';
-import { TriTree } from '../src/tree';
-import type { TriMesh } from '../src/types';
+import { toTriangle, TriTree } from '../src/tree';
+import type { TriMesh, Vec3 } from '../src/types';
 
 const drawn = (seed: number): (() => number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -68,5 +68,21 @@ describe('searches that were made quicker find the same as before', () => {
     expect(others(one, { ...one, indices: Uint32Array.from([1, 2, 0]) })).toEqual([[], []]);
     expect(others(one, { ...one, indices: Uint32Array.from([0, 2, 1]) })).toEqual([[0], [0]]);
     expect(others(one, { positions: new Float32Array(0), indices: new Uint32Array(0) })).toEqual([[0], []]);
+  });
+
+  it('the nearest skin that looks a given way is the same whether all of the model is looked through or first what lies near', () => {
+    const r = drawn(23), wayOf = (m: TriMesh, t: number): Vec3 => { const [a, b, c] = [0, 1, 2].map((k) => m.positions.subarray(3 * m.indices[3 * t + k]!)) as [Float32Array, Float32Array, Float32Array], u = [0, 1, 2].map((k) => b[k]! - a[k]!), w = [0, 1, 2].map((k) => c[k]! - a[k]!); return [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!]; };
+    const strewn = (count: number, wide: number, size: number): TriMesh => ({ positions: Float32Array.from({ length: 9 * count }, (_, i) => (i % 9 < 3 ? r() * wide : NaN)).map((v, i, l) => (i % 9 < 3 ? v : l[i - (i % 9) + (i % 3)]! + (r() - 0.5) * size)), indices: Uint32Array.from({ length: 3 * count }, (_, i) => i) });
+    // Close together, where two millimetres are enough; far apart, where they never are; and nothing that looks the way asked for.
+    for (const [count, wide, size] of [[600, 12, 2], [80, 90, 1], [40, 30, 25], [1, 5, 3], [0, 1, 1]] as const) {
+      const mesh = strewn(count, wide, size), from = strewn(12, wide, 3), near = new SkinNear(mesh, from, [0, 3, 7]);
+      for (const t of [0, 3, 7]) for (let q = 0; q < 60; q++) {
+        const [u, v] = [r(), r()].sort((a, b) => a - b) as [number, number], at = [0, 1, 2].map((k) => u * from.positions[9 * t + k]! + (v - u) * from.positions[9 * t + 3 + k]! + (1 - v) * from.positions[9 * t + 6 + k]!) as Vec3, n: Vec3 = [r() - 0.5, r() - 0.5, r() - 0.5];
+        const far = Array.from({ length: count }, (_, i) => i).filter((i) => { const w = wayOf(mesh, i); return w[0] * n[0] + w[1] * n[1] + w[2] * n[2] > 0; }).map((i) => Math.sqrt(toTriangle(mesh.positions, 9 * i, 9 * i + 3, 9 * i + 6, ...at))), least = Math.min(...far), found = near.sameWay(at, n);
+        if (least <= 20) expect(found).toBe(least);
+        // Further than that it counts as gone.
+        else expect(found).toBeGreaterThan(20);
+      }
+    }
   });
 });

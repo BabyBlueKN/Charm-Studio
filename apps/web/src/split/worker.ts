@@ -60,7 +60,7 @@ import type { ColourAsk } from './colourAsk';
 import type { PartLock } from './lockParts';
 import type { Fact } from './splitsKept';
 import { fittedTo, LookPlaces, soundAs } from '@charm-studio/mesh';
-import { undersideWith, joinsIn, lockedIn, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
+import { undersideWith, joinsIn, lockedIn, withBands, withUnseen, seenFrom as shownFrom, asSaved, marginColoured, wholeMark, cutPull, pullsIn, lastTriesIn, type PullCut, cutRow, cutStanding, inRows, isRow, rowStand, sideOf, type Limb, endOf, offSole, oneBody, type Stand, type CleanSplit, inlaysIn, levelIn, placedIn, plugsIn, painted, engineBytes, dividePart, enhance, type LightenStage, type ThroughStage, growsInto, sealed, cleanSplit, colourGroups, type GroupNotes, cutColours, jointPicks, checkMesh, choiceShape, coloursOfPart, connect, Cutter, cutObject, findScars, findSpots, flatBase, guessBase, inRegion, joinsOf, likeOf, loadEngine, makeRoom, outlines, packChoice, paletteOf, partPicture, pegsToPrint, pegTestPiece, place, bestWayUp, flatWayUp, suggestCut, withoutSpecks, type PlateBox, type SplitIdea, laid, layDown, type WayUp, rayHit, findRough, type RoughPlace, loopArea, placesAround, rebuildArea, smoothArea, smoothSpots, spotAround, type SmoothSpot, triangleArea, regionsAt, regionTree, rejoin, type RejoinSizes, repairPart, tidyChoice, unpackChoice, volume, wayOut, type BaseHeights, type ConnectorKind, type Deeper, type NoConnector, type Engine, type MeshIssueKind, type Look, type ObjectStage, type PartPicture, type PegJoint, type Plane, type RegionTree, type Spot, spotOf, type TriMesh, type Vec3, clearRim, coloursThatMeet, flatJointIn } from '@charm-studio/mesh';
 import { skinBoxes, type Box } from './partSize';
 import { planChanged, planEdges, planFix, planLook, planMerge, type PlanFix, type PlanFixed, type PlanLook } from './planFixJob';
 
@@ -926,6 +926,13 @@ export interface PlanData extends PlanShown { items: PlanItemData[]; /** Of a pl
  * in the body), else from the cut face: a peg for an end that stands out at least 1.5 times the size of its face, rectangles along a
  * face at least 2.2 times as long as it is wide, else a plug.
  */
+/** The rough places of a part, looked for once: the marks on the model, the smoothing before a plan and the plan ask for the same. */
+const roughFound = new WeakMap<TriMesh, RoughPlace[]>();
+function roughIn(mesh: TriMesh): readonly RoughPlace[] {
+  let list = roughFound.get(mesh);
+  if (!list) roughFound.set(mesh, (list = findRough(mesh)));
+  return list;
+}
 /** Whether what is chosen is small enough on its part to be cut as an inlay: the same share as a small area in the plan. */
 function smallOn(mesh: Mesh, on: Uint8Array): boolean {
   let all = 0, mine = 0;
@@ -1359,7 +1366,7 @@ const api = {
   /** `key`: another part than the model as it was opened; `seams`: only rough places along the faces of its cuts. */
   rough(key = '0', seams = false): { places: PlaceData[]; triangles: number[][]; roughMm: number[] } {
     const mesh = part(key), { positions: q, indices: x } = mesh, near = seams ? neighboursOf(x, q.length / 3) : null;
-    const list = findRough(mesh).filter((r) => !near || besideCut(mesh, near, r));
+    const list = roughIn(mesh).filter((r) => !near || besideCut(mesh, near, r));
     return {
       triangles: list.map((r) => r.triangles),
       roughMm: list.map((r) => r.roughMm),
@@ -1375,7 +1382,7 @@ const api = {
    * many there are and stay as they were. What comes out is kept for the `smooth` that follows. `seams`: as for `rough`.
    */
   async even(key: string, limit: EvenLimit, seams = false): Promise<{ triangles: number[]; places: number; stayed: number }> {
-    const engine = await ready(), mesh = part(key), near = seams ? neighboursOf(mesh.indices, mesh.positions.length / 3) : null, list = findRough(mesh).filter((r) => !near || besideCut(mesh, near, r));
+    const engine = await ready(), mesh = part(key), near = seams ? neighboursOf(mesh.indices, mesh.positions.length / 3) : null, list = roughIn(mesh).filter((r) => !near || besideCut(mesh, near, r));
     if (!list.length) return { triangles: [], places: 0, stayed: 0 };
     const colours = await (triangleColours ??= coloursByTriangle());
     dropCutter(); // its memory is needed
@@ -2127,7 +2134,7 @@ const api = {
     // Rough places made smooth before a plan: on what it is planned on as well.
     const under = triangles && !mesh.source.includes(-1) ? planned.get(mesh) : undefined;
     if (under) {
-      const places = findRough(under), rough = new Uint8Array(under.source.length);
+      const places = roughIn(under), rough = new Uint8Array(under.source.length);
       for (const q of places) for (const t of q.triangles) rough[t] = 1;
       planned.set(r.mesh, under);
       try {

@@ -42,18 +42,18 @@ const APART_MM = 0.25, MOST_ALONG = 24;
  * against skin that looks the same way, so that the two sides of a thin petal are not taken for one another. What moved belongs to the place next to it.
  */
 export function movedAt(before: TriMesh, after: TriMesh, places: readonly (readonly number[])[]): { movedMm: number; at: Vec3 | null }[] {
-  const most = places.map((): { movedMm: number; at: Vec3 | null } => ({ movedMm: 0, at: null })), was = new TriTree(before.positions, before.indices), is = new TriTree(after.positions, after.indices), [gone, fresh] = others(before, after);
+  const most = places.map((): { movedMm: number; at: Vec3 | null } => ({ movedMm: 0, at: null })), [gone, fresh] = others(before, after), was = new SkinNear(before, after, fresh), is = new SkinNear(after, before, gone);
   const corners = places.flatMap((l) => [...l].flatMap((t) => [before.indices[3 * t]!, before.indices[3 * t + 1]!, before.indices[3 * t + 2]!])), of = places.flatMap((l, i) => l.map(() => i)), beside = new TriTree(before.positions, Uint32Array.from(corners));
-  const ask = (m: TriMesh, triangles: readonly number[], to: TriMesh, tree: TriTree): void => {
+  const ask = (m: TriMesh, triangles: readonly number[], to: SkinNear): void => {
     for (const t of triangles) for (const { at, n } of spread(m, t)) {
-      const far = sameWay(to, tree, at, n);
+      const far = to.sameWay(at, n);
       if (far <= 0) continue;
       const i = of[beside.nearestTriangle(...at)]!;
       if (far > most[i]!.movedMm) most[i] = { movedMm: far, at };
     }
   };
-  ask(before, gone, after, is);
-  ask(after, fresh, before, was);
+  ask(before, gone, is);
+  ask(after, fresh, was);
   return most;
 }
 const cornerOf = ({ positions: p, indices: x }: TriMesh, t: number, k: number): Vec3 => { const v = 3 * x[3 * t + k]!; return [p[v]!, p[v + 1]!, p[v + 2]!]; };
@@ -66,11 +66,52 @@ function spread(m: TriMesh, t: number): { at: Vec3; n: Vec3 }[] {
   for (let i = 0; i <= steps; i++) for (let j = 0; i + j <= steps; j++) out.push({ at: a.map((v, k) => v + (i * (b[k]! - v) + j * (c[k]! - v)) / steps) as Vec3, n });
   return out;
 }
-/** How far the nearest skin is that looks this way: looked for further and further out. */
-function sameWay(m: TriMesh, tree: TriTree, at: Vec3, n: Vec3): number {
-  const first = tree.nearestTriangle(...at), near = tree.nearest(...at), looks = (t: number): boolean => { const w = wayOf(m, t); return w[0] * n[0] + w[1] * n[1] + w[2] * n[2] > 0; };
+/** How far the nearest skin of a mesh is that looks a given way, for places on some triangles of another: what lies near those is looked through first, all of it only where that is not enough. */
+export class SkinNear {
+  private readonly near: { mesh: TriMesh; tree: TriTree };
+  private whole: TriTree | null = null;
+  constructor(private readonly mesh: TriMesh, from: TriMesh, triangles: readonly number[]) {
+    const indices = around(mesh, from, triangles);
+    this.near = { mesh: { positions: mesh.positions, indices }, tree: new TriTree(mesh.positions, indices) };
+  }
+  sameWay(at: Vec3, n: Vec3): number {
+    return sameWay(this.near.mesh, this.near.tree, at, n, NEAR_MM) ?? sameWay(this.mesh, (this.whole ??= new TriTree(this.mesh.positions, this.mesh.indices)), at, n)!;
+  }
+}
+/** Skin up to this far away is looked through first, mm. */
+const NEAR_MM = 2;
+/** The triangles of a mesh that may lie within `NEAR_MM` of some of another: told by the cells of a coarse grid. */
+function around(mesh: TriMesh, from: TriMesh, triangles: readonly number[]): Uint32Array {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], span = ({ positions: p, indices: x }: TriMesh, t: number, k: number): [number, number] => { const a = p[3 * x[3 * t]! + k]!, b = p[3 * x[3 * t + 1]! + k]!, c = p[3 * x[3 * t + 2]! + k]!; return [Math.min(a, b, c), Math.max(a, b, c)]; };
+  for (const t of triangles) for (let k = 0; k < 3; k++) { const [a, b] = span(from, t, k); lo[k] = Math.min(lo[k]!, a); hi[k] = Math.max(hi[k]!, b); }
+  if (!triangles.length) return new Uint32Array(0);
+  // A hair more than asked for, so that rounding leaves nothing out.
+  const more = NEAR_MM * 1.01, cell = [0, 1, 2].map((k) => Math.max(NEAR_MM, (hi[k]! - lo[k]! + 2 * more) / 60)), size = [0, 1, 2].map((k) => Math.floor((hi[k]! - lo[k]! + 2 * more) / cell[k]!) + 1), on = new Uint8Array(size[0]! * size[1]! * size[2]!);
+  const at = (v: number, k: number): number => Math.floor((v - lo[k]! + more) / cell[k]!), a = [0, 0, 0], b = [0, 0, 0];
+  for (const t of triangles) {
+    for (let k = 0; k < 3; k++) { const [l, h] = span(from, t, k); a[k] = Math.max(0, at(l - more, k)); b[k] = Math.min(size[k]! - 1, at(h + more, k)); }
+    for (let i = a[0]!; i <= b[0]!; i++) for (let j = a[1]!; j <= b[1]!; j++) on.fill(1, (i * size[1]! + j) * size[2]! + a[2]!, (i * size[1]! + j) * size[2]! + b[2]! + 1);
+  }
+  const { positions: p, indices: x } = mesh, out: number[] = [];
+  for (let t = 0; t < x.length / 3; t++) {
+    let far = false, met = false;
+    for (let k = 0; k < 3 && !far; k++) {
+      const u = p[3 * x[3 * t]! + k]!, v = p[3 * x[3 * t + 1]! + k]!, w = p[3 * x[3 * t + 2]! + k]!, l = Math.min(u, v, w), h = Math.max(u, v, w);
+      far = h < lo[k]! - more || l > hi[k]! + more;
+      if (!far) { a[k] = Math.max(0, at(l, k)); b[k] = Math.min(size[k]! - 1, at(h, k)); }
+    }
+    for (let i = a[0]!; !far && !met && i <= b[0]!; i++) for (let j = a[1]!; !met && j <= b[1]!; j++) for (let c = a[2]!; !met && c <= b[2]!; c++) met = on[(i * size[1]! + j) * size[2]! + c] === 1;
+    if (met) out.push(x[3 * t]!, x[3 * t + 1]!, x[3 * t + 2]!);
+  }
+  return Uint32Array.from(out);
+}
+/** How far the nearest skin is that looks this way: looked for further and further out. Null when it would be further than `most`, up to where the mesh is known. */
+function sameWay(m: TriMesh, tree: TriTree, at: Vec3, n: Vec3, most = Infinity): number | null {
+  const [near, first] = tree.near(...at), looks = (t: number): boolean => { const w = wayOf(m, t); return w[0] * n[0] + w[1] * n[1] + w[2] * n[2] > 0; };
+  if (near > most) return null;
   if (looks(first)) return near;
   for (let far = Math.max(2 * near, 0.05); ; far *= 2) {
+    if (far > most) return null;
     let best = Infinity;
     tree.query(at[0] - far, at[1] - far, at[2] - far, at[0] + far, at[1] + far, at[2] + far, (t) => { if (looks(t)) best = Math.min(best, Math.sqrt(toTriangle(m.positions, 3 * m.indices[3 * t]!, 3 * m.indices[3 * t + 1]!, 3 * m.indices[3 * t + 2]!, ...at))); });
     if (best <= far) return best;
