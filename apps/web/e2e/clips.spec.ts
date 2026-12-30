@@ -25,12 +25,15 @@ test('pointed at, a tool shows its clip beside it; chosen for the first time too
   // The panel gets longer when the model has been looked at, and a button under the pointer moves away.
   await expect(page.getByText('Looking at what this model needs')).toHaveCount(0, { timeout: 60_000 });
   for (const [name, button] of [['split', 'tool-split'], ['click', 'tool-click'], ['sculpt', 'sculpt-start'], ['paint', 'tile-paint']] as const) {
+    // The brushes are in Prepare, the splitting tools in Split.
+    if (name === 'sculpt') await id(page, 'tile-prepare').click();
     await id(page, button).hover();
     await expect(id(page, 'clip-pop')).toBeVisible();
     await plays(page, name);
     await clear(page, button);
     await shot(page, `pop-${name}`);
   }
+  await id(page, 'tile-split').click();
   expect((await new AxeBuilder({ page }).include('[data-testid="split-rail"]').analyze()).violations).toEqual([]);
   // Away from it, it goes; Escape takes it away too.
   await page.mouse.move(700, 880);

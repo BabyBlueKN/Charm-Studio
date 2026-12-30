@@ -270,7 +270,7 @@ test('models that cannot be cut, files that are none, and the tab of a model', a
   await expect(page.getByTestId('model-height')).toHaveValue('20');
   await expect(page.getByTestId('model-size-note')).toContainText('20 × 40 × 20 mm');
   // Going to a design and back leaves the model as it is.
-  await page.getByTestId('model-back').click();
+  await page.getByTestId('new-project').click();
   await expect(page.getByTestId('split-start')).toBeVisible();
   await toEdit(page);
   await toSplit(page);
@@ -394,7 +394,7 @@ test('a file that cannot be opened leaves the open model as it is', async ({ pag
   await start(page);
   await open(page, 'box.obj', Buffer.from(boxObj()));
   await cutFlat(page, 2);
-  await page.getByTestId('model-back').click();
+  await page.getByTestId('new-project').click();
   await page.getByTestId('model-input').setInputFiles({ name: 'bad.glb', mimeType: 'model/gltf-binary', buffer: Buffer.from('this is no model at all, only words') });
   await expect(page.getByText('This is not a GLB file.')).toBeVisible();
   await expect(page.getByTestId('model-part')).toHaveCount(2);
@@ -2430,7 +2430,7 @@ test('Split it for me gives the eyes their tapered back, and the model opens aga
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
   await side(page, 'cut', 'model-auto');
-  await page.getByTestId('auto-plan').click();
+  await page.getByTestId('tool-split').click();
   await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 120_000 });
   // Only the eyes, to keep it short.
   let eyes = 0;
@@ -2471,7 +2471,7 @@ test('The line of a planned cut opens as dots, is changed, goes back into the pl
   await start(page);
   await open(page, 'figure.obj', Buffer.from(paintedFigure(await loadEngine(), 2, 'limbs')));
   await side(page, 'cut', 'model-auto');
-  await page.getByTestId('auto-plan').click();
+  await page.getByTestId('tool-split').click();
   const list = page.getByTestId('plan-list'), items = page.getByTestId('plan-item'), dots = page.getByTestId('dots-list').getByRole('button');
   await expect(list).toBeVisible({ timeout: 120_000 });
   // One limb only, to keep it short.

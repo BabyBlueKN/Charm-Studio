@@ -169,7 +169,7 @@ for (const [patch, name] of (['Right arm', 'Tail'] as const).entries()) {
     await start(page, { [KEPT]: testOf({ peg: 0.18, pin: 0.2, taper: 0.25 }), 'charm-studio:splitter-printer': 'N2S' });
     await openToy(page);
     await side(page, 'cut', 'model-auto');
-    await id(page, 'auto-plan').click();
+    await id(page, 'tool-split').click();
     await expect(id(page, 'plan-list')).toBeVisible({ timeout: 90_000 });
     const gaps = id(page, 'plan-gaps');
     // In which filament is not known yet: nothing is offered before it is said.

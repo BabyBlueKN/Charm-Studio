@@ -6,7 +6,7 @@ test('the plan checks itself and only shows marks when the result is opened', as
   test.setTimeout(240_000);
   await openToy(page);
   await side(page, 'cut', 'model-auto');
-  await page.getByTestId('auto-plan').click();
+  await page.getByTestId('tool-split').click();
   await expect(page.getByTestId('plan-list')).toBeVisible({ timeout: 90_000 });
   const choices = page.getByTestId('plan-item').getByRole('checkbox');
   for (let i = 0; i < await choices.count(); i++) await choices.nth(i).uncheck();

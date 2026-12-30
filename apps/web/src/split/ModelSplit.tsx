@@ -67,6 +67,7 @@ import { HideOthers } from './HideOthers';
 import { CleanColoursBox, cleanShapes, CleanWorking, OneColour, PartDots } from './PartColours';
 import { useClean } from './cleanParts';
 import { JointsSection } from './JointsSection';
+import { NextStep } from '../ui/NextStep';
 import { usePrinting } from '../printing/printing';
 import type { Health } from './worker';
 import { foundBehind, holdBehind, stopBehind, viewOfBehind } from './lookBehind';
@@ -85,8 +86,6 @@ export function ModelSplit() {
   const [most, setMost] = useState<number>(splitterDefaults.autoSplit.mostParts);
   const opening = useModel((s) => s.phase === 'opening'), name = useModel((s) => s.name), tool = useCutTool((s) => (s.kind === null ? '' : s.keys ? ' tool-open' : ' tool-open by-mouse')), painting = useInks((i) => i.panel);
   useEffect(() => { if (opening) firstStep(); }, [opening]);
-  // In the tile Split its tools are in the panel, with a line on each; in the others they stand beside the model.
-  const splitting = useSide((s) => s.step === 'cut') && !painting;
   // A splitting tool belongs to the step Cut: the panel is there when it comes back.
   useEffect(() => { if (tool) goToStep('cut'); }, [tool]);
   return (
@@ -97,7 +96,7 @@ export function ModelSplit() {
         <Busy />
         {!opening && <div className="model-foot">{!tool && <ViewBar />}<ModelSixViews /></div>}
         {!opening && <ModelCube />}
-        {tool ? <ToolOver /> : !opening && !splitting && <SplitToolRail most={most} />}
+        {tool && <ToolOver />}
       </div>
       <aside className="model-side inspector" aria-label="Tools" hidden={!!tool}>
         <TileHead />
@@ -108,17 +107,18 @@ export function ModelSplit() {
               <StillOurs disabled={false} />
               {painting && <PaintPanel />}
               <div className="side-steps-body" hidden={painting}>
-              <Step of="ready"><ReadySection /><SizeSection /></Step>
-              <Step of="cut">{splitting && !tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
+              <Step of="ready"><SizeSection /><ReadySection /></Step>
+              <Step of="cut">{!tool ? <SplitToolRail most={most} under={<AutoSection most={most} setMost={setMost} />} /> : <AutoSection most={most} setMost={setMost} />}<SeamSection /><CleanColoursBox /><ObjectSection most={most} /><CutSection /><RepairSection /><HollowSection /><AssistantSection /></Step>
               <Step of="paint"><PaintWait /></Step>
               <Step of="join"><JoinWait /><JointsSection /></Step>
               <Step of="save"><BeforePrintSection /><PrintSection /><FilamentSection /><MagnetsToBuy /><SheetSection /></Step>
               </div>
             </div>
+            <NextStep />
           </>
         )}
       </aside>
-      {!opening && <aside className="model-side parts-side" aria-label="Parts" hidden={!!tool}><PartsList /><SplitsRow /><CheckSummary /></aside>}
+      {!opening && <aside className="model-side parts-side" aria-label="Parts" hidden={!!tool}><PartsHead /><PartsList /><SplitsRow /><CheckSummary /></aside>}
       {tool && <ToolPanel />}
     </section>
   );
@@ -726,6 +726,17 @@ function HollowSection() {
   );
 }
 /** The parts, small, above every step: a click chooses one. */
+/** The list has its place also while there is nothing to list, so that the model stays where it is when it is cut. */
+function PartsHead() {
+  const n = useModel((s) => s.now.parts.length);
+  return (
+    <div className="parts-head">
+      <h2>Parts{n > 1 && <span className="count">{n}</span>}</h2>
+      {n < 2 && <p className="hint" data-testid="parts-one">In one piece. Once it is split, its parts are listed here.</p>}
+    </div>
+  );
+}
+
 function PartsList() {
   const s = useModel(), [renaming, setRenaming] = useState<string | null>(null), back = useRef<HTMLButtonElement | null>(null);
   const { parts } = s.now, tints = partTints(parts);

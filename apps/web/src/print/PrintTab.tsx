@@ -11,6 +11,7 @@ import { placeWords, useJoined } from '../state/joined';
 import { useWorkspaceId } from '../state/uiMode';
 import { modelInView, useModel } from '../split/model';
 import { goToTab } from '../ui/AppTabs';
+import { useOpenProject } from '../ui/Welcome';
 import { HelpMark, helpLines } from '../ui/HelpMark';
 import { Problem } from '../ui/Problem';
 import type { Made } from '../printing/madeFiles';
@@ -41,18 +42,22 @@ import { MyPrinters } from '../printers/MyPrinters';
 import { openedSubject } from '../printers/said';
 import './print.css';
 
+/** As in the panel of every other step. */
+const PRINT_ABOUT = 'Choose how it prints, then save the file.';
+
 export function PrintTab({ inert }: { inert: boolean }) {
   const space = useWorkspaceId(), model = useModel(modelInView) && space === 'splitter', empty = useApp((s) => s.project.rootIds.length === 0);
   const catalog = usePrinting((s) => s.catalog), failed = usePrinting((s) => s.catalogError);
   useEffect(() => { void loadCatalog(); void lookForSlicer(); }, []);
-  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on);
+  const words = placeWords(space, useJoined()), sheet = useSheet((s) => s.on), [input, openFile] = useOpenProject('print-open-input');
   return (
       <section className="print-tab" aria-label="Print" data-testid="print-tab" inert={inert}>
         {sheet ? <SheetPrint catalog={catalog} failed={!!failed} back={words.name} /> : model ? <SplitPrint catalog={catalog} failed={!!failed} /> : !empty ? <DesignPrint catalog={catalog} failed={!!failed} /> : (
           <div className="print-start">
-            <Nothing title="There is nothing to print yet" go={words.name} press={words.go} onGo={() => goToTab(space)}>
+            <Nothing title="There is nothing to print yet" go={words.name} press={words.go} onGo={space === 'cookie' ? () => goToTab(space) : openFile}>
               {words.make}
             </Nothing>
+            {input}
             <button type="button" className="btn" data-testid="sheet-open" onClick={() => openSheet(true)}>Print files from this computer</button>
             <MyPrinters />
           </div>
@@ -163,6 +168,7 @@ export function PrintPage({ back, hand, how, over: work, name, on, shown, stage,
         </div>
       </div>
       <aside className="print-side" aria-label="How to print it">
+        <div className="tile-head"><h2>Print</h2><p>{PRINT_ABOUT}</p></div>
         <div className="print-choices" ref={side}>
           {looking && (
             <div className="layers-side" data-testid="layers-side" data-old={!fresh}>

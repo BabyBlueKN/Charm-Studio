@@ -38,7 +38,7 @@ async function plan(page: Page): Promise<void> {
   await expect(id(page, 'model-height')).toBeVisible({ timeout: 100_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 100_000 });
   await side(page, 'cut', 'model-auto');
-  await id(page, 'auto-plan').click();
+  await id(page, 'tool-split').click();
   await expect(id(page, 'plan-list')).toBeVisible({ timeout: 200_000 });
   await expect(id(page, 'model-busy')).toHaveCount(0, { timeout: 60_000 });
   const rest = id(page, 'plan-rest');

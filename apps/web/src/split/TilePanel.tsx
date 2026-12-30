@@ -1,11 +1,10 @@
 /** What is around the steps of a 3D model since they are tiles of the 3D Editor (W-82): the head of the open one, what brings a tile by itself, and Paint while nothing can be painted. */
 import { useEffect } from 'react';
-import { ArrowLeft } from 'lucide-react';
 import { ClipsHelp } from '../clips/ClipsHelp';
 import { goToTab } from '../ui/AppTabs';
 import { canPaint, openPaint } from './byHand';
 import { useInks } from './inkChoice';
-import { leaveModel, useModel } from './model';
+import { useModel } from './model';
 import { goToStep, SIDE_STEPS, useSide, type SideStep } from './side';
 
 /** What was going on when a jump was last looked at. It outlives the model's place on screen: what is still chosen on the way back from Edit or Print does not take over from the tile that was pressed. */
@@ -31,7 +30,6 @@ export function TileHead() {
   useJumps();
   return (
     <div className="side-top">
-      <button type="button" className="icon-btn place-back" onClick={leaveModel} title="Back to the start" aria-label="Back" data-testid="model-back"><ArrowLeft aria-hidden /></button>
       <div className="tile-head"><h2>{name}</h2><p>{about}</p></div>
       {step === 'cut' && !painting && <ClipsHelp />}
     </div>

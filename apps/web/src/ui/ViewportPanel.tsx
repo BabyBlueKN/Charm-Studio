@@ -170,6 +170,8 @@ export function ViewportPanel({ only }: { only?: ViewOnly }) {
     vp.renderer.domElement.setAttribute('role', 'img');
     vp.renderer.domElement.setAttribute('aria-label', 'Your design in 3D');
     viewportRef.current = vp;
+    // `useTheme` only hears of a change of theme, and this view may come later, as after the phone page.
+    vp.setTheme(document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light');
     vp.floating = () => floatingOver(host.current!);
     let chosenAt = -Infinity;
     setReady(true);

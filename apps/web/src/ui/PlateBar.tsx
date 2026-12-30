@@ -11,6 +11,7 @@ import { sideOf } from '@charm-studio/document';
 import { setPrefs, useWorkspace } from '../state/workspace';
 import { fileInUse, STRATEGIES } from '@charm-studio/printopt';
 import { useApp } from '../state/app';
+import { isModel } from '../state/sharedModel';
 import { useAppTab, useSimple } from '../state/uiMode';
 import { plainMessage, plural } from '../state/wording';
 import { openPage } from '../state/pages';
@@ -20,7 +21,7 @@ import { addPlate, arrangeAll, checkProject, loadCatalog, setApart, showPlate, s
 export function PlateBar() {
   const simple = useSimple();
   const splitter = useAppTab() === 'splitter';
-  const project = useApp((s) => s.project);
+  const project = useApp((s) => s.project), model = isModel(project);
   const results = useApp((s) => s.results);
   const cat = usePrinting((s) => s.catalog);
   const active = usePrinting((s) => s.activePlate);
@@ -87,6 +88,8 @@ export function PlateBar() {
       </div>
     );
   }
+  // A 3D model has its printer in Split and in Print; this is the one of a design of exact shapes.
+  if (model) return sides || preview ? <div className="plate-bar folded" data-testid="plate-bar">{sides}{preview}</div> : null;
   if (!unfolded) {
     return (
       <div className="plate-bar folded" data-testid="plate-bar">

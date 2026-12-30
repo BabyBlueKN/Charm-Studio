@@ -46,8 +46,8 @@ function useSteps() {
   if (drawing) return { undo: { can: drawn.back, run: undoDrawing, title: tip(drawn.back ? 'Undo the last step of the drawing' : 'Nothing to undo', 'undo') }, redo: { can: drawn.forth, run: redoDrawing, title: tip(drawn.forth ? 'Do it again' : 'Nothing to redo', 'redo') } };
   if (!model) return { undo: { can: oneBack ?? canUndo, run: undoOne, title: tip(backIn === 'model' ? 'Undo the last change to the model in the other tiles' : `Undo ${canUndo ? undoLabel ?? '' : ''}`, 'undo') }, redo: { can: oneForth ?? canRedo, run: redoOne, title: tip(forthIn === 'model' ? 'Do the last change to the model again' : forthIn === 'none' && cutsWait() ? 'Nothing to redo here. The cuts made after this come back in the tile Split' : `Redo ${canRedo ? redoLabel ?? '' : ''}`, 'redo') } };
   return {
-    undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : printing ? 'Undo it' : 'Undo the last cut') : 'Nothing to undo', 'undo') },
-    redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : printing ? 'Redo it' : 'Make the cut again') : 'Nothing to redo', 'redo') },
+    undo: { can: idle && (oneBack ?? back), run: undoOne, title: tip(!back && oneBack ? 'Undo the last change in Edit' : back ? (dots ? 'Undo the last change to the dots' : dropped ? 'Bring the deleted part back' : printing ? 'Undo it' : 'Undo the last step') : 'Nothing to undo', 'undo') },
+    redo: { can: idle && (oneForth ?? forth), run: redoOne, title: tip(!forth && oneForth ? 'Do it again in Edit' : forth ? (dots ? 'Redo the change to the dots' : drops ? 'Delete the part again' : printing ? 'Redo it' : 'Do the step again') : 'Nothing to redo', 'redo') },
   };
 }
 
@@ -89,8 +89,8 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
   const steps3d = useSteps(), stepsCookie = useCookieSteps(), steps = cookie ? stepsCookie : steps3d, empty = useApp((s) => s.project.rootIds.length === 0);
   const exports = useExports(), [input] = useOpenProject('open-input'), [ref, step] = useFit<HTMLElement>(6, `editor ${model && inside}`);
   // One word for both kinds in one tab, the plain one (docs/design/FRIENDLY_UI.md).
-  const joined = useJoined(), main = joined ? 'Save for printing' : 'Export';
-  const kept = joined ? 'Kept on this computer by itself. For files, press Save for printing' : 'Kept on this computer by itself. To save files for printing, press Export', save = model ? kept : tip('Save the project as a file', 'save');
+  const joined = useJoined(), main = cookie || joined ? 'Save for printing' : 'Download';
+  const kept = joined ? 'Kept on this computer by itself. For files, press Save for printing' : 'Kept on this computer by itself. For a file of it, press Download', save = model ? kept : tip('Save the project as a file', 'save');
   return (
     <header className={`toolbar simple editor-bar${fitClass(step)}`} role="toolbar" aria-label="Main toolbar" ref={ref}>
       <span className="brand-mark" aria-hidden="true" />
@@ -118,7 +118,7 @@ export function EditorBar({ cookie = false }: { cookie?: boolean }) {
       {model && <InsideMenu />}
       {cookie
         ? <button type="button" className="btn btn-primary tb-main" title={empty ? 'There is nothing here yet' : 'Choose your printer and save a file for it'} disabled={empty} data-testid="export-menu" onClick={() => openPage('export')}><Download aria-hidden /> <span>{main}</span></button>
-        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Export: save files for printing'} menu={main} className="btn btn-primary tb-main" label={<><Download aria-hidden /> <span>{main}</span></>} testId="export-menu" entries={exports} />}
+        : <MenuButton title={joined ? 'Save files for printing, or the shapes' : 'Download: files of the model or its parts'} menu={main} className="btn tb-main" label={<><Download aria-hidden /> <span>{main}</span></>} testId="export-menu" entries={exports} />}
       <Btn title={tip('Help', 'help')} label="Help" onClick={() => useApp.setState({ helpOpen: true })} testId="help"><CircleHelp /></Btn>
       <ThemeSwitch />
       <Gear />

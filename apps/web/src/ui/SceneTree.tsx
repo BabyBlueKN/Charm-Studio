@@ -39,17 +39,17 @@ export function SceneTree({ tools }: { /** Buttons at the end of its head. */ to
   const { rows, count } = useListed();
   const idle = useApp((s) => s.selection.length === 0);
   return (
-    <section className={`panel tree${simple ? ' simple' : ''}`} aria-label={simple ? 'Parts' : 'Objects'}>
+    <section className={`panel tree${simple ? ' simple' : ''}`} aria-label="Parts">
       <div className="tree-head">
         <h2 className="panel-title">
-          {simple ? 'Parts' : 'Objects'} <span className="count">{count || (simple ? '' : 0)}</span>
+          Parts <span className="count">{count || ''}</span>
         </h2>
         {tools}
       </div>
       <div
         className="tree-body"
         role={project.rootIds.length ? 'tree' : undefined}
-        aria-label={project.rootIds.length ? (simple ? 'Parts' : 'Objects') : undefined}
+        aria-label={project.rootIds.length ? 'Parts' : undefined}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           const id = e.dataTransfer.getData('application/x-charm-studio-node');

@@ -116,7 +116,8 @@ test('3D tools: they work, say why when they cannot be used, fold, and a hidden 
   expect(await roles()).toEqual(['solid', 'solid']);
   await ribbonTool(page, 'copies', 'rb-mirror');
   await page.getByRole('menuitem', { name: 'Left and right' }).click();
-  await page.getByTestId('rb-measure').click();
+  await ribbonTool(page, 'measure', 'rb-measure');
+  await openTools(page, 'measure', 'rb-measure');
   await expect(page.getByTestId('rb-measure')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('rb-measure').click();
 

@@ -18,9 +18,10 @@ import './tiles.css';
 
 export type Tile = 'edit' | SideStep;
 const about = (id: SideStep): string => SIDE_STEPS.find((s) => s.id === id)!.about;
+export const EDIT_ABOUT = 'Move, shape and add to the model.';
 const TILES: readonly { id: Tile; test: string; name: string; about: string; icon: LucideIcon }[] = [
   { id: 'ready', test: 'prepare', name: 'Prepare', about: about('ready'), icon: Bandage },
-  { id: 'edit', test: 'edit', name: 'Edit', about: 'Move, shape and add to the model.', icon: Move3d },
+  { id: 'edit', test: 'edit', name: 'Edit', about: EDIT_ABOUT, icon: Move3d },
   { id: 'cut', test: 'split', name: 'Split', about: about('cut'), icon: Scissors },
   { id: 'paint', test: 'paint', name: 'Paint', about: about('paint'), icon: SwatchBook },
   { id: 'join', test: 'join', name: 'Join', about: about('join'), icon: Puzzle },

@@ -425,7 +425,7 @@ test('an edited design survives a reload exactly and stays editable', async ({ p
   const json = await design();
 
   // The autosave brings back the same design, built to the same exact size.
-  await expect(page.getByText(/Autosaved/)).toBeVisible();
+  await expect(page.getByText(/Saved by itself/)).toBeVisible();
   await page.waitForTimeout(1500); // autosave debounce
   await page.reload();
   await expect(page.getByTestId('kernel-status')).toContainText('Kernel ready', { timeout: 60_000 });
@@ -1033,7 +1033,7 @@ test('jumpsuit in the 2D view: box-select and delete the bear face, drop a cow f
   expect(now.pieces.filter((p) => !cowIds.includes(p.id)).every((p) => p.heightMm === start.pieces[0]!.heightMm)).toBe(true);
   expect(now.error).toBeUndefined();
   expect(now.size![2]).toBeCloseTo(tall, 2);
-  await expect(page.locator('.statusbar')).toContainText('Geometry valid');
+  await expect(page.locator('.statusbar .sb-error')).toHaveCount(0);
   await expect(page.getByRole('alert').filter({ hasText: /overlap/i })).toHaveCount(0);
 
   // A hollow button: click its ring in the 2D view, then "Make solid".

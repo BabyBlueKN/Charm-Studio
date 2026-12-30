@@ -38,7 +38,7 @@ test('levels and switches control the overlays, and dimensions show the exact se
   await openAdd(page);
   await page.getByTestId('add-box').press('Enter');
   await idle(page);
-  await expect(page.getByTestId('selection-size')).toHaveText('Selection: 20 × 20 × 20 mm');
+  await expect(page.getByTestId('selection-size')).toHaveText('Selected: 20 × 20 × 20 mm');
 
   await openView(page);
   await page.getByTestId('detail-level').click();

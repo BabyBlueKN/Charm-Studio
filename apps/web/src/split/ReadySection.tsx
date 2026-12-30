@@ -70,7 +70,7 @@ export function ReadySection() {
   const offer = !!s.base || stood || (!!look && !look.stands && look.sound), tips = !!look && !look.stands && !s.base;
   return (
     <Section kind="shape" icon={WandSparkles} title="Get your model ready" id="model-ready" help={helpLines('“Do it all for me” does only what this model needs, and checks it again. One undo takes all of it back.', ...READY_BUTTONS.map(({ id, title }) => `${title}: ${HINTS[id]}`))}>
-      {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. Undo the cuts first.</p>
+      {!whole ? <p className="hint" data-testid="ready-late">This model is cut already. Press Undo at the top until it is in one piece again.</p>
         : r.failed ? <p className="hint" data-testid="ready-failed">The model could not be looked over. You can split it without this step.</p>
         : look && !look.sound && !look.mendable ? <CannotRepair look={look} busy={!!busy} shown={marking === 'smooth'} />
         : !look || todo.length > 0 ? (
@@ -94,12 +94,14 @@ export function ReadySection() {
       )}
       {todo.length > 0 && jobs}
       {marking && marking !== 'parts' && <p className="hint" role="status" data-testid="check-shown">{places === null ? 'Finding the places…' : places.length ? `Shown in red on the model: ${places.length === 1 ? '1 place' : `${places.length} places`}, seen through it.` : 'There is nothing to show for this one.'}</p>}
-      {canTouch(s) && <TouchStart />}
-      {canFree(s) && <FreeStart />}
-      {whole && <ShiftStart />}
-      {whole && <SculptStart />}
-      {whole && <EvenStart />}
-      {whole && <RebuildStart />}
+      <div className="ready-hand" role="group" aria-label="By hand">
+        {canTouch(s) && <TouchStart />}
+        {canFree(s) && <FreeStart />}
+        {whole && <ShiftStart />}
+        {whole && <SculptStart />}
+        {whole && <EvenStart />}
+        {whole && <RebuildStart />}
+      </div>
       {offer && <div className="ready-stand">{tips && <p className="hint" data-testid="ready-tips">This model does not stand by itself. <HelpMark name="What can I do about that?">If it should stand, give it a flat bottom last, when the rest is done.</HelpMark></p>}<StandFlat /></div>}
       <More open={!!s.spots}>
         {look && !todo.length && jobs}
