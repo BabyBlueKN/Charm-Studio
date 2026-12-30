@@ -90,6 +90,13 @@ describe('on the plates', () => {
     expect(pots.blocks).toHaveLength(2);
     expect(pots.blocks!.some((b) => b.shape === 'block')).toBe(true);
   });
+  it('stands beside a whole figure in place of the prime tower when asked, else that tower stays', () => {
+    const one = [two('Figure', 20, 80)], cup = make(one, { shape: 'cup', keepAlone: true }), usual = make(one, { shape: 'cup' }), low = make([two('Figure', 20, 25)], { shape: 'castle', keepAlone: true });
+    expect(cup.blocks!.map((b) => b.shape)).toEqual(['cup']);
+    expect(cup.blocks![0]!.size[2]).toBeCloseTo(80, 0);
+    expect(usual.blocks).toHaveLength(0);
+    expect(low.blocks).toHaveLength(0);
+  });
   it('is not said to take far more than it does', () => {
     // Sliced, a pot or a stand beside parts of 45 mm took at most about an hour more than the block for each two parts (tools/bambu/purge-check.ts).
     const sum = (shape: PieceShape) => make([two('A', 20), two('B', 20)], { shape, estimate: true }).estimate!.reduce((m, e) => m + e.seconds / 60, 0), block = sum('block');

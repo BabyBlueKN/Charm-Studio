@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { printerById, slotFor } from '@charm-studio/catalog';
+import { slotFor } from '@charm-studio/catalog';
 import { bambuCatalog as catalog } from '@charm-studio/catalog/bambu';
 import { bambuPresets as presets } from '@charm-studio/catalog/presets';
 import { buildFigureProject, type FigurePart, type PieceShape } from '@charm-studio/bambu3mf';
@@ -42,7 +42,10 @@ for (const [name, c] of Object.entries(cases)) {
   const b = look.blocks?.[0], est = r.estimate![0]!, box = r.pieces[0], round = (v: number, d = 10): number => Math.round(v * d) / d;
   console.log(`${name}: ${b ? `${b.shape} ${b.size.map((v) => round(v)).join(' x ')} mm, ${round((b.mm3 * 1.24) / 1000)} g, ${b.indices.length / 3} triangles` : 'no piece'}; we say ${round(est.seconds / 60)} min, ${round(est.grams)} g, ${est.changes} changes, thrown away ${round(est.binGrams)} g; file ${round(r.bytes.length / 1e6)} MB`);
   const dir = join(out, name), code = join(dir, 'plate_1.gcode');
-  if (args.includes('--write')) continue;
+  mkdirSync(dir, { recursive: true });
+  // For a picture of it.
+  writeFileSync(join(out, `${name}.view.json`), JSON.stringify({ hexes: slots.map((f) => f.hex), figure: { positions: gnome.positions, indices: gnome.indices, paint: Array.from(gnome.paint!), by: look.places![0]!.by }, piece: b ? { positions: Array.from(b.positions), indices: Array.from(b.indices), paint: Array.from(b.paint) } : null }));
+  if (args.includes('--write')) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'in.3mf'), r.bytes); continue; }
   if (!args.includes('--again')) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(join(dir, 'data'), { recursive: true });
@@ -55,7 +58,7 @@ for (const [name, c] of Object.entries(cases)) {
 /** Every change, from the tool command on: what is printed first, and how much before the figure. */
 function read(text: string, box: { x0: number; y0: number; x1: number; y1: number } | null): string {
   let x = 0, y = 0, z = 0, kind = '', tool = -1, layer = 0, open = false, before = 0, changes = 0;
-  const first: Record<string, number> = {}, mm3: number[] = [], bad: string[] = [], grams = { piece: 0, tower: 0, figure: 0 }, seconds = /total estimated time: (.*)/.exec(text)?.[1] ?? '?', weight = /total filament weight \[g\] : (.*)/.exec(text)?.[1]?.split(',').reduce((n, v) => n + Number(v), 0) ?? 0;
+  const first: Record<string, number> = {}, mm3: number[] = [], bad: string[] = [], grams = { piece: 0, tower: 0, figure: 0 }, stood = [Infinity, Infinity, -Infinity, -Infinity, 0], seconds = /total estimated time: (.*)/.exec(text)?.[1] ?? '?', weight = /total filament weight \[g\] : (.*)/.exec(text)?.[1]?.split(',').reduce((n, v) => n + Number(v), 0) ?? 0;
   for (const l of text.split('\n')) {
     if (l.startsWith('; FEATURE:')) { kind = l.slice(11).trim(); continue; }
     if (l.startsWith('; CHANGE_LAYER')) { layer++; continue; }
@@ -69,10 +72,11 @@ function read(text: string, box: { x0: number; y0: number; x1: number; y1: numbe
     if (!E || !(Number(E[1]) > 0) || !(X || Y) || !layer || !kind || /custom|flush/i.test(kind)) continue;
     const inBox = (a: number, b: number): boolean => !!box && a > box.x0 - 1 && a < box.x1 + 1 && b > box.y0 - 1 && b < box.y1 + 1, where = /prime tower/i.test(kind) ? 'tower' : inBox(x, y) && inBox(wasX, wasY) ? 'piece' : 'figure', much = Number(E[1]) * Math.PI * 0.875 ** 2;
     grams[where] += (much * 1.24) / 1000;
+    if (where === 'tower') { stood[0] = Math.min(stood[0]!, x); stood[1] = Math.min(stood[1]!, y); stood[2] = Math.max(stood[2]!, x); stood[3] = Math.max(stood[3]!, y); stood[4] = Math.max(stood[4]!, z); }
     if (!open) continue;
     if (!before) first[where] = (first[where] ?? 0) + 1;
     if (where === 'figure') { mm3.push(before); if (before < 40) bad.push(`layer ${layer} z ${z.toFixed(2)} tool ${tool}: ${before.toFixed(1)} mm3 before ${kind}`); open = false; } else before += much;
   }
   mm3.sort((a, b) => a - b);
-  return `${seconds}, ${weight.toFixed(1)} g (figure ${grams.figure.toFixed(1)}, piece ${grams.piece.toFixed(1)}, tower ${grams.tower.toFixed(1)}); ${changes} changes, first after each: ${JSON.stringify(first)}; mm3 before the figure: least ${mm3[0]?.toFixed(1) ?? '-'}, middle ${mm3[mm3.length >> 1]?.toFixed(1) ?? '-'}; under 40 mm3: ${bad.length}${bad.length ? `\n    ${bad.slice(0, 8).join('\n    ')}` : ''}`;
+  return `${seconds}, ${weight.toFixed(1)} g (figure ${grams.figure.toFixed(1)}, piece ${grams.piece.toFixed(1)}, tower ${grams.tower.toFixed(1)}); ${changes} changes, first after each: ${JSON.stringify(first)}; mm3 before the figure: least ${mm3[0]?.toFixed(1) ?? '-'}, middle ${mm3[mm3.length >> 1]?.toFixed(1) ?? '-'}; under 40 mm3: ${bad.length}${stood[4] ? `; tower ${stood.map((v) => v.toFixed(0)).join(' ')}` : ''}${bad.length ? `\n    ${bad.slice(0, 8).join('\n    ')}` : ''}`;
 }
