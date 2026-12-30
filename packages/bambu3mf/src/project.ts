@@ -228,11 +228,11 @@ export function coolingOf({ catalog, presets, vendorPresets, plan }: Pick<BambuE
 }
 
 /** The helper shapes of a part's solid zones. An opened file has its points from the middle of the object. */
-function solidOf({ zones, meshes, plan }: BambuExportInput, id: string): PartInput[] {
+function solidOf({ zones, meshes, plan }: BambuExportInput, id: string, least: number): PartInput[] {
   const list = zones?.get(id), mesh = meshes.get(id);
   if (!list?.length || !mesh) return [];
   const [x, y, z] = mesh.origin ?? [0, 0, 0];
-  return solidParts(mesh, movedZones(list, (p) => [p[0] - x, p[1] - y, p[2] - z]), fillingOf(plan, id)).map((e) => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v + [x, y, z][i % 3]!) } }));
+  return solidParts(mesh, movedZones(list, (p) => [p[0] - x, p[1] - y, p[2] - z]), { ...fillingOf(plan, id), least }).map((e) => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v + [x, y, z][i % 3]!) } }));
 }
 
 export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
@@ -326,13 +326,18 @@ export function buildBambuProject(inp: BambuExportInput): BambuExportResult {
     const [px, py] = toPrinter(geometry, k, cx, cy);
     const [gx, gy] = bambuPlateOrigin(k, plateCount, geometry.widthMm, geometry.depthMm);
     const po = planById.get(id);
+    const here = (e: PartInput): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } });
+    // The least of the fillings that places in it have by hand, %.
+    const least = Math.min(100, ...[...(inp.extra?.get(id) ?? []), ...helpers].map((e) => Number.parseFloat(String([e.settings.sparse_infill_density ?? ''].flat()[0]))).filter(Number.isFinite));
     const extra = [
-      ...[...(inp.extra?.get(id) ?? []), ...solidOf(inp, id), ...members.flatMap((m) => solidOf(inp, m))].map((e): PartInput => ({ ...e, mesh: { ...e.mesh, positions: Float64Array.from(e.mesh.positions, (v, i) => v - [cx, cy, z0][i % 3]!) } })),
+      ...(inp.extra?.get(id) ?? []).map(here),
       ...members.map((m): PartInput => {
         const own = inp.meshes.get(m)!;
         return { name: project.nodes[m]!.name, mesh: asWritten(own, moved(own.positions)), filament: filamentOf(m), settings: planById.get(m)?.partSettings ?? {} };
       }),
       ...helpers.map((h): PartInput => ({ name: project.nodes[h.id]!.name, mesh: asWritten(inp.meshes.get(`${id}/${h.id}`)!, inp.meshes.get(`${id}/${h.id}`)!.positions), filament: h.filament, settings: h.settings, kind: HELPER_KINDS[h.kind] })),
+      // Round a thread it is always solid, so that comes last and wins.
+      ...[id, ...members].flatMap((m) => solidOf(inp, m, least)).map(here),
     ];
     if (!po) issues.push({ severity: 'warning', message: `"${node.name}" has no print plan; it uses the project's process settings.` });
     objects.push({

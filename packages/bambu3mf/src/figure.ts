@@ -402,7 +402,7 @@ function figureWith({ title, catalog, presets, vendorPresets, printerId, filamen
         return m ? [{ name: `${parts[i]!.name}, filling ${percent} %`, kind: 'modifier_part', filament: 0, settings: { sparse_infill_density: `${percent}%`, ...(percent >= 100 && { sparse_infill_pattern: ownPrintDefaults.solidPatterns[0] }) }, mesh: { positions: m.positions.map((v, k) => v + by[k % 3]!), indices: m.indices }, fills: { mm3, over: full[i]! } }] : [];
       });
       // Round a thread it is always solid, so that comes last and wins.
-      if (p.solid?.length) made.push(...solidParts(meshes.get(id)!, movedZones(p.solid, (q) => [q[0] + by[0]!, q[1] + by[1]!, q[2] + by[2]!]), filled[i]!));
+      if (p.solid?.length) made.push(...solidParts(meshes.get(id)!, movedZones(p.solid, (q) => [q[0] + by[0]!, q[1] + by[1]!, q[2] + by[2]!]), { ...filled[i]!, least: Math.min(100, ...list.map((d) => d.percent)) }));
       if (made.length) extra.set(id, [...(extra.get(id) ?? []), ...made]);
     });
     // Printed one after another, the parts go in the order of the project.

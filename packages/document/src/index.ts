@@ -22,6 +22,7 @@ export * from './mechParts';
 export * from './gears';
 export * from './gearPairs';
 export * from './fittings';
+export * from './solidFace';
 export * from './solidZones';
 export * from './thread';
 export { defaultFeature } from './featureCommands';

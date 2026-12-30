@@ -7,6 +7,7 @@ import { mat4, vec3, type Mat4, type Vec3 } from '@charm-studio/core';
 import { mechanicalDefaults as D, type HardwareSize } from '@charm-studio/defaults';
 import { isFitting } from './fittings';
 import { insertOf, type HoleChoice, type HoleNumbers } from './mechanical';
+import { onFace, type Skin } from './solidFace';
 import { transformToMatrix } from './transform';
 import type { NodeId, Project, SceneNode } from './types';
 
@@ -30,26 +31,48 @@ export function solidRound(h: HoleChoice & HoleNumbers): Pick<SolidZone, 'holeMm
   return h.type === 'threaded' ? { holeMm: h.holeMm, wideMm: h.holeMm * (1 + 2 * S.screwWall), depthMm: h.depthMm } : null;
 }
 
-type Placed = { hole: HoleChoice & HoleNumbers; point: Vec3; normal: Vec3 };
-/** The holes a node has itself, in its own coordinates. */
-function ownHoles(n: SceneNode): Placed[] {
-  const out: Placed[] = (n.features ?? []).flatMap((f) => (f.kind === 'hardware' && !f.suppressed ? [{ hole: f, point: f.point, normal: f.normal }] : []));
+/** `put`: a hole that somebody put on a face, and that stays on it when the part gets another size. */
+type Placed = { zone: SolidZone; put?: true };
+const placed = (hole: HoleChoice & HoleNumbers, at: Vec3, n: Vec3): Placed[] => { const zone = solidRound(hole); return zone ? [{ zone: { ...zone, at, n } }] : []; };
+/** What a node has itself, in its own coordinates. */
+function ownPlaces(n: SceneNode): Placed[] {
+  const out: Placed[] = [];
+  // A printed nut is a threaded hole with little round it.
+  if (n.kind === 'mechanical' && n.part.type === 'nut') out.push({ zone: { at: [0, 0, n.part.highMm], n: [0, 0, 1], holeMm: n.part.wideMm, wideMm: n.part.wideMm * (1 + 2 * D.solid.screwWall), depthMm: null } });
+  if (n.kind === 'mesh') out.push(...(n.solid ?? []).map((zone) => ({ zone })));
   // A text put on later changed the triangles, but the holes are where they were.
-  if (n.kind === 'mesh') out.push(...(n.holes?.list ?? []).map((h) => ({ hole: h, point: h.point, normal: h.normal })));
+  if (n.kind === 'mesh') out.push(...(n.holes?.list ?? []).flatMap((h) => placed(h, h.point, h.normal)));
   // The hole of a hinge is for a screw that goes through.
-  if (n.kind === 'mechanical' && isFitting(n.part) && n.part.type !== 'hinge' && n.part.hole) out.push({ hole: n.part.hole, point: [0, 0, n.part.type === 'post' ? n.part.highMm : n.part.highMm + n.part.neckHighMm], normal: [0, 0, 1] });
+  if (n.kind === 'mechanical' && isFitting(n.part) && n.part.type !== 'hinge' && n.part.hole) out.push(...placed(n.part.hole, [0, 0, n.part.type === 'post' ? n.part.highMm : n.part.highMm + n.part.neckHighMm], [0, 0, 1]));
+  for (const f of n.features ?? []) {
+    if (f.suppressed) continue;
+    if (f.kind === 'hardware') out.push(...placed(f, f.point, f.normal).map((q) => ({ ...q, put: true as const })));
+    // A pattern repeats the part as it is by then, with the holes it has: the same places as in the engine.
+    else if (f.kind === 'linearPattern' || f.kind === 'circularPattern') {
+      const was = [...out], step = f.kind === 'linearPattern' ? 0 : f.angleDeg >= 360 - 1e-9 ? 360 / f.count : f.angleDeg / (f.count - 1);
+      for (let i = 1; i < f.count; i++) for (const { zone, ...how } of was) {
+        const a = (step * i * Math.PI) / 180, turn = ([x, y, z]: Vec3): Vec3 => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
+        if (f.kind === 'linearPattern') out.push({ ...how, zone: { ...zone, at: vec3.add(zone.at, [f.axis === 'x' ? i * f.spacingMm : 0, f.axis === 'y' ? i * f.spacingMm : 0, f.axis === 'z' ? i * f.spacingMm : 0]) } });
+        else { const c: Vec3 = [f.centreX, f.centreY, 0]; out.push({ ...how, zone: { ...zone, at: vec3.add(turn(vec3.sub(zone.at, c)), c), n: turn(zone.n) } }); }
+      }
+    }
+  }
   return out;
 }
-/** A printed nut is a threaded hole with little round it. */
-const ownNut = (n: SceneNode): SolidZone[] => (n.kind === 'mechanical' && n.part.type === 'nut' ? [{ at: [0, 0, n.part.highMm], n: [0, 0, 1], holeMm: n.part.wideMm, wideMm: n.part.wideMm * (1 + 2 * D.solid.screwWall), depthMm: null }] : []);
 
-/** Those of a part that is printed, with all that is joined in it, where it stands in the design. */
-export function solidZones(p: Pick<Project, 'nodes'>, id: NodeId): SolidZone[] {
+/**
+ * Those of a part that is printed, with all that is joined in it, where it stands in the design. `skin`: its finished shape, asked for only when
+ * there are holes: they are where the engine has them then, also when the part got another size after its hole.
+ */
+export function solidZones(p: Pick<Project, 'nodes'>, id: NodeId, skin?: () => Skin): SolidZone[] {
+  let shape: Skin | undefined;
   const out: SolidZone[] = [], look = (nodes: Readonly<Record<NodeId, SceneNode>>, n: SceneNode | undefined, m: Mat4, seen: number): void => {
     // What is taken away from a part brings no plastic, so nothing in it can be solid.
     if (!n || n.role === 'hole' || seen > 100) return;
-    const own = [...ownNut(n), ...(n.kind === 'mesh' ? n.solid ?? [] : []), ...ownHoles(n).flatMap(({ hole, point, normal }) => { const zone = solidRound(hole); return zone ? [{ ...zone, at: point, n: normal }] : []; })];
-    for (const z of own) out.push({ ...z, at: mat4.transformPoint(m, z.at), n: vec3.normalize(mat4.transformDirection(m, z.n)) });
+    for (const { zone, put } of ownPlaces(n)) {
+      const z = { ...zone, at: mat4.transformPoint(m, zone.at), n: vec3.normalize(mat4.transformDirection(m, zone.n)) };
+      out.push(put && skin ? onFace(z, (shape ??= skin())) : z);
+    }
     const inside = (all: typeof nodes, ids: readonly NodeId[]): void => { for (const c of ids) if (all[c]) look(all, all[c], mat4.multiply(m, transformToMatrix(all[c].transform)), seen + 1); };
     if (n.kind === 'group') inside(nodes, n.childIds);
     // A part with a text on it is triangles, and keeps beside them what it was, with its holes.

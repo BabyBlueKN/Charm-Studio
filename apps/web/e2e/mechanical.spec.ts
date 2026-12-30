@@ -279,6 +279,8 @@ test('what holds a thread prints solid: said on the Print page, in its file, and
   await page.evaluate(() => void (window.__charmStudio as unknown as { actions: { exportStl(only: boolean): Promise<void> } }).actions.exportStl(false));
   await expect(page.getByText('It cannot say that the plastic round the screw hole prints solid.')).toBeVisible({ timeout: 60_000 });
 
+  // Taller afterwards: the hole goes up with its face, and so does the solid plastic.
+  await page.evaluate(() => { const a = window.__charmStudio as unknown as { docStore: { project: { rootIds: string[] } }; commands: { setParams(s: unknown, id: string, p: object): void } }; a.commands.setParams(a.docStore, a.docStore.project.rootIds[0]!, { height: 35 }); });
   await toPrint(page);
   await expect(id(page, 'print-solid')).toContainText('Solid plastic round 1 screw hole.', { timeout: 90_000 });
   await sound(page, 'print page');

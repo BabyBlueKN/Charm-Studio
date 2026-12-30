@@ -331,7 +331,7 @@ const api = {
     const published = job.catalog.filaments.some((f) => f.presets.some((p) => p.settings?.valuesKey !== undefined));
     paintMeshes(job.project, job.meshes);
     const file = job.plan.fromFile && fileMeshes(job.project, job.plan.fromFile, new Map(job.meshes));
-    const zones = new Map(job.meshes.flatMap(([id]) => { const list = solidZones(job.project, id); return list.length ? [[id, list] as const] : []; }));
+    const zones = new Map(job.meshes.flatMap(([id, mesh]) => { const list = solidZones(job.project, id, () => mesh); return list.length ? [[id, list] as const] : []; }));
     const input = { ...job, ...(zones.size && { zones }), plan: file ? { ...job.plan, fromFile: file.plan } : job.plan, presets: await loadPresets(), vendorPresets: published ? await loadVendorPresets() : null, plateOf: new Map(job.plateOf), meshes: file ? file.meshes : new Map(job.meshes) };
     const result: BuildResult = order && !file ? buildOrderedProject(input, order) : buildBambuProject(input);
     return result.ok ? Comlink.transfer(result, [result.bytes.buffer as ArrayBuffer]) : result;

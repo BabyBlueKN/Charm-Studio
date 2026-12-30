@@ -35,7 +35,7 @@ import {
 } from './stamp';
 import { validateTextNotes, validateTextSpec, type BackingSettings, type TextNote, type TextSpec } from './text';
 import { IMPORT_SCALE, validateImported, type ImportedPart } from './imported';
-import { scaledPositions, trianglesIn } from './mesh';
+import { scaledPositions, triangles, trianglesIn } from './mesh';
 import { resizedHoles } from './meshHoles';
 import { resizedZones, solidZones, zonesIn } from './solidZones';
 import { resizedTexts } from './modelText';
@@ -1424,7 +1424,7 @@ export const commands = {
     if (all.some((o) => ['stamp', 'cutter', 'handle'].includes(p.nodes[o]!.kind))) throw new Error('Parts of a cookie set cannot be joined with a 3D model.');
     assertEditable(p, [id, ...all]);
     assertOutsidePieces(p, [id, ...gone]);
-    const count = trianglesIn(made), solid = zonesIn([id, ...gone].flatMap((o) => solidZones(p, o)), n);
+    const count = trianglesIn(made), solid = zonesIn([id, ...gone].flatMap((o) => solidZones(p, o, () => ({ ...triangles(made), stands: transformToMatrix(n.transform) }))), n);
     if (made.paint && (made.paint.of.length !== count || made.paint.colours.length > 16)) throw new Error('The colours do not fit the new shape.');
     store.transact(label, (d) => {
       // What was marked on single triangles does not fit the new ones: marks from a file, and anything else that is not known here.
