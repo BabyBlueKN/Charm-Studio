@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
-import { toSplit } from './places';
+import { toPrint, toSplit } from './places';
 import { axe, reach, settle } from './reach';
 import { side } from './side';
 
@@ -43,7 +43,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await gate(page);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await id(page, 'print-printer').first().selectOption('N2S');
   await laid(page);
   // Bambu Studio makes none unless it is asked to, and red is about what it would make.
@@ -85,7 +85,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   // Another page in the middle of it: what was painted is there afterwards.
   await toSplit(page);
   await expect(id(page, 'model-part')).toHaveCount(2);
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await laid(page);
   await expect(id(page, 'support-stage')).toHaveCount(0);
   const kept = id(page, 'split-paint-row');
@@ -111,7 +111,7 @@ test('support is painted on a part of a split figure, stays with it, and is look
   await toSplit(page);
   await id(page, 'kept-model').first().click();
   await expect(id(page, 'model-part')).toHaveCount(2, { timeout: 90_000 });
-  await id(page, 'tab-print').click();
+  await toPrint(page);
   await laid(page);
   // Which support is wanted begins anew at none; what was painted does not.
   await id(page, 'print-support').selectOption('studio');
