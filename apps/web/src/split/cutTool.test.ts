@@ -27,7 +27,7 @@ vi.stubGlobal('Worker', class { of: Of; constructor(url: URL) { this.of = String
 await import('./worker');
 await import('./pegs.worker');
 await import('./pick.worker');
-const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
+const { modelLibrary, openKeptModel, closeModel, quiet, saveParts, useModel, askModel, renamePart, undoModel, redoModel, cancelModel, aim, putDots, WAYS } = await import('./model');
 const { changeJoin, closeTool, goOn, holdArea, openTool, toolSpot, useCutTool, canGoOn, toolSteps, slidePlug, setAct, setBrush, sizeArea, sizeDone, takeBackOut, toolStroke, openInPlan } = await import('./cutTool');
 const tool = useCutTool.getState, model = useModel.getState;
 
@@ -98,6 +98,14 @@ describe('Click a part', () => {
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeGreaterThan(0);
     expect(whole - a!.volumeMm3 - b!.volumeMm3).toBeLessThan(0.02 * whole);
     expect(model().past).toHaveLength(1);
+    const before = model().names[piece];
+    renamePart(piece, 'West');
+    undoModel();
+    expect([tool().step, model().names[piece]]).toEqual(['done', before]);
+    expect(toolSteps(tool(), model()).forth).toBe(true);
+    redoModel();
+    expect([tool().step, model().names[piece]]).toEqual(['done', 'West']);
+    undoModel();
     undoModel();
     expect([tool().step, model().now.parts.length]).toEqual(['check', 1]);
     await still();

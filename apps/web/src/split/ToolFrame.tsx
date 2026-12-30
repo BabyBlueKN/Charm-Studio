@@ -297,6 +297,7 @@ function CheckCut() {
 function DoneCut() {
   const made = useCutTool((s) => s.made)!, m = useModel(), part = m.now.parts.find((p) => p.key === made.piece), name = part ? partNamed(m, part) : '', field = useRef<HTMLInputElement>(null), [text, setText] = useState(name);
   useEffect(() => { field.current?.focus({ preventScroll: true }); field.current?.select(); }, [made]);
+  useEffect(() => setText(name), [name]);
   const keep = (): void => { if (text.trim() && text !== name) renamePart(made.piece, text); };
   return (
     <>

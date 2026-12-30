@@ -24,7 +24,7 @@ await import('./worker');
 await import('./pegs.worker');
 await import('./sculpt');
 const { leaveSculpt, openSculpt, sculptStroke, useSculpt } = await import('./sculpt'), { letGo, useKept } = await import('./kept'), { goRebuild, keepRebuilt, useRebuilt } = await import('./rebuilt');
-const { keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, closeModel, openModelFile, saveParts, startRebuild, undoModel, useModel } = await import('./model');
+const { renamePart, setHollow, setPegs, setLay, setStay, keep, modelLibrary, openKeptModel, loopAround, quiet, redoModel, resizeModel, closeModel, openModelFile, saveParts, startRebuild, undoModel, useModel } = await import('./model');
 
 
 const stored = (): Recipe => run.kept as Recipe, settle = async (): Promise<void> => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!useModel.getState().busy && !useSculpt.getState().opening && i > 6) break; } await quiet(); await new Promise((r) => setTimeout(r, 90)); };
@@ -178,4 +178,82 @@ it('while the parts of a plan are gone over no brush opens and what is protected
   useModel.setState({ plan: null });
   openSculpt();
   expect(useSculpt.getState().open).toBe(true);
+}, 60_000);
+
+it.each([
+  ['hollow', () => setHollow('0.1', { on: true })],
+  ['wall', () => setHollow('0.1', { wallMm: 2.8 })],
+  ['solid bottom', () => setHollow('0.1', { solidMm: 2 })],
+  ['holes', () => setPegs({ on: true })],
+  ['name', () => renamePart('0.1', '  West  ')],
+  ['orientation', () => setLay(true)],
+  ['one standing part', () => setStay('0.1', true)],
+] as const)('records %s once and leaves the cut in place', async (_, choose) => {
+  await open({ ...plain, cuts: [{ part: '0', plane: { normal: [1, 0, 0], point: [0, 0, 0] }, at: null }] });
+  const state = useModel.getState, { now, past } = state();
+  expect(now.parts).toHaveLength(2);
+  const choices = () => { const { hollow, names, lay, pegs } = state(); return { hollow, names, lay, pegs }; };
+  const before = choices();
+  choose();
+  const after = choices();
+  expect(after).not.toEqual(before);
+  choose();
+  expect(state().past).toHaveLength(past.length + 1);
+  undoModel();
+  expect(choices()).toEqual(before);
+  expect(state().now).toBe(now);
+  setHollow('0.1', { on: false });
+  setStay('0.1', false);
+  setLay(false);
+  setPegs({ on: false });
+  renamePart('0.1', '');
+  expect(state().future).toHaveLength(1);
+  redoModel();
+  expect(choices()).toEqual(after);
+  expect(state().now).toBe(now);
+  undoModel();
+  await settle();
+}, 60_000);
+
+it('undoes and redoes Clear in the worker and saved design together', async () => {
+  await brushed('protect', [-9, -8]);
+  await brushed('protect', [8, 9]);
+  const before = stored().kept, state = useModel.getState, count = state().past.length;
+  const guard = () => run.model.keptOn!('0');
+  expect(before).toBeDefined();
+  await letGo();
+  await letGo();
+  await settle();
+  expect(guard()).toBeNull();
+  expect(state().past).toHaveLength(count + 1);
+  undoModel();
+  await settle();
+  expect(guard()).toMatchObject({ faces: before!.faces });
+  expect(stored().kept).toEqual(before);
+  expect(useKept.getState().some).toBe(true);
+  redoModel();
+  await settle();
+  expect(guard()).toBeNull();
+  expect(stored().kept).toBeUndefined();
+  expect(useKept.getState().some).toBe(false);
+}, 60_000);
+
+it('reopens saved hollow and name choices without adding history', async () => {
+  const hollow = { '0': { on: false, wallMm: 2.8, solidMm: 2 } }, names = { '0': 'Block' };
+  await open({ ...plain, hollow, names });
+  const state = useModel.getState;
+  expect(state()).toMatchObject({ names, hollow, past: [], future: [] });
+  setHollow('0', { wallMm: 3.2 });
+  setHollow('0', { wallMm: 3.6 });
+  undoModel();
+  expect(state().hollow['0']!.wallMm).toBe(3.2);
+  undoModel();
+  expect(state().hollow).toEqual(hollow);
+  redoModel();
+  redoModel();
+  expect(state().hollow['0']!.wallMm).toBe(3.6);
+  await settle();
+  await open(stored());
+  expect(state().hollow['0']!.wallMm).toBe(3.6);
+  expect(state().past).toHaveLength(0);
 }, 60_000);
