@@ -590,6 +590,7 @@ async function load(fileName: string, name: string, read: () => Promise<ArrayBuf
     // A first size that is a guess is said aloud; a model kept before has the size it was given.
     const guess = recipe ? null : sizeGuessWords(info, (mm) => `${+mm.toFixed(1)} mm`);
     if (guess) toast(guess, 'info', 12000, { label: 'Change size', run: goToHeight });
+    if (info.leftOut) toast(info.leftOut.join(' '), 'warning', 12000);
     if (info.pictureMissing) toast('The colours of this model are in a picture that could not be read, so some of it shows without colour. Its shape is complete.', 'warning', 8000);
     if (info.coloursElsewhere) toast('The colours of this model are in another file beside it (MTL), so it shows without them. Its shape is complete. A GLB file has its colours inside.', 'warning', 8000);
     if (!id) adding = add(fileName, data, name, me, from);

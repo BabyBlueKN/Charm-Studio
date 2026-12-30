@@ -1,5 +1,5 @@
 import { posed, posedSize, type Pose } from './pose';
-import { coloursOf, bitmapOf, decode } from '../state/modelColours';
+import { coloursOf, bitmapOf, decode, insideOnePicture } from '../state/modelColours';
 /**
  * Everything heavy about one opened model: reading the file, its colours, the check, the cuts and the saved files. One worker
  * holds one model; closing the model ends the worker, which also gives its memory back and makes late answers impossible.
@@ -72,6 +72,8 @@ export interface Opened {
   picture: ImageBitmap | null;
   /** The file has a picture for its surface that this browser cannot read, or that lies in another file. */
   pictureMissing: boolean;
+  /** What of its shape is missing, in whole sentences. */
+  leftOut?: string[];
   /** Its colours are in another file beside it. */
   coloursElsewhere: boolean;
   /** Size in the file's own units, as it lies there. */
@@ -846,6 +848,7 @@ async function onePicture(m: ModelFile): Promise<ImageBitmap | null> {
   if (!m.uv || m.colours || !p?.bytes.length || m.materials.some((x) => x.picture !== first || x.colour.some((c) => Math.abs(c - 1) > 0.01))) return null;
   try {
     const b = await bitmapOf(p.bytes, p.mime), shrink = 4096 / Math.max(b.width, b.height);
+    if (!insideOnePicture(m, b.width, b.height)) { b.close(); return null; }
     if (shrink >= 1) return b;
     const resizeWidth = Math.max(1, Math.round(b.width * shrink)), resizeHeight = Math.max(1, Math.round(b.height * shrink));
     b.close();
@@ -1265,7 +1268,7 @@ const api = {
     look = picture ? { uv: m.uv! } : colours && { colours };
     file = { ...m, pictures: [] };
     const { min, max } = bounds(m.positions);
-    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
+    const opened: Opened = { triangles: m.indices.length / 3, coloured: m.coloured, picture, pictureMissing: missing, coloursElsewhere: !!m.coloursElsewhere, ...(m.leftOut && { leftOut: m.leftOut }), size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], up: m.up, unitMm: m.unitMm };
     return Comlink.transfer(opened, picture ? [picture] : []);
   },
 
