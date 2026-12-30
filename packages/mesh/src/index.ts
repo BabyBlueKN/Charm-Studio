@@ -89,7 +89,8 @@ export { alongPull, goalWays, looksBetter, looksCount, mirrored, pairsOf, restsH
 export { colourLines, unevenColours, type Along, type AlongSizes, type ColourLines, type ColourLineSizes } from './colourLines';
 export { type GrooveLineSizes } from './grooveLines';
 export { alongPicture, type AlongPicture, type PaintedPicture } from './alongPicture';
-export { mend, type Mended, type MendSizes } from './mend';
+export { mend, type Mended, type MendFinding, type MendSizes } from './mend';
+export { type ThinPatchSizes } from './thinPatch';
 export { mendThrough, passesThrough, type Through, type ThroughSizes, type ThroughStage } from './through';
 export { looseBits, withoutBits, type LooseBit, type LooseSizes } from './loose';
 export { liesOn, carryChoice, liesUpon, lookOver, makeReady, readyPlan, standsFlat, READY_JOBS, type MadeReady, type ReadyDone, type ReadyJob, type ReadyLook, type ReadyPaint, type ReadySizes } from './ready';

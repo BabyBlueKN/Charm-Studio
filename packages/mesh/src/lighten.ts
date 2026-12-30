@@ -25,7 +25,7 @@ import { sealed } from './cleanSplit';
 import { crossingAt, crossings } from './crossings';
 import { paletteOf } from './palette';
 import { labOf, neighboursOf } from './regions';
-import { connect, edges, triangleArea, weld } from './topology';
+import { connect, edges, triangleArea, volume, weld } from './topology';
 import { toTriangle, TriTree } from './tree';
 import { likeOf, madeLike, type MeshHealth, type TriMesh, type Vec3 } from './types';
 
@@ -36,6 +36,8 @@ export interface LightenSizes {
   colour: number;
   /** Not worth it when more than this share of the triangles would stay. */
   mostLeft: number;
+  /** An edge that turns by more than this, degrees, is a crest or a groove, and stays in its place even where it is lower than `moveMm`. Missing: none is looked for. */
+  sharpDeg?: number;
   /** A step made before, made again: with exactly this, and taken only when it gives the same `print`. The checks were made then. */
   again?: { toleranceMm: number; frozen: string; print: string; movedMm: number };
 }
@@ -64,6 +66,8 @@ export interface Lightened {
   tries: LightenTry[];
   /** Triangles with a number of their own from the start: painted with several colours, or near another shell. */
   own: { painted: number; near: number };
+  /** What is there now. All that the check says of the new mesh, or for a step made again, which is not checked, only what can be read from the triangles. */
+  health?: Pick<MeshHealth, 'triangles' | 'volumeMm3'> & Partial<MeshHealth>;
 }
 export interface LightenTry { toleranceMm: number; frozen: number; after: number; failed: 'library' | 'moved' | 'colour' | 'faults' | 'sealed' | 'source' | null; places: number }
 
@@ -73,6 +77,8 @@ const TRIES = [1, 1, 1, 1, 1, 0.5, 0.5, 0.25, 0.25];
 const MANY = 0.01;
 /** The triangles this near to a place that failed are left alone: so many times `moveMm`, and twice as far each time. */
 const AROUND = 15;
+/** What stands out by a smaller share of `moveMm` than this is no crest but the rounding of numbers or a scratch: it may go. */
+const CREST = 0.1;
 /** A colour with no more triangles than this is left alone with what is around it. */
 const SPECK = 1000;
 /** A colour may gain or lose this share of its area, and what moving its edge by `moveMm` explains. */
@@ -93,6 +99,8 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
   const around = (a: number, b: number, c: number, r: number): void => tree.query(a - r, b - r, c - r, a + r, b + r, c + r, (t) => {
     if (!frozen[t] && toTriangle(p, 3 * x[3 * t]!, 3 * x[3 * t + 1]!, 3 * x[3 * t + 2]!, a, b, c) <= r * r) freeze(t);
   });
+  // Of a step made again they are among `frozen` already.
+  if (!again && sizes.sharpDeg !== undefined) for (const q of lowCrests(mesh, sizes.sharpDeg, moveMm)) around(...q, AROUND * moveMm);
   let known: Known | undefined;
   let model: { closed: boolean; area: Map<number, number>; rim: Rims; health: MeshHealth } | undefined, crossed: TriTree | undefined;
 
@@ -118,7 +126,7 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
     const { source, lost } = sources(mesh, tree, colour, shape, from, kind);
     if (again) {
       const made: Local = { ...shape, source: source! };
-      return source && printOf(made) === again.print ? { mesh: made, before, after, movedMm: again.movedMm, toleranceMm, print: again.print, frozen: again.frozen, tries, own: count } : none('other');
+      return source && printOf(made) === again.print ? { mesh: made, before, after, movedMm: again.movedMm, toleranceMm, print: again.print, frozen: again.frozen, tries, own: count, health: { triangles: after, volumeMm3: volume(made) } } : none('other');
     }
     /** Every place that failed is looked for before the next try, as each try takes long. */
     const fail = (failed: NonNullable<LightenTry['failed']>, places: number): void => {
@@ -176,11 +184,38 @@ export function lighten(engine: Engine, mesh: Local, paint: Paint | null, sizes:
       if (frozen.reduce((n, v) => n + v, 0) === tried.frozen) tried.places = -1;
       continue;
     }
-    return { mesh: made, before, after, movedMm: far.most, toleranceMm, print: printOf(made), frozen: packRuns(frozen), tries, own: count };
+    return { mesh: made, before, after, movedMm: far.most, toleranceMm, print: printOf(made), frozen: packRuns(frozen), tries, own: count, health };
   }
   return none('unsafe');
 }
 
+/**
+ * Points along the sharp edges that stand out, or go in, by less than `moveMm`: the library may lay them flat, as that moves the surface no
+ * further than it may. What stands out further than that it keeps by itself. How far one stands out is measured across it, from the line
+ * between the far corners of its two triangles.
+ */
+function lowCrests({ positions: p, indices: x }: Local, sharpDeg: number, moveMm: number): Vec3[] {
+  const near = neighboursOf(x, p.length / 3), flat = Math.cos((sharpDeg * Math.PI) / 180), out: Vec3[] = [], step = (AROUND * moveMm) / 2;
+  /** The way across an edge to the far corner of its triangle, and how far that is. */
+  const across = (a: number, b: number, c: number): [number, number, number, number] => {
+    const e = [0, 1, 2].map((k) => p[b + k]! - p[a + k]!), f = [0, 1, 2].map((k) => p[c + k]! - p[a + k]!), l = e[0]! ** 2 + e[1]! ** 2 + e[2]! ** 2, along = l ? (e[0]! * f[0]! + e[1]! * f[1]! + e[2]! * f[2]!) / l : 0, w = f.map((v, k) => v - along * e[k]!) as Vec3;
+    return [...w, Math.hypot(...w)];
+  };
+  for (let i = 0; i < x.length; i++) {
+    const o = near[i]!, t = Math.floor(i / 3);
+    if (o <= t) continue;
+    const a = 3 * x[i]!, b = 3 * x[i % 3 === 2 ? i - 2 : i + 1]!, far = [0, 1, 2].map((k) => 3 * x[3 * o + k]!).find((v) => v !== a && v !== b);
+    if (far === undefined) continue;
+    const u = across(a, b, 3 * x[i - (i % 3) + ((i + 2) % 3)]!), v = across(a, b, far);
+    // Flat is when the two ways are opposite.
+    if (!(u[3] > 0 && v[3] > 0) || -(u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) >= flat * u[3] * v[3]) continue;
+    const high = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / (Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) || 1);
+    if (high >= moveMm || high <= CREST * moveMm) continue;
+    const long = Math.hypot(p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!), many = Math.ceil(long / step);
+    for (let j = 0; j <= many; j++) out.push([0, 1, 2].map((k) => p[a + k]! + (many ? j / many : 0) * (p[b + k]! - p[a + k]!)) as Vec3);
+  }
+  return out;
+}
 /** The points of the shells that came off: where several lie on one shell of the model, all but the largest. */
 function loosePieces({ positions: p, indices: x }: Local, mesh: Local, tree: TriTree): number[] {
   const { shell, shells } = edges(x), old = edges(mesh.indices).shell, size = new Uint32Array(shells), on = new Int32Array(shells).fill(-1), largest = new Map<number, number>(), points = new Set<number>();

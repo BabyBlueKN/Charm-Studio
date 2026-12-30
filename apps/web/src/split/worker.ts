@@ -1644,7 +1644,7 @@ const api = {
       const r = await Promise.race([Comlink.wrap<LightenWorkerApi>(worker).make({
         mesh, paint: rgb && { rgb: localColours(mesh, rgb), keep: Uint8Array.from(mesh.source, (s) => (mixed && s >= 0 ? mixed[like(s)]! : 0)) },
         // A step saved before places were left alone has none.
-        sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
+        sizes: { moveMm, colour, mostLeft: splitterDefaults.lighten.mostLeft, sharpDeg: splitterDefaults.lighten.sharpDeg, ...(done && { again: { ...done, frozen: done.frozen ?? '' } }) },
         ...(checked.has(mesh) && { health: checked.get(mesh)! }),
       }, onStage && Comlink.proxy((pass: number, stage: LightenStage) => { if (lightening === mine) onStage(pass, stage); })), stopped])
         // A crash of the library in that worker is not one of the library here: the model stays open.
