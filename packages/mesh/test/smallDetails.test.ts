@@ -103,6 +103,8 @@ describe('small spots that were kept', () => {
 describe('a border that is made even', () => {
   /** Where the border between the two colours runs on the top, away from its ends. */
   const border = (mesh: Local, rgb: Uint8Array): number[] => { const near = neighboursOf(mesh.indices, mesh.positions.length / 3), { positions: p, indices: x } = mesh, out: number[] = []; mesh.source.forEach((_, t) => { for (let k = 0; k < 3; k++) if (shows(mesh, rgb, t) !== shows(mesh, rgb, near[3 * t + k]!)) { const v = 3 * x[3 * t + k]!; if (p[v + 2]! > 4.9 && p[v + 1]! > 4 && p[v + 1]! < 20) out.push(p[v]!); } }); return out; };
+  /** The same more than 2 mm from `at`, where something lies on it. */
+  const away = (mesh: Local, rgb: Uint8Array, at: number): number[] => { const { positions: p, indices: x } = mesh, near = neighboursOf(x, p.length / 3), out: number[] = []; mesh.source.forEach((_, t) => { for (let k = 0; k < 3; k++) if (shows(mesh, rgb, t) !== shows(mesh, rgb, near[3 * t + k]!)) { const v = 3 * x[3 * t + k]!, y = p[v + 1]!; if (p[v + 2]! > 4.99 && y > 2 && y < 22 && Math.abs(y - at) > 2) out.push(p[v]!); } }); return out; };
   it.each([[0.2, 0.2], [1, 0.5]])('on squares of %f mm lies nowhere further than %f mm from where it was, nor where it was from it', (step, off) => {
     // Steps of 1 mm. On fine triangles they were painted, and the line had cut across them. On squares as large as the steps they are the teeth of the triangles.
     const mesh = plate(12, 24, step), rgb = painted(mesh, (c) => (c[0] < 6 + (Math.floor(c[1] + 1e-6) % 2) ? BLACK : YELLOW)), now = border(colourLines(mesh, rgb, null, most, D)?.mesh ?? mesh, rgb);
@@ -118,12 +120,20 @@ describe('a border that is made even', () => {
   it('is made even all along but at a tip that it would cut off: one place had left the whole edge of an iris in teeth', () => {
     const tip = (c: Vec3): boolean => inside(c, 6, 8, 11.5, 12.5) && Math.abs(c[1] - 12) < 0.5 * (1 - (c[0] - 6) / 2), mesh = plate(12, 24, 0.2), rgb = painted(mesh, (c) => (tip(c) || c[0] < 6 + 0.2 * (Math.floor(c[1] / 0.2 + 1e-6) % 2) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, D)!;
     expect(made.lines).toBe(1);
-    const { positions: p, indices: x } = made.mesh, near = neighboursOf(x, p.length / 3), along: number[] = [];
-    made.mesh.source.forEach((_, t) => { for (let k = 0; k < 3; k++) if (shows(made.mesh, rgb, t) !== shows(made.mesh, rgb, near[3 * t + k]!)) { const v = 3 * x[3 * t + k]!, y = p[v + 1]!; if (p[v + 2]! > 4.99 && y > 2 && y < 22 && Math.abs(y - 12) > 2) along.push(p[v]!); } });
+    const along = away(made.mesh, rgb, 12);
     expect(Math.max(...along) - Math.min(...along)).toBeLessThan(0.1);
     // The tip is all there.
     const ends = made.mesh.source.reduce((most, _, t) => (shows(made.mesh, rgb, t) === BLACK.join() && middle(made.mesh, t)[2] > 4.99 ? Math.max(most, middle(made.mesh, t)[0]) : most), 0);
     expect(ends).toBeGreaterThan(7.4);
+  });
+  it('is made even all along but round a small spot that it would take: one spot had left the edge of the other iris in teeth', () => {
+    // A yellow square of 0.2 mm shut in between two teeth and a black bar in front of them.
+    const mesh = plate(12, 24, 0.2), bar = (c: Vec3): boolean => inside(c, 6.2, 6.4, 12.2, 12.8), rgb = painted(mesh, (c) => (bar(c) || c[0] < 6 + 0.2 * (Math.floor(c[1] / 0.2 + 1e-6) % 2) ? BLACK : YELLOW)), made = colourLines(mesh, rgb, null, most, D);
+    expect(made?.lines).toBe(1);
+    const { mesh: m } = made!, along = away(m, rgb, 12.5);
+    expect(Math.max(...along) - Math.min(...along)).toBeLessThan(0.1);
+    const spot = m.source.reduce((sum, _, t) => sum + (inside(middle(m, t), 6, 6.2, 12.4, 12.6) && shows(m, rgb, t) === YELLOW.join() ? triangleArea(m.positions, m.indices, t) : 0), 0);
+    expect(spot).toBeCloseTo(0.04, 4);
   });
 });
 
