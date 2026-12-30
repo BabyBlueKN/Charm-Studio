@@ -41,6 +41,9 @@ export interface ShapePlanSizes {
   under: UndersideSizes;
   /** The line round a mouth may move so far, mm. */
   mouthMm: number;
+  /** A mouth smaller than the least part is a part all the same when it stands open: at least so high on average over its width, mm. A closed smile is lower and stays on the face.
+   * Its rim, which the usual line would leave on the face, comes along: the line starts `rimMm` outside it and may move by `lineMm`. */
+  smallMouth: { openMm: number; rimMm: number; lineMm: number };
   /** When one part is split further by hand, a line this sure is enough, 0 to 1, and each side needs only so much skin, mm2. */
   further: number;
   furtherMm2: number;
@@ -160,6 +163,18 @@ export function hidden({ positions: p, indices: x }: TriMesh, tree: TriTree, of:
   return all ? shut / all : 0;
 }
 
+/** Gives a part (`its` triangles) what lies beside it of the part `onto`, up to `far` along the skin. */
+function widen({ positions: p, indices: x }: TriMesh, near: Int32Array, of: Int32Array, its: readonly number[], onto: number, far: number): void {
+  const list = its.filter((t) => [0, 1, 2].some((k) => of[near[3 * t + k]!] === onto)), id = of[its[0]!]!, way = new Map(list.map((t) => [t, 0])), mid = (t: number): Vec3 => [0, 1, 2].map((k) => (p[3 * x[3 * t]! + k]! + p[3 * x[3 * t + 1]! + k]! + p[3 * x[3 * t + 2]! + k]!) / 3) as Vec3;
+  for (const t of list) for (let k = 0; k < 3; k++) {
+    const o = near[3 * t + k]!;
+    if (o < 0 || of[o] !== onto || way.has(o)) continue;
+    const a = mid(t), b = mid(o), d = way.get(t)! + Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    if (d <= far) { way.set(o, d); list.push(o); }
+  }
+  for (const t of list) of[t] = id;
+}
+
 /** `fine`: what `figureParts` found, `front`: the way the figure faces, `figure`: the figure this is one part of. */
 export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: readonly ColourPart[]; paint: Uint8Array }, colours: readonly (readonly [number, number, number])[], own: (t: number) => readonly [number, number, number] | null, front: Vec3, sizes: ShapePlanSizes, many: ManyColourSizes, figure: WholeFigure | null = null): ShapeFigure {
   const { positions: p } = mesh, { paint } = fine, n = near.length / 3, of = new Int32Array(n).fill(-1), names = nameParts(mesh, fine.parts, colours, { front, cut: figure }), left: Vec3 = [-front[1], front[0], 0];
@@ -183,6 +198,8 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   }
   goesOn(mesh, near, groove, of, paint, new Set(names.flatMap((v, i) => (eyes.includes(i) || /^Face|^Hair( \d+)?$|^Mouth$|arms?$/i.test(v) ? [i] : []))), sizes.goesOn, sizes.shape.seamFold, mm);
   const extra: { name: string; id: number }[] = [];
+  // A small open mouth with its rim. Like a gem it is laid in once the shapes are told apart.
+  let openMouth: { id: number; wide: Int32Array } | null = null as { id: number; wide: Int32Array } | null;
   if (face >= 0 && eyes.every((i) => i >= 0)) {
     const listOf = (i: number): number[] => { const l: number[] = []; for (let t = 0; t < n; t++) if (of[t] === i) l.push(t); return l; }, is = Uint8Array.from(of, (v) => (v === face ? 1 : 0)), found = faceParts(mesh, near, is, eyes.map(listOf), own, left, sizes.face, mm);
     found.lashes.forEach((ts, k) => { for (const t of ts) of[t] = eyes[k]!; });
@@ -202,8 +219,16 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
       const had = [...by].filter(([j]) => fine.parts[j]!.kind === 'small').sort((a, b) => b[1] - a[1])[0]?.[0], id = had ?? names.length + extra.length;
       for (const t of found.mouth) of[t] = id;
       if (had === undefined) extra.push({ name: 'Mouth', id }); else names[had] = 'Mouth';
-      const group = Int32Array.from(of, (v) => (v === face || v === id ? 0 : -1));
-      settleSeams(mesh, near, groove, group, of, { seamMm: sizes.mouthMm, seamFold: sizes.shape.seamFold }, mm);
+      const its: number[] = []; let mm2 = 0, from = Infinity, to = -Infinity;
+      for (let t = 0; t < n; t++) if (of[t] === id) { its.push(t); mm2 += triangleArea(p, mesh.indices, t); for (let k = 0; k < 3; k++) { const v = 3 * mesh.indices[3 * t + k]!, x = p[v]! * left[0] + p[v + 1]! * left[1]; from = Math.min(from, x); to = Math.max(to, x); } }
+      const group = Int32Array.from(of, (v) => (v === face || v === id ? 0 : -1)), line = (seamMm: number, on: Int32Array): void => settleSeams(mesh, near, groove, group, on, { seamMm, seamFold: sizes.shape.seamFold }, mm);
+      if (mm2 < many.leastMm2 * mm * mm && mm2 >= sizes.smallMouth.openMm * mm * (to - from)) {
+        const wide = of.slice();
+        widen(mesh, near, wide, its, face, sizes.smallMouth.rimMm * mm);
+        line(sizes.smallMouth.lineMm, wide);
+        openMouth = { id, wide };
+      }
+      line(sizes.mouthMm, of);
     }
     found.brows.forEach((ts, k) => { if (!ts.length) return; const id = names.length + extra.length; for (const t of ts) of[t] = id; extra.push({ name: `${k ? 'Right' : 'Left'} eyebrow`, id }); });
   }
@@ -222,6 +247,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
   const weigh = base.map((v, i) => (/ eye$| eyebrow$|^Mouth$/.test(v) ? 0 : /^Hair( \d+)?$/.test(v) ? sizes.weigh.hair : /skirt|band/i.test(v) ? sizes.weigh.layer : small(i) || held(i) ? sizes.weigh.small : 1));
   const split = shapeSplit(mesh, near, groove, of, weigh, sizes.shape, { left, centre: [0, 1, 2].map((k) => { let a = 0; for (let i = k; i < p.length; i += 3) a += p[i]!; return a / (p.length / 3); }) as Vec3 });
   gems.forEach((ts, i) => { for (const t of ts) split.of[t] = i; });
+  if (openMouth) for (let t = 0; t < n; t++) if (openMouth.wide[t] === openMouth.id) split.of[t] = openMouth.id; else if (split.of[t] === openMouth.id) split.of[t] = face;
   const pieces = measure(mesh, near, split.of, paint, base.length + split.cuts.length, front), all = pieces.reduce((s, q) => s + q.mm2, 0), [first, full] = sizes.worth;
   const eyeLow = eyes.every((i) => i >= 0) ? Math.min(...eyes.map((i) => 1.5 * pieces[i]!.low - 0.5 * pieces[i]!.top)) : null;
   const source = (i: number): number => { while (i >= base.length) i = split.cuts[i - base.length]!.from; return i; };
@@ -233,7 +259,7 @@ export function shapeFigure(mesh: TriMesh, near: Int32Array, fine: { parts: read
     // What a face has at its sides are its ears: apart only with more parts than a person would name.
     const ear = !!cut && source(i) === face && eyeLow !== null && q.mid[2] > eyeLow;
     q.worth = cut ? (ear ? 0.5 : 1.1) * cut.apart : / eye$|^Mouth$/.test(q.name) ? 1 : / eyebrow$/.test(q.name) ? 0.01 : mm2 < many.leastMm2 ? 0.02 : first + (1 - first) * Math.min(1, mm2 / full);
-    if (q.name === 'Mouth' && mm2 < many.leastMm2) q.worth = 0.02;
+    if (q.name === 'Mouth' && mm2 < many.leastMm2 && i !== openMouth?.id) q.worth = 0.02;
     if (gems.has(i)) q.worth = Math.max(q.worth, sizes.natural);
   });
   // Bits seen from nowhere, skin under hair, are no parts of their own.

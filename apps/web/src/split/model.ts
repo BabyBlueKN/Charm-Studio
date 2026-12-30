@@ -67,7 +67,7 @@ import { colourWord } from './figure';
 import type { ByColour } from './groupJob';
 import { lastId, planToSave, type SavedPlan } from './savedPlan';
 import type { CutReport, PlanItemData, PlanOp, PlanShown, Seams } from './worker';
-import type { Body, CheckColors, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
+import type { Body, CheckColors, DotPlace, InFilaments, ChoiceChange, ChoiceData, Health, Ink, Lay, ModelWorkerApi, PartClean, PartsFault, PartWay, Opened, PartData, PaintedPart, PlaceData, SeamData, RoomStage, ToRoom, ToSave } from './worker';
 import { behindOf, noRooms, roomWords, type Rooms, type Seat } from './rooms';
 import type { PlanFix, PlanFixed } from './planFixJob';
 import { cm2, HARDLY_MM2 } from './layWords';
@@ -1433,6 +1433,9 @@ export function startDots(): void {
   asked++;
   drag = null;
   set({ ...IDLE, dots: { part: null, points: [], closed: false, groove: false, snap: true, seam: null } });
+  // The part that is meant, most likely: it is made ready while the hand goes to it.
+  const { now, selected } = get(), part = now.parts.length === 1 ? now.parts[0]!.key : selected;
+  if (part) void ask((a) => a.readyEdges(part)).catch(() => undefined);
 }
 /** The plan that waits while the line of one of its cuts is changed, unless the model has changed since. */
 const waitingPlan = (): PlanState | null => { const p = get().dots?.plan; return p && p.now === get().now ? p.state : null; };
@@ -1482,8 +1485,15 @@ export const seamDots = (d: NonNullable<ModelState['dots']>): Vec3[] => (d.seam 
 export const dotsAt = (d: NonNullable<ModelState['dots']>): Float32Array => {
   const at = snaps(d) ? d.seam?.at : undefined, was = at && seamMade.get(d.seam!)?.points;
   // While the line for one more dot is worked out, those it was shown for stay where they are on it.
-  return Float32Array.from(d.points.flatMap((p) => { const i = was ? was.indexOf(p) : -1; return i < 0 ? p : [at![3 * i]!, at![3 * i + 1]!, at![3 * i + 2]!]; }));
+  return Float32Array.from(d.points.flatMap((p) => { const i = was ? was.indexOf(p) : -1; return i < 0 ? (snaps(d) && onLine.get(p)) || p : [at![3 * i]!, at![3 * i + 1]!, at![3 * i + 2]!]; }));
 };
+/** Where a dot was shown on a line on the edges. There it stays, whatever is drawn after it; one that is moved is another dot. */
+const onLine = new WeakMap<Vec3, Vec3>();
+const lieAt = (points: readonly Vec3[]): (Vec3 | null)[] => points.map((p) => onLine.get(p) ?? null);
+/** Look behind is on: only skin that faces the viewer is clicked. Asked when the click is made, not when its turn comes. */
+const frontOnly = (): boolean => !!viewOfModel.view?.looksBehind?.();
+/** Whether the hand sees this place of a part. Without a view every place will do. */
+const seen = (part: string, at: Vec3): boolean => viewOfModel.view?.seesPlace?.(part, at) ?? true;
 /** Dots that came with a second edge taken by hand: between two of them the line stays on it. One that is moved is another dot. */
 const onSecond = new WeakSet<Vec3>();
 const heldLegs = (points: readonly Vec3[], closed: boolean): number[] => points.flatMap((p, i) => { const q = points[closed ? (i + 1) % points.length : i + 1]; return q && onSecond.has(p) && onSecond.has(q) ? [i] : []; });
@@ -1500,6 +1510,8 @@ export function goBehind(leg: number, on: boolean): void {
     const q: Vec3 = [...p];
     firstPlace.set(q, dotId(p));
     if (onSecond.has(p)) onSecond.add(q);
+    const lies = onLine.get(p);
+    if (lies) onLine.set(q, lies);
     if (on) goesOn.add(q);
     changeDots({ ...loopOf(d), points: d.points.map((o) => (o === p ? q : o)) }, null);
   });
@@ -1516,10 +1528,10 @@ export function takeOther(k: number): void {
   });
 }
 /** The line to the pointer while an open line is drawn: one is worked out at a time, always for where the pointer is last. `part` empty: the pointer is not on it. */
-let aimedAt: { part: string; from: Vec3; way: Vec3 } | null = null, aiming = false, /** How often the pointer left: a line asked for before that is not shown any more. */ aimLeft = 0;
+let aimedAt: { part: string; from: Vec3; way: Vec3; front: boolean } | null = null, aiming = false, /** How often the pointer left: a line asked for before that is not shown any more. */ aimLeft = 0;
 export function aimDot(part: string, from: Vec3, way: Vec3): void {
   const d = get().dots, on = !!d?.part && part === d.part && !d.closed && d.points.length > 0 && !get().busy;
-  aimedAt = on ? { part, from, way } : null;
+  aimedAt = on ? { part, from, way, front: frontOnly() } : null;
   if (!on) { aimLeft++; return void viewOfModel.view?.setAim(null); }
   if (!aiming) void followAim();
 }
@@ -1528,10 +1540,14 @@ async function followAim(): Promise<void> {
   const me = session;
   try {
     while (aimedAt) {
-      const { part, from, way } = aimedAt, d = get().dots, left = aimLeft;
+      const { part, from, way, front } = aimedAt, d = get().dots, left = aimLeft;
       aimedAt = null;
       if (!d || d.part !== part || d.closed) return;
-      const line = await ask((a) => a.aimed(part, d.points, from, way, !!d.snap, d.groove, heldLegs(d.points, false))), now = get().dots;
+      const to = (there: boolean): Promise<Float32Array | null> => ask((a) => a.aimed(part, d.points, from, way, !!d.snap, d.groove, lieAt(d.points), front, there));
+      let line = await to(false);
+      // As the dot put there then: not onto an edge that cannot be seen.
+      if (line && d.snap && !seen(part, [...line.slice(-3)] as Vec3)) line = await to(true);
+      const now = get().dots;
       if (me !== session) return;
       // A dot was put down meanwhile: the next move draws it from there.
       if (left === aimLeft && now?.points === d.points && !now.closed) viewOfModel.view?.setAim(line);
@@ -1550,8 +1566,9 @@ function redrawSeam(): void {
       if (!d.part || d.points.length < 2) { set({ dots: { ...d, seam: null } }); continue; }
       const { part, points, closed, groove } = d, snap = snaps(d), follow = followOf(d);
       try {
-        const seam = follow.length ? await followed(part, d, follow) : await ask((a) => (snap ? a.snapped(part, points, heldLegs(points, false), legsBehind(points)) : a.seam(part, points, closed, groove, legsBehind(points))));
+        const seam = follow.length ? await followed(part, d, follow) : await ask((a) => (snap ? a.snapped(part, points, heldLegs(points, false), legsBehind(points), lieAt(points)) : a.seam(part, points, closed, groove, legsBehind(points))));
         seamMade.set(seam, { part, points, closed, groove, snap, follow: follow.join() });
+        if (snap && seam.at) points.forEach((p, i) => { if (!onLine.has(p)) onLine.set(p, [seam.at![3 * i]!, seam.at![3 * i + 1]!, seam.at![3 * i + 2]!]); });
         const now = get().dots;
         if (me !== session || !now) return;
         if (now.points === points && now.closed === closed && now.groove === groove && snaps(now) === snap && followOf(now).join() === follow.join() && now.part === part) set({ dots: { ...now, seam } });
@@ -1587,17 +1604,17 @@ const dotId = (p: Vec3): Vec3 => firstPlace.get(p) ?? p;
 const numberOf = (points: readonly Vec3[], id: Vec3 | null): number => (id ? points.findIndex((p) => dotId(p) === id) : -1);
 /** What the assistant and the tests wait for: every edit to the dots given so far is made. */
 export const dotsDone = (): Promise<void> => dotLine;
-const loopOf = (d: NonNullable<ModelState['dots']>): DotLoop => ({ part: d.part, points: d.points, closed: d.closed });
+const loopOf = (d: NonNullable<ModelState['dots']>): DotLoop => ({ part: d.part, points: d.points, closed: d.closed, snap: !!d.snap, groove: d.groove });
 /** The steps of the dots there are now; none for dots that were put down some other way. */
 function editNow(): NonNullable<ModelState['dotEdit']> {
   const { dots, dotEdit } = get();
   return dotEdit && dots && dotEdit.of === dots.points ? dotEdit : { ...NO_HISTORY, chosen: null, of: dots?.points ?? [] };
 }
 /** The dots become `next`; with `step`, as one edit that can be taken back. */
-function changeDots(next: DotLoop, chosen: number | null, step = true, line = true): void {
+function changeDots(next: DotLoop, chosen: number | null, step = true, line = true, /** The dots as they were before. */ from?: DotLoop): void {
   const d = get().dots;
   if (!d) return;
-  const e = editNow(), history = step && (!same(loopOf(d), next) || legsBehind(d.points).join() !== legsBehind(next.points).join()) ? recorded(e, loopOf(d)) : { past: e.past, future: e.future };
+  const e = editNow(), before = from ?? loopOf(d), history = step && (!same(before, next) || legsBehind(d.points).join() !== legsBehind(next.points).join()) ? recorded(e, before) : { past: e.past, future: e.future };
   set({ problem: null, ...(next.part && { selected: next.part }), dots: { ...d, ...next, seam: next.points.length < 2 ? null : d.seam }, dotEdit: { ...history, chosen: chosen !== null && chosen < next.points.length ? chosen : null, of: next.points } });
   if (line) redrawSeam();
 }
@@ -1605,14 +1622,15 @@ const CLOSED = 'The loop is closed. Drag a dot to move it, click the line to add
 /** Two dots nearer than this are one. */
 const SAME_PLACE_MM = 0.3;
 /** A click on a part while drawing dots: a dot where it meets the skin. */
-async function addDot(part: string, from: Vec3, way: Vec3): Promise<void> {
+async function addDot(part: string, from: Vec3, way: Vec3, front: boolean): Promise<void> {
   const d = get().dots, me = session;
   if (!d) return;
   if (d.closed) return set({ problem: CLOSED });
   if (d.part && d.part !== part) return set({ problem: `The dots are on ${partNamed(get(), get().now.parts.find((p) => p.key === d.part)!)}. Put the next one there too, or start again.` });
-  const at = await placeOn(part, from, way, d);
+  const at = await placeOn(part, from, way, d, front, [d.points.at(-1), undefined]);
   const now = get().dots;
-  if (me !== session || !now || !at || (now.part && now.part !== part) || now.closed) return;
+  // Meanwhile its part may have been hidden.
+  if (me !== session || !now || !at || (now.part && now.part !== part) || now.closed || get().hidden.includes(part)) return;
   // The click was for a dot that was still on its way there when it was made: that one is meant, not another on top of it.
   const there = now.points.findIndex((p) => Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]) < SAME_PLACE_MM);
   if (there >= 0) return chooseDot(there);
@@ -1636,13 +1654,13 @@ async function shutDots(): Promise<void> {
 /** Of a loop that was made tidy: the dots as they were drawn. */
 const asDrawn = new WeakMap<Vec3[], Vec3[]>();
 /** The dots become this closed loop, with Snap to edges made tidy first: one step, so that undo gives the line back as it was drawn. */
-async function tidied(next: DotLoop): Promise<void> {
+async function tidied(next: DotLoop, from?: DotLoop): Promise<void> {
   const me = session, was = get().dots;
-  if (!was?.snap || !next.part) return changeDots(next, null);
+  if (!was?.snap || !next.part) return changeDots(next, null, true, true, from);
   const part = next.part;
   let points = next.points;
   try {
-    const tidy = await ask((a) => a.tidyLoop(part, next.points, heldLegs(next.points, true), legsBehind(next.points)));
+    const tidy = await ask((a) => a.tidyLoop(part, next.points, heldLegs(next.points, true), legsBehind(next.points), lieAt(next.points)));
     points = tidy.dots;
     for (const i of tidy.behind ?? []) if (points[i]) goesOn.add(points[i]);
     // Made tidy once more, after it was turned off and on: still those that were put by hand.
@@ -1653,7 +1671,7 @@ async function tidied(next: DotLoop): Promise<void> {
   const now = get().dots;
   if (me !== session || !now || now.points !== was.points || now.part !== was.part) return;
   // Turned off while it was made tidy: closed as it was drawn.
-  changeDots({ ...next, points: now.snap ? points : next.points }, null);
+  changeDots({ ...next, points: now.snap ? points : next.points, snap: !!now.snap, groove: now.groove }, null, true, true, from);
 }
 /** Counts the choices of a dot by hand: a drag that is still on its way to its last place does not take one made since back. */
 let choices = 0;
@@ -1683,14 +1701,14 @@ export function deleteChosenDot(): void {
 export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): void {
   const was = get().dots;
   if (!was || was.part !== part) return;
-  const shown = seamDots(was), before = shown[gap], after = shown[gap + 1];
+  const shown = seamDots(was), before = shown[gap], after = shown[gap + 1], front = frontOnly();
   if (!before) return;
   editDots(async () => {
     const d = get().dots, me = session;
     if (!d || d.part !== part || numberOf(d.points, dotId(before)) < 0) return;
-    const at = await placeOn(part, from, way, d);
+    const k = numberOf(d.points, dotId(before)), at = await placeOn(part, from, way, d, front, [d.points[k], d.points[k + 1]]);
     const now = get().dots;
-    if (me !== session || !now || !at || now.part !== part) return;
+    if (me !== session || !now || !at || now.part !== part || get().hidden.includes(part)) return;
     const first = numberOf(now.points, dotId(before)), end = after ? numberOf(now.points, dotId(after)) : now.points.length;
     if (first < 0) return;
     // Dots put into the same gap a moment ago: between the two where it makes the way least longer.
@@ -1708,7 +1726,7 @@ export function insertDot(gap: number, part: string, from: Vec3, way: Vec3): voi
  * The whole drag is one edit, taken back in one step. `part` empty: let go off the part, where the dot last was. The line is worked out
  * when the dot rests or is let go.
  */
-interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3; free: boolean } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
+interface Drag { me: number; index: number; id: Vec3; before: DotLoop | null; aim: { part: string; from: Vec3; way: Vec3; free: boolean; front: boolean } | null; done: boolean; going: boolean; /** `choices` when it began. */ choice: number }
 let drag: Drag | null = null, resting: ReturnType<typeof setTimeout> | undefined;
 /** The dot rests this long, ms, before the line is worked out for where it is. */
 const REST_MS = 150;
@@ -1739,7 +1757,7 @@ export function dragDot(index: number, part: string, from: Vec3, way: Vec3, done
     if (!p) return;
     drag = { me: session, index, id: dotId(p), before: null, aim: null, done: false, going: false, choice: choices };
   }
-  if (part === d.part) drag.aim = { part, from, way, free };
+  if (part === d.part) drag.aim = { part, from, way, free, front: frontOnly() };
   drag.done ||= done;
   goDrag(drag);
 }
@@ -1756,19 +1774,22 @@ function goDrag(mine: Drag): void {
       const first = get().dots;
       if (first) mine.before ??= loopOf(first);
       while (mine.aim) {
-        const { part, from, way, free } = mine.aim, now = get().dots;
+        const { part, from, way, free, front } = mine.aim, now = get().dots;
         mine.aim = null;
         if (!now) break;
         let at: Vec3 | null = null;
         try {
-          at = await placeOn(part, from, way, free ? { ...now, snap: false } : now);
+          const k = numberOf(now.points, mine.id);
+          at = await placeOn(part, from, way, free ? { ...now, snap: false } : now, front, [now.points[k - 1], now.points[k + 1]]);
+          // Put beside an edge on purpose: there it lies.
+          if (at && free) onLine.set(at, at);
         } catch (e) {
           // This place was not found: the drag goes on with the next one.
           if (mine.me === session) set({ problem: words(e) });
         }
         const then = get().dots, i = then ? numberOf(then.points, mine.id) : -1;
         if (mine.me !== session) return;
-        if (!at || !then || then.part !== part || i < 0) continue;
+        if (!at || !then || then.part !== part || i < 0 || get().hidden.includes(part)) continue;
         firstPlace.set(at, mine.id);
         if (free) freeDots.add(at);
         if (goesOn.has(then.points[i]!)) goesOn.add(at);
@@ -1823,13 +1844,25 @@ export function dotSteps(s: Pick<ModelState, 'dots' | 'dotEdit'>): { back: boole
 export function snapToEdges(on: boolean): void {
   const d = get().dots;
   if (!d) return;
-  set({ dots: { ...d, groove: false, snap: on } });
   // The seam of a finished joint keeps its points: only the line beside those that were moved is another.
-  if (on && d.closed && !d.plan?.drag) editDots(() => { const now = get().dots; return now?.closed ? tidied(loopOf(now)) : undefined; });
+  const tidy = on && d.closed && !d.plan?.drag, was = { snap: !!d.snap, groove: d.groove }, other = was.snap !== on || was.groove;
+  // One step to take back, together with what it does to a closed loop.
+  set({ dots: { ...d, groove: false, snap: on }, ...(other && !tidy && !d.plan?.drag && d.points.length > 0 && { dotEdit: { ...recorded(editNow(), loopOf(d)), chosen: null, of: d.points } }) });
+  if (tidy) editDots(() => { const now = get().dots; return now?.closed ? tidied(loopOf(now), { ...loopOf(now), ...was }) : undefined; });
   else redrawSeam();
 }
-/** Where a click meets the part; on a closed line with Snap to edges, moved onto an edge right beside it. */
-const placeOn = (part: string, from: Vec3, way: Vec3, d: NonNullable<ModelState['dots']>): Promise<Vec3 | null> => ask((a) => (d.snap && d.closed ? a.edgeDot(part, from, way) : a.seamDot(part, from, way, d.groove)));
+/**
+ * Where a click meets the part. With Snap to edges a dot of a closed line is moved onto an edge right beside it, and of an open one it is kept where it lies on the
+ * line then (`onLine`), between the dots `beside` it; neither onto an edge that cannot be seen from here.
+ */
+async function placeOn(part: string, from: Vec3, way: Vec3, d: NonNullable<ModelState['dots']>, front: boolean, beside: readonly [Vec3 | undefined, Vec3 | undefined]): Promise<Vec3 | null> {
+  const there = (): Promise<Vec3 | null> => ask((a) => a.seamDot(part, from, way, d.groove, front));
+  if (!d.snap) return there();
+  if (d.closed) { const at = await ask((a) => a.edgeDot(part, from, way, front)); return !at || seen(part, at) ? at : there(); }
+  const by = (p: Vec3 | undefined): DotPlace | null => (p ? { dot: p, on: onLine.get(p) ?? null } : null), r = await ask((a) => a.snappedDot(part, from, way, [by(beside[0]), by(beside[1])], front));
+  if (r) onLine.set(r.at, seen(part, r.on) ? r.on : r.at);
+  return r?.at ?? null;
+}
 /** The closed line for the dots as they are now, once it is worked out; null, and said why, when there is none. */
 async function lineReady(me: number): Promise<(NonNullable<ModelState['dots']> & { part: string; seam: SeamData }) | null> {
   await dotLine;
@@ -2065,7 +2098,7 @@ export function startChoosing(): void {
 export function chooseAt(part: string, from: Vec3, way: Vec3, only?: 'add' | 'drop'): void {
   const s = get();
   if (s.busy) return;
-  if (s.dots) return void editDots(() => addDot(part, from, way));
+  if (s.dots) { const front = frontOnly(); return void editDots(() => addDot(part, from, way, front)); }
   if (s.plan?.edit) return void (part === s.plan.part && planClick(from, way));
   if (s.spots) {
     if (s.spots.length && s.selected !== part) return set({ problem: `The spots you chose are on ${partNamed(s, s.now.parts.find((p) => p.key === s.selected)!)}. Make them smooth or cancel first.` });
@@ -4530,7 +4563,7 @@ const recipeNow = (s = get(), of = session): Recipe => {
 /** The picture of a part with its colours clean, when there is one (`cleanParts.ts`). */
 export const cleanShape: { of: ((key: string) => PartShape | undefined) | null } = { of: null };
 /** The view gives the picture for the list of models. */
-export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'standing' | 'pointIn' | 'showSpot' | 'around' | 'held' | 'seeing' | 'dotsShown' | 'setAim' | 'modelOnScreen'> | null } = { picture: null, view: null };
+export const viewOfModel: { picture: (() => string) | null; /** Pictures to point at, for an assistant. */ view: Pick<PartsView, 'look' | 'fit' | 'lookFrom' | 'lookTo' | 'orbitBy' | 'onTurned' | 'cameraView' | 'setCameraView' | 'lookingFrom' | 'standing' | 'pointIn' | 'showSpot' | 'around' | 'held' | 'seeing' | 'dotsShown' | 'setAim' | 'modelOnScreen' | 'looksBehind' | 'seesPlace'> | null } = { picture: null, view: null };
 // For measuring memory in the browser (CX-35h, `e2e/split-memory.spec.ts`), on the dev server only: what the model worker's library
 // holds, in bytes (0 with no model open), and what the 3D view holds.
 if (import.meta.env.DEV && typeof window !== 'undefined') {
