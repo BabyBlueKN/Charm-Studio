@@ -5,6 +5,7 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { writeBinaryStl } from '@charm-studio/io';
+import { coatWhole } from '@charm-studio/mesh';
 import { boxMesh, browserHere, openWindow, type Win } from './windows.testing';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -169,6 +170,48 @@ async function walk(seed: number): Promise<string> {
   }
   return seen && `Way ${seed}: ${seen}`;
 }
+/** Paints the largest part by hand, and says which one that was. */
+function painted(w: Win): string {
+  const { key, triangles } = model(w).now.parts.reduce((a, b) => (b.volumeMm3 > a.volumeMm3 ? b : a));
+  w.model.changePaint({ hand: { [key]: coatWhole(triangles, { productId: 'p', colour: 'Red', hex: '#cc2222' }) } });
+  return key;
+}
+const byHand = (w: Win): string[] => Object.keys(model(w).paint.hand ?? {});
+
+it('keeps what was painted by hand when the new size it was kept at is taken back', async () => {
+  const w = await start();
+  await cut(w, 0.4);
+  await sized(w, 90);
+  const key = painted(w);
+  await keepIt(w);
+  await undo(w);
+  await undo(w);
+  expect(model(w).tallMm).not.toBe(90);
+  expect(Object.keys(model(w).splits[0]!.recipe.paint?.hand ?? {})).toEqual([key]);
+  expect(await w.model.takeSplit(model(w).splits[0]!.id)).toBe(true);
+  await rest(w);
+  expect(byHand(w)).toEqual([key]);
+});
+
+it('comes with what was painted by hand after the model was closed and opened', async () => {
+  const w = await start();
+  await cut(w, 0.4);
+  const key = painted(w);
+  await keepIt(w);
+  await undo(w);
+  await undo(w);
+  await cut(w, 0.6);
+  expect(byHand(w)).toEqual([]);
+  const id = model(w).id!;
+  w.model.closeModel();
+  await rest(w);
+  await w.model.openKeptModel(id);
+  await rest(w);
+  expect(await w.model.takeSplit(model(w).splits[0]!.id)).toBe(true);
+  await rest(w);
+  expect(byHand(w)).toEqual([key]);
+});
+
 it('goes on no way drawn by lot', async () => {
   // 29 lost one before the repair.
   const [from = 1, to = 8] = (process.env['KEPT'] ?? '').split('-').filter(Boolean).map(Number), wrong: string[] = [];
