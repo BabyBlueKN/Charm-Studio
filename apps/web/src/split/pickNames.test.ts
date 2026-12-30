@@ -25,9 +25,8 @@ describe('names on the parts of a cut figure', () => {
   it('the head, the eyes and the arms keep their names where the cut went through the figure', () => {
     const list = [named('tall', 2, 0.25, true), named('tall', 2, 0.25, false)].map((parts) => parts.flat().map((n) => n.name));
     expect(list[0]).toEqual(expect.arrayContaining(['Face', 'Hair', 'Left eye', 'Right eye', 'Arms', 'Left sleeve', 'Right sleeve']));
-    expect(list[1]).toEqual(expect.arrayContaining(['Head']));
-    // The rest of the skirt, open below, is no leg.
-    expect(list[1]!.filter((n) => /leg|arm|claw/i.test(n))).toEqual([]);
+    // In one colour there are no eyes to tell a head from the top of long hair, and the rest of the skirt, open below, is no leg.
+    expect(list[1]!.filter((n) => /^(Head|Face)| (leg|arm|claw|eye|foot)/i.test(n))).toEqual([]);
   }, 120_000);
 });
 

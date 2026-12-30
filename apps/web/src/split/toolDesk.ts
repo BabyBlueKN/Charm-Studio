@@ -4,8 +4,8 @@
  */
 import * as Comlink from 'comlink';
 import { splitterDefaults } from '@charm-studio/defaults';
-import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, cutTaper, taperShown, type TaperCut, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, wholeFigure, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand, type LineBy, sideBehind, unpackChoice } from '@charm-studio/mesh';
-import type { PickName, PickShape, PickShown, PickTouch, PickAsk, PickStroke } from './pickJob';
+import { acrossOf, choiceShape, CLEANUP, CURVE_CUT_SIZES, cutAlongLoop, cutLoopPlug, cutTaper, taperShown, type TaperCut, insideLine, isFatal, loopPlan, MeshError, neighboursOf, packChoice, plugPreview, reachOf, readyForLoops, taperFace, TriTree, withMiddle, type WholeFigure, type Engine, type LoopPlan, type LoopPlugSizes, type LoopPlugWhy, type PlugShape, type PlugSide, type CurveCut, type CurveCutSizes, type LoopPlugCut, type TriMesh, type Vec3, type Hand, type LineBy, sideBehind, unpackChoice } from '@charm-studio/mesh';
+import { PickJob, type PickName, type PickShape, type PickShown, type PickTouch, type PickAsk, type PickStroke } from './pickJob';
 import type { PickWorkerApi } from './pick.worker';
 import type { Joint, Touching } from './freeJob';
 import { outlineSizes, taperSizes, type OutlineStep, type Plane, type TaperStep } from './recipe';
@@ -124,8 +124,10 @@ const STOPPED = 'The part could not be looked over, perhaps because that needs m
 
 interface Given {
   part(key: string): Mesh;
-  /** The whole model that a part was cut from, or undefined when it is not known any more. */
-  whole(key: string): Mesh | undefined;
+  /** The whole model that a part was cut from, or undefined for one that is whole or when it is not known any more. */
+  whole(key: string): WholeFigure | undefined;
+  /** Told which way a whole model faces. */
+  faces(mesh: Mesh, front: Vec3): void;
   /** The colour of each triangle of a part, or null. */
   colours(mesh: Mesh): Promise<Uint8Array | null>;
   engine(): Promise<Engine>;
@@ -144,7 +146,7 @@ interface Given {
   around(key: string, plane: Plane): Vec3[] | undefined;
 }
 
-export function toolDesk({ part, whole, colours, engine, keep, around, skin, loopSizes, behindLine }: Given) {
+export function toolDesk({ part, whole, faces, colours, engine, keep, around, skin, loopSizes, behindLine }: Given) {
   let picker: { mesh: Mesh; api: Comlink.Remote<PickWorkerApi>; ready: Promise<PickName[]>; lost: Promise<never>; end(): void } | null = null;
   const noPick = (): void => { picker?.end(); picker = null; };
   const pickerOf = (key: string): NonNullable<typeof picker> => {
@@ -157,7 +159,7 @@ export function toolDesk({ part, whole, colours, engine, keep, around, skin, loo
     lost.catch(() => undefined);
     worker.onerror = () => { fails(new Error(STOPPED)); if (picker === mine) picker = null; worker.terminate(); };
     const from = whole(key);
-    const mine = { mesh, api, lost, ready: Promise.race([colours(mesh).then((c) => api.prepare({ positions: mesh.positions, indices: mesh.indices, source: mesh.source }, c, from && wholeFigure(from))), lost]), end: () => { worker.terminate(); fails(new Error('This part is no longer looked over.')); } };
+    const mine = { mesh, api, lost, ready: Promise.race([colours(mesh).then((c) => api.prepare({ positions: mesh.positions, indices: mesh.indices, source: mesh.source }, c, from)).then(async (names) => { const front = from ? undefined : await api.front(); if (front) faces(mesh, front); return names; }), lost]), end: () => { worker.terminate(); fails(new Error('This part is no longer looked over.')); } };
     mine.ready.catch(() => undefined);
     return (picker = mine);
   };
@@ -191,6 +193,18 @@ export function toolDesk({ part, whole, colours, engine, keep, around, skin, loo
     freeAt: (key: string, from: Vec3, way: Vec3): Promise<Touching | null> => asked(key, (a) => a.touchingAt(from, way) as Promise<Touching | null>),
     freeJoin: (key: string, object: string, from: Vec3, way: Vec3): Promise<Joint | null> => asked(key, (a) => a.joinAt(object, from, way) as Promise<Joint | null>),
     pickTouch: (key: string, from: Vec3, way: Vec3): Promise<PickTouch | null> => asked(key, (a) => a.touch(from, way)),
+    /**
+     * The names that Click a part gives, for a plan of the same part: one name for one thing. It is looked over beside this worker, from this call
+     * on, while the plan is made. The names are null where it could not be looked over; what was started only for them ends with them.
+     */
+    pickNames(key: string): { of(objects: string[]): Promise<(string | null)[] | null>; end(): void } {
+      if (typeof Worker === 'undefined') { const mesh = part(key); return { of: async (objects) => new PickJob(mesh, await colours(mesh), whole(key)).namesOf(objects), end: () => undefined }; }
+      const had = picker?.mesh === part(key), mine = pickerOf(key);
+      return {
+        of: (objects) => mine.ready.then(() => Promise.race([mine.api.namesOf(objects), mine.lost])).catch(() => null),
+        end: () => { if (!had && picker === mine) noPick(); },
+      };
+    },
     /** The middle of a triangle: where a thing chosen by its name is marked. */
     pickMiddle(key: string, triangle: number): Vec3 { const { positions: p, indices: x } = part(key); return [0, 1, 2].map((i) => (p[3 * x[3 * triangle]! + i]! + p[3 * x[3 * triangle + 1]! + i]! + p[3 * x[3 * triangle + 2]! + i]!) / 3) as Vec3; },
     /** Only the skin of one part of a plan can be taken from now on; null: there is no plan. */

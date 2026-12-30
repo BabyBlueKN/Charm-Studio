@@ -19,7 +19,7 @@ import { paletteOf } from './palette';
 import { regionTree, snapEdge, type RegionTree } from './regions';
 import { distance } from './topology';
 import type { TriMesh, Vec3 } from './types';
-import { cutFrom, nearFace, sureKind, type WholeFigure, type WholeSizes } from './wholeFigure';
+import { cutFrom, edgeAlong, mostlyMade, nearFace, sureKind, type WholeFigure, type WholeSizes } from './wholeFigure';
 
 /** Lengths and areas are for a model 150 mm tall or wide; others are measured as if they were. Only `limbEdge` and `loop` are in true mm. */
 export interface PickSizes {
@@ -97,6 +97,8 @@ export interface PickModel {
   things: readonly PickedArea[];
   /** Why nothing can be chosen on this model, or null. */
   reason: 'bad-mesh' | null;
+  /** The way the figure faces: from its eyes, else from its shape. Undefined when nothing tells, and on a part of a cut figure. */
+  front?: Vec3;
   /** For `pickPart` and `thingAt` only. */
   inner: PickInner | null;
 }
@@ -173,8 +175,8 @@ export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Ui
   const paint = given ? paletteOf(mesh, rgb!, sizes.mostColours).of : null;
   made?.forEach((v, t) => { if (v && paint) paint[t] = 255; });
   const areas = paint ? colourThings(m, paint) : [], cut = cutFrom(mesh, known.whole, sizes.cut), floor = low[2]!, tall = high[2]! - floor;
-  // The way a part faces is told by its eyes only: without them, the way the figure is seen from in front.
-  const front = known.front ?? (cut ? frontFromEyes(m, areas.filter((a) => lookOf(m, a).areaMm2 > leastEye(m, cut)), cut.low[2], cut.high[2] - cut.low[2]) ?? [0, -1, 0] : frontFromEyes(m, areas, floor, tall));
+  // The way a part faces is the way the figure faced; when that is not known any more, the way it is seen from in front.
+  const front = known.front ?? known.whole?.front ?? (cut ? [0, -1, 0] : frontFromEyes(m, areas, floor, tall)) as Vec3 | undefined;
   const limbs = known.limbs ?? findLimbs(mesh, { ...sizes.limbs, ...(front && { front }) });
   const things = sorted(m, areas, limbs.map((limb) => ({ limb, atColour: () => (!paint ? null : limb.kind === 'tail' ? wholeTail(mesh, paint, limb, sizes.limbEdge, tree.neighbours) : limbAtColour(mesh, paint, limb, sizes.limbEdge, tree.neighbours)?.triangles) ?? limb.triangles })), shapeThings(m, !!given));
   m.raw = things.map((t) => t.raw);
@@ -182,7 +184,8 @@ export function pickModel(mesh: TriMesh, sizes: PickSizes, known: { colours?: Ui
   nameThings(m, things.map((t) => t.limb), front ?? limbs[0]?.front ?? [0, -1, 0], floor, tall, cut);
   // The smallest last, so that it stays.
   for (let i = things.length - 1; i >= 0; i--) for (const t of things[i]!.list) m.at[t] = i;
-  return { things: m.things, reason: null, inner: m };
+  const faces = cut ? undefined : front ?? limbs[0]?.front;
+  return { things: m.things, reason: null, ...(faces && { front: faces }), inner: m };
 }
 
 function isModel({ positions: p, indices: x }: TriMesh): boolean {
@@ -607,7 +610,21 @@ function nameThings(m: PickInner, limbOf: readonly (Limb | null)[], front: Vec3,
   const alone = m.things.map((t) => t.name);
   m.things.forEach((t, i) => Object.assign(t, { kind: had[i], side: null, name: null }));
   nameBy(m, looks, limbOf.map((l) => l && { ...l, kind: sureKind(l, cut, front, S, nearFace(m.mesh, m.made, l.tip, S.nearCut * (cut.high[2] - cut.low[2]))), centre: cut.centre }), front, cut.low[2], cut.high[2] - cut.low[2], cut);
+  faceAndHead(m, limbOf, S.leg.foot, cut);
   m.things.forEach((t, i) => { if (!t.name && alone[i]) Object.assign(t, { kind: t.kind === 'area' ? 'area' : 'other', unsure: true }); });
+}
+/** On a part of a cut figure: what both eyes lie in is the face, a head is one only with eyes in it, and a leg of which only the end is there is a foot. */
+function faceAndHead(m: PickInner, limbOf: readonly (Limb | null)[], foot: number, { low, high }: WholeFigure): void {
+  const { things, tree: { neighbours: near } } = m, eyes = things.filter((g) => g.kind === 'eye');
+  things.forEach((g) => {
+    if (g.kind === 'head' && !(eyes.length && eyes.every((e) => holds(g.triangles, e.triangles[0]!)))) Object.assign(g, { kind: 'other', name: null });
+    if (g.kind === 'leg' && topOf(m, g.triangles) < low[2] + foot * (high[2] - low[2])) g.name = `${g.side} foot`;
+  });
+  if (!eyes.length) return;
+  const face = things.filter((g, i) => !g.name && !limbOf[i] && g.kind === 'area' && eyes.every((e) => e.areaMm2 < g.areaMm2 && edgeAlong(near, e.triangles, (t) => holds(e.triangles, t), (t) => holds(g.triangles, t)) > 0.5)).sort((a, b) => a.areaMm2 - b.areaMm2)[0];
+  if (face) face.name = 'Face';
+  // The holes that eyes came out of tell the face too, but are no eyes.
+  for (const e of eyes) if (mostlyMade(m.mesh, e.triangles)) Object.assign(e, { kind: 'other', side: null, name: null });
 }
 const topOf = ({ mesh: { positions: p, indices: x } }: PickInner, list: Uint32Array): number => list.reduce((s, t) => Math.max(s, p[3 * x[3 * t]! + 2]!, p[3 * x[3 * t + 1]! + 2]!, p[3 * x[3 * t + 2]! + 2]!), -Infinity);
 /** From its lowest to its highest point, in times its width from left to right. */
@@ -644,7 +661,7 @@ function nameBy(m: PickInner, looks: readonly Look[], limbOf: readonly (Limb | n
   const free = (): number[] => all.filter((i) => !things[i]!.name && !limbOf[i]), small = (i: number): boolean => size(i) < 0.05 * skinMm2, middle = (i: number, share: number): boolean => at[i]!.front && Math.abs(at[i]!.left) < share * tall;
   const pairs = free().flatMap((i) => free().filter((j) => {
     const [a, b] = [at[i]!, at[j]!];
-    return a.left > 0 && b.left < 0 && a.front && b.front && small(i) && small(j) && !(cut && Math.min(size(i), size(j)) < leastEye(m, cut)) && Math.min(a.high, b.high) > 0.5 && Math.max(size(i), size(j)) < 1.6 * Math.min(size(i), size(j))
+    return a.left > 0 && b.left < 0 && a.front && b.front && small(i) && small(j) && !(cut && (Math.min(size(i), size(j)) < leastEye(m, cut) || Math.min(a.ahead, b.ahead) < 0)) && Math.min(a.high, b.high) > (cut ? m.sizes.cut.eyes.above : 0.5) && Math.max(size(i), size(j)) < 1.6 * Math.min(size(i), size(j))
       && Math.abs(a.left + b.left) < (cut ? 2 * m.sizes.cut.eyes.middle : 0.15) * (a.left - b.left) && Math.abs(a.high - b.high) < (cut ? m.sizes.cut.eyes.level : 0.1) && Math.abs(a.ahead - b.ahead) < (cut ? m.sizes.cut.eyes.level : 0.1) * tall;
   }).map((j) => [i, j] as const));
   const eyes = pairs.reduce<readonly [number, number] | null>((a, b) => (!a || size(b[0]) + size(b[1]) > size(a[0]) + size(a[1]) ? b : a), null);
@@ -652,6 +669,6 @@ function nameBy(m: PickInner, looks: readonly Look[], limbOf: readonly (Limb | n
   const below = eyes ? Math.min(at[eyes[0]]!.high, at[eyes[1]]!.high) : 1;
   const mouth = free().filter((i) => things[i]!.kind === 'area' && small(i) && middle(i, 0.05) && at[i]!.high > 0.5 && at[i]!.high < below && !(cut && (!eyes || size(i) < leastEye(m, cut))) && !(eyes && topOf(m, things[i]!.triangles) > floor + below * tall)).at(-1);
   if (mouth !== undefined) call(mouth, 'mouth', null, 'mouth');
-  const belly = free().filter((i) => things[i]!.kind === 'area' && size(i) > 0.03 * skinMm2 && middle(i, 0.1) && at[i]!.high < 0.6 && !(cut && (at[i]!.high < 0.2 || tallShare(m, things[i]!.triangles, left) < m.sizes.cut.bellyTall))).at(-1);
+  const belly = free().filter((i) => things[i]!.kind === 'area' && size(i) > 0.03 * skinMm2 && middle(i, 0.1) && at[i]!.high < 0.6 && !(cut && (at[i]!.high < 0.2 || size(i) < m.sizes.cut.belly.least * tall ** 2 || tallShare(m, things[i]!.triangles, left) < m.sizes.cut.belly.tall))).at(-1);
   if (belly !== undefined) call(belly, 'belly', null, 'belly');
 }

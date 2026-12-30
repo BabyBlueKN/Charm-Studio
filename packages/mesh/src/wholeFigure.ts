@@ -4,21 +4,25 @@
  * calls that by its colour and its place.
  */
 import type { Limb, LimbKind } from './limbs';
+import { triangleArea } from './topology';
 import type { TriMesh, Vec3 } from './types';
 
-/** How far the whole figure reaches and the middle of its points, mm, in the place its parts have too. */
-export interface WholeFigure { low: Vec3; high: Vec3; centre: Vec3 }
+/**
+ * How far the whole figure reaches and its middle, mm, in the place its parts have too. `front`: the way it faces, once that is
+ * known from the whole of it. A part alone does not tell: two spots of a shade in hair look like eyes.
+ */
+export interface WholeFigure { low: Vec3; high: Vec3; centre: Vec3; front?: Vec3 }
 /**
  * Shares of the height of the whole figure, and of its width from its left to its right. `whole`: a part that reaches at least this share of the
  * figure every way is the figure itself, a few small things taken off it.
  */
 export interface WholeSizes {
   whole: number;
-  /** A leg ends below `end` and begins below `joint`, at least `side` beside the middle. */
-  leg: { end: number; joint: number; side: number };
-  /** An arm begins between `from` and `to`, and ends at least `side` beside the middle, further out than it begins. */
-  arm: { from: number; to: number; side: number };
-  /** A head ends above `end`, and begins no further beside the middle than `side`. */
+  /** A leg ends below `end` and begins below `joint`, at least `side` beside the middle. One that lies wholly below `foot` is only a foot. */
+  leg: { end: number; joint: number; side: number; foot: number };
+  /** An arm begins between `from` and `to`, and ends at least `side` beside the middle, further out than it begins and neither further than `back` of the height behind the middle: long hair is no arm. */
+  arm: { from: number; to: number; side: number; back: number };
+  /** A head ends above `end`, and begins no further beside the middle than `side`. It has eyes: the top of hair is none. */
   head: { end: number; side: number };
   /** A tail begins below `joint`, no further beside the middle than `side`. */
   tail: { joint: number; side: number };
@@ -26,15 +30,21 @@ export interface WholeSizes {
   face: { top: number; mid: number };
   /** What ends this near to the face of a cut, of the height, was cut there: nobody knows what it was. Not for a head. */
   nearCut: number;
-  /** Two eyes are on one level, and as far in front, to within `level` of the height, and their middle is as near to the middle of the figure as this share of how far they are apart. Each has at least `least` times the height squared: a speck is none. */
-  eyes: { level: number; middle: number; least: number };
-  /** A belly is at least this many times as tall as wide: two arms in front of the body are not. */
-  bellyTall: number;
+  /** Two eyes lie higher than `above`, before the middle of the figure. They are on one level, and as far in front, to within `level` of the height, and their middle is as near to the middle of the figure as this share of how far they are apart. Each has at least `least` times the height squared: a speck is none. */
+  eyes: { above: number; level: number; middle: number; least: number };
+  /** A belly is at least `tall` times as tall as wide, two arms in front of the body are not, and has at least `least` times the height squared: a bodice or a bow is none. */
+  belly: { tall: number; least: number };
 }
 
+/** What lies in this share of the height above its lowest point is what a figure stands on. */
+const STANDS_ON = 0.1;
 export function wholeFigure({ positions: p }: TriMesh): WholeFigure {
-  const low: Vec3 = [Infinity, Infinity, Infinity], high: Vec3 = [-Infinity, -Infinity, -Infinity], centre: Vec3 = [0, 0, 0];
-  for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]!; low[k] = Math.min(low[k]!, v); high[k] = Math.max(high[k]!, v); centre[k]! += (3 * v) / p.length; }
+  const low: Vec3 = [Infinity, Infinity, Infinity], high: Vec3 = [-Infinity, -Infinity, -Infinity], mean: Vec3 = [0, 0, 0];
+  for (let i = 0; i < p.length; i++) { const k = i % 3, v = p[i]!; low[k] = Math.min(low[k]!, v); high[k] = Math.max(high[k]!, v); mean[k]! += (3 * v) / p.length; }
+  // Of what it stands on as well. The one in the middle of the three: a long braid moves the middle of the points, a tail that of the box.
+  const from = [Infinity, Infinity], to = [-Infinity, -Infinity], foot = low[2] + STANDS_ON * (high[2] - low[2]);
+  for (let i = 0; i < p.length; i += 3) if (p[i + 2]! <= foot) for (const k of [0, 1] as const) { from[k] = Math.min(from[k]!, p[i + k]!); to[k] = Math.max(to[k]!, p[i + k]!); }
+  const centre = mean.map((m, k) => (k === 2 ? m : [m, (low[k]! + high[k]!) / 2, (from[k]! + to[k]!) / 2].sort((a, b) => a - b)[1]!)) as Vec3;
   return { low, high, centre };
 }
 /** The figure a part was cut from, or null for a part that is as large as the figure itself: there everything is where it was. */
@@ -59,6 +69,23 @@ export function sureKind(limb: Pick<Limb, 'kind' | 'plane' | 'tip'>, { low, high
   if (ends) return 'other';
   if (end.up < S.leg.end && joint.up < S.leg.joint && joint.up > end.up && Math.abs(end.side) > S.leg.side && beside > S.leg.side) return 'leg';
   if (beside < S.tail.side && joint.up < S.tail.joint && joint.ahead < 0 && end.ahead < joint.ahead && Math.abs(end.side) < S.arm.side) return 'tail';
-  if (joint.up > S.arm.from && joint.up < S.arm.to && end.side * joint.side > 0 && Math.abs(end.side) > S.arm.side && Math.abs(end.side) > beside) return 'arm';
+  if (joint.up > S.arm.from && joint.up < S.arm.to && end.side * joint.side > 0 && Math.abs(end.side) > S.arm.side && Math.abs(end.side) > beside && Math.min(joint.ahead, end.ahead) > -S.arm.back * tall) return 'arm';
   return 'other';
+}
+/** How much of the edge of an area lies along another one, 0 to 1. `near`: the triangle beyond each side, -1 for none. */
+export function edgeAlong(near: ArrayLike<number>, triangles: ArrayLike<number>, own: (t: number) => boolean, other: (t: number) => boolean): number {
+  let edge = 0, its = 0;
+  for (let i = 0; i < triangles.length; i++) for (let k = 0; k < 3; k++) {
+    const o = near[3 * triangles[i]! + k]!;
+    if (o < 0 || own(o)) continue;
+    edge++;
+    if (other(o)) its++;
+  }
+  return its / (edge || 1);
+}
+/** Whether most of an area was made by a cut: the hole an eye came out of has the colour of that eye, and is none. */
+export function mostlyMade({ positions, indices, source }: TriMesh, triangles: ArrayLike<number>): boolean {
+  let all = 0, made = 0;
+  for (let i = 0; source && i < triangles.length; i++) { const t = triangles[i]!, a = triangleArea(positions, indices, t); all += a; if (source[t]! < 0) made += a; }
+  return made > all / 2;
 }

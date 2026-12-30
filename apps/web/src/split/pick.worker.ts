@@ -10,6 +10,10 @@ const buffers = (s: PickShape | null): Transferable[] => (s ? [s.positions, s.in
 const api = {
   /** Some seconds on a large part. */
   prepare(mesh: TriMesh, colours: Uint8Array | null, whole?: WholeFigure): PickName[] { finder = null; return (job = new PickJob(mesh, colours, whole)).names(); },
+  /** The names here of what a plan found, null for what is not the same thing here. */
+  namesOf: (objects: string[]): (string | null)[] => now().namesOf(objects),
+  /** The way the figure faces, when it is whole and that is known. */
+  front: (): Vec3 | undefined => now().front,
   /** Free what touches: all that lies against something else, what a click takes, and where a thing is to stay joined. */
   touching: (): Touching[] => (finder ??= new TouchFinder(now())).all(),
   touchingAt: (from: Vec3, way: Vec3): Touching | null => (finder ??= new TouchFinder(now())).click(from, way),
