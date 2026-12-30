@@ -414,11 +414,11 @@ export const splitterDefaults = {
    * `pairLevel` of the height of the figure of each other, up and to the front, and their middle at most `pairAside` of their distance beside the middle. An area on a limb in the colour the rest of that limb has, a hand on an arm, is no part, nor one
    * that leaves under `limbRest` of the skin of the limb (and lies for `limbSame` on it: a glove as long as the arm is the arm); a glove or a boot in another colour is offered, and in the plan where it pays.
    * It is called a hand, a foot or a tip when it comes within `endShare` of the length of the limb of its end; further up, a sock, it is
-   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
+   * only offered, by its limb and colour. A row that is not in the plan and lies for `sameShare` on parts that are is not offered, but for one left out only for the number of parts. On a part that was cut, what a plan and Click a part found is one thing when more than `oneShare` of each lies in the other. A limb cut so that it stands, or along an edge of colour, takes at most `limbTimes` its own skin (1.51
    * at most where it was right, 1.71 where a leg took the underside of the body), else it is cut flat at its joint. An area of colour
    * that bends round is cut off along its rim as a shell from `shellShare` of the skin on; a smaller one, a knob, comes off with a connector as any other part. Set on made figures and two models by eye.
    */
-  partNames: { eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
+  partNames: { oneShare: 0.8, eyeShare: 0.03, eyesApart: 0.4, eyesAside: 0.35, browShare: 0.5, sameShare: 0.5, pairLevel: 0.1, pairTimes: 1.6, pairAside: 0.15, limbTimes: 1.6, limbRest: 0.1, limbSame: 0.7, endShare: 0.15, shellShare: 0.1 },
   /**
    * A figure whose limbs have the colour of its body stays in one piece (owner, 2026-12-22): only what has a colour of its own comes off
    * (packages/mesh/src/oneBody.ts, where each number is explained). Claws in front of a foot come off above a shelf of `shelfMm` that
@@ -567,9 +567,10 @@ export const splitterDefaults = {
   /**
    * What one click on a model takes (packages/mesh/src/pickModel.ts, where each number is explained; mm and mm2 are for a model of
    * 150 mm). It also needs `mostColours` (`filaments.most`), `limbs`, `limbEdge` with `partPlan.outlineMm`, and `loop` (`edgeCut`).
+   * `cut`: what has a name for sure on one part of a figure that was cut (packages/mesh/src/wholeFigure.ts). Chosen on made-up figures and on six real ones.
    * Chosen on two figures and on made-up ones, NOT TESTED in print.
    */
-  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40 },
+  pick: { leastMm2: 5, thinMm: 2, softShare: 0.5, rimShare: 0.3, smallShare: 0.03, mostShare: 0.45, holeShare: 0.25, clear: 3, stands: 1.8, flushShare: 0.35, same: 0.7, root: 2, branch: 0.5, snapMm: 2, jointMm: 4, evenMm: 4, overMm: 20, reachMm: 40, cut: { whole: 0.9, leg: { end: 0.15, joint: 0.55, side: 0.03, foot: 0.12 }, arm: { from: 0.3, to: 0.8, side: 0.15, back: 0.05 }, head: { end: 0.8, side: 0.1 }, tail: { joint: 0.6, side: 0.1 }, face: { top: 0.8, mid: 0.6 }, nearCut: 0.03, eyes: { above: 0.6, level: 0.04, middle: 0.2, least: 0.001 }, belly: { tall: 0.6, least: 0.06 } } },
   /**
    * A cut along a closed seam that does not lie flat (packages/mesh/src/curveCut.ts): behind the seam the cut runs inward at `wallDeg`
    * from upright, steeper where it would go in more than `mostIn` of the way to the middle, to one flat floor `marginMm` below the
